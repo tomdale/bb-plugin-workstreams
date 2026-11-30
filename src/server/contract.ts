@@ -448,8 +448,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({
       threadId: z.string().min(1),
       id: z.string().min(1),
-      value: interactionResponseSchema.nullable(),
-      dismiss: z.boolean(),
+      value: interactionResponseSchema,
     }),
     output: z.object({ ok: z.literal(true) }),
   },

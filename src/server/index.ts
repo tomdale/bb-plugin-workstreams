@@ -1489,8 +1489,8 @@ export default async function plugin(bb: BbPluginApi) {
     question_at: ({ threadId, interactionId }) =>
       questions.atInteraction(threadId, interactionId),
     question_pending: ({ threadId }) => questions.pending(threadId),
-    question_answer: async ({ threadId, id, value, dismiss }) => {
-      await questions.answer(threadId, id, value, dismiss);
+    question_answer: async ({ threadId, id, value }) => {
+      await questions.answer(threadId, id, value);
       return { ok: true as const };
     },
     question_hide: ({ threadId, id, hidden }) =>

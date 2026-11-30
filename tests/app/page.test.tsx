@@ -675,7 +675,6 @@ it.each([false, true])(
       {
         threadId: "b1",
         id: "stack-question",
-        dismiss: false,
         value: {
           answers: {
             q0: { selected: ["q0o1"], freeText: "Keep details" },

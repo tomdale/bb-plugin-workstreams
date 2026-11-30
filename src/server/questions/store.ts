@@ -370,20 +370,18 @@ export class QuestionStore {
     );
   }
 
-  async answer(threadId: string, id: string, value: unknown, dismiss: boolean) {
+  async answer(threadId: string, id: string, value: unknown) {
     const pending = this.pending(threadId);
     if (!pending || pending.id !== id)
       throw new Error("This question is no longer pending");
-    if (pending.recoverable) return this.recover(threadId, id, value, dismiss);
+    if (pending.recoverable) return this.recover(threadId, id, value, false);
     const interaction = await this.activeInteraction(threadId, id);
     if (!interaction) throw new Error("This question is no longer active");
-    const target = { threadId, interactionId: interaction.id };
-    if (dismiss) await this.bb.sdk.threads.interactions.cancel(target);
-    else
-      await this.bb.sdk.threads.interactions.respond({
-        ...target,
-        value: interactionResponseSchema.parse(value),
-      });
+    await this.bb.sdk.threads.interactions.respond({
+      threadId,
+      interactionId: interaction.id,
+      value: interactionResponseSchema.parse(value),
+    });
   }
 
   async recover(
