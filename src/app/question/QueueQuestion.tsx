@@ -26,8 +26,8 @@ export function QueueQuestion({
     setBusy(true);
     setError(null);
     try {
-      // Dismissing hides the card and leaves the question open, as the
-      // thread's own card does.
+      // Dismissing hides the card, ends a live question's wait, and leaves
+      // the question open, as the thread's own card does.
       if (dismiss)
         await rpc.call("question_hide", {
           threadId: pending.threadId,

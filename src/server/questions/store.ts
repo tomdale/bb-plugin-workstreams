@@ -21,6 +21,12 @@ import { questionChannel } from "../../domain/changes.ts";
 
 export class QuestionStore {
   private live = new Set<string>();
+  /**
+   * Questions whose native waiter this process cancelled because the user
+   * dismissed the card. The waiter's cancellation is not an explicit
+   * dismissal of the decision: the question stays open and recoverable.
+   */
+  private released = new Set<string>();
   constructor(
     private db: Database,
     private bb: BbPluginApi,
@@ -88,10 +94,15 @@ export class QuestionStore {
 
   /**
    * Dismisses the card, or shows it again, on every client. The question
-   * stays open: the agent keeps waiting until the user answers it or sends a
-   * message instead.
+   * stays open and answerable.
+   *
+   * BB blocks the composer's Send while a native waiter is pending, so
+   * dismissing a live question also cancels that waiter: the agent stops
+   * waiting, and the question becomes recoverable like one whose turn was
+   * interrupted. The user's next message closes it; an answer reaches the
+   * agent as a message.
    */
-  setHidden(threadId: string, id: string, hidden: boolean) {
+  async setHidden(threadId: string, id: string, hidden: boolean) {
     const changed = this.db
       .prepare(
         "UPDATE ws_question SET hidden = ? WHERE id = ? AND thread_id = ? AND status = 'pending'",
@@ -99,6 +110,43 @@ export class QuestionStore {
       .run(hidden ? 1 : 0, id, threadId);
     if (!changed.changes) throw new Error("This question is no longer pending");
     this.changed(threadId);
+    if (!hidden || !this.live.has(id)) return;
+    try {
+      await this.release(threadId, id);
+    } catch (error) {
+      this.db.prepare("UPDATE ws_question SET hidden = 0 WHERE id = ?").run(id);
+      this.changed(threadId);
+      throw error;
+    }
+  }
+
+  /**
+   * Cancels a live question's native waiter without resolving the question.
+   * A waiter that already ended has nothing to cancel; its tool call settles
+   * the record itself.
+   */
+  private async release(threadId: string, id: string) {
+    const interaction = await this.activeInteraction(threadId, id);
+    if (!interaction) return;
+    this.released.add(id);
+    try {
+      await this.bb.sdk.threads.interactions.cancel({
+        threadId,
+        interactionId: interaction.id,
+      });
+    } catch (error) {
+      this.released.delete(id);
+      throw error;
+    }
+  }
+
+  /**
+   * Whether the question's waiter was cancelled by a dismissal; reading it
+   * clears the mark. The tool call that owned the waiter asks once its
+   * cancellation arrives.
+   */
+  takeRelease(id: string): boolean {
+    return this.released.delete(id);
   }
 
   attach(threadId: string, interactionId: string) {
@@ -194,6 +242,7 @@ export class QuestionStore {
   /** The question's waiter stopped; its card becomes recoverable. */
   interrupted(id: string) {
     this.live.delete(id);
+    this.released.delete(id);
     this.changedQuestion(id);
   }
 
@@ -203,6 +252,7 @@ export class QuestionStore {
     outcome: "answered" | "dismissed" | "unknown" = "unknown",
   ) {
     this.live.delete(id);
+    this.released.delete(id);
     this.db
       .prepare(
         "UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? WHERE id = ?",
@@ -301,15 +351,12 @@ export class QuestionStore {
     }));
   }
 
-  async answer(threadId: string, id: string, value: unknown, dismiss: boolean) {
-    const pending = this.pending(threadId);
-    if (!pending || pending.id !== id)
-      throw new Error("This question is no longer pending");
-    if (pending.recoverable) return this.recover(threadId, id, value, dismiss);
+  /** The pending native interaction that renders this durable question. */
+  private async activeInteraction(threadId: string, id: string) {
     const interactions = await this.bb.sdk.threads.interactions.list({
       threadId,
     });
-    const interaction = interactions.find(
+    return interactions.find(
       (item) =>
         item.status === "pending" &&
         item.origin?.kind === "plugin" &&
@@ -321,6 +368,14 @@ export class QuestionStore {
         !Array.isArray(item.payload.data) &&
         item.payload.data.durableId === id,
     );
+  }
+
+  async answer(threadId: string, id: string, value: unknown, dismiss: boolean) {
+    const pending = this.pending(threadId);
+    if (!pending || pending.id !== id)
+      throw new Error("This question is no longer pending");
+    if (pending.recoverable) return this.recover(threadId, id, value, dismiss);
+    const interaction = await this.activeInteraction(threadId, id);
     if (!interaction) throw new Error("This question is no longer active");
     const target = { threadId, interactionId: interaction.id };
     if (dismiss) await this.bb.sdk.threads.interactions.cancel(target);

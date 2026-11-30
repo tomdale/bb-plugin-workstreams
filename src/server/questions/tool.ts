@@ -94,14 +94,21 @@ export function registerQuestionTool(
 
       if (result.outcome === "cancelled") {
         // Reload and turn interruption lose the native waiter, not the user's
-        // outstanding decision. Only explicit dismissal resolves the record.
+        // outstanding decision. Dismissing the card also cancels the waiter,
+        // so the composer can send, and leaves the question open for them.
+        // Only an explicit cancellation elsewhere resolves the record.
+        const dismissedCard = durableId
+          ? (store?.takeRelease(durableId) ?? false)
+          : false;
         if (durableId) {
-          if (result.reason === "user")
+          if (result.reason === "user" && !dismissedCard)
             store?.finish(durableId, null, "dismissed");
           else store?.interrupted(durableId);
         }
         return errorResult(
-          `The question was cancelled (${result.reason}) without an answer. This is not a decision or approval. Continue only work independent of the missing input and report what remains blocked.`,
+          dismissedCard
+            ? "The user dismissed the question without answering it. This is not a decision or approval. The question stays open for them, and an answer would reach you as their next message. Continue only work independent of the missing input and report what remains blocked."
+            : `The question was cancelled (${result.reason}) without an answer. This is not a decision or approval. Continue only work independent of the missing input and report what remains blocked.`,
         );
       }
 

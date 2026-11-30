@@ -325,6 +325,39 @@ describe("question interaction adapter", () => {
     sessionStorage.clear();
   });
 
+  it("waits for a dismissed live question to be released before closing it on send", async () => {
+    sessionStorage.clear();
+    const recover = vi.fn(async () => ({ ok: true }) as const);
+    const answer = vi.fn(async () => ({ ok: true }) as const);
+    const slot = renderSlot(
+      { component: AnchorWithHostSend },
+      {},
+      {
+        composer: {
+          text: "Use SQLite and move on",
+          scope: { kind: "thread", threadId: "thr_test" },
+        },
+        rpc: {
+          // Dismissed, and its native waiter has not ended yet.
+          question_pending: () => ({
+            id: "dismissing",
+            recoverable: false,
+            hidden: true,
+            payload: singleSelect,
+          }),
+          question_recover: recover,
+          question_answer: answer,
+        },
+      },
+    );
+    await slot.findByRole("button", { name: "Show question" });
+    fireEvent.click(slot.getByRole("button", { name: "Host send" }));
+    await Promise.resolve();
+    expect(recover).not.toHaveBeenCalled();
+    expect(answer).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
   it("flushes typed free text on unmount before draft debounce", async () => {
     sessionStorage.clear();
     const slot = render({

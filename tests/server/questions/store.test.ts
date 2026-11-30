@@ -298,24 +298,119 @@ describe("durable questions", () => {
 
   it("hides and shows a card while its question stays open", async () => {
     const { host, store } = setup();
-    const id = store().open("thread", {
-      questions: [
-        {
-          id: "q0",
-          prompt: "Ship it?",
-          shortLabel: "Ship",
-          options: [],
-          multiSelect: false,
-          allowFreeText: true,
-        },
-      ],
-    });
+    const id = store().open("thread", buildInteractionPayload(input));
+    // No waiter holds a recovered question, so hiding it only hides the card.
+    store().interrupted(id);
     expect(store().pending("thread")).toMatchObject({ id, hidden: false });
-    store().setHidden("thread", id, true);
+    await store().setHidden("thread", id, true);
     expect(store().pending("thread")).toMatchObject({ id, hidden: true });
-    store().setHidden("thread", id, false);
+    await store().setHidden("thread", id, false);
     expect(store().pending("thread")).toMatchObject({ id, hidden: false });
-    expect(() => store().setHidden("thread", "gone", true)).toThrow();
+    await expect(store().setHidden("thread", "gone", true)).rejects.toThrow();
+    await host.harness.lifecycle.dispose();
+  });
+
+  /** A live question whose native interaction the stubs can list and cancel. */
+  async function liveQuestion(ctx: ReturnType<typeof setup>) {
+    const call = ctx.host.harness.callAgentTool("AskUserQuestion", input);
+    await vi.waitFor(() =>
+      expect(ctx.host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const interaction = ctx.host.harness.pendingInteractions[0]!;
+    const { threadId } = interaction;
+    const pending = ctx.store().pending(threadId)!;
+    ctx.host.harness.sdk.stub("threads.interactions.list", async () => [
+      {
+        id: interaction.id,
+        origin: {
+          kind: "plugin",
+          pluginId: "workstreams",
+          rendererId: "ask-user-question",
+        },
+        status: "pending",
+        payload: { kind: "plugin", data: { durableId: pending.id } },
+      },
+    ]);
+    return { call, interaction, threadId, id: pending.id };
+  }
+
+  it("ends a live question's wait when its card is dismissed, keeping the question open", async () => {
+    const ctx = setup();
+    const { host, send, store } = ctx;
+    const { call, interaction, threadId, id } = await liveQuestion(ctx);
+    const cancel = vi.fn(
+      async ({ interactionId }: { interactionId: string }) => {
+        host.harness.cancelInteraction(interactionId);
+        return {};
+      },
+    );
+    host.harness.sdk.stub("threads.interactions.cancel", cancel);
+    expect(store().pending(threadId)).toMatchObject({
+      recoverable: false,
+      hidden: false,
+    });
+
+    await store().setHidden(threadId, id, true);
+    const result = await call;
+
+    expect(cancel).toHaveBeenCalledWith({
+      threadId,
+      interactionId: interaction.id,
+    });
+    // The agent is told the user dismissed it, not that a decision was made.
+    expect(JSON.stringify(result)).toContain(
+      "The user dismissed the question without answering it",
+    );
+    // The question stays open and answerable, with its card dismissed.
+    expect(store().pending(threadId)).toMatchObject({
+      id,
+      recoverable: true,
+      hidden: true,
+    });
+    // The card comes back, and the user's own message closes the question.
+    await store().setHidden(threadId, id, false);
+    expect(store().pending(threadId)).toMatchObject({ hidden: false });
+    await store().recover(threadId, id, null, true);
+    expect(send).not.toHaveBeenCalled();
+    expect(store().pending(threadId)).toBeNull();
+    expect((await store().history(threadId))[0]).toMatchObject({
+      status: "dismissed",
+    });
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("shows the card again and keeps waiting when the wait cannot be ended", async () => {
+    const ctx = setup();
+    const { host, store } = ctx;
+    const { call, interaction, threadId, id } = await liveQuestion(ctx);
+    host.harness.sdk.stub("threads.interactions.cancel", async () => {
+      throw new Error("offline");
+    });
+
+    await expect(store().setHidden(threadId, id, true)).rejects.toThrow(
+      "offline",
+    );
+    expect(store().pending(threadId)).toMatchObject({
+      recoverable: false,
+      hidden: false,
+    });
+    // The failed dismissal leaves no mark: a later cancellation is the
+    // user's own, which resolves the question as dismissed.
+    host.harness.cancelInteraction(interaction.id);
+    await call;
+    expect((await store().history(threadId))[0]).toMatchObject({
+      status: "dismissed",
+    });
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("dismisses a live question's card when its waiter already ended", async () => {
+    const ctx = setup();
+    const { host, store } = ctx;
+    const id = store().open("thread", buildInteractionPayload(input));
+    host.harness.sdk.stub("threads.interactions.list", async () => []);
+    await store().setHidden("thread", id, true);
+    expect(store().pending("thread")).toMatchObject({ id, hidden: true });
     await host.harness.lifecycle.dispose();
   });
 

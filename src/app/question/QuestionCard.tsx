@@ -63,8 +63,10 @@ function useAnchor(threadId: string): HTMLElement | null {
  * supersedes the question; that send closes the card.
  *
  * Dismiss hides the card and leaves the question open, as a recap card's
- * dismissal does: Show question brings it back, and the agent keeps waiting
- * until the user answers or sends a message.
+ * dismissal does: Show question brings it back. Dismissing a live question
+ * also ends the agent's wait, because BB blocks the composer's Send while a
+ * native waiter holds the thread. The question is then recoverable: an answer
+ * reaches the agent as a message, and the user's own message closes it.
  */
 export function QuestionAnchor() {
   const composer = useComposer();
@@ -98,14 +100,15 @@ export function QuestionAnchor() {
   };
   const recoverable = Boolean(pending?.recoverable) && !native;
   const showsCard = recoverable && !pending?.hidden;
-  const answersInOwnWords = recoverable || Boolean(pending?.hidden);
   useEffect(() => {
-    if (!answersInOwnWords || !pending) return;
-    // A recovered or dismissed card leaves the composer free to send, so a
-    // submission here is the user answering the thread in their own words.
+    if (!recoverable || !pending) return;
+    // Only a recoverable question leaves the composer free to send: BB blocks
+    // sending while a native waiter holds the thread, which is why dismissing
+    // a live question ends the wait. A submission here is the user answering
+    // the thread in their own words.
     return composer.onSubmitted(() => {
       void rpc
-        .call(recoverable ? "question_recover" : "question_answer", {
+        .call("question_recover", {
           threadId: pending.threadId,
           id: pending.id,
           value: null,
@@ -114,7 +117,7 @@ export function QuestionAnchor() {
         // A question resolved elsewhere simply closes on the next poll.
         .catch(() => undefined);
     });
-  }, [composer, pending, rpc, recoverable, answersInOwnWords]);
+  }, [composer, pending, rpc, recoverable]);
   const setHidden = (hidden: boolean) => {
     if (!pending) return;
     setError(null);
@@ -212,7 +215,7 @@ export function QuestionInteraction({
       .catch(() => setError("Couldn't dismiss the question."))
       .finally(() => setBusy(false));
   };
-  /** Dismiss hides the card; the question stays open (see QuestionAnchor). */
+  /** Dismiss hides the card and ends the wait; the question stays open (see QuestionAnchor). */
   const handleDismiss = () => {
     if (!pending) return handleCancel();
     setError(null);

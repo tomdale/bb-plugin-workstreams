@@ -1020,7 +1020,8 @@ above the composer, which stays visible beneath it as it does under a recap
 card. The composer keeps its model, reasoning, service tier, and permission
 controls available while the question is open. Choices apply to the next
 message. Plan mode and read-only permission settings still apply. While the
-agent is waiting, BB still blocks sending from the composer until you answer:
+agent is waiting, BB blocks sending from the composer, so **Dismiss** ends the
+wait (below); answering also unblocks it:
 
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (with number-key shortcuts and optional Markdown
@@ -1044,9 +1045,11 @@ agent is waiting, BB still blocks sending from the composer until you answer:
 - A question outlives its turn when the turn is interrupted, so it stays
   answerable above the composer until you answer it. Sending a message of your
   own from the composer closes it instead.
-- **Dismiss** hides the card and leaves the question open. **Show question**
-  brings the card back, and the agent keeps waiting until you answer or send a
-  message.
+- **Dismiss** hides the card, ends the agent's wait, and leaves the question
+  open: BB blocks the composer's Send while the agent waits, so the wait ends to
+  let you send a steering message, which closes the question. The agent is told
+  you dismissed it without answering. **Show question** brings the card back;
+  answering it then reaches the agent as your next message.
 - Submitted questions remain inline as read-only cards, collapsed by default to
   a compact summary of each question and answer. Expand a card to see the
   original question text, details, artifacts, all options and previews, selected
@@ -1130,12 +1133,12 @@ Actions leave a receipt above the next item. Archive, snooze, recap dismissal,
 and suggestion decisions offer **Undo** (`U`). A sent message waits `5` seconds
 behind its receipt before it goes out, so Undo can keep it from sending.
 Question answers apply immediately and cannot be undone. **Dismiss** on a
-question hides its card and leaves the question open in its thread, where **Show
-question** brings it back. While a question is open, its form replaces the Next
-actions and the **Reply** action. The queue arrows stay below the scrollable
-cards, including long questions. When Up Next is clear, the page says so and
-offers to go through the earlier open threads, which include threads still
-waiting on something else.
+question hides its card, ends the agent's wait, and leaves the question open in
+its thread, where **Show question** brings it back. While a question is open,
+its form replaces the Next actions and the **Reply** action. The queue arrows
+stay below the scrollable cards, including long questions. When Up Next is
+clear, the page says so and offers to go through the earlier open threads, which
+include threads still waiting on something else.
 
 The **⋯** menu in the corner opens:
 

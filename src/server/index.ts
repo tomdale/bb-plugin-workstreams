@@ -1495,7 +1495,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     question_hide: ({ threadId, id, hidden }) =>
       userFacing(async () => {
-        questions.setHidden(threadId, id, hidden);
+        await questions.setHidden(threadId, id, hidden);
         return { ok: true as const };
       }),
     question_recover: async ({ threadId, id, value, dismiss }) => {

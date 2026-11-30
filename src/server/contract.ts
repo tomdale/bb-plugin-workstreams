@@ -431,7 +431,11 @@ export const rpcContract = defineRpcContract({
       })
       .nullable(),
   },
-  /** Dismisses a question's card, or shows it again, leaving it open. */
+  /**
+   * Dismisses a question's card, or shows it again, leaving the question
+   * open. Dismissing a live question also ends the agent's wait, which BB
+   * would otherwise hold against sending from the composer.
+   */
   question_hide: {
     input: z.object({
       threadId: z.string().min(1),
