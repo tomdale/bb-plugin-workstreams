@@ -9,6 +9,7 @@ import {
   agedKind,
   holdInPlace,
   selectRecent,
+  selectRecentWindow,
   selectUpNext,
 } from "../../src/domain/upNext.ts";
 import { thread, type TestThread } from "./fixtures.ts";
@@ -730,6 +731,64 @@ describe("selectRecent", () => {
     );
     const held = projection.rowOf.get("or2")!;
     expect(ids(selectRecent(projection, [held], 5))).toEqual(["or1", "or3"]);
+  });
+});
+
+describe("selectRecentWindow", () => {
+  const projection = projectWorkstreams(
+    Array.from({ length: 8 }, (_, i) => t(`t${i}`, 100 - i)),
+    sections,
+    { now },
+  );
+
+  it("reveals one batch at a time and caps nextCount to what remains", () => {
+    const first = selectRecentWindow(projection, [], 3, 1);
+    expect(ids(first.rows)).toEqual(["t0", "t1", "t2"]);
+    expect(first).toMatchObject({
+      pages: 1,
+      remaining: 5,
+      nextCount: 3,
+      expanded: false,
+    });
+
+    const second = selectRecentWindow(projection, [], 3, 2);
+    expect(ids(second.rows)).toEqual(["t0", "t1", "t2", "t3", "t4", "t5"]);
+    expect(second).toMatchObject({
+      pages: 2,
+      remaining: 2,
+      nextCount: 2,
+      expanded: true,
+    });
+
+    const third = selectRecentWindow(projection, [], 3, 3);
+    expect(ids(third.rows)).toEqual([
+      "t0",
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6",
+      "t7",
+    ]);
+    expect(third).toMatchObject({
+      pages: 3,
+      remaining: 0,
+      nextCount: 0,
+      expanded: true,
+    });
+  });
+
+  it("clamps pages down when candidates shrink into fewer batches", () => {
+    const small = projectWorkstreams([t("a", 2), t("b", 1)], sections, { now });
+    const window = selectRecentWindow(small, [], 3, 4);
+    expect(ids(window.rows)).toEqual(["a", "b"]);
+    expect(window).toMatchObject({
+      pages: 1,
+      remaining: 0,
+      nextCount: 0,
+      expanded: false,
+    });
   });
 });
 

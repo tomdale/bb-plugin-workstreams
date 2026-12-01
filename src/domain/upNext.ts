@@ -326,6 +326,18 @@ export function selectUpNext<T extends UpNextThread>(
   };
 }
 
+/** Top-level threads outside Up Next, newest first. */
+function recentCandidates<T extends WorkstreamThread>(
+  projection: Projection<T>,
+  shown: readonly Row<T>[],
+): Row<T>[] {
+  const inUpNext = new Set(shown.map((row) => row.thread.id));
+  return [...projection.groups, projection.other, ...projection.dormant]
+    .flatMap((group) => group.rows)
+    .filter((row) => row.depth === 0 && !inUpNext.has(row.thread.id))
+    .sort(byAttention);
+}
+
 /**
  * Recents: the most recently active threads at the top of their trees that
  * Up Next doesn't show, newest first, so Recents carries on where Up Next
@@ -337,12 +349,46 @@ export function selectRecent<T extends WorkstreamThread>(
   shown: readonly Row<T>[],
   limit: number,
 ): Row<T>[] {
-  const inUpNext = new Set(shown.map((row) => row.thread.id));
-  return [...projection.groups, projection.other, ...projection.dormant]
-    .flatMap((group) => group.rows)
-    .filter((row) => row.depth === 0 && !inUpNext.has(row.thread.id))
-    .sort(byAttention)
-    .slice(0, limit);
+  return recentCandidates(projection, shown).slice(0, limit);
+}
+
+export type RecentWindow<T extends WorkstreamThread> = {
+  /** Recent rows shown across `pages` batches of `pageSize`, newest first. */
+  readonly rows: readonly Row<T>[];
+  /** Effective batch count, clamped to what the candidates fill (at least 1). */
+  readonly pages: number;
+  /** Eligible recent threads still hidden past `rows`. */
+  readonly remaining: number;
+  /** Rows revealing one more batch will add (`Math.min(pageSize, remaining)`). */
+  readonly nextCount: number;
+  /** True while more than the first batch is shown. */
+  readonly expanded: boolean;
+};
+
+/**
+ * Recents revealed one batch of `pageSize` threads at a time. Clamping `pages`
+ * to the candidate count clears `expanded` when threads leave and the list
+ * shrinks back into a single batch, so later arrivals do not jump open.
+ */
+export function selectRecentWindow<T extends WorkstreamThread>(
+  projection: Projection<T>,
+  shown: readonly Row<T>[],
+  pageSize: number,
+  pages: number,
+): RecentWindow<T> {
+  const all = recentCandidates(projection, shown);
+  const size = Math.max(1, Math.floor(pageSize));
+  const maxPages = Math.max(1, Math.ceil(all.length / size));
+  const clampedPages = Math.min(Math.max(1, Math.floor(pages)), maxPages);
+  const rows = all.slice(0, clampedPages * size);
+  const remaining = all.length - rows.length;
+  return {
+    rows,
+    pages: clampedPages,
+    remaining,
+    nextCount: Math.min(size, remaining),
+    expanded: clampedPages > 1,
+  };
 }
 
 /**

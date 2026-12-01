@@ -64,7 +64,7 @@ import {
   focusedSections,
   type GroupArrangement,
 } from "../../domain/groups.ts";
-import { selectRecent } from "../../domain/upNext.ts";
+import { selectRecentWindow } from "../../domain/upNext.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
 import { publishSidebarUpNext } from "../upNext/sidebarOrder.ts";
 import { useWorkstreams } from "../useWorkstreams.ts";
@@ -170,6 +170,8 @@ export function WorkstreamsThreadList({
   const [error, setError] = useState<string | null>(null);
   const [choosingWorkstream, setChoosingWorkstream] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [recentPages, setRecentPages] = useState(1);
+  const [lastRecentLimit, setLastRecentLimit] = useState(ws.recentLimit);
   const [showLower, setShowLower] = useState(false);
   // Other workstreams the user expanded since revealing them. Not
   // persisted: each reveal starts with every one collapsed.
@@ -284,15 +286,41 @@ export function WorkstreamsThreadList({
   });
   useLayoutEffect(() => () => publishSidebarUpNext(null), []);
   const focus = { active: upNext.focused };
-  const recentRows = useMemo(
+  const effectiveRecentPages =
+    lastRecentLimit === ws.recentLimit ? recentPages : 1;
+  if (lastRecentLimit !== ws.recentLimit) {
+    setLastRecentLimit(ws.recentLimit);
+    if (recentPages !== 1) setRecentPages(1);
+  }
+  const recent = useMemo(
     () =>
-      selectRecent(
+      selectRecentWindow(
         projection,
         ws.showForYou ? shownNeedsRows : [],
         ws.recentLimit,
+        effectiveRecentPages,
       ),
-    [projection, ws.showForYou, shownNeedsRows, ws.recentLimit],
+    [
+      projection,
+      ws.showForYou,
+      shownNeedsRows,
+      ws.recentLimit,
+      effectiveRecentPages,
+    ],
   );
+  if (recentPages !== recent.pages && lastRecentLimit === ws.recentLimit)
+    setRecentPages(recent.pages);
+  const recentRows = recent.rows;
+  const recentMoreRef = useRef<HTMLButtonElement>(null);
+  const recentLessRef = useRef<HTMLButtonElement>(null);
+  const pendingRecentFocus = useRef<"more" | "less" | null>(null);
+  const hasMoreRecent = recent.nextCount > 0;
+  useLayoutEffect(() => {
+    const target = pendingRecentFocus.current;
+    if (!target) return;
+    pendingRecentFocus.current = null;
+    (target === "more" ? recentMoreRef : recentLessRef).current?.focus();
+  }, [hasMoreRecent, recent.expanded]);
   const { threads: archivedThreads, rows: archivedRows } = useMemo(
     () => planArchived(archived.threads, sections, ws.showArchived),
     [archived.threads, sections, ws.showArchived],
@@ -766,6 +794,11 @@ export function WorkstreamsThreadList({
       tone,
     );
   const bandControlStyle = { paddingLeft: bandTitleInset(needsSlot) };
+  const recentControlClass =
+    "min-w-0 flex-1 cursor-pointer rounded-md py-0.5 pr-2 text-left text-[12px] text-muted-foreground transition-[padding] duration-[180ms] ease-out hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring motion-reduce:transition-none";
+  const recentControlInset = bandOptions.recent.grouped
+    ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
+    : bandTitleInset(recentSlot);
   const recentCollapsed = isCollapsed(RECENT_FOLD, false);
   const recentBlock = recentBandPresence.map((band) => (
     <Presence key={band.key} data-flip-key="recent" phase={band.phase}>
@@ -802,6 +835,51 @@ export function WorkstreamsThreadList({
                 ),
               ),
             )}
+        {hasMoreRecent || recent.expanded ? (
+          <li className="flex list-none items-center gap-1">
+            {hasMoreRecent ? (
+              <button
+                ref={recentMoreRef}
+                type="button"
+                onClick={() => {
+                  if (
+                    recent.remaining <= recent.nextCount &&
+                    document.activeElement === recentMoreRef.current
+                  )
+                    pendingRecentFocus.current = "less";
+                  setRecentPages((pages) => pages + 1);
+                }}
+                className={recentControlClass}
+                style={{ paddingLeft: recentControlInset }}
+              >
+                {`Show ${recent.nextCount} more`}
+              </button>
+            ) : null}
+            {recent.expanded ? (
+              <button
+                ref={recentLessRef}
+                type="button"
+                onClick={() => {
+                  if (document.activeElement === recentLessRef.current)
+                    pendingRecentFocus.current = "more";
+                  setRecentPages(1);
+                }}
+                className={
+                  hasMoreRecent
+                    ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
+                    : recentControlClass
+                }
+                style={
+                  hasMoreRecent
+                    ? undefined
+                    : { paddingLeft: recentControlInset }
+                }
+              >
+                Show less
+              </button>
+            ) : null}
+          </li>
+        ) : null}
       </Band>
     </Presence>
   ));

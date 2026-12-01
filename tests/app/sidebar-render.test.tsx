@@ -465,6 +465,135 @@ it("sorts and groups Recents from its section menu and persists the preference",
   slot.lifecycle.unmount();
 });
 
+it("shows more recent threads one group at a time and collapses with Show less", async () => {
+  const base = Date.now();
+  const threads = Array.from({ length: 8 }, (_, index) =>
+    sidebarThread(`r${index + 1}`, {
+      sectionId: "sec_a",
+      title: `Recent ${index + 1}`,
+      latestAttentionAt: base - index * 1_000,
+    }),
+  );
+  const slot = await mountWithBands(threads, {
+    settings: { showUpNext: false, recentLimit: 3 },
+  });
+  const recents = await slot.findByRole("region", { name: "Recents" });
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Recent 1",
+    "Recent 2",
+    "Recent 3",
+  ]);
+  expect(
+    within(recents).queryByRole("button", { name: "Show less" }),
+  ).toBeNull();
+
+  // First click reveals the next group of 3; 2 remain, and Show less appears.
+  const firstMore = within(recents).getByRole("button", {
+    name: "Show 3 more",
+  });
+  fireEvent.click(firstMore);
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Recent 1",
+    "Recent 2",
+    "Recent 3",
+    "Recent 4",
+    "Recent 5",
+    "Recent 6",
+  ]);
+  const secondMore = within(recents).getByRole("button", {
+    name: "Show 2 more",
+  });
+  expect(
+    within(recents).getByRole("button", { name: "Show less" }),
+  ).toBeTruthy();
+
+  // Revealing the last group removes Show more and hands keyboard focus to Show less.
+  secondMore.focus();
+  fireEvent.click(secondMore);
+  expect(groupRows(slot, "Recents")).toEqual(
+    Array.from({ length: 8 }, (_, index) => `Recent ${index + 1}`),
+  );
+  expect(
+    within(recents).queryByRole("button", { name: /Show \d+ more/ }),
+  ).toBeNull();
+  const showLess = within(recents).getByRole("button", { name: "Show less" });
+  expect(document.activeElement).toBe(showLess);
+
+  // Show less returns to the initial group and hands focus back to Show more.
+  fireEvent.click(showLess);
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Recent 1",
+    "Recent 2",
+    "Recent 3",
+  ]);
+  expect(
+    within(recents).queryByRole("button", { name: "Show less" }),
+  ).toBeNull();
+  expect(document.activeElement).toBe(
+    within(recents).getByRole("button", { name: "Show 3 more" }),
+  );
+  slot.lifecycle.unmount();
+});
+
+it("shows more recent threads while Recents is grouped by workstream", async () => {
+  const base = Date.now();
+  const threads = [
+    sidebarThread("r1", {
+      sectionId: "sec_a",
+      title: "Alpha 1",
+      latestAttentionAt: base - 1_000,
+    }),
+    sidebarThread("r2", {
+      sectionId: "sec_b",
+      title: "Beta 1",
+      latestAttentionAt: base - 2_000,
+    }),
+    sidebarThread("r3", {
+      sectionId: "sec_a",
+      title: "Alpha 2",
+      latestAttentionAt: base - 3_000,
+    }),
+    sidebarThread("r4", {
+      sectionId: "sec_b",
+      title: "Beta 2",
+      latestAttentionAt: base - 4_000,
+    }),
+    sidebarThread("r5", {
+      sectionId: "sec_a",
+      title: "Alpha 3",
+      latestAttentionAt: base - 5_000,
+    }),
+  ];
+  const slot = await mountWithBands(threads, {
+    settings: { showUpNext: false, recentLimit: 2 },
+  });
+  const menuButton = await slot.findByRole("button", {
+    name: "Recents options",
+  });
+  fireEvent.pointerDown(menuButton, { button: 0, ctrlKey: false });
+  fireEvent.click(
+    within(await screen.findByRole("menu")).getByRole("menuitemcheckbox", {
+      name: "Show by workstream",
+    }),
+  );
+
+  const recents = slot.getByRole("region", { name: "Recents" });
+  expect(groupRows(slot, "Recents Alpha")).toEqual(["Alpha 1"]);
+  expect(groupRows(slot, "Recents Beta")).toEqual(["Beta 1"]);
+
+  fireEvent.click(within(recents).getByRole("button", { name: "Show 2 more" }));
+  expect(groupRows(slot, "Recents Alpha")).toEqual(["Alpha 1", "Alpha 2"]);
+  expect(groupRows(slot, "Recents Beta")).toEqual(["Beta 1", "Beta 2"]);
+  expect(
+    within(recents).getByRole("button", { name: "Show 1 more" }),
+  ).toBeTruthy();
+
+  fireEvent.click(within(recents).getByRole("button", { name: "Show less" }));
+  expect(groupRows(slot, "Recents Alpha")).toEqual(["Alpha 1"]);
+  expect(groupRows(slot, "Recents Beta")).toEqual(["Beta 1"]);
+  slot.lifecycle.unmount();
+});
+
 it("shows Up Next and Recents as overlays without removing group rows", async () => {
   const slot = await mountWithBands([
     sidebarThread("ask", {

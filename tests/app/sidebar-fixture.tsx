@@ -61,7 +61,7 @@ export async function mount(
   ],
   options: {
     activeThreadId?: string | null;
-    settings?: Record<string, boolean | string>;
+    settings?: Record<string, boolean | string | number>;
     spinner?: unknown;
     onNavigate?: () => void;
     onRender?: ProfilerOnRenderCallback;
@@ -172,7 +172,10 @@ export async function mount(
             showRecent: options.settings?.showRecent === true,
             showSnoozed: options.settings?.showSnoozed !== false,
             showArchived: options.settings?.showArchived !== false,
-            recentLimit: 5,
+            recentLimit:
+              typeof options.settings?.recentLimit === "number"
+                ? options.settings.recentLimit
+                : 5,
             groupSort: options.settings?.groupSort ?? "alphabetical",
             timestamps: options.settings?.timestamps ?? "show",
             rows: options.settings?.rows ?? "compact",
@@ -332,7 +335,10 @@ export async function mount(
               showRecent: options.settings?.showRecent === true,
               showSnoozed: true,
               showArchived: true,
-              recentLimit: 5,
+              recentLimit:
+                typeof options.settings?.recentLimit === "number"
+                  ? options.settings.recentLimit
+                  : 5,
               groupSort: patch.sidebar.groupSort,
               timestamps: "show",
               threadCount: "collapsed",
