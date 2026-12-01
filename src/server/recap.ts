@@ -144,6 +144,8 @@ export class AgentRecaps {
       since: () => number;
       /** Asked before a reminder or waiting check is sent, and told after. */
       usage: UsageGate;
+      /** A recap was accepted for this thread and turn. */
+      onRecap?: (threadId: string, turnId: string) => void;
       /** A thread's recap record changed. */
       onChange: (threadId: string) => void;
     },
@@ -211,6 +213,7 @@ export class AgentRecaps {
           throw new Error(
             "The conversation changed; report the recap for the current turn.",
           );
+        this.deps.onRecap?.(ctx.threadId, turnId);
         this.scheduleWaiting(ctx.threadId, recap);
         this.deps.onChange(ctx.threadId);
         return recapMarkdown(recap);

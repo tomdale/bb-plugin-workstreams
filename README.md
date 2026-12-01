@@ -1050,13 +1050,14 @@ wait (below); answering also unblocks it:
 - Draft answers save automatically to `sessionStorage` (`250 ms` debounce) and
   recover across page reloads or interrupted turns.
 - A question outlives its turn when the turn is interrupted, so it stays
-  answerable above the composer until you answer it. Sending a message of your
-  own from the composer closes it instead.
+  answerable above the composer until you answer it. Any newer turn or message
+  (a reply of your own, an inter-thread message, a later turn's recap, or a new
+  question) supersedes it, closes the card, and cancels any live waiter.
 - **Dismiss** hides the card, ends the agent's wait, and leaves the question
   open: BB blocks the composer's Send while the agent waits, so the wait ends to
-  let you send a steering message, which closes the question. The agent is told
-  you dismissed it without answering. **Show question** brings the card back;
-  answering it then reaches the agent as your next message.
+  let you send a steering message, which supersedes the question. The agent is
+  told you dismissed it without answering. **Show question** brings the card
+  back; answering it then reaches the agent as your next message.
 - Submitted questions remain inline as read-only cards, collapsed by default to
   a compact summary of each question and answer. Expand a card to see the
   original question text, details, artifacts, all options and previews, selected
@@ -1066,8 +1067,8 @@ wait (below); answering also unblocks it:
   them; exact selections are marked when the structured submission is available.
   Cards expand and collapse with a short animation, unless reduced motion is
   enabled. Expanding at the bottom keeps the card's top in place and detaches
-  the thread from the bottom. A question closed by a message of your own keeps
-  its original content and shows that it was dismissed without an answer.
+  the thread from the bottom. A question superseded by a newer turn or message
+  shows its original content with a superseded notice.
 
 ### Workstreams page (`/plugins/workstreams/home`)
 

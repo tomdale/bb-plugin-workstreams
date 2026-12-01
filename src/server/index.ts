@@ -531,12 +531,17 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.onDispose(() => starts.dispose());
   bb.onDispose(() => analyzer.dispose());
+  const questions = new QuestionStore(db, bb);
+  void questions.reconcilePending();
   recaps = new AgentRecaps({
     bb,
     db,
     prefs: () => loadRecapPrefs(db),
     since: () => recapToolSince(db),
     usage: usageGate,
+    onRecap: (threadId, turnId) => {
+      void questions.onRecap(threadId, turnId);
+    },
     onChange: (threadId) => {
       notify({ slices: ["recaps"], threadIds: [threadId] });
       // A reported or cleared recap can change whether the thread is done.
@@ -583,7 +588,6 @@ export default async function plugin(bb: BbPluginApi) {
     analyzer,
     onChange: notify,
   });
-  const questions = new QuestionStore(db, bb);
   registerQuestionTool(bb, questions);
   const presentations = new PresentationStore(db);
   /**
@@ -1018,6 +1022,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.experimental_hooks.on("message.dispatch", async (ctx) => {
     const reminder = await recaps.onDispatch(ctx);
     if (reminder) return reminder;
+    await questions.onDispatch(ctx);
     // Sending a snoozed thread a message means you're back on it.
     if (
       ctx.initiator === "user" &&
@@ -1224,8 +1229,20 @@ export default async function plugin(bb: BbPluginApi) {
       interaction.origin?.kind === "plugin" &&
       interaction.origin.pluginId === bb.pluginId &&
       interaction.origin.rendererId === "ask-user-question"
-    )
-      questions.attach(thread.id, interaction.id);
+    ) {
+      const durableId =
+        interaction.payload.kind === "plugin" &&
+        interaction.payload.data !== null &&
+        typeof interaction.payload.data === "object" &&
+        !Array.isArray(interaction.payload.data) &&
+        typeof interaction.payload.data.durableId === "string"
+          ? interaction.payload.data.durableId
+          : undefined;
+      questions.attach(thread.id, interaction.id, {
+        id: durableId,
+        turnId: interaction.turnId ?? null,
+      });
+    }
     return recaps.onInteractionPending(thread.id, interaction);
   });
   bb.events.on("thread.deleted", ({ thread }) => {
@@ -1234,6 +1251,7 @@ export default async function plugin(bb: BbPluginApi) {
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
     recaps.forget(thread.id);
+    questions.forget(thread.id);
     service.forget(thread.id);
     workstreamStore.forget(thread.id);
     projectAssociations.forget(thread.id);
@@ -1264,6 +1282,7 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.events.on("thread.active", ({ thread }) => {
     void planOutcomes.onActive(thread.id);
+    void questions.onActive(thread.id);
     waker?.onActive(thread.id);
     analyzer.onActive(thread.id);
     if (organizedThread(thread)) triggerOrganizer(200);
@@ -1498,19 +1517,21 @@ export default async function plugin(bb: BbPluginApi) {
     question_at: ({ threadId, interactionId }) =>
       questions.atInteraction(threadId, interactionId),
     question_pending: ({ threadId }) => questions.pending(threadId),
-    question_answer: async ({ threadId, id, value }) => {
-      await questions.answer(threadId, id, value);
-      return { ok: true as const };
-    },
+    question_answer: ({ threadId, id, value }) =>
+      userFacing(async () => {
+        await questions.answer(threadId, id, value);
+        return { ok: true as const };
+      }),
     question_hide: ({ threadId, id, hidden }) =>
       userFacing(async () => {
         await questions.setHidden(threadId, id, hidden);
         return { ok: true as const };
       }),
-    question_recover: async ({ threadId, id, value, dismiss }) => {
-      await questions.recover(threadId, id, value, dismiss);
-      return { ok: true as const };
-    },
+    question_recover: ({ threadId, id, value, dismiss }) =>
+      userFacing(async () => {
+        await questions.recover(threadId, id, value, dismiss);
+        return { ok: true as const };
+      }),
     reportClient: async ({ messageBlocks }) => {
       recaps.reportClient({ messageBlocks });
       return { ok: true as const };

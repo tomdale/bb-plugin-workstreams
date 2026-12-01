@@ -61,6 +61,13 @@ function expandAtReadingPosition(card: HTMLElement, expand: () => void) {
   scroller.dispatchEvent(new Event("scroll"));
 }
 
+function unansweredLabel(status: QuestionHistory["status"]) {
+  if (status === "dismissed") return "Dismissed without an answer or approval";
+  if (status === "superseded") return "Superseded by a newer turn";
+  if (status === "pending") return "Awaiting your answer";
+  return "No answer was retained";
+}
+
 export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
   const scope = usePortalScopeProps();
   const [expanded, setExpanded] = useState(false);
@@ -230,12 +237,7 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                       {q.prompt}
                     </span>
                     <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-                      {parts.join(" · ") ||
-                        (record.status === "dismissed"
-                          ? "Dismissed without an answer or approval"
-                          : record.status === "pending"
-                            ? "Awaiting your answer"
-                            : "No answer was retained")}
+                      {parts.join(" · ") || unansweredLabel(record.status)}
                     </span>
                   </span>
                 );
@@ -356,11 +358,7 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                     !answer &&
                     !attachments.length ? (
                       <p className="text-sm">
-                        {record.status === "dismissed"
-                          ? "Dismissed without an answer or approval"
-                          : record.status === "pending"
-                            ? "Awaiting your answer"
-                            : "No answer was retained"}
+                        {unansweredLabel(record.status)}
                       </p>
                     ) : null}
                   </div>

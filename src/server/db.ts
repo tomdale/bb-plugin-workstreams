@@ -790,6 +790,9 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   )`,
   "CREATE INDEX ws_plan_outcome_thread ON ws_plan_outcome (thread_id)",
+  // Which turn opened a durable question, so a newer turn or a recap from a
+  // newer turn can supersede it.
+  "ALTER TABLE ws_question ADD COLUMN turn_id TEXT",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

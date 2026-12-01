@@ -429,6 +429,261 @@ describe("durable questions", () => {
     expect(store().pending("thread")?.id).toBe(id);
     await host.harness.lifecycle.dispose();
   });
+
+  it("supersedes a recoverable question on an inter-thread message and blocks late recovery", async () => {
+    const { host, send, store } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().attach("thread", "pint_1", { id });
+    store().interrupted(id);
+    expect(store().pending("thread")).toMatchObject({
+      id,
+      recoverable: true,
+    });
+
+    const changed = await store().onDispatch({
+      thread: { id: "thread" },
+      input: {
+        text: "[bb message from thread:thr_other]\nProceed without waiting on those questions.",
+      },
+    });
+    expect(changed).toBe(true);
+    expect(store().pending("thread")).toBeNull();
+    expect(await store().atInteraction("thread", "pint_1")).toMatchObject({
+      id,
+      status: "superseded",
+      result: null,
+    });
+    await expect(
+      store().recover(
+        "thread",
+        id,
+        { answers: { q0: { selected: [], freeText: "Stale answer" } } },
+        false,
+      ),
+    ).rejects.toThrow("no longer pending");
+    expect(send).not.toHaveBeenCalled();
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("supersedes a live question on dispatch, cancels its native waiter, and keeps the superseded outcome", async () => {
+    const ctx = setup();
+    const { host, store } = ctx;
+    const { call, interaction, threadId, id } = await liveQuestion(ctx);
+    store().attach(threadId, interaction.id, { id });
+    const cancel = vi.fn(
+      async ({ interactionId }: { interactionId: string }) => {
+        host.harness.cancelInteraction(interactionId);
+        return {};
+      },
+    );
+    host.harness.sdk.stub("threads.interactions.cancel", cancel);
+
+    expect(
+      await store().onDispatch({
+        thread: { id: threadId },
+        input: { text: "[bb message from thread:thr_other]\nSkip this." },
+      }),
+    ).toBe(true);
+    const result = await call;
+
+    expect(cancel).toHaveBeenCalledWith({
+      threadId,
+      interactionId: interaction.id,
+    });
+    expect(JSON.stringify(result)).toContain(
+      "The earlier question was superseded by a newer turn.",
+    );
+    expect(store().pending(threadId)).toBeNull();
+    expect(await store().atInteraction(threadId, interaction.id)).toMatchObject(
+      {
+        id,
+        status: "superseded",
+        result: null,
+      },
+    );
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("ignores Workstreams reminders and delivered question answers on dispatch", async () => {
+    const { host, store } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(id);
+
+    for (const text of [
+      "[Workstreams recap 0f3a 1 50]\nYour turn ended without a recap.",
+      "[Workstreams waiting 0f3a]\nThe waiting timeout expired.",
+      'Your earlier AskUserQuestion tool call has finished. Its result:\n\n{"questions":[],"answers":{}}',
+      'My answer to your question (recovered after the question tool was interrupted):\n\n{"questions":[],"answers":{}}',
+    ]) {
+      expect(
+        await store().onDispatch({ thread: { id: "thread" }, input: { text } }),
+      ).toBe(false);
+      expect(store().pending("thread")?.id).toBe(id);
+    }
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("supersedes on thread.active when a newer turn or message ran, while ignoring Workstreams reminders", async () => {
+    const { host, store, events } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(id);
+
+    // Only a Workstreams recap reminder ran after t1: stay open.
+    events.current = [
+      {
+        seq: 4,
+        createdAt: 400,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        seq: 3,
+        createdAt: 300,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          input: [
+            {
+              type: "text",
+              text: "[Workstreams recap 0f3a 1 50]\nYour turn ended without a recap.",
+            },
+          ],
+        },
+      },
+      {
+        seq: 2,
+        createdAt: 200,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+    ];
+    expect(await store().onActive("thread")).toBe(false);
+    expect(store().pending("thread")?.id).toBe(id);
+
+    // A newer non-automatic turn (e.g. Send-now or nudge) starts: supersede.
+    events.current = [
+      {
+        seq: 6,
+        createdAt: 600,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t3" },
+        data: {},
+      },
+      {
+        seq: 5,
+        createdAt: 500,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          input: [
+            {
+              type: "text",
+              text: "[bb message from thread:thr_other]\nMove forward.",
+            },
+          ],
+        },
+      },
+      ...events.current,
+    ];
+    expect(await store().onActive("thread")).toBe(true);
+    expect(store().pending("thread")).toBeNull();
+    expect((await store().history("thread"))[0]).toMatchObject({
+      id,
+      status: "superseded",
+      result: null,
+    });
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("supersedes on a later-turn WorkstreamsRecap while keeping a same-turn dismissed question open", async () => {
+    const { host, store } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(id);
+    await store().setHidden("thread", id, true);
+
+    // Same-turn blocked recap after user dismissed the card: keep open.
+    expect(await store().onRecap("thread", "t1")).toBe(false);
+    expect(store().pending("thread")).toMatchObject({ id, hidden: true });
+
+    // A later turn's recap supersedes the earlier question.
+    expect(await store().onRecap("thread", "t2")).toBe(true);
+    expect(store().pending("thread")).toBeNull();
+    expect((await store().history("thread"))[0]).toMatchObject({
+      id,
+      status: "superseded",
+    });
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("supersedes an earlier pending question when a new AskUserQuestion opens", async () => {
+    const { host, store } = setup();
+    const first = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(first);
+
+    const second = store().open("thread", buildInteractionPayload(input), "t2");
+    expect(second).not.toBe(first);
+    expect(store().pending("thread")?.id).toBe(second);
+    const history = await store().history("thread");
+    expect(history.find((row) => row.id === first)?.status).toBe("superseded");
+    expect(history.find((row) => row.id === second)?.status).toBe("pending");
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("refuses and supersedes a stale recovery even when earlier events were missed (including legacy rows without turn_id)", async () => {
+    const { host, send, store, events } = setup();
+    const id = store().open("thread", buildInteractionPayload(input));
+    store().interrupted(id);
+    const later = Date.now() + 5_000;
+    events.current = [
+      {
+        seq: 11,
+        createdAt: later + 10,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t2" },
+        data: {},
+      },
+      {
+        seq: 10,
+        createdAt: later,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          input: [{ type: "text", text: "Go ahead with SQLite." }],
+        },
+      },
+    ];
+
+    await expect(
+      store().recover(
+        "thread",
+        id,
+        { answers: { q0: { selected: [], freeText: "Postgres" } } },
+        false,
+      ),
+    ).rejects.toThrow("superseded");
+    expect(send).not.toHaveBeenCalled();
+    expect(store().pending("thread")).toBeNull();
+    expect((await store().history("thread"))[0]).toMatchObject({
+      id,
+      status: "superseded",
+    });
+
+    // Startup reconciliation also sweeps legacy pending rows whose thread moved on.
+    const legacy = store().open(
+      "legacy-thread",
+      buildInteractionPayload(input),
+    );
+    store().interrupted(legacy);
+    await store().reconcilePending();
+    expect(store().pending("legacy-thread")).toBeNull();
+    expect((await store().history("legacy-thread"))[0]).toMatchObject({
+      id: legacy,
+      status: "superseded",
+    });
+    await host.harness.lifecycle.dispose();
+  });
 });
 
 it.each([false, true])(

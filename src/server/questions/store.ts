@@ -13,11 +13,57 @@ import { buildToolResult, buildInteractionPayload } from "./translate.ts";
 import { copyAnswerAttachments } from "./attachments.ts";
 import {
   DELIVERED_QUESTION_PREFIX,
+  RECOVERED_QUESTION_PREFIX,
   deliveredQuestionResult,
   questionResultSchema,
   type QuestionHistory,
 } from "./history.ts";
 import { questionChannel } from "../../domain/changes.ts";
+import { UserError } from "../service.ts";
+
+/** Turn requests sent by Workstreams' own recap reminders and waiting checks. */
+const AUTOMATIC_REQUEST = /^\[Workstreams (?:recap|waiting) /;
+
+/** Events read back from the newest when checking whether a question's turn has passed. */
+const TURN_LOOKBACK = 100;
+
+function isNonSupersedingRequest(text: string): boolean {
+  const trimmed = text.trimStart();
+  return (
+    AUTOMATIC_REQUEST.test(trimmed) ||
+    trimmed.startsWith(DELIVERED_QUESTION_PREFIX) ||
+    trimmed.startsWith(RECOVERED_QUESTION_PREFIX)
+  );
+}
+
+function requestInputText(data: unknown): string {
+  const input = (data as { input?: unknown } | null)?.input;
+  if (!Array.isArray(input)) return "";
+  return input
+    .filter(
+      (part): part is { type: "text"; text: string } =>
+        part !== null &&
+        typeof part === "object" &&
+        "type" in part &&
+        part.type === "text" &&
+        "text" in part &&
+        typeof part.text === "string",
+    )
+    .map((part) => part.text)
+    .join("\n");
+}
+
+type PendingRow = {
+  id: string;
+  turn_id: string | null;
+  created_at: number | null;
+};
+
+type PendingRecord = PendingRow & {
+  payload: string;
+  hidden: number;
+  status: string;
+};
 
 export class QuestionStore {
   private live = new Set<string>();
@@ -27,6 +73,12 @@ export class QuestionStore {
    * dismissal of the decision: the question stays open and recoverable.
    */
   private released = new Set<string>();
+  /**
+   * Questions whose native waiter this process cancelled because a newer turn
+   * or message superseded them. The tool call leaves the superseded outcome
+   * intact when that cancellation arrives.
+   */
+  private superseded = new Set<string>();
   constructor(
     private db: Database,
     private bb: BbPluginApi,
@@ -63,25 +115,65 @@ export class QuestionStore {
     if (row) this.changed(row.thread_id);
   }
 
-  open(threadId: string, payload: InteractionPayload) {
+  private pendingRow(threadId: string): PendingRow | undefined {
+    return this.db
+      .prepare(
+        "SELECT id, turn_id, created_at FROM ws_question WHERE thread_id = ? AND status = 'pending' ORDER BY rowid DESC LIMIT 1",
+      )
+      .get(threadId) as PendingRow | undefined;
+  }
+
+  private pendingRecord(threadId: string): PendingRecord | undefined {
+    return this.db
+      .prepare(
+        "SELECT id, payload, hidden, status, turn_id, created_at FROM ws_question WHERE thread_id = ? AND status IN ('pending', 'sending') ORDER BY rowid DESC LIMIT 1",
+      )
+      .get(threadId) as PendingRecord | undefined;
+  }
+
+  async latestTurn(
+    threadId: string,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    try {
+      const [start] = await this.bb.sdk.threads.events.list({
+        threadId,
+        types: ["turn/started"],
+        order: "desc",
+        limit: "1",
+        ...(signal ? { signal } : {}),
+      });
+      return start?.type === "turn/started" && start.scope.kind === "turn"
+        ? start.scope.turnId
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  open(
+    threadId: string,
+    payload: InteractionPayload,
+    turnId: string | null = null,
+  ) {
+    // Supersede any earlier pending question on this thread before inserting
+    // the new one so only the newest question stays open.
+    const prior = this.markSuperseded(threadId);
     const id = randomUUID();
     this.db
       .prepare(
-        "INSERT INTO ws_question (id, thread_id, payload, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+        "INSERT INTO ws_question (id, thread_id, payload, status, created_at, turn_id) VALUES (?, ?, ?, 'pending', ?, ?)",
       )
-      .run(id, threadId, JSON.stringify(payload), Date.now());
+      .run(id, threadId, JSON.stringify(payload), Date.now(), turnId);
     this.live.add(id);
     this.changed(threadId);
+    if (prior?.wasLive)
+      void this.cancelSupersededInteraction(threadId, prior.id);
     return id;
   }
 
   pending(threadId: string) {
-    const row = this.db
-      .prepare(
-        "SELECT id, payload, hidden FROM ws_question WHERE thread_id = ? AND status IN ('pending', 'sending') ORDER BY rowid DESC LIMIT 1",
-      )
-      .get(threadId) as
-      { id: string; payload: string; hidden: number } | undefined;
+    const row = this.pendingRecord(threadId);
     return row
       ? {
           id: row.id,
@@ -149,13 +241,225 @@ export class QuestionStore {
     return this.released.delete(id);
   }
 
-  attach(threadId: string, interactionId: string) {
-    this.db
+  /**
+   * Whether the question's waiter was cancelled because a newer turn or
+   * message superseded it; reading it clears the mark.
+   */
+  takeSuperseded(id: string): boolean {
+    return this.superseded.delete(id);
+  }
+
+  private markSuperseded(
+    threadId: string,
+    onlyId?: string,
+  ): { id: string; wasLive: boolean } | null {
+    const row = onlyId
+      ? (this.db
+          .prepare(
+            "SELECT id FROM ws_question WHERE id = ? AND thread_id = ? AND status = 'pending'",
+          )
+          .get(onlyId, threadId) as { id: string } | undefined)
+      : this.pendingRow(threadId);
+    if (!row) return null;
+    const updated = this.db
       .prepare(
-        "UPDATE ws_question SET interaction_id = ? WHERE thread_id = ? AND status = 'pending'",
+        "UPDATE ws_question SET status = 'resolved', result = NULL, outcome = 'superseded' WHERE id = ? AND status = 'pending'",
       )
-      .run(interactionId, threadId);
+      .run(row.id);
+    if (!updated.changes) return null;
+    const wasLive = this.live.delete(row.id);
+    this.released.delete(row.id);
+    if (wasLive) this.superseded.add(row.id);
+    return { id: row.id, wasLive };
+  }
+
+  private async cancelSupersededInteraction(threadId: string, id: string) {
+    try {
+      const interaction = await this.activeInteraction(threadId, id);
+      if (interaction) {
+        await this.bb.sdk.threads.interactions.cancel({
+          threadId,
+          interactionId: interaction.id,
+        });
+      } else {
+        this.superseded.delete(id);
+      }
+    } catch (error) {
+      this.superseded.delete(id);
+      this.bb.log.warn(
+        `Cancelling superseded question ${id} failed: ${String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Marks any pending question for `threadId` as superseded and cancels its
+   * live native waiter, if any. Leaves a question whose answer is currently
+   * being sent (`status = 'sending'`) untouched.
+   */
+  async supersede(threadId: string, onlyId?: string): Promise<boolean> {
+    const marked = this.markSuperseded(threadId, onlyId);
+    if (!marked) return false;
     this.changed(threadId);
+    if (marked.wasLive)
+      await this.cancelSupersededInteraction(threadId, marked.id);
+    return true;
+  }
+
+  /**
+   * A non-automatic message is dispatching to `threadId`. Any pending question
+   * on that thread is superseded unless this message delivers a question
+   * answer.
+   */
+  async onDispatch(ctx: {
+    thread: { id: string };
+    input: { text: string };
+  }): Promise<boolean> {
+    if (isNonSupersedingRequest(ctx.input.text)) return false;
+    return this.supersede(ctx.thread.id);
+  }
+
+  /**
+   * A turn started in `threadId`. Supersedes any pending question whose turn
+   * has been passed by a newer turn or non-automatic message (covers paths
+   * that bypass `message.dispatch`, such as Send-now on a queued row, or
+   * turns that ran while the plugin was down). Never throws.
+   */
+  async onActive(threadId: string): Promise<boolean> {
+    const row = this.pendingRow(threadId);
+    if (!row) return false;
+    try {
+      if (await this.hasMovedOn(threadId, row))
+        return await this.supersede(threadId, row.id);
+    } catch {
+      // An unreadable event log leaves the question open; answering checks again.
+    }
+    return false;
+  }
+
+  /**
+   * A WorkstreamsRecap was accepted for `turnId`. Supersedes any pending
+   * question from an earlier turn, while leaving a question opened in the same
+   * turn open (for example, when the user dismissed its card and the agent
+   * finished that turn with a blocked recap).
+   */
+  async onRecap(threadId: string, turnId: string | null): Promise<boolean> {
+    const row = this.pendingRow(threadId);
+    if (!row) return false;
+    if (turnId !== null && row.turn_id !== null) {
+      if (row.turn_id === turnId) return false;
+      return this.supersede(threadId, row.id);
+    }
+    try {
+      if (await this.hasMovedOn(threadId, row))
+        return await this.supersede(threadId, row.id);
+    } catch {
+      // An unreadable event log leaves the question open; answering checks again.
+    }
+    return false;
+  }
+
+  /**
+   * Reconciles every open pending question on startup, superseding any whose
+   * thread moved on while this process was down.
+   */
+  async reconcilePending(): Promise<void> {
+    const rows = this.db
+      .prepare(
+        "SELECT DISTINCT thread_id FROM ws_question WHERE status = 'pending'",
+      )
+      .all() as { thread_id: string }[];
+    for (const { thread_id } of rows) {
+      await this.onActive(thread_id);
+    }
+  }
+
+  /**
+   * Whether the thread has moved on past a pending question: a turn request
+   * other than Workstreams' own reminders or a delivered question answer
+   * arrived after the question's turn started (or after the question was
+   * opened when its turn id was not recorded), or a newer non-automatic turn
+   * started after it.
+   */
+  private async hasMovedOn(
+    threadId: string,
+    row: Pick<PendingRow, "turn_id" | "created_at">,
+  ): Promise<boolean> {
+    const events = await this.bb.sdk.threads.events.list({
+      threadId,
+      types: ["turn/started", "client/turn/requested"],
+      order: "desc",
+      limit: String(TURN_LOOKBACK),
+    });
+    if (events.length === 0) return false;
+    let unexplainedTurns = 0;
+    if (row.turn_id !== null) {
+      for (const event of events) {
+        if (event.type === "turn/started") {
+          if (event.scope.kind === "turn" && event.scope.turnId === row.turn_id)
+            return unexplainedTurns > 0;
+          unexplainedTurns += 1;
+          continue;
+        }
+        const text = requestInputText(event.data);
+        if (isNonSupersedingRequest(text)) {
+          if (unexplainedTurns > 0) unexplainedTurns -= 1;
+          continue;
+        }
+        return true;
+      }
+      return events.length >= TURN_LOOKBACK || unexplainedTurns > 0;
+    }
+    if (row.created_at === null) return false;
+    for (const event of events) {
+      if (event.createdAt <= row.created_at) return unexplainedTurns > 0;
+      if (event.type === "turn/started") {
+        unexplainedTurns += 1;
+        continue;
+      }
+      const text = requestInputText(event.data);
+      if (isNonSupersedingRequest(text)) {
+        if (unexplainedTurns > 0) unexplainedTurns -= 1;
+        continue;
+      }
+      return true;
+    }
+    return events.length >= TURN_LOOKBACK || unexplainedTurns > 0;
+  }
+
+  attach(
+    threadId: string,
+    interactionId: string,
+    options?: { id?: string; turnId?: string | null },
+  ) {
+    if (options?.id) {
+      this.db
+        .prepare(
+          "UPDATE ws_question SET interaction_id = ?, turn_id = COALESCE(turn_id, ?) WHERE id = ? AND thread_id = ?",
+        )
+        .run(interactionId, options.turnId ?? null, options.id, threadId);
+    } else {
+      this.db
+        .prepare(
+          "UPDATE ws_question SET interaction_id = ?, turn_id = COALESCE(turn_id, ?) WHERE thread_id = ? AND status = 'pending'",
+        )
+        .run(interactionId, options?.turnId ?? null, threadId);
+    }
+    this.changed(threadId);
+  }
+
+  forget(threadId: string) {
+    const rows = this.db
+      .prepare("SELECT id FROM ws_question WHERE thread_id = ?")
+      .all(threadId) as { id: string }[];
+    for (const { id } of rows) {
+      this.live.delete(id);
+      this.released.delete(id);
+      this.superseded.delete(id);
+    }
+    this.db
+      .prepare("DELETE FROM ws_question WHERE thread_id = ?")
+      .run(threadId);
   }
 
   async atInteraction(
@@ -249,13 +553,18 @@ export class QuestionStore {
   finish(
     id: string,
     result?: ToolResult | null,
-    outcome: "answered" | "dismissed" | "unknown" = "unknown",
+    outcome: "answered" | "dismissed" | "superseded" | "unknown" = "unknown",
   ) {
     this.live.delete(id);
     this.released.delete(id);
+    this.superseded.delete(id);
+    const where =
+      outcome === "answered"
+        ? "WHERE id = ?"
+        : "WHERE id = ? AND status IN ('pending', 'sending')";
     this.db
       .prepare(
-        "UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? WHERE id = ?",
+        `UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? ${where}`,
       )
       .run(result ? JSON.stringify(result) : null, outcome, id);
     this.changedQuestion(id);
@@ -371,10 +680,17 @@ export class QuestionStore {
   }
 
   async answer(threadId: string, id: string, value: unknown) {
-    const pending = this.pending(threadId);
-    if (!pending || pending.id !== id)
+    const row = this.pendingRecord(threadId);
+    if (!row || row.id !== id)
       throw new Error("This question is no longer pending");
-    if (pending.recoverable) return this.recover(threadId, id, value, false);
+    if (!this.live.has(id)) return this.recover(threadId, id, value, false);
+    if (
+      row.status === "pending" &&
+      (await this.hasMovedOn(threadId, row).catch(() => false))
+    ) {
+      await this.supersede(threadId, id);
+      throw new UserError("This question was superseded by a newer turn.");
+    }
     const interaction = await this.activeInteraction(threadId, id);
     if (!interaction) throw new Error("This question is no longer active");
     await this.bb.sdk.threads.interactions.respond({
@@ -390,10 +706,10 @@ export class QuestionStore {
     value: unknown,
     dismiss: boolean,
   ) {
-    const pending = this.pending(threadId);
-    if (!pending || pending.id !== id)
+    const row = this.pendingRecord(threadId);
+    if (!row || row.id !== id)
       throw new Error("This question is no longer pending");
-    if (!pending.recoverable)
+    if (this.live.has(id))
       throw new Error("Answer the active question card instead");
     if (dismiss) {
       // Dismissal only clears the card. The user's next message reaches the
@@ -409,6 +725,14 @@ export class QuestionStore {
       this.changed(threadId);
       return;
     }
+    if (
+      row.status === "pending" &&
+      (await this.hasMovedOn(threadId, row).catch(() => false))
+    ) {
+      await this.supersede(threadId, id);
+      throw new UserError("This question was superseded by a newer turn.");
+    }
+    const payload = interactionPayloadSchema.parse(JSON.parse(row.payload));
     const submitted = interactionResponseSchema.parse(value);
     if (
       !Object.values(submitted.answers).some(
@@ -434,7 +758,7 @@ export class QuestionStore {
         thread.projectId,
         submitted,
       );
-      const result = buildToolResult(pending.payload, answer);
+      const result = buildToolResult(payload, answer);
       if (Object.keys(result.answers).length === 0)
         throw new Error("Please answer at least one question");
       const images = await Promise.all(

@@ -452,3 +452,76 @@ it.each(["pending", "unknown"] as const)(
     expect(slot.queryByText("No answer was retained")).toBeNull();
   },
 );
+
+it("renders a superseded question as read-only and transitions from pending on realtime updates", async () => {
+  const payload = {
+    questions: [
+      {
+        id: "q0",
+        prompt: "Which default status?",
+        shortLabel: "Status",
+        multiSelect: false,
+        allowFreeText: true,
+        options: [
+          {
+            value: "q0o0",
+            label: "Draft",
+            description: "Hidden until published.",
+          },
+        ],
+      },
+    ],
+  };
+  let status: "pending" | "superseded" = "pending";
+  const questionAt = vi.fn(() => ({
+    id: "saved",
+    at: 123,
+    status,
+    payload,
+    result: null,
+  }));
+  const slot = renderSlot(
+    { component: QuestionHistoryInline },
+    {
+      row: {
+        id: "thread:form:superseded",
+        threadId: "thread",
+        turnId: null,
+        kind: "workstreams/ask-user-question",
+        toolName: null,
+        status: "completed",
+        startedAt: 123,
+        completedAt: 124,
+      },
+      payload: null,
+      presentation: null,
+      thread: { id: "thread", providerId: "pi" },
+      Original: () => <p>Original row</p>,
+    },
+    { rpc: { question_at: questionAt } },
+  );
+
+  await slot.findByText("Awaiting your answer");
+  status = "superseded";
+  await slot.behavior.emitRealtime("question:thread", {});
+  await slot.findByText("Superseded by a newer turn");
+  expect(slot.getByText(/Question · superseded/)).toBeTruthy();
+
+  // Settled: further signals do not re-query.
+  const callsAfterSettled = questionAt.mock.calls.length;
+  await slot.behavior.emitRealtime("question:thread", {});
+  await act(async () => {});
+  expect(questionAt).toHaveBeenCalledTimes(callsAfterSettled);
+
+  // Expanding shows read-only original options and the superseded notice.
+  fireEvent.click(slot.getByRole("button", { expanded: false }));
+  expect(slot.getByText("Draft")).toBeTruthy();
+  expect(
+    slot.getAllByText("Superseded by a newer turn").length,
+  ).toBeGreaterThanOrEqual(1);
+  expect(
+    slot.container.querySelector(
+      "input, textarea, [role=radio], [role=checkbox], [contenteditable=true]",
+    ),
+  ).toBeNull();
+});

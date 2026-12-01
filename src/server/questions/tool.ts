@@ -62,7 +62,10 @@ export function registerQuestionTool(
       let durableId: string | undefined;
       let result;
       try {
-        durableId = store?.open(ctx.threadId, payload);
+        const turnId = store
+          ? await store.latestTurn(ctx.threadId, ctx.signal)
+          : null;
+        durableId = store?.open(ctx.threadId, payload, turnId);
         result = await bb.ui.requestInput(
           {
             threadId: ctx.threadId,
@@ -93,6 +96,13 @@ export function registerQuestionTool(
       }
 
       if (result.outcome === "cancelled") {
+        // A newer turn or message superseded this question and cancelled its
+        // native waiter; keep the superseded outcome intact.
+        if (durableId && store?.takeSuperseded(durableId)) {
+          return errorResult(
+            "The earlier question was superseded by a newer turn.",
+          );
+        }
         // Reload and turn interruption lose the native waiter, not the user's
         // outstanding decision. Dismissing the card also cancels the waiter,
         // so the composer can send, and leaves the question open for them.

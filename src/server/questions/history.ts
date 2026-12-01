@@ -66,7 +66,7 @@ export const questionResultSchema = z.object({
 export const questionHistorySchema = z.object({
   id: z.string(),
   at: z.number().nullable(),
-  status: z.enum(["answered", "dismissed", "pending", "unknown"]),
+  status: z.enum(["answered", "dismissed", "superseded", "pending", "unknown"]),
   payload: interactionPayloadSchema,
   result: questionResultSchema.nullable(),
 });
