@@ -36,6 +36,8 @@ export type ComposeRequest = {
   response: string;
   title: string;
   workstream: DocumentWorkstream | null;
+  /** Thread checkout root when known, so repo files become relative links. */
+  workspaceRoot?: string | null;
   prefs: PresentationPrefs;
   signal: AbortSignal;
 };
@@ -78,6 +80,7 @@ export class PostTurnPresenter {
       compose: Compose;
       title: (threadId: string) => string;
       workstream: (threadId: string) => DocumentWorkstream | null;
+      workspaceRoot?: (threadId: string) => string | null;
       /** A thread's documents changed. */
       changed: (threadId: string) => void;
       log: BbPluginApi["log"];
@@ -197,6 +200,7 @@ export class PostTurnPresenter {
               .title(message.threadId)
               .slice(0, PRESENTATION_LIMITS.titleChars),
             workstream,
+            workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
             prefs: this.deps.prefs(),
             signal: AbortSignal.any([this.controller.signal, cancel.signal]),
           });

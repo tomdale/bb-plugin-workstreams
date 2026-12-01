@@ -356,6 +356,172 @@ describe("checks summaries", () => {
       ]),
     ).toBe("3 tests failed, 2 tests skipped");
   });
+
+  it("names a single passed check in its folded summary when short", () => {
+    expect(checksSummary([{ name: "Unit tests", result: "passed" }])).toBe(
+      "Unit tests passed",
+    );
+    expect(checksSummary([{ name: "x".repeat(65), result: "passed" }])).toBe(
+      "The check passed",
+    );
+  });
+});
+
+describe("interactive spans and structured blocks", () => {
+  it("validates inline file/url spans, rows, links, code blocks, and rich list items", () => {
+    const candidate: BlocksDocument = {
+      version: 1,
+      blocks: [
+        {
+          type: "section",
+          title: "Ruleset applied",
+          blocks: [
+            {
+              type: "rows",
+              title: "Changes",
+              items: [
+                {
+                  label: "Docs",
+                  text: [
+                    "Updated ",
+                    {
+                      file: "README.md",
+                      label: "README.md",
+                      line: 12,
+                      endLine: 20,
+                    },
+                    " and ",
+                    { url: "https://example.com/spec", label: "Sync spec" },
+                    ".",
+                  ],
+                  detail: "Committed a1b2c3d.",
+                },
+              ],
+            },
+            {
+              type: "list",
+              ordered: true,
+              items: [
+                {
+                  text: "First step",
+                  detail: ["See ", { file: "src/app.ts" }],
+                },
+                "Plain step",
+              ],
+            },
+            {
+              type: "links",
+              title: "Outputs",
+              items: [
+                {
+                  label: "Settings preview (dark)",
+                  file: "/tmp/shots/Settings preview.png",
+                },
+                { label: "Sync design doc", url: "https://example.com/spec" },
+              ],
+            },
+            {
+              type: "code",
+              label: "CLI output",
+              code: "docs/guide.md:14  intent\n```nested```",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(candidate)).toEqual({
+      ok: true,
+      document: candidate,
+    });
+    const text = documentText(candidate);
+    expect(text).toContain(
+      "- Docs: Updated [README.md](README.md#L12-L20) and [Sync spec](https://example.com/spec).\n  Committed a1b2c3d.",
+    );
+    expect(text).toContain(
+      "1. First step\n   See [app.ts](src/app.ts)\n2. Plain step",
+    );
+    expect(text).toContain(
+      "- [Settings preview (dark)](/tmp/shots/Settings%20preview.png)\n- [Sync design doc](https://example.com/spec)",
+    );
+    expect(text).toContain(
+      "````\ndocs/guide.md:14  intent\n```nested```\n````",
+    );
+  });
+
+  it("rejects unsafe link targets, directory paths, traversal, and bad line ranges", () => {
+    expect(
+      issuesOf({
+        version: 1,
+        blocks: [
+          {
+            type: "paragraph",
+            text: [
+              { url: "javascript:alert(1)", label: "Bad" },
+              " ",
+              { file: "../secret.txt", label: "Escape" },
+              " ",
+              { file: "src/dir/", label: "Dir" },
+              " ",
+              { file: "src/a.ts#L10", label: "Hash" },
+              " ",
+              { file: "src/b.ts", line: 20, endLine: 10 },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        path: "blocks[0].text[0].url",
+        message: "Use an https:// or http:// URL.",
+      },
+      {
+        path: "blocks[0].text[2].file",
+        message: "Relative file paths cannot use '..'.",
+      },
+      {
+        path: "blocks[0].text[4].file",
+        message: "Link a file, not a directory.",
+      },
+      {
+        path: "blocks[0].text[6].file",
+        message: "Put line numbers in line and endLine rather than #L in file.",
+      },
+      {
+        path: "blocks[0].text[8].endLine",
+        message: "endLine must be at least line.",
+      },
+    ]);
+  });
+
+  it("enforces bounds on rows, links, and code blocks", () => {
+    expect(
+      issuesOf({
+        version: 1,
+        blocks: [
+          {
+            type: "rows",
+            items: [
+              { label: "x".repeat(DOCUMENT_LIMITS.rowLabel + 1), text: "ok" },
+            ],
+          },
+          {
+            type: "links",
+            items: [
+              {
+                label: "x".repeat(DOCUMENT_LIMITS.linkLabel + 1),
+                url: "https://example.com",
+              },
+            ],
+          },
+          { type: "code", code: "   " },
+        ],
+      }).map((issue) => issue.path),
+    ).toEqual([
+      "blocks[0].items[0].label",
+      "blocks[1].items[0].label",
+      "blocks[2].code",
+    ]);
+  });
 });
 
 describe("documentText", () => {

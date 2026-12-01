@@ -968,22 +968,27 @@ it is on:
   item ids, then composes an enhanced document for it on the analysis machine.
   An interrupted or failed turn, a turn with no final text, a reply block, and a
   response over 24,000 characters get nothing.
-- Workstreams draws the document below the original response, which stays as the
-  agent wrote it. A `@thread:<id>` mention in the document's text draws as a
-  clickable thread chip. BB's stored messages, the CLI, exports, notifications,
+- Workstreams draws the document below the original response, which BB keeps as
+  the agent wrote it. Interactive elements match the recap card: `@thread:<id>`
+  mentions (including code-wrapped ones) draw as clickable thread chips,
+  lowercase commit hashes draw shortened with click-to-copy using your commit
+  hash colors, file links open BB's file preview (workspace-relative or host
+  paths, with optional line ranges), HTTP(S) URLs open directly, and code blocks
+  include a Copy button. BB's stored messages, the CLI, exports, notifications,
   forks, and the agent's own context keep the original. **Copy** copies the
-  document's complete text form, folded check rows included.
+  document's complete Markdown text, folded check rows included.
 - Composition is a bounded loop with one tool, `preview_document`. The model
-  receives the response, the thread's title, and its workstream; each preview
-  validates the candidate and, when it is valid, returns screenshots at 720px
-  and 360px, layout diagnostics, which blocks are folded, and the text form. At
-  most 3 previews, 5 model calls, and 150 seconds per composition. The final
-  answer is `null` or exactly the last document that previewed successfully, and
-  the server validates it again before storing it.
+  receives the response, the thread's title, its workstream, and its checkout
+  root when known; each preview validates the candidate and, when valid, returns
+  screenshots at 720px and 360px, layout diagnostics, which blocks are folded,
+  and the text form. At most 3 previews, 5 model calls, and 150 seconds per
+  composition. The final answer is `null` or the last document that previewed
+  successfully, and the server validates it again before storing it.
 - Previews render the same component and stylesheet as the appended view, as
   static markup in a private headless Chrome on the analysis machine. The page
   has no script, a Content-Security-Policy that blocks every fetch, and no host
-  name resolution; the model's data can only become text.
+  name resolution; the renderer draws the model's data as text and validated
+  links.
 - One document is stored per assistant message, so a repeated turn end, a second
   pane, a scroll, or a reload reads it without another model call. A document
   composed after a newer turn started still appears under the response it was
@@ -1004,11 +1009,13 @@ it is on:
   sends the thread a message, its **Approve** and replies are gone. Recap
   reminders and waiting checks leave it open.
 
-The document format is typed JSON: paragraphs, lists, sections, checks with
-reported test totals, tables, notes, and callouts, with code spans inside text,
-or a plan with steps, risks, notes, and suggested replies. The validator rejects
-unknown fields, HTML in text, and documents over 24,000 characters or 40 blocks,
-naming the field at fault. The composing model must be an AI Gateway model (a Pi
+The document format is typed JSON: paragraphs, labelled rows, lists with
+optional secondary details, link chip strips, code blocks, sections, checks with
+reported test totals, tables, notes, and callouts (with inline code, file-link,
+and URL spans), or a plan with steps, risks, notes, and suggested replies. The
+validator rejects unknown fields, unsafe URL schemes, directory paths, HTML in
+text, and documents over 24,000 characters or 40 blocks, pointing to the field
+at fault. The composing model must be an AI Gateway model (a Pi
 `vercel-ai-gateway/…` pick) that accepts tools and images, and the analysis
 machine needs Chrome (or `CHROME_PATH`).
 

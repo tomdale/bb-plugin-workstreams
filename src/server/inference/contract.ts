@@ -63,6 +63,7 @@ export const hostContract = defineRpcContract({
         response: z.string().min(1).max(PRESENTATION_LIMITS.responseChars),
         title: z.string().max(PRESENTATION_LIMITS.titleChars),
         workstream: documentWorkstreamSchema.nullable(),
+        workspaceRoot: z.string().max(1_024).nullable().optional(),
         theme: z.enum(["light", "dark"]),
       })
       .strict(),

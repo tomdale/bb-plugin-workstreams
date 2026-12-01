@@ -4,13 +4,14 @@
  * presentation model inspects is what a reader sees.
  *
  * It imports nothing from the BB SDK: the preview host renders it to static
- * markup outside BB, with no script. Anything interactive is supplied by the
- * caller (the Copy action, its icon from BB's icon set, and a plan's Approve
- * and replies), and folded content uses `<details>`, which opens without
- * script.
+ * markup outside BB, with no script. Interactive affordances (the Copy action,
+ * thread chips, copyable commit hashes, file previews, external links, code
+ * copy, and a plan's Approve and replies) are supplied by the caller through
+ * props and `DocumentInteractionsContext`, while folded content uses
+ * `<details>`, which opens without script.
  *
- * Every string is rendered as React text, so a document's content can never
- * become markup.
+ * Every string is rendered as React text, and links are validated paths or
+ * HTTP(S) URLs, so a document's content can never become markup.
  */
 import {
   createContext,
@@ -19,25 +20,40 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../../components/ui/button.tsx";
+import { isCommitHash, splitCommitHashes } from "../../domain/commitHash.ts";
 import {
   checksSummary,
+  fileDisplayLabel,
   foldedTotals,
   isPlanDocument,
+  listItemParts,
   plainText,
   scopeQualifier,
   totalsText,
   type Block,
   type EnhancedDocument,
+  type LinkItem,
   type Plan,
   type RichText,
 } from "../../domain/postTurn/document.ts";
-import { splitThreadMentions } from "../../domain/threadMentions.ts";
+import {
+  exactThreadMention,
+  splitThreadMentions,
+} from "../../domain/threadMentions.ts";
 import type {
   DocumentWorkstream,
   PlanOutcome,
 } from "../../domain/postTurn/message.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
-import { CHECK, Glyph, MARK_CLASS } from "../recap/marks.tsx";
+import {
+  CHECK,
+  CHIP_CLASS,
+  FILE,
+  Glyph,
+  LABEL_CLASS,
+  LINK,
+  MARK_CLASS,
+} from "../recap/marks.tsx";
 import { STATUS_ROW_CLASS, StatusMark, StatusWord } from "../reply/Panel.tsx";
 import { CHECK_STATUS, reportsFailure } from "../reply/status.ts";
 import { SECONDARY_CLASS } from "../reply/type.ts";
@@ -47,34 +63,232 @@ const PATH = "data-doc-path";
 
 const CHEVRON = "M6 4 10 8 6 12";
 const CHEVRON_UP = "M4 10 8 6 12 10";
+const COPY =
+  "M5.5 5.5v-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2 M3.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z";
 const INFO =
   "M8 2.75a5.25 5.25 0 1 0 0 10.5 5.25 5.25 0 1 0 0-10.5Z M8 7.25v3.5 M8 5.25v.01";
+const USER =
+  "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M3.25 13.5a4.75 4.75 0 0 1 9.5 0";
+
+/** Inline clickable link style, matching BB's file/timeline accent. */
+export const INLINE_LINK_CLASS =
+  "text-file-accent underline decoration-file-accent/35 underline-offset-[3px] hover:decoration-file-accent";
 
 /**
- * Draws a thread mention. The caller supplies it because a thread chip needs
- * the SDK; without one, as in the preview, a mention stays the text it was
- * written as.
+ * Draws a thread mention. Kept as a standalone context for callers that supply
+ * only thread chips; `DocumentInteractionsContext` carries the full set.
  */
 export const ThreadMention = createContext<
   ((threadId: string) => ReactNode) | null
 >(null);
 
-/** A literal string, with each `@thread:<id>` mention drawn by `ThreadMention`. */
-function Literal({ text }: { text: string }) {
-  const mention = useContext(ThreadMention);
-  if (!mention) return <>{text}</>;
+export type DocumentFileLinkProps = {
+  file: string;
+  label: string;
+  line?: number;
+  endLine?: number;
+  chip?: boolean;
+};
+
+export type DocumentUrlLinkProps = {
+  url: string;
+  label: string;
+  chip?: boolean;
+};
+
+/**
+ * Interactive renderers supplied by the live BB host (`PostTurnDocuments`).
+ * In the static preview host, none are supplied and `DocumentView` draws the
+ * same visual shapes as static elements so screenshots reflect the live view.
+ */
+export type DocumentInteractions = {
+  thread?: (threadId: string) => ReactNode;
+  sha?: (sha: string) => ReactNode;
+  file?: (props: DocumentFileLinkProps) => ReactNode;
+  url?: (props: DocumentUrlLinkProps) => ReactNode;
+  copyCode?: (code: string) => ReactNode;
+};
+
+export const DocumentInteractionsContext =
+  createContext<DocumentInteractions | null>(null);
+
+function StaticSha({ sha }: { sha: string }) {
+  return (
+    <span
+      data-doc-sha={sha}
+      className="inline-flex items-baseline gap-0.5 font-mono text-[0.923em] text-(--ws-hash-digits)"
+    >
+      <span>
+        {[...sha.slice(0, 7)].map((char, index) =>
+          /[a-f]/.test(char) ? (
+            <span key={index} className="text-(--ws-hash-letters)">
+              {char}
+            </span>
+          ) : (
+            char
+          ),
+        )}
+      </span>
+      <Glyph
+        path={COPY}
+        className="size-[0.9em] shrink-0 self-center opacity-50"
+      />
+    </span>
+  );
+}
+
+function CommitHash({ sha }: { sha: string }) {
+  const interactions = useContext(DocumentInteractionsContext);
+  if (interactions?.sha) return <>{interactions.sha(sha)}</>;
+  return <StaticSha sha={sha} />;
+}
+
+function FileChipLabel({ label }: { label: string }) {
   return (
     <>
-      {splitThreadMentions(text).map((part, i) =>
+      <Glyph path={FILE} className="h-3 w-3 shrink-0 opacity-70" />
+      <span className="truncate">{label}</span>
+    </>
+  );
+}
+
+function UrlChipLabel({ label }: { label: string }) {
+  return (
+    <>
+      <Glyph path={LINK} className="h-3 w-3 shrink-0 opacity-70" />
+      <span className="truncate">{label}</span>
+    </>
+  );
+}
+
+export { FileChipLabel, UrlChipLabel };
+
+function InlineFileLink({
+  file,
+  label,
+  line,
+  endLine,
+}: {
+  file: string;
+  label: string;
+  line?: number;
+  endLine?: number;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  if (interactions?.file)
+    return (
+      <>{interactions.file({ file, label, line, endLine, chip: false })}</>
+    );
+  return (
+    <span data-doc-file={file} className={INLINE_LINK_CLASS}>
+      {label}
+    </span>
+  );
+}
+
+function InlineUrlLink({ url, label }: { url: string; label: string }) {
+  const interactions = useContext(DocumentInteractionsContext);
+  if (interactions?.url)
+    return <>{interactions.url({ url, label, chip: false })}</>;
+  return (
+    <span data-doc-url={url} className={INLINE_LINK_CLASS}>
+      {label}
+    </span>
+  );
+}
+
+const BARE_URL = /https?:\/\/[^\s<>()]+/g;
+const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
+
+function splitBareUrls(text: string): (string | { url: string })[] {
+  const parts: (string | { url: string })[] = [];
+  let at = 0;
+  for (const match of text.matchAll(BARE_URL)) {
+    const raw = match[0];
+    const clean = raw.replace(TRAILING_URL_PUNCT, "");
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") continue;
+    } catch {
+      continue;
+    }
+    if (match.index > at) parts.push(text.slice(at, match.index));
+    parts.push({ url: clean });
+    at = match.index + clean.length;
+  }
+  if (at < text.length || parts.length === 0) parts.push(text.slice(at));
+  return parts;
+}
+
+function ThreadChip({ threadId }: { threadId: string }) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const mention = interactions?.thread ?? useContext(ThreadMention);
+  if (!mention) {
+    return (
+      <span
+        data-doc-thread={threadId}
+        className="-my-[0.5em] inline-flex max-w-[16rem] items-baseline gap-0.5 rounded-full border border-border bg-surface-raised/50 py-0.5 pl-1 pr-1.5 align-middle text-[11px] font-normal leading-4 text-foreground" /* slop-ok: 2 Matches BB's native thread mention chip */
+      >
+        <Glyph
+          path={USER}
+          className="size-3 shrink-0 self-center text-muted-foreground"
+        />
+        <span className="min-w-0 truncate">{threadId}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="-my-[0.5em] inline-block max-w-[16rem] align-middle leading-none [&>a]:text-[0.85em]">
+      {mention(threadId)}
+    </span>
+  );
+}
+
+/**
+ * A literal string, with `@thread:<id>` mentions, bare HTTP(S) URLs, and
+ * lowercase commit hashes rendered through the active interaction context
+ * (or their static preview form).
+ */
+function Literal({ text }: { text: string }) {
+  const renderHashes = (chunk: string, keyPrefix: string) => {
+    const parts = splitCommitHashes(chunk);
+    if (parts.length === 1 && typeof parts[0] === "string") return chunk;
+    return parts.map((part, j) =>
+      typeof part === "string" ? (
+        <span key={`${keyPrefix}-${j}`}>{part}</span>
+      ) : (
+        <CommitHash key={`${keyPrefix}-${j}`} sha={part.sha} />
+      ),
+    );
+  };
+  const renderUrlsAndHashes = (chunk: string, keyPrefix: string) => {
+    const parts = splitBareUrls(chunk);
+    if (parts.length === 1 && typeof parts[0] === "string")
+      return renderHashes(chunk, keyPrefix);
+    return parts.map((part, j) =>
+      typeof part === "string" ? (
+        <span key={`${keyPrefix}-u${j}`}>
+          {renderHashes(part, `${keyPrefix}-u${j}`)}
+        </span>
+      ) : (
+        <InlineUrlLink
+          key={`${keyPrefix}-u${j}`}
+          url={part.url}
+          label={part.url}
+        />
+      ),
+    );
+  };
+  const mentions = splitThreadMentions(text);
+  if (mentions.length === 1 && typeof mentions[0] === "string")
+    return <>{renderUrlsAndHashes(text, "t")}</>;
+  return (
+    <>
+      {mentions.map((part, i) =>
         typeof part === "string" ? (
-          part
+          <span key={i}>{renderUrlsAndHashes(part, `m${i}`)}</span>
         ) : (
-          <span
-            key={i}
-            className="-my-[0.5em] inline-block max-w-[16rem] align-middle leading-none [&>a]:text-[0.85em]"
-          >
-            {mention(part.threadId)}
-          </span>
+          <ThreadChip key={i} threadId={part.threadId} />
         ),
       )}
     </>
@@ -85,21 +299,194 @@ function Rich({ text }: { text: RichText }) {
   if (typeof text === "string") return <Literal text={text} />;
   return (
     <>
-      {text.map((span, i) =>
-        typeof span === "string" ? (
-          <span key={i}>
-            <Literal text={span} />
-          </span>
-        ) : (
-          <code
+      {text.map((span, i) => {
+        if (typeof span === "string")
+          return (
+            <span key={i}>
+              <Literal text={span} />
+            </span>
+          );
+        if ("code" in span) {
+          const threadId = exactThreadMention(span.code);
+          if (threadId) return <ThreadChip key={i} threadId={threadId} />;
+          if (isCommitHash(span.code))
+            return <CommitHash key={i} sha={span.code.trim()} />;
+          return (
+            <code
+              key={i}
+              className="rounded-sm bg-surface-recessed px-1 py-px font-mono text-[12px]"
+            >
+              {span.code}
+            </code>
+          );
+        }
+        if ("url" in span)
+          return <InlineUrlLink key={i} url={span.url} label={span.label} />;
+        return (
+          <InlineFileLink
             key={i}
-            className="rounded-sm bg-surface-recessed px-1 py-px font-mono text-[12px]"
-          >
-            {span.code}
-          </code>
-        ),
-      )}
+            file={span.file}
+            label={
+              span.label ?? fileDisplayLabel(span.file, span.line, span.endLine)
+            }
+            line={span.line}
+            endLine={span.endLine}
+          />
+        );
+      })}
     </>
+  );
+}
+
+function Rows({
+  block,
+  path,
+}: {
+  block: Extract<Block, { type: "rows" }>;
+  path: string;
+}) {
+  return (
+    <div {...{ [PATH]: path }} data-doc-rows="" className="min-w-0">
+      {block.title ? (
+        <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
+          <Rich text={block.title} />
+        </p>
+      ) : null}
+      <dl className="m-0 grid grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)] gap-x-4 divide-y divide-border @max-[24rem]/doc:grid-cols-1">
+        {block.items.map((item, i) => (
+          <div
+            key={i}
+            {...{ [PATH]: `${path}.items[${i}]` }}
+            className="col-span-full grid grid-cols-subgrid gap-y-0.5 py-2 first:pt-0 last:pb-0 @max-[24rem]/doc:grid-cols-1"
+          >
+            <dt
+              className={`${LABEL_CLASS} whitespace-nowrap text-muted-foreground`}
+            >
+              <Rich text={item.label} />
+            </dt>
+            <dd className="m-0 min-w-0">
+              <div className="[text-wrap:pretty]">
+                <Rich text={item.text} />
+              </div>
+              {item.detail ? (
+                <div
+                  className={`mt-0.5 text-muted-foreground [text-wrap:pretty] ${SECONDARY_CLASS}`}
+                >
+                  <Rich text={item.detail} />
+                </div>
+              ) : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function LinksBlock({
+  block,
+  path,
+}: {
+  block: Extract<Block, { type: "links" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const renderChip = (item: LinkItem) => {
+    if ("url" in item) {
+      if (interactions?.url)
+        return interactions.url({
+          url: item.url,
+          label: item.label,
+          chip: true,
+        });
+      return (
+        <span
+          data-doc-url={item.url}
+          className={
+            CHIP_CLASS
+          } /* slop-ok: 2 Matches RecapCard's Links pill chips */
+        >
+          <UrlChipLabel label={item.label} />
+        </span>
+      );
+    }
+    if (interactions?.file)
+      return interactions.file({
+        file: item.file,
+        label: item.label,
+        line: item.line,
+        endLine: item.endLine,
+        chip: true,
+      });
+    return (
+      <span
+        data-doc-file={item.file}
+        className={
+          CHIP_CLASS
+        } /* slop-ok: 2 Matches RecapCard's Links pill chips */
+      >
+        <FileChipLabel label={item.label} />
+      </span>
+    );
+  };
+  return (
+    <div {...{ [PATH]: path }} data-doc-links="" className="min-w-0">
+      {block.title ? (
+        <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
+          <Rich text={block.title} />
+        </p>
+      ) : null}
+      <ul
+        aria-label={block.title ? plainText(block.title) : "Links"}
+        className="m-0 flex list-none flex-wrap gap-1.5 p-0"
+      >
+        {block.items.map((item, i) => (
+          <li
+            key={i}
+            {...{ [PATH]: `${path}.items[${i}]` }}
+            className="min-w-0 max-w-full"
+          >
+            {renderChip(item)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CodeBlock({
+  block,
+  path,
+}: {
+  block: Extract<Block, { type: "code" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const copy = interactions?.copyCode
+    ? interactions.copyCode(block.code)
+    : null;
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-code=""
+      className="min-w-0 overflow-hidden rounded-md bg-surface-recessed"
+    >
+      {block.label || copy ? (
+        <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
+          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground">
+            {block.label ? <Rich text={block.label} /> : null}
+          </span>
+          {copy}
+        </div>
+      ) : null}
+      <pre
+        data-doc-scroll=""
+        tabIndex={0}
+        className="m-0 overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[18px] text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <code>{block.code}</code>
+      </pre>
+    </div>
   );
 }
 
@@ -262,8 +649,9 @@ function Table({
 
 /**
  * Blocks in order. The first top-level section's title is the document's
- * headline, in the workstream's color; later top-level sections take a plain
- * heading, and a nested section a smaller one.
+ * headline, in the workstream's color; later top-level sections sit behind a
+ * hairline divider with a quieter heading, and a nested section takes a muted
+ * subheading.
  */
 function Blocks({
   blocks,
@@ -284,7 +672,7 @@ function Blocks({
         switch (block.type) {
           case "paragraph":
             return (
-              <p key={i} {...data} className="m-0">
+              <p key={i} {...data} className="m-0 [text-wrap:pretty]">
                 <Rich text={block.text} />
               </p>
             );
@@ -294,16 +682,32 @@ function Blocks({
               <List
                 key={i}
                 {...data}
-                className={`m-0 space-y-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}
+                className={`m-0 space-y-1.5 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}
               >
-                {block.items.map((item, j) => (
-                  <li key={j}>
-                    <Rich text={item} />
-                  </li>
-                ))}
+                {block.items.map((item, j) => {
+                  const parts = listItemParts(item);
+                  return (
+                    <li key={j} className="[text-wrap:pretty]">
+                      <Rich text={parts.text} />
+                      {parts.detail ? (
+                        <div
+                          className={`mt-0.5 text-muted-foreground ${SECONDARY_CLASS}`}
+                        >
+                          <Rich text={parts.detail} />
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </List>
             );
           }
+          case "rows":
+            return <Rows key={i} block={block} path={at} />;
+          case "links":
+            return <LinksBlock key={i} block={block} path={at} />;
+          case "code":
+            return <CodeBlock key={i} block={block} path={at} />;
           case "note":
             return (
               <div
@@ -316,7 +720,7 @@ function Blocks({
                   path={INFO}
                   className={`${MARK_CLASS} text-(--ws-review-text)`}
                 />
-                <p className="m-0">
+                <p className="m-0 [text-wrap:pretty]">
                   <Rich text={block.text} />
                 </p>
               </div>
@@ -336,11 +740,11 @@ function Blocks({
                     <Rich text={block.label} />
                   </p>
                 ) : null}
-                <p className="m-0 text-[15px] font-semibold leading-[22px] text-foreground">
+                <p className="m-0 text-[15px] font-semibold leading-[22px] text-foreground [text-wrap:pretty]">
                   <Rich text={block.title} />
                 </p>
                 {block.text ? (
-                  <p className="m-0 mt-1 text-muted-foreground">
+                  <p className="m-0 mt-1 text-muted-foreground [text-wrap:pretty]">
                     <Rich text={block.text} />
                   </p>
                 ) : null}
@@ -355,18 +759,20 @@ function Blocks({
               <section
                 key={i}
                 {...data}
-                className="flex min-w-0 flex-col gap-3"
+                className={`flex min-w-0 flex-col gap-3 ${
+                  depth === 0 && i > 0 ? "border-t border-border pt-3" : ""
+                }`}
               >
                 {headline === i ? (
-                  <h3 className="ws-workstream-name m-0 text-[16px] font-semibold leading-[23px]">
+                  <h3 className="ws-workstream-name m-0 text-[16px] font-semibold leading-[23px] tracking-[-0.01em] [text-wrap:balance]">
                     <Rich text={block.title} />
                   </h3>
                 ) : depth === 0 ? (
-                  <h3 className="m-0 text-[15px] font-semibold leading-[22px] text-foreground">
+                  <h3 className="m-0 text-[13px] font-semibold leading-[19px] text-foreground">
                     <Rich text={block.title} />
                   </h3>
                 ) : (
-                  <h4 className="m-0 text-[13px] font-semibold leading-[19px] text-foreground">
+                  <h4 className="m-0 text-[12px] font-semibold leading-[18px] text-muted-foreground">
                     <Rich text={block.title} />
                   </h4>
                 )}
@@ -660,7 +1066,7 @@ export function DocumentView({
       </header>
       <div
         data-doc-body=""
-        className="flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
+        className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
       >
         <Blocks blocks={document.blocks} path="blocks" depth={0} />
       </div>

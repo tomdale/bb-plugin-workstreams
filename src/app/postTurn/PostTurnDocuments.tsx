@@ -19,12 +19,15 @@ import {
   Component,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  UrlLink,
+  experimental_FileLink as FileLink,
   experimental_Icon as Icon,
   useRealtime,
   useRpc,
@@ -42,11 +45,23 @@ import {
   type DocumentWorkstream,
   type PlanOutcome,
 } from "../../domain/postTurn/message.ts";
+import { fileTarget } from "../../domain/recap.ts";
+import { evidenceFilePath } from "../../domain/replyComponents.ts";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
+import { CHIP_CLASS } from "../recap/marks.tsx";
+import { useRecapPrefs } from "../recap/prefs.ts";
+import { HashColors, Sha } from "../recap/Sha.tsx";
+import { useReplyWorkspace } from "../reply/workspace.ts";
 import {
+  DocumentInteractionsContext,
   DocumentView,
-  ThreadMention,
+  FileChipLabel,
+  INLINE_LINK_CLASS,
+  UrlChipLabel,
+  type DocumentFileLinkProps,
+  type DocumentInteractions,
+  type DocumentUrlLinkProps,
   type PlanControls,
 } from "./DocumentView.tsx";
 
@@ -80,6 +95,36 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
 const drawThread = (threadId: string) => (
   <ActivityThreadLink threadId={threadId} fallback={threadId} />
 );
+
+const drawSha = (sha: string) => <Sha sha={sha} />;
+
+function CodeCopyButton({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard?.writeText(code).then(
+          () => setCopied(true),
+          () => {},
+        );
+      }}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <Icon
+        name={copied ? "Check" : "Copy"}
+        aria-hidden
+        className="size-3 shrink-0"
+      />
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
 
 type Answer = NonNullable<PlanControls["sending"]>;
 
@@ -129,6 +174,61 @@ function usePlanControls(item: Item): PlanControls {
 
 function DocumentPanel({ item }: { item: Item }) {
   const scope = usePortalScopeProps();
+  const threadId = parseAssistantRowId(item.messageId)?.threadId ?? null;
+  const workspace = useReplyWorkspace(threadId);
+  const files = workspace?.files ?? null;
+  const { prefs: recapPrefs } = useRecapPrefs();
+  const hashDigits = recapPrefs?.hashDigits ?? null;
+  const hashLetters = recapPrefs?.hashLetters ?? null;
+  const hashColors = useMemo(
+    () => ({ digits: hashDigits, letters: hashLetters }),
+    [hashDigits, hashLetters],
+  );
+  const interactions = useMemo<DocumentInteractions>(
+    () => ({
+      thread: drawThread,
+      sha: drawSha,
+      file: ({ file, label, line, endLine, chip }: DocumentFileLinkProps) => {
+        const resolved = evidenceFilePath(file, files?.root ?? null);
+        const target = resolved ? fileTarget(resolved, files) : null;
+        const location = line
+          ? {
+              kind: "range" as const,
+              startLine: line,
+              endLine: endLine ?? line,
+            }
+          : null;
+        const content = chip ? <FileChipLabel label={label} /> : label;
+        if (target) {
+          return (
+            <FileLink
+              target={target}
+              location={location}
+              title={file}
+              className={chip ? CHIP_CLASS : INLINE_LINK_CLASS}
+            >
+              {content}
+            </FileLink>
+          );
+        }
+        return (
+          <span
+            title={file}
+            className={chip ? CHIP_CLASS : "font-mono text-[12px]"}
+          >
+            {content}
+          </span>
+        );
+      },
+      url: ({ url, label, chip }: DocumentUrlLinkProps) => (
+        <UrlLink href={url} className={chip ? CHIP_CLASS : INLINE_LINK_CLASS}>
+          {chip ? <UrlChipLabel label={label} /> : label}
+        </UrlLink>
+      ),
+      copyCode: (code: string) => <CodeCopyButton code={code} />,
+    }),
+    [files],
+  );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -145,28 +245,30 @@ function DocumentPanel({ item }: { item: Item }) {
       // response's, which BB insets by its message column's padding.
       className={isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-4 mb-2"}
     >
-      <ThreadMention.Provider value={drawThread}>
-        <DocumentView
-          document={item.document}
-          workstream={item.workstream}
-          plan={isPlanDocument(item.document) ? plan : undefined}
-          copy={{
-            label: copied ? "Copied" : "Copy",
-            icon: (
-              <Icon name="Copy" aria-hidden className="size-3.5 shrink-0" />
-            ),
-            onClick: () => {
-              // A refused clipboard leaves the label as it was.
-              void navigator.clipboard
-                ?.writeText(documentText(item.document))
-                .then(
-                  () => setCopied(true),
-                  () => {},
-                );
-            },
-          }}
-        />
-      </ThreadMention.Provider>
+      <HashColors.Provider value={hashColors}>
+        <DocumentInteractionsContext.Provider value={interactions}>
+          <DocumentView
+            document={item.document}
+            workstream={item.workstream}
+            plan={isPlanDocument(item.document) ? plan : undefined}
+            copy={{
+              label: copied ? "Copied" : "Copy",
+              icon: (
+                <Icon name="Copy" aria-hidden className="size-3.5 shrink-0" />
+              ),
+              onClick: () => {
+                // A refused clipboard leaves the label as it was.
+                void navigator.clipboard
+                  ?.writeText(documentText(item.document))
+                  .then(
+                    () => setCopied(true),
+                    () => {},
+                  );
+              },
+            }}
+          />
+        </DocumentInteractionsContext.Provider>
+      </HashColors.Provider>
     </div>
   );
 }

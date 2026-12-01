@@ -75,6 +75,7 @@ export type PresentationInput = {
   response: string;
   title: string;
   workstream: DocumentWorkstream | null;
+  workspaceRoot?: string | null;
 };
 
 export type PresentationStats = {

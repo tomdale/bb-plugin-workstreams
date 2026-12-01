@@ -186,6 +186,57 @@ describe.skipIf(!chromePath)("preview host", () => {
     ).toBe(true);
   }, 60_000);
 
+  it("lays out rows, links, code blocks, hashes, and thread chips with nothing cut off", async () => {
+    const rich: EnhancedDocument = {
+      version: 1,
+      blocks: [
+        {
+          type: "section",
+          title: "Ruleset #3 applied across roadmaps",
+          blocks: [
+            {
+              type: "rows",
+              title: "Changes",
+              items: [
+                {
+                  label: "Docs",
+                  text: [
+                    "Updated ",
+                    { file: "README.md", label: "README.md" },
+                    " and synced ",
+                    { url: "https://example.com/spec", label: "Sync spec" },
+                    ".",
+                  ],
+                  detail: "Committed a1b2c3d; audited @thread:thr_worker9.",
+                },
+              ],
+            },
+            {
+              type: "links",
+              title: "Outputs",
+              items: [
+                {
+                  label: "Settings preview (dark)",
+                  file: "/tmp/settings-dark.png",
+                },
+                { label: "Sync spec", url: "https://example.com/spec" },
+              ],
+            },
+            {
+              type: "code",
+              label: "Summary",
+              code: "clean (64 sentences)",
+            },
+          ],
+        },
+      ],
+    };
+    const host = await open("dark");
+    const result = await render(host, rich, "rich-dark");
+    expect(result.diagnostics).toEqual([]);
+    expect(result.captures.every((c) => !c.truncated)).toBe(true);
+  }, 60_000);
+
   it("stops at the signal", async () => {
     const host = await open();
     const controller = new AbortController();

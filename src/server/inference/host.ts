@@ -23,9 +23,17 @@ export default experimental_defineHostEntry({
     readPullRequests: async ({ hostname, urls }, ctx) => ({
       results: await readPullRequestsOnHost({ hostname, urls }, ctx.signal),
     }),
-    present: async ({ model, response, title, workstream, theme }, ctx) => {
+    present: async (
+      { model, response, title, workstream, workspaceRoot, theme },
+      ctx,
+    ) => {
       const outcome = await presentOnHost({
-        input: { response, title, workstream },
+        input: {
+          response,
+          title,
+          workstream,
+          workspaceRoot: workspaceRoot ?? null,
+        },
         model,
         theme,
         signal: ctx.signal,

@@ -101,7 +101,12 @@ describe("PostTurnDocuments", () => {
           blocks: [
             {
               type: "paragraph",
-              text: ["@thread:thr_ahqvgud24k runs ", { code: "dormant-path" }],
+              text: [
+                "@thread:thr_ahqvgud24k runs ",
+                { code: "dormant-path" },
+                " and guides ",
+                { code: "@thread:thr_worker9" },
+              ],
             },
           ],
         },
@@ -111,8 +116,142 @@ describe("PostTurnDocuments", () => {
     expect(
       target.querySelector('a[href$="/threads/thr_ahqvgud24k"]'),
     ).not.toBeNull();
+    expect(
+      target.querySelector('a[href$="/threads/thr_worker9"]'),
+    ).not.toBeNull();
     expect(target.textContent).not.toContain("@thread:");
     expect(target.textContent).toContain("dormant-path");
+  });
+
+  it("draws file links, URL links, commit hashes, rows, and copyable code blocks interactively", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const target = row(T1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      items: [
+        {
+          messageId: T1,
+          workstream: { name: "Docs", color: null },
+          outcome: null,
+          document: {
+            version: 1,
+            blocks: [
+              {
+                type: "rows",
+                title: "Changes",
+                items: [
+                  {
+                    label: "Spec",
+                    text: [
+                      "Updated ",
+                      { file: "README.md", label: "README.md", line: 10 },
+                      " in ",
+                      { code: "a1b2c3d4e5" },
+                      " and synced ",
+                      { url: "https://example.com/spec", label: "Sync spec" },
+                      ".",
+                    ],
+                    detail: "Also see https://example.com/notes and 4d5e6f7.",
+                  },
+                ],
+              },
+              {
+                type: "links",
+                title: "Outputs",
+                items: [
+                  {
+                    label: "Settings preview (dark)",
+                    file: "/tmp/storage/settings-dark.png",
+                  },
+                  {
+                    label: "Handbook PDF",
+                    file: "/work/repo/docs/guide.pdf",
+                  },
+                  {
+                    label: "Live PR",
+                    url: "https://github.com/org/repo/pull/1",
+                  },
+                ],
+              },
+              {
+                type: "code",
+                label: "Check output",
+                code: "clean (64 sentences)",
+              },
+            ],
+          },
+        },
+      ],
+    }));
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: { presentations } as never,
+        sdk: {
+          threads: {
+            get: async () => ({
+              id: "thr_a",
+              environmentId: "env_1",
+              environment: {
+                id: "env_1",
+                path: "/work/repo",
+                hostId: "host_1",
+              },
+            }),
+          },
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        target.querySelector("[data-doc-links] a, [data-doc-links] button"),
+      ).not.toBeNull(),
+    );
+    // Commit hashes render shortened with click-to-copy full SHA.
+    const shaButton = target.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy commit a1b2c3d4e5"]',
+    )!;
+    expect(shaButton).not.toBeNull();
+    expect(shaButton.textContent).toBe("a1b2c3d");
+    fireEvent.click(shaButton);
+    expect(writeText).toHaveBeenCalledWith("a1b2c3d4e5");
+    expect(
+      target.querySelector('button[aria-label="Copy commit 4d5e6f7"]'),
+    ).not.toBeNull();
+
+    // URL links (inline, bare, and chip) render as links with exact hrefs.
+    expect(
+      target.querySelector('a[href="https://example.com/spec"]')?.textContent,
+    ).toBe("Sync spec");
+    expect(
+      target.querySelector('a[href="https://example.com/notes"]'),
+    ).not.toBeNull();
+    expect(
+      target.querySelector('a[href="https://github.com/org/repo/pull/1"]')
+        ?.textContent,
+    ).toContain("Live PR");
+
+    // File links (workspace-relative, workspace-absolute, and external host) render as interactive links/buttons.
+    expect(target.querySelector('[title="README.md"]')).not.toBeNull();
+    expect(
+      target.querySelector('[title="/tmp/storage/settings-dark.png"]'),
+    ).not.toBeNull();
+    expect(
+      target.querySelector('[title="/work/repo/docs/guide.pdf"]'),
+    ).not.toBeNull();
+
+    // Code block copy button writes its code text.
+    const codeCopy = target.querySelector<HTMLButtonElement>(
+      "[data-doc-code] button",
+    )!;
+    expect(codeCopy).not.toBeNull();
+    fireEvent.click(codeCopy);
+    expect(writeText).toHaveBeenCalledWith("clean (64 sentences)");
   });
 
   it("draws one copy per pane and never doubles one", async () => {

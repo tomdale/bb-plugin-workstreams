@@ -1,9 +1,10 @@
 /**
  * The enhanced response document: typed data a presentation model composes
  * after a turn ends, which Workstreams validates and draws below the original
- * response. It is data only. Every string renders as text, so a document
- * cannot carry markup, styles, scripts, links that run commands, or event
- * handlers; unknown fields are rejected rather than ignored.
+ * response. It is data only. Every string renders as text, and links are
+ * validated file paths or HTTP(S) URLs, so a document cannot carry markup,
+ * styles, scripts, links that run commands, or event handlers; unknown fields
+ * are rejected rather than ignored.
  *
  * The same validator runs on every preview candidate and again on the final
  * document before it is stored. `documentText` is the document's complete
@@ -26,11 +27,23 @@ export const DOCUMENT_LIMITS = {
   text: 1_500,
   /** Characters in a title, label, check name, or column heading. */
   title: 200,
+  /** Characters in one row's gutter label. */
+  rowLabel: 60,
+  /** Characters in one link chip's label. */
+  linkLabel: 80,
   /** Characters in one table cell. */
   cell: 300,
+  /** Characters in one code block. */
+  codeBlock: 4_000,
+  /** Characters in a file path. */
+  filePath: 1_024,
+  /** Characters in a URL. */
+  url: 2_048,
   /** Spans in one rich-text value. */
   spans: 40,
   listItems: 20,
+  rowItems: 20,
+  links: 16,
   checks: 24,
   columns: 6,
   rows: 30,
@@ -42,18 +55,72 @@ export const DOCUMENT_LIMITS = {
   replies: 4,
 } as const;
 
+const lineNumber = z.number().int().min(1).max(10_000_000);
+
 /** A literal code span: drawn in the code face, copied inside backticks. */
 const codeSpan = z.strictObject({ code: z.string().min(1) });
 
 /**
- * Text with optional code spans. A plain string is literal text: backticks,
- * asterisks, and angle brackets render as typed.
+ * An inline file link: opens BB's file preview (workspace-relative or host
+ * absolute path, with optional line range). When `label` is omitted, the
+ * file's basename (with line range) is shown.
+ */
+const fileSpan = z.strictObject({
+  file: z.string().min(1),
+  label: z.string().min(1).optional(),
+  line: lineNumber.optional(),
+  endLine: lineNumber.optional(),
+});
+export type FileSpan = z.infer<typeof fileSpan>;
+
+/** An inline web link (`https://` or `http://` only). */
+const urlSpan = z.strictObject({
+  url: z.string().min(1),
+  label: z.string().min(1),
+});
+export type UrlSpan = z.infer<typeof urlSpan>;
+
+export type TextSpan = string | { code: string } | FileSpan | UrlSpan;
+
+/**
+ * Text with optional code, file-link, and URL spans. Plain strings are literal
+ * text: backticks, asterisks, and angle brackets render as typed.
  */
 const richText = z.union([
   z.string(),
-  z.array(z.union([z.string(), codeSpan])).min(1),
+  z.array(z.union([z.string(), codeSpan, fileSpan, urlSpan])).min(1),
 ]);
 export type RichText = z.infer<typeof richText>;
+
+/** A list entry: either plain rich text or a primary line with muted detail. */
+const listItem = z.union([
+  richText,
+  z.strictObject({ text: richText, detail: richText.optional() }),
+]);
+export type ListItem = z.infer<typeof listItem>;
+
+/** One labelled row in a `rows` block: short gutter label, primary text, optional muted detail. */
+const rowItem = z.strictObject({
+  label: richText,
+  text: richText,
+  detail: richText.optional(),
+});
+export type RowItem = z.infer<typeof rowItem>;
+
+/** One interactive pill chip in a `links` block: a file path or a web URL. */
+const linkItem = z.union([
+  z.strictObject({
+    label: z.string().min(1),
+    file: z.string().min(1),
+    line: lineNumber.optional(),
+    endLine: lineNumber.optional(),
+  }),
+  z.strictObject({
+    label: z.string().min(1),
+    url: z.string().min(1),
+  }),
+]);
+export type LinkItem = z.infer<typeof linkItem>;
 
 export const CHECK_RESULTS = [
   "passed",
@@ -85,7 +152,10 @@ const cell = z.union([richText, z.number().finite()]);
 
 type BlockShape =
   | { type: "paragraph"; text: RichText }
-  | { type: "list"; ordered?: boolean; items: RichText[] }
+  | { type: "list"; ordered?: boolean; items: ListItem[] }
+  | { type: "rows"; title?: RichText; items: RowItem[] }
+  | { type: "links"; title?: RichText; items: LinkItem[] }
+  | { type: "code"; label?: RichText; code: string }
   | { type: "note"; text: RichText }
   | { type: "callout"; label?: RichText; title: RichText; text?: RichText }
   | {
@@ -109,7 +179,22 @@ const block: z.ZodType<BlockShape> = z.lazy(() =>
     z.strictObject({
       type: z.literal("list"),
       ordered: z.boolean().optional(),
-      items: z.array(richText).min(1),
+      items: z.array(listItem).min(1),
+    }),
+    z.strictObject({
+      type: z.literal("rows"),
+      title: richText.optional(),
+      items: z.array(rowItem).min(1),
+    }),
+    z.strictObject({
+      type: z.literal("links"),
+      title: richText.optional(),
+      items: z.array(linkItem).min(1),
+    }),
+    z.strictObject({
+      type: z.literal("code"),
+      label: richText.optional(),
+      code: z.string().min(1),
     }),
     z.strictObject({ type: z.literal("note"), text: richText }),
     z.strictObject({
@@ -210,15 +295,53 @@ const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i;
 // Control characters other than tab and newline.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+// eslint-disable-next-line no-control-regex
+const ANY_CONTROL = /[\u0000-\u001f\u007f]/;
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const HASH_LINES = /#L\d+(?:-L?\d+)?$/;
 
-function spansOf(text: RichText): (string | { code: string })[] {
+function spansOf(text: RichText): TextSpan[] {
   return typeof text === "string" ? [text] : text;
 }
 
-/** The text a rich-text value shows, without code-span marks. */
+/** Splits a list entry into its primary text and optional muted detail. */
+export function listItemParts(item: ListItem): {
+  text: RichText;
+  detail?: RichText;
+} {
+  if (typeof item === "object" && !Array.isArray(item)) {
+    return item.detail !== undefined
+      ? { text: item.text, detail: item.detail }
+      : { text: item.text };
+  }
+  return { text: item };
+}
+
+/** Readable label for a file link when no explicit `label` was given. */
+export function fileDisplayLabel(
+  file: string,
+  line?: number,
+  endLine?: number,
+): string {
+  const clean = file.replace(/\/+$/, "");
+  const slash = clean.lastIndexOf("/");
+  const base =
+    slash >= 0 && slash < clean.length - 1 ? clean.slice(slash + 1) : clean;
+  if (!line) return base;
+  return endLine && endLine > line
+    ? `${base}:${line}-${endLine}`
+    : `${base}:${line}`;
+}
+
+/** The text a rich-text value shows, without code-span marks or link targets. */
 export function plainText(text: RichText): string {
   return spansOf(text)
-    .map((span) => (typeof span === "string" ? span : span.code))
+    .map((span) => {
+      if (typeof span === "string") return span;
+      if ("code" in span) return span.code;
+      if ("url" in span) return span.label;
+      return span.label ?? fileDisplayLabel(span.file, span.line, span.endLine);
+    })
     .join("");
 }
 
@@ -263,6 +386,70 @@ export function validateDocument(candidate: unknown): DocumentValidation {
   }
   const document = parsed.data as EnhancedDocument;
   let blocks = 0;
+  const checkFileTarget = (
+    file: string,
+    line: number | undefined,
+    endLine: number | undefined,
+    path: string,
+  ) => {
+    const trimmed = file.trim();
+    if (!trimmed) {
+      add(`${path}.file`, "File path is empty.");
+      return;
+    }
+    if (file.length > DOCUMENT_LIMITS.filePath)
+      add(
+        `${path}.file`,
+        `File path is ${file.length} characters; the limit is ${DOCUMENT_LIMITS.filePath}.`,
+      );
+    if (ANY_CONTROL.test(file))
+      add(`${path}.file`, "File path contains control characters.");
+    if (file.startsWith("//") || URL_SCHEME.test(file))
+      add(`${path}.file`, "Use a file path, not a URL scheme.");
+    if (file.endsWith("/"))
+      add(`${path}.file`, "Link a file, not a directory.");
+    if (HASH_LINES.test(file))
+      add(
+        `${path}.file`,
+        "Put line numbers in line and endLine rather than #L in file.",
+      );
+    if (!file.startsWith("/") && file.split("/").includes(".."))
+      add(`${path}.file`, "Relative file paths cannot use '..'.");
+    if (endLine !== undefined && line === undefined)
+      add(`${path}.endLine`, "Set line when setting endLine.");
+    else if (endLine !== undefined && line !== undefined && endLine < line)
+      add(`${path}.endLine`, "endLine must be at least line.");
+  };
+  const checkUrlTarget = (url: string, path: string) => {
+    if (url.length > DOCUMENT_LIMITS.url)
+      add(
+        `${path}.url`,
+        `URL is ${url.length} characters; the limit is ${DOCUMENT_LIMITS.url}.`,
+      );
+    if (ANY_CONTROL.test(url) || /\s/.test(url)) {
+      add(`${path}.url`, "URL cannot contain spaces or control characters.");
+      return;
+    }
+    let parsedUrl: URL | null = null;
+    try {
+      parsedUrl = new URL(url);
+    } catch {
+      // handled below
+    }
+    if (
+      !parsedUrl ||
+      (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:")
+    )
+      add(`${path}.url`, "Use an https:// or http:// URL.");
+  };
+  const checkPlainLabel = (value: string, path: string, limit: number) => {
+    if (!value.trim()) add(path, "Label is empty.");
+    if (value.length > limit)
+      add(path, `Label is ${value.length} characters; the limit is ${limit}.`);
+    if (CONTROL.test(value)) add(path, "Label contains control characters.");
+    if (HTML_TAG.test(value))
+      add(path, "HTML is not rendered. Use plain text.");
+  };
   const text = (value: RichText, path: string, limit: number) => {
     const spans = spansOf(value);
     if (spans.length > DOCUMENT_LIMITS.spans)
@@ -273,12 +460,21 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       add(path, `Text is ${shown.length} characters; the limit is ${limit}.`);
     if (CONTROL.test(shown)) add(path, "Text contains control characters.");
     spans.forEach((span, i) => {
-      if (typeof span !== "string") return;
-      if (HTML_TAG.test(span))
-        add(
-          typeof value === "string" ? path : `${path}[${i}]`,
-          "HTML is not rendered. Put literal markup in a code span.",
-        );
+      const at = typeof value === "string" ? path : `${path}[${i}]`;
+      if (typeof span === "string") {
+        if (HTML_TAG.test(span))
+          add(at, "HTML is not rendered. Put literal markup in a code span.");
+        return;
+      }
+      if ("code" in span) return;
+      if ("url" in span) {
+        checkUrlTarget(span.url, at);
+        checkPlainLabel(span.label, `${at}.label`, DOCUMENT_LIMITS.title);
+        return;
+      }
+      checkFileTarget(span.file, span.line, span.endLine, at);
+      if (span.label !== undefined)
+        checkPlainLabel(span.label, `${at}.label`, DOCUMENT_LIMITS.title);
     });
   };
   const optional = (
@@ -303,9 +499,53 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               `${at}.items`,
               `Use at most ${DOCUMENT_LIMITS.listItems} items.`,
             );
-          item.items.forEach((entry, j) =>
-            text(entry, `${at}.items[${j}]`, DOCUMENT_LIMITS.text),
-          );
+          item.items.forEach((entry, j) => {
+            const parts = listItemParts(entry);
+            const where = `${at}.items[${j}]`;
+            if (typeof entry === "object" && !Array.isArray(entry)) {
+              text(parts.text, `${where}.text`, DOCUMENT_LIMITS.text);
+              optional(parts.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
+            } else {
+              text(parts.text, where, DOCUMENT_LIMITS.text);
+            }
+          });
+          break;
+        case "rows":
+          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          if (item.items.length > DOCUMENT_LIMITS.rowItems)
+            add(`${at}.items`, `Use at most ${DOCUMENT_LIMITS.rowItems} rows.`);
+          item.items.forEach((row, j) => {
+            const where = `${at}.items[${j}]`;
+            text(row.label, `${where}.label`, DOCUMENT_LIMITS.rowLabel);
+            text(row.text, `${where}.text`, DOCUMENT_LIMITS.text);
+            optional(row.detail, `${where}.detail`, DOCUMENT_LIMITS.text);
+          });
+          break;
+        case "links":
+          optional(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          if (item.items.length > DOCUMENT_LIMITS.links)
+            add(`${at}.items`, `Use at most ${DOCUMENT_LIMITS.links} links.`);
+          item.items.forEach((entry, j) => {
+            const where = `${at}.items[${j}]`;
+            checkPlainLabel(
+              entry.label,
+              `${where}.label`,
+              DOCUMENT_LIMITS.linkLabel,
+            );
+            if ("url" in entry) checkUrlTarget(entry.url, where);
+            else checkFileTarget(entry.file, entry.line, entry.endLine, where);
+          });
+          break;
+        case "code":
+          optional(item.label, `${at}.label`, DOCUMENT_LIMITS.title);
+          if (!item.code.trim()) add(`${at}.code`, "Code block is empty.");
+          if (item.code.length > DOCUMENT_LIMITS.codeBlock)
+            add(
+              `${at}.code`,
+              `Code block is ${item.code.length} characters; the limit is ${DOCUMENT_LIMITS.codeBlock}.`,
+            );
+          if (CONTROL.test(item.code))
+            add(`${at}.code`, "Code block contains control characters.");
           break;
         case "callout":
           optional(item.label, `${at}.label`, DOCUMENT_LIMITS.title);
@@ -497,10 +737,15 @@ export function checksSummary(
   const counts = checkCounts(items);
   const total = items.length;
   const noun = `${qualifier ? `${qualifier} ` : ""}${total === 1 ? "check" : "checks"}`;
-  if (counts.passed === total)
-    return total === 1
-      ? "The check passed"
-      : `All ${spelled(total)} ${noun} passed`;
+  if (counts.passed === total) {
+    if (total === 1) {
+      const single = plainText(items[0]!.name).trim();
+      return single.length > 0 && single.length <= 60
+        ? `${single} passed`
+        : "The check passed";
+    }
+    return `All ${spelled(total)} ${noun} passed`;
+  }
   const parts = CHECK_RESULTS.filter((result) => counts[result]).map(
     (result) => `${counts[result]!.toLocaleString("en-US")} ${result}`,
   );
@@ -532,16 +777,42 @@ export function foldedTotals(items: readonly CheckItem[]): string | null {
   return parts.length ? parts.join(", ") : null;
 }
 
+function fileMarkdownTarget(
+  file: string,
+  line?: number,
+  endLine?: number,
+): string {
+  const encoded = file.replace(/[ \t()]/g, (ch) =>
+    ch === " " ? "%20" : ch === "\t" ? "%09" : ch === "(" ? "%28" : "%29",
+  );
+  if (!line) return encoded;
+  return endLine && endLine > line
+    ? `${encoded}#L${line}-L${endLine}`
+    : `${encoded}#L${line}`;
+}
+
 function richMarkdown(text: RichText): string {
   return spansOf(text)
-    .map((span) =>
-      typeof span === "string"
-        ? span
-        : span.code.includes("`")
+    .map((span) => {
+      if (typeof span === "string") return span;
+      if ("code" in span)
+        return span.code.includes("`")
           ? `\`\` ${span.code} \`\``
-          : `\`${span.code}\``,
-    )
+          : `\`${span.code}\``;
+      if ("url" in span) return `[${span.label}](${span.url})`;
+      const label =
+        span.label ?? fileDisplayLabel(span.file, span.line, span.endLine);
+      return `[${label}](${fileMarkdownTarget(span.file, span.line, span.endLine)})`;
+    })
     .join("");
+}
+
+function fencedCode(code: string): string {
+  let run = 3;
+  for (const match of code.matchAll(/`+/g))
+    if (match[0].length >= run) run = match[0].length + 1;
+  const fence = "`".repeat(run);
+  return `${fence}\n${code.replace(/\n+$/, "")}\n${fence}`;
 }
 
 const cellText = (value: RichText | number) =>
@@ -584,13 +855,50 @@ export function documentText(
         case "list":
           out.push(
             item.items
-              .map(
-                (entry, i) =>
-                  `${item.ordered ? `${i + 1}.` : "-"} ${richMarkdown(entry)}`,
-              )
+              .map((entry, i) => {
+                const { text, detail } = listItemParts(entry);
+                const prefix = item.ordered ? `${i + 1}.` : "-";
+                const indent = " ".repeat(prefix.length + 1);
+                return detail
+                  ? `${prefix} ${richMarkdown(text)}\n${indent}${richMarkdown(detail)}`
+                  : `${prefix} ${richMarkdown(text)}`;
+              })
               .join("\n"),
           );
           break;
+        case "rows": {
+          const lines: string[] = [];
+          if (item.title) lines.push(richMarkdown(item.title), "");
+          for (const row of item.items) {
+            lines.push(
+              `- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
+                row.detail ? `\n  ${richMarkdown(row.detail)}` : ""
+              }`,
+            );
+          }
+          out.push(lines.join("\n"));
+          break;
+        }
+        case "links": {
+          const lines: string[] = [];
+          if (item.title) lines.push(richMarkdown(item.title), "");
+          for (const link of item.items) {
+            const target =
+              "url" in link
+                ? link.url
+                : fileMarkdownTarget(link.file, link.line, link.endLine);
+            lines.push(`- [${link.label}](${target})`);
+          }
+          out.push(lines.join("\n"));
+          break;
+        }
+        case "code": {
+          const lines: string[] = [];
+          if (item.label) lines.push(richMarkdown(item.label), "");
+          lines.push(fencedCode(item.code));
+          out.push(lines.join("\n"));
+          break;
+        }
         case "callout":
           out.push(
             [

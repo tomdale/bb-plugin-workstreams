@@ -65,14 +65,25 @@ import type { HeldSpace } from "./recapMotion.ts";
 import { Hint } from "../Hint.tsx";
 import {
   CHECK,
+  CHIP_CLASS,
+  FILE,
   Glyph,
   LABEL_CLASS,
   LABEL_GUTTER_CLASS,
+  LINK,
   MARK_CLASS,
   MARK_ROW_CLASS,
   PHONE_SECONDARY,
 } from "../recap/marks.tsx";
+import {
+  HashColors,
+  NO_HASH_COLORS,
+  Sha,
+  type HashColorPrefs,
+} from "../recap/Sha.tsx";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+
+export { HashColors };
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -148,62 +159,6 @@ const useBodyClass = () =>
 
 const MARKDOWN_CLASS =
   "text-inherit [&_*]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!m-0 [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em]";
-
-/**
- * A commit hash, shortened, in two faint tints that set letters apart from
- * digits rather than styling it as a link. A copy icon follows it, and clicking
- * copies the full hash.
- */
-/** The user's hash colors; null fields use the theme's default tints. */
-type HashColorPrefs = { digits: string | null; letters: string | null };
-const NO_HASH_COLORS: HashColorPrefs = { digits: null, letters: null };
-export const HashColors = createContext<HashColorPrefs>(NO_HASH_COLORS);
-
-function Sha({ sha }: { sha: string }) {
-  const [copied, setCopied] = useState(false);
-  const colors = useContext(HashColors);
-  return (
-    <button
-      type="button"
-      title={copied ? "Copied" : `Copy ${sha}`}
-      aria-label={`Copy commit ${sha}`}
-      onClick={() => {
-        void navigator.clipboard?.writeText(sha).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1200);
-        });
-      }}
-      className={cn(
-        "group/sha inline-flex cursor-pointer items-baseline gap-0.5 font-mono text-[0.923em]",
-        !colors.digits && "text-(--ws-hash-digits)",
-      )}
-      style={colors.digits ? { color: colors.digits } : undefined}
-    >
-      <span>
-        {[...sha.slice(0, 7)].map((char, index) =>
-          /[a-f]/.test(char) ? (
-            <span
-              key={index}
-              className={
-                colors.letters ? undefined : "text-(--ws-hash-letters)"
-              }
-              style={colors.letters ? { color: colors.letters } : undefined}
-            >
-              {char}
-            </span>
-          ) : (
-            char
-          ),
-        )}
-      </span>
-      <Icon
-        name={copied ? "Check" : "Copy"}
-        aria-hidden
-        className="size-[0.9em] shrink-0 self-center opacity-50 transition-opacity group-hover/sha:opacity-90"
-      />
-    </button>
-  );
-}
 
 /**
  * One recap line through BB's markdown, so inline code, emphasis, links, and
@@ -583,10 +538,6 @@ export function WaitingFooter({
 }
 /** A solid dot: work still in progress. */
 const ACTIVE = "M8 5.75a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 1 0 0-4.5Z";
-const FILE =
-  "M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5Z M9.5 1.5V5H13";
-const LINK =
-  "M6.5 9.5a3 3 0 0 0 4.24 0l2-2a3 3 0 0 0-4.24-4.24l-.5.5 M9.5 6.5a3 3 0 0 0-4.24 0l-2 2a3 3 0 0 0 4.24 4.24l.5-.5";
 
 /** Where the turn's result stands, above the goal. */
 function StateLine({
@@ -731,8 +682,6 @@ function Steps({ items }: { items: RecapItem[] }) {
     </ol>
   );
 }
-
-const CHIP_CLASS = `inline-flex max-w-full items-center gap-1.5 truncate rounded-full no-underline hover:no-underline border border-border bg-background/60 px-2 py-px text-[11.5px] font-medium leading-[1.6] text-foreground/80 hover:border-foreground/25 hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:py-1`;
 
 function Links({
   links,

@@ -8,6 +8,7 @@ import {
   normalizeRecapFileLinks,
   recapMarkdownSpans,
 } from "./recapFileLinks.ts";
+import { COMMIT_HASH_PATTERN, isCommitHash } from "./commitHash.ts";
 import type { AgentReport, StoredAnalysis, WorkState } from "./analysis.ts";
 
 export const RECAP_TOOL = "WorkstreamsRecap";
@@ -658,14 +659,6 @@ type RecapSegment =
   { kind: "markdown"; text: string } | { kind: "sha"; sha: string };
 
 /**
- * Commit hashes: 7–40 hex digits with at least one digit and one letter, so
- * plain numbers and hex-looking words stay text. BB's Markdown draws
- * `@thread:<id>` mentions itself, but leaves hashes as text.
- */
-const TOKEN =
-  /(?<![\w/#.-])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])([0-9a-f]{7,40})(?![\w/-])/g;
-
-/**
  * Splits a recap line around commit hashes. A code span holding only a hash
  * counts as a hash; other code spans and link syntax stay whole for Markdown.
  */
@@ -676,7 +669,7 @@ export function recapSegments(text: string): RecapSegment[] {
   let last = 0;
   const scan = (chunk: string) => {
     let at = 0;
-    for (const match of chunk.matchAll(TOKEN)) {
+    for (const match of chunk.matchAll(COMMIT_HASH_PATTERN)) {
       markdown += chunk.slice(at, match.index);
       if (markdown) segments.push({ kind: "markdown", text: markdown });
       markdown = "";
@@ -688,7 +681,7 @@ export function recapSegments(text: string): RecapSegment[] {
   for (const span of recapMarkdownSpans(text)) {
     scan(text.slice(last, span.index));
     const sha = /^`\s*([0-9a-f]{7,40})\s*`$/.exec(span.text)?.[1];
-    if (sha && /[0-9]/.test(sha) && /[a-f]/.test(sha)) {
+    if (sha && isCommitHash(sha)) {
       if (markdown) segments.push({ kind: "markdown", text: markdown });
       markdown = "";
       segments.push({ kind: "sha", sha });

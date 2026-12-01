@@ -25,6 +25,13 @@ export const MARK_CLASS =
   "mt-[0.2em] h-3.5 w-3.5 max-md:pointer-coarse:h-4 max-md:pointer-coarse:w-4";
 
 export const CHECK = "M3.5 8.5 6.5 11.5 12.5 4.5";
+export const FILE =
+  "M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5Z M9.5 1.5V5H13";
+export const LINK =
+  "M6.5 9.5a3 3 0 0 0 4.24 0l2-2a3 3 0 0 0-4.24-4.24l-.5.5 M9.5 6.5a3 3 0 0 0-4.24 0l-2 2a3 3 0 0 0 4.24 4.24l.5-.5";
+
+/** Interactive pill chip for file and URL links, shared by recap cards and enhanced documents. */
+export const CHIP_CLASS = `inline-flex max-w-full items-center gap-1.5 truncate rounded-full no-underline hover:no-underline border border-border bg-background/60 px-2 py-px text-[11.5px] font-medium leading-[1.6] text-foreground/80 hover:border-foreground/25 hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:py-1`;
 
 export function Glyph({
   path,

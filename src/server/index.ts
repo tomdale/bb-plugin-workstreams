@@ -598,6 +598,7 @@ export default async function plugin(bb: BbPluginApi) {
     response,
     title,
     workstream,
+    workspaceRoot,
     prefs,
     signal,
   }) => {
@@ -625,7 +626,14 @@ export default async function plugin(bb: BbPluginApi) {
     try {
       const result = await hostRpc.call(
         "present",
-        { model, response, title, workstream, theme: "dark" },
+        {
+          model,
+          response,
+          title,
+          workstream,
+          workspaceRoot: workspaceRoot ?? null,
+          theme: "dark",
+        },
         {
           hostId: await analysisHost(),
           timeoutMs: PRESENTATION_HOST_TIMEOUT_MS,
@@ -703,6 +711,7 @@ export default async function plugin(bb: BbPluginApi) {
         color: colors[workstreamId] ?? null,
       };
     },
+    workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
     changed: (threadId) => bb.realtime.publish("presentations", { threadId }),
     log: bb.log,
   });
