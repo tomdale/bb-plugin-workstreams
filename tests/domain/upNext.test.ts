@@ -208,6 +208,28 @@ describe("selectUpNext", () => {
     ).toEqual([]);
   });
 
+  it("keeps recent read threads out when older threads need attention", () => {
+    const projection = projectWorkstreams(
+      [
+        t("or1", clock - 1),
+        t("ou1", clock - UP_NEXT_FRESH_WINDOWS["1h"] - 1),
+        t("qr1", clock - UP_NEXT_FRESH_WINDOWS["1h"] - 2),
+      ],
+      sections,
+      { now },
+    );
+    const selection = selectUpNext(projection, {
+      kindOf,
+      now: clock,
+      fill: false,
+      shown: 1,
+      freshWithinMs: UP_NEXT_FRESH_WINDOWS["1h"],
+    });
+    expect(ids(selection.rows)).toEqual(["ou1"]);
+    expect(ids(selection.more)).toEqual(["qr1"]);
+    expect(ids(selection.trimmed)).toEqual(["or1", "qr1"]);
+  });
+
   it("shows nothing rather than a read thread when nothing needs you", () => {
     const projection = projectWorkstreams(
       [t("or1", 1), t("wr1", 2)],

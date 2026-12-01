@@ -308,12 +308,14 @@ export function selectUpNext<T extends UpNextThread>(
 
   const focused = ranked.some((entry) => entry.focused && entry.onYou);
   const pool = focused ? ranked.filter((entry) => entry.focused) : ranked;
-  // What the user has to act on: everything else is filler, and with `fill`
-  // off none of it fills a row, so Up Next may stop short of `shown`.
-  const actionable = pool.filter((entry) => entry.onYou || entry.unread).length;
-  const target = fill ? shownCount : Math.min(shownCount, actionable);
-  const shown = pool.slice(0, target);
-  const trimmed = pool.slice(target);
+  // Filter before taking rows: freshness can rank read filler ahead of older
+  // actionable threads, even when the user has turned filler off.
+  const candidates = fill
+    ? pool
+    : pool.filter((entry) => entry.onYou || entry.unread);
+  const shown = candidates.slice(0, shownCount);
+  const shownSet = new Set(shown);
+  const trimmed = pool.filter((entry) => !shownSet.has(entry));
   return {
     rows: shown.map((entry) => entry.row),
     more: trimmed
