@@ -52,10 +52,10 @@ const FIELD_SIZING =
 
 /**
  * Bounded description panel matching `QuestionArtifacts`: caps at
- * `min(24rem, 45dvh)` and shrinks cleanly on short cards before controls
+ * `min(20rem, 38dvh)` and shrinks cleanly on short cards before controls
  * scroll out of view.
  */
-const BODY_PANEL_CLASS = "max-h-[min(24rem,45dvh)] !shrink";
+const BODY_PANEL_CLASS = "max-h-[min(20rem,38dvh)] !shrink";
 const BODY_PANEL_STYLE = {
   minHeight: "calc-size(max-content, min(size, 7.5rem))",
 };
@@ -130,7 +130,7 @@ function StackTabs({
     <div
       role="tablist"
       aria-label="Pull requests in stack"
-      className="mb-2 flex shrink-0 gap-4 overflow-x-auto border-b border-border"
+      className="mb-2 flex shrink-0 gap-4 overflow-x-auto overflow-y-hidden border-b border-border"
     >
       {steps.map(({ pr, index, active, edited, invalid, label }) => (
         <button
@@ -140,7 +140,7 @@ function StackTabs({
           aria-selected={active}
           onClick={() => onSelect(index)}
           className={cn(
-            "-mb-px flex min-w-0 max-w-[200px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 pb-1.5 pt-0.5 text-[12.5px] font-medium leading-[1.5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            "flex min-w-0 max-w-[200px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 pb-1.5 pt-0.5 text-[12.5px] font-medium leading-[1.5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
             active
               ? "border-(--ws-needs-input-strong) text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground",
@@ -403,7 +403,7 @@ export function PrApprovalForm({
   return (
     <div
       data-ws-pr-approval-form=""
-      className="flex max-h-[min(38rem,70dvh)] min-h-0 flex-col text-foreground"
+      className="flex max-h-[min(34rem,max(16rem,calc(100dvh-21rem)))] min-h-0 flex-col text-foreground"
     >
       {pullRequests.length > 1 ? (
         <StackTabs
