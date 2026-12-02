@@ -32,6 +32,7 @@ import { recapHostFileLink } from "../../domain/recapFileLinks.ts";
 import { usePendingQuestion } from "../question/pending.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { useThreadChanged } from "../useChanged.ts";
+import { useSharedServerStateSelector } from "../serverState.ts";
 import {
   fileTarget,
   itemParts,
@@ -923,9 +924,62 @@ const EMPTY: RecapResponse = {
   files: null,
 };
 
+// Tracks optimistic dismiss/restore decisions by recap id so switching away
+// and back before the shared server snapshot refreshes never flashes a
+// just-dismissed recap with live actions.
+const optimisticDismissed = new Map<string, boolean>();
+
+function rememberOptimisticDismiss(recapId: string, dismissed: boolean): void {
+  if (optimisticDismissed.size >= 64) optimisticDismissed.clear();
+  optimisticDismissed.set(recapId, dismissed);
+}
+
+/**
+ * The thread's recap as the shared snapshot holds it, in the shape `recap_get`
+ * answers with, or null when the snapshot has none (not loaded yet, no recap,
+ * or an archived or hidden thread). The snapshot marks a cancelled Waiting
+ * recap on the recap itself; `recap_get` reports that beside the recap. The
+ * workspace location and reminder state come only from `recap_get`.
+ */
+function useSnapshotRecap(threadId: string | null): RecapResponse | null {
+  // Two narrow selections: the recap keeps its identity across snapshots that
+  // leave it unchanged, so only this thread's recap renders the card.
+  const stored = useSharedServerStateSelector((server) =>
+    threadId ? (server.recaps[threadId] ?? null) : null,
+  );
+  const dismissed = useSharedServerStateSelector(
+    (server) =>
+      !!threadId &&
+      !!server.recaps[threadId] &&
+      (server.dismissedRecaps ?? []).includes(server.recaps[threadId].id),
+  );
+  return useMemo(() => {
+    if (!stored) return null;
+    const { cancelled, ...recap } = stored;
+    const optimistic = optimisticDismissed.get(stored.id);
+    const effectiveDismissed = optimistic ?? dismissed;
+    return {
+      ...EMPTY,
+      recap,
+      dismissed: effectiveDismissed,
+      waitingCancelled:
+        cancelled === true ||
+        (effectiveDismissed && stored.state === "waiting"),
+    };
+  }, [stored, dismissed]);
+}
+
 function useRecap(threadId: string | null) {
   const rpc = useRpc<RpcContract>();
-  const [state, setState] = useState<RecapResponse>(EMPTY);
+  // The card draws from the snapshot until `recap_get` answers, so a thread
+  // opens with its recap in place instead of gaining it a round trip later.
+  // From then on the answers are the card's state, with its own optimistic
+  // dismiss and restore, and the snapshot is not consulted again.
+  const snapshot = useSnapshotRecap(threadId);
+  const [answered, setState] = useState<RecapResponse | null>(null);
+  const state = answered ?? snapshot ?? EMPTY;
+  const shownState = useRef(state);
+  shownState.current = state;
   const version = useRef(0);
   const load = useCallback(() => {
     const current = ++version.current;
@@ -933,10 +987,18 @@ function useRecap(threadId: string | null) {
     void rpc
       .call("recap_get", { threadId })
       .then((next) => {
+        if (next.recap) {
+          const pending = optimisticDismissed.get(next.recap.id);
+          if (pending !== undefined && pending === next.dismissed) {
+            optimisticDismissed.delete(next.recap.id);
+          }
+        }
         // Unchanged records keep their identity, so the card's memoized
         // parts skip the re-read.
         if (current === version.current)
-          setState((previous) => shareJson(previous, next));
+          setState((previous) =>
+            shareJson(previous ?? shownState.current, next),
+          );
       })
       .catch(() => {});
   }, [rpc, threadId]);
@@ -945,17 +1007,19 @@ function useRecap(threadId: string | null) {
   const dismiss = useCallback(
     async (recapId: string) => {
       if (!threadId) return;
+      rememberOptimisticDismiss(recapId, true);
       // Hide at once; retain the recap so the card can be restored.
-      setState((current) =>
-        current.recap?.id === recapId
+      setState((answered) => {
+        const current = answered ?? shownState.current;
+        return current.recap?.id === recapId
           ? {
               ...current,
               dismissed: true,
               waitingCancelled:
                 current.waitingCancelled || current.recap.state === "waiting",
             }
-          : current,
-      );
+          : answered;
+      });
       await rpc.call("recap_dismiss", { threadId, recapId }).catch(() => {});
       load();
     },
@@ -964,11 +1028,13 @@ function useRecap(threadId: string | null) {
   const restore = useCallback(
     async (recapId: string) => {
       if (!threadId) return;
-      setState((current) =>
-        current.recap?.id === recapId
+      rememberOptimisticDismiss(recapId, false);
+      setState((answered) => {
+        const current = answered ?? shownState.current;
+        return current.recap?.id === recapId
           ? { ...current, dismissed: false }
-          : current,
-      );
+          : answered;
+      });
       await rpc.call("recap_restore", { threadId, recapId }).catch(() => {});
       load();
     },
@@ -1643,12 +1709,13 @@ export function RecapCard() {
   }, []);
 
   // BB exposes no inline-editor flag on the composer view; its frame marker is
-  // the only signal.
+  // the only signal. A composer keeps the frame it mounted in, so one look at
+  // mount settles it.
   useLayoutEffect(() => {
     setInlineEditor(
       Boolean(markerRef.current?.closest("[data-inline-message-editor-frame]")),
     );
-  });
+  }, []);
 
   // The live question card owns the turn's ending until it is resolved.
   const available =

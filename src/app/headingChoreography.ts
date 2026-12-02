@@ -610,6 +610,18 @@ export function reserveGap(base: number, height: number, pose: Pose): number {
   return lerp(base * COLLAPSED_GAP, height, smooth(clamp(visible)));
 }
 
+/**
+ * The gap the message column holds for a pose: the heading's height while any
+ * of its lines still shows, the fixed gap once it has gone into the bar. The
+ * column takes only these two values, because a change to the gap lays out
+ * every message below it, and the frames between would repeat that for a
+ * difference the scroll position hides.
+ */
+export function heldGap(base: number, height: number, pose: Pose): number {
+  const collapsed = base * COLLAPSED_GAP;
+  return reserveGap(base, height, pose) > collapsed + 0.25 ? height : collapsed;
+}
+
 /** How the scroll carries a transition: straight through, or to a latch a spring finishes. */
 export type ScrollStyle = "direct" | "latch";
 

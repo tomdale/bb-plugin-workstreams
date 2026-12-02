@@ -147,14 +147,23 @@ export function animateCardIn(element: HTMLElement) {
  * resized) snap instead, since a lagging card would feel sluggish while
  * dragging. The frame clips its contents while it catches up. Returns a
  * disposer.
+ *
+ * The sizes it compares against come from the observer's first delivery, which
+ * every observation starts with and which runs once layout is current, so
+ * mounting the card never forces a layout of the thread around it.
  */
 export function followResizes(frame: HTMLElement, body: HTMLElement) {
   if (typeof ResizeObserver === "undefined") return () => {};
-  let lastBody = body.getBoundingClientRect();
-  let lastFrame = frame.getBoundingClientRect().height;
+  let lastBody: DOMRect | null = null;
+  let lastFrame = 0;
   let animation: Animation | null = null;
   const observer = new ResizeObserver(() => {
     const next = body.getBoundingClientRect();
+    if (!lastBody) {
+      lastBody = next;
+      lastFrame = frame.getBoundingClientRect().height;
+      return;
+    }
     const widthChanged = next.width !== lastBody.width;
     const heightChanged = next.height !== lastBody.height;
     lastBody = next;

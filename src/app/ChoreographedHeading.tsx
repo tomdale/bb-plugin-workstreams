@@ -5,7 +5,7 @@ import {
   RACK,
   choreograph,
   crossfade,
-  reserveGap,
+  heldGap,
   shadowPaint,
   shadowBackground,
   shadowTuning,
@@ -248,24 +248,23 @@ export function ChoreographedHeading({
     : choreograph(kind, progress, layout, RACK, scrollDriven);
   const tuning = shadowTuning(kind);
 
-  // The gap above the first message follows the old heading's visibility: its
-  // own height while it shows, a fixed gap once it has gone into the bar. The
-  // distance from the newest message is held while the gap changes, so nothing
-  // on screen moves.
-  const gap = reserveGap(base, height, pose);
+  // The gap above the first message is the heading's height while any of its
+  // lines shows, and a fixed gap once it has gone into the bar. It changes
+  // once per handoff, not per frame: each change lays out every message below
+  // it. The distance from the newest message is held across the change, so
+  // nothing on screen moves.
+  const gap = heldGap(base, height, pose);
   useLayoutEffect(() => {
     const { root, scroller } = mount;
-    if (Math.abs(Number.parseFloat(root.style.marginBottom) - gap) < 0.25)
-      return;
-    // Growing the gap moves everything below it down by the change, so the
-    // scroll position moves with it to keep the distance from the newest message.
-    // The browser may already have anchored the scroll position to the content
-    // beneath the gap; reading it back says whether it did.
-    const before = scroller.scrollTop;
-    const wanted = before + (gap - Number.parseFloat(root.style.marginBottom));
+    const change = gap - Number.parseFloat(root.style.marginBottom);
+    if (!(Math.abs(change) >= 0.25)) return;
+    // Everything below the gap moves by the change, so the scroll position
+    // moves with it. The position is read before the gap is written and never
+    // after: setting it lays the column out once and clamps to the new range,
+    // and lands on the same position if the browser had already anchored it.
+    const wanted = scroller.scrollTop + change;
     root.style.marginBottom = `${gap.toFixed(2)}px`;
-    if (Math.abs(scroller.scrollTop - wanted) > 0.5)
-      scroller.scrollTop = wanted;
+    scroller.scrollTop = Math.max(0, wanted);
   }, [mount, gap]);
 
   // Where each clip sits: the expanded lines in the scroller's width, the

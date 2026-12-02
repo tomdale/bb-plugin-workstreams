@@ -32,6 +32,13 @@ export const LATCH_GAP = 4;
 const SETTLE_98 = 5.83;
 /** The smallest speed a latch takes into its spring when it commits, per second. */
 const LATCH_PUSH = 1;
+/**
+ * How near its goal, and how slow, a committed spring counts as arrived. A
+ * thousandth of the handoff moves no line a visible distance, so the frames
+ * beyond it would redraw the heading for nothing.
+ */
+const ARRIVED = 1e-3;
+const ARRIVED_SPEED = 1e-2;
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
@@ -104,7 +111,9 @@ export class Handoff {
   get moving(): boolean {
     if (this.cfg.drive === "direct") return false;
     if (this.latched) {
-      return Math.abs(1 - this.p) >= 1e-4 || Math.abs(this.v) >= 1e-3;
+      return (
+        Math.abs(1 - this.p) >= ARRIVED || Math.abs(this.v) >= ARRIVED_SPEED
+      );
     }
     if (this.settling) return true;
     // Following the scroll, progress is drawn directly. The caller keeps
@@ -137,7 +146,7 @@ export class Handoff {
       left -= h;
     }
     if (this.latched) {
-      if (Math.abs(1 - this.p) < 1e-4 && Math.abs(this.v) < 1e-3) {
+      if (Math.abs(1 - this.p) < ARRIVED && Math.abs(this.v) < ARRIVED_SPEED) {
         this.p = 1;
         this.v = 0;
       }

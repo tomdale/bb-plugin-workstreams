@@ -50,7 +50,15 @@ export function useGoalContext(threadId: string | null): GoalContext | null {
   const settledGoal = useSharedServerStateSelector((server) =>
     threadId ? server.analysis[threadId]?.goal : undefined,
   );
-  const tree = useSharedServerStateSelector((server) => server.tree);
+  // Only this workstream's color reaches the subscriber, as its two fields, so
+  // another thread's assignment or another workstream's edit renders nothing.
+  const sectionId = selected?.section?.id ?? null;
+  const hue = useSharedServerStateSelector((server) =>
+    sectionId ? colorForWorkstream(sectionId, server.tree).hue : null,
+  );
+  const level = useSharedServerStateSelector((server) =>
+    sectionId ? colorForWorkstream(sectionId, server.tree).level : null,
+  );
   return useMemo(() => {
     if (!selected) return null;
     const title = selected.thread.displayTitle;
@@ -58,12 +66,10 @@ export function useGoalContext(threadId: string | null): GoalContext | null {
     return {
       title,
       goal: goal && goal !== title ? goal : null,
-      workstream: selected.section
-        ? {
-            name: selected.section.name,
-            color: colorForWorkstream(selected.section.id, tree),
-          }
-        : null,
+      workstream:
+        selected.section && hue !== null && level !== null
+          ? { name: selected.section.name, color: { hue, level } }
+          : null,
     };
-  }, [selected, settledGoal, tree]);
+  }, [selected, settledGoal, hue, level]);
 }

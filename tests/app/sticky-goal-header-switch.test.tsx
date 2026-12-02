@@ -226,6 +226,33 @@ it("draws a warm switch's heading in the frame its column attaches", async () =>
   slot.lifecycle.unmount();
 });
 
+it("attaches synchronously without rAF when the column replaces in the switch commit", async () => {
+  const pane = paneFixture("Earlier transcript");
+  const slot = mountHeading();
+  await waitFor(() => expect(opacity("expanded")).toBe(1));
+  const pendingFrames: FrameRequestCallback[] = [];
+  const request = vi.fn((callback: FrameRequestCallback) => {
+    pendingFrames.push(callback);
+    return pendingFrames.length;
+  });
+  vi.stubGlobal("requestAnimationFrame", request);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+
+  // Replace the column before React flushes the [threadId] layout effect,
+  // matching a same-commit host switch where key={thread.id} remounts the
+  // transcript before plugin overlays run their layout effects.
+  pane.replaceColumn("Destination transcript");
+  selection.threadId = "t2";
+  act(() => {
+    slot.lifecycle.rerender(<StickyGoalHeader />);
+  });
+  expect(
+    document.querySelector('[data-ws-heading="expanded"] h2')?.textContent,
+  ).toBe("Building suggestions");
+  expect(request).not.toHaveBeenCalled();
+  slot.lifecycle.unmount();
+});
+
 it("draws a cold switch's heading at its transcript's text inset", async () => {
   const pane = paneFixture("Earlier transcript");
   const slot = mountHeading();

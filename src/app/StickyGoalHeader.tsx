@@ -132,18 +132,30 @@ function useAttachedScroller(threadId: string | null): Mount | null {
   useEffect(() => {
     let current: Mount | null = null;
     let frame = 0;
-    const attach = () => {
+    const attach = (syncCommit: boolean) => {
+      const commit = (next: Mount | null) => {
+        if (syncCommit) flushSync(() => setMount(next));
+        else setMount(next);
+      };
       // The composer's banners (the recap card, question cards) scroll their
       // own text with the same class; they are never the message scroller.
       const scrollers = [
         ...document.querySelectorAll<HTMLElement>(SCROLLER),
       ].filter((element) => !element.closest(COMPOSER));
       // Until the SDK exposes a pane-scoped mount point, avoid placing this
-      // focused-thread heading in an ambiguous multi-pane layout.
+      // focused-thread heading in an ambiguous multi-pane layout. During a
+      // layout-effect refresh, defer to the frame coalescer so a transient
+      // two-scroller overlap during pane replacement does not drop the
+      // outgoing gap early.
       if (scrollers.length !== 1) {
+        if (!syncCommit) {
+          scheduleAttach();
+          return;
+        }
+        if (!current) return;
         detach(current);
         current = null;
-        setMount(null);
+        commit(null);
         return;
       }
       const scroller = scrollers[0]!;
@@ -161,10 +173,13 @@ function useAttachedScroller(threadId: string | null): Mount | null {
         column !== null &&
         threadId !== null &&
         scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 24;
+      const hadCurrent = current !== null;
       detach(current);
       current = null;
-      setMount(null);
-      if (!column || !threadId) return;
+      if (!column || !threadId) {
+        if (hadCurrent) commit(null);
+        return;
+      }
       const root = document.createElement("div");
       root.dataset.workstreamsStickyGoal = "";
       root.className = "ws-sticky-goal-root";
@@ -206,21 +221,29 @@ function useAttachedScroller(threadId: string | null): Mount | null {
         previousScrollPaddingPriority,
       };
       scroller.style.scrollPaddingTop = `${initialHeight}px`;
-      setMount(current);
+      commit(current);
     };
 
-    // The host replaces the pane in several commits. Coalesce attachment and
-    // geometry reads into a frame so mutation delivery does not force layout
-    // between those commits. The heading then commits within that frame, so
-    // a transcript that arrives with its column paints with its heading.
+    // The host replaces the pane in several commits on initial mount or cold
+    // loads. Coalesce mutation-driven attachment into a frame so mutation
+    // delivery does not force layout between those commits, and flush only
+    // when the mount actually changes. Warm thread switches that replace the
+    // column in the same commit attach directly in the [threadId] layout
+    // effect without waiting for a frame or calling flushSync.
     const scheduleAttach = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        flushSync(attach);
+        attach(true);
       });
     };
-    refresh.current = scheduleAttach;
+    refresh.current = () => {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      attach(false);
+    };
     scheduleAttach();
     // Most mutations are message text streaming inside the scroller, typing
     // in the composer, or this heading's own overlay redrawing. None of them
@@ -720,15 +743,39 @@ function usePlacement(
 // rather than following those initial shifts.
 const SETTLE_MS = 500;
 
-function useSettled(mount: Mount | null): boolean {
+function useSettled(mount: Mount | null): {
+  settled: boolean;
+  userScrolled: boolean;
+} {
   const [settled, setSettled] = useState(false);
+  const [userScrolled, setUserScrolled] = useState(false);
   useEffect(() => {
     setSettled(false);
+    setUserScrolled(false);
     if (!mount) return;
-    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(timer);
+    let interacted = false;
+    const mark = () => {
+      interacted = true;
+    };
+    const scroller = mount.scroller;
+    scroller.addEventListener("wheel", mark, { passive: true, once: true });
+    scroller.addEventListener("touchmove", mark, { passive: true, once: true });
+    scroller.addEventListener("pointerdown", mark, {
+      passive: true,
+      once: true,
+    });
+    const timer = setTimeout(() => {
+      setUserScrolled(interacted);
+      setSettled(true);
+    }, SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      scroller.removeEventListener("wheel", mark);
+      scroller.removeEventListener("touchmove", mark);
+      scroller.removeEventListener("pointerdown", mark);
+    };
   }, [mount]);
-  return settled;
+  return { settled, userScrolled };
 }
 
 /**
@@ -760,7 +807,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
     const overlay = mount?.overlay;
     if (overlay?.nextElementSibling) overlay.parentElement?.append(overlay);
   });
-  const settled = useSettled(filled ? mount : null);
+  const { settled, userScrolled } = useSettled(filled ? mount : null);
   const base = mount?.baseFontSize ?? 14;
   const placement = usePlacement(mount, base, centered, filled);
   const hasEyebrow = !!context?.workstream;
@@ -857,7 +904,11 @@ export function StickyGoalHeader(): React.ReactElement | null {
   // animates that one move.
   const scrolled = settled ? fromBottom : 0;
   const anchoredAt = anchored ? anchoredStep(scrolled, exitDistance) : 0;
-  // A short thread ends its handoff at the oldest reachable message.
+  // A short thread ends its handoff at the oldest reachable message. When a
+  // thread settles without user scroll input, restart the handoff from rest
+  // at the restored scroll position so a mid-scroll thread draws minimized at
+  // once; keep the spring when the reader actually scrolled during settle.
+  const handoffReset = settled && !userScrolled ? mount?.root : mount;
   const handoffProgress = useHandoff(
     {
       ...handoff,
@@ -865,7 +916,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
       latchAt: Math.min(handoff.latchAt, limit),
     },
     scrolled,
-    mount,
+    handoffReset,
     choreographed,
   );
   const progress = floating
