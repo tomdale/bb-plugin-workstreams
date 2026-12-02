@@ -102,11 +102,11 @@ export function IncomingThread({
   const { active, over } = useDndContext();
   const source = dataOf(active?.data.current);
   const target = dataOf(over?.data.current);
-  return children(
+  const incoming =
     source?.type === "thread" &&
-      source.groupId !== groupId &&
-      target?.groupId === groupId,
-  );
+    source.groupId !== groupId &&
+    target?.groupId === groupId;
+  return useMemo(() => children(incoming), [children, incoming]);
 }
 
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
@@ -277,24 +277,36 @@ export function Sortable({
     [setActivatorNodeRef, listeners],
   );
   const content = useMemo(() => children({ handle }), [children, handle]);
-  const style: CSSProperties = {
-    transform: CSS.Translate.toString(transform),
+  const translation = CSS.Translate.toString(transform);
+  return useMemo(() => {
+    const style: CSSProperties = {
+      transform: translation,
+      transition,
+      ...(incoming && { background: "var(--sidebar-accent)" }),
+      ...(isDragging && {
+        position: "relative",
+        zIndex: 10,
+        borderRadius: 6,
+        background: "var(--sidebar, var(--background))",
+        boxShadow: "0 4px 12px rgb(0 0 0 / 0.25)",
+      }),
+    };
+    if (surface) return surface({ ref: setNodeRef, style, children: content });
+    return (
+      <li ref={setNodeRef} style={style} className={className}>
+        {content}
+      </li>
+    );
+  }, [
+    translation,
     transition,
-    ...(incoming && { background: "var(--sidebar-accent)" }),
-    ...(isDragging && {
-      position: "relative",
-      zIndex: 10,
-      borderRadius: 6,
-      background: "var(--sidebar, var(--background))",
-      boxShadow: "0 4px 12px rgb(0 0 0 / 0.25)",
-    }),
-  };
-  if (surface) return surface({ ref: setNodeRef, style, children: content });
-  return (
-    <li ref={setNodeRef} style={style} className={className}>
-      {content}
-    </li>
-  );
+    incoming,
+    isDragging,
+    surface,
+    setNodeRef,
+    content,
+    className,
+  ]);
 }
 
 /** A group that accepts thread drops without reordering itself. */

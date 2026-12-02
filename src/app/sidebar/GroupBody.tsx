@@ -105,8 +105,7 @@ export function SortableThreadTree({
 
 /**
  * A group's rows as sortable trees; the top row drags the whole tree. Every
- * group decides its status slot together, so titles line up from one group to
- * the next.
+ * row under the same top-level header shares a status slot width.
  */
 export const ThreadTrees = memo(
   function ThreadTrees({

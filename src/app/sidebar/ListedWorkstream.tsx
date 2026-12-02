@@ -11,6 +11,8 @@ import type { WorkstreamColor } from "../../domain/workstreamColor.ts";
 import { DropTarget, Sortable, groupKey, type DragHandle } from "./dnd.tsx";
 import { GroupBody, type GroupBodyProps } from "./GroupBody.tsx";
 import type { CollapseScope } from "./useGroupCollapse.ts";
+import { useScopedCollapse } from "./useCollapsed.ts";
+import { foldKey } from "./rows.ts";
 import type { ThreadNode } from "./types.ts";
 import { WorkstreamGroup, type GroupProps } from "./WorkstreamGroup.tsx";
 
@@ -25,8 +27,9 @@ export const collapseScopeOf = (list: GroupList): CollapseScope => ({
 
 export type ListedWorkstreamProps = Omit<
   GroupBodyProps,
-  "collapsed" | "toggleGroup"
+  "collapsed" | "toggleGroup" | "isCollapsed" | "groupCollapsed"
 > & {
+  groupCollapseKey: (group: ThreadNode) => string;
   list: GroupList;
   collapsed: boolean;
   /** The gap above the group (see `workstreamGap`); 0 for none. */
@@ -61,9 +64,27 @@ export const ListedWorkstream = memo(function ListedWorkstream({
   newThreadIn,
   openOverview,
   groupSnoozeOf,
-  isCollapsed,
-  groupCollapsed,
+  groupCollapseKey,
 }: ListedWorkstreamProps) {
+  const foldKeys = useMemo(() => {
+    const keys: string[] = [];
+    function visit(node: ThreadNode) {
+      for (const row of node.rows)
+        if (row.hasChildren) keys.push(foldKey("group", row.thread.id));
+      for (const child of node.workstreams) {
+        if (!child.inline) keys.push(child.id, groupCollapseKey(child));
+        visit(child);
+      }
+    }
+    visit(group);
+    return keys;
+  }, [group, groupCollapseKey]);
+  const isCollapsed = useScopedCollapse(foldKeys);
+  const groupCollapsed = useCallback(
+    (node: ThreadNode) =>
+      isCollapsed(groupCollapseKey(node), isCollapsed(node.id)),
+    [isCollapsed, groupCollapseKey],
+  );
   const other = list === "other";
   const toggle = useCallback(
     () => toggleGroup(group, collapseScopeOf(list)),

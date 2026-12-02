@@ -1,4 +1,5 @@
 import { memo, useEffect, useReducer } from "react";
+import { useIsActiveThread } from "./activeThread.tsx";
 import { type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { type ServerState } from "../useWorkstreams.ts";
 import { workView } from "../../domain/status.ts";
@@ -30,7 +31,6 @@ export type SidebarThreadRowProps = {
   handleListeners?: DragHandle["listeners"];
   thread: PluginSidebarThread;
   depth: number;
-  active: boolean;
   context?: string;
   placement: RowLocation;
   slotWidth: number;
@@ -73,7 +73,6 @@ function useHeldSnooze(threadId: string): ThreadSnooze | undefined {
 export const SidebarThreadRow = memo(function SidebarThreadRow({
   thread,
   depth,
-  active,
   context,
   placement,
   slotWidth,
@@ -90,6 +89,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   const work = useSharedServerStateSelector((server) =>
     workView(thread, server.analysis[thread.id], server.recaps[thread.id]),
   );
+  const active = useIsActiveThread(thread.id);
   const snooze = useHeldSnooze(thread.id);
   // A snoozed row's wake time follows the clock, so the row reads it itself.
   const wakeTime = useClock((now) =>

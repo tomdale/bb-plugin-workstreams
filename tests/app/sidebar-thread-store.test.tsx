@@ -128,6 +128,48 @@ it("looks up threads through one SDK subscription and renders only the changed t
   slot.lifecycle.unmount();
 });
 
+it("shares threads and projects by id across head edits and reordering", () => {
+  const first = view(
+    Array.from({ length: 160 }, (_, i) => sidebarThread(`t${i}`)),
+  );
+  const projects = ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    isPersonal: false,
+    href: id,
+    settingsHref: id,
+  }));
+  host.set({ ...first, projects });
+  let current!: PluginSidebarThreadsState;
+  function Page() {
+    current = useStableSidebarThreads();
+    return null;
+  }
+  const slot = renderSlot({ component: Page }, {});
+  const original = current;
+  const update = (
+    threads: PluginSidebarThreadsState["threads"],
+    projects: PluginSidebarThreadsState["projects"],
+  ) =>
+    act(() =>
+      host.set(JSON.parse(JSON.stringify({ ...first, threads, projects }))),
+    );
+  update(first.threads, projects);
+  expect(current).toBe(original);
+  update(first.threads.slice(1), projects.slice(1));
+  for (const [i, thread] of current.threads.entries())
+    expect(thread).toBe(original.threads[i + 1]);
+  expect(current.projects[0]).toBe(original.projects[1]);
+  update(
+    [sidebarThread("new"), ...first.threads.slice(1).reverse()],
+    projects.slice().reverse(),
+  );
+  for (let i = 1; i < current.threads.length; i++)
+    expect(current.threads[i]).toBe(original.threads[160 - i]);
+  expect(current.projects[0]).toBe(original.projects[1]);
+  slot.lifecycle.unmount();
+});
+
 it("keeps lookups live when the wide consumer that published for them unmounts", async () => {
   const threads = [sidebarThread("t1", { title: "First" })];
   host.set(view(threads));
@@ -174,7 +216,7 @@ it("skips the sharing walk when the publisher renders with the snapshot it last 
     const [, setCount] = useState(0);
     rerender = () => setCount((count) => count + 1);
     useStableSidebarThreads();
-    return null;
+    return <Lookup id="t2" />;
   }
   const slot = renderSlot({ component: Publisher }, {});
   // An equal copy of a thread: the store keeps the copy it already holds,
@@ -190,6 +232,11 @@ it("skips the sharing walk when the publisher renders with the snapshot it last 
   };
   snapshot.threads[1] = { ...snapshot.threads[1]!, displayTitle: "Changed" };
   act(() => rerender());
-  expect(walks).toHaveBeenCalledOnce();
+  expect(slot.container.querySelector('[data-id="t2"]')?.textContent).toBe(
+    "Changed",
+  );
+  walks.mockClear();
+  act(() => rerender());
+  expect(walks).not.toHaveBeenCalled();
   slot.lifecycle.unmount();
 });

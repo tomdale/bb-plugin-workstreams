@@ -27,6 +27,47 @@ function parse(raw: string): Stored {
     return {};
   }
 }
+const skipSubscription = () => () => {};
+const EMPTY: Stored = {};
+let cachedRaw: string | undefined;
+let cachedState: Stored = {};
+function storedState(): Stored {
+  const raw = snapshot();
+  if (cachedRaw !== raw) {
+    cachedRaw = raw;
+    cachedState = parse(raw);
+  }
+  return cachedState;
+}
+
+/** A workstream body depends only on the disclosures and nested headers it draws. */
+export function useScopedCollapse(keys: readonly string[]) {
+  const read = useMemo(() => {
+    if (!keys.length) return () => EMPTY;
+    let previous: Stored | undefined;
+    return () => {
+      const state = storedState();
+      const held = previous;
+      if (
+        held &&
+        (held === state || keys.every((key) => held[key] === state[key]))
+      )
+        return held;
+      previous = state;
+      return state;
+    };
+  }, [keys]);
+  const state = useSyncExternalStore(
+    keys.length ? subscribe : skipSubscription,
+    read,
+    () => EMPTY,
+  );
+  return useCallback(
+    (id: string, byDefault = false) => state[id] ?? byDefault,
+    [state],
+  );
+}
+
 function subscribe(listener: () => void) {
   const storageChanged = () => {
     failedAgainst = undefined;
@@ -49,8 +90,7 @@ export function groupCollapseKey(
 
 /** Shared per-client visual state, independent of automatic workstream grouping. */
 export function useCollapsed() {
-  const raw = useSyncExternalStore(subscribe, snapshot, () => "{}");
-  const state = useMemo(() => parse(raw), [raw]);
+  const state = useSyncExternalStore(subscribe, storedState, () => EMPTY);
   const isCollapsed = useCallback(
     (id: string, byDefault = false) => state[id] ?? byDefault,
     [state],

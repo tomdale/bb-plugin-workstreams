@@ -91,6 +91,7 @@ export type RowEntry = {
   readonly row: ThreadRow;
   readonly depth: number;
   readonly key: string;
+  readonly disclosureExpanded?: boolean;
 };
 
 /**
@@ -109,6 +110,10 @@ export function visibleEntries(
   const { overlay } = LOCATION_TRAITS[placement];
   return unfoldedRows(tree, folded).map((row) => ({
     row,
+    disclosureExpanded:
+      LOCATION_TRAITS[placement].disclosure && row.hasChildren
+        ? !folded(row.thread.id)
+        : undefined,
     depth: overlay ? row.depth - topRow.depth : row.depth,
     key:
       overlay && row !== topRow

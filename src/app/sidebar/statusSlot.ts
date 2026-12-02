@@ -6,6 +6,7 @@ import {
 } from "../../domain/presentation.ts";
 import type { SpinnerStyle } from "../../domain/spinner.ts";
 import type { WorkView } from "../../domain/status.ts";
+import type { ThreadNode } from "./types.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 
 /** The row's gap (`gap-1.5`) between its status slot and its title. */
@@ -72,6 +73,20 @@ export function slotWidthOf(
       width = Math.max(width, slotContentWidth("disclosure", shape));
     const mark = slotMarkFor(row.thread, work(row.thread) ?? { kind: "none" });
     if (mark) width = Math.max(width, slotContentWidth(mark.kind, shape));
+  }
+  return width;
+}
+
+/** Inline rows, category headings, and nested headers share their top-level group's indent. */
+export function groupSlotWidth(
+  group: ThreadNode,
+  work: Parameters<typeof slotWidthOf>[1],
+  shape: SpinnerStyle["shape"],
+): number {
+  let width = slotWidthOf(group.rows, work, shape);
+  for (const child of group.workstreams) {
+    if (width === FULL_SLOT_PX) break;
+    width = Math.max(width, groupSlotWidth(child, work, shape));
   }
   return width;
 }

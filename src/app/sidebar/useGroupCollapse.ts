@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useStableCallback } from "../useLatest.ts";
 import { groupCollapseKey, useCollapsed } from "./useCollapsed.ts";
 import type { WorkstreamState } from "../../domain/workstreams.ts";
 
@@ -62,7 +63,7 @@ export function useGroupCollapse({
         : stored(group, byDefault),
     [keyOf, lowerExpanded, stored, tiered],
   );
-  const toggleGroup = useCallback(
+  const toggleGroup = useStableCallback(
     (
       group: CollapseRef,
       { byDefault = false, lower = false }: CollapseScope = {},
@@ -75,7 +76,6 @@ export function useGroupCollapse({
         return next;
       });
     },
-    [keyOf, setLowerExpanded, stored, tiered, toggle],
   );
-  return { isCollapsed, toggle, groupCollapsed, toggleGroup };
+  return { isCollapsed, toggle, groupCollapsed, toggleGroup, keyOf };
 }

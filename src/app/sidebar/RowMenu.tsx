@@ -22,7 +22,6 @@ import type {
 import type { Workstream } from "../../domain/workstreams.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
 import {
-  useSharedServerState,
   useSharedServerActions,
   useSharedServerStateSelector,
   useThreadRecordSelector,
@@ -303,7 +302,9 @@ export function HeaderMenu({
   children: ReactNode;
 }) {
   const portalScope = usePortalScopeProps();
-  const { server } = useSharedServerState();
+  const snoozePrefs = useSharedServerStateSelector(
+    (server) => server.snoozePrefs,
+  );
   if (!onOverview && !focus && !onNewWork && !snooze) return children;
   return (
     <ContextMenu.Root>
@@ -333,7 +334,7 @@ export function HeaderMenu({
                   <SnoozeMenuItems
                     kit={contextMenuKit}
                     now={Date.now()}
-                    prefs={server.snoozePrefs}
+                    prefs={snoozePrefs}
                     onSnooze={snooze.snooze}
                     onCustom={snooze.custom}
                   />

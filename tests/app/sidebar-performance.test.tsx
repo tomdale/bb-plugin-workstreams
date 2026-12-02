@@ -34,6 +34,7 @@ afterEach(() => {
 it("profiles parent updates and preserves row interactions", async () => {
   const rowRenders = vi.spyOn(presentation, "presentRow");
   const menuRenders = vi.spyOn(rowMenus, "RowMenu");
+  const sortables = vi.spyOn(dnd, "Sortable");
   const headerRenders = vi.spyOn(workstreamGroups, "WorkstreamGroup");
   const derived = {
     arrangeGroups: vi.spyOn(groups, "arrangeGroups"),
@@ -128,13 +129,17 @@ it("profiles parent updates and preserves row interactions", async () => {
   );
   expect(slot.getByRole("link", { name: "Changed thread" })).toBeTruthy();
 
+  sortables.mockClear();
   measure("active-navigation", () => slot.selectThread("thread-1"));
+  expect(sortables).not.toHaveBeenCalled();
+  expect(headerRenders).not.toHaveBeenCalled();
   expect(
     slot.getByRole("link", { name: "Thread 1" }).getAttribute("aria-current"),
   ).toBe("page");
   expect(
     slot.getByRole("link", { name: "Thread 0" }).getAttribute("aria-current"),
   ).toBeNull();
+  const visibleEntries = vi.spyOn(sidebarRows, "visibleEntries");
   measure("collapse", () => {
     fireEvent.click(
       within(slot.getByRole("region", { name: "Alpha" })).getByRole("button", {
@@ -143,6 +148,10 @@ it("profiles parent updates and preserves row interactions", async () => {
     );
   });
   expect(slot.getAllByRole("link")).toHaveLength(80);
+  expect(
+    headerRenders.mock.calls.map(([props]) => props.group.id),
+  ).not.toContain("sec_z");
+  expect(visibleEntries).not.toHaveBeenCalled();
 
   measure("live-status", () =>
     slot.replaceThread("thread-41", (thread) => ({
@@ -210,6 +219,15 @@ it("profiles parent updates and preserves row interactions", async () => {
       categoryRows: 1,
       treesOf: 1,
     });
+  headerRenders.mockClear();
+  visibleEntries.mockClear();
+  fireEvent.click(slot.getByRole("button", { name: "Expand Alpha" }));
+  expect(slot.getAllByRole("link")).toHaveLength(120);
+  expect(
+    headerRenders.mock.calls.map(([props]) => props.group.id),
+  ).not.toContain("sec_z");
+  for (const [tree] of visibleEntries.mock.calls)
+    expect(tree[0]!.thread.sectionId).toBe("sec_a");
   console.info(
     `SIDEBAR_PROFILE ${JSON.stringify({ threadCount: THREAD_COUNT, measurements })}`,
   );

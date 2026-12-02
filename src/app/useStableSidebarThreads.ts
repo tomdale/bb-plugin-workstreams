@@ -72,6 +72,44 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
+function shareById<T extends { id: string }>(
+  previous: readonly T[],
+  next: readonly T[],
+): readonly T[] {
+  let index: Map<string, T> | undefined;
+  let shared: T[] | undefined =
+    previous.length === next.length ? undefined : [];
+  for (const [i, item] of next.entries()) {
+    let before = previous[i];
+    if (before?.id !== item.id) {
+      index ??= new Map(previous.map((entry) => [entry.id, entry]));
+      before = index.get(item.id);
+    }
+    const value = before && before !== item ? shareJson(before, item) : item;
+    if (!shared && value !== previous[i]) shared = previous.slice(0, i);
+    shared?.push(value);
+  }
+  return shared ?? previous;
+}
+
+function shareSnapshot(
+  previous: SidebarThreads | null,
+  next: SidebarThreads,
+): SidebarThreads {
+  const { threads, projects, ...fields } = next;
+  if (!previous)
+    return { ...fields, threads: [...threads], projects: [...projects] };
+  const { threads: oldThreads, projects: oldProjects, ...oldFields } = previous;
+  const sharedFields = shareJson(oldFields, fields);
+  const sharedThreads = shareById(oldThreads, threads);
+  const sharedProjects = shareById(oldProjects, projects);
+  return sharedFields === oldFields &&
+    sharedThreads === oldThreads &&
+    sharedProjects === oldProjects
+    ? previous
+    : { ...sharedFields, threads: sharedThreads, projects: sharedProjects };
+}
+
 /**
  * One structurally shared snapshot for every consumer of an SDK sidebar view.
  *
@@ -135,8 +173,7 @@ class SidebarThreadsStore {
     // its snapshot in place would corrupt the shared value. Share against
     // our own copy; an unchanged snapshot collapses to it by identity per
     // key.
-    const shared =
-      this.value === null ? { ...next } : shareJson(this.value, next);
+    const shared = shareSnapshot(this.value, next);
     if (Object.is(shared, this.value)) return;
     this.value = shared;
     this.dirty = true;
@@ -195,7 +232,7 @@ function useSidebarThreadsSource(
 ): void {
   const snapshot = experimental_useSidebarThreads(options);
   store.publish(source, snapshot);
-  useLayoutEffect(() => store.settle(), [store, snapshot]);
+  useLayoutEffect(() => store.settle());
   useLayoutEffect(
     () => () => store.releaseWideConsumer(source),
     [store, source],

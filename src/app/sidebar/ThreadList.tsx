@@ -84,6 +84,7 @@ import { headerCounts } from "./presentation.ts";
 import {
   FULL_SLOT_PX,
   bandTitleInset,
+  groupSlotWidth,
   slotWidthOf as slotWidthOfRows,
 } from "./statusSlot.ts";
 import { useSpinner } from "../spinner.ts";
@@ -92,7 +93,6 @@ import {
   rowsById,
   foldKey,
   foldDefault,
-  LOCATION_TRAITS,
   visibleEntries,
   planBandRows,
   planArchived,
@@ -122,6 +122,7 @@ import { colorForWorkstream } from "../../domain/workstreamColor.ts";
 import { Hint } from "../Hint.tsx";
 import { usePrefs } from "../prefs.ts";
 import { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
+import { ActiveThreadProvider } from "./activeThread.tsx";
 import { SidebarThreadRow } from "./SidebarThreadRow.tsx";
 import type { PullRequestPlacement } from "./PullRequestList.tsx";
 import { placePullRequests } from "./pullRequestGroups.ts";
@@ -147,10 +148,15 @@ import {
 /** The Dormant band folds with the lower workstreams, closed until opened. */
 const DORMANT_BAND = { id: "__dormant" };
 const DORMANT_SCOPE = { byDefault: true, lower: true };
-export function WorkstreamsThreadList({
-  activeThreadId,
-  onNavigate,
-}: PluginThreadListProps) {
+export function WorkstreamsThreadList(props: PluginThreadListProps) {
+  return (
+    <ActiveThreadProvider id={props.activeThreadId}>
+      <ThreadList {...props} />
+    </ActiveThreadProvider>
+  );
+}
+
+function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const ws = useWorkstreams();
   const { prefs, save: savePrefs } = usePrefs();
   const archived = useStableSidebarThreads({
@@ -249,14 +255,13 @@ export function WorkstreamsThreadList({
     lowerCounts,
     other,
   } = arrangement;
-  const { isCollapsed, toggle, groupCollapsed, toggleGroup } = useGroupCollapse(
-    {
+  const { isCollapsed, toggle, groupCollapsed, toggleGroup, keyOf } =
+    useGroupCollapse({
       groups: ws.server.tree?.groups,
       tiered,
       lowerExpanded,
       setLowerExpanded,
-    },
-  );
+    });
   const { needsYou: lowerNeedsYou, total: lowerTotal } = headerCounts(
     lowerCounts,
     true,
@@ -459,14 +464,22 @@ export function WorkstreamsThreadList({
     () => slotWidthOf(shownNeedsRows),
     [shownNeedsRows, ws.server.analysis, ws.server.recaps, spinnerShape],
   );
-  const groupSlot = useMemo(
+  const groupSlots = useMemo(
     () =>
-      slotWidthOf(
-        [...projection.groups, projection.other, ...projection.dormant].flatMap(
-          (group) => group.rows,
+      new Map(
+        [...focusedGroups, ...populatedGroups, ...dormantGroups, other].map(
+          (group) => [group, groupSlotWidth(group, ws.work, spinnerShape)],
         ),
       ),
-    [projection, ws.server.analysis, ws.server.recaps, spinnerShape],
+    [
+      focusedGroups,
+      populatedGroups,
+      dormantGroups,
+      other,
+      ws.server.analysis,
+      ws.server.recaps,
+      spinnerShape,
+    ],
   );
   const rowKey = (row: ThreadRow) => row.thread.id;
   const showMoreControl = showMore || moreCount > 0;
@@ -519,7 +532,7 @@ export function WorkstreamsThreadList({
    */
   const renderRow = useCallback<RenderRow>(
     (
-      { row, depth, key },
+      { row, depth, key, disclosureExpanded },
       { placement, handle, slotWidth = FULL_SLOT_PX, label },
     ) => {
       let context = label;
@@ -540,26 +553,19 @@ export function WorkstreamsThreadList({
           handleListeners={handle?.listeners}
           thread={row.thread}
           depth={depth}
-          active={row.thread.id === activeThreadId}
           context={context}
           placement={placement}
           slotWidth={slotWidth}
           snoozePrefs={snoozePrefs}
           handlers={handlers}
-          disclosureExpanded={
-            LOCATION_TRAITS[placement].disclosure && row.hasChildren
-              ? !folded(placement, row.thread.id)
-              : undefined
-          }
+          disclosureExpanded={disclosureExpanded}
           onNavigate={onNavigate}
           toggleDisclosure={toggle}
         />
       );
     },
     [
-      activeThreadId,
       bandOptions.archived.grouped,
-      folded,
       handlers,
       nameOf,
       onNavigate,
@@ -753,15 +759,14 @@ export function WorkstreamsThreadList({
       toggleFocus={toggleFocus}
       toggleGroup={toggleGroup}
       renderRow={renderRow}
-      groupSlot={groupSlot}
+      groupSlot={groupSlots.get(group)!}
       pullRequests={pullRequests}
       choosingWorkstream={choosingWorkstream}
       colorOf={colorOf}
       newThreadIn={newThreadIn}
       openOverview={openOverview}
       groupSnoozeOf={groupSnoozeOf}
-      isCollapsed={isCollapsed}
-      groupCollapsed={groupCollapsed}
+      groupCollapseKey={keyOf}
     />
   );
   /** A list's groups, each spaced from the one above by its collapse state. */
