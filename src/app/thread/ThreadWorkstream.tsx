@@ -275,16 +275,13 @@ function WorkstreamPicker({
 
 type ThreadWorkstreamProps = {
   threadId: string;
-  /** Render a compact inline picker trigger with this label for the Info tab. */
-  inlineLabel?: string;
-  /** Muted secondary label (e.g. "Move to" beside a workstream link). */
-  inlineMuted?: boolean;
+  /** Compact inline picker trigger for the Info tab; `icon` shows only a chevron. */
+  inlineTrigger?: "icon" | string;
 };
 
 export function ThreadWorkstream({
   threadId,
-  inlineLabel,
-  inlineMuted = false,
+  inlineTrigger,
 }: ThreadWorkstreamProps) {
   const { server, rpc, refresh } = useSharedServerState();
   const [open, setOpen] = useState(false);
@@ -339,27 +336,34 @@ export function ThreadWorkstream({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {inlineLabel ? (
+        {inlineTrigger === "icon" ? (
           <button
             type="button"
-            className={`inline-flex h-5 w-fit max-w-full min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1 text-xs leading-tight outline-none transition-colors hover:bg-state-hover data-[state=open]:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm ${
-              inlineMuted
-                ? "text-muted-foreground hover:text-foreground data-[state=open]:text-foreground"
-                : "-mx-1 text-foreground"
-            }`}
+            aria-label={classifying ? CLASSIFYING : "Move to"}
+            title={classifying ? CLASSIFYING : "Move to"}
+            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground data-[state=open]:bg-state-hover data-[state=open]:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:size-9"
           >
-            <span className="truncate">
-              {classifying ? CLASSIFYING : inlineLabel}
-            </span>
             <Icon
               name={classifying ? "Spinner" : "ChevronDown"}
               aria-hidden
               className={`size-3 shrink-0 max-md:pointer-coarse:size-5 ${
-                classifying
-                  ? "animate-spin text-muted-foreground"
-                  : inlineMuted
-                    ? ""
-                    : "text-muted-foreground"
+                classifying ? "animate-spin" : ""
+              }`}
+            />
+          </button>
+        ) : inlineTrigger ? (
+          <button
+            type="button"
+            className="-mx-1 inline-flex h-5 w-fit max-w-full min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1 text-xs leading-tight text-foreground outline-none transition-colors hover:bg-state-hover data-[state=open]:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm"
+          >
+            <span className="truncate">
+              {classifying ? CLASSIFYING : inlineTrigger}
+            </span>
+            <Icon
+              name={classifying ? "Spinner" : "ChevronDown"}
+              aria-hidden
+              className={`size-3 shrink-0 text-muted-foreground max-md:pointer-coarse:size-5 ${
+                classifying ? "animate-spin" : ""
               }`}
             />
           </button>

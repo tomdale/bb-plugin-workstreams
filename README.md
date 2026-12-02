@@ -786,10 +786,10 @@ Stream Deck plugin gets that token from the `bb` CLI.
   only when its text exceeds that space.
 - **Info tab:** The **Info** tab shows the **Workstream** and, when recorded,
   the **Goal**. Select the workstream name to open its **Overview**. The row
-  also shows the thread's category when it has one. Use **Move to** (or select
-  **No workstream** when unplaced) to choose a workstream or switch back to
-  **Automatic**. Child threads follow their parent and cannot be moved on their
-  own.
+  also shows the thread's category when it has one. Use the chevron next to the
+  workstream (or select **No workstream** when unplaced) to choose a workstream
+  or switch back to **Automatic**. Child threads follow their parent and cannot
+  be moved on their own.
 - **Thread header actions:**
   - **Snooze:** Split button on desktop (one-click default snooze + chevron menu
     for all presets and **Custom…**) or menu button on phones; shows **Snoozed

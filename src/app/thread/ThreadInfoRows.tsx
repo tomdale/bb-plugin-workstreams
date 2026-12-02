@@ -44,7 +44,7 @@ export function ThreadWorkstreamRow({ threadId }: ExperimentalThreadInfoProps) {
   const hasWorkstream = Boolean(workstreamId && assignment.label);
   return (
     <DetailRow label="Workstream" icon={WORKSTREAM_ICON}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
         {hasWorkstream && workstreamId && assignment.label ? (
           <button
             type="button"
@@ -80,20 +80,19 @@ export function ThreadWorkstreamRow({ threadId }: ExperimentalThreadInfoProps) {
           <ThreadWorkstream
             key={threadId}
             threadId={threadId}
-            inlineLabel="No workstream"
+            inlineTrigger="No workstream"
           />
         )}
         {category ? (
-          <span className="text-muted-foreground">{category.name}</span>
+          <span className="ml-1 text-muted-foreground">{category.name}</span>
         ) : null}
         {parentId ? (
-          <span className="text-muted-foreground">(follows parent)</span>
+          <span className="ml-1 text-muted-foreground">(follows parent)</span>
         ) : hasWorkstream ? (
           <ThreadWorkstream
             key={threadId}
             threadId={threadId}
-            inlineLabel="Move to"
-            inlineMuted
+            inlineTrigger="icon"
           />
         ) : null}
       </div>

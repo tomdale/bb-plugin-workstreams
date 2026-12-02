@@ -115,6 +115,7 @@ it("links to Overview in the workstream's identity color, shows its category, an
     options: { subPath: "overview/web" },
   });
   const moveTo = slot.getByRole("button", { name: "Move to" });
+  expect(moveTo.textContent).toBe("");
   expect(moveTo.querySelector('[data-icon="ChevronDown"]')).toBeTruthy();
   fireEvent.click(moveTo);
   expect(screen.queryByRole("button", { name: "Design" })).toBeNull();
