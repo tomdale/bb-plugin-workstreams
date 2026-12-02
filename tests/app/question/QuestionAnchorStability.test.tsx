@@ -76,7 +76,12 @@ function mountAnchor() {
     {},
     {
       composer: {
-        scope: { kind: "thread", threadId: "thr_first" },
+        scope: {
+          kind: "thread",
+          projectId: "proj_1",
+          environmentId: null,
+          threadId: "thr_first",
+        },
         text: "draft",
       },
       rpc: { question_pending: () => null },
@@ -116,6 +121,8 @@ it("cleans up the old thread anchor and attaches the new thread once", async () 
   anchorRefs.calls.length = 0;
   await view.behavior.setComposerScope({
     kind: "thread",
+    projectId: "proj_1",
+    environmentId: null,
     threadId: "thr_second",
   });
   expect(anchorRefs.calls).toHaveLength(2);

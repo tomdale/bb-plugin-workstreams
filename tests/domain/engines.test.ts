@@ -8,15 +8,19 @@ const pkg = JSON.parse(
   devDependencies: Record<string, string>;
 };
 
-it("loads on upstream bb: engines ask only for what the non-fork features need", () => {
-  // The fork's message-block slot is feature-detected at load, not required.
-  expect(pkg.engines).toEqual({ bb: ">=0.44", bbPluginSdk: ">=0.6.5" });
+it("requires the SDK with BB's thread action APIs, without requiring fork-only slots", () => {
+  expect(pkg.engines).toEqual({ bb: ">=0.44", bbPluginSdk: ">=0.6.188" });
 });
 
-it("builds against a published SDK, not a fork build", () => {
-  const sdk = pkg.devDependencies["@get-bb/plugin-sdk"]!;
+it("builds against an exact SDK version with a registry integrity hash", () => {
+  const name = "@get-bb/plugin-sdk";
+  const sdk = pkg.devDependencies[name];
+  const lock = JSON.parse(
+    readFileSync(new URL("../../package-lock.json", import.meta.url), "utf8"),
+  );
   expect(sdk).toMatch(/^\d+\.\d+\.\d+$/);
-  // 0.6.100 and up exist only as tomdale/bb fork builds today.
-  const [, minor, patch] = sdk.split(".").map(Number);
-  expect(minor === 6 && patch! >= 100).toBe(false);
+  expect(lock.packages[`node_modules/${name}`]).toMatchObject({
+    version: sdk,
+    integrity: expect.stringMatching(/^sha512-/),
+  });
 });

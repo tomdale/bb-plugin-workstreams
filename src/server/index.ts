@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { PluginCliError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
 import { registerCli } from "./cli.ts";
 import type { ThreadListing } from "../domain/analysis.ts";
 import { workstreamPath } from "../domain/workstream-path.ts";
@@ -104,6 +105,18 @@ export { rpcContract } from "./contract.ts";
 
 const RECONCILE_EVERY_MS = 60_000;
 const RECONCILE_DEBOUNCE_MS = 1_500;
+
+const pullRequestRowsSchema = z.record(
+  z.string(),
+  z.discriminatedUnion("outcome", [
+    z.object({
+      outcome: z.literal("available"),
+      pullRequest: z.object({ attention: z.string() }),
+    }),
+    z.object({ outcome: z.literal("absent") }),
+    z.object({ outcome: z.literal("unavailable") }),
+  ]),
+);
 
 export default async function plugin(bb: BbPluginApi) {
   registerQueueLab(bb);
@@ -621,11 +634,15 @@ export default async function plugin(bb: BbPluginApi) {
     },
     pullRequest: async (environmentId) => {
       try {
-        const result = await bb.sdk.environments.pullRequest({
-          environmentId,
+        const rows = await bb.sdk.plugins.callRpc({
+          pluginId: "bb--github-pr-status",
+          method: "pullRequests",
+          input: { keys: [environmentId] },
+          outputSchema: pullRequestRowsSchema,
         });
-        if (result.outcome === "available") return result.pullRequest.attention;
-        return result.outcome === "absent" ? null : undefined;
+        const row = rows[environmentId];
+        if (row?.outcome === "available") return row.pullRequest.attention;
+        return row?.outcome === "absent" ? null : undefined;
       } catch {
         return undefined;
       }

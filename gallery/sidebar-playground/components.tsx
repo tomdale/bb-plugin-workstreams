@@ -57,20 +57,26 @@ function previewAction(action: string, title: string) {
     message.textContent = `Preview only: ${action} ${title}`;
   }
 }
+const navigate = {
+  ...(runtime.useBbNavigate as () => object)(),
+  toThread: (threadId: string) => previewAction("open", threadId),
+};
+const threadRequests = {
+  ...(runtime.experimental_useThreadRequests as () => object)(),
+  requestArchive: async (threadIds: readonly string[]) =>
+    previewAction("archive", threadIds.join(", ")),
+};
 Object.assign(runtime, {
   useSdk: () => (useContext(LegacyPreview) ? legacySdk : sdk),
   useRpc: () => (useContext(LegacyPreview) ? legacyRpc : currentRpc),
   ThreadTitle: ({ threadId }: { threadId: string }) =>
     createElement("span", null, threadId),
-  experimental_useSidebarThreadActions: () => ({
-    open: (title: string) => previewAction("open", title),
-    archive: (title: string) => previewAction("archive", title),
-  }),
+  useBbNavigate: () => navigate,
+  experimental_useThreadRequests: () => threadRequests,
   experimental_useSidebarThreadSplit: () => ({ splitProps: {} }),
   useSidebarThreadDraft: () => ({ hasUnsubmittedDraft: false }),
   useSidebarThreadRowStatus: () => null,
   useSidebarThreadShortcut: () => null,
-  experimental_useSidebarThreadPullRequest: () => ({ pullRequest: null }),
 });
 
 const roots = new Map<string, Root>();

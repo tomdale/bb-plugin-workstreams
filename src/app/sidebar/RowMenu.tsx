@@ -1,7 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
-  experimental_useSidebarThreadActions,
+  experimental_showErrorToast,
+  experimental_useThreadRequests,
+  useBbNavigate,
+  useSdk,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
@@ -106,7 +109,10 @@ function RowMenuContent({
   snoozePrefs: SnoozePrefs;
   showArchive: boolean;
 }) {
-  const actions = experimental_useSidebarThreadActions();
+  const navigate = useBbNavigate();
+  const threadRequests = experimental_useThreadRequests();
+  const sdk = useSdk();
+  const threadId = thread.id;
   const portalScope = usePortalScopeProps();
   const debug = useDebugMode("inspect");
   const { rpc, refresh } = useSharedServerActions();
@@ -146,7 +152,7 @@ function RowMenuContent({
         aria-label="Thread actions"
         className={menuSurfaceClass("48")}
       >
-        <Item onSelect={() => actions.open(thread.id, { split: true })}>
+        <Item onSelect={() => navigate.toThread(threadId, { split: true })}>
           Open in split
         </Item>
         {thread.parentThreadId ? (
@@ -226,11 +232,37 @@ function RowMenuContent({
         </ContextMenu.Sub>
         <Item onSelect={() => handlers.rename(thread)}>Rename…</Item>
         <Item
-          onSelect={() => void actions.setPinned(thread.id, !thread.isPinned)}
+          onSelect={() => {
+            const mutation = thread.isPinned
+              ? sdk.threads.unpin({ threadId })
+              : sdk.threads.pin({ threadId });
+            void mutation.catch((error) =>
+              experimental_showErrorToast({
+                error,
+                fallbackMessage: thread.isPinned
+                  ? "Failed to unpin thread."
+                  : "Failed to pin thread.",
+              }),
+            );
+          }}
         >
           {thread.isPinned ? "Unpin" : "Pin"}
         </Item>
-        <Item onSelect={() => void actions.setRead(thread.id, thread.isUnread)}>
+        <Item
+          onSelect={() => {
+            const mutation = thread.isUnread
+              ? sdk.threads.markRead({ threadId })
+              : sdk.threads.markUnread({ threadId });
+            void mutation.catch((error) =>
+              experimental_showErrorToast({
+                error,
+                fallbackMessage: thread.isUnread
+                  ? "Failed to mark thread read"
+                  : "Failed to mark thread unread",
+              }),
+            );
+          }}
+        >
           {thread.isUnread ? "Mark read" : "Mark unread"}
         </Item>
         {debug ? (
@@ -264,9 +296,14 @@ function RowMenuContent({
           </ContextMenu.Portal>
         </ContextMenu.Sub>
         {showArchive ? (
-          <Item onSelect={() => actions.archive(thread.id)}>Archive</Item>
+          <Item onSelect={() => void threadRequests.requestArchive([threadId])}>
+            Archive
+          </Item>
         ) : null}
-        <Item destructive onSelect={() => actions.requestDelete(thread.id)}>
+        <Item
+          destructive
+          onSelect={() => void threadRequests.requestDelete([threadId])}
+        >
           Delete…
         </Item>
       </ContextMenu.Content>

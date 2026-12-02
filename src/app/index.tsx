@@ -168,12 +168,12 @@ export default definePluginApp((app) => {
     title: "Workstreams",
     component: HomeSection,
   });
-  app.slots.experimental_threadHeaderAction({
+  app.slots.experimental_threadHeaderAction?.({
     id: "snooze",
     title: "Snooze",
     component: SnoozeHeaderAction,
   });
-  app.slots.experimental_threadHeaderAction({
+  app.slots.experimental_threadHeaderAction?.({
     id: "archive",
     title: "Archive",
     component: ArchiveHeaderAction,

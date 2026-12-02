@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   makeMessageDispatchHookContext,
   makePluginAgentConfigurationContext,
@@ -110,10 +110,17 @@ it.each([
 });
 
 it.each([
-  { goal: { status: "paused" }, pendingTodos: null },
-  { goal: { status: "active" }, pendingTodos: null },
-  { goal: null, pendingTodos: { items: [{ status: "pending" }] } },
-  { goal: null, pendingTodos: { items: [{ status: "in_progress" }] } },
+  {
+    extensionStates: { "provider-codex/goal": { status: "paused" } },
+    pendingTodos: null,
+  },
+  {
+    extensionStates: { "provider-codex/goal": { status: "active" } },
+    pendingTodos: null,
+  },
+  { extensionStates: { "provider-codex/goal": {} }, pendingTodos: null },
+  { extensionStates: {}, pendingTodos: { items: [{ status: "pending" }] } },
+  { extensionStates: {}, pendingTodos: { items: [{ status: "in_progress" }] } },
 ])("blocks unfinished structured work: %j", async (timeline) => {
   const w = await world("review");
   w.harness.inspection.sdk.stub("threads.timeline", async () => timeline);
@@ -168,7 +175,7 @@ it("rejects work introduced during archive validation", async () => {
   w.harness.inspection.sdk.stub("threads.timeline", async () => {
     if (++reads === 1)
       w.addThread("new-child", { parentThreadId: "t1", status: "active" });
-    return { goal: null, pendingTodos: null };
+    return { extensionStates: {}, pendingTodos: null };
   });
   await expect(archive(w)).rejects.toThrow(/current/);
   expect(w.threads.get("t1")!.archivedAt).toBeNull();
@@ -176,9 +183,15 @@ it("rejects work introduced during archive validation", async () => {
 
 it("accepts completed structured tasks and goals", async () => {
   const w = await world();
-  w.harness.inspection.sdk.stub("threads.timeline", async () => ({
-    goal: { status: "complete" },
+  const timeline = vi.fn(async () => ({
+    extensionStates: { "provider-codex/goal": { status: "complete" } },
     pendingTodos: { items: [{ status: "completed" }] },
   }));
+  w.harness.inspection.sdk.stub("threads.timeline", timeline);
   expect(await suggestions(w)).toEqual({ t1: await recapId(w) });
+  expect(timeline).toHaveBeenCalledWith({
+    threadId: "t1",
+    segmentLimit: "1",
+    deferContent: "true",
+  });
 });

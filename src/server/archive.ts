@@ -97,11 +97,19 @@ export class RecapArchive {
         (member.visibility === "hidden" || !this.finished(member))
       )
         return false;
-      const timeline = await this.deps
-        .sdk()
-        .threads.timeline({ threadId: member.id, summaryOnly: "true" });
+      const timeline = await this.deps.sdk().threads.timeline({
+        threadId: member.id,
+        segmentLimit: "1",
+        deferContent: "true",
+      });
+      const goal = timeline.extensionStates?.["provider-codex/goal"];
       if (
-        (timeline.goal && timeline.goal.status !== "complete") ||
+        (goal != null &&
+          !(
+            typeof goal === "object" &&
+            "status" in goal &&
+            goal.status === "complete"
+          )) ||
         timeline.pendingTodos?.items.some((item) => item.status !== "completed")
       )
         return false;

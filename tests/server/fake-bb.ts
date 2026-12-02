@@ -393,16 +393,32 @@ export async function fakeWorld(
           personalProject: { id: "proj_personal", name: "Personal" },
         }),
       },
-      environments: {
-        pullRequest: async ({ environmentId }: { environmentId: string }) => {
-          const attention = pullRequests.get(environmentId) ?? null;
-          return attention === null
-            ? { outcome: "absent" }
-            : {
-                outcome: "available",
-                pullRequest: { attention, number: 1, state: "open" },
-              };
+      plugins: {
+        callRpc: async ({
+          pluginId,
+          method,
+          input,
+        }: {
+          pluginId: string;
+          method: string;
+          input: { keys: string[] };
+        }) => {
+          if (pluginId !== "bb--github-pr-status" || method !== "pullRequests")
+            throw new Error(`Unexpected plugin RPC: ${pluginId}/${method}`);
+          return Object.fromEntries(
+            input.keys.map((id) => {
+              const attention = pullRequests.get(id) ?? null;
+              return [
+                id,
+                attention === null
+                  ? { outcome: "absent" }
+                  : { outcome: "available", pullRequest: { attention } },
+              ];
+            }),
+          );
         },
+      },
+      environments: {
         get: async ({ environmentId }: { environmentId: string }) => ({
           id: environmentId,
           hostId: environmentHosts.get(environmentId) ?? "host_1",
@@ -488,7 +504,7 @@ export async function fakeWorld(
           sent.push(args);
           return { status: "sent" };
         },
-        timeline: async () => ({ goal: null, pendingTodos: null }),
+        timeline: async () => ({ extensionStates: {}, pendingTodos: null }),
         markUnread: async ({ threadId }: { threadId: string }) => {
           markedUnread.push(threadId);
           return { id: threadId };

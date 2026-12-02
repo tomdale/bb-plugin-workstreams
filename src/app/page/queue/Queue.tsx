@@ -26,7 +26,7 @@
 import { KeyChip } from "../../primitives/KeyChip.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  experimental_useSidebarThreadActions,
+  useBbNavigate,
   useRpc,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -227,7 +227,7 @@ export function Queue({
   const rpc = useRpc<RpcContract>();
   const { prefs } = usePrefs();
   const { prefs: recapPrefs } = useRecapPrefs();
-  const threadActions = experimental_useSidebarThreadActions();
+  const navigate = useBbNavigate();
   const actions = useQueueActions();
   const suggestions = useSuggestions(ws);
   const shift = useShiftHeld();
@@ -472,7 +472,7 @@ export function Queue({
   };
   const open = (id: string) => {
     try {
-      threadActions.open(id);
+      navigate.toThread(id);
     } catch (cause) {
       toast.error(message(cause));
     }

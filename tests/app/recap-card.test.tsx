@@ -176,7 +176,12 @@ async function mount(
     {
       composer: {
         ...options.composer,
-        scope: { kind: "thread", threadId: "t1" },
+        scope: {
+          kind: "thread",
+          projectId: "proj_1",
+          environmentId: null,
+          threadId: "t1",
+        },
       },
       sidebarThreads: {
         sections: [
@@ -300,7 +305,7 @@ it("leaves where to go after archiving to the move-away observer", async () => {
     ).toHaveLength(1),
   );
   await act(async () => {});
-  expect(slot.inspection.sidebarActionCalls).toEqual([]);
+  expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("does not navigate when archive fails", async () => {
@@ -312,7 +317,7 @@ it("does not navigate when archive fails", async () => {
   });
   fireEvent.click(await slot.findByRole("button", { name: "Archive" }));
   await slot.findByText("Outstanding work");
-  expect(slot.inspection.sidebarActionCalls).toEqual([]);
+  expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("renders structured subrows for completed items", async () => {

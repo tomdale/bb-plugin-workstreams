@@ -25,7 +25,10 @@ async function world() {
   return w;
 }
 
-type Snoozes = Record<string, { until: number | null; events?: boolean }>;
+type Snoozes = Record<
+  string,
+  { until: number | null; events?: boolean; pr?: string | null }
+>;
 const snoozes = async (w: World) =>
   (
     (await w.harness.behavior.callRpc("state", null)) as {
@@ -160,6 +163,41 @@ it("wakes on a failed turn once BB has had time to queue a retry", async () => {
   await refresh(w);
   expect(await snoozes(w)).toEqual({});
 });
+
+it.each([
+  { kind: "absent", rows: { env_1: { outcome: "absent" } }, baseline: null },
+  {
+    kind: "unavailable",
+    rows: { env_1: { outcome: "unavailable", message: "Offline" } },
+    baseline: undefined,
+  },
+  {
+    kind: "missing",
+    rows: { another_env: { outcome: "absent" } },
+    baseline: undefined,
+  },
+  { kind: "disabled", rows: null, baseline: undefined },
+])(
+  "records the pull request baseline for a $kind lookup",
+  async ({ rows, baseline }) => {
+    const w = await world();
+    const callRpc = vi.fn(async () => {
+      if (rows === null) throw new Error("GitHub PR Status is disabled");
+      return rows;
+    });
+    w.harness.inspection.sdk.stub("plugins.callRpc", callRpc);
+    await snooze(w, null);
+    await refresh(w);
+    expect(callRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginId: "bb--github-pr-status",
+        method: "pullRequests",
+        input: { keys: ["env_1"] },
+      }),
+    );
+    expect((await snoozes(w)).t1?.pr).toBe(baseline);
+  },
+);
 
 it("wakes when the pull request changes into feedback, not for its state at snooze time", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

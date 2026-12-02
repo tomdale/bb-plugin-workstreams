@@ -177,7 +177,10 @@ describe("shared server state", () => {
     });
     expect(consumers.get(0)!.server.order.workstreams).toEqual(["a"]);
     write.reject(failure);
-    await expect(pending).rejects.toBe(failure);
+    await expect(pending).rejects.toMatchObject({
+      code: "handler_error",
+      message: failure.message,
+    });
     read.mockImplementation(() => recovery.promise);
     const refresh = consumers.get(0)!.refresh();
     await waitFor(() =>
@@ -306,7 +309,10 @@ describe("shared server state", () => {
     // before the RPC starts.
     expect(consumers.get(0)!.server.snoozePrefs.default).toBe("1h");
     write.reject(failure);
-    await expect(pending).rejects.toBe(failure);
+    await expect(pending).rejects.toMatchObject({
+      code: "handler_error",
+      message: failure.message,
+    });
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
     recovery.resolve({
       ...state(2),
@@ -656,7 +662,10 @@ describe("shared server state", () => {
                   ? { until: Date.now() + 1000, events: false }
                   : "wake",
               );
-        await expect(result).rejects.toBe(cause);
+        await expect(result).rejects.toMatchObject({
+          code: "handler_error",
+          message: cause.message,
+        });
       });
       await assertRevision(2);
       for (const value of consumers.values()) {
@@ -684,7 +693,10 @@ describe("shared server state", () => {
     await act(async () => {
       await expect(
         consumers.get(0)!.reorder({ kind: "workstreams", ids: ["a"] }),
-      ).rejects.toBe(cause);
+      ).rejects.toMatchObject({
+        code: "handler_error",
+        message: cause.message,
+      });
     });
     for (const value of consumers.values())
       expect(value.server.order.workstreams).toEqual(["a"]);

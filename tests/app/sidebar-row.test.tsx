@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
+import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { usePrefs } from "../../src/app/prefs.ts";
 import { Row } from "../../src/app/sidebar/Row.tsx";
 import { sidebarThread } from "./fixtures.ts";
+import { mount as mountSidebar } from "./sidebar-fixture.tsx";
 
 afterEach(cleanup);
 
@@ -74,9 +82,14 @@ it("wires the presented row to native shortcuts, split navigation, disclosure, a
   // Unread alone draws no slot mark and no inline dot.
   expect(slot.container.querySelector(".ws-status-slot .ws-mark")).toBeNull();
   expect(slot.container.querySelector(".ws-unread-inline")).toBeNull();
+  expect(
+    slot.container.querySelector(
+      '.ws-row-details > [data-thread-row-metadata="parent"]',
+    ),
+  ).not.toBeNull();
   fireEvent.click(link, { metaKey: true });
-  expect(slot.inspection.sidebarActionCalls.at(-1)).toMatchObject({
-    method: "open",
+  expect(slot.inspection.navigateCalls.at(-1)).toMatchObject({
+    method: "toThread",
     threadId: "parent",
     options: { split: true },
   });
@@ -84,9 +97,9 @@ it("wires the presented row to native shortcuts, split navigation, disclosure, a
   fireEvent.click(slot.getByRole("button", { name: "Hide child threads" }));
   expect(props.disclosure.toggle).toHaveBeenCalledOnce();
   fireEvent.click(slot.getByRole("button", { name: "Archive" }));
-  expect(slot.inspection.sidebarActionCalls.at(-1)).toMatchObject({
-    method: "archive",
-    threadId: "parent",
+  expect(slot.inspection.experimental_threadRequestCalls.at(-1)).toMatchObject({
+    method: "requestArchive",
+    threadIds: ["parent"],
   });
   expect(props.onNavigate).toHaveBeenCalledOnce();
   await slot.behavior.emitRealtime("prefs", {
@@ -97,6 +110,77 @@ it("wires the presented row to native shortcuts, split navigation, disclosure, a
   slot.rerender(<LiveRow {...props} placement="recent" />);
   expect(slot.queryByRole("img", { name: "Pinned" })).toBeNull();
   expect(slot.container.querySelector(".ws-status-slot .ws-mark")).toBeNull();
+});
+
+it("opens a thread when its metadata is clicked", async () => {
+  const { slot, props } = await mount();
+  fireEvent.click(slot.container.querySelector("[data-thread-row-metadata]")!);
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "parent", options: { split: false } },
+  ]);
+  expect(props.onNavigate).toHaveBeenCalledOnce();
+});
+
+it("uses BB's navigation, thread requests, and SDK mutations from the row menu", async () => {
+  const thread = sidebarThread("t1", {
+    title: "Original title",
+    sectionId: "sec_a",
+    isUnread: true,
+  });
+  const response = makeThreadResponse({ id: thread.id });
+  const error = new Error("The thread could not be pinned");
+  const slot = await mountSidebar([thread], {
+    sdk: {
+      threads: {
+        pin: async () => {
+          throw error;
+        },
+        markRead: async () => response,
+        update: async () => response,
+      },
+    },
+  });
+  const select = async (name: string) => {
+    fireEvent.contextMenu(
+      within(slot.getByRole("region", { name: "Alpha" })).getByRole("link", {
+        name: thread.displayTitle,
+      }),
+    );
+    fireEvent.click(await screen.findByRole("menuitem", { name }));
+  };
+  await select("Open in split");
+  expect(slot.inspection.navigateCalls).toContainEqual({
+    method: "toThread",
+    threadId: thread.id,
+    options: { split: true },
+  });
+  await select("Archive");
+  await select("Delete…");
+  expect(slot.inspection.experimental_threadRequestCalls).toEqual([
+    { method: "requestArchive", threadIds: [thread.id] },
+    { method: "requestDelete", threadIds: [thread.id] },
+  ]);
+  await select("Pin");
+  await waitFor(() =>
+    expect(slot.inspection.experimental_errorToasts).toContainEqual(
+      expect.objectContaining({ fallbackMessage: "Failed to pin thread." }),
+    ),
+  );
+  await select("Mark read");
+  await select("Rename…");
+  const input = await screen.findByRole("textbox");
+  fireEvent.change(input, { target: { value: "Renamed thread" } });
+  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+  expect(slot.inspection.sdkCalls).toEqual(
+    expect.arrayContaining([
+      { method: "threads.pin", args: [{ threadId: thread.id }] },
+      { method: "threads.markRead", args: [{ threadId: thread.id }] },
+      {
+        method: "threads.update",
+        args: [{ threadId: thread.id, title: "Renamed thread" }],
+      },
+    ]),
+  );
 });
 
 it("keeps the failure mark on a read thread whose last turn failed", async () => {

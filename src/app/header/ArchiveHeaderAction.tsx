@@ -1,5 +1,5 @@
 import {
-  experimental_useSidebarThreadActions,
+  experimental_useThreadRequests,
   type PluginThreadHeaderActionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
@@ -22,7 +22,7 @@ export function ArchiveHeaderAction({
 }: PluginThreadHeaderActionProps) {
   const { prefs } = usePrefs();
   const listed = useSidebarThread(threadId) !== undefined;
-  const actions = experimental_useSidebarThreadActions();
+  const threadRequests = experimental_useThreadRequests();
 
   // Hidden until the preferences load, so a turned-off button never flashes.
   // Archived threads aren't in the active list, and BB's optimistic archive
@@ -35,7 +35,7 @@ export function ArchiveHeaderAction({
         type="button"
         className={buttonClass}
         aria-label="Archive"
-        onClick={() => actions.archive(threadId)}
+        onClick={() => void threadRequests.requestArchive([threadId])}
       >
         <Icon name="Archive" className="size-4" />
       </button>

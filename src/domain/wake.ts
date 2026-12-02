@@ -163,7 +163,7 @@ export function isStalled(
   );
 }
 
-/** BB's rolled-up pull request state (`PluginSidebarPullRequest.attention`). */
+/** The GitHub PR Status plugin's rolled-up pull request attention. */
 export type PullRequestAttention = string;
 
 const PR_EVENTS: Readonly<Record<string, WakeEvent>> = {

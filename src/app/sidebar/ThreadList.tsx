@@ -51,8 +51,8 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import {
-  experimental_useSidebarThreadActions,
   useBbNavigate,
+  useSdk,
   type PluginSidebarThread,
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
@@ -164,7 +164,7 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const archived = useStableSidebarThreads({
     experimental_lifecycles: ws.showArchived ? ["archived"] : [],
   });
-  const actions = experimental_useSidebarThreadActions();
+  const sdk = useSdk();
   const navigate = useBbNavigate();
   const { bandOptions, updateBandOptions } = useBandOptions();
   const {
@@ -428,7 +428,7 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   });
 
   const currentRowActions = useLatest({
-    actions,
+    sdk,
     navigate,
     onNavigate,
     setSnoozes: ws.setSnoozes,
@@ -440,8 +440,12 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
           title: "Rename thread",
           initial: thread.title ?? thread.displayTitle,
           submitLabel: "Rename",
-          onSubmit: (name) =>
-            currentRowActions.current.actions.rename(thread.id, name),
+          onSubmit: async (title) => {
+            await currentRowActions.current.sdk.threads.update({
+              threadId: thread.id,
+              title,
+            });
+          },
         }),
       openParent: (thread) => {
         if (thread.parentThreadId) {

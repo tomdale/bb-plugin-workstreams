@@ -607,7 +607,7 @@ it("ignores item shortcuts while the replies fade in, and focuses a composer onc
     for (const key of ["r", "s", "e", "o", "1"]) press(key);
     press("2", { shiftKey: true });
     expect(slot.queryByRole("textbox")).toBeNull();
-    expect(slot.inspection.sidebarActionCalls).toEqual([]);
+    expect(slot.inspection.navigateCalls).toEqual([]);
     expect(
       slot.inspection.rpcCalls.some((c) => c.method === "threadArchive"),
     ).toBe(false);
@@ -630,8 +630,8 @@ it("opens the item's thread", async () => {
   const slot = await mount();
   await waitFor(() => expect(heading(slot)).toBe("Beta question"));
   press("o");
-  expect(slot.inspection.sidebarActionCalls).toContainEqual(
-    expect.objectContaining({ method: "open", threadId: "b1" }),
+  expect(slot.inspection.navigateCalls).toContainEqual(
+    expect.objectContaining({ method: "toThread", threadId: "b1" }),
   );
   slot.lifecycle.unmount();
 });

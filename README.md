@@ -6,7 +6,8 @@ open threads appears as a native BB section in the sidebar.
 
 ## Install and start
 
-Requires **BB 0.44+** and **Plugin SDK 0.6.5+**. From a retained local checkout:
+Requires **BB 0.44+** and a host with **Plugin SDK 0.6.188+** for thread
+actions. From a retained local checkout:
 
 ```sh
 git clone https://github.com/tomdale/bb-plugin-workstreams.git
@@ -647,6 +648,10 @@ or workstream leaves the scroll position alone. Unread titles use medium weight.
 
 #### Pull requests
 
+Threads with a pull request show the GitHub PR Status badge at the end of the
+row. The badge shows the pull request number and flags failed or pending checks.
+Hover over the row to see its thread actions in place of the badge.
+
 Agents are instructed to track every PR they open or work on while it is open.
 Track a pull request from an agent thread with `bb workstreams pr track <url>`.
 The command uses the thread’s workstream and machine; pass `--thread <id>` to
@@ -854,10 +859,10 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
 
 ### Upstream bb and the tomdale/bb fork
 
-Workstreams works on upstream bb (plugin SDK 0.6.5 or later): the recap tool,
-the docked recap card, the question card, the sidebar, Up Next, and the
-Workstreams page. With the [tomdale/bb](https://github.com/tomdale/bb) fork,
-which adds a message-block slot, you also get **Structured replies**:
+Upstream bb supports the recap tool, the docked recap card, the question card,
+the sidebar, Up Next, and the Workstreams page. With the
+[tomdale/bb](https://github.com/tomdale/bb) fork, which adds a message-block
+slot, you also get **Structured replies**:
 
 - Agents call `WorkstreamsRecap` first, then write the reply's prose and typed
   components in one `:::reply` block that ends the turn. The block carries no

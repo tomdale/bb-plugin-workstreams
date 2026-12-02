@@ -99,7 +99,12 @@ function mount(
 ) {
   return renderSlot({ component: HostComposer }, props, {
     composer: {
-      scope: { kind: "thread", threadId: thread.id },
+      scope: {
+        kind: "thread",
+        projectId: "proj_1",
+        environmentId: null,
+        threadId: thread.id,
+      },
       selection: selected,
       text: "Follow up after the answer",
     },
@@ -258,6 +263,8 @@ it("uses the mounted question before the sidebar pending flag catches up", async
   await slot.findByTestId("bb-provider-model-picker");
   await slot.behavior.setComposerScope({
     kind: "queued-message",
+    projectId: "proj_1",
+    environmentId: null,
     threadId: thread.id,
     queuedMessageId: "queued-test",
   });

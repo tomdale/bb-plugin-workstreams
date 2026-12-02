@@ -117,7 +117,6 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     await import("../../src/app/thread/ThreadInfoRows.tsx");
   const { ThreadContextDebugSection, ThreadInfoDebugSection } =
     await import("../../src/app/debug/ThreadContextDebug.tsx");
-  // SDK 0.6.5's collector does not supply the newer slot methods.
   const slots = {
     experimental_threadInfoRow: vi.fn(),
     experimental_threadInfoSection: vi.fn(),
@@ -182,24 +181,11 @@ it("registers an Archive action in the thread header", async () => {
 
 it("registers the debug UI command under its long-standing id", async () => {
   const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
-  // CapturedPluginApp's declared type lags the harness, which collects
-  // commands.register registrations (bb-plugins docs/bb-sdk-wishlist.md).
-  const commands = (
-    app as unknown as {
-      commandPaletteActions: {
-        id: string;
-        title: string;
-        defaultShortcut: unknown;
-        run: unknown;
-      }[];
-    }
-  ).commandPaletteActions;
   // The id predates the split between recording and the UI, and keyboard
   // bindings name it, so it keeps saying what it said.
-  expect(commands).toContainEqual({
+  expect(app.commands).toContainEqual({
     id: "toggle-debug-mode",
     title: "Workstreams: toggle debug UI",
-    defaultShortcut: null,
     run: expect.any(Function),
   });
 });

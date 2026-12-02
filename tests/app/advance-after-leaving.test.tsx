@@ -154,8 +154,8 @@ it("opens the next Up Next thread once the thread in view is snoozed", async () 
   const snoozes: Snoozes = {};
   const slot = await mountLoaded("beta", listing(threading()), snoozes);
   await snooze(slot, snoozes, "beta");
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: "other" },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
   ]);
 });
 
@@ -164,15 +164,15 @@ it("leaves the user where they are when another thread is snoozed", async () => 
   const snoozes: Snoozes = {};
   const slot = await mountLoaded("beta", listing(threading()), snoozes);
   await snooze(slot, snoozes, "ask");
-  expect(slot.inspection.sidebarActionCalls).toEqual([]);
+  expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("opens the next Up Next thread when the thread in view is archived", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mountLoaded("beta", listing(threading()), {});
   await archive(slot, "beta");
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: "other" },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
   ]);
 });
 
@@ -180,8 +180,8 @@ it("skips the threads an archive took with it", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mountLoaded("beta", listing(threading()), {});
   await archive(slot, "beta", "other");
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: "ask" },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
   ]);
 });
 
@@ -190,7 +190,7 @@ it("stays where it is when Up Next has nowhere else to go", async () => {
   const snoozes: Snoozes = {};
   const slot = await mountLoaded("ask", listing([threading()[0]!]), snoozes);
   await snooze(slot, snoozes, "ask");
-  expect(slot.inspection.sidebarActionCalls).toEqual([]);
+  expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("follows the order the sidebar draws", async () => {
@@ -199,8 +199,8 @@ it("follows the order the sidebar draws", async () => {
   // The sidebar holds the open thread where the user found it.
   await act(async () => publishSidebarUpNext(["beta", "ask", "other"]));
   await archive(slot, "beta");
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: "ask" },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
   ]);
 });
 
@@ -223,7 +223,7 @@ it("doesn't open a thread that left before the move was made", async () => {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(100);
   });
-  expect(slot.inspection.sidebarActionCalls).toEqual([]);
+  expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("says what left and offers Undo, which unarchives and reopens it", async () => {
@@ -239,9 +239,9 @@ it("says what left and offers Undo, which unarchives and reopens it", async () =
   expect(
     slot.inspection.rpcCalls.filter((c) => c.method === "threadUnarchive"),
   ).toEqual([expect.objectContaining({ input: { threadId: "beta" } })]);
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: "other" },
-    { method: "open", threadId: "beta" },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+    { method: "toThread", threadId: "beta" },
   ]);
 });
 
@@ -259,8 +259,8 @@ it("wakes a snoozed thread on Undo and reopens it", async () => {
       input: expect.objectContaining({ threadIds: ["beta"] }),
     }),
   ]);
-  expect(slot.inspection.sidebarActionCalls.at(-1)).toEqual({
-    method: "open",
+  expect(slot.inspection.navigateCalls.at(-1)).toEqual({
+    method: "toThread",
     threadId: "beta",
   });
 });
@@ -281,8 +281,8 @@ it("names a snooze made elsewhere, and leaves this app's snoozes to their own to
     events: false,
   });
   await snooze(here, snoozes, "other");
-  expect(here.inspection.sidebarActionCalls).toContainEqual({
-    method: "open",
+  expect(here.inspection.navigateCalls).toContainEqual({
+    method: "toThread",
     threadId: "ask",
   });
   // Only the snooze's own toast, with its Undo.

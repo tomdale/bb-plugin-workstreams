@@ -83,7 +83,12 @@ afterEach(() => {
   recapRenders.actions = 0;
 });
 
-const THREAD = { kind: "thread", threadId: "t1" } as const;
+const THREAD = {
+  kind: "thread",
+  projectId: "proj_1",
+  environmentId: null,
+  threadId: "t1",
+} as const;
 const FILES: RecapFiles = {
   environmentId: "env1",
   root: "/work",

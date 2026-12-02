@@ -61,20 +61,20 @@ describe("Snooze thread action", () => {
     const action = snoozeThreadAction(thread.id, data(), NOW);
     expect(action?.label).toBe("Snooze");
     expect(action?.detail).toBe("3 hours");
-    expect(action?.choices.items).toEqual([
+    expect(action?.choices?.items).toEqual([
       { id: "20m", label: "20 minutes" },
       { id: "3h", label: "3 hours" },
       { id: "tomorrow", label: "Tomorrow morning" },
     ]);
-    expect(action?.choices.hint).toBeUndefined();
+    expect(action?.choices?.hint).toBeUndefined();
   });
 
   it("snoozes with the chosen preset, or the default without a choice", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: NOW });
     const setSnoozes = vi.fn(async () => undefined);
     const action = snoozeThreadAction(thread.id, data({ setSnoozes }), NOW)!;
-    action.run({ value: "tomorrow" });
-    action.run({});
+    action.run({ value: "tomorrow", requestRename: vi.fn() });
+    action.run({ requestRename: vi.fn() });
     expect(setSnoozes.mock.calls).toEqual([
       [[thread], presetWhen(prefs.presets[2]!, NOW)],
       [[thread], presetWhen(prefs.presets[1]!, NOW)],
@@ -96,12 +96,12 @@ describe("Snooze thread action", () => {
       NOW,
     )!;
     expect(action.detail).toBeUndefined();
-    expect(action.choices.hint).toMatch(/^Snoozed until /);
-    expect(action.choices.items[0]).toEqual({
+    expect(action.choices?.hint).toMatch(/^Snoozed until /);
+    expect(action.choices?.items[0]).toEqual({
       id: WAKE_NOW_CHOICE,
       label: "Wake now",
     });
-    action.run({ value: WAKE_NOW_CHOICE });
+    action.run({ value: WAKE_NOW_CHOICE, requestRename: vi.fn() });
     expect(setSnoozes).toHaveBeenCalledWith([thread], "wake");
   });
 
@@ -109,6 +109,7 @@ describe("Snooze thread action", () => {
     const setSnoozes = vi.fn(async () => undefined);
     snoozeThreadAction(thread.id, data({ setSnoozes }), NOW)!.run({
       value: "gone",
+      requestRename: vi.fn(),
     });
     expect(setSnoozes).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledOnce();

@@ -134,22 +134,17 @@ export const sidebarPage: PerfPage = (size) => {
       <span>{titleOf.get(threadId)}</span>
     ),
     experimental_useSidebarThreads: () => sidebarThreads,
-    experimental_useSidebarThreadActions: () => ({
-      open: () => {},
-      archive: () => {},
-    }),
     experimental_useSidebarThreadSplit: () => ({ splitProps: {} }),
     useSidebarThreadDraft: () => ({ hasUnsubmittedDraft: false }),
     useSidebarThreadRowStatus: () => null,
     useSidebarThreadShortcut: () => null,
-    experimental_useSidebarThreadPullRequest: () => ({ pullRequest: null }),
   });
   const props: PluginThreadListProps = {
     activeThreadId: null,
     activeProjectId: null,
     isCompactViewport: false,
     onNavigate: () => {},
-    searchQuery: "",
+    experimental_scrollElement: document.documentElement,
   };
   return () => (
     <main className="perf-sidebar" data-bb-plugin="workstreams">

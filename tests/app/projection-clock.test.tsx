@@ -259,8 +259,8 @@ it("lets the next-Up-Next command derive only when it runs", async () => {
   expect(projectWorkstreams).not.toHaveBeenCalled();
   act(() => openNextUpThread(null));
   expect(projectWorkstreams).toHaveBeenCalledOnce();
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "open", threadId: expect.any(String) },
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: expect.any(String) },
   ]);
   slot.lifecycle.unmount();
 });

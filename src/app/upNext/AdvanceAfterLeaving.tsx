@@ -16,7 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
-  experimental_useSidebarThreadActions,
+  useBbNavigate,
   useBbContext,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -51,7 +51,7 @@ type Seen = {
 
 export function AdvanceAfterLeaving(): null {
   const ws = useWorkstreams();
-  const actions = experimental_useSidebarThreadActions();
+  const navigate = useBbNavigate();
   const { threadId } = useBbContext();
   const focused = ws.server.order.focused;
   // Renders when the sidebar draws a new order, so the order a departure
@@ -142,7 +142,7 @@ export function AdvanceAfterLeaving(): null {
       // route the user chose is theirs.
       if (!currentList.current.has(target)) return;
       if (at !== null && at !== departing) return;
-      actions.open(target);
+      navigate.toThread(target);
       if (snoozed && wasSnoozedHere(departing)) return;
       announceMove({
         reason: snoozed ? "snoozed" : "archived",
@@ -162,7 +162,7 @@ export function AdvanceAfterLeaving(): null {
               "wake",
             );
           else await rpc.call("threadUnarchive", { threadId: departing });
-          actions.open(departing);
+          navigate.toThread(departing);
         },
       });
     }, ADVANCE_DELAY_MS);
@@ -174,7 +174,7 @@ export function AdvanceAfterLeaving(): null {
     listed,
     snoozesLoaded,
     snoozes,
-    actions,
+    navigate,
     rpc,
     setSnoozes,
   ]);

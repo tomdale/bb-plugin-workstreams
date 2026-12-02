@@ -26,7 +26,10 @@
  * `sendDeferred` sends what was held back once calls resume.
  */
 import { randomUUID } from "node:crypto";
-import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type {
+  BbPluginApi,
+  MessageDispatchHookContext,
+} from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   RECAP_REMINDER,
@@ -68,10 +71,6 @@ type Row = {
   waiting_nudged: number;
   waiting_cancelled: number;
 };
-
-type DispatchContext = Parameters<
-  Parameters<BbPluginApi["experimental_hooks"]["on"]>[1]
->[0];
 
 const REMINDER_MARKER = /^\[Workstreams recap ([a-f0-9-]+) (\d+) (\d+)\]/;
 const reminderSchema = z.object({
@@ -259,7 +258,7 @@ export class AgentRecaps {
    * The `message.dispatch` decision for a reminder this class sent, or null
    * for any other input, which clears the thread's recap.
    */
-  async onDispatch(ctx: DispatchContext) {
+  async onDispatch(ctx: MessageDispatchHookContext) {
     const queuedWait = ctx.queuedMessages.length
       ? /^\[Workstreams waiting ([a-f0-9-]+)\]/.exec(ctx.input.text)
       : null;

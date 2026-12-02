@@ -561,7 +561,12 @@ it("keeps a newer spinner save across an older error and a later rollback", asyn
     first.reject(staleError);
     await first.promise.catch(() => {});
   });
-  expect(onError).toHaveBeenCalledWith(staleError);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({
+      code: "handler_error",
+      message: staleError.message,
+    }),
+  );
   expect(editor.value()).toEqual(newest);
 
   act(() => editor.update({ primary: "#333333" }));
@@ -571,7 +576,12 @@ it("keeps a newer spinner save across an older error and a later rollback", asyn
     third.reject(latestError);
     await third.promise.catch(() => {});
   });
-  expect(onError).toHaveBeenCalledWith(latestError);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({
+      code: "handler_error",
+      message: latestError.message,
+    }),
+  );
   expect(editor.value()).toEqual(newest);
 });
 
@@ -594,7 +604,9 @@ it("restores the initial spinner snapshot when its read follows a save error", a
     write.reject(cause);
     await write.promise.catch(() => {});
   });
-  expect(onError).toHaveBeenCalledWith(cause);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ code: "handler_error", message: cause.message }),
+  );
 
   const stored = spinnerStyle("orbit", "#0000ff");
   await act(async () => {

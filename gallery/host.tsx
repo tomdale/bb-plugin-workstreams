@@ -202,10 +202,15 @@ const navigate: BbNavigate = {
   toProject: (...args) => localAction("toProject", ...args),
   toPluginPanel: (...args) => localAction("toPluginPanel", ...args),
   toCompose: (...args) => localAction("toCompose", ...args),
-  openThreadPanel: (...args) => {
-    localAction("openThreadPanel", ...args);
+  experimental_openTerminal: async (...args) => {
+    localAction("openTerminal", ...args);
     return false;
   },
+  experimental_toSettings: (...args) => localAction("toSettings", ...args),
+  experimental_threadHref: (threadId) =>
+    `/threads/${encodeURIComponent(threadId)}`,
+  experimental_settingsHref: (target) =>
+    `/settings/${target?.section ?? "plugins"}`,
   openUrl: (...args) => {
     localAction("openUrl", ...args);
     return false;
@@ -238,6 +243,8 @@ const composer: PluginComposerApi = {
   setInputLock: (...args) => localAction("composer.setInputLock", ...args),
   onSubmitted: () => () => {},
   focus: () => localAction("composer.focus"),
+  experimental_openPopup: () => false,
+  experimental_closePopup: () => false,
   submit: async () => {
     throw new Error("The gallery has no BB composer");
   },
@@ -245,10 +252,24 @@ const composer: PluginComposerApi = {
     throw new Error("The gallery has no BB composer");
   },
 };
-const context = { projectId: null, threadId: null };
+const context = {
+  projectId: null,
+  threadId: null,
+  experimental_pluginPanel: null,
+};
 const questionFormHost: ExperimentalQuestionFormHost = {
+  density: "default",
+  promptShownAbove: null,
   shortcuts: new Map(),
+  actionShortcuts: new Map(),
   registerChoiceHandler: () => () => {},
+  registerActionHandler: () => () => {},
+};
+const threadRequests = {
+  requestArchive: async (threadIds: readonly string[]) =>
+    localAction("archive", ...threadIds),
+  requestDelete: async (threadIds: readonly string[]) =>
+    localAction("delete", ...threadIds),
 };
 const sidebarThreads: PluginSidebarThreadsState = {
   status: "ready",
@@ -283,6 +304,8 @@ export function installGalleryHost(): () => void {
       useRealtimeConnectionState: () => "connecting",
       experimental_useQuestionFormHost: () => questionFormHost,
       experimental_useSidebarThreads: () => sidebarThreads,
+      experimental_useThreadRequests: () => threadRequests,
+      experimental_ThreadRowMetadata: () => null,
     } satisfies Partial<PluginSdkApp>,
   };
   return () => {

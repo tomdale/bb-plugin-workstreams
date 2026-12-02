@@ -26,7 +26,12 @@ afterEach(() => {
 const send = vi.fn();
 function draw(
   part: ReplyComponent,
-  scope: PluginComposerScope = { kind: "thread", threadId: "t1" },
+  scope: PluginComposerScope = {
+    kind: "thread",
+    projectId: "proj_1",
+    environmentId: null,
+    threadId: "t1",
+  },
   text = "",
 ) {
   return renderSlot(
@@ -198,7 +203,12 @@ it("adds a full request to the matching thread draft without sending or replacin
         recommended: true,
       },
     ]),
-    { kind: "thread", threadId: "t1" },
+    {
+      kind: "thread",
+      projectId: "proj_1",
+      environmentId: null,
+      threadId: "t1",
+    },
     "Existing draft",
   );
   expect(
@@ -223,7 +233,12 @@ it("adds a full request to the matching thread draft without sending or replacin
 it("appends to the latest draft text at click time", async () => {
   const view = draw(
     actions([{ title: "Review", message: "Review the latest draft" }]),
-    { kind: "thread", threadId: "t1" },
+    {
+      kind: "thread",
+      projectId: "proj_1",
+      environmentId: null,
+      threadId: "t1",
+    },
     "Earlier draft",
   );
   await view.behavior.setComposerText("Latest draft");
@@ -235,9 +250,20 @@ it("appends to the latest draft text at click time", async () => {
 });
 
 it.each<PluginComposerScope>([
-  { kind: "thread", threadId: "other" },
+  {
+    kind: "thread",
+    projectId: "proj_1",
+    environmentId: null,
+    threadId: "other",
+  },
   { kind: "new-thread", projectId: null },
-  { kind: "queued-message", threadId: "t1", queuedMessageId: "q1" },
+  {
+    kind: "queued-message",
+    projectId: "proj_1",
+    environmentId: null,
+    threadId: "t1",
+    queuedMessageId: "q1",
+  },
 ])(
   "does not write a request into an unrelated or editing draft: %s",
   (scope) => {

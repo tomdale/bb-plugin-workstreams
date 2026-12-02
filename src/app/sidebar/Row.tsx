@@ -1,13 +1,13 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import {
   ThreadTitle,
-  experimental_useSidebarThreadActions,
-  experimental_useSidebarThreadPullRequest,
+  experimental_ThreadRowMetadata as ThreadRowMetadata,
   experimental_useSidebarThreadSplit,
+  experimental_useThreadRequests,
+  useBbNavigate,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   useSidebarThreadShortcut,
-  type PluginSidebarPullRequest,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
@@ -32,17 +32,6 @@ import {
 } from "./rows.ts";
 
 export { MAX_INDENT } from "./rowGeometry.ts";
-
-function prTone(pr: PluginSidebarPullRequest): string {
-  if (pr.state === "merged") return "ws-pr-merged";
-  if (pr.state === "closed") return "ws-pr-closed";
-  if (pr.state === "draft") return "ws-pr-draft";
-  if (pr.attention === "checks_failed" || pr.attention === "conflicts")
-    return "ws-pr-failed";
-  if (pr.attention === "changes_requested" || pr.attention === "blocked")
-    return "ws-pr-attention";
-  return "ws-pr-open";
-}
 
 /**
  * The hover button after Archive: snooze with the default choice, or wake a
@@ -112,12 +101,17 @@ export function Row({
   // weight alone.
   const inlineDot =
     thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
-  const actions = experimental_useSidebarThreadActions();
+  const navigate = useBbNavigate();
+  const threadRequests = experimental_useThreadRequests();
+  const openThread = (event: MouseEvent) => {
+    event.preventDefault();
+    navigate.toThread(thread.id, { split: event.metaKey || event.ctrlKey });
+    onNavigate();
+  };
   const { splitProps } = experimental_useSidebarThreadSplit(thread.id);
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
   const rowStatus = useSidebarThreadRowStatus(thread.id);
   const shortcut = useSidebarThreadShortcut(thread.id);
-  const { pullRequest } = experimental_useSidebarThreadPullRequest(thread.id);
   const explicitSlot = slotWidth !== undefined;
   const {
     paddingLeft: numericPaddingLeft,
@@ -163,11 +157,7 @@ export function Row({
         aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
         aria-label={accessibleName}
         aria-describedby={recap ? `ws-recap-${thread.id}` : undefined}
-        onClick={(event) => {
-          event.preventDefault();
-          actions.open(thread.id, { split: event.metaKey || event.ctrlKey });
-          onNavigate();
-        }}
+        onClick={openThread}
         className="absolute inset-0 rounded-md"
       />
       {recap ? (
@@ -291,21 +281,27 @@ export function Row({
         ) : null}
       </span>
       {/* Shown until the hover buttons take their place, as in BB's row. */}
-      <span className="ws-row-aside ws-row-details pointer-events-none relative flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden group-hover/row:hidden">
+      <span
+        className="ws-row-aside ws-row-details pointer-events-none relative flex max-w-[40%] shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden group-hover/row:hidden"
+        onClick={(event) => {
+          if (
+            !event.defaultPrevented &&
+            event.target instanceof Element &&
+            !event.target.closest('a, button, input, [role="button"]')
+          )
+            openThread(event);
+        }}
+      >
         {rowStatus ? (
-          <span aria-label={rowStatus.label} role="img">
+          <span aria-label={rowStatus.label} role="img" className="shrink-0">
             <Icon name={rowStatus.icon} className="size-3" />
           </span>
         ) : hasUnsubmittedDraft ? (
-          <span aria-label="Unsent draft" role="img">
+          <span aria-label="Unsent draft" role="img" className="shrink-0">
             ✎
           </span>
         ) : null}
-        {pullRequest ? (
-          <span className={cn("ws-pr", prTone(pullRequest))}>
-            #{pullRequest.number}
-          </span>
-        ) : null}
+        <ThreadRowMetadata thread={thread} />
       </span>
       {/* Archive, then snooze (its menu opens on hover), at the trailing
           end, as on a workstream header. */}
@@ -314,7 +310,7 @@ export function Row({
           <HoverAction
             compact={compactActions}
             label="Archive"
-            onClick={() => actions.archive(thread.id)}
+            onClick={() => void threadRequests.requestArchive([thread.id])}
           >
             <Icon name="Archive" className="size-3.5" />
           </HoverAction>

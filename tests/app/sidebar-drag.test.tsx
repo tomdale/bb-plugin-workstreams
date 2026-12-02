@@ -66,7 +66,7 @@ it("reorders threads by dragging a row", async () => {
     ]);
     expect(navigated).toBe(0);
     expect(
-      slot.inspection.sidebarActionCalls.some((c) => c.method === "open"),
+      slot.inspection.navigateCalls.some((c) => c.method === "toThread"),
     ).toBe(false);
     await dragGuardRemoved();
     slot.lifecycle.unmount();

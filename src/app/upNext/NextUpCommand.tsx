@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { experimental_useSidebarThreadActions } from "@get-bb/plugin-sdk/app";
+import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { nextUpNextThread } from "../../domain/upNextNavigation.ts";
 import { useSidebarThreadsPublisher } from "../useStableSidebarThreads.ts";
 import { useUpNextReader, type UpNextReading } from "../useWorkstreams.ts";
@@ -20,17 +20,17 @@ let current: {
 export function NextUpCommandBridge(): null {
   useSidebarThreadsPublisher();
   const read = useUpNextReader();
-  const actions = experimental_useSidebarThreadActions();
+  const navigate = useBbNavigate();
   useEffect(() => {
     const bridge = {
       read,
-      open: (threadId: string) => actions.open(threadId),
+      open: (threadId: string) => navigate.toThread(threadId),
     };
     current = bridge;
     return () => {
       if (current === bridge) current = null;
     };
-  }, [read, actions]);
+  }, [read, navigate]);
   return null;
 }
 

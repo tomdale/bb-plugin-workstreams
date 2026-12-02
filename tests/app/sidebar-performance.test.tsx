@@ -171,8 +171,8 @@ it("profiles parent updates and preserves row interactions", async () => {
     slot.getByRole("link", { name: "Changed thread, Needs input" }),
   );
   expect(onNavigate).toHaveBeenCalledOnce();
-  expect(slot.inspection.sidebarActionCalls.at(-1)).toMatchObject({
-    method: "open",
+  expect(slot.inspection.navigateCalls.at(-1)).toMatchObject({
+    method: "toThread",
     threadId: "thread-41",
   });
 

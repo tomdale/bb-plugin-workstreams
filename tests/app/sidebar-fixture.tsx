@@ -4,7 +4,10 @@ import {
   type PluginSidebarThread,
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import {
+  renderSlot,
+  type PluginSdkTestFakes,
+} from "@get-bb/plugin-sdk/testing/app";
 import { within } from "@testing-library/react";
 import { WorkstreamsThreadList } from "../../src/app/sidebar/ThreadList.tsx";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
@@ -72,6 +75,7 @@ export async function mount(
     pendingSuggestions?: number;
     /** Extra RPC handlers, such as the organizing suggestions'. */
     rpc?: Record<string, (input: unknown) => unknown>;
+    sdk?: PluginSdkTestFakes;
     assignmentError?: string;
     moveWait?: Promise<void>;
     order?: {
@@ -120,13 +124,13 @@ export async function mount(
     ...(options.order ?? { workstreams: [], threads: {} }),
   };
   const list = { component: WorkstreamsThreadList };
-  const props = {
+  const props: PluginThreadListProps = {
     activeThreadId:
       options.activeThreadId === undefined ? "beta" : options.activeThreadId,
     activeProjectId: null,
     isCompactViewport: false,
     onNavigate: options.onNavigate ?? (() => undefined),
-    searchQuery: "",
+    experimental_scrollElement: document.createElement("div"),
   };
   const Component = list.component;
   let publishedThreads: PluginSidebarThread[] = [];
@@ -163,7 +167,7 @@ export async function mount(
       experimental_archived: options.archived ?? null,
     },
     settings: options.settings ?? {},
-    sdk: { projects: { list: async () => [] } },
+    sdk: { projects: { list: async () => [] }, ...options.sdk },
     rpc: {
       prefs: () => ({
         prefs: {

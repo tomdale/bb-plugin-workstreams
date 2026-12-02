@@ -64,6 +64,10 @@
 :where(.group\/row):has([data-state="open"]) .ws-row-actions {
   margin-left: 0;
 }
+/* BB mounts a hidden metadata root even when no badge has content. */
+.ws-row-details:has(
+  > [data-thread-row-metadata]:not([data-has-items]):only-child
+),
 :where(.group\/row):has(:focus-visible) .ws-row-details,
 :where(.group\/row):has([data-state="open"]) .ws-row-details {
   display: none;
@@ -759,27 +763,6 @@ body:has([data-ws-suggestions])
   .ws-presence[data-presence] {
     animation: none;
   }
-}
-
-/* Pull request number, tinted by state. */
-.ws-pr {
-  font-family: var(--font-mono, ui-monospace, monospace);
-}
-.ws-pr-open {
-  color: var(--success-foreground);
-}
-.ws-pr-merged {
-  color: var(--ws-pr-merged);
-}
-.ws-pr-closed,
-.ws-pr-draft {
-  color: var(--muted-foreground);
-}
-.ws-pr-failed {
-  color: var(--destructive);
-}
-.ws-pr-attention {
-  color: var(--warning-text);
 }
 
 /* A tracked pull request in the sidebar follows GitHub's own list: branch

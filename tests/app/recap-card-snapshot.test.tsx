@@ -35,7 +35,14 @@ function mount(dismissed: boolean) {
     { component: RecapCard },
     {},
     {
-      composer: { scope: { kind: "thread", threadId: "t1" } },
+      composer: {
+        scope: {
+          kind: "thread",
+          projectId: "proj_1",
+          environmentId: null,
+          threadId: "t1",
+        },
+      },
       sidebarThreads: { sections: [], threads: [sidebarThread("t1")] },
       rpc: {
         recapPrefs: () => ({

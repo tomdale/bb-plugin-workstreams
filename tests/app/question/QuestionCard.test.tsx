@@ -148,7 +148,14 @@ describe("question interaction adapter", () => {
       banner,
       {},
       {
-        composer: { scope: { kind: "thread", threadId: "thr_test" } },
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
         rpc: {
           question_pending: () => ({
             id: "durable-test",
@@ -191,7 +198,14 @@ describe("question interaction adapter", () => {
       { component: QuestionAnchor },
       {},
       {
-        composer: { scope: { kind: "thread", threadId: "thr_test" } },
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
         rpc: {
           question_pending: () => ({
             id: "durable-hide",
@@ -218,7 +232,14 @@ describe("question interaction adapter", () => {
       { component: QuestionAnchor },
       {},
       {
-        composer: { scope: { kind: "thread", threadId: "thr_test" } },
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
         rpc: {
           question_pending: () => ({
             id: "durable-hide",
@@ -266,7 +287,12 @@ describe("question interaction adapter", () => {
       {
         composer: {
           text: "Use SQLite and move on",
-          scope: { kind: "thread", threadId: "thr_test" },
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
         },
         rpc: { question_pending: () => open, question_recover: recover },
       },
@@ -304,7 +330,12 @@ describe("question interaction adapter", () => {
       {
         composer: {
           text: "Use SQLite and move on",
-          scope: { kind: "thread", threadId: "thr_test" },
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
         },
         sidebarThreads: {
           threads: [sidebarThread("thr_test", { hasPendingInteraction: true })],
@@ -335,7 +366,12 @@ describe("question interaction adapter", () => {
       {
         composer: {
           text: "Use SQLite and move on",
-          scope: { kind: "thread", threadId: "thr_test" },
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
         },
         rpc: {
           // Dismissed, and its native waiter has not ended yet.
@@ -376,7 +412,14 @@ describe("question interaction adapter", () => {
       banner,
       {},
       {
-        composer: { scope: { kind: "thread", threadId: "thr_test" } },
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
         rpc: {
           question_pending: () => ({
             id: "unmount-draft-test",
@@ -755,7 +798,16 @@ describe("question interaction adapter", () => {
     const composer = renderSlot(
       banner,
       {},
-      { composer: { scope: { kind: "thread", threadId: "thr_test" } } },
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
+      },
     );
     const submit = vi.fn(async (_value: unknown) => undefined);
     const slot = render(singleSelect, { submit });

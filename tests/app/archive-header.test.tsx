@@ -50,8 +50,8 @@ it("shows an icon-only Archive button by default", async () => {
 it("archives through BB's own flow, not Workstreams' recap archive", async () => {
   const slot = await mount({ showArchiveButton: true });
   fireEvent.click(await slot.findByRole("button", { name: "Archive" }));
-  expect(slot.inspection.sidebarActionCalls).toEqual([
-    { method: "archive", threadId: "t1" },
+  expect(slot.inspection.experimental_threadRequestCalls).toEqual([
+    { method: "requestArchive", threadIds: ["t1"] },
   ]);
   expect(slot.inspection.rpcCalls.map((call) => call.method)).not.toContain(
     "archive",
