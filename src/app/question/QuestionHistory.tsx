@@ -10,6 +10,7 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import type { QuestionHistory } from "../../server/questions/history.ts";
 import { questionResultRecord } from "../../server/questions/history.ts";
+import { isPrApprovalHistory } from "../../server/questions/pending-contracts.ts";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
@@ -467,13 +468,14 @@ export function QuestionHistoryInline({
       try {
         do {
           state.trailing = false;
-          const value = await rpc
+          const raw = await rpc
             .call("question_at", {
               threadId: row.threadId,
               interactionId: row.id.slice(prefix.length),
             })
             .catch(() => null);
           if (state.generation !== generation) return;
+          const value = raw && !isPrApprovalHistory(raw) ? raw : null;
           state.missing = value ? 0 : state.missing + 1;
           const done = value ? settles(value) : state.missing >= MISSING_READS;
           if (done) {

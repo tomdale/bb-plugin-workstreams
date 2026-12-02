@@ -6,7 +6,7 @@ import {
   useSdk,
 } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
-import type { InteractionPayload } from "../../server/questions/contracts.ts";
+import type { PendingInteractionPayload } from "../../server/questions/pending-contracts.ts";
 import { questionChannel } from "../../domain/changes.ts";
 
 type Rpc = ReturnType<typeof useRpc<RpcContract>>;
@@ -16,7 +16,7 @@ type PendingQuestion = {
   recoverable: boolean;
   /** The card is dismissed; the question is still open. */
   hidden: boolean;
-  payload: InteractionPayload;
+  payload: PendingInteractionPayload;
 };
 
 /** A failed read is tried once more after this long. */

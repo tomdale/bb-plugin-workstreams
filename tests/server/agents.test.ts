@@ -13,6 +13,8 @@ import {
   componentFence,
 } from "../../src/domain/replyExamples.ts";
 import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
+import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
+import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 
 /**
@@ -121,8 +123,10 @@ describe("configure", () => {
     expect(task.tools.map((tool) => tool.name)).toEqual([
       "WorkstreamsRecap",
       "AskUserQuestion",
+      PR_APPROVAL_TOOL_NAME,
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
+    expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
     expect(delivered(kid)).toEqual(delivered(task));
     expect(kid.tools.map((tool) => tool.name)).toEqual(
@@ -157,6 +161,7 @@ describe("configure", () => {
     expect(normal.tools.map((tool) => tool.name)).toEqual([
       "WorkstreamsRecap",
       "AskUserQuestion",
+      PR_APPROVAL_TOOL_NAME,
     ]);
     expect(delivered(normal)).toContain(RECAP_INSTRUCTIONS);
   });
@@ -230,6 +235,7 @@ describe("configure", () => {
     expect(root.tools.map((tool) => tool.name)).toEqual([
       "WorkstreamsRecap",
       "AskUserQuestion",
+      PR_APPROVAL_TOOL_NAME,
     ]);
     // Recap and question guidance are unchanged.
     expect(delivered(root)).toContain(RECAP_INSTRUCTIONS);
@@ -374,6 +380,9 @@ describe("configure", () => {
       // Each requirement reaches the agent whole.
       const text = contributions.join("\n\n");
       expect(text).toContain(QUESTION_INSTRUCTIONS);
+      expect(selected.includes(PR_APPROVAL_TOOL_NAME)).toBe(!options.sideChat);
+      if (!options.sideChat) expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
+      else expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
       const composed = options.replies && !options.sideChat;
       expect(text.split(REPLY_COMPONENT_INSTRUCTIONS).length - 1).toBe(
         composed ? 1 : 0,

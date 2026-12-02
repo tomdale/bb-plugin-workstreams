@@ -6,11 +6,11 @@ import type {
   SuggestionChange,
 } from "../domain/suggestion-change.ts";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
-import { questionHistorySchema } from "./questions/history.ts";
 import {
-  interactionPayloadSchema,
-  interactionResponseSchema,
-} from "./questions/contracts.ts";
+  pendingInteractionHistorySchema,
+  pendingInteractionPayloadSchema,
+  pendingInteractionResponseSchema,
+} from "./questions/pending-contracts.ts";
 import { z } from "zod";
 import { WORK_STATES } from "../domain/analysis.ts";
 import { prefsPatchSchema, prefsSchema } from "../domain/prefs.ts";
@@ -418,7 +418,7 @@ export const rpcContract = defineRpcContract({
       threadId: z.string().min(1),
       interactionId: z.string().min(1),
     }),
-    output: questionHistorySchema.nullable(),
+    output: pendingInteractionHistorySchema.nullable(),
   },
   question_pending: {
     input: z.object({ threadId: z.string().min(1) }),
@@ -428,7 +428,7 @@ export const rpcContract = defineRpcContract({
         recoverable: z.boolean(),
         /** The card is dismissed; the question is still open. */
         hidden: z.boolean(),
-        payload: interactionPayloadSchema,
+        payload: pendingInteractionPayloadSchema,
       })
       .nullable(),
   },
@@ -449,7 +449,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({
       threadId: z.string().min(1),
       id: z.string().min(1),
-      value: interactionResponseSchema,
+      value: pendingInteractionResponseSchema,
     }),
     output: z.object({ ok: z.literal(true) }),
   },
@@ -457,7 +457,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({
       threadId: z.string().min(1),
       id: z.string().min(1),
-      value: interactionResponseSchema.nullable(),
+      value: pendingInteractionResponseSchema.nullable(),
       dismiss: z.boolean(),
     }),
     output: z.object({ ok: z.literal(true) }),

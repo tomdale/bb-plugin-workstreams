@@ -56,6 +56,9 @@ const assets: Readonly<Record<string, string>> = {
   "workstreams/workstream": new URL("../assets/workstream.svg", import.meta.url)
     .href,
   "workstreams/tag": new URL("../assets/tag.svg", import.meta.url).href,
+  "workstreams/pr-open": new URL("../assets/pr-open.svg", import.meta.url).href,
+  "workstreams/pr-draft": new URL("../assets/pr-draft.svg", import.meta.url)
+    .href,
 };
 
 function GalleryIcon({
@@ -65,10 +68,11 @@ function GalleryIcon({
 }: ComponentProps<typeof experimental_Icon>) {
   const asset = assets[name];
   if (asset) {
+    const hasSize = /\b(?:size-|w-|h-)/.test(props.className ?? "");
     return (
       <span
         {...props}
-        className={`inline-flex size-6 shrink-0 ${props.className ?? ""}`}
+        className={`inline-flex shrink-0 ${hasSize ? "" : "size-6"} ${props.className ?? ""}`}
         style={{
           ...props.style,
           backgroundColor: "currentColor",

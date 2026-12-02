@@ -10,6 +10,7 @@ import {
 } from "../components/ui/select";
 import { GalleryNotes, LiveExample, Variant, Variants } from "./ExampleFrame";
 import { colorsExample } from "./examples/colors";
+import { prApprovalExample } from "./examples/prApproval";
 import { questionExample } from "./examples/questions";
 import { recapExample } from "./examples/recaps";
 import { settingsExample } from "./examples/settings";
@@ -554,6 +555,7 @@ export const examples: GalleryExample[] = [
   overlaysExample,
   suggestionsExample,
   recapExample,
+  prApprovalExample,
   questionExample,
   {
     id: "reply-vocabulary",

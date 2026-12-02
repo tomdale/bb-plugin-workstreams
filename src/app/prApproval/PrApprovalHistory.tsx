@@ -1,0 +1,387 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Markdown,
+  UrlLink,
+  useRealtime,
+  useRpc,
+  useSdk,
+  type PluginTimelineRendererProps,
+} from "@get-bb/plugin-sdk/app";
+import { Icon } from "@/components/ui/icon";
+import { usePortalScopeProps } from "@/lib/portal-scope";
+import { cn } from "@/lib/utils";
+import type { RpcContract } from "../../server/contract.ts";
+import {
+  prApprovalResultRecord,
+  type PrApprovalHistory,
+} from "../../server/prApproval/history.ts";
+import { isPrApprovalHistory } from "../../server/questions/pending-contracts.ts";
+import { questionChannel } from "../../domain/changes.ts";
+import { shareJson } from "../structuralSharing.ts";
+import { safeExternalUrl } from "../pullRequests/model.ts";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
+import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
+import { QuestionAttachment } from "../question/QuestionAttachment.tsx";
+
+function statusLabel(record: PrApprovalHistory): string {
+  if (record.result) {
+    if (record.result.decision === "changes_requested")
+      return "Changes requested";
+    return record.result.edited ? "Approved with edits" : "Approved";
+  }
+  switch (record.status) {
+    case "dismissed":
+      return "Dismissed";
+    case "superseded":
+      return "Superseded";
+    case "pending":
+      return "Awaiting approval";
+    default:
+      return "Unavailable";
+  }
+}
+
+function statusTone(record: PrApprovalHistory): string {
+  if (record.result?.decision === "approved")
+    return "text-(--ws-complete-text)";
+  if (record.result?.decision === "changes_requested")
+    return "text-(--ws-needs-input-text)";
+  return "text-muted-foreground";
+}
+
+export function PrApprovalHistoryCard({
+  record,
+}: {
+  record: PrApprovalHistory;
+}) {
+  const scope = usePortalScopeProps();
+  const [expanded, setExpanded] = useState(false);
+
+  const items = record.result
+    ? record.result.pullRequests
+    : record.payload.pullRequests.map((pr) => ({
+        ...pr,
+        editedFields: undefined,
+        original: undefined,
+      }));
+  const count = items.length;
+  const heading =
+    count > 1 ? `Pull request stack (${count})` : "Pull request review";
+
+  return (
+    <div
+      data-bb-plugin-root=""
+      data-bb-plugin={scope["data-bb-plugin"]}
+      data-ws-pr-approval-history=""
+      data-ws-question-result={
+        record.result ? JSON.stringify(record.result) : undefined
+      }
+      className={cn(QUESTION_CARD_CLASS, "my-2")}
+      role="region"
+      aria-label="Pull request review record"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className="flex w-full cursor-pointer items-start gap-2 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <Icon
+          name={expanded ? "ChevronDown" : "ChevronRight"}
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-3 text-xs font-medium">
+            <span className="text-muted-foreground">{heading}</span>
+            <span className={cn("shrink-0", statusTone(record))}>
+              {statusLabel(record)}
+            </span>
+          </span>
+          {!expanded ? (
+            <span className="mt-1.5 block space-y-1.5">
+              {items.map((pr, index) => (
+                <span key={pr.id ?? index} className="block min-w-0 text-sm">
+                  <span className="line-clamp-1 font-medium text-foreground [overflow-wrap:anywhere]">
+                    {pr.title}
+                  </span>
+                  <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {pr.repository}
+                    {pr.number !== undefined ? ` #${pr.number}` : ""}{" "}
+                    {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                    <code className="font-mono text-[11.5px]">{pr.head}</code>{" "}
+                    into{" "}
+                    {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                    <code className="font-mono text-[11.5px]">{pr.base}</code>
+                  </span>
+                </span>
+              ))}
+              {record.result?.feedback ? (
+                <span className="line-clamp-2 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {record.result.feedback}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
+        </span>
+      </button>
+
+      {expanded ? (
+        <div
+          data-ws-pr-approval-details=""
+          className="mt-3 space-y-5 border-t border-border/60 pt-3"
+        >
+          {items.map((pr, index) => {
+            const prUrl = pr.url ? safeExternalUrl(pr.url) : null;
+            const isDraft = pr.draft === true;
+            return (
+              <section key={pr.id ?? index} className="min-w-0 space-y-2">
+                <div>
+                  <h3 className="m-0 text-[15px] font-semibold leading-[1.35] text-foreground [overflow-wrap:anywhere]">
+                    {pr.title}
+                  </h3>
+                  {pr.original?.title ? (
+                    <p className="m-0 mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      Originally: {pr.original.title}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "flex size-3.5 shrink-0 items-center justify-center",
+                        isDraft
+                          ? "text-muted-foreground"
+                          : "text-(--ws-complete-text)",
+                      )}
+                    >
+                      <Icon
+                        name={
+                          isDraft
+                            ? PULL_REQUEST_ICON.draft
+                            : PULL_REQUEST_ICON.open
+                        }
+                        className="size-3.5"
+                        aria-hidden
+                      />
+                    </span>
+                    <span className="font-medium text-foreground">
+                      {pr.repository}
+                      {pr.number !== undefined ? (
+                        <>
+                          {" "}
+                          {prUrl ? (
+                            <UrlLink
+                              href={prUrl}
+                              className="tabular-nums underline underline-offset-2"
+                            >
+                              #{pr.number}
+                            </UrlLink>
+                          ) : (
+                            <span className="tabular-nums">#{pr.number}</span>
+                          )}
+                        </>
+                      ) : null}
+                    </span>
+                    <span>
+                      {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                      <code className="font-mono text-[11.5px] text-foreground">
+                        {pr.head}
+                      </code>{" "}
+                      into{" "}
+                      {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                      <code className="font-mono text-[11.5px] text-foreground">
+                        {pr.base}
+                      </code>
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    {pr.draft !== undefined ? (
+                      <span>{isDraft ? "Draft" : "Ready"}</span>
+                    ) : null}
+                    {pr.editedFields?.length ? (
+                      <span>Edited {pr.editedFields.join(", ")}</span>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="max-h-72 overflow-y-auto pt-1">
+                  {pr.body.trim().length > 0 ? (
+                    <Markdown content={pr.body} />
+                  ) : (
+                    <p className="m-0 text-xs text-muted-foreground">
+                      No description.
+                    </p>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+
+          {record.result?.feedback || record.result?.attachments?.length ? (
+            <div className="space-y-1.5 border-t border-border/60 pt-3">
+              <p className="m-0 text-xs font-medium text-muted-foreground">
+                Requested changes
+              </p>
+              {record.result.feedback ? (
+                <p className="m-0 whitespace-pre-wrap break-words text-sm text-foreground">
+                  {record.result.feedback}
+                </p>
+              ) : null}
+              {record.result.attachments?.length ? (
+                <ul
+                  aria-label="Attached files"
+                  className="flex flex-wrap gap-2"
+                >
+                  {record.result.attachments.map((attachment, index) => (
+                    <QuestionAttachment
+                      key={`${attachment.projectId}:${attachment.path}:${index}`}
+                      attachment={attachment}
+                    />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const MISSING_READS = 3;
+const SETTLED_KEPT = 500;
+const settledRows = new WeakMap<
+  object,
+  Map<string, PrApprovalHistory | null>
+>();
+
+function useSettledRows(): Map<string, PrApprovalHistory | null> {
+  const sdk = useSdk();
+  let rows = settledRows.get(sdk);
+  if (!rows) {
+    rows = new Map();
+    settledRows.set(sdk, rows);
+  }
+  return rows;
+}
+
+const settles = (record: PrApprovalHistory) => record.status !== "pending";
+
+export function PrApprovalHistoryInline({
+  row,
+  payload,
+  Original,
+}: PluginTimelineRendererProps) {
+  const rpc = useRpc<RpcContract>();
+  const settled = useSettledRows();
+  const cacheKey = `${row.threadId}\n${row.id}`;
+  const [loaded, setLoaded] = useState<{
+    rowId: string;
+    record: PrApprovalHistory | null;
+    settled: boolean;
+  } | null>(() =>
+    settled.has(cacheKey)
+      ? { rowId: row.id, record: settled.get(cacheKey)!, settled: true }
+      : null,
+  );
+  const direct = prApprovalResultRecord(payload, row.id, row.startedAt);
+  const directRef = useRef(direct);
+  directRef.current = direct;
+  const finalRef = useRef(false);
+  finalRef.current =
+    direct !== null || (loaded?.rowId === row.id && loaded.settled);
+  const scheduler = useRef({
+    key: "",
+    generation: 0,
+    inFlight: false,
+    trailing: false,
+    missing: 0,
+  });
+
+  const load = useCallback(
+    async (initial = false) => {
+      const prefix = `${row.threadId}:form:`;
+      if (!row.id.startsWith(prefix) || (!initial && finalRef.current)) return;
+      const state = scheduler.current;
+      const key = row.id;
+      if (state.key !== key) {
+        state.key = key;
+        state.generation++;
+        state.inFlight = false;
+        state.trailing = false;
+        state.missing = 0;
+      }
+      if (settled.has(cacheKey)) {
+        const record = settled.get(cacheKey)!;
+        setLoaded((previous) =>
+          previous?.rowId === row.id && previous.settled
+            ? previous
+            : { rowId: row.id, record, settled: true },
+        );
+        return;
+      }
+      if (state.inFlight) {
+        state.trailing = true;
+        return;
+      }
+      state.inFlight = true;
+      const generation = state.generation;
+      try {
+        do {
+          state.trailing = false;
+          const raw = await rpc
+            .call("question_at", {
+              threadId: row.threadId,
+              interactionId: row.id.slice(prefix.length),
+            })
+            .catch(() => null);
+          if (state.generation !== generation) return;
+          const value = raw && isPrApprovalHistory(raw) ? raw : null;
+          state.missing = value ? 0 : state.missing + 1;
+          const done = value ? settles(value) : state.missing >= MISSING_READS;
+          if (done) {
+            settled.set(cacheKey, value);
+            if (settled.size > SETTLED_KEPT)
+              settled.delete(settled.keys().next().value!);
+          }
+          setLoaded((previous) => {
+            if (previous?.rowId === row.id) {
+              const record = shareJson(previous.record, value);
+              return record === previous.record && previous.settled === done
+                ? previous
+                : { rowId: row.id, record, settled: done };
+            }
+            return { rowId: row.id, record: value, settled: done };
+          });
+          if (directRef.current || done) state.trailing = false;
+        } while (state.trailing);
+      } finally {
+        if (state.generation === generation) state.inFlight = false;
+      }
+    },
+    [rpc, row.id, row.threadId, settled, cacheKey],
+  );
+
+  useEffect(() => {
+    const state = scheduler.current;
+    state.generation++;
+    state.inFlight = false;
+    state.trailing = false;
+    state.missing = 0;
+    void load(true);
+    return () => {
+      state.generation++;
+      state.inFlight = false;
+      state.trailing = false;
+    };
+  }, [load]);
+
+  useRealtime(questionChannel(row.threadId), () => void load());
+  const record = loaded?.rowId === row.id ? loaded.record : null;
+  const saved = record?.result ? record : (direct ?? record);
+  return saved ? <PrApprovalHistoryCard record={saved} /> : <Original />;
+}

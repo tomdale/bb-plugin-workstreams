@@ -26,7 +26,9 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
+import { isPrApprovalPayload } from "../../server/questions/pending-contracts.ts";
 import { QuestionForm } from "./question-form.tsx";
+import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
 import { usePendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -46,7 +48,7 @@ function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
-function useAnchor(threadId: string): HTMLElement | null {
+export function useAnchor(threadId: string): HTMLElement | null {
   return useSyncExternalStore(
     subscribe,
     () => anchors.get(threadId) ?? null,
@@ -144,27 +146,49 @@ export function QuestionAnchor() {
     },
     [threadId],
   );
+  const isPrPending = pending ? isPrApprovalPayload(pending.payload) : false;
   return (
     <div ref={anchorRef} className="contents">
       <QuestionComposerPickers anchor={anchor} thread={thread} />
       {showsCard && pending ? (
-        <div
-          className={QUESTION_CARD_CLASS}
-          role="region"
-          aria-label="Question needs your answer"
-          data-ws-question-card=""
-        >
-          <QuestionForm
-            key={pending.id}
-            persistenceKey={pending.id}
-            questions={pending.payload.questions}
-            disabled={busy}
-            cancelDisabled={busy}
-            onSubmit={(answers) => void recover({ answers }, false)}
-            onCancel={() => setHidden(true)}
-            error={error}
-          />
-        </div>
+        isPrApprovalPayload(pending.payload) ? (
+          <div
+            className={QUESTION_CARD_CLASS}
+            role="region"
+            aria-label="Pull request needs your approval"
+            data-ws-pr-approval-card=""
+          >
+            <PrApprovalForm
+              key={pending.id}
+              persistenceKey={pending.id}
+              pullRequests={pending.payload.pullRequests}
+              summary={pending.payload.summary}
+              disabled={busy}
+              cancelDisabled={busy}
+              onSubmit={(response) => void recover(response, false)}
+              onCancel={() => setHidden(true)}
+              error={error}
+            />
+          </div>
+        ) : (
+          <div
+            className={QUESTION_CARD_CLASS}
+            role="region"
+            aria-label="Question needs your answer"
+            data-ws-question-card=""
+          >
+            <QuestionForm
+              key={pending.id}
+              persistenceKey={pending.id}
+              questions={pending.payload.questions}
+              disabled={busy}
+              cancelDisabled={busy}
+              onSubmit={(answers) => void recover({ answers }, false)}
+              onCancel={() => setHidden(true)}
+              error={error}
+            />
+          </div>
+        )
       ) : null}
       {pending?.hidden ? (
         // Like Show recap: a zero-height anchor whose button floats over the
@@ -181,7 +205,7 @@ export function QuestionAnchor() {
               aria-hidden="true"
               className="size-1.5 rounded-full bg-current text-(--ws-needs-input-text)"
             />
-            Show question
+            {isPrPending ? "Show PR review" : "Show question"}
           </Button>
           {error ? (
             <p role="alert" className="sr-only">

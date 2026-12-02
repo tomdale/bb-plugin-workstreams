@@ -51,6 +51,7 @@ import {
   menuSurfaceClass,
 } from "../../primitives/menu.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
+import { isPrApprovalPayload } from "../../../server/questions/pending-contracts.ts";
 import { HoverAction, RowActions } from "../../sidebar/HoverActions.tsx";
 import { SnoozeAction } from "../../sidebar/SnoozeAction.tsx";
 import { StatusMark } from "../../sidebar/StatusMark.tsx";
@@ -659,7 +660,13 @@ function Prompt({
   fallback: string | null;
 }) {
   const pending = usePendingQuestion(threadId);
-  const text = pending?.payload.questions[0]?.prompt ?? fallback;
+  const text = pending
+    ? isPrApprovalPayload(pending.payload)
+      ? pending.payload.pullRequests.length > 1
+        ? `Approve ${pending.payload.pullRequests.length} pull requests`
+        : `Approve PR: ${pending.payload.pullRequests[0]?.title ?? ""}`
+      : (pending.payload.questions[0]?.prompt ?? fallback)
+    : fallback;
   return text ? <RecapText text={text} typeClass={TEXT} /> : null;
 }
 

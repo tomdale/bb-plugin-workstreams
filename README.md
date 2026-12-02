@@ -1054,15 +1054,15 @@ wait (below); answering also unblocks it:
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (with number-key shortcuts and optional Markdown
   previews) plus an **Other…** freeform input.
-- A question can carry up to `4` artifacts: the exact content it asks you to
-  approve or review, such as a PR title and body, a review comment, or a patch.
-  The card shows one artifact at a time between the question and its options,
-  without selecting anything; with several, the arrows beside its title (or the
-  left and right arrow keys) move between them. Markdown renders as in chat,
-  diffs in BB's diff viewer (one per file), code with syntax highlighting, and
-  plain text as written. A long artifact scrolls in place, and the panel shrinks
-  on a short card so the options stay in view. On a BB without the diff or code
-  viewer, those show as plain text.
+- A question can hold up to `4` artifacts: the exact content it asks you to
+  approve or review, such as an issue title and body, a review comment, or a
+  patch. The card shows one artifact at a time between the question and its
+  options, without selecting anything; with several, the arrows beside its title
+  (or the left and right arrow keys) move between them. Markdown renders as in
+  chat, diffs in BB's diff viewer (one per file), code with syntax highlighting,
+  and plain text as written. A long artifact scrolls in place, and the panel
+  shrinks on a short card so the options stay in view. On a BB without the diff
+  or code viewer, those show as plain text.
 - Freeform answers support pasted images and project file attachments. `Enter`
   advances to the next question or submits the final answer; `Shift+Enter`
   inserts a newline. On a compact viewport with a coarse pointer, `Enter`
@@ -1090,6 +1090,40 @@ wait (below); answering also unblocks it:
   enabled. Expanding at the bottom keeps the card's top in place and detaches
   the thread from the bottom. A question superseded by a newer turn or message
   shows its original content with a superseded notice.
+
+### Pull request review card (`RequestPullRequestApproval`)
+
+Before opening a GitHub pull request (ready or draft) or updating an existing
+pull request's title or description, agents call `RequestPullRequestApproval`.
+Workstreams registers this tool for every non-worker, non-side-chat thread
+across all providers, including providers that supply their own question tool.
+
+The tool renders a dedicated pull request review card above the composer (and
+inside the Workstreams page queue) using the same durable wait, recovery, and
+supersession lifecycle as `AskUserQuestion`:
+
+- The card displays the pull request title, destination repository, optional
+  existing PR number link, `head into base` branch routing, and rendered
+  GitHub-flavored Markdown description. Multi-PR stacks (`2–8` pull requests)
+  show tabs in base-to-tip order on wide viewports and a dot stepper on narrow
+  viewports.
+- Click the title to edit it inline, flip the description between **Preview**
+  and **Edit** to adjust the Markdown source directly, or switch between
+  **Ready** and **Draft** before approving. **Reset edits** restores the agent's
+  original text and draft flag for the active pull request.
+- **Approve PR** (or **Approve draft PR**, **Approve update**, or **Approve N
+  PRs**) returns your approval together with the exact final title, body, draft
+  flag, repository, and branches (including any inline edits), so the agent
+  publishes directly without asking a second time.
+- **Request changes** opens an inline feedback field (with pasted images and
+  file attachments) and sends revision instructions back to the agent without
+  publishing.
+- **Dismiss** hides the card, ends the agent's wait without approving, and
+  leaves a **Show PR review** button above the composer.
+- Completed reviews appear inline in the timeline as collapsible cards showing
+  the outcome (**Approved**, **Approved with edits**, **Changes requested**,
+  **Dismissed**, or **Superseded**), final PR details, original title when
+  edited, and any requested changes.
 
 ### Workstreams page (`/plugins/workstreams/home`)
 

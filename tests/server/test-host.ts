@@ -1,14 +1,34 @@
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { openDatabase } from "../../src/server/db.ts";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const manifestIcons: readonly string[] = Object.keys(
+  (
+    JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {
+      bb?: { branding?: { experimental_icons?: Record<string, string> } };
+    }
+  ).bb?.branding?.experimental_icons ?? {},
+);
 
 /**
  * A disposable SDK host with a real, disk-backed SQLite database. Disabling
  * fsync preserves SQL, migrations, transactions, and reopen behavior; these
  * tests do not simulate power loss or verify crash durability.
  */
-export const createTestPluginHost: typeof createFakePluginHost = (...args) => {
-  const host = createFakePluginHost(...args);
+export const createTestPluginHost: typeof createFakePluginHost = (
+  options,
+  ...rest
+) => {
+  const host = createFakePluginHost(
+    {
+      experimental_declaredIconNames: manifestIcons,
+      ...options,
+    },
+    ...rest,
+  );
   host.bb.storage.database().pragma("synchronous = OFF");
   return host;
 };

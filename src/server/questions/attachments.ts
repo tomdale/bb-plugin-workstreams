@@ -1,20 +1,33 @@
 import type { BbPluginApi, PluginAgentToolResult } from "@get-bb/plugin-sdk";
-import type { InteractionResponse, ToolResult } from "./contracts.ts";
+import type {
+  InteractionAttachment,
+  InteractionResponse,
+  ToolResult,
+} from "./contracts.ts";
 
-/** Copy uploaded composer attachments into the questioned thread's project. */
-export async function copyAnswerAttachments(
+export interface ReadableAttachment {
+  type: "localImage" | "localFile";
+  projectId: string;
+  path: string;
+  name: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  sourceProjectId?: string;
+  sourcePath?: string;
+}
+
+/** Copy uploaded composer attachments into the target thread's project. */
+export async function copyAttachmentsList(
   bb: BbPluginApi,
   targetProjectId: string,
-  response: InteractionResponse,
-): Promise<InteractionResponse> {
+  attachments: readonly InteractionAttachment[],
+): Promise<InteractionAttachment[]> {
   const pathsByProject = new Map<string, Map<string, string>>();
-  for (const answer of Object.values(response.answers)) {
-    for (const attachment of answer.attachments ?? []) {
-      if (attachment.projectId === targetProjectId) continue;
-      const paths = pathsByProject.get(attachment.projectId) ?? new Map();
-      paths.set(attachment.path, attachment.name ?? "Attachment");
-      pathsByProject.set(attachment.projectId, paths);
-    }
+  for (const attachment of attachments) {
+    if (attachment.projectId === targetProjectId) continue;
+    const paths = pathsByProject.get(attachment.projectId) ?? new Map();
+    paths.set(attachment.path, attachment.name ?? "Attachment");
+    pathsByProject.set(attachment.projectId, paths);
   }
   const copiedAttachments = new Map<
     string,
@@ -40,6 +53,39 @@ export async function copyAnswerAttachments(
       copiedAttachments.set(JSON.stringify([sourceProjectId, path]), uploaded);
     }
   }
+  return attachments.map((attachment) => {
+    const copied = copiedAttachments.get(
+      JSON.stringify([attachment.projectId, attachment.path]),
+    );
+    return copied
+      ? {
+          ...copied,
+          projectId: targetProjectId,
+          sourceProjectId: attachment.projectId,
+          sourcePath: attachment.path,
+        }
+      : attachment;
+  });
+}
+
+/** Copy uploaded composer attachments into the questioned thread's project. */
+export async function copyAnswerAttachments(
+  bb: BbPluginApi,
+  targetProjectId: string,
+  response: InteractionResponse,
+): Promise<InteractionResponse> {
+  const all = Object.values(response.answers).flatMap(
+    (answer) => answer.attachments ?? [],
+  );
+  if (all.length === 0) return response;
+  const copied = await copyAttachmentsList(bb, targetProjectId, all);
+  const bySource = new Map<string, InteractionAttachment>();
+  all.forEach((original, index) => {
+    bySource.set(
+      JSON.stringify([original.projectId, original.path]),
+      copied[index]!,
+    );
+  });
   return {
     answers: Object.fromEntries(
       Object.entries(response.answers).map(([id, answer]) => [
@@ -49,19 +95,12 @@ export async function copyAnswerAttachments(
           ...(answer.attachments === undefined
             ? {}
             : {
-                attachments: answer.attachments.map((attachment) => {
-                  const copied = copiedAttachments.get(
-                    JSON.stringify([attachment.projectId, attachment.path]),
-                  );
-                  return copied
-                    ? {
-                        ...copied,
-                        projectId: targetProjectId,
-                        sourceProjectId: attachment.projectId,
-                        sourcePath: attachment.path,
-                      }
-                    : attachment;
-                }),
+                attachments: answer.attachments.map(
+                  (attachment) =>
+                    bySource.get(
+                      JSON.stringify([attachment.projectId, attachment.path]),
+                    ) ?? attachment,
+                ),
               }),
         },
       ]),
@@ -69,15 +108,16 @@ export async function copyAnswerAttachments(
   };
 }
 
-/** Include pasted images as image content so the answering agent can inspect them. */
-export async function agentToolResult(
+export type AttachmentContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
+/** Convert attachments into agent-readable image and text content blocks. */
+export async function attachmentContentParts(
   bb: BbPluginApi,
-  result: ToolResult,
-): Promise<PluginAgentToolResult> {
-  const attachments = Object.values(result.annotations ?? {}).flatMap(
-    (annotation) => annotation.attachments ?? [],
-  );
-  const content = await Promise.all(
+  attachments: readonly ReadableAttachment[],
+): Promise<AttachmentContentPart[]> {
+  return Promise.all(
     attachments.map(async (attachment) => {
       if (
         attachment.sizeBytes !== undefined &&
@@ -120,6 +160,17 @@ export async function agentToolResult(
       };
     }),
   );
+}
+
+/** Include pasted images as image content so the answering agent can inspect them. */
+export async function agentToolResult(
+  bb: BbPluginApi,
+  result: ToolResult,
+): Promise<PluginAgentToolResult> {
+  const attachments = Object.values(result.annotations ?? {}).flatMap(
+    (annotation) => annotation.attachments ?? [],
+  );
+  const content = await attachmentContentParts(bb, attachments);
   return {
     content: [
       {

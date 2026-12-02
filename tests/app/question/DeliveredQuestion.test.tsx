@@ -13,6 +13,7 @@ import {
   deliveredCardRecord,
   DeliveredQuestionCards,
 } from "../../../src/app/question/DeliveredQuestion.tsx";
+import type { QuestionHistory } from "../../../src/server/questions/history.ts";
 afterEach(cleanup);
 const result = {
   questions: [
@@ -200,7 +201,7 @@ it.each([prefix, recoveredPrefix])(
 
 it("reconciles duplicate answers when an existing form gains or loses its result", async () => {
   const raw = `${recoveredPrefix}\n${JSON.stringify(result)}\n${recoveredSuffix}`;
-  const record = deliveredCardRecord(raw)!;
+  const record = deliveredCardRecord(raw) as QuestionHistory;
   const { QuestionHistoryCard } =
     await import("../../../src/app/question/QuestionHistory.tsx");
   const pending = { ...record, status: "pending" as const, result: null };
@@ -262,7 +263,7 @@ it("reconciles duplicate answers when an existing form gains or loses its result
 
 it("keeps one answer when the original form and a delivery are both mounted, and restores it as rows unmount", async () => {
   const raw = `${recoveredPrefix}\n${JSON.stringify(result)}\n${recoveredSuffix}`;
-  const record = deliveredCardRecord(raw)!;
+  const record = deliveredCardRecord(raw) as QuestionHistory;
   const { QuestionHistoryCard } =
     await import("../../../src/app/question/QuestionHistory.tsx");
   const message = render(

@@ -56,6 +56,9 @@ import { ChangeFeed } from "./changes.ts";
 import type { StateSlice } from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
 import { QuestionStore } from "./questions/store.ts";
+import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
+import { registerPrApprovalTool } from "./prApproval/tool.ts";
+import { PR_APPROVAL_RENDERER_ID } from "./prApproval/contracts.ts";
 import {
   loadRecapPrefs,
   recapToolSince,
@@ -656,6 +659,7 @@ export default async function plugin(bb: BbPluginApi) {
     analyzer,
   });
   registerQuestionTool(bb, questions);
+  registerPrApprovalTool(bb, questions);
   const presentations = new PresentationStore(db);
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
@@ -1297,7 +1301,8 @@ export default async function plugin(bb: BbPluginApi) {
     if (
       interaction.origin?.kind === "plugin" &&
       interaction.origin.pluginId === bb.pluginId &&
-      interaction.origin.rendererId === "ask-user-question"
+      (interaction.origin.rendererId === ASK_USER_QUESTION_RENDERER_ID ||
+        interaction.origin.rendererId === PR_APPROVAL_RENDERER_ID)
     ) {
       const durableId =
         interaction.payload.kind === "plugin" &&

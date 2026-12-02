@@ -6,15 +6,28 @@ import {
   DELIVERED_QUESTION_PREFIX,
   RECOVERED_QUESTION_PREFIX,
   questionResultRecord,
-  type QuestionHistory,
 } from "../../server/questions/history.ts";
+import {
+  DELIVERED_PR_APPROVAL_PREFIX,
+  deliveredPrApprovalResult,
+  prApprovalResultRecord,
+} from "../../server/prApproval/history.ts";
+import {
+  isPrApprovalHistory,
+  type PendingInteractionHistory,
+} from "../../server/questions/pending-contracts.ts";
 import { QuestionHistoryCard } from "./QuestionHistory.tsx";
+import { PrApprovalHistoryCard } from "../prApproval/PrApprovalHistory.tsx";
 import {
   changedSubtreesMatch,
   mutationTargetElement,
 } from "../mutationRecords.ts";
 
-const prefixes = [DELIVERED_QUESTION_PREFIX, RECOVERED_QUESTION_PREFIX];
+const prefixes = [
+  DELIVERED_QUESTION_PREFIX,
+  RECOVERED_QUESTION_PREFIX,
+  DELIVERED_PR_APPROVAL_PREFIX,
+];
 function isTransport(text: string) {
   return prefixes.some((prefix) => text.startsWith(prefix));
 }
@@ -30,9 +43,18 @@ function retainedUserSeed(row: HTMLElement) {
 }
 
 /** User and generated delivery messages have no plugin renderer slot. */
-export function deliveredCardRecord(text: string): QuestionHistory | null {
+export function deliveredCardRecord(
+  text: string,
+): PendingInteractionHistory | null {
+  const trimmed = text.trimStart();
+  const pr = prApprovalResultRecord(
+    deliveredPrApprovalResult(trimmed),
+    "delivered",
+    null,
+  );
+  if (pr) return pr;
   return questionResultRecord(
-    deliveredQuestionResult(text.trimStart()),
+    deliveredQuestionResult(trimmed),
     "delivered",
     null,
   );
@@ -44,7 +66,7 @@ type Target = {
   duplicate: boolean;
   anchor: HTMLElement;
   text: string;
-  record: QuestionHistory | null;
+  record: PendingInteractionHistory | null;
   signature: string | null;
   preview: boolean;
   scope: HTMLElement | null;
@@ -78,7 +100,10 @@ export function DeliveredQuestionCards() {
     let scheduled = false;
     let active = true;
     let changed = false;
-    const originals = new Map<string, Promise<QuestionHistory | null>>();
+    const originals = new Map<
+      string,
+      Promise<PendingInteractionHistory | null>
+    >();
     /**
      * Rows whose text quotes a transport prefix without hosting a card, by the
      * text length they were searched at. Searching one walks every descendant,
@@ -92,7 +117,10 @@ export function DeliveredQuestionCards() {
     const publish = () => {
       setTargets([...mounted.values()].map((target) => ({ ...target })));
     };
-    const setRecord = (target: Target, record: QuestionHistory | null) => {
+    const setRecord = (
+      target: Target,
+      record: PendingInteractionHistory | null,
+    ) => {
       target.record = record;
       target.signature = record ? JSON.stringify(record.result) : null;
     };
@@ -151,7 +179,7 @@ export function DeliveredQuestionCards() {
       const rowId = target.row.dataset.timelineRowId ?? "";
       const match = retainedUserSeed(target.row);
       if (!match) return;
-      const update = (record: QuestionHistory | null) => {
+      const update = (record: PendingInteractionHistory | null) => {
         if (!active || !record || mounted.get(target.host) !== target) return;
         setRecord(target, record);
         syncSourceConcealment(target);
@@ -462,7 +490,11 @@ export function DeliveredQuestionCards() {
       {targets.map(({ host, anchor, record, duplicate, preview }, index) =>
         createPortal(
           duplicate ? null : record ? (
-            <QuestionHistoryCard record={record} />
+            isPrApprovalHistory(record) ? (
+              <PrApprovalHistoryCard record={record} />
+            ) : (
+              <QuestionHistoryCard record={record} />
+            )
           ) : preview ? (
             <button
               type="button"

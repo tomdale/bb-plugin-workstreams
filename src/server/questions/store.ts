@@ -3,14 +3,18 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Database } from "../db.ts";
 import {
   ASK_USER_QUESTION_RENDERER_ID,
-  interactionPayloadSchema,
   interactionResponseSchema,
-  type InteractionPayload,
   type ToolResult,
   toolInputSchema,
 } from "./contracts.ts";
+import {
+  isPrApprovalPayload,
+  pendingInteractionPayloadSchema,
+  type PendingInteractionHistory,
+  type PendingInteractionPayload,
+} from "./pending-contracts.ts";
 import { buildToolResult, buildInteractionPayload } from "./translate.ts";
-import { copyAnswerAttachments } from "./attachments.ts";
+import { copyAnswerAttachments, copyAttachmentsList } from "./attachments.ts";
 import {
   DELIVERED_QUESTION_PREFIX,
   RECOVERED_QUESTION_PREFIX,
@@ -18,6 +22,19 @@ import {
   questionResultSchema,
   type QuestionHistory,
 } from "./history.ts";
+import {
+  PR_APPROVAL_RENDERER_ID,
+  PR_APPROVAL_TOOL_NAME,
+  prApprovalResponseSchema,
+  prApprovalToolResultSchema,
+  type PrApprovalToolResult,
+} from "../prApproval/contracts.ts";
+import {
+  DELIVERED_PR_APPROVAL_PREFIX,
+  deliveredPrApprovalResult,
+  payloadFromPrApprovalResult,
+} from "../prApproval/history.ts";
+import { buildPrApprovalToolResult } from "../prApproval/translate.ts";
 import { questionChannel } from "../../domain/changes.ts";
 import { UserError } from "../service.ts";
 
@@ -27,13 +44,65 @@ const AUTOMATIC_REQUEST = /^\[Workstreams (?:recap|waiting) /;
 /** Events read back from the newest when checking whether a question's turn has passed. */
 const TURN_LOOKBACK = 100;
 
+function isQuestionRenderer(rendererId: string | undefined): boolean {
+  return (
+    rendererId === ASK_USER_QUESTION_RENDERER_ID ||
+    rendererId === PR_APPROVAL_RENDERER_ID
+  );
+}
+
+function isPrApprovalToolResult(
+  value: ToolResult | PrApprovalToolResult,
+): value is PrApprovalToolResult {
+  return "kind" in value && value.kind === "pull-request-approval";
+}
+
 function isNonSupersedingRequest(text: string): boolean {
   const trimmed = text.trimStart();
   return (
     AUTOMATIC_REQUEST.test(trimmed) ||
     trimmed.startsWith(DELIVERED_QUESTION_PREFIX) ||
-    trimmed.startsWith(RECOVERED_QUESTION_PREFIX)
+    trimmed.startsWith(RECOVERED_QUESTION_PREFIX) ||
+    trimmed.startsWith(DELIVERED_PR_APPROVAL_PREFIX)
   );
+}
+
+function rowToHistory(row: {
+  id: string;
+  payload: string;
+  result: string | null;
+  created_at: number | null;
+  outcome: QuestionHistory["status"] | null;
+  status: string;
+}): PendingInteractionHistory {
+  const status =
+    row.status === "pending" || row.status === "sending"
+      ? "pending"
+      : (row.outcome ?? "unknown");
+  const payload = pendingInteractionPayloadSchema.parse(
+    JSON.parse(row.payload),
+  );
+  if (isPrApprovalPayload(payload)) {
+    return {
+      kind: "pull-request-approval",
+      id: row.id,
+      at: row.created_at,
+      status,
+      payload,
+      result: row.result
+        ? prApprovalToolResultSchema.parse(JSON.parse(row.result))
+        : null,
+    };
+  }
+  return {
+    id: row.id,
+    at: row.created_at,
+    status,
+    payload,
+    result: row.result
+      ? questionResultSchema.parse(JSON.parse(row.result))
+      : null,
+  };
 }
 
 function requestInputText(data: unknown): string {
@@ -155,7 +224,7 @@ export class QuestionStore {
 
   open(
     threadId: string,
-    payload: InteractionPayload,
+    payload: PendingInteractionPayload,
     turnId: string | null = null,
   ) {
     // Supersede any earlier pending question on this thread before inserting
@@ -181,7 +250,9 @@ export class QuestionStore {
           id: row.id,
           recoverable: !this.live.has(row.id),
           hidden: row.hidden === 1,
-          payload: interactionPayloadSchema.parse(JSON.parse(row.payload)),
+          payload: pendingInteractionPayloadSchema.parse(
+            JSON.parse(row.payload),
+          ),
         }
       : null;
   }
@@ -467,7 +538,7 @@ export class QuestionStore {
   async atInteraction(
     threadId: string,
     interactionId: string,
-  ): Promise<QuestionHistory | null> {
+  ): Promise<PendingInteractionHistory | null> {
     const row = this.db
       .prepare(
         "SELECT id, payload, result, created_at, outcome, status FROM ws_question WHERE thread_id = ? AND interaction_id = ?",
@@ -482,19 +553,7 @@ export class QuestionStore {
           status: string;
         }
       | undefined;
-    if (row)
-      return {
-        id: row.id,
-        at: row.created_at,
-        status:
-          row.status === "pending" || row.status === "sending"
-            ? "pending"
-            : (row.outcome ?? "unknown"),
-        payload: interactionPayloadSchema.parse(JSON.parse(row.payload)),
-        result: row.result
-          ? questionResultSchema.parse(JSON.parse(row.result))
-          : null,
-      };
+    if (row) return rowToHistory(row);
     // Old forms lack a durable association. Bound a scan around the exact
     // interaction, then pair the first delivered answer after that form.
     const events = await this.bb.sdk.threads.events.list({
@@ -516,7 +575,7 @@ export class QuestionStore {
         (e) =>
           e.type === "system/interaction/lifecycle" &&
           e.data.interaction.origin?.kind === "plugin" &&
-          e.data.interaction.origin.rendererId === "ask-user-question" &&
+          isQuestionRenderer(e.data.interaction.origin.rendererId) &&
           e.data.interaction.id !== interactionId &&
           e.seq > opened.seq,
       )
@@ -526,8 +585,19 @@ export class QuestionStore {
       .sort((a, b) => a.seq - b.seq)) {
       if (event.type !== "client/turn/requested") continue;
       for (const part of event.data.input ?? []) {
-        const result =
-          part.type === "text" ? deliveredQuestionResult(part.text) : null;
+        if (part.type !== "text") continue;
+        const prResult = deliveredPrApprovalResult(part.text);
+        if (prResult) {
+          return {
+            kind: "pull-request-approval",
+            id: interactionId,
+            at: opened.createdAt,
+            status: "answered",
+            payload: payloadFromPrApprovalResult(prResult),
+            result: prResult,
+          };
+        }
+        const result = deliveredQuestionResult(part.text);
         if (!result) continue;
         const input = toolInputSchema.safeParse({
           questions: result.questions,
@@ -554,7 +624,7 @@ export class QuestionStore {
 
   finish(
     id: string,
-    result?: ToolResult | null,
+    result?: ToolResult | PrApprovalToolResult | null,
     outcome: "answered" | "dismissed" | "superseded" | "unknown" = "unknown",
   ) {
     this.live.delete(id);
@@ -572,7 +642,7 @@ export class QuestionStore {
     this.changedQuestion(id);
   }
 
-  async history(threadId: string): Promise<QuestionHistory[]> {
+  async history(threadId: string): Promise<PendingInteractionHistory[]> {
     // Import retained answers on demand, including those delivered before
     // Workstreams saved them. Bound each request and never inspect raw provider logs.
     const first = await this.bb.sdk.threads.events.list({
@@ -594,31 +664,51 @@ export class QuestionStore {
         : [];
     const events = [...first, ...older];
     for (const event of events) {
-      let result = null;
+      let result: ToolResult | PrApprovalToolResult | null = null;
       if (event.type === "client/turn/requested") {
         for (const part of event.data.input ?? []) {
           if (part.type === "text")
-            result = deliveredQuestionResult(part.text) ?? result;
+            result =
+              deliveredPrApprovalResult(part.text) ??
+              deliveredQuestionResult(part.text) ??
+              result;
         }
       } else if (
         event.type === "item/completed" &&
         event.data.item.type === "toolCall" &&
-        event.data.item.tool === "AskUserQuestion" &&
         typeof event.data.item.result === "string"
       ) {
-        try {
-          const parsed = questionResultSchema.safeParse(
-            JSON.parse(event.data.item.result),
-          );
-          if (parsed.success) result = parsed.data;
-        } catch {
-          /* Non-answer tool results are not history. */
+        if (event.data.item.tool === "AskUserQuestion") {
+          try {
+            const parsed = questionResultSchema.safeParse(
+              JSON.parse(event.data.item.result),
+            );
+            if (parsed.success) result = parsed.data;
+          } catch {
+            /* Non-answer tool results are not history. */
+          }
+        } else if (event.data.item.tool === PR_APPROVAL_TOOL_NAME) {
+          try {
+            const parsed = prApprovalToolResultSchema.safeParse(
+              JSON.parse(event.data.item.result),
+            );
+            if (parsed.success) result = parsed.data;
+          } catch {
+            /* Non-answer tool results are not history. */
+          }
         }
       }
       if (!result) continue;
-      const parsed = toolInputSchema.safeParse({ questions: result.questions });
-      if (!parsed.success) continue;
-      const payload = buildInteractionPayload(parsed.data);
+      let payload: PendingInteractionPayload;
+      if (isPrApprovalToolResult(result)) {
+        payload = payloadFromPrApprovalResult(result);
+      } else {
+        const parsed = toolInputSchema.safeParse({
+          questions: result.questions,
+        });
+        if (!parsed.success) continue;
+        payload = buildInteractionPayload(parsed.data);
+      }
       // A saved answer and its retained delivery refer to the same decision.
       const existing = this.db
         .prepare("SELECT 1 FROM ws_question WHERE thread_id = ? AND result = ?")
@@ -648,18 +738,7 @@ export class QuestionStore {
       outcome: QuestionHistory["status"] | null;
       status: string;
     }[];
-    return rows.map((row) => ({
-      id: row.id,
-      at: row.created_at,
-      status:
-        row.status === "pending" || row.status === "sending"
-          ? "pending"
-          : (row.outcome ?? "unknown"),
-      payload: interactionPayloadSchema.parse(JSON.parse(row.payload)),
-      result: row.result
-        ? questionResultSchema.parse(JSON.parse(row.result))
-        : null,
-    }));
+    return rows.map(rowToHistory);
   }
 
   /** The pending native interaction that renders this durable question. */
@@ -672,7 +751,7 @@ export class QuestionStore {
         item.status === "pending" &&
         item.origin?.kind === "plugin" &&
         item.origin.pluginId === this.bb.pluginId &&
-        item.origin.rendererId === ASK_USER_QUESTION_RENDERER_ID &&
+        isQuestionRenderer(item.origin.rendererId) &&
         item.payload.kind === "plugin" &&
         item.payload.data !== null &&
         typeof item.payload.data === "object" &&
@@ -695,10 +774,16 @@ export class QuestionStore {
     }
     const interaction = await this.activeInteraction(threadId, id);
     if (!interaction) throw new Error("This question is no longer active");
+    const payload = pendingInteractionPayloadSchema.parse(
+      JSON.parse(row.payload),
+    );
+    const parsedValue = isPrApprovalPayload(payload)
+      ? prApprovalResponseSchema.parse(value)
+      : interactionResponseSchema.parse(value);
     await this.bb.sdk.threads.interactions.respond({
       threadId,
       interactionId: interaction.id,
-      value: interactionResponseSchema.parse(value),
+      value: parsedValue,
     });
   }
 
@@ -734,17 +819,70 @@ export class QuestionStore {
       await this.supersede(threadId, id);
       throw new UserError("This question was superseded by a newer turn.");
     }
-    const payload = interactionPayloadSchema.parse(JSON.parse(row.payload));
-    const submitted = interactionResponseSchema.parse(value);
-    if (
-      !Object.values(submitted.answers).some(
-        (answer) =>
-          answer.selected.length > 0 ||
-          answer.freeText?.trim() ||
-          answer.attachments?.length,
+    const payload = pendingInteractionPayloadSchema.parse(
+      JSON.parse(row.payload),
+    );
+    let deliver: (projectId: string) => Promise<{
+      prefix: string;
+      result: ToolResult | PrApprovalToolResult;
+      attachments: readonly {
+        type: "localImage" | "localFile";
+        projectId: string;
+        path: string;
+        mimeType?: string;
+        sourceProjectId?: string;
+        sourcePath?: string;
+      }[];
+    }>;
+    if (isPrApprovalPayload(payload)) {
+      const submitted = prApprovalResponseSchema.parse(value);
+      if (
+        submitted.decision === "changes_requested" &&
+        !submitted.feedback?.trim() &&
+        !submitted.attachments?.length
       )
-    )
-      throw new Error("Please answer at least one question");
+        throw new Error("Please describe the changes you want");
+      deliver = async (projectId) => {
+        const attachments = submitted.attachments?.length
+          ? await copyAttachmentsList(this.bb, projectId, submitted.attachments)
+          : [];
+        const response =
+          attachments.length > 0 ? { ...submitted, attachments } : submitted;
+        return {
+          prefix: DELIVERED_PR_APPROVAL_PREFIX,
+          result: buildPrApprovalToolResult(payload, response),
+          attachments,
+        };
+      };
+    } else {
+      const submitted = interactionResponseSchema.parse(value);
+      if (
+        !Object.values(submitted.answers).some(
+          (answer) =>
+            answer.selected.length > 0 ||
+            answer.freeText?.trim() ||
+            answer.attachments?.length,
+        )
+      )
+        throw new Error("Please answer at least one question");
+      deliver = async (projectId) => {
+        const answer = await copyAnswerAttachments(
+          this.bb,
+          projectId,
+          submitted,
+        );
+        const result = buildToolResult(payload, answer);
+        if (Object.keys(result.answers).length === 0)
+          throw new Error("Please answer at least one question");
+        return {
+          prefix: DELIVERED_QUESTION_PREFIX,
+          result,
+          attachments: Object.values(answer.answers).flatMap(
+            (entry) => entry.attachments ?? [],
+          ),
+        };
+      };
+    }
     // Claim before attachment copies or sending: simultaneous tabs must not
     // create duplicate project uploads or dispatch the same answer.
     const claim = this.db
@@ -755,17 +893,9 @@ export class QuestionStore {
     if (!claim.changes) throw new Error("This answer is already being sent");
     try {
       const thread = await this.bb.sdk.threads.get({ threadId });
-      const answer = await copyAnswerAttachments(
-        this.bb,
-        thread.projectId,
-        submitted,
-      );
-      const result = buildToolResult(payload, answer);
-      if (Object.keys(result.answers).length === 0)
-        throw new Error("Please answer at least one question");
+      const { prefix, result, attachments } = await deliver(thread.projectId);
       const images = await Promise.all(
-        Object.values(answer.answers)
-          .flatMap((entry) => entry.attachments ?? [])
+        attachments
           .filter(
             (attachment) =>
               attachment.type === "localImage" &&
@@ -788,7 +918,7 @@ export class QuestionStore {
         input: [
           {
             type: "text",
-            text: `${DELIVERED_QUESTION_PREFIX}\n\n${JSON.stringify(result)}`,
+            text: `${prefix}\n\n${JSON.stringify(result)}`,
             mentions: [],
           },
           ...images,

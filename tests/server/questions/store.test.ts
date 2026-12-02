@@ -106,7 +106,11 @@ describe("durable questions", () => {
     expect(store().pending(interaction.threadId)).toBeNull();
     const history = await store().history(interaction.threadId);
     expect(history[0]?.status).toBe("answered");
-    expect(history[0]?.result?.answers).toEqual({ "Ship it?": "Tomorrow" });
+    expect(
+      history[0]?.result && "answers" in history[0].result
+        ? history[0].result.answers
+        : undefined,
+    ).toEqual({ "Ship it?": "Tomorrow" });
     await expect(
       store().answer(interaction.threadId, pending.id, value),
     ).rejects.toThrow("no longer pending");

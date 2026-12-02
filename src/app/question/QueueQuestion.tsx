@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
+import { isPrApprovalPayload } from "../../server/questions/pending-contracts.ts";
 import type { usePendingQuestion } from "./pending.ts";
 import { QuestionForm } from "./question-form.tsx";
+import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 
 type Pending = NonNullable<ReturnType<typeof usePendingQuestion>>;
 
@@ -18,6 +20,7 @@ export function QueueQuestion({
   const rpc = useRpc<RpcContract>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isPr = isPrApprovalPayload(pending.payload);
   const settle = async (dismissed: boolean, call: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -28,22 +31,24 @@ export function QueueQuestion({
     } catch {
       setError(
         dismissed
-          ? "Couldn't dismiss the question."
-          : "Couldn't send your answer.",
+          ? isPr
+            ? "Couldn't dismiss the pull request review."
+            : "Couldn't dismiss the question."
+          : isPr
+            ? "Couldn't submit your review."
+            : "Couldn't send your answer.",
       );
       setBusy(false);
     }
   };
   const answer = (
-    answers: Parameters<
-      typeof rpc.call<"question_answer">
-    >[1]["value"]["answers"],
+    value: Parameters<typeof rpc.call<"question_answer">>[1]["value"],
   ) =>
     settle(false, () =>
       rpc.call("question_answer", {
         threadId: pending.threadId,
         id: pending.id,
-        value: { answers },
+        value,
       }),
     );
   // Dismissing hides the card, ends a live question's wait, and leaves the
@@ -56,6 +61,27 @@ export function QueueQuestion({
         hidden: true,
       }),
     );
+  if (isPrApprovalPayload(pending.payload)) {
+    return (
+      <section
+        data-queue-question
+        role="region"
+        aria-label="Pull request needs your approval"
+      >
+        <PrApprovalForm
+          persistenceKey={pending.id}
+          projectId={projectId}
+          pullRequests={pending.payload.pullRequests}
+          summary={pending.payload.summary}
+          disabled={busy}
+          cancelDisabled={busy}
+          error={error}
+          onSubmit={(response) => void answer(response)}
+          onCancel={() => void dismiss()}
+        />
+      </section>
+    );
+  }
   return (
     <section
       data-queue-question
@@ -69,7 +95,7 @@ export function QueueQuestion({
         disabled={busy}
         cancelDisabled={busy}
         error={error}
-        onSubmit={(answers) => void answer(answers)}
+        onSubmit={(answers) => void answer({ answers })}
         onCancel={() => void dismiss()}
       />
     </section>

@@ -16,6 +16,9 @@ import {
   QuestionInteraction,
 } from "./question/QuestionCard.tsx";
 import { ASK_USER_QUESTION_RENDERER_ID } from "../server/questions/contracts.ts";
+import { PR_APPROVAL_RENDERER_ID } from "../server/prApproval/contracts.ts";
+import { PrApprovalInteraction } from "./prApproval/PrApprovalCard.tsx";
+import { PrApprovalHistoryInline } from "./prApproval/PrApprovalHistory.tsx";
 import { QuestionHistoryInline } from "./question/QuestionHistory.tsx";
 import { DeliveredQuestionCards } from "./question/DeliveredQuestion.tsx";
 import { NewThreadRouting } from "./composer/NewThreadRouting.tsx";
@@ -111,6 +114,10 @@ export default definePluginApp((app) => {
     kind: "workstreams/ask-user-question",
     component: QuestionHistoryInline,
   });
+  app.slots.experimental_timelineRenderer({
+    kind: "workstreams/pull-request-approval",
+    component: PrApprovalHistoryInline,
+  });
   app.slots.experimental_appOverlay({
     id: "server-state",
     component: ServerStateRealtime,
@@ -155,6 +162,10 @@ export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: ASK_USER_QUESTION_RENDERER_ID,
     component: QuestionInteraction,
+  });
+  app.slots.pendingInteraction({
+    id: PR_APPROVAL_RENDERER_ID,
+    component: PrApprovalInteraction,
   });
   app.composer.customize({
     id: "new-work",

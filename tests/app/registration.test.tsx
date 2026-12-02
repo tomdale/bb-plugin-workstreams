@@ -17,6 +17,10 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   const { RecapCard } = await import("../../src/app/composer/RecapCard.tsx");
   const { QuestionInteraction, QuestionAnchor } =
     await import("../../src/app/question/QuestionCard.tsx");
+  const { PrApprovalInteraction } =
+    await import("../../src/app/prApproval/PrApprovalCard.tsx");
+  const { PrApprovalHistoryInline } =
+    await import("../../src/app/prApproval/PrApprovalHistory.tsx");
   const { DeliveredQuestionCards } =
     await import("../../src/app/question/DeliveredQuestion.tsx");
   const { AssistantReplyDebug } =
@@ -64,6 +68,11 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   ).toBe(QuestionAnchor);
   expect(app.pendingInteractions[0]?.component).toBe(QuestionInteraction);
   expect(
+    app.pendingInteractions.find(
+      (entry) => entry.id === "pull-request-approval",
+    )?.component,
+  ).toBe(PrApprovalInteraction);
+  expect(
     app.composerCustomizations
       .find((entry) => entry.id === "new-work")
       ?.banners?.find((entry) => entry.id === "routing")?.component,
@@ -89,6 +98,11 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
       (entry) => entry.kind === "workstreams/ask-user-question",
     )?.component,
   ).toBe(QuestionHistoryInline);
+  expect(
+    app.timelineRenderers.find(
+      (entry) => entry.kind === "workstreams/pull-request-approval",
+    )?.component,
+  ).toBe(PrApprovalHistoryInline);
   for (const [id, component] of [
     ["delivered-questions", DeliveredQuestionCards],
     ["assistant-reply-debug", AssistantReplyDebug],

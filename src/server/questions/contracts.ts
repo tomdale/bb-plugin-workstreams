@@ -53,7 +53,7 @@ export const interactionPayloadSchema = z.object({
 });
 export type InteractionPayload = z.infer<typeof interactionPayloadSchema>;
 
-const interactionAttachmentSchema = z.object({
+export const interactionAttachmentSchema = z.object({
   type: z.enum(["localImage", "localFile"]),
   projectId: z.string().min(1),
   path: z.string().min(1),
@@ -63,6 +63,7 @@ const interactionAttachmentSchema = z.object({
   sourceProjectId: z.string().min(1).optional(),
   sourcePath: z.string().min(1).optional(),
 });
+export type InteractionAttachment = z.infer<typeof interactionAttachmentSchema>;
 
 const interactionAnswerSchema = z.object({
   selected: z.array(z.string().min(1)).max(MAX_SELECTED),
