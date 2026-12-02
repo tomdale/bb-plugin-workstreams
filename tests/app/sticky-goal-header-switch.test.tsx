@@ -57,11 +57,12 @@ function paneFixture(text: string | null) {
   const scroller = document.querySelector<HTMLElement>(
     '[data-test="messages"]',
   )!;
-  const column = () =>
-    scroller.querySelector<HTMLElement>("[data-scroll-attached]")!;
+  let currentColumn = scroller.querySelector<HTMLElement>(
+    "[data-scroll-attached]",
+  )!;
   const clientHeight = 600;
   const scrollHeight = () =>
-    column().textContent?.trim() ? 3000 : clientHeight;
+    currentColumn.textContent?.trim() ? 3000 : clientHeight;
   let fromBottom = 0;
   Object.defineProperties(scroller, {
     clientHeight: { configurable: true, value: clientHeight },
@@ -75,14 +76,19 @@ function paneFixture(text: string | null) {
   vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 48, 900, 672),
   );
-  const replaceColumn = (text = "") => {
+  const replaceColumn = (
+    text = "",
+    options?: { detached?: boolean; fromBottom?: number },
+  ) => {
     const next = document.createElement("div");
-    next.setAttribute("data-scroll-attached", "");
+    if (!options?.detached) next.setAttribute("data-scroll-attached", "");
     if (text)
       next.append(
         Object.assign(document.createElement("div"), { textContent: text }),
       );
-    column().replaceWith(next);
+    currentColumn.replaceWith(next);
+    currentColumn = next;
+    if (options?.fromBottom !== undefined) fromBottom = options.fromBottom;
     return next;
   };
   /** BB's late transcript layout moving the reader off the newest message. */
@@ -93,7 +99,7 @@ function paneFixture(text: string | null) {
   return { replaceColumn, shiftReader };
 }
 
-function mountHeading() {
+function mountHeading(headingTransition?: "fade" | "scroll") {
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout"],
     shouldAdvanceTime: true,
@@ -120,7 +126,11 @@ function mountHeading() {
       },
       rpc: {
         state: () => emptyState(),
-        prefs: () => ({ prefs: parsePrefs({}) }),
+        prefs: () => ({
+          prefs: parsePrefs(
+            headingTransition ? { threads: { headingTransition } } : {},
+          ),
+        }),
       },
     },
   );
@@ -319,5 +329,118 @@ it("shows BB's title when the selected thread has no Workstreams context", async
   await waitFor(() =>
     expect(header().hasAttribute("data-ws-hide-title")).toBe(false),
   );
+  slot.lifecycle.unmount();
+});
+
+function mockHeaderBar() {
+  const bar = header();
+  vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 900, 48),
+  );
+  vi.spyOn(
+    bar.querySelector(".bb-thread-title")!,
+    "getBoundingClientRect",
+  ).mockReturnValue(new DOMRect(40, 0, 80, 48));
+  vi.spyOn(bar.lastElementChild!, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(700, 0, 100, 48),
+  );
+}
+
+const choreoOpacity = (copy: "expanded" | "compact") =>
+  Number(
+    document.querySelector<HTMLElement>(
+      `[data-ws-heading="${copy}"] .ws-sticky-goal__title`,
+    )?.style.opacity ?? 0,
+  );
+
+it("draws compact at once when a destination opens detached mid-scroll", async () => {
+  const pane = paneFixture("Earlier transcript");
+  mockHeaderBar();
+  const slot = mountHeading("scroll");
+  await waitFor(() => expect(choreoOpacity("expanded")).toBe(1));
+
+  // BB restores a saved reading position by omitting data-scroll-attached and
+  // positioning scrollTop away from the bottom before the heading renders.
+  pane.replaceColumn("Destination transcript", {
+    detached: true,
+    fromBottom: 1200,
+  });
+  selection.threadId = "t2";
+  act(() => {
+    slot.lifecycle.rerender(<StickyGoalHeader />);
+  });
+  expect(
+    document
+      .querySelector("[data-workstreams-sticky-goal]")
+      ?.getAttribute("data-collapsed"),
+  ).toBe("true");
+  expect(choreoOpacity("compact")).toBe(1);
+  expect(choreoOpacity("expanded")).toBe(0);
+  slot.lifecycle.unmount();
+});
+
+it("snaps compact when BB detaches the column for an anchor jump before settle", async () => {
+  const pane = paneFixture("Earlier transcript");
+  mockHeaderBar();
+  const slot = mountHeading("scroll");
+  await waitFor(() => expect(choreoOpacity("expanded")).toBe(1));
+
+  const column = pane.replaceColumn("Destination transcript", {
+    fromBottom: 0,
+  });
+  selection.threadId = "t2";
+  act(() => {
+    slot.lifecycle.rerender(<StickyGoalHeader />);
+  });
+  expect(choreoOpacity("expanded")).toBe(1);
+
+  // Simulate BB jumping to a `#msg=` anchor right after mount, well before the
+  // 500ms settle timeout: scrollTop moves and data-scroll-attached is removed.
+  await act(async () => {
+    pane.shiftReader(1200);
+    column.removeAttribute("data-scroll-attached");
+    await Promise.resolve();
+  });
+  expect(
+    document
+      .querySelector("[data-workstreams-sticky-goal]")
+      ?.getAttribute("data-collapsed"),
+  ).toBe("true");
+  expect(choreoOpacity("compact")).toBe(1);
+  expect(choreoOpacity("expanded")).toBe(0);
+  slot.lifecycle.unmount();
+});
+
+it("animates instead of snapping when the reader scrolls before settle", async () => {
+  const pane = paneFixture("Earlier transcript");
+  mockHeaderBar();
+  const slot = mountHeading("scroll");
+  await waitFor(() => expect(choreoOpacity("expanded")).toBe(1));
+
+  const column = pane.replaceColumn("Destination transcript", {
+    fromBottom: 0,
+  });
+  selection.threadId = "t2";
+  act(() => {
+    slot.lifecycle.rerender(<StickyGoalHeader />);
+  });
+  expect(choreoOpacity("expanded")).toBe(1);
+
+  const scroller = document.querySelector<HTMLElement>(
+    '[data-test="messages"]',
+  )!;
+  await act(async () => {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+    pane.shiftReader(1200);
+    column.removeAttribute("data-scroll-attached");
+    await Promise.resolve();
+  });
+  // Reader-driven scroll begins the handoff spring from 0 rather than snapping
+  // straight to collapsed on the same commit.
+  expect(
+    document
+      .querySelector("[data-workstreams-sticky-goal]")
+      ?.getAttribute("data-collapsed"),
+  ).toBe("false");
   slot.lifecycle.unmount();
 });

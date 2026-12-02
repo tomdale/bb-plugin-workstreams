@@ -379,6 +379,8 @@ function useScrollState(
   fade: boolean;
   /** The scroller has been read since it was last replaced. */
   measured: boolean;
+  /** Read the scroller synchronously so callers can batch a settle with it. */
+  readNow: () => void;
 } {
   // The raw position lets a preference change apply its new limit in the same
   // render. Only changes visible under the current limit and step commit a
@@ -396,6 +398,18 @@ function useScrollState(
   useLayoutEffect(() => {
     rendered.current = shown;
   });
+  const readScroller = (scroller: HTMLElement): ScrollMeasurement => {
+    const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const fromBottom = Math.min(range, Math.max(0, range - scroller.scrollTop));
+    return { fromBottom, range, fade: scroller.scrollTop > 1 };
+  };
+  const readNow = () => {
+    if (!scroller) return;
+    const next = readScroller(scroller);
+    latest.current = next;
+    rendered.current = next;
+    setRendered(next);
+  };
   /** The scroller whose first measurement has been taken. */
   const measuredScroller = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
@@ -410,14 +424,7 @@ function useScrollState(
       return;
     }
     let frame = 0;
-    const read = (): ScrollMeasurement => {
-      const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      const fromBottom = Math.min(
-        range,
-        Math.max(0, range - scroller.scrollTop),
-      );
-      return { fromBottom, range, fade: scroller.scrollTop > 1 };
-    };
+    const read = () => readScroller(scroller);
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -461,6 +468,7 @@ function useScrollState(
     limit,
     fade: shown.fade,
     measured: range !== null,
+    readNow,
   };
 }
 
@@ -739,21 +747,60 @@ function usePlacement(
 }
 
 // BB scrolls a fresh thread to its newest message while its transcript lays
-// out. Hold the expanded heading still briefly from the transcript's arrival
-// rather than following those initial shifts.
+// out, keeping `data-scroll-attached` on the column. Hold the expanded heading
+// still while attached so those layout shifts do not flicker it. When BB opens
+// a thread restored mid-scroll (saved position or `#msg=` anchor), it removes
+// `data-scroll-attached`; settle immediately then so the heading draws compact
+// without waiting out `SETTLE_MS`.
 const SETTLE_MS = 500;
 
-function useSettled(mount: Mount | null): {
+function isDetached(mount: Mount | null): boolean {
+  return mount !== null && !mount.column.hasAttribute("data-scroll-attached");
+}
+
+function useSettled(
+  mount: Mount | null,
+  readScroll: { current: () => void },
+): {
   settled: boolean;
   userScrolled: boolean;
 } {
-  const [settled, setSettled] = useState(false);
-  const [userScrolled, setUserScrolled] = useState(false);
+  const [state, setState] = useState<{
+    mount: Mount | null;
+    settled: boolean;
+    userScrolled: boolean;
+  }>(() => ({
+    mount,
+    settled: isDetached(mount),
+    userScrolled: false,
+  }));
+  const current =
+    state.mount === mount
+      ? state
+      : { mount, settled: isDetached(mount), userScrolled: false };
+
   useEffect(() => {
-    setSettled(false);
-    setUserScrolled(false);
-    if (!mount) return;
+    if (!mount) {
+      setState({ mount: null, settled: false, userScrolled: false });
+      return;
+    }
+    if (isDetached(mount)) {
+      setState({ mount, settled: true, userScrolled: false });
+      return;
+    }
+    setState({ mount, settled: false, userScrolled: false });
     let interacted = false;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      observer.disconnect();
+      // Read the scroller in the same batch as settling so a mid-scroll
+      // anchor jump snaps from the restored position rather than a stale 0.
+      readScroll.current();
+      setState({ mount, settled: true, userScrolled: interacted });
+    };
     const mark = () => {
       interacted = true;
     };
@@ -764,18 +811,24 @@ function useSettled(mount: Mount | null): {
       passive: true,
       once: true,
     });
-    const timer = setTimeout(() => {
-      setUserScrolled(interacted);
-      setSettled(true);
-    }, SETTLE_MS);
+    const observer = new MutationObserver(() => {
+      if (isDetached(mount)) finish();
+    });
+    observer.observe(mount.column, {
+      attributes: true,
+      attributeFilter: ["data-scroll-attached"],
+    });
+    const timer = setTimeout(finish, SETTLE_MS);
     return () => {
+      done = true;
       clearTimeout(timer);
+      observer.disconnect();
       scroller.removeEventListener("wheel", mark);
       scroller.removeEventListener("touchmove", mark);
       scroller.removeEventListener("pointerdown", mark);
     };
-  }, [mount]);
-  return { settled, userScrolled };
+  }, [mount, readScroll]);
+  return current;
 }
 
 /**
@@ -807,7 +860,11 @@ export function StickyGoalHeader(): React.ReactElement | null {
     const overlay = mount?.overlay;
     if (overlay?.nextElementSibling) overlay.parentElement?.append(overlay);
   });
-  const { settled, userScrolled } = useSettled(filled ? mount : null);
+  const readScroll = useRef<() => void>(() => {});
+  const { settled, userScrolled } = useSettled(
+    filled ? mount : null,
+    readScroll,
+  );
   const base = mount?.baseFontSize ?? 14;
   const placement = usePlacement(mount, base, centered, filled);
   const hasEyebrow = !!context?.workstream;
@@ -886,7 +943,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
     exitDistance,
     scrollStyle,
   );
-  const { fromBottom, limit, fade, measured } = useScrollState(
+  const { fromBottom, limit, fade, measured, readNow } = useScrollState(
     filled ? mount!.scroller : null,
     choreographed
       ? handoff.drive === "direct"
@@ -895,6 +952,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
       : headingScrollLimit(exitDistance),
     step,
   );
+  readScroll.current = readNow;
   const titleBlock = base * TITLE_SIZE * TITLE_LINE * titleLines;
   // A floating heading never makes the move to the compact copy: it stays at
   // rest over the timeline, which scrolls beneath its shadow. A pane too short
@@ -904,11 +962,12 @@ export function StickyGoalHeader(): React.ReactElement | null {
   // animates that one move.
   const scrolled = settled ? fromBottom : 0;
   const anchoredAt = anchored ? anchoredStep(scrolled, exitDistance) : 0;
-  // A short thread ends its handoff at the oldest reachable message. When a
-  // thread settles without user scroll input, restart the handoff from rest
-  // at the restored scroll position so a mid-scroll thread draws minimized at
-  // once; keep the spring when the reader actually scrolled during settle.
-  const handoffReset = settled && !userScrolled ? mount?.root : mount;
+  // A short thread ends its handoff at the oldest reachable message. Once the
+  // scroller is measured and settled without user scroll input, restart the
+  // handoff from rest at the restored scroll position so a mid-scroll thread
+  // draws minimized at once; keep the spring when the reader actually scrolled.
+  const handoffReset =
+    measured && settled && !userScrolled ? mount?.root : mount;
   const handoffProgress = useHandoff(
     {
       ...handoff,
