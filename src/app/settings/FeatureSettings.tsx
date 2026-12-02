@@ -427,19 +427,6 @@ export function ThreadsSettings() {
           />
         ) : null}
         <SettingRow
-          label="Show parent thread link"
-          description="Add a link to the parent thread in child thread headers."
-          control={
-            <SettingSwitch
-              label="Show parent thread link"
-              checked={prefs.threads.showParentLink}
-              onChange={(showParentLink) =>
-                update({ threads: { showParentLink } })
-              }
-            />
-          }
-        />
-        <SettingRow
           label="Show archive button"
           description="Add an Archive button to thread headers."
           control={

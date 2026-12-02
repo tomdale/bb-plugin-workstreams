@@ -275,9 +275,10 @@ function WorkstreamPicker({
 
 type ThreadWorkstreamProps = {
   threadId: string;
+  moveTo?: boolean;
 };
 
-export function ThreadWorkstream({ threadId }: ThreadWorkstreamProps) {
+export function ThreadWorkstream({ threadId, moveTo }: ThreadWorkstreamProps) {
   const { server, rpc, refresh } = useSharedServerState();
   const [open, setOpen] = useState(false);
   const [classifying, setClassifying] = useState(false);
@@ -331,7 +332,16 @@ export function ThreadWorkstream({ threadId }: ThreadWorkstreamProps) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <div>{button()}</div>
+        {moveTo ? (
+          <button
+            type="button"
+            className="shrink-0 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Move to
+          </button>
+        ) : (
+          <div>{button()}</div>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="start"

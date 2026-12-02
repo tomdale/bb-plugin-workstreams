@@ -730,6 +730,72 @@ function barFixture(scrollTop: number) {
   return scroller;
 }
 
+it.each([
+  { transition: "fade", headingScroll: "float", choreographed: false },
+  { transition: "rack", headingScroll: "minimize", choreographed: true },
+] as const)(
+  "keeps the $transition background out of the visible inline context card",
+  async ({ transition, headingScroll, choreographed }) => {
+    const scroller = barFixture(600);
+    const scrollOverlay = document.createElement("div");
+    scrollOverlay.dataset.scrollOverlay = "";
+    scroller.after(scrollOverlay);
+    const card = document.createElement("div");
+    card.dataset.threadContextCard = "";
+    card.hidden = true;
+    const cardBounds = vi
+      .spyOn(card, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(600, 60, 288, 300));
+    const popover = card.cloneNode() as HTMLElement;
+    popover.hidden = false;
+    document.body.append(popover);
+    const slot = await mountHeading(transition, "Ship it", undefined, {
+      headingScroll,
+    });
+    const background = () =>
+      overlay()?.querySelector<HTMLElement>(".ws-goal-background");
+    await waitFor(() => expect(background()?.style.width).toBe("900px"));
+    await act(() => vi.advanceTimersByTimeAsync(550));
+    expect(background()?.hasAttribute("data-ws-choreographed")).toBe(
+      choreographed,
+    );
+    await act(async () => {
+      scrollOverlay.append(card);
+    });
+    await nextFrame();
+    expect(background()?.style.width).toBe("900px");
+    expect(cardBounds).not.toHaveBeenCalled();
+
+    await act(async () => {
+      card.hidden = false;
+    });
+    await waitFor(() => expect(background()?.style.width).toBe("600px"));
+    expect(
+      overlay()?.querySelector('[data-ws-heading="compact"]'),
+    ).not.toBeNull();
+    cardBounds.mockClear();
+    scroller.scrollTop = 500;
+    scroller.dispatchEvent(new Event("scroll"));
+    await nextFrame();
+    expect(cardBounds).not.toHaveBeenCalled();
+    expect(background()?.style.width).toBe("600px");
+
+    await act(async () => {
+      card.hidden = true;
+    });
+    await waitFor(() => expect(background()?.style.width).toBe("900px"));
+    await act(async () => {
+      card.hidden = false;
+    });
+    await waitFor(() => expect(background()?.style.width).toBe("600px"));
+    await act(async () => {
+      card.remove();
+    });
+    await waitFor(() => expect(background()?.style.width).toBe("900px"));
+    slot.lifecycle.unmount();
+  },
+);
+
 it("draws a choreographed transition from the scroll position", async () => {
   const scroller = barFixture(600);
   const slot = await mountHeading("rack", "Ship it", undefined, {

@@ -1539,6 +1539,22 @@ export default async function plugin(bb: BbPluginApi) {
     },
     recap_get: async ({ threadId }) => {
       const thread = await bb.sdk.threads.get({ threadId });
+      // The seen-thread index omits archived threads, so resolve their parent
+      // chain through BB when the index cannot take us any farther.
+      let topThreadId: string | undefined;
+      let parentId = thread.parentThreadId;
+      const seen = new Set([threadId]);
+      while (parentId && !seen.has(parentId)) {
+        const indexedTop = workstreamStore.topThreadOf(parentId);
+        if (seen.has(indexedTop)) break;
+        seen.add(parentId);
+        seen.add(indexedTop);
+        topThreadId = indexedTop;
+        const parent = await bb.sdk.threads
+          .get({ threadId: indexedTop })
+          .catch(() => null);
+        parentId = parent?.parentThreadId ?? null;
+      }
       const stored = recaps.get(threadId);
       const { capped, reminders } = recaps.capped(threadId);
       const recap = stored?.recap ?? null;
@@ -1556,7 +1572,7 @@ export default async function plugin(bb: BbPluginApi) {
         waitingCancelled: stored?.waitingCancelled ?? false,
         capped: capped && thread.status === "idle",
         reminders,
-        assignment: workstreamStore.assignment(threadId),
+        assignment: workstreamStore.assignment(threadId, topThreadId),
         files: thread.environmentId
           ? {
               environmentId: thread.environmentId,

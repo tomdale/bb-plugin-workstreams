@@ -41,7 +41,7 @@ export type ChoreographyPlacement = {
   /** The text column the expanded heading lines up with. */
   pane: { x: number; width: number };
   /** The scroller's left edge and width. */
-  background: { x: number; width: number };
+  background: { x: number; width: number; paintWidth: number };
   /** The scroller's top edge. */
   paneTop: number;
   /** The title bar's slot for the minimized heading, and the bar's own box. */
@@ -331,7 +331,7 @@ export function ChoreographedHeading({
         style={
           {
             transform: `translate(${background.x}px, ${paneTop}px)`,
-            width: background.width,
+            width: background.paintWidth,
             "--ws-fade-below-plate": 0,
             "--ws-fade-below-bar": 0,
           } as React.CSSProperties

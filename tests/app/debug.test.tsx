@@ -41,7 +41,6 @@ it("opens Activity for debug links and shows debug controls only in Debug mode",
               threads: {
                 autoTitle: true,
                 analysisModel: { kind: "gateway", model: "m" },
-                showParentLink: false,
               },
               newWork: {
                 organizeAsYouWrite: true,
@@ -142,7 +141,6 @@ it("lists model calls in the Activity log in Debug mode", async () => {
               threads: {
                 autoTitle: true,
                 analysisModel: { kind: "gateway", model: "m" },
-                showParentLink: false,
               },
               newWork: {
                 organizeAsYouWrite: true,

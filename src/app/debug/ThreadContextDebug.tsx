@@ -12,6 +12,7 @@ import {
   experimental_DetailRow as DetailRow,
   experimental_InfoSection as InfoSection,
   type ExperimentalThreadContextCardProps,
+  type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
 import { relativeAge, workStateLabel } from "../../domain/presentation.ts";
 import {
@@ -132,31 +133,31 @@ function DebugEntries({
   );
 }
 
-/** The thread context card draws the section title itself. */
-export function ThreadContextDebugSection({
+function WorkstreamsDebugSection({
   threadId,
-}: ExperimentalThreadContextCardProps) {
-  const debug = useDebugMode("threadInfo");
-  if (!debug) return null;
-  // Core card rows and the host-drawn section heading both use px-2.
-  return (
-    <>
-      <DebugEntries threadId={threadId} surface="card" />
-      <ThreadActivity key={threadId} threadId={threadId} surface="card" />
-    </>
-  );
-}
-
-/** The Info tab's sections render their own chrome. */
-export function ThreadInfoDebugSection({
-  threadId,
-}: ExperimentalThreadContextCardProps) {
+  surface,
+}: {
+  threadId: string;
+  surface: "card" | "info";
+}) {
   const debug = useDebugMode("threadInfo");
   if (!debug) return null;
   return (
     <InfoSection label="Workstreams debug">
-      <DebugEntries threadId={threadId} surface="info" />
-      <ThreadActivity key={threadId} threadId={threadId} surface="info" />
+      <DebugEntries threadId={threadId} surface={surface} />
+      <ThreadActivity key={threadId} threadId={threadId} surface={surface} />
     </InfoSection>
   );
+}
+
+export function ThreadContextDebugSection({
+  threadId,
+}: ExperimentalThreadContextCardProps) {
+  return <WorkstreamsDebugSection threadId={threadId} surface="card" />;
+}
+
+export function ThreadInfoDebugSection({
+  threadId,
+}: ExperimentalThreadInfoProps) {
+  return <WorkstreamsDebugSection threadId={threadId} surface="info" />;
 }

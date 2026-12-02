@@ -26,7 +26,6 @@ function page(traces: TraceSummary[]) {
             threads: {
               autoTitle: true,
               analysisModel: { kind: "gateway", model: "m" },
-              showParentLink: false,
             },
             newWork: {
               homeProjectId: "",

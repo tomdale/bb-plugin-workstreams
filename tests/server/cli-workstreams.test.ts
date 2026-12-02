@@ -665,6 +665,17 @@ describe("CLI thread workstream commands", () => {
     expect(storedIds).not.toContain(archivedMid.id);
     expect(storedIds).not.toContain(archivedLeaf.id);
 
+    // The Info tab reads the same effective assignment outside the snapshot.
+    await expect(
+      w.harness.behavior.callRpc("recap_get", { threadId: archivedLeaf.id }),
+    ).resolves.toMatchObject({
+      assignment: {
+        threadId: archivedLeaf.id,
+        workstreamId: docks.id,
+        inheritedFrom: archivedRoot.id,
+      },
+    });
+
     // `thread show` on the archived leaf inherits from the archived root.
     const showLeafRes = await w.harness.behavior.runCli([
       "thread",

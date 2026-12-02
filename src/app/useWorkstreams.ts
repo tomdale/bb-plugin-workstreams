@@ -151,7 +151,6 @@ export function useWorkstreams() {
     showSnoozed: prefs?.sidebar.showSnoozed ?? true,
     showArchived: prefs?.sidebar.showArchived ?? true,
     showPullRequests: prefs?.sidebar.showPullRequests ?? true,
-    showParentThreadLink: prefs?.threads.showParentLink ?? false,
   };
 }
 

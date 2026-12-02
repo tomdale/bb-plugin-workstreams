@@ -43,6 +43,7 @@ import {
 } from "./mutationRecords.ts";
 
 const SCROLLER = "[data-thread-window] .thread-scrollbar";
+const CONTEXT_CARD = ":scope > [data-thread-context-card]";
 /** BB's composer shell, which holds the recap and question cards. */
 const COMPOSER = "[data-app-composer]";
 /**
@@ -447,8 +448,8 @@ function useScrollState(
 type HeadingPlacement = {
   /** In the timeline, at the scroller's top edge. */
   pane: { x: number; y: number; width: number };
-  /** The scroller's full width, at its top edge. */
-  background: { x: number; y: number; width: number };
+  /** The scroller's width and the part the heading may paint. */
+  background: { x: number; y: number; width: number; paintWidth: number };
   /** The timeline is phone-width: the title may wrap and the bar is cramped. */
   narrow: boolean;
   /** The timeline is too short to spare room for the expanded heading. */
@@ -475,6 +476,7 @@ function measurePlacement(
   base: number,
   centered: boolean,
   inset: { current: TextInset },
+  card: HTMLElement | null,
 ): HeadingPlacement {
   // Everything is relative to the overlay's own origin. The overlay sits in
   // the same sliding surface as the pane, so these coordinates do not change
@@ -553,12 +555,24 @@ function measurePlacement(
       }
     }
   }
+  // The card's z-30 grid item is inside the thread window; the goal portal
+  // sits outside it at z-50 so the minimized title can cross the frame border.
+  // End the plate and feather at the card's left edge without moving the text.
+  const cardRect = card && !card.hidden ? card.getBoundingClientRect() : null;
+  const paintWidth =
+    cardRect && cardRect.width > 0
+      ? Math.max(
+          0,
+          Math.min(scrollerRect.width, cardRect.left - scrollerRect.left),
+        )
+      : scrollerRect.width;
   return {
     pane,
     background: {
       x: scrollerRect.left - origin.left,
       y: scrollerRect.top - origin.top,
       width: scrollerRect.width,
+      paintWidth,
     },
     bar,
     narrow: scrollerRect.width < NARROW_PX,
@@ -577,6 +591,7 @@ const samePlacement = (
   Math.abs(a.background.x - b.background.x) < 0.5 &&
   Math.abs(a.background.y - b.background.y) < 0.5 &&
   Math.abs(a.background.width - b.background.width) < 0.5 &&
+  Math.abs(a.background.paintWidth - b.background.paintWidth) < 0.5 &&
   a.narrow === b.narrow &&
   a.short === b.short &&
   (a.bar === null) === (b.bar === null) &&
@@ -612,10 +627,17 @@ function usePlacement(
     const header = mount.scroller
       .closest("[data-split-pane-id]")
       ?.querySelector<HTMLElement>(":scope > header");
+    const scrollOverlay =
+      mount.scroller.parentElement?.querySelector<HTMLElement>(
+        ":scope > [data-scroll-overlay]",
+      );
+    const findCard = () =>
+      scrollOverlay?.querySelector<HTMLElement>(CONTEXT_CARD) ?? null;
+    let card = findCard();
     const measure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const next = measurePlacement(mount, base, centered, inset);
+        const next = measurePlacement(mount, base, centered, inset, card);
         setPlacement((prev) => (samePlacement(prev, next) ? prev : next));
       });
     };
@@ -625,7 +647,7 @@ function usePlacement(
       // A new or newly filled column is placed before paint, like its first
       // scroll reading, so the heading never paints at a stale inset.
       placed.current = { mount, filled };
-      const next = measurePlacement(mount, base, centered, inset);
+      const next = measurePlacement(mount, base, centered, inset, card);
       setPlacement((prev) => (samePlacement(prev, next) ? prev : next));
     }
     // The column grows with every streamed line, but the placement depends
@@ -648,6 +670,29 @@ function usePlacement(
     resize.observe(mount.scroller);
     resize.observe(mount.column);
     if (header) resize.observe(header);
+    // Listen to BB mounting, pinning, and sizing the pane's inline card. The
+    // popover uses the same marker outside this grid and needs no clipping.
+    const cardMutations = new MutationObserver((records) => {
+      const next = findCard();
+      if (next !== card) {
+        if (card) resize.unobserve(card);
+        card = next;
+        observeCard();
+      } else if (!records.some(({ target }) => target === card)) {
+        return;
+      }
+      measure();
+    });
+    const observeCard = () => {
+      cardMutations.disconnect();
+      if (scrollOverlay)
+        cardMutations.observe(scrollOverlay, { childList: true });
+      if (card) {
+        resize.observe(card);
+        cardMutations.observe(card, { attributeFilter: ["hidden"] });
+      }
+    };
+    observeCard();
     // The thread title's width, and the actions beside it, change as titles
     // load and plugins add or drop header actions.
     const mutations = new MutationObserver(measure);
@@ -663,6 +708,7 @@ function usePlacement(
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutations.disconnect();
+      cardMutations.disconnect();
       window.removeEventListener("resize", measure);
     };
   }, [mount, base, centered, filled]);
@@ -924,10 +970,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
         workstream={context.workstream}
         placement={{
           pane: { x: placement.pane.x, width: placement.pane.width },
-          background: {
-            x: placement.background.x,
-            width: placement.background.width,
-          },
+          background: placement.background,
           paneTop: placement.pane.y - base * PAD_TOP,
           bar: placement.bar,
         }}
@@ -1110,7 +1153,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
         style={
           {
             transform: `translate(${placement.background.x}px, ${placement.background.y}px)`,
-            width: placement.background.width,
+            width: placement.background.paintWidth,
             "--ws-plate-height": `${fadeAnchor}px`,
             "--ws-plate-fade-scale": anchored ? ANCHORED_FEATHER : 1,
             "--ws-fade-below-plate": fade && plateHeight > 0 ? plateOpacity : 0,

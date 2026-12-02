@@ -529,27 +529,17 @@ it("chooses between left aligned and centered titles", async () => {
   ).toEqual({ patch: { threads: { headingAlign: "center" } } });
 });
 
-it("saves the Titles and parent-link switches", async () => {
+it("saves the Keep titles current switch", async () => {
   const slot = await mount("threads");
   fireEvent.click(
     await slot.findByRole("switch", { name: "Keep titles current" }),
   );
-  fireEvent.click(
-    slot.getByRole("switch", { name: "Show parent thread link" }),
-  );
   await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(2),
+    expect(slot.inspection.rpcCalls).toContainEqual({
+      method: "setPrefs",
+      input: { patch: { threads: { autoTitle: false } } },
+    }),
   );
-  expect(
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input),
-  ).toEqual([
-    { patch: { threads: { autoTitle: false } } },
-    { patch: { threads: { showParentLink: true } } },
-  ]);
 });
 
 it("surfaces settings save failures and reverts optimistic state", async () => {

@@ -27,8 +27,6 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/StickyGoalHeader.tsx");
   const { ArchiveHeaderAction } =
     await import("../../src/app/header/ArchiveHeaderAction.tsx");
-  const { ParentThreadLink } =
-    await import("../../src/app/header/ParentLink.tsx");
   const { SnoozeHeaderAction } =
     await import("../../src/app/snooze/SnoozeHeaderAction.tsx");
   const { ColorTokenStyle } =
@@ -105,13 +103,74 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   }
   for (const [id, component] of [
     ["archive", ArchiveHeaderAction],
-    ["parent-thread", ParentThreadLink],
     ["snooze", SnoozeHeaderAction],
   ] as const) {
     expect(
       app.threadHeaderActions.find((entry) => entry.id === id)?.component,
     ).toBe(component);
   }
+});
+
+it("registers Info rows and a foldable debug context item on hosts with those slots", async () => {
+  const { default: app } = await import("../../src/app/index.tsx");
+  const { ThreadGoalRow, ThreadWorkstreamRow } =
+    await import("../../src/app/thread/ThreadInfoRows.tsx");
+  const { ThreadContextDebugSection, ThreadInfoDebugSection } =
+    await import("../../src/app/debug/ThreadContextDebug.tsx");
+  // SDK 0.6.5's collector does not supply the newer slot methods.
+  const slots = {
+    experimental_threadInfoRow: vi.fn(),
+    experimental_threadInfoSection: vi.fn(),
+    experimental_threadContextItem: vi.fn(),
+    experimental_threadContextCardSection: vi.fn(),
+    experimental_threadHeaderAction: vi.fn(),
+  };
+  const noop = () => {};
+  app.setup({
+    slots: new Proxy(slots, {
+      get: (target, key) => Reflect.get(target, key) ?? noop,
+    }),
+    composer: { customize: noop },
+    commands: { register: noop },
+  } as unknown as PluginAppBuilder);
+  expect(slots.experimental_threadInfoRow.mock.calls).toEqual([
+    [
+      {
+        id: "workstream",
+        group: "1_thread",
+        order: 35,
+        component: ThreadWorkstreamRow,
+      },
+    ],
+    [{ id: "goal", group: "1_thread", order: 40, component: ThreadGoalRow }],
+  ]);
+  expect(slots.experimental_threadInfoSection.mock.calls).toEqual([
+    [
+      {
+        id: "workstreams-debug",
+        group: "4_debug",
+        order: 10,
+        component: ThreadInfoDebugSection,
+      },
+    ],
+  ]);
+  expect(slots.experimental_threadContextItem.mock.calls).toEqual([
+    [
+      {
+        id: "workstreams-debug",
+        title: "Workstreams debug",
+        group: "4_debug",
+        order: 10,
+        card: { section: ThreadContextDebugSection },
+      },
+    ],
+  ]);
+  expect(slots.experimental_threadContextCardSection).not.toHaveBeenCalled();
+  expect(
+    slots.experimental_threadHeaderAction.mock.calls.map(
+      ([action]) => action.id,
+    ),
+  ).toEqual(["snooze", "archive"]);
 });
 
 it("registers an Archive action in the thread header", async () => {

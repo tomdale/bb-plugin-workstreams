@@ -891,6 +891,8 @@ body:has([data-ws-suggestions])
   top: 0;
   left: 0;
   height: 0;
+  /* The width stops at BB's inline context card; the fades extend vertically. */
+  overflow-x: clip;
 }
 .ws-goal-background::before,
 .ws-goal-background::after {
@@ -1277,50 +1279,6 @@ body:has([data-ws-suggestions])
   white-space: normal;
   visibility: hidden;
   pointer-events: none;
-}
-
-/* Parent chip in a child thread's header. */
-.ws-parent-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  cursor: pointer;
-}
-.ws-parent-link:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.ws-parent-link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.ws-parent-link-compact {
-  padding-inline: 6px;
-}
-.ws-parent-link-chevron {
-  flex: 0 0 auto;
-  font-size: 19px;
-  line-height: 1;
-}
-.ws-parent-link-disc {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
-  border: 1px solid var(--background);
-  border-radius: 50%;
-}
-.ws-parent-link-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The identity field shows automatic values in the Automatic color. */

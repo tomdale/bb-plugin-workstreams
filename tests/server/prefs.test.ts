@@ -109,11 +109,11 @@ describe("Workstreams prefs", () => {
     expect(parsePrefs({}).threads.headingTransition).toBe("fade");
     expect(
       parsePrefs({
-        threads: { headingTransition: "bad", showParentLink: true },
+        threads: { headingTransition: "bad", showArchiveButton: false },
       }).threads,
     ).toMatchObject({
       headingTransition: "fade",
-      showParentLink: true,
+      showArchiveButton: false,
     });
     expect(
       prefsPatchSchema.safeParse({ threads: { headingTransition: "bad" } })
@@ -126,12 +126,12 @@ describe("Workstreams prefs", () => {
       db,
       "prefs",
       JSON.stringify({
-        threads: { headingTransition: "hybrid", showParentLink: true },
+        threads: { headingTransition: "hybrid", showArchiveButton: false },
       }),
     );
     expect(loadPrefs(db).threads).toMatchObject({
       headingTransition: "fade",
-      showParentLink: true,
+      showArchiveButton: false,
     });
     expect(
       prefsPatchSchema.safeParse({ threads: { headingTransition: "hybrid" } })
@@ -149,7 +149,7 @@ describe("Workstreams prefs", () => {
       savePrefs(db, { threads: { headingTransition } });
       expect(loadPrefs(db).threads).toMatchObject({
         headingTransition,
-        showParentLink: true,
+        showArchiveButton: false,
       });
     }
     await world.harness.lifecycle.dispose();
@@ -159,9 +159,9 @@ describe("Workstreams prefs", () => {
     expect(parsePrefs({}).threads.headingHandoff).toBe("latch");
     expect(
       parsePrefs({
-        threads: { headingHandoff: "hybrid", showParentLink: true },
+        threads: { headingHandoff: "hybrid", showArchiveButton: false },
       }).threads,
-    ).toMatchObject({ headingHandoff: "latch", showParentLink: true });
+    ).toMatchObject({ headingHandoff: "latch", showArchiveButton: false });
     expect(
       prefsPatchSchema.safeParse({ threads: { headingHandoff: "hybrid" } })
         .success,
@@ -183,13 +183,13 @@ describe("Workstreams prefs", () => {
         threads: {
           headingScroll: "pin",
           headingAlign: "justify",
-          showParentLink: true,
+          showArchiveButton: false,
         },
       }).threads,
     ).toMatchObject({
       headingScroll: "minimize",
       headingAlign: "left",
-      showParentLink: true,
+      showArchiveButton: false,
     });
     for (const threads of [
       { headingScroll: "pin" },
@@ -209,19 +209,28 @@ describe("Workstreams prefs", () => {
     await world.harness.lifecycle.dispose();
   });
 
+  it("ignores the retired parent link setting in stored preferences", async () => {
+    const world = await fakeWorld();
+    const db = openDatabase(world.bb);
+    setMeta(
+      db,
+      "prefs",
+      JSON.stringify({ threads: { showParentLink: true, autoTitle: false } }),
+    );
+    expect(loadPrefs(db).threads).toEqual({
+      ...parsePrefs({}).threads,
+      autoTitle: false,
+    });
+    await world.harness.lifecycle.dispose();
+  });
+
   it("shows the header Archive button unless it is turned off", async () => {
     expect(parsePrefs({}).threads.showArchiveButton).toBe(true);
-    // Preferences stored before the button existed carry no value for it.
-    expect(
-      parsePrefs({ threads: { showParentLink: true } }).threads,
-    ).toMatchObject({ showParentLink: true, showArchiveButton: true });
-
     const world = await fakeWorld();
     const db = openDatabase(world.bb);
     savePrefs(db, { threads: { showArchiveButton: false } });
     expect(loadPrefs(db).threads).toMatchObject({
       showArchiveButton: false,
-      showParentLink: false,
       autoTitle: true,
     });
     expect(

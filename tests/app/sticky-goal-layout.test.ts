@@ -73,7 +73,7 @@ browserTest.skipIf(browserUnavailable)(
 );
 
 browserTest.skipIf(browserUnavailable)(
-  "feathers the heading background gradually in light and dark themes",
+  "feathers the heading background without painting over the context card in light and dark themes",
   { timeout: 30_000 },
   async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 400 });
@@ -81,10 +81,13 @@ browserTest.skipIf(browserUnavailable)(
         <style>${styles}
           body { margin: 0; }
           .surface { position: relative; height: 400px; }
+          [data-scroll-overlay] { position: absolute; inset: 0; z-index: 30; }
+          [data-thread-context-card] { position: absolute; inset: 12px 12px 12px 200px; background: rgb(129 157 219); }
         </style>
         <div class="surface">
+          <div data-scroll-overlay><div data-thread-context-card></div></div>
           <div class="ws-goal-overlay">
-            <div class="ws-goal-background" style="width:400px; --ws-plate-height:75px; --ws-fade-below-plate:1">
+            <div class="ws-goal-background" style="width:200px; --ws-plate-height:75px; --ws-fade-below-plate:1">
               <div class="ws-sticky-goal" style="height:100px"><div class="ws-sticky-goal__plate" style="transform:scaleY(.75)"></div></div>
             </div>
           </div>
@@ -126,7 +129,7 @@ browserTest.skipIf(browserUnavailable)(
         ),
       ];
       const image = await page.screenshot();
-      const samples = await page.evaluate(
+      const { samples, card } = await page.evaluate(
         async ({ source, rows }) => {
           const image = new Image();
           image.src = source;
@@ -136,10 +139,18 @@ browserTest.skipIf(browserUnavailable)(
           canvas.height = image.height;
           const context = canvas.getContext("2d")!;
           context.drawImage(image, 0, 0);
-          return rows.map((y) => context.getImageData(20, y, 1, 1).data[0]!);
+          return {
+            samples: rows.map(
+              (y) => context.getImageData(20, y, 1, 1).data[0]!,
+            ),
+            card: rows.map((y) =>
+              Array.from(context.getImageData(200, y, 1, 1).data),
+            ),
+          };
         },
         { source: `data:image/png;base64,${image.toString("base64")}`, rows },
       );
+      expect(card).toEqual(rows.map(() => [129, 157, 219, 255]));
       const contrast = samples.map((value) =>
         theme === "dark" ? value : 255 - value,
       );

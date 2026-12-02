@@ -1,11 +1,10 @@
 // Workstreams frontend entry: the sidebar thread list, the Workstreams page,
-// thread header actions (parent link, snooze, archive), the recap and question
+// thread header actions (snooze, archive), the recap and question
 // cards, the reply block, enhanced responses, and the settings sections.
 import { definePluginApp } from "@get-bb/plugin-sdk/app";
 import { ServerStateRealtime } from "./serverState.ts";
 import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
-import { ParentThreadLink } from "./header/ParentLink.tsx";
 import { RecapCard } from "./composer/RecapCard.tsx";
 import { registerReplyBlock } from "./reply/register.ts";
 import { ClientReport } from "./reply/ClientReport.tsx";
@@ -54,6 +53,10 @@ import {
   ThreadContextDebugSection,
   ThreadInfoDebugSection,
 } from "./debug/ThreadContextDebug.tsx";
+import {
+  ThreadGoalRow,
+  ThreadWorkstreamRow,
+} from "./thread/ThreadInfoRows.tsx";
 import { WORKSTREAM_ICON } from "./workstream-icon.ts";
 import "./theme/tokens.css";
 import "./styles.css";
@@ -79,17 +82,30 @@ export default definePluginApp((app) => {
     id: "assistant-reply-debug",
     component: AssistantReplyDebug,
   });
-  // Absent on bb builds that predate the thread info and context card slots.
+  app.slots.experimental_threadInfoRow?.({
+    id: "workstream",
+    group: "1_thread",
+    order: 35,
+    component: ThreadWorkstreamRow,
+  });
+  app.slots.experimental_threadInfoRow?.({
+    id: "goal",
+    group: "1_thread",
+    order: 40,
+    component: ThreadGoalRow,
+  });
   app.slots.experimental_threadInfoSection?.({
     id: "workstreams-debug",
     group: "4_debug",
+    order: 10,
     component: ThreadInfoDebugSection,
   });
-  app.slots.experimental_threadContextCardSection?.({
+  app.slots.experimental_threadContextItem?.({
     id: "workstreams-debug",
     title: "Workstreams debug",
     group: "4_debug",
-    component: ThreadContextDebugSection,
+    order: 10,
+    card: { section: ThreadContextDebugSection },
   });
   app.slots.experimental_timelineRenderer({
     kind: "workstreams/ask-user-question",
@@ -151,11 +167,6 @@ export default definePluginApp((app) => {
     id: "home",
     title: "Workstreams",
     component: HomeSection,
-  });
-  app.slots.experimental_threadHeaderAction({
-    id: "parent-thread",
-    title: "Parent thread",
-    component: ParentThreadLink,
   });
   app.slots.experimental_threadHeaderAction({
     id: "snooze",

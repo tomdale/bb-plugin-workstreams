@@ -200,8 +200,6 @@ const GROUPS = {
     headingScroll: [z.enum(["minimize", "float"]), "minimize"],
     /** Where the heading's text sits: aligned with the messages, or centered. */
     headingAlign: [z.enum(["left", "center"]), "left"],
-    /** A link to the parent thread in child threads' headers. */
-    showParentLink: [z.boolean(), false],
     /** An icon-only Archive button in thread headers. */
     showArchiveButton: [z.boolean(), true],
   },

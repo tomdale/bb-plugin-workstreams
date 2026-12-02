@@ -32,7 +32,6 @@ async function page(rpc: Record<string, unknown>) {
             threads: {
               autoTitle: true,
               analysisModel: { kind: "gateway", model: "m" },
-              showParentLink: false,
             },
             newWork: {
               homeProjectId: "",

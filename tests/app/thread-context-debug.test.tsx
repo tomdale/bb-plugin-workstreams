@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useState } from "react";
 import type {
   ExperimentalDetailRowProps,
   ExperimentalInfoSectionProps,
@@ -27,12 +28,20 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => {
       label,
       count,
       children,
-    }: ExperimentalInfoSectionProps) => (
-      <section aria-label={label} data-count={count}>
-        <h3>{label}</h3>
-        {children}
-      </section>
-    ),
+    }: ExperimentalInfoSectionProps) => {
+      const [collapsed, setCollapsed] = useState(false);
+      return (
+        <section aria-label={label} data-count={count}>
+          <button
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            {label}
+          </button>
+          {collapsed ? null : children}
+        </section>
+      );
+    },
     experimental_DetailRow: ({
       label,
       icon,
@@ -133,6 +142,23 @@ it("shows the accumulated goal, digest, workstream, and analysis run in Debug mo
   for (const item of slot.baseElement.querySelectorAll("dt, dd")) {
     expect(item.closest("dl")).not.toBeNull();
   }
+});
+
+it("puts the card's activity inside the host's foldable InfoSection", async () => {
+  const threadActivity = vi.fn(() => ({ entries: [], traces: [] }));
+  const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
+    threadActivity,
+  });
+  const heading = await slot.findByRole("button", {
+    name: "Workstreams debug",
+  });
+  await slot.findByText("No activity recorded for this thread.");
+  fireEvent.click(heading);
+  expect(slot.queryByText("Activity")).toBeNull();
+  await slot.behavior.emitRealtime("changed", {});
+  expect(threadActivity).toHaveBeenCalledTimes(1);
+  fireEvent.click(heading);
+  await waitFor(() => expect(threadActivity).toHaveBeenCalledTimes(2));
 });
 
 it("uses bb's section and detail-row primitives in the Info tab", async () => {
@@ -400,15 +426,20 @@ it("reports an activity loading failure without hiding the metadata", async () =
 });
 
 it("renders nothing outside Debug mode", async () => {
-  const slot = await renderSection(false, stateWith("t1"));
+  const threadActivity = vi.fn();
+  const slot = renderSection(
+    false,
+    stateWith("t1"),
+    ThreadContextDebugSection,
+    { threadActivity },
+  );
   await waitFor(() => {
     expect(
       slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
     ).toBe(true);
   });
-  expect(slot.baseElement.textContent ?? "").not.toContain(
-    "Evaluate rename guidance across models.",
-  );
+  expect(slot.queryByRole("region", { name: "Workstreams debug" })).toBeNull();
+  expect(threadActivity).not.toHaveBeenCalled();
 });
 
 it("renders nothing when its own switch is off under Debug mode", async () => {

@@ -189,7 +189,6 @@ export async function mount(
               kind: "gateway",
               model: "google/gemini-3.1-flash-lite",
             },
-            showParentLink: false,
           },
           newWork: {
             homeProjectId: "",
@@ -352,7 +351,6 @@ export async function mount(
                 kind: "gateway",
                 model: "google/gemini-3.1-flash-lite",
               },
-              showParentLink: false,
             },
             newWork: {
               homeProjectId: "",
