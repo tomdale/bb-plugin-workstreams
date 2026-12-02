@@ -25,6 +25,10 @@ import {
   type ThreadListing,
 } from "./analysis.ts";
 import {
+  formatGitHubContextItem,
+  type GitHubItemContext,
+} from "./githubContext.ts";
+import {
   parseChoiceFields,
   chosenPath,
   choiceFields,
@@ -50,6 +54,11 @@ export type StartInput = {
   readonly choice: Omit<WorkstreamChoiceInput, "requests" | "title"> | null;
   /** Where a child thread is listed: its parent's title and workstream. */
   readonly listing?: ThreadListing | null;
+  /**
+   * GitHub pull request or issue metadata fetched for URLs in the opening
+   * request, when `gh` was available on a connected machine.
+   */
+  readonly githubContext?: readonly GitHubItemContext[];
 };
 
 export type StartOutput = {
@@ -74,8 +83,21 @@ export function startPrompt(input: StartInput): string {
   const project = input.project ? redact(input.project).slice(0, 100) : null;
   const title = `- title: the title wherever threads are listed. ${TITLE_RULES}
   ${choice ? "It is read beside the workstream you choose, so leave out that workstream's names and products. " : ""}null when the request doesn't say what the work is (a greeting, or a bare "continue" or "yes").`;
+  const githubItems = input.githubContext ?? [];
+  const githubSection =
+    githubItems.length > 0
+      ? `GitHub metadata fetched for URLs in the opening request (use its title, branch, labels, changed files, and description to identify what the referenced pull request or issue is about and which product or area owns it):\n${githubItems
+          .map((item) =>
+            tagged(
+              "github_context",
+              formatGitHubContextItem(item, githubItems.length),
+            ),
+          )
+          .join("\n")}`
+      : "";
   const sections = [
     tagged("opening_request", excerpt(redact(input.request), REQUEST_CHARS)),
+    githubSection,
     ...(choice
       ? choiceSections(choice, { title: false, requests: false })
       : project

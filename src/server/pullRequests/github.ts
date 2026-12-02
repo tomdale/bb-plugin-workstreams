@@ -71,11 +71,16 @@ export class GhMissingError extends Error {
  * login) minus BB's own variables. A signal that is already aborted never
  * starts it.
  */
-export const runGh: GhRunner = (args, stdin, signal) =>
+export const runGh = (
+  args: readonly string[],
+  stdin: string,
+  signal?: AbortSignal,
+  timeoutMs = GH_TIMEOUT_MS,
+): Promise<GhResult> =>
   new Promise((resolve, reject) => {
     const stop = AbortSignal.any([
       ...(signal ? [signal] : []),
-      AbortSignal.timeout(GH_TIMEOUT_MS),
+      AbortSignal.timeout(timeoutMs),
     ]);
     const stopped = () =>
       new Error(signal?.aborted ? "The read was canceled." : "gh timed out.");

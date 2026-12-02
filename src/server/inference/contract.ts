@@ -3,6 +3,10 @@ import { z } from "zod";
 import { usageSchema } from "../../domain/trace.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import {
+  GITHUB_CONTEXT_MAX_URLS,
+  githubContextLookupSchema,
+} from "../../domain/githubContext.ts";
+import {
   PULL_REQUEST_BATCH_SIZE,
   pullRequestLookupSchema,
 } from "../../domain/pullRequests.ts";
@@ -46,6 +50,22 @@ export const hostContract = defineRpcContract({
       .strict(),
     output: z.object({
       results: z.array(pullRequestLookupSchema).max(PULL_REQUEST_BATCH_SIZE),
+    }),
+  },
+  /**
+   * Reads lightweight pull request and issue metadata from GitHub with this
+   * machine's `gh` login, to give new-thread classification context about URLs
+   * in a prompt. Nothing is written to GitHub.
+   */
+  readGitHubContext: {
+    input: z
+      .object({
+        hostname: z.string().min(3).max(255),
+        urls: z.array(z.string().max(2048)).min(1).max(GITHUB_CONTEXT_MAX_URLS),
+      })
+      .strict(),
+    output: z.object({
+      results: z.array(githubContextLookupSchema).max(GITHUB_CONTEXT_MAX_URLS),
     }),
   },
   /**

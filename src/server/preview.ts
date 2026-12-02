@@ -11,6 +11,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
 import { workstreamPath } from "../domain/workstream-path.ts";
+import type { GitHubContextFetcher } from "./githubContext/fetcher.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
 import type { Inference } from "./model.ts";
 import type { WorkstreamChoice } from "./workstreamChoice.ts";
@@ -45,6 +46,8 @@ export class ComposerPreview {
       workstreamStore: WorkstreamStore;
       workstreamChoice: Pick<WorkstreamChoice, "draft">;
       inference: Inference;
+      /** Fetches GitHub PR/issue metadata for URLs in a draft, when `gh` is available. */
+      githubContext?: Pick<GitHubContextFetcher, "fetchForText">;
       /** The model that guesses a draft's workstream as you write. */
       model: () => Promise<ModelChoice>;
     },
@@ -72,12 +75,23 @@ export class ComposerPreview {
       ? (projects.find((p) => p.id === options.pickedProjectId)?.name ?? null)
       : null;
     const choice = this.deps.workstreamChoice.draft(project);
+    const githubContext = this.deps.githubContext
+      ? await this.deps.githubContext.fetchForText(text, {
+          signal: options.signal,
+          explain,
+        })
+      : [];
     // The start call, not the workstream-only choice: writing a title first
     // makes a fast model choose the workstream more accurately, so the title
     // is asked even though the composer doesn't show it.
     const { value, traceId } = await this.deps.inference.run(
       "start",
-      { request: text, project, choice },
+      {
+        request: text,
+        project,
+        choice,
+        ...(githubContext.length > 0 ? { githubContext } : {}),
+      },
       {
         model: await this.deps.model(),
         signal: options.signal,

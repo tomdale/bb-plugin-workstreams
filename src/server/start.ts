@@ -23,6 +23,7 @@
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { clip, type ThreadListing } from "../domain/analysis.ts";
+import type { GitHubItemContext } from "../domain/githubContext.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { InventoryThread } from "./inventory.ts";
@@ -128,6 +129,12 @@ export class ThreadStart {
         basis: string,
         traceId: string | null,
       ) => void;
+      /** Fetches GitHub PR/issue metadata for URLs in the opening request. */
+      githubContext?: (
+        request: string,
+        thread: OpeningThread,
+        signal?: AbortSignal,
+      ) => Promise<GitHubItemContext[]>;
       log: (message: string) => void;
     },
   ) {}
@@ -294,6 +301,10 @@ export class ThreadStart {
             );
           const asking = question && !question.settled ? question : null;
           if (!title && !asking) return;
+          const githubContext = this.deps.githubContext
+            ? await this.deps.githubContext(request, thread, controller.signal)
+            : [];
+          if (this.disposed || controller.signal.aborted) return;
           const { value, traceId } = await this.deps.inference.run(
             "start",
             {
@@ -303,6 +314,7 @@ export class ThreadStart {
                 ? (({ requests: _r, title: _t, ...rest }) => rest)(asking.input)
                 : null,
               listing: asking ? null : this.deps.listing(thread),
+              ...(githubContext.length > 0 ? { githubContext } : {}),
             },
             {
               model: await this.deps.model(),

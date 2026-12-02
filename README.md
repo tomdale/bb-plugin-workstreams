@@ -134,6 +134,14 @@ request cancels the retries. Titles only fill threads that do not yet have one
 while the first turn is still running. Hidden threads, such as workflow and
 subagent workers, get neither a title nor a workstream.
 
+When a draft or opening request includes a GitHub pull request or issue URL and
+`gh` is installed and signed in on a connected active machine, Workstreams
+fetches the item's title, description, labels, branch, and changed files (up to
+`5` URLs per prompt) and passes them to the composer preview and start calls.
+The server caches those lookups across subsequent previews and the thread's
+start call. If no machine is available or `gh` fails, Workstreams classifies the
+prompt without that metadata.
+
 To associate a workstream with a BB project, open **Workstreams → Organize**,
 click the workstream, and choose **Project**. **Automatic** learns an
 association when at least three independent threads all use the same available

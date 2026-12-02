@@ -162,6 +162,12 @@ export async function fakeWorld(
       input: { hostname: string; urls: string[] },
       hostId: string,
     ) => unknown[] | Promise<unknown[]>;
+    /** The host's GitHub context reads; absent: every URL fails as unavailable. */
+    readGitHubContext?: (
+      input: { hostname: string; urls: string[] },
+      hostId: string,
+      signal?: AbortSignal,
+    ) => unknown[] | Promise<unknown[]>;
   } = {},
 ) {
   const threads = new Map<string, Thread>();
@@ -181,6 +187,12 @@ export async function fakeWorld(
   const sent: Record<string, unknown>[] = [];
   /** Host calls that read pull requests: the machine and what it was asked. */
   const pullRequestReads: {
+    hostId: string;
+    hostname: string;
+    urls: string[];
+  }[] = [];
+  /** Host calls that read GitHub context for classification. */
+  const githubContextReads: {
     hostId: string;
     hostname: string;
     urls: string[];
@@ -259,6 +271,24 @@ export async function fakeWorld(
             url,
             failure: "unavailable",
             message: "No fake pull request reader.",
+            retryAfterMs: null,
+          }));
+        return { results };
+      }
+      if (call.method === "readGitHubContext") {
+        const input = call.input as { hostname: string; urls: string[] };
+        githubContextReads.push({ hostId: call.hostId, ...input });
+        const results =
+          (await options.readGitHubContext?.(
+            input,
+            call.hostId,
+            call.signal,
+          )) ??
+          input.urls.map((url) => ({
+            outcome: "failed",
+            url,
+            failure: "unavailable",
+            message: "No fake GitHub context reader.",
             retryAfterMs: null,
           }));
         return { results };
@@ -649,6 +679,7 @@ export async function fakeWorld(
     markedUnread,
     pullRequests,
     pullRequestReads,
+    githubContextReads,
     hostStatuses,
     environmentHosts,
   };

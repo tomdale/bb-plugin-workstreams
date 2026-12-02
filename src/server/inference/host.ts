@@ -9,6 +9,7 @@ import { experimental_defineHostEntry } from "@get-bb/plugin-sdk";
 import { hostContract } from "./contract.ts";
 import { gatewayComplete, gatewayKey } from "./gateway.ts";
 import { presentOnHost } from "./presentation/host.ts";
+import { readGitHubContextOnHost } from "../githubContext/host.ts";
 import { readPullRequestsOnHost } from "../pullRequests/host.ts";
 
 const NO_KEY =
@@ -22,6 +23,9 @@ export default experimental_defineHostEntry({
   handlers: {
     readPullRequests: async ({ hostname, urls }, ctx) => ({
       results: await readPullRequestsOnHost({ hostname, urls }, ctx.signal),
+    }),
+    readGitHubContext: async ({ hostname, urls }, ctx) => ({
+      results: await readGitHubContextOnHost({ hostname, urls }, ctx.signal),
     }),
     present: async (
       { model, response, title, workstream, workspaceRoot, theme },

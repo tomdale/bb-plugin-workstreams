@@ -279,6 +279,7 @@ export const HEADER =
 /** Every tag a prompt wraps inserted context in. */
 const PROMPT_TAGS = [
   "opening_request",
+  "github_context",
   "user_request",
   "last_assistant_message",
   "conversation",

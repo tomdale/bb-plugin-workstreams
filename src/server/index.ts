@@ -28,6 +28,7 @@ import type { ProjectChoice } from "../domain/projectChoice.ts";
 import { Repair } from "./reclassification.ts";
 import { sectionMembers } from "./cleanup.ts";
 import { ComposerPreview, type Preview } from "./preview.ts";
+import { GitHubContextFetcher } from "./githubContext/fetcher.ts";
 import { WorkstreamStore, workstreamBasis } from "./workstreams.ts";
 import { WorkstreamColors } from "./workstreamColors.ts";
 import { ComposedDrafts, type ComposedIdentity } from "./composed-drafts.ts";
@@ -199,6 +200,44 @@ export default async function plugin(bb: BbPluginApi) {
       );
     return host.id;
   };
+  /**
+   * Picks a connected, active machine to run `gh` on for new-thread GitHub
+   * context lookups, without ever waking a suspended machine.
+   */
+  const githubContextHost = async (
+    preferredHostId?: string | null,
+  ): Promise<string | null> => {
+    const active = (await bb.sdk.hosts.list()).filter(
+      (host) =>
+        host.status === "connected" && host.lifecycle.phase === "active",
+    );
+    const configured = currentPrefs().advanced.hostId.trim();
+    if (configured) {
+      const match = active.find((host) => host.id === configured);
+      if (match) return match.id;
+    }
+    if (preferredHostId) {
+      const match = active.find((host) => host.id === preferredHostId);
+      if (match) return match.id;
+    }
+    if (active.length === 1) return active[0]!.id;
+    const persistent = active.filter((host) => host.type === "persistent");
+    if (persistent.length === 1) return persistent[0]!.id;
+    return null;
+  };
+  const githubContext = new GitHubContextFetcher({
+    host: githubContextHost,
+    read: async (hostId, request, signal) =>
+      (
+        await hostRpc.call("readGitHubContext", request, {
+          hostId,
+          timeoutMs: 12_000,
+          signal,
+        })
+      ).results,
+    log: (message) => bb.log.warn(message),
+  });
+  bb.onDispose(() => githubContext.dispose());
   const completeWorker = async (
     prompt: string,
     choice: ModelChoice,
@@ -527,6 +566,18 @@ export default async function plugin(bb: BbPluginApi) {
       !workstreamStore.basis(threadId),
     applyWorkstream: (threadId, answer, basis, traceId) =>
       applyWorkstream(threadId, answer, "automatic", basis, traceId),
+    githubContext: async (request, thread, signal) => {
+      const preferredHostId = thread.environmentId
+        ? await bb.sdk.environments
+            .get({ environmentId: thread.environmentId })
+            .then((env) => env?.hostId ?? null)
+            .catch(() => null)
+        : null;
+      return githubContext.fetchForText(request, {
+        hostId: preferredHostId,
+        signal,
+      });
+    },
     log: (message) => bb.log.warn(message),
   });
   bb.onDispose(() => starts.dispose());
@@ -935,6 +986,7 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamStore,
     workstreamChoice,
     inference,
+    githubContext,
     model: async () => currentPrefs().analysis.composerModel,
   });
   // The workstream the New thread composer showed, for threads a plain Enter
