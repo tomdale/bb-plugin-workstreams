@@ -275,10 +275,17 @@ function WorkstreamPicker({
 
 type ThreadWorkstreamProps = {
   threadId: string;
-  moveTo?: boolean;
+  /** Render a compact inline picker trigger with this label for the Info tab. */
+  inlineLabel?: string;
+  /** Muted secondary label (e.g. "Move to" beside a workstream link). */
+  inlineMuted?: boolean;
 };
 
-export function ThreadWorkstream({ threadId, moveTo }: ThreadWorkstreamProps) {
+export function ThreadWorkstream({
+  threadId,
+  inlineLabel,
+  inlineMuted = false,
+}: ThreadWorkstreamProps) {
   const { server, rpc, refresh } = useSharedServerState();
   const [open, setOpen] = useState(false);
   const [classifying, setClassifying] = useState(false);
@@ -332,12 +339,29 @@ export function ThreadWorkstream({ threadId, moveTo }: ThreadWorkstreamProps) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {moveTo ? (
+        {inlineLabel ? (
           <button
             type="button"
-            className="shrink-0 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className={`inline-flex h-5 w-fit max-w-full min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-sm px-1 text-xs leading-tight outline-none transition-colors hover:bg-state-hover data-[state=open]:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:h-9 max-md:pointer-coarse:text-sm ${
+              inlineMuted
+                ? "text-muted-foreground hover:text-foreground data-[state=open]:text-foreground"
+                : "-mx-1 text-foreground"
+            }`}
           >
-            Move to
+            <span className="truncate">
+              {classifying ? CLASSIFYING : inlineLabel}
+            </span>
+            <Icon
+              name={classifying ? "Spinner" : "ChevronDown"}
+              aria-hidden
+              className={`size-3 shrink-0 max-md:pointer-coarse:size-5 ${
+                classifying
+                  ? "animate-spin text-muted-foreground"
+                  : inlineMuted
+                    ? ""
+                    : "text-muted-foreground"
+              }`}
+            />
           </button>
         ) : (
           <div>{button()}</div>

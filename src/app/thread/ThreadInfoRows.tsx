@@ -41,13 +41,14 @@ export function ThreadWorkstreamRow({ threadId }: ExperimentalThreadInfoProps) {
         threadIds.includes(threadId),
       )
     : undefined;
+  const hasWorkstream = Boolean(workstreamId && assignment.label);
   return (
     <DetailRow label="Workstream" icon={WORKSTREAM_ICON}>
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        {workstreamId && assignment.label ? (
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {hasWorkstream && workstreamId && assignment.label ? (
           <button
             type="button"
-            className="min-w-0 rounded-sm break-words text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-w-0 cursor-pointer rounded-sm break-words text-left hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
             style={
               workstreamColorStyle(
                 colorForWorkstream(workstreamId, tree, workstreamId),
@@ -73,17 +74,28 @@ export function ThreadWorkstreamRow({ threadId }: ExperimentalThreadInfoProps) {
               }
             />
           </button>
-        ) : (
+        ) : parentId ? (
           <span>No workstream</span>
+        ) : (
+          <ThreadWorkstream
+            key={threadId}
+            threadId={threadId}
+            inlineLabel="No workstream"
+          />
         )}
         {category ? (
           <span className="text-muted-foreground">{category.name}</span>
         ) : null}
         {parentId ? (
           <span className="text-muted-foreground">(follows parent)</span>
-        ) : (
-          <ThreadWorkstream key={threadId} threadId={threadId} moveTo />
-        )}
+        ) : hasWorkstream ? (
+          <ThreadWorkstream
+            key={threadId}
+            threadId={threadId}
+            inlineLabel="Move to"
+            inlineMuted
+          />
+        ) : null}
       </div>
     </DetailRow>
   );

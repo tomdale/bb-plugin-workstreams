@@ -114,7 +114,9 @@ it("links to Overview in the workstream's identity color, shows its category, an
     path: "home",
     options: { subPath: "overview/web" },
   });
-  fireEvent.click(slot.getByRole("button", { name: "Move to" }));
+  const moveTo = slot.getByRole("button", { name: "Move to" });
+  expect(moveTo.querySelector('[data-icon="ChevronDown"]')).toBeTruthy();
+  fireEvent.click(moveTo);
   expect(screen.queryByRole("button", { name: "Design" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Design › Research" }));
   await waitFor(() =>
@@ -143,7 +145,8 @@ it("can hand a manual workstream back to Automatic through the same picker", asy
   );
 });
 
-it("shows No workstream and the picker for an unplaced top-level thread", async () => {
+it("shows No workstream as an inline picker trigger for an unplaced top-level thread", async () => {
+  const threadMove = vi.fn(() => ({ assignment: assignment("t1") }));
   const slot = renderSlot({ component: ThreadWorkstreamRow }, props("t1"), {
     rpc: {
       state: () => ({
@@ -156,10 +159,20 @@ it("shows No workstream and the picker for an unplaced top-level thread", async 
           }),
         }),
       }),
+      threadMove,
     },
   });
-  await slot.findByText("No workstream");
-  expect(slot.getByRole("button", { name: "Move to" })).toBeTruthy();
+  const trigger = await slot.findByRole("button", { name: "No workstream" });
+  expect(trigger.querySelector('[data-icon="ChevronDown"]')).toBeTruthy();
+  expect(slot.queryByRole("button", { name: "Move to" })).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole("button", { name: "Web" }));
+  await waitFor(() =>
+    expect(threadMove).toHaveBeenCalledWith({
+      threadId: "t1",
+      workstreamId: "web",
+    }),
+  );
 });
 
 it("shows an inherited workstream without a picker for a child thread", async () => {
