@@ -32,6 +32,7 @@ import {
   type PullRequestCommandDeps,
 } from "./pullRequests/commands.ts";
 import {
+  displayTitle,
   listActiveThreads,
   listSections,
   type InventoryThread,
@@ -144,19 +145,114 @@ function resolveWorkstream(
   });
 }
 
-function resolveThread(
+type ResolvedThread = {
+  id: string;
+  title: string;
+  sectionId: string | null;
+  parentThreadId: string | null;
+  archived: boolean;
+  /** Top-level ancestor in BB (same thread when top-level). */
+  topThread: {
+    id: string;
+    sectionId: string | null;
+    archived: boolean;
+  };
+};
+
+async function resolveThread(
+  bb: BbPluginApi,
   service: WorkstreamService,
   arg: string,
-): { id: string; title: string; sectionId: string | null } {
+): Promise<ResolvedThread> {
   const cleanId = arg.replace(/^@thread:/, "");
-  const threads = service.threads();
-  const thread = threads.find((t) => t.id === cleanId || t.id === arg);
-  if (!thread) {
+  if (!cleanId.trim()) {
     throw new PluginCliError(`Unknown thread: "${arg}"`, {
       code: "thread_not_found",
     });
   }
-  return thread;
+  const activeById = new Map(service.threads().map((t) => [t.id, t]));
+  const active = activeById.get(cleanId) ?? activeById.get(arg);
+  let thread: {
+    id: string;
+    title: string;
+    sectionId: string | null;
+    parentThreadId: string | null;
+    archived: boolean;
+  };
+  if (active) {
+    thread = {
+      id: active.id,
+      title: active.title,
+      sectionId: active.sectionId,
+      parentThreadId: active.parentThreadId ?? null,
+      archived: false,
+    };
+  } else {
+    const fetched = await bb.sdk.threads
+      .get({ threadId: cleanId })
+      .catch(() => null);
+    if (!fetched || fetched.deletedAt || fetched.visibility === "hidden") {
+      throw new PluginCliError(`Unknown thread: "${arg}"`, {
+        code: "thread_not_found",
+      });
+    }
+    thread = {
+      id: fetched.id,
+      title: displayTitle(fetched),
+      sectionId: fetched.sectionId ?? null,
+      parentThreadId: fetched.parentThreadId ?? null,
+      archived: fetched.archivedAt !== null,
+    };
+  }
+
+  // Archived threads are absent from `ws_seen_thread`, so walk `parentThreadId`
+  // across active inventory and BB directly to find the top-level ancestor.
+  let top: {
+    id: string;
+    sectionId: string | null;
+    parentThreadId: string | null;
+    archived: boolean;
+  } = thread;
+  const visited = new Set<string>([top.id]);
+  while (top.parentThreadId && !visited.has(top.parentThreadId)) {
+    const parentId = top.parentThreadId;
+    visited.add(parentId);
+    const activeParent = activeById.get(parentId);
+    if (activeParent) {
+      top = {
+        id: activeParent.id,
+        sectionId: activeParent.sectionId,
+        parentThreadId: activeParent.parentThreadId ?? null,
+        archived: false,
+      };
+      continue;
+    }
+    const fetchedParent = await bb.sdk.threads
+      .get({ threadId: parentId })
+      .catch(() => null);
+    if (
+      !fetchedParent ||
+      fetchedParent.deletedAt ||
+      fetchedParent.visibility === "hidden"
+    ) {
+      break;
+    }
+    top = {
+      id: fetchedParent.id,
+      sectionId: fetchedParent.sectionId ?? null,
+      parentThreadId: fetchedParent.parentThreadId ?? null,
+      archived: fetchedParent.archivedAt !== null,
+    };
+  }
+
+  return {
+    ...thread,
+    topThread: {
+      id: top.id,
+      sectionId: top.sectionId,
+      archived: top.archived,
+    },
+  };
 }
 
 function groupJson(group: Group<InventoryThread>, now: number) {
@@ -1670,18 +1766,19 @@ export function registerCli(
           },
           async run({ positionals, options }) {
             await service.reconcile();
-            const thread = resolveThread(service, positionals.thread);
-            const assignment = workstreamStore.assignment(thread.id);
-            const parentmostId = workstreamStore.topThreadOf(thread.id);
-            const parentmost =
-              parentmostId !== thread.id
-                ? service.threads().find((t) => t.id === parentmostId)
-                : thread;
+            const thread = await resolveThread(bb, service, positionals.thread);
+            const assignment = workstreamStore.assignment(
+              thread.id,
+              thread.topThread.id,
+            );
             const effectiveSectionId =
-              parentmost?.sectionId ?? thread.sectionId;
+              !thread.topThread.archived && thread.topThread.id !== thread.id
+                ? (thread.topThread.sectionId ?? thread.sectionId)
+                : thread.sectionId;
             const sectionName = effectiveSectionId
               ? (service.sectionName(effectiveSectionId) ?? effectiveSectionId)
               : "Other";
+            const listedIn = thread.archived ? null : sectionName;
             if (options.json) {
               return {
                 exitCode: 0,
@@ -1689,8 +1786,9 @@ export function registerCli(
                   {
                     threadId: thread.id,
                     title: thread.title,
+                    archived: thread.archived,
                     sectionId: thread.sectionId,
-                    listedIn: sectionName,
+                    listedIn,
                     assignment,
                   },
                   null,
@@ -1700,7 +1798,7 @@ export function registerCli(
             }
             const lines = [
               `Thread:          ${clip(thread.title)} (@thread:${thread.id})`,
-              `Listed in:       ${sectionName}`,
+              `Listed in:       ${listedIn ?? "not in sidebar (archived)"}`,
               `Workstream:      ${assignment.label ?? "none"}`,
               ...workstreamSourceLines(assignment),
             ];
@@ -1728,7 +1826,7 @@ export function registerCli(
           },
           async run({ positionals, options }) {
             await service.reconcile();
-            const thread = resolveThread(service, positionals.thread);
+            const thread = await resolveThread(bb, service, positionals.thread);
             const workstream =
               positionals.workstream.trim().toLowerCase() === "none"
                 ? null
@@ -1736,7 +1834,7 @@ export function registerCli(
             const assignment = workstreamStore.assign(
               thread.id,
               workstream?.id ?? null,
-              { provenance: "manual" },
+              { provenance: "manual", topThreadId: thread.topThread.id },
             );
             notify?.();
             organizer.trigger();
@@ -1750,7 +1848,9 @@ export function registerCli(
               exitCode: 0,
               stdout: workstream
                 ? `Moved @thread:${thread.id} to "${workstream.name}" (${assignment.label}).`
-                : `Moved @thread:${thread.id} to No workstream; it stays under Other.`,
+                : thread.archived
+                  ? `Moved @thread:${thread.id} to No workstream.`
+                  : `Moved @thread:${thread.id} to No workstream; it stays under Other.`,
             };
           },
         }),
@@ -1769,7 +1869,25 @@ export function registerCli(
           },
           async run({ positionals, options }) {
             await service.reconcile();
-            const thread = resolveThread(service, positionals.thread);
+            const thread = await resolveThread(bb, service, positionals.thread);
+            if (thread.archived) {
+              throw new PluginCliError(
+                "Archived threads cannot be classified automatically.",
+                {
+                  code: "thread_archived",
+                  hint: "Use `bb workstreams thread move` to move it yourself, or unarchive it first.",
+                },
+              );
+            }
+            if (thread.topThread.archived) {
+              throw new PluginCliError(
+                `That thread follows archived parent @thread:${thread.topThread.id}, which cannot be classified automatically.`,
+                {
+                  code: "thread_archived",
+                  hint: "Use `bb workstreams thread move` to move it yourself, or unarchive the parent first.",
+                },
+              );
+            }
             if (!chooseAutomatically) {
               throw new PluginCliError(
                 "Inference is unavailable to choose a workstream.",

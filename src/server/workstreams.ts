@@ -709,9 +709,13 @@ export class WorkstreamStore {
    * One thread's workstream. It reads only the thread at the top of its tree,
    * its assignment row, and the workstream's lineage, so callers may use it per
    * thread; a caller resolving many threads at once uses `assignmentsOf`.
+   * Callers that resolved an archived thread's ancestor via BB pass
+   * `topThreadId`, because `ws_seen_thread` holds only open threads.
    */
-  assignment(threadId: string): WorkstreamAssignment {
-    const topId = this.topThreadOf(threadId);
+  assignment(threadId: string, topThreadId?: string): WorkstreamAssignment {
+    const topId = topThreadId?.trim()
+      ? this.topThreadOf(topThreadId)
+      : this.topThreadOf(threadId);
     const row = this.row(topId);
     return resolveAssignment(
       threadId,
@@ -791,14 +795,20 @@ export class WorkstreamStore {
   assign(
     threadId: string,
     workstreamId: string | null,
-    options?: { provenance?: AssignmentProvenance; evidence?: string | null },
+    options?: {
+      provenance?: AssignmentProvenance;
+      evidence?: string | null;
+      topThreadId?: string;
+    },
   ): WorkstreamAssignment {
     return this.db.transaction(() => {
       if (workstreamId !== null && !this.getById(workstreamId))
         throw new Error(`Unknown workstream: ${workstreamId}`);
       if (!threadId.trim()) throw new Error("Thread ID must not be empty");
 
-      const topId = this.topThreadOf(threadId);
+      const topId = options?.topThreadId?.trim()
+        ? this.topThreadOf(options.topThreadId)
+        : this.topThreadOf(threadId);
 
       const provenance: AssignmentProvenance = options?.provenance ?? "manual";
       const evidence: string | null = options?.evidence ?? null;
@@ -821,7 +831,7 @@ export class WorkstreamStore {
         existing.source === provenance &&
         (existing.evidence ?? null) === evidence
       ) {
-        return this.assignment(threadId);
+        return this.assignment(threadId, topId);
       }
       if (
         workstreamId !== null &&
@@ -848,7 +858,7 @@ export class WorkstreamStore {
       if (!isInitialClear) {
         this.bumpRevision();
       }
-      return this.assignment(threadId);
+      return this.assignment(threadId, topId);
     })();
   }
 

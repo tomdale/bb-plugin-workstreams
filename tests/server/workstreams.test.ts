@@ -404,6 +404,44 @@ describe("WorkstreamStore", () => {
     expect(workstreamStore.assignment("t-grandchild").status).toBe("none");
   });
 
+  it("assigns and reads archived child threads through a caller-supplied topThreadId", () => {
+    const { host, workstreamStore } = store();
+    const db = openDatabase(host.bb);
+    const ws = workstreamStore.create("Archive Area", "Archived work");
+
+    // Neither thread is in ws_seen_thread (archived).
+    const first = workstreamStore.assign("t-archived-child", ws.id, {
+      provenance: "manual",
+      topThreadId: "t-archived-parent",
+    });
+    expect(first).toMatchObject({
+      threadId: "t-archived-child",
+      workstreamId: ws.id,
+      status: "assigned",
+      provenance: "manual",
+      inheritedFrom: "t-archived-parent",
+    });
+
+    // Repeat identical assign hits the idempotent branch and keeps child shape.
+    const repeat = workstreamStore.assign("t-archived-child", ws.id, {
+      provenance: "manual",
+      topThreadId: "t-archived-parent",
+    });
+    expect(repeat).toEqual(first);
+
+    // Only the top-level parent has a row in ws_thread_workstream.
+    const rows = db
+      .prepare("SELECT thread_id, workstream_id FROM ws_thread_workstream")
+      .all() as { thread_id: string; workstream_id: string | null }[];
+    expect(rows).toEqual([
+      { thread_id: "t-archived-parent", workstream_id: ws.id },
+    ]);
+
+    expect(
+      workstreamStore.assignment("t-archived-child", "t-archived-parent"),
+    ).toEqual(first);
+  });
+
   it("resolves one thread without reading the workstream tree, and many from one read", () => {
     const { host, workstreamStore: workstreamStore } = store();
     const db = openDatabase(host.bb);

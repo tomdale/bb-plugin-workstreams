@@ -528,6 +528,293 @@ describe("CLI thread workstream commands", () => {
     expect(prompts.length).toBe(before);
   });
 
+  it("thread move and thread show work on archived top-level threads", async () => {
+    const { w, workstreamStore, storage } = await setup();
+    const docks = workstreamStore.create("Docks", "Docks feature", storage.id);
+    const archived = w.addThread("t_archived", {
+      title: "Archived loading dock work",
+      archivedAt: 1_700_000_000_000,
+    });
+
+    const moveRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      `@thread:${archived.id}`,
+      "Docks",
+      "--json",
+    ]);
+    expect(moveRes.exitCode).toBe(0);
+    const moveJson = JSON.parse(moveRes.stdout);
+    expect(moveJson.assignment).toMatchObject({
+      threadId: archived.id,
+      workstreamId: docks.id,
+      status: "assigned",
+      provenance: "manual",
+      label: "Storage › Docks",
+      inheritedFrom: null,
+    });
+    expect(workstreamStore.assignment(archived.id)).toMatchObject({
+      workstreamId: docks.id,
+      provenance: "manual",
+    });
+
+    // `describe` sees the archived thread in its destination workstream.
+    const descRes = await w.harness.behavior.runCli([
+      "describe",
+      "Docks",
+      "--json",
+    ]);
+    expect(descRes.exitCode).toBe(0);
+    expect(JSON.parse(descRes.stdout).threads).toContain(archived.id);
+
+    // `thread show` reports archived status and the moved workstream.
+    const showRes = await w.harness.behavior.runCli([
+      "thread",
+      "show",
+      archived.id,
+    ]);
+    expect(showRes.exitCode).toBe(0);
+    expect(showRes.stdout).toContain(
+      `Thread:          Archived loading dock work (@thread:${archived.id})`,
+    );
+    expect(showRes.stdout).toContain(
+      "Listed in:       not in sidebar (archived)",
+    );
+    expect(showRes.stdout).toContain("Workstream:      Storage › Docks");
+    expect(showRes.stdout).toContain("Source:          moved there by you");
+
+    const showJsonRes = await w.harness.behavior.runCli([
+      "thread",
+      "show",
+      archived.id,
+      "--json",
+    ]);
+    expect(showJsonRes.exitCode).toBe(0);
+    expect(JSON.parse(showJsonRes.stdout)).toMatchObject({
+      threadId: archived.id,
+      archived: true,
+      listedIn: null,
+      assignment: {
+        threadId: archived.id,
+        workstreamId: docks.id,
+        provenance: "manual",
+      },
+    });
+
+    // Clearing an archived thread to `none` omits the active-sidebar phrasing.
+    const clearRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      archived.id,
+      "none",
+    ]);
+    expect(clearRes.exitCode).toBe(0);
+    expect(clearRes.stdout).toBe(
+      `Moved @thread:${archived.id} to No workstream.`,
+    );
+    expect(workstreamStore.assignment(archived.id)).toMatchObject({
+      status: "none",
+      workstreamId: null,
+      provenance: "manual",
+    });
+  });
+
+  it("thread move and thread show resolve archived child threads to their top-level parent", async () => {
+    const { w, workstreamStore, storage, parentThread } = await setup();
+    const docks = workstreamStore.create("Docks", "Docks feature", storage.id);
+    const db = openDatabase(w.bb);
+
+    // Three-level archived chain: grandparent -> parent -> child.
+    const archivedRoot = w.addThread("t_arch_root", {
+      title: "Archived root",
+      archivedAt: 1_700_000_000_000,
+    });
+    const archivedMid = w.addThread("t_arch_mid", {
+      title: "Archived mid",
+      parentThreadId: archivedRoot.id,
+      archivedAt: 1_700_000_000_000,
+    });
+    const archivedLeaf = w.addThread("t_arch_leaf", {
+      title: "Archived leaf",
+      parentThreadId: archivedMid.id,
+      archivedAt: 1_700_000_000_000,
+    });
+
+    const moveLeafRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      archivedLeaf.id,
+      docks.id,
+      "--json",
+    ]);
+    expect(moveLeafRes.exitCode).toBe(0);
+    expect(JSON.parse(moveLeafRes.stdout).assignment).toMatchObject({
+      threadId: archivedLeaf.id,
+      workstreamId: docks.id,
+      provenance: "manual",
+      inheritedFrom: archivedRoot.id,
+    });
+
+    // Only the top-level archived ancestor has a stored row; no orphaned child rows.
+    const storedIds = (
+      db.prepare("SELECT thread_id FROM ws_thread_workstream").all() as {
+        thread_id: string;
+      }[]
+    ).map((r) => r.thread_id);
+    expect(storedIds).toContain(archivedRoot.id);
+    expect(storedIds).not.toContain(archivedMid.id);
+    expect(storedIds).not.toContain(archivedLeaf.id);
+
+    // `thread show` on the archived leaf inherits from the archived root.
+    const showLeafRes = await w.harness.behavior.runCli([
+      "thread",
+      "show",
+      archivedLeaf.id,
+    ]);
+    expect(showLeafRes.exitCode).toBe(0);
+    expect(showLeafRes.stdout).toContain(
+      "Listed in:       not in sidebar (archived)",
+    );
+    expect(showLeafRes.stdout).toContain("Workstream:      Storage › Docks");
+    expect(showLeafRes.stdout).toContain(
+      "Source:          follows its parent thread's workstream",
+    );
+    expect(showLeafRes.stdout).toContain(
+      `Follows parent:  @thread:${archivedRoot.id}`,
+    );
+
+    // Archived child of an active parent updates the active parent, not the child.
+    const archivedChildOfActive = w.addThread("t_arch_child_of_active", {
+      title: "Archived child of active parent",
+      parentThreadId: parentThread.id,
+      archivedAt: 1_700_000_000_000,
+    });
+    const moveActiveParentRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      archivedChildOfActive.id,
+      docks.id,
+    ]);
+    expect(moveActiveParentRes.exitCode).toBe(0);
+    expect(workstreamStore.assignment(parentThread.id)).toMatchObject({
+      workstreamId: docks.id,
+      provenance: "manual",
+    });
+    const orphanRow = db
+      .prepare("SELECT thread_id FROM ws_thread_workstream WHERE thread_id = ?")
+      .get(archivedChildOfActive.id);
+    expect(orphanRow).toBeUndefined();
+
+    // Archived child whose parent no longer exists writes to itself without crashing.
+    const orphanedArchived = w.addThread("t_arch_orphan", {
+      title: "Archived orphan",
+      parentThreadId: "t_deleted_parent",
+      archivedAt: 1_700_000_000_000,
+    });
+    const moveOrphanRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      orphanedArchived.id,
+      docks.id,
+    ]);
+    expect(moveOrphanRes.exitCode).toBe(0);
+    expect(workstreamStore.assignment(orphanedArchived.id)).toMatchObject({
+      workstreamId: docks.id,
+      provenance: "manual",
+    });
+    expect(
+      db
+        .prepare(
+          "SELECT thread_id FROM ws_thread_workstream WHERE thread_id = ?",
+        )
+        .get("t_deleted_parent"),
+    ).toBeUndefined();
+
+    // Cyclic archived parent links terminate cleanly.
+    const cycleA = w.addThread("t_cycle_a", {
+      title: "Cycle A",
+      parentThreadId: "t_cycle_b",
+      archivedAt: 1_700_000_000_000,
+    });
+    w.addThread("t_cycle_b", {
+      title: "Cycle B",
+      parentThreadId: cycleA.id,
+      archivedAt: 1_700_000_000_000,
+    });
+    const moveCycleRes = await w.harness.behavior.runCli([
+      "thread",
+      "move",
+      cycleA.id,
+      docks.id,
+    ]);
+    expect(moveCycleRes.exitCode).toBe(0);
+  });
+
+  it("thread automatic refuses archived threads and active children of archived parents without changing provenance", async () => {
+    const { w, workstreamStore, shelves } = await setup();
+    const archivedParent = w.addThread("t_arch_parent", {
+      title: "Archived parent",
+      archivedAt: 1_700_000_000_000,
+    });
+    const activeChild = w.addThread("t_active_child_of_arch", {
+      title: "Active child",
+      parentThreadId: archivedParent.id,
+    });
+    workstreamStore.assign(archivedParent.id, shelves.id, {
+      provenance: "manual",
+    });
+
+    const archAuto = await w.harness.behavior.runCli([
+      "thread",
+      "automatic",
+      archivedParent.id,
+    ]);
+    expect(archAuto.exitCode).not.toBe(0);
+    expect(archAuto.stderr).toContain("Archived threads cannot be classified");
+    expect(workstreamStore.assignment(archivedParent.id).provenance).toBe(
+      "manual",
+    );
+
+    const childAuto = await w.harness.behavior.runCli([
+      "thread",
+      "automatic",
+      activeChild.id,
+    ]);
+    expect(childAuto.exitCode).not.toBe(0);
+    expect(childAuto.stderr).toContain(`@thread:${archivedParent.id}`);
+    expect(workstreamStore.assignment(archivedParent.id).provenance).toBe(
+      "manual",
+    );
+  });
+
+  it("thread commands reject unknown, deleted, and hidden threads", async () => {
+    const { w, shelves } = await setup();
+    const deleted = w.addThread("t_deleted", {
+      title: "Deleted",
+      archivedAt: 1_700_000_000_000,
+      deletedAt: 1_700_000_001_000,
+    });
+    const hidden = w.addThread("t_hidden", {
+      title: "Hidden worker",
+      visibility: "hidden",
+    });
+
+    for (const id of ["t_does_not_exist", deleted.id, hidden.id]) {
+      const moveRes = await w.harness.behavior.runCli([
+        "thread",
+        "move",
+        id,
+        shelves.id,
+      ]);
+      expect(moveRes.exitCode).not.toBe(0);
+      expect(moveRes.stderr).toContain(`Unknown thread: "${id}"`);
+
+      const showRes = await w.harness.behavior.runCli(["thread", "show", id]);
+      expect(showRes.exitCode).not.toBe(0);
+      expect(showRes.stderr).toContain(`Unknown thread: "${id}"`);
+    }
+  });
+
   it("reads and retries organization via CLI and rejects removed manual workstream commands", async () => {
     const { w } = await setup();
 

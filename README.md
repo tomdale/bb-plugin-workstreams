@@ -1590,6 +1590,10 @@ bb workstreams thread move <thread-id> <workstream-name-or-id|none> [--json]
 bb workstreams thread automatic <thread-id> [--json]
 ```
 
+`thread show` and `thread move` also accept archived threads; moving an archived
+child thread updates its top-level parent's workstream. `thread automatic`
+accepts only open threads whose top-level parent is open.
+
 ---
 
 ## Recording and the debug UI
