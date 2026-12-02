@@ -48,7 +48,9 @@ type SnoozeWakerDeps = {
    * A resolver for how each thread's latest turn ended (null while unknown),
    * built once per check from current analysis and agent recaps.
    */
-  readonly workOf: () => (thread: InventoryThread) => WorkState | null;
+  readonly workOf: (
+    threadIds: readonly string[],
+  ) => (thread: InventoryThread) => WorkState | null;
   /**
    * The environment's pull request state: BB's rolled-up attention, null
    * without a pull request, undefined when the lookup couldn't run.
@@ -157,13 +159,6 @@ export class SnoozeWaker {
     const now = this.deps.now();
     const threads = this.deps.threads();
     const byId = new Map(threads.map((t) => [t.id, t]));
-    const children = new Map<string, InventoryThread[]>();
-    for (const thread of threads)
-      if (thread.parentThreadId)
-        children.set(thread.parentThreadId, [
-          ...(children.get(thread.parentThreadId) ?? []),
-          thread,
-        ]);
     if (inventoryAt !== this.lastInventoryAt) {
       const before = this.lastInventoryAt ?? -Infinity;
       for (const condition of CONDITIONS)
@@ -173,8 +168,37 @@ export class SnoozeWaker {
     }
 
     const snoozes = this.deps.snoozes.all();
+    for (const id of this.stalled.keys())
+      if (!(id in snoozes)) this.stalled.delete(id);
+    for (const id of this.outcomes.keys())
+      if (!byId.has(id)) this.outcomes.delete(id);
+    const eventSnoozes = Object.entries(snoozes).filter(
+      ([id, snooze]) => byId.has(id) && wakesOnEvents(snooze),
+    );
+    if (!eventSnoozes.length) return;
+    const children = new Map<string, InventoryThread[]>();
+    for (const thread of threads) {
+      if (!thread.parentThreadId) continue;
+      const siblings = children.get(thread.parentThreadId);
+      if (siblings) siblings.push(thread);
+      else children.set(thread.parentThreadId, [thread]);
+    }
+    const eligible = eventSnoozes.map(([id, snooze]) => ({
+      id,
+      snooze,
+      thread: byId.get(id)!,
+      children: descendants(id, children),
+    }));
+    const needed = new Set<string>();
+    for (const entry of eligible)
+      for (const t of [entry.thread, ...entry.children])
+        if (
+          t.status === "idle" &&
+          this.outcomes.get(t.id)?.attention !== t.latestAttentionAt
+        )
+          needed.add(t.id);
     const { events: enabled } = this.deps.prefs();
-    const workOf = this.deps.workOf();
+    const workOf = needed.size ? this.deps.workOf([...needed]) : () => null;
     const firstKnown = (thread: InventoryThread): WorkState | null => {
       const known = this.outcomes.get(thread.id);
       if (known?.attention === thread.latestAttentionAt) return known.work;
@@ -197,10 +221,12 @@ export class SnoozeWaker {
       failedAt: this.failedAt.get(thread.id),
     });
     const woken = new Map<WakeEvent, SetSnooze[]>();
-    for (const [id, snooze] of Object.entries(snoozes)) {
-      const snoozedThread = byId.get(id);
-      if (!snoozedThread || !wakesOnEvents(snooze)) continue;
-      const childThreads = descendants(id, children);
+    for (const {
+      id,
+      snooze,
+      thread: snoozedThread,
+      children: childThreads,
+    } of eligible) {
       const threadFacts = wakeThread(snoozedThread);
       const childFacts = childThreads.map(wakeThread);
       if (isStalled(threadFacts, childFacts, snooze.at)) {
@@ -230,10 +256,6 @@ export class SnoozeWaker {
       if (event)
         woken.set(event, [...(woken.get(event) ?? []), { id, at: snooze.at }]);
     }
-    for (const id of this.stalled.keys())
-      if (!(id in snoozes)) this.stalled.delete(id);
-    for (const id of this.outcomes.keys())
-      if (!byId.has(id)) this.outcomes.delete(id);
     for (const [event, set] of woken) await this.deps.wake(set, event);
   }
 

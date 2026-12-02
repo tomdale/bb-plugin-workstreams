@@ -20,7 +20,6 @@ import { ThreadRecords, type ThreadRecord } from "./threadRecords.ts";
 import {
   STATE_SLICES,
   readChangedSignal,
-  staleSlices,
   type ChangeStamp,
   type StateSlice,
 } from "../domain/changes.ts";
@@ -63,7 +62,9 @@ class ServerStore {
   /** Slices due a read, when the rest of the snapshot is current. */
   private dirtySlices = new Set<StateSlice>();
   /** The slice revisions the snapshot reflects; null until a whole read. */
-  private held: ChangeStamp | null = null;
+  private published: ChangeStamp | null = null;
+  /** Highest per-slice revisions advertised by signals for the current epoch. */
+  private targetRevisions: ChangeStamp["revisions"] | null = null;
   private loaded = false;
   private activeMutations = 0;
   private mutationVersion = 0;
@@ -126,15 +127,29 @@ class ServerStore {
       void this.refresh();
       return;
     }
-    const stale = staleSlices(this.held, signal);
-    if (!this.held || stale.length === STATE_SLICES.length) {
+    if (!this.published || this.published.epoch !== signal.epoch) {
       void this.refresh();
       return;
     }
-    if (!stale.length) return;
-    for (const slice of stale) this.dirtySlices.add(slice);
-    void this.start();
+    const allAdvanced = STATE_SLICES.every(
+      (slice) =>
+        signal.revisions[slice] >
+        (this.targetRevisions ?? this.published!.revisions)[slice],
+    );
+    this.noteRevisions(signal);
+    if (allAdvanced) void this.refresh();
+    else if (this.dirty) void this.start();
   };
+
+  private noteRevisions(stamp: ChangeStamp): void {
+    const target = (this.targetRevisions ??= { ...stamp.revisions });
+    for (const slice of STATE_SLICES) {
+      target[slice] = Math.max(target[slice], stamp.revisions[slice]);
+      if (target[slice] > this.published!.revisions[slice])
+        this.dirtySlices.add(slice);
+      else this.dirtySlices.delete(slice);
+    }
+  }
 
   /** The realtime link came back; signals sent while it was down are lost. */
   reconnected = (): void => {
@@ -152,7 +167,7 @@ class ServerStore {
 
   private async fetch(): Promise<void> {
     do {
-      const whole = this.dirtyAll || !this.held;
+      const whole = this.dirtyAll || !this.published;
       const slices = [...this.dirtySlices];
       this.dirtyAll = false;
       this.dirtySlices.clear();
@@ -160,53 +175,42 @@ class ServerStore {
         const state = whole
           ? await this.rpc.call("state", null)
           : await this.rpc.call("stateSlices", { slices });
-        // A change arriving during the request needs a fresh read. Publishing
-        // that older response would briefly undo a shared optimistic update.
+        // Only a read taken after the write settles can retire its overlay.
         if (this.activeMutations > 0) {
           this.mutationNeedsReconcile = true;
           continue;
         }
-        if (this.dirty) {
-          // The next pass reads these slices again with the newer ones.
-          if (whole) this.dirtyAll = true;
-          for (const slice of slices) this.dirtySlices.add(slice);
+        if (this.dirtyAll) continue;
+        const { changes, ...fields } = state;
+        if (!whole && changes.epoch !== this.published!.epoch) {
+          this.dirtyAll = true;
           continue;
         }
-        const { changes, ...fields } = state;
-        if (!whole) {
-          // A restart between reads leaves every other slice stale, and a
-          // slice that moved without its signal reaching this client still
-          // needs reading.
-          const missed = staleSlices(this.held, changes).filter(
-            (slice) => !slices.includes(slice),
-          );
-          if (changes.epoch !== this.held!.epoch) {
-            this.dirtyAll = true;
-            continue;
-          }
-          for (const slice of missed) this.dirtySlices.add(slice);
-        }
-        if (whole && this.held && this.held.epoch !== changes.epoch)
+        if (whole && this.published && this.published.epoch !== changes.epoch) {
           this.records.invalidate();
+          this.targetRevisions = null;
+        }
+        const read = whole
+          ? STATE_SLICES
+          : slices.filter(
+              (slice) =>
+                changes.revisions[slice] >= this.published!.revisions[slice],
+            );
         this.loaded = true;
-        this.held = whole
-          ? changes
-          : {
-              epoch: changes.epoch,
-              revisions: {
-                ...this.held!.revisions,
-                ...Object.fromEntries(
-                  slices.map((slice) => [slice, changes.revisions[slice]]),
-                ),
-              },
-            };
+        if (whole)
+          this.published = changes
+            ? { ...changes, revisions: { ...changes.revisions } }
+            : null;
+        else
+          for (const slice of read)
+            this.published!.revisions[slice] = changes.revisions[slice];
+        if (changes) this.noteRevisions(changes);
         // This read is the acknowledgement boundary. Publish its result
         // without overlays so failed writes roll back and server-side
         // normalization is visible; responses keep overlays only while a
         // newer write is still pending.
         const base = whole ? { ...emptyState(), ready: true } : this.value;
         const next: ServerState = { ...base, loaded: true };
-        const read: readonly StateSlice[] = whole ? STATE_SLICES : slices;
         for (const slice of read)
           for (const field of SLICE_FIELDS[slice])
             if (field in fields)

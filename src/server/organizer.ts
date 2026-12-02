@@ -32,7 +32,7 @@ type OrganizerDeps = {
   workstreamStore: WorkstreamStore;
   analyzer: Analyzer;
   /** The agent recap for a thread's latest turn; it outranks analysis. */
-  recap?: (threadId: string) => Recap | undefined;
+  reportedRecaps?: (threadIds: readonly string[]) => Record<string, Recap>;
   members: (sectionId: string) => Promise<CleanupMember[]>;
   /** Records each pass's section changes in Activity. */
   journal?: Journal;
@@ -203,14 +203,17 @@ export class Organizer {
     const current = new Map(
       this.deps.service.threads().map((thread) => [thread.id, thread]),
     );
+    const ids = topThreads.map((thread) => thread.id);
+    const analysis = this.deps.analyzer.forThreads(ids);
+    const recaps = this.deps.reportedRecaps?.(ids);
     return new Map(
       topThreads.map((thread) => [
         thread.id,
         isComplete(
           workView(
             current.get(thread.id) ?? thread,
-            this.deps.analyzer.get(thread.id),
-            this.deps.recap?.(thread.id),
+            analysis[thread.id],
+            recaps?.[thread.id],
           ),
         ),
       ]),

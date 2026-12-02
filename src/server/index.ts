@@ -611,9 +611,9 @@ export default async function plugin(bb: BbPluginApi) {
     prefs: () => loadSnoozePrefs(db),
     threads: () => service.threads(),
     inventoryAt: () => service.reconciledAt(),
-    workOf: () => {
-      const analyzed = analyzer.all();
-      const reported = recaps.all();
+    workOf: (threadIds) => {
+      const analyzed = analyzer.forThreads(threadIds);
+      const reported = recaps.forThreads(threadIds);
       return (thread) => {
         const work = workView(thread, analyzed[thread.id], reported[thread.id]);
         return work.kind === "current" ? work.analysis.state : null;
@@ -637,7 +637,6 @@ export default async function plugin(bb: BbPluginApi) {
     sdk: () => bb.sdk,
     recaps,
     analyzer,
-    onChange: notify,
   });
   registerQuestionTool(bb, questions);
   const presentations = new PresentationStore(db);
@@ -895,7 +894,7 @@ export default async function plugin(bb: BbPluginApi) {
     service,
     workstreamStore,
     analyzer,
-    recap: (threadId) => recaps.get(threadId)?.recap,
+    reportedRecaps: (ids) => recaps.forThreads(ids, "reported"),
     members: (sectionId) => sectionMembers(bb.sdk, sectionId),
     journal,
     // A pass writes its layout and status; the organization view re-reads its
@@ -1230,6 +1229,7 @@ export default async function plugin(bb: BbPluginApi) {
       // Hidden threads are never seen, organized, or in the client snapshot,
       // and subagent runs create and archive them constantly.
       if (thread.visibility === "hidden") return;
+      if (event === "thread.archived") service.archived(thread.id);
       // The thread joins or leaves the seen threads that scope these slices.
       notify({
         slices: ["analysis", "recaps", "tree"],
@@ -2094,7 +2094,7 @@ export default async function plugin(bb: BbPluginApi) {
       threads,
       sections,
       analysis: analyzer.all(),
-      recaps: recaps.all(),
+      recaps: recaps.forThreads(threads.map((thread) => thread.id)),
       order: loadOrder(db),
       snoozes: snoozes.all(),
       upNext: currentPrefs().upNext,

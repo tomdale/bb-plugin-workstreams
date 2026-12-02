@@ -30,7 +30,6 @@ export class RecapArchive {
       sdk: () => Sdk;
       recaps: AgentRecaps;
       analyzer: Analyzer;
-      onChange: () => void;
     },
   ) {}
 
@@ -153,7 +152,6 @@ export class RecapArchive {
     )
       throw stale();
     await this.deps.sdk().threads.archive({ threadId });
-    this.deps.onChange();
     return { ok: true as const };
   }
 }

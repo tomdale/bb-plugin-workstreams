@@ -466,14 +466,25 @@ export class AgentRecaps {
     );
   }
 
+  forThreads(
+    threadIds: readonly string[],
+    view: "current" | "reported" = "current",
+  ): Record<string, Recap> {
+    return this.read(
+      `SELECT thread_id, ${view === "reported" ? "recap" : RECAP_COLUMN} FROM ws_agent_recap
+       WHERE thread_id IN (SELECT value FROM json_each(?)) AND recap IS NOT NULL`,
+      JSON.stringify(threadIds),
+    );
+  }
+
   /**
    * The stored recaps of visible, non-archived threads (`ws_seen_thread`),
    * for client snapshots. Clients read any other thread's recap on demand.
    */
   visible(): Record<string, Recap> {
     return this.read(
-      `SELECT r.thread_id, ${RECAP_COLUMN} FROM ws_agent_recap r
-       JOIN ws_seen_thread t ON t.thread_id = r.thread_id
+      `SELECT r.thread_id, ${RECAP_COLUMN} FROM ws_seen_thread t
+       CROSS JOIN ws_agent_recap r ON t.thread_id = r.thread_id
        WHERE r.recap IS NOT NULL`,
     );
   }
@@ -483,8 +494,8 @@ export class AgentRecaps {
     return (
       this.deps.db
         .prepare(
-          `SELECT json_extract(r.recap, '$.id') AS id FROM ws_agent_recap r
-           JOIN ws_seen_thread t ON t.thread_id = r.thread_id
+          `SELECT json_extract(r.recap, '$.id') AS id FROM ws_seen_thread t
+           CROSS JOIN ws_agent_recap r ON t.thread_id = r.thread_id
            WHERE r.dismissed = 1 AND r.recap IS NOT NULL`,
         )
         .all() as { id: string | null }[]
@@ -493,8 +504,8 @@ export class AgentRecaps {
       .filter((id): id is string => typeof id === "string");
   }
 
-  private read(sql: string): Record<string, Recap> {
-    const rows = this.deps.db.prepare(sql).all() as Pick<
+  private read(sql: string, ...params: string[]): Record<string, Recap> {
+    const rows = this.deps.db.prepare(sql).all(...params) as Pick<
       Row,
       "thread_id" | "recap"
     >[];

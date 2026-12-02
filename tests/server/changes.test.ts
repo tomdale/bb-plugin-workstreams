@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChangeFeed } from "../../src/server/changes.ts";
 import type { ChangedSignal } from "../../src/domain/changes.ts";
 import { openDatabase } from "../../src/server/db.ts";
+import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
+import { WorkstreamService } from "../../src/server/service.ts";
+import { Journal } from "../../src/server/journal.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { createTestPluginHost } from "./test-host.ts";
 import { fakeWorld } from "./fake-bb.ts";
@@ -99,6 +102,57 @@ describe("client snapshot scope", () => {
     });
   });
 
+  it("seeks each visible thread's analysis, recap and dismissal instead of scanning history", async () => {
+    const w = await fakeWorld();
+    worlds.push(w);
+    const db = w.bb.storage.database();
+    const prepare = vi.spyOn(db, "prepare");
+    let queries: string[];
+    try {
+      await w.harness.behavior.callRpc("stateSlices", {
+        slices: ["analysis", "recaps"],
+      });
+      queries = prepare.mock.calls.map(([sql]) => sql);
+    } finally {
+      prepare.mockRestore();
+    }
+    expect(queries).toHaveLength(3);
+    for (const sql of queries) {
+      const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
+        detail: string;
+      }[];
+      expect(plan.map((row) => row.detail)).toEqual([
+        expect.stringMatching(/^SCAN t\b/),
+        expect.stringMatching(/^SEARCH [ar] USING INDEX .* \(thread_id=\?\)/),
+      ]);
+    }
+  });
+
+  it("looks up a thread's pending question through the pending/sending index", async () => {
+    const w = await fakeWorld();
+    worlds.push(w);
+    const db = w.bb.storage.database();
+    const prepare = vi.spyOn(db, "prepare");
+    let query: string | undefined;
+    try {
+      const thread = w.addThread("unasked");
+      await w.harness.behavior.emitThreadEvent("thread.active", { thread });
+      query = prepare.mock.calls
+        .map(([sql]) => sql)
+        .find((sql) => sql.includes("FROM ws_question WHERE thread_id"));
+    } finally {
+      prepare.mockRestore();
+    }
+    expect(query).toBeDefined();
+    expect(db.prepare(`EXPLAIN QUERY PLAN ${query}`).all("unasked")).toEqual([
+      expect.objectContaining({
+        detail: expect.stringContaining(
+          "SEARCH ws_question USING INDEX ws_question_pending",
+        ),
+      }),
+    ]);
+  });
+
   it("reads one slice without the others, with the revisions it reflects", async () => {
     const w = await fakeWorld();
     worlds.push(w);
@@ -182,6 +236,41 @@ describe("client snapshot scope", () => {
         .slice(before)
         .filter((signal) => signal.channel === "changed"),
     ).toEqual([]);
+  });
+
+  it("does not restore an archived thread from an in-flight inventory read", async () => {
+    const thread = makeThreadResponse({ id: "leaving" });
+    let finish!: () => void;
+    const listing = vi.fn(
+      () =>
+        new Promise<(typeof thread)[]>((resolve) => {
+          finish = () => resolve([thread]);
+        }),
+    );
+    const host = createTestPluginHost({
+      sdk: {
+        threads: { list: listing },
+        threadSections: { list: async () => [] },
+      } as never,
+    });
+    hosts.push(host);
+    const db = openDatabase(host.bb);
+    const changed = vi.fn();
+    const service = new WorkstreamService(
+      () => host.bb.sdk,
+      db,
+      new Journal(db),
+      changed,
+    );
+    service.seeThread(thread.id, null, null);
+    const reconcile = service.reconcile();
+    await vi.waitFor(() => expect(listing).toHaveBeenCalledOnce());
+    service.archived(thread.id);
+    finish();
+    await reconcile;
+    expect(service.threads()).toEqual([]);
+    expect(new WorkstreamStore(db).visibleAssignments()).toEqual({});
+    expect(changed).not.toHaveBeenCalled();
   });
 
   it("names only the slices a visible thread's archive can change", async () => {

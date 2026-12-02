@@ -63,20 +63,6 @@ export function touchesThread(payload: unknown, threadId: string): boolean {
 }
 
 /**
- * The slices whose revision in `next` differs from `held`; every slice when
- * the server restarted between them.
- */
-export function staleSlices(
-  held: ChangeStamp | null,
-  next: ChangeStamp,
-): StateSlice[] {
-  if (!held || held.epoch !== next.epoch) return [...STATE_SLICES];
-  return STATE_SLICES.filter(
-    (slice) => held.revisions[slice] !== next.revisions[slice],
-  );
-}
-
-/**
  * Whether every write behind a `changed` payload named its scope. Such writes
  * change only `state` slices and the named threads' records, so a view of
  * anything else (suggestions, the organizer) has nothing new to read.

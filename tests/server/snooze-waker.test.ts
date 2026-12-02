@@ -58,6 +58,7 @@ function setup(db?: Database) {
     work: new Map<string, WorkState>(),
     pr: new Map<string, string | null>(),
     prLookups: 0,
+    recapReads: [] as (readonly string[])[],
     woken: [] as { set: SetSnooze[]; event: WakeEvent }[],
   };
   const snoozes = new ThreadSnoozes(world.db);
@@ -68,7 +69,10 @@ function setup(db?: Database) {
       prefs: () => DEFAULT_SNOOZE_PREFS,
       threads: () => world.threads,
       inventoryAt: () => world.inventoryAt,
-      workOf: () => (t) => world.work.get(t.id) ?? null,
+      workOf: (ids) => {
+        world.recapReads.push(ids);
+        return (t) => world.work.get(t.id) ?? null;
+      },
       pullRequest: async (env) => {
         world.prLookups++;
         return world.pr.get(env) ?? null;
@@ -90,6 +94,23 @@ function setup(db?: Database) {
     });
   return { world, snoozes, make, read, snooze };
 }
+
+it("reads only outcomes an event snooze needs, including its children", async () => {
+  const { world, make, read, snooze } = setup();
+  const waker = make();
+  read([
+    thread("timed"),
+    thread("parent"),
+    thread("child", { parentThreadId: "parent" }),
+    thread("unrelated"),
+  ]);
+  snooze("timed", { until: 10_000 });
+  await waker.check();
+  expect(world.recapReads).toEqual([]);
+  snooze("parent");
+  await waker.check();
+  expect(world.recapReads).toEqual([["parent", "child"]]);
+});
 
 it("does nothing before BB's inventory is read, then counts what it first shows as old", async () => {
   const { world, make, read, snooze } = setup();

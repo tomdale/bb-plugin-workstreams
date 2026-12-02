@@ -116,11 +116,13 @@ export class QuestionStore {
   }
 
   private pendingRow(threadId: string): PendingRow | undefined {
-    return this.db
+    // The partial unique index allows one pending or sending row per thread.
+    const row = this.db
       .prepare(
-        "SELECT id, turn_id, created_at FROM ws_question WHERE thread_id = ? AND status = 'pending' ORDER BY rowid DESC LIMIT 1",
+        "SELECT id, turn_id, created_at, status FROM ws_question WHERE thread_id = ? AND status IN ('pending', 'sending')",
       )
-      .get(threadId) as PendingRow | undefined;
+      .get(threadId) as (PendingRow & { status: string }) | undefined;
+    return row?.status === "pending" ? row : undefined;
   }
 
   private pendingRecord(threadId: string): PendingRecord | undefined {

@@ -841,7 +841,7 @@ describe("organizer triggers", () => {
         db,
         service,
         workstreamStore: new WorkstreamStore(db),
-        analyzer: { get: () => undefined } as unknown as Analyzer,
+        analyzer: { forThreads: () => ({}) } as unknown as Analyzer,
         members: async () => [],
         onChange: () => {},
       });

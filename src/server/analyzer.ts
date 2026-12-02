@@ -175,13 +175,26 @@ export class Analyzer {
    * theirs available for subject lookup but aren't sent to clients.
    */
   all(): Record<string, StoredAnalysis> {
+    return this.read(`SELECT a.thread_id, a.result FROM ws_seen_thread t
+         CROSS JOIN ws_analysis a ON t.thread_id = a.thread_id`);
+  }
+
+  forThreads(threadIds: readonly string[]): Record<string, StoredAnalysis> {
+    return this.read(
+      `SELECT thread_id, result FROM ws_analysis WHERE thread_id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(threadIds),
+    );
+  }
+
+  private read(
+    sql: string,
+    ...params: string[]
+  ): Record<string, StoredAnalysis> {
     const out: Record<string, StoredAnalysis> = {};
-    for (const row of this.deps.db
-      .prepare(
-        `SELECT a.thread_id, a.result FROM ws_analysis a
-         JOIN ws_seen_thread t ON t.thread_id = a.thread_id`,
-      )
-      .all() as { thread_id: string; result: string }[]) {
+    for (const row of this.deps.db.prepare(sql).all(...params) as {
+      thread_id: string;
+      result: string;
+    }[]) {
       const parsed = readResult(row.result);
       if (parsed) out[row.thread_id] = parsed;
     }

@@ -10,7 +10,7 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await world.harness.lifecycle.dispose();
 });
 
-it("exposes persisted categories without changing assignments or native sections; snoozing prunes the collection", async () => {
+it("snoozes and archives prune categories without changing assignments or native sections", async () => {
   const calls: string[] = [];
   const world = await fakeWorld({
     complete: ({ prompt }) => {
@@ -44,6 +44,10 @@ it("exposes persisted categories without changing assignments or native sections
   const state = async () =>
     (await world.harness.behavior.callRpc("state", null)) as {
       tree: WorkstreamState;
+      changes: { revisions: Record<string, number> };
+      analysis: Record<string, unknown>;
+      recaps: Record<string, unknown>;
+      dismissedRecaps: string[];
     };
   await world.harness.behavior.callRpc("organizeStatus", { action: "rebuild" });
   await vi.waitFor(async () => {
@@ -93,8 +97,75 @@ it("exposes persisted categories without changing assignments or native sections
     ).not.toContain("t5"),
   );
   expect(calls).toHaveLength(2);
+  const db = world.bb.storage.database();
+  db.prepare(
+    "INSERT OR REPLACE INTO ws_analysis(thread_id, revision, at, result) VALUES ('t4', 1, 1, ?)",
+  ).run(
+    JSON.stringify({
+      revision: 1,
+      at: 1,
+      state: "complete",
+      recap: "Filed",
+      ask: null,
+      model: "fake",
+    }),
+  );
+  db.prepare(
+    "INSERT OR REPLACE INTO ws_agent_recap(thread_id, enrolled, dismissed, recap) VALUES ('t4', 1, 1, ?)",
+  ).run(
+    JSON.stringify({
+      id: "report",
+      turnId: "turn",
+      at: 1,
+      state: "complete",
+      headline: "Filed",
+      review: [],
+      links: [],
+    }),
+  );
+  const beforeArchive = await state();
+  expect(
+    beforeArchive.tree.categories?.[workstream.id]?.categories.flatMap(
+      (c) => c.threadIds,
+    ),
+  ).toContain("t4");
+  expect(beforeArchive.analysis.t4).toBeDefined();
+  expect(beforeArchive.recaps.t4).toBeDefined();
+  expect(beforeArchive.dismissedRecaps).toContain("report");
+  const archived = { ...world.threads.get("t4")!, archivedAt: Date.now() };
+  world.threads.set("t4", archived);
+  await world.harness.behavior.emitThreadEvent("thread.archived", {
+    thread: archived,
+  } as never);
+  const first = await state();
+  expect(first.tree.assignments.t4).toBeUndefined();
+  expect(first.analysis.t4).toBeUndefined();
+  expect(first.recaps.t4).toBeUndefined();
+  expect(first.dismissedRecaps).not.toContain("report");
+  expect(
+    db
+      .prepare("SELECT enrolled FROM ws_agent_recap WHERE thread_id = 't4'")
+      .get(),
+  ).toEqual({ enrolled: 0 });
+  expect(first.changes.revisions.analysis).toBe(
+    beforeArchive.changes.revisions.analysis! + 1,
+  );
+  await vi.waitFor(async () =>
+    expect(
+      (await state()).tree.categories?.[workstream.id]?.categories.flatMap(
+        (c) => c.threadIds,
+      ),
+    ).not.toContain("t4"),
+  );
+  const reconciled = await state();
+  for (const slice of ["analysis", "recaps", "order"])
+    expect(reconciled.changes.revisions[slice]).toBe(
+      first.changes.revisions[slice],
+    );
+  expect(workstreamStore.assignment("t4").workstreamId).toBe(workstream.id);
+  expect(calls).toHaveLength(2);
   await world.harness.behavior.callRpc("snooze", {
-    threadIds: ["t3", "t4"],
+    threadIds: ["t3"],
     until: null,
   });
   await world.harness.behavior.callRpc("organizeStatus", { action: "rebuild" });

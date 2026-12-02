@@ -736,16 +736,7 @@ export class WorkstreamStore {
   assignmentsOf(
     threadIds: Iterable<string>,
   ): Map<string, WorkstreamAssignment> {
-    const workstreams = this.list();
-    const out = new Map<string, WorkstreamAssignment>();
-    for (const threadId of threadIds) {
-      const topId = this.topThreadOf(threadId);
-      out.set(
-        threadId,
-        resolveAssignment(threadId, topId, this.row(topId), workstreams),
-      );
-    }
-    return out;
+    return this.resolveAssignments(this.seenParents(), threadIds);
   }
 
   /** Every seen thread's and every stored assignment's workstream. */
@@ -1658,29 +1649,26 @@ export class WorkstreamStore {
    * rows; clients read an archived thread's workstream on demand.
    */
   visibleAssignments(): Record<string, WorkstreamAssignment> {
-    const workstreams = this.list();
-    const parents = new Map(
+    const parents = this.seenParents();
+    return Object.fromEntries(this.resolveAssignments(parents, parents.keys()));
+  }
+
+  private seenParents() {
+    return new Map(
       (
         this.db
           .prepare("SELECT thread_id, parent_thread_id FROM ws_seen_thread")
           .all() as { thread_id: string; parent_thread_id: string | null }[]
       ).map((row) => [row.thread_id, row.parent_thread_id]),
     );
-    // A top-level thread is a seen thread or the unseen parent a seen chain
-    // stops at.
-    const rows = new Map(
-      (
-        this.db
-          .prepare(
-            `SELECT thread_id, workstream_id, evidence, source FROM ws_thread_workstream
-             WHERE thread_id IN (SELECT thread_id FROM ws_seen_thread
-               UNION SELECT parent_thread_id FROM ws_seen_thread)`,
-          )
-          .all() as (AssignmentRow & { thread_id: string })[]
-      ).map((row) => [row.thread_id, row]),
-    );
-    const result: Record<string, WorkstreamAssignment> = {};
-    for (const threadId of parents.keys()) {
+  }
+
+  private resolveAssignments(
+    parents: ReadonlyMap<string, string | null>,
+    threadIds: Iterable<string>,
+  ) {
+    const roots = new Map<string, string>();
+    for (const threadId of threadIds) {
       let topId = threadId;
       const visited = new Set<string>();
       while (!visited.has(topId)) {
@@ -1689,14 +1677,27 @@ export class WorkstreamStore {
         if (!parent) break;
         topId = parent;
       }
-      result[threadId] = resolveAssignment(
-        threadId,
-        topId,
-        rows.get(topId),
-        workstreams,
-      );
+      roots.set(threadId, topId);
     }
-    return result;
+    const rows = new Map(
+      (
+        this.db
+          .prepare(
+            `SELECT thread_id, workstream_id, evidence, source FROM ws_thread_workstream
+         WHERE thread_id IN (SELECT value FROM json_each(?))`,
+          )
+          .all(
+            JSON.stringify([...new Set(roots.values())]),
+          ) as (AssignmentRow & { thread_id: string })[]
+      ).map((row) => [row.thread_id, row]),
+    );
+    const workstreams = this.list();
+    return new Map(
+      [...roots].map(([id, root]) => [
+        id,
+        resolveAssignment(id, root, rows.get(root), workstreams),
+      ]),
+    );
   }
 
   private assertParentChainAcyclic(parentId: string | null): void {

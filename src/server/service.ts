@@ -33,6 +33,7 @@ export class WorkstreamService {
   private lastReconciledAt: number | null = null;
   private lastThreads: InventoryThread[] = [];
   private lastSections: Section[] = [];
+  private archivedDuringListing: Set<string> | null = null;
   private population: {
     populated: ReadonlySet<string>;
     retained: ReadonlySet<string>;
@@ -332,10 +333,18 @@ export class WorkstreamService {
   reconcile(): Promise<boolean> {
     return this.serial(async () => {
       const sdk = this.sdk();
-      const [threads, sections] = await Promise.all([
-        listActiveThreads(sdk),
-        listSections(sdk),
-      ]);
+      const archived = (this.archivedDuringListing = new Set<string>());
+      let threads: InventoryThread[];
+      let sections: Section[];
+      try {
+        [threads, sections] = await Promise.all([
+          listActiveThreads(sdk),
+          listSections(sdk),
+        ]);
+        if (archived.size) threads = threads.filter((t) => !archived.has(t.id));
+      } finally {
+        this.archivedDuringListing = null;
+      }
       const seeded = getMeta(this.db, "seeded") === "1";
       let changed = false;
       // Which threads are seen, and their parents, scope the client snapshot.
@@ -414,13 +423,17 @@ export class WorkstreamService {
           (
             this.db
               .prepare(
-                "SELECT thread_id, section_id, parent_thread_id, title FROM ws_seen_thread",
+                `SELECT s.thread_id, s.section_id, s.parent_thread_id, s.title,
+                        t.thread_id AS title_id, t.observed
+                 FROM ws_seen_thread s LEFT JOIN ws_title t ON s.thread_id = t.thread_id`,
               )
               .all() as {
               thread_id: string;
               section_id: string | null;
               parent_thread_id: string | null;
               title: string | null;
+              title_id: string | null;
+              observed: string | null;
             }[]
           ).map((r) => [r.thread_id, r]),
         );
@@ -460,7 +473,8 @@ export class WorkstreamService {
             });
             changed = true;
           }
-          observeThreadTitle(this.db, thread.id, thread.ownTitle);
+          if (!before?.title_id || before.observed !== thread.ownTitle)
+            observeThreadTitle(this.db, thread.id, thread.ownTitle);
           if (
             !before ||
             before.parent_thread_id !== (thread.parentThreadId ?? null)
@@ -517,11 +531,20 @@ export class WorkstreamService {
     return this.lastReconciledAt;
   }
 
-  /** Drops per-thread records once BB has deleted the thread. */
-  forget(threadId: string): void {
+  /** An inventory read started before the archive must not put the thread back. */
+  archived(threadId: string): void {
+    this.archivedDuringListing?.add(threadId);
+    this.lastThreads = this.lastThreads.filter(
+      (thread) => thread.id !== threadId,
+    );
     this.db
       .prepare("DELETE FROM ws_seen_thread WHERE thread_id = ?")
       .run(threadId);
+  }
+
+  /** Drops per-thread records once BB has deleted the thread. */
+  forget(threadId: string): void {
+    this.archived(threadId);
     forgetTitle(this.db, threadId);
   }
 
