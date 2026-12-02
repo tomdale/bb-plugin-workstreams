@@ -117,9 +117,15 @@ it("renders compact working styles and accessible colored swatches", async () =>
   ).toBeTruthy();
 });
 
-it("renders four compact sidebar toggles and saves their preferences", async () => {
+it("renders five compact sidebar toggles and saves their preferences", async () => {
   const slot = await mount("sidebar");
-  for (const label of ["Up Next", "Recents", "Snoozed", "Archived"]) {
+  for (const label of [
+    "Up Next",
+    "Recents",
+    "Snoozed",
+    "Archived",
+    "Pull requests",
+  ]) {
     expect(await slot.findByRole("switch", { name: label })).toBeTruthy();
   }
   const sections = slot.getByRole("region", { name: "Sections" });
@@ -129,10 +135,11 @@ it("renders four compact sidebar toggles and saves their preferences", async () 
     ).toBeNull();
   fireEvent.click(slot.getByRole("switch", { name: "Snoozed" }));
   fireEvent.click(slot.getByRole("switch", { name: "Archived" }));
+  fireEvent.click(slot.getByRole("switch", { name: "Pull requests" }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(2),
+    ).toHaveLength(3),
   );
   expect(
     slot.inspection.rpcCalls
@@ -141,6 +148,7 @@ it("renders four compact sidebar toggles and saves their preferences", async () 
   ).toEqual([
     { patch: { sidebar: { showSnoozed: false } } },
     { patch: { sidebar: { showArchived: false } } },
+    { patch: { sidebar: { showPullRequests: false } } },
   ]);
 });
 

@@ -150,6 +150,7 @@ export function useWorkstreams() {
     recentLimit: prefs?.sidebar.recentLimit ?? RECENT_LIMIT.fallback,
     showSnoozed: prefs?.sidebar.showSnoozed ?? true,
     showArchived: prefs?.sidebar.showArchived ?? true,
+    showPullRequests: prefs?.sidebar.showPullRequests ?? true,
     showParentThreadLink: prefs?.threads.showParentLink ?? false,
   };
 }

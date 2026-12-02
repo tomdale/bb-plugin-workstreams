@@ -211,14 +211,17 @@ export function WorkstreamsThreadList({
   // A workstream holding a tracked pull request keeps its header while it has
   // no thread. Only the set of such workstreams matters here: a poll that
   // changes a pull request's status leaves this, and so the list, alone.
-  const pullRequestWorkstreams = usePullRequestSelector((state) =>
-    workstreamIdsWithPullRequests(state.items),
+  const pullRequestWorkstreams = usePullRequestSelector(
+    (state) =>
+      ws.showPullRequests ? workstreamIdsWithPullRequests(state.items) : [],
+    String(ws.showPullRequests),
   );
   const placed = useMemo(
     () =>
       placePullRequests({
         arrangement: arrangedGroups,
-        workstreamIds: ws.server.loaded ? pullRequestWorkstreams : [],
+        workstreamIds:
+          ws.server.loaded && ws.showPullRequests ? pullRequestWorkstreams : [],
         all: projection.all,
         tree: ws.workstreams,
         sort: groupSort,
@@ -227,6 +230,7 @@ export function WorkstreamsThreadList({
       arrangedGroups,
       pullRequestWorkstreams,
       ws.server.loaded,
+      ws.showPullRequests,
       projection.all,
       ws.workstreams,
       groupSort,

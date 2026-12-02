@@ -172,6 +172,7 @@ export async function mount(
             showRecent: options.settings?.showRecent === true,
             showSnoozed: options.settings?.showSnoozed !== false,
             showArchived: options.settings?.showArchived !== false,
+            showPullRequests: options.settings?.showPullRequests !== false,
             recentLimit:
               typeof options.settings?.recentLimit === "number"
                 ? options.settings.recentLimit
@@ -335,6 +336,7 @@ export async function mount(
               showRecent: options.settings?.showRecent === true,
               showSnoozed: true,
               showArchived: true,
+              showPullRequests: options.settings?.showPullRequests !== false,
               recentLimit:
                 typeof options.settings?.recentLimit === "number"
                   ? options.settings.recentLimit

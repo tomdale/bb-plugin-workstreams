@@ -355,4 +355,89 @@ describe("pull request rows in the sidebar", () => {
     const harbor = await region(slot, "Harbor");
     expect(listOf(harbor)).toBeNull();
   });
+
+  it("hides pull requests and pull-request-only workstreams when the setting is off", async () => {
+    let renders = 0;
+    let items = [
+      pr({ number: 60, title: "Harbor PR", status: "ready" }),
+      pr({
+        number: 61,
+        title: "Quay PR",
+        workstreamId: "ws_quay",
+        status: "failing",
+        checks: [check("test", "failed")],
+      }),
+      pr({
+        number: 62,
+        title: "Orphan PR",
+        workstreamId: "ws_removed",
+        status: "waiting",
+      }),
+    ];
+    const slot = await mountWith(items, {
+      onRender: () => renders++,
+      settings: {
+        showRecent: false,
+        showUpNext: false,
+        showPullRequests: false,
+      },
+      rpc: { trackedPullRequests: () => ({ items }) },
+    });
+    const harbor = await region(slot, "Harbor");
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
+      ).toBe(true),
+    );
+    expect(listOf(harbor)).toBeNull();
+    expect(slot.queryByRole("region", { name: "Quay" })).toBeNull();
+    expect(slot.queryByRole("region", { name: "Other" })).toBeNull();
+
+    // Background PR updates do not rerender the sidebar while hidden.
+    const before = renders;
+    items = [
+      ...items,
+      pr({ number: 63, title: "Another PR", workstreamId: "ws_new" }),
+    ];
+    await slot.emitRealtime("pull-requests-changed", {});
+    expect(renders).toBe(before);
+
+    // Turning the setting back on restores the lists and PR-only workstreams.
+    await slot.behavior.emitRealtime("prefs", {
+      prefs: {
+        sidebar: {
+          showRecent: false,
+          showUpNext: false,
+          showPullRequests: true,
+        },
+      },
+    });
+    const harborList = await waitFor(() => listOf(harbor)!);
+    expect(labels(harborList)).toEqual([
+      "Pull request 60, Harbor PR, harbor, Ready",
+    ]);
+    const quay = await region(slot, "Quay");
+    expect(labels(listOf(quay)!)).toEqual([
+      "Pull request 61, Quay PR, harbor, 1 failing",
+    ]);
+    const other = await region(slot, "Other");
+    expect(labels(listOf(other)!)).toEqual([
+      "Pull request 63, Another PR, harbor, Waiting",
+      "Pull request 62, Orphan PR, harbor, Waiting",
+    ]);
+
+    // Turning it off again removes them cleanly.
+    await slot.behavior.emitRealtime("prefs", {
+      prefs: {
+        sidebar: {
+          showRecent: false,
+          showUpNext: false,
+          showPullRequests: false,
+        },
+      },
+    });
+    await waitFor(() => expect(listOf(harbor)).toBeNull());
+    expect(slot.queryByRole("region", { name: "Quay" })).toBeNull();
+    expect(slot.queryByRole("region", { name: "Other" })).toBeNull();
+  });
 });

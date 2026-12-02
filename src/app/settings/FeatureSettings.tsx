@@ -111,6 +111,11 @@ export function SidebarSettings() {
           {row("Archived", prefs.sidebar.showArchived, (showArchived) =>
             update({ sidebar: { showArchived } }),
           )}
+          {row(
+            "Pull requests",
+            prefs.sidebar.showPullRequests,
+            (showPullRequests) => update({ sidebar: { showPullRequests } }),
+          )}
         </SectionRows>
       </SettingsGroup>
       <SettingsGroup title="Home screen">

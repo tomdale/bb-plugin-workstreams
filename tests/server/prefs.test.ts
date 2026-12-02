@@ -52,6 +52,7 @@ describe("Workstreams prefs", () => {
       showRecent: true,
       showSnoozed: true,
       showArchived: true,
+      showPullRequests: true,
       recentLimit: 5,
       groupSort: "alphabetical",
       timestamps: "show",
@@ -59,6 +60,30 @@ describe("Workstreams prefs", () => {
       threadCount: "collapsed",
       needsYouCount: "collapsed",
     });
+  });
+
+  it("persists the sidebar pull requests setting and falls back cleanly on bad values", async () => {
+    expect(
+      parsePrefs({ sidebar: { showPullRequests: "no", showRecent: false } })
+        .sidebar,
+    ).toMatchObject({ showPullRequests: true, showRecent: false });
+    expect(
+      prefsPatchSchema.safeParse({ sidebar: { showPullRequests: "no" } })
+        .success,
+    ).toBe(false);
+    const world = await fakeWorld();
+    try {
+      const db = openDatabase(world.bb);
+      savePrefs(db, { sidebar: { showPullRequests: false } });
+      expect(loadPrefs(db).sidebar).toMatchObject({
+        showPullRequests: false,
+        showArchived: true,
+      });
+      savePrefs(db, { sidebar: { showPullRequests: true } });
+      expect(loadPrefs(db).sidebar.showPullRequests).toBe(true);
+    } finally {
+      await world.harness.lifecycle.dispose();
+    }
   });
 
   it("validates timestamp choices and preserves neighboring preferences", async () => {
