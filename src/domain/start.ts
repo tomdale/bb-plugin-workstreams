@@ -86,7 +86,7 @@ export function startPrompt(input: StartInput): string {
   const githubItems = input.githubContext ?? [];
   const githubSection =
     githubItems.length > 0
-      ? `GitHub metadata fetched for URLs in the opening request (use its title, branch, labels, changed files, and description to identify what the referenced pull request or issue is about and which product or area owns it):\n${githubItems
+      ? `GitHub metadata fetched for URLs in the opening request. It describes the linked pull request or issue (use its title, branch, labels, changed files, and description to identify the subject and owning product or area), while <opening_request> states what the user wants to do with it (for example, reviewing a fix PR is still "reviewing"):\n${githubItems
           .map((item) =>
             tagged(
               "github_context",

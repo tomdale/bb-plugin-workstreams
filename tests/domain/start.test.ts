@@ -115,6 +115,8 @@ describe("start call", () => {
     };
     const prompt = startPrompt(withGitHub);
     expect(prompt).toContain("<github_context>");
+    expect(prompt).toContain("describes the linked pull request or issue");
+    expect(prompt).toContain('reviewing a fix PR is still "reviewing"');
     expect(prompt).toContain("Pull request: acme/monorepo#42 (open)");
     expect(prompt).toContain("Branch: feat/billing-retry -> main");
     expect(prompt).toContain("Labels: area: billing");
