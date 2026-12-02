@@ -36,7 +36,8 @@ export type GroupProps = {
    */
   nested?: boolean;
   /** A nested header's left padding: the step its parent's rows indent by. */
-  nestedIndent?: number;
+  /** Left padding when nested; inherits `--ws-group-slot-indent` by default. */
+  nestedIndent?: number | string;
   collapsed: boolean;
   toggle: () => void;
   onNewThread?: () => void;
@@ -59,7 +60,7 @@ export type GroupProps = {
 export function WorkstreamGroup({
   group,
   nested = false,
-  nestedIndent = childIndent(FULL_SLOT_PX),
+  nestedIndent = `var(--ws-group-slot-indent, ${childIndent(FULL_SLOT_PX)}px)`,
   collapsed,
   toggle,
   onNewThread,

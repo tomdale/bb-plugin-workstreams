@@ -22,8 +22,9 @@ import { StatusMark } from "./StatusMark.tsx";
 import { usePrefsSelector } from "../prefs.ts";
 import { HoverAction, RowActions, RowPressButton } from "./HoverActions.tsx";
 import { SnoozeAction, type SnoozeActionSpec } from "./SnoozeAction.tsx";
-import { rowGeometry } from "./rowGeometry.ts";
-import { FULL_SLOT_PX } from "./statusSlot.ts";
+import { MAX_INDENT, rowGeometry } from "./rowGeometry.ts";
+import { FULL_SLOT_PX, childIndent } from "./statusSlot.ts";
+import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import {
   LOCATION_TRAITS,
   STANDALONE_TRAITS,
@@ -57,7 +58,7 @@ export function Row({
   context,
   placement,
   work,
-  slotWidth = FULL_SLOT_PX,
+  slotWidth,
   subtitle,
   snoozeAction,
   disclosure,
@@ -117,13 +118,22 @@ export function Row({
   const rowStatus = useSidebarThreadRowStatus(thread.id);
   const shortcut = useSidebarThreadShortcut(thread.id);
   const { pullRequest } = experimental_useSidebarThreadPullRequest(thread.id);
-  const { paddingLeft, heightClass, leadingClass, compactActions } =
-    rowGeometry({
-      depth,
-      slotWidth,
-      inGroup: traits.inGroup,
-      hasSubtitle: Boolean(subtitle),
-    });
+  const explicitSlot = slotWidth !== undefined;
+  const {
+    paddingLeft: numericPaddingLeft,
+    heightClass,
+    leadingClass,
+    compactActions,
+  } = rowGeometry({
+    depth,
+    slotWidth,
+    inGroup: traits.inGroup,
+    hasSubtitle: Boolean(subtitle),
+  });
+  const paddingLeft: number | string =
+    !explicitSlot && traits.inGroup && depth > 0
+      ? `calc(${SIDEBAR_GEOMETRY.row.rootInset}px + ${Math.min(depth, MAX_INDENT)} * var(--ws-group-slot-indent, ${childIndent(FULL_SLOT_PX)}px))`
+      : numericPaddingLeft;
 
   // The title reads at full strength; other rows mute it until hovered.
   const bright = thread.isUnread || active || traits.attention;
@@ -179,8 +189,16 @@ export function Row({
           "ws-status-slot",
           disclosure && slotMark && "ws-has-disclosure",
         )}
-        data-collapsed={slotWidth === 0 || undefined}
-        style={{ "--ws-slot-width": `${slotWidth}px` } as CSSProperties}
+        data-collapsed={explicitSlot && slotWidth === 0 ? true : undefined}
+        style={
+          explicitSlot
+            ? ({
+                "--ws-slot-width": `${slotWidth}px`,
+                "--ws-slot-margin": slotWidth === 0 ? "2px" : "0px",
+                "--ws-slot-opacity": slotWidth === 0 ? "0" : "1",
+              } as CSSProperties)
+            : undefined
+        }
       >
         {slotMark ? (
           <StatusMark mark={slotMark} isUnread={thread.isUnread} />

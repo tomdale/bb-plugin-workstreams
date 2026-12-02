@@ -72,15 +72,19 @@
   opacity: 1;
 }
 
-/* Status marks: BB's resolved thread status, drawn by this plugin. The row
-   sets --ws-slot-width to the widest mark its list draws (see
-   `slotWidthOf`); each mark centers in that width. */
+/* Status marks: BB's resolved thread status, drawn by this plugin. Overlay
+   bands set --ws-slot-* on each row; workstream groups inherit
+   --ws-group-slot-* from `.ws-list` so every workstream shares one title left
+   edge without re-rendering every row when the widest mark changes (see
+   `slotWidthOf`). Each mark centers in that width. */
 .ws-status-slot {
   position: relative;
   display: inline-flex;
-  width: var(--ws-slot-width, 14px);
+  width: var(--ws-slot-width, var(--ws-group-slot-width, 14px));
   height: 14px;
-  flex: 0 0 var(--ws-slot-width, 14px);
+  flex: 0 0 var(--ws-slot-width, var(--ws-group-slot-width, 14px));
+  margin-right: var(--ws-slot-margin, var(--ws-group-slot-margin, 0px));
+  opacity: var(--ws-slot-opacity, var(--ws-group-slot-opacity, 1));
   align-items: center;
   justify-content: center;
   transition:

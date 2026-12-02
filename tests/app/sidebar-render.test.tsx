@@ -779,10 +779,15 @@ it("offers a Move to submenu in the row menu", async () => {
 });
 
 it("folds the status slot away only when no row in the group has a mark", async () => {
-  const slots = (slot: Awaited<ReturnType<typeof mount>>, name: string) =>
-    [
-      ...slot.getByRole("region", { name }).querySelectorAll(".ws-status-slot"),
-    ].map((el) => el.hasAttribute("data-collapsed"));
+  const collapsed = (slot: Awaited<ReturnType<typeof mount>>, name: string) => {
+    const region = slot.getByRole("region", { name });
+    const listCollapsed =
+      region.closest(".ws-list")?.hasAttribute("data-group-slot-collapsed") ??
+      false;
+    return [...region.querySelectorAll(".ws-status-slot")].map(
+      (el) => el.hasAttribute("data-collapsed") || listCollapsed,
+    );
+  };
   const quiet = await mount(
     [
       sidebarThread("a", { sectionId: "sec_a", title: "A" }),
@@ -791,7 +796,7 @@ it("folds the status slot away only when no row in the group has a mark", async 
     { settings: { showRecent: false } },
   );
   await quiet.findByRole("region", { name: "Alpha" });
-  expect(slots(quiet, "Alpha")).toEqual([true, true]);
+  expect(collapsed(quiet, "Alpha")).toEqual([true, true]);
   quiet.lifecycle.unmount();
   // Unread alone no longer opens the slot; a slot mark does.
   const unread = await mount(
@@ -802,7 +807,7 @@ it("folds the status slot away only when no row in the group has a mark", async 
     { settings: { showRecent: false } },
   );
   await unread.findByRole("region", { name: "Alpha" });
-  expect(slots(unread, "Alpha")).toEqual([true, true]);
+  expect(collapsed(unread, "Alpha")).toEqual([true, true]);
   unread.lifecycle.unmount();
   const marked = await mount(
     [
@@ -816,7 +821,7 @@ it("folds the status slot away only when no row in the group has a mark", async 
     { settings: { showRecent: false } },
   );
   await marked.findByRole("region", { name: "Alpha" });
-  expect(slots(marked, "Alpha")).toEqual([false, false]);
+  expect(collapsed(marked, "Alpha")).toEqual([false, false]);
   marked.lifecycle.unmount();
 });
 

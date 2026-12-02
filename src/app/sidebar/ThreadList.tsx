@@ -84,6 +84,8 @@ import { headerCounts } from "./presentation.ts";
 import {
   FULL_SLOT_PX,
   bandTitleInset,
+  categoryHeadingInset,
+  childIndent,
   groupSlotWidth,
   slotWidthOf as slotWidthOfRows,
 } from "./statusSlot.ts";
@@ -464,23 +466,27 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
     () => slotWidthOf(shownNeedsRows),
     [shownNeedsRows, ws.server.analysis, ws.server.recaps, spinnerShape],
   );
-  const groupSlots = useMemo(
-    () =>
-      new Map(
-        [...focusedGroups, ...populatedGroups, ...dormantGroups, other].map(
-          (group) => [group, groupSlotWidth(group, ws.work, spinnerShape)],
-        ),
-      ),
-    [
-      focusedGroups,
-      populatedGroups,
-      dormantGroups,
+  const groupSlot = useMemo(() => {
+    let width = 0;
+    for (const group of [
+      ...focusedGroups,
+      ...populatedGroups,
+      ...dormantGroups,
       other,
-      ws.server.analysis,
-      ws.server.recaps,
-      spinnerShape,
-    ],
-  );
+    ]) {
+      width = Math.max(width, groupSlotWidth(group, ws.work, spinnerShape));
+      if (width === FULL_SLOT_PX) break;
+    }
+    return width;
+  }, [
+    focusedGroups,
+    populatedGroups,
+    dormantGroups,
+    other,
+    ws.server.analysis,
+    ws.server.recaps,
+    spinnerShape,
+  ]);
   const rowKey = (row: ThreadRow) => row.thread.id;
   const showMoreControl = showMore || moreCount > 0;
   const upNextItems = useMemo<UpNextItem[]>(
@@ -533,7 +539,7 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
   const renderRow = useCallback<RenderRow>(
     (
       { row, depth, key, disclosureExpanded },
-      { placement, handle, slotWidth = FULL_SLOT_PX, label },
+      { placement, handle, slotWidth, label },
     ) => {
       let context = label;
       if (
@@ -759,7 +765,6 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
       toggleFocus={toggleFocus}
       toggleGroup={toggleGroup}
       renderRow={renderRow}
-      groupSlot={groupSlots.get(group)!}
       pullRequests={pullRequests}
       choosingWorkstream={choosingWorkstream}
       colorOf={colorOf}
@@ -1015,12 +1020,18 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
       <div
         ref={listRef}
         className="ws-list flex flex-col"
+        data-group-slot-collapsed={groupSlot === 0 || undefined}
         style={{
           paddingLeft: SIDEBAR_GEOMETRY.container.paddingX,
           paddingRight: SIDEBAR_GEOMETRY.container.paddingX,
           paddingTop: SIDEBAR_GEOMETRY.container.paddingTop,
           paddingBottom: SIDEBAR_GEOMETRY.container.paddingBottom,
           ["--ws-list-pad-top" as string]: `${SIDEBAR_GEOMETRY.container.paddingTop}px`,
+          ["--ws-group-slot-width" as string]: `${groupSlot}px`,
+          ["--ws-group-slot-margin" as string]: groupSlot === 0 ? "2px" : "0px",
+          ["--ws-group-slot-opacity" as string]: groupSlot === 0 ? "0" : "1",
+          ["--ws-group-slot-indent" as string]: `${childIndent(groupSlot)}px`,
+          ["--ws-group-slot-title-inset" as string]: `${categoryHeadingInset(groupSlot)}px`,
         }}
       >
         {error ? (

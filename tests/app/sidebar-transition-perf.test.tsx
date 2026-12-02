@@ -49,7 +49,7 @@ it("updates every mounted copy of the old and new active threads in Strict Mode"
   expect(errors).not.toHaveBeenCalled();
 });
 
-it("changes the status slot only under the header whose widest mark changed", async () => {
+it("updates the shared workstream status slot via CSS variables without re-rendering other rows", async () => {
   const slot = await mount(
     [
       sidebarThread("a", { sectionId: "sec_a" }),
@@ -58,18 +58,18 @@ it("changes the status slot only under the header whose widest mark changed", as
     ],
     { settings: { showRecent: false, showUpNext: false } },
   );
-  const widths = (name: string) =>
-    [
-      ...slot
-        .getByRole("region", { name })
-        .querySelectorAll<HTMLElement>(".ws-status-slot"),
-    ].map((el) => el.style.getPropertyValue("--ws-slot-width"));
   await slot.findByRole("region", { name: "Beta" });
-  expect(widths("Alpha")).toEqual(["0px", "0px"]);
+  const list = slot.container.querySelector<HTMLElement>(".ws-list")!;
+  expect(list.style.getPropertyValue("--ws-group-slot-width")).toBe("0px");
+  expect(list.style.getPropertyValue("--ws-group-slot-margin")).toBe("2px");
+  expect(list.style.getPropertyValue("--ws-group-slot-opacity")).toBe("0");
+  expect(list.hasAttribute("data-group-slot-collapsed")).toBe(true);
   const renders = vi.spyOn(presentation, "presentRow");
   slot.replaceThread("a", (thread) => ({ ...thread, indicator: "runtime" }));
-  expect(widths("Alpha")).toEqual(["14px", "14px"]);
-  expect(widths("Beta")).toEqual(["0px"]);
-  expect(renders).toHaveBeenCalledTimes(2);
+  expect(list.style.getPropertyValue("--ws-group-slot-width")).toBe("14px");
+  expect(list.style.getPropertyValue("--ws-group-slot-margin")).toBe("0px");
+  expect(list.style.getPropertyValue("--ws-group-slot-opacity")).toBe("1");
+  expect(list.hasAttribute("data-group-slot-collapsed")).toBe(false);
+  expect(renders).toHaveBeenCalledTimes(1);
   slot.lifecycle.unmount();
 });

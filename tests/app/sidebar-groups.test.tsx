@@ -460,13 +460,20 @@ describe("small groups", () => {
     // heading starts at their titles' edge.
     expect(tree(root).className).toBe(tree(arrival).className);
     expect(root.style.paddingLeft).toBe(arrival.style.paddingLeft);
+    const list = root.closest<HTMLElement>(".ws-list")!;
     expect(
       slot.getByRole("heading", { name: "Billing" }).parentElement!.style
         .paddingLeft,
-    ).toBe(`${parseFloat(root.style.paddingLeft) + childIndent(8)}px`);
-    expect(
-      parseFloat(child.style.paddingLeft) - parseFloat(root.style.paddingLeft),
-    ).toBe(childIndent(8));
+    ).toContain("var(--ws-group-slot-title-inset");
+    expect(list.style.getPropertyValue("--ws-group-slot-title-inset")).toBe(
+      `${parseFloat(root.style.paddingLeft) + childIndent(8)}px`,
+    );
+    expect(child.style.paddingLeft).toContain(
+      `calc(${parseFloat(root.style.paddingLeft)}px + 1 * var(--ws-group-slot-indent`,
+    );
+    expect(list.style.getPropertyValue("--ws-group-slot-indent")).toBe(
+      `${childIndent(8)}px`,
+    );
     slot.lifecycle.unmount();
   });
 

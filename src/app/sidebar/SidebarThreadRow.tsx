@@ -33,7 +33,7 @@ export type SidebarThreadRowProps = {
   depth: number;
   context?: string;
   placement: RowLocation;
-  slotWidth: number;
+  slotWidth?: number;
   snoozePrefs: ServerState["snoozePrefs"];
   handlers: RowMenuHandlers;
   disclosureExpanded?: boolean;

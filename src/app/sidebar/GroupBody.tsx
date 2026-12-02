@@ -10,7 +10,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
-import { categoryHeadingInset, childIndent } from "./statusSlot.ts";
+import { FULL_SLOT_PX, categoryHeadingInset } from "./statusSlot.ts";
 import { foldKey, foldDefault, treesOf, visibleEntries } from "./rows.ts";
 import {
   DropTarget,
@@ -48,7 +48,6 @@ export type ThreadTreesProps = {
   label?: string;
   renderRow: RenderRow;
   collapsed?: boolean;
-  slotWidth: number;
   choosingWorkstream: boolean;
   isCollapsed: (id: string, byDefault?: boolean) => boolean;
 };
@@ -62,7 +61,6 @@ export function SortableThreadTree({
   groupId,
   label,
   renderRow,
-  slotWidth,
   choosingWorkstream,
   isCollapsed,
 }: Omit<ThreadTreesProps, "rows"> & {
@@ -82,13 +80,12 @@ export function SortableThreadTree({
           renderRow(entry, {
             placement: "group",
             handle: index === 0 ? handle : undefined,
-            slotWidth,
             label,
           }),
         )}
       </ul>
     ),
-    [visible, renderRow, slotWidth, label],
+    [visible, renderRow, label],
   );
   const topThread = tree[0]!.thread;
   return (
@@ -105,7 +102,8 @@ export function SortableThreadTree({
 
 /**
  * A group's rows as sortable trees; the top row drags the whole tree. Every
- * row under the same top-level header shares a status slot width.
+ * group inherits its status slot width from `--ws-group-slot-*` on `.ws-list`
+ * so titles share one left edge across workstreams without re-rendering rows.
  */
 export const ThreadTrees = memo(
   function ThreadTrees({
@@ -113,7 +111,6 @@ export const ThreadTrees = memo(
     groupId,
     label,
     renderRow,
-    slotWidth,
     choosingWorkstream,
     isCollapsed,
   }: ThreadTreesProps) {
@@ -131,7 +128,6 @@ export const ThreadTrees = memo(
             groupId={groupId}
             label={label}
             renderRow={renderRow}
-            slotWidth={slotWidth}
             choosingWorkstream={choosingWorkstream}
             isCollapsed={isCollapsed}
           />
@@ -146,7 +142,6 @@ export const ThreadTrees = memo(
       before.groupId === after.groupId &&
       before.label === after.label &&
       before.renderRow === after.renderRow &&
-      before.slotWidth === after.slotWidth &&
       before.choosingWorkstream === after.choosingWorkstream &&
       before.isCollapsed === after.isCollapsed),
 );
@@ -155,7 +150,6 @@ export type GroupBodyProps = {
   group: ThreadNode;
   collapsed: boolean;
   renderRow: RenderRow;
-  groupSlot: number;
   /** Which tracked pull requests each group draws, and how a row opens one. */
   pullRequests: PullRequestPlacement;
   choosingWorkstream: boolean;
@@ -174,7 +168,6 @@ export function CategorizedTrees({
   label,
   renderRow,
   collapsed,
-  groupSlot,
   choosingWorkstream,
   colorOf,
   isCollapsed,
@@ -183,7 +176,6 @@ export function CategorizedTrees({
   | "group"
   | "renderRow"
   | "collapsed"
-  | "groupSlot"
   | "choosingWorkstream"
   | "colorOf"
   | "isCollapsed"
@@ -211,7 +203,7 @@ export function CategorizedTrees({
                 : SIDEBAR_GEOMETRY.category.betweenGap,
             marginBottom: SIDEBAR_GEOMETRY.category.afterGap,
             height: SIDEBAR_GEOMETRY.category.height,
-            paddingLeft: categoryHeadingInset(groupSlot),
+            paddingLeft: `var(--ws-group-slot-title-inset, ${categoryHeadingInset(FULL_SLOT_PX)}px)`,
           }}
         >
           <h4
@@ -234,7 +226,6 @@ export function CategorizedTrees({
         label={label}
         renderRow={renderRow}
         collapsed={collapsed}
-        slotWidth={groupSlot}
         choosingWorkstream={choosingWorkstream}
         isCollapsed={isCollapsed}
       />
@@ -272,7 +263,6 @@ export function NestedGroup(
       group={group}
       color={colorOf(group)}
       nested
-      nestedIndent={childIndent(props.groupSlot)}
       sectionRef={sectionRef}
       collapsed={collapsed}
       toggle={toggleThis}
@@ -326,7 +316,6 @@ export const GroupBody = memo(
     (before.collapsed === after.collapsed &&
       before.group === after.group &&
       before.renderRow === after.renderRow &&
-      before.groupSlot === after.groupSlot &&
       before.pullRequests === after.pullRequests &&
       before.choosingWorkstream === after.choosingWorkstream &&
       before.colorOf === after.colorOf &&

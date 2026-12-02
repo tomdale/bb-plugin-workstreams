@@ -57,10 +57,17 @@ const working = { indicator: "runtime" };
 /** The thread rows' geometry in Chrome, by title. */
 async function geometry(
   page: import("playwright-core").Page,
-  region: HTMLElement,
+  root: HTMLElement,
 ) {
+  const listStyle = root
+    .closest<HTMLElement>(".ws-list")
+    ?.getAttribute("style");
+  const markup =
+    listStyle && !root.classList.contains("ws-list")
+      ? `<div class="ws-list" style="${listStyle.replaceAll('"', "&quot;")}">${root.outerHTML}</div>`
+      : root.outerHTML;
   await page.setContent(
-    `<style>:root { font-size: 16px; font-family: sans-serif; } ul { list-style: none; margin: 0; padding: 0; } .ws-row { width: 280px; }${utilities}${pluginStyles}</style>${region.outerHTML}`,
+    `<style>:root { font-size: 16px; font-family: sans-serif; } ul { list-style: none; margin: 0; padding: 0; } .ws-row { width: 280px; }${utilities}${pluginStyles}</style>${markup}`,
   );
   return page.evaluate(() =>
     [...document.querySelectorAll(".ws-row:has(.ws-status-slot)")].map(
@@ -143,10 +150,13 @@ describe("a list's slot width", () => {
         spinner,
       });
       const alpha = await slot.findByRole("region", { name: "Alpha" });
+      const list = alpha.closest<HTMLElement>(".ws-list")!;
+      const width = list.style.getPropertyValue("--ws-group-slot-width");
+      const collapsed = list.hasAttribute("data-group-slot-collapsed");
       const slots = [...alpha.querySelectorAll<HTMLElement>(".ws-status-slot")];
       const result = slots.map((el) => [
-        el.style.getPropertyValue("--ws-slot-width"),
-        el.hasAttribute("data-collapsed"),
+        el.style.getPropertyValue("--ws-slot-width") || width,
+        el.hasAttribute("data-collapsed") || collapsed,
       ]);
       slot.lifecycle.unmount();
       return result;
@@ -264,6 +274,36 @@ describe.skipIf(browserUnavailable)("slot geometry in the browser", () => {
       expect(measured.map((r) => r.slot)).toEqual([8, 8, 8]);
       const at = (title: string) => measured.find((r) => r.title === title)!;
       expect(at("child").slotLeft).toBe(at("parent").titleLeft);
+    },
+  );
+
+  browserTest(
+    "shares one title left edge across workstreams via the list CSS variable",
+    { timeout: 30_000 },
+    async ({ page }) => {
+      const slot = await mount(
+        [
+          sidebarThread("busy", {
+            sectionId: "sec_a",
+            title: "busy",
+            indicator: "runtime",
+          }),
+          sidebarThread("quiet", { sectionId: "sec_b", title: "quiet" }),
+        ],
+        {
+          settings: {
+            showRecent: false,
+            showUpNext: false,
+            timestamps: "hide",
+          },
+        },
+      );
+      await slot.findByRole("region", { name: "Beta" });
+      const list = slot.container.querySelector<HTMLElement>(".ws-list")!;
+      const measured = await geometry(page, list);
+      slot.lifecycle.unmount();
+      expect(measured.map((r) => r.slot)).toEqual([14, 14]);
+      expect(new Set(measured.map((r) => r.titleLeft)).size).toBe(1);
     },
   );
 });
