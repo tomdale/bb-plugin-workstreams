@@ -188,11 +188,14 @@ and groups or to which visible threads are in them starts a pass, unless an
 applicable tidy edit awaits review. Titles and statuses alone do not trigger a
 pass. Once pending edits are decided, a changed tree or thread move starts a
 pass. **Suggest now** runs a pass explicitly and replaces pending tidy edits.
-Tidy sees at most twelve current threads per workstream and twelve threads in No
-workstream, plus accepted and declined decisions. Tidy favors concise,
-meaningful names in context without losing recognizable identities or
-distinctions between workstreams. A top-level workstream whose name starts with
-a group's name also gets a deterministic suggestion to move it into that group.
+Tidy sees at most twelve current threads per workstream (with stored summaries
+when available), up to three non-movable archived context samples for sparse
+workstreams, and twelve threads in No workstream, plus user-created markers,
+still-matching accepted decisions, recent manual moves, and declined
+suggestions. Tidy favors concise, meaningful names in context without losing
+recognizable identities or distinctions between workstreams. Workstreams
+automatically retires a split to stale when fewer than two proposed workstreams
+keep threads or newer threads outnumber the remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change

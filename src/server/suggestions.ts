@@ -22,7 +22,6 @@ import {
   describeEdit,
   editKey,
   mootEdit,
-  prefixMoves,
   refusal,
   splitNow,
   type Held,
@@ -156,6 +155,41 @@ function wireDelta(
         ),
       }
     : null;
+}
+
+/** How many archived context samples tidy sees for sparse workstreams. */
+const ARCHIVED_SAMPLES_TARGET = 3;
+/** Max characters of stored analysis work summary per thread in tidy. */
+const TIDY_WORK_CHARS = 260;
+
+/** Extracts a concise work summary and stored title from a ws_analysis JSON row. */
+function readStoredWork(raw: string): { title?: string; work?: string } {
+  try {
+    const parsed = JSON.parse(raw) as {
+      title?: unknown;
+      goal?: unknown;
+      digest?: unknown;
+      recap?: unknown;
+    };
+    const text = (value: unknown) =>
+      typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+    const title = text(parsed.title) || undefined;
+    const goal = text(parsed.goal);
+    const digest = text(parsed.digest);
+    const recap = text(parsed.recap);
+    const summary =
+      goal && digest
+        ? digest.toLowerCase().startsWith(goal.toLowerCase().slice(0, 32))
+          ? digest
+          : `${goal} ${digest}`
+        : goal || digest || recap;
+    return {
+      ...(title ? { title } : {}),
+      ...(summary ? { work: summary.slice(0, TIDY_WORK_CHARS) } : {}),
+    };
+  } catch {
+    return {};
+  }
 }
 
 const TIDY_KEY = "suggestions_tidy";
@@ -322,13 +356,8 @@ export class Suggestions {
     const run = (async () => {
       try {
         this.error = null;
-        try {
-          await this.splits(options.manual);
-          await this.tidy(options.manual);
-        } finally {
-          // After tidy, whose fresh pass replaces the edits still waiting.
-          this.prefixes();
-        }
+        await this.splits(options.manual);
+        await this.tidy(options.manual);
       } catch (error) {
         // A pause is told to whoever asked, and is not a pass, failed or not.
         if (error instanceof SpendCapError) this.error = lastError;
@@ -608,11 +637,26 @@ export class Suggestions {
         fingerprint: memo.fingerprint ?? fingerprint,
       } satisfies TidyMemo),
     );
+    const held = this.held();
+    const tidyThreads = this.tidyThreads(workstreams, held);
+    const activeCheckouts = new Set(
+      tidyThreads
+        .map((thread) => thread.checkout)
+        .filter((checkout): checkout is string => Boolean(checkout)),
+    );
+    const workstreamNames = workstreams.map((w) => w.name.toLowerCase());
+    const coordination = this.deps
+      .coordination()
+      .filter(
+        (path) =>
+          activeCheckouts.has(path) ||
+          workstreamNames.some((name) => path.toLowerCase().includes(name)),
+      );
     const input = {
       workstreams,
-      held: this.held(),
-      threads: this.threads(),
-      coordination: this.deps.coordination(),
+      held,
+      threads: tidyThreads,
+      coordination,
       decisions: this.decisions(),
       declined: this.declined(),
     };
@@ -655,13 +699,6 @@ export class Suggestions {
       );
     })();
     this.failedFingerprint = null;
-  }
-
-  /** Proposes the moves workstream names imply (see `prefixMoves`). */
-  private prefixes(): void {
-    const pass = randomUUID();
-    for (const { edit, reason } of prefixMoves(this.tree()))
-      this.propose(pass, "edit", edit, reason, null);
   }
 
   // Shared ----------------------------------------------------------------
@@ -737,6 +774,80 @@ export class Suggestions {
       checkout: this.deps.checkout(thread.id),
       workstreamId: assignments[thread.id]?.workstreamId ?? null,
     }));
+  }
+
+  /**
+   * Threads for a tidy pass: visible threads enriched with their stored
+   * analysis goal/digest, plus up to `ARCHIVED_SAMPLES_TARGET` archived
+   * context samples for sparse workstreams so tidy never judges archived-only
+   * workstreams from a bare description.
+   */
+  private tidyThreads(
+    workstreams: readonly Workstream[],
+    held: Held,
+  ): SuggestThread[] {
+    const base = this.threads();
+    const visibleIds = new Set(base.map((thread) => thread.id));
+    const visibleWork = new Map<string, string>();
+    if (base.length > 0) {
+      const rows = this.deps.db
+        .prepare(
+          "SELECT thread_id, result FROM ws_analysis WHERE thread_id IN (SELECT value FROM json_each(?))",
+        )
+        .all(JSON.stringify(base.map((thread) => thread.id))) as {
+        thread_id: string;
+        result: string;
+      }[];
+      for (const row of rows) {
+        const { work } = readStoredWork(row.result);
+        if (work) visibleWork.set(row.thread_id, work);
+      }
+    }
+    const visibleCount = new Map<string, number>();
+    const out: SuggestThread[] = base.map((thread) => {
+      if (thread.workstreamId)
+        visibleCount.set(
+          thread.workstreamId,
+          (visibleCount.get(thread.workstreamId) ?? 0) + 1,
+        );
+      const work = visibleWork.get(thread.id);
+      return work ? { ...thread, work } : thread;
+    });
+    const parents = new Set(workstreams.map((w) => w.parentId));
+    const archivedQuery = this.deps.db.prepare(
+      `SELECT s.thread_id, a.result, c.path
+       FROM ws_thread_workstream s
+       LEFT JOIN ws_analysis a ON a.thread_id = s.thread_id
+       LEFT JOIN ws_thread_checkout c ON c.thread_id = s.thread_id
+       WHERE s.workstream_id = ?
+       ORDER BY COALESCE(a.at, 0) DESC, s.thread_id DESC`,
+    );
+    for (const workstream of workstreams) {
+      if (parents.has(workstream.id)) continue;
+      const shown = visibleCount.get(workstream.id) ?? 0;
+      const needed = ARCHIVED_SAMPLES_TARGET - shown;
+      if (needed <= 0 || (held[workstream.id] ?? 0) <= shown) continue;
+      let added = 0;
+      for (const row of archivedQuery.all(workstream.id) as {
+        thread_id: string;
+        result: string | null;
+        path: string | null;
+      }[]) {
+        if (visibleIds.has(row.thread_id)) continue;
+        const stored = row.result ? readStoredWork(row.result) : {};
+        if (!stored.title && !stored.work) continue;
+        out.push({
+          id: row.thread_id,
+          title: stored.title ?? "Archived thread",
+          checkout: row.path ?? null,
+          ...(stored.work ? { work: stored.work } : {}),
+          workstreamId: workstream.id,
+          archived: true,
+        });
+        if (++added >= needed) break;
+      }
+    }
+    return out;
   }
 
   private tree(): TreeState {
@@ -1108,29 +1219,107 @@ export class Suggestions {
   /** What you decided by hand, for tidy's memory. */
   private decisions(): string[] {
     const workstreams = this.deps.workstreamStore.list();
+    const byId = new Map(workstreams.map((w) => [w.id, w]));
     const titles = new Map(this.deps.threads().map((r) => [r.id, r.title]));
     const assignments = this.deps.workstreamStore.assignments();
-    const moved = Object.values(assignments)
-      .filter(
-        (a) =>
-          a.provenance === "manual" &&
-          a.workstreamId &&
-          !a.inheritedFrom &&
-          titles.has(a.threadId),
+    const manualThreads = Object.values(assignments).filter(
+      (a) =>
+        a.provenance === "manual" &&
+        a.workstreamId &&
+        !a.inheritedFrom &&
+        titles.has(a.threadId),
+    );
+    const analysisAt = new Map<string, number>();
+    if (manualThreads.length > 0) {
+      for (const row of this.deps.db
+        .prepare(
+          "SELECT thread_id, at FROM ws_analysis WHERE thread_id IN (SELECT value FROM json_each(?))",
+        )
+        .all(JSON.stringify(manualThreads.map((a) => a.threadId))) as {
+        thread_id: string;
+        at: number;
+      }[])
+        analysisAt.set(row.thread_id, row.at);
+    }
+    const moved = manualThreads
+      .sort(
+        (a, b) =>
+          (analysisAt.get(b.threadId) ?? 0) -
+            (analysisAt.get(a.threadId) ?? 0) ||
+          a.threadId.localeCompare(b.threadId),
       )
       .slice(0, 20)
       .map(
         (a) =>
           `You moved “${titles.get(a.threadId)}” to ${workstreamPath(a.workstreamId!, workstreams)}`,
       );
-    const accepted = (
-      this.deps.db
-        .prepare(
-          "SELECT summary FROM ws_suggestion WHERE status = 'accepted' ORDER BY decided_at DESC LIMIT 15",
-        )
-        .all() as { summary: string }[]
-    ).map((row) => `You accepted: ${row.summary}`);
+    const acceptedRows = this.deps.db
+      .prepare(
+        "SELECT kind, body, summary, pass_id FROM ws_suggestion WHERE status = 'accepted' ORDER BY decided_at DESC LIMIT 30",
+      )
+      .all() as {
+      kind: "split" | "edit";
+      body: string;
+      summary: string;
+      pass_id: string;
+    }[];
+    const accepted = acceptedRows
+      .filter((row) =>
+        this.stillReflectsAccepted(row, workstreams, byId, assignments),
+      )
+      .slice(0, 15)
+      .map((row) => `You accepted: ${row.summary}`);
     return [...accepted, ...moved];
+  }
+
+  /**
+   * Whether an accepted suggestion still matches the current tree, so stale
+   * history the user has since reorganized away from does not contradict the
+   * current tree in tidy's prompt.
+   */
+  private stillReflectsAccepted(
+    row: { kind: "split" | "edit"; body: string; pass_id: string },
+    workstreams: readonly Workstream[],
+    byId: ReadonlyMap<string, Workstream>,
+    assignments: ReturnType<WorkstreamStore["assignments"]>,
+  ): boolean {
+    try {
+      const body = JSON.parse(row.body) as TidyEdit | Split;
+      if ("workstreams" in body)
+        return (
+          byId.has(body.workstreamId) &&
+          workstreams.some((w) => w.parentId === body.workstreamId)
+        );
+      const edit = this.resolve(body, row.pass_id);
+      switch (edit.op) {
+        case "merge":
+          return byId.has(edit.into) && !byId.has(edit.from);
+        case "move-workstream": {
+          const current = byId.get(edit.workstream);
+          return Boolean(
+            current &&
+            current.parentId === edit.parent &&
+            (edit.parent === null || byId.has(edit.parent)),
+          );
+        }
+        case "rename": {
+          const current = byId.get(edit.workstream);
+          return Boolean(
+            current && current.name.toLowerCase() === edit.name.toLowerCase(),
+          );
+        }
+        case "group":
+          return workstreams.some(
+            (w) =>
+              w.parentId === edit.parent &&
+              w.name.toLowerCase() === edit.name.toLowerCase(),
+          );
+        case "move-thread":
+          return assignments[edit.thread]?.workstreamId === edit.workstream;
+      }
+    } catch {
+      return false;
+    }
   }
 
   /** Suggestions you declined, newest first, for tidy's memory. */

@@ -91,7 +91,7 @@ export const DEFAULT_MODELS = {
   /** Reviewed changes to the workstreams and groups. */
   suggestion: {
     kind: "gateway",
-    model: "anthropic/claude-sonnet-5.5",
+    model: "openai/gpt-6.1-sol",
     reasoningLevel: "medium",
   },
 } as const satisfies Record<string, ModelChoice>;

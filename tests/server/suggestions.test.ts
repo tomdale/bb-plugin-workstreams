@@ -538,18 +538,24 @@ describe("retiring", () => {
   });
 });
 
-describe("moves workstream names imply", () => {
-  it("proposes one without a model call, and applies it with the old name as an alias", async () => {
-    let tidyCalls = 0;
+describe("move-workstream with rename and context enrichment", () => {
+  it("applies a tidy move-workstream rename and keeps the old name as an alias", async () => {
     const { w, workstreamStore, run, decide, rpc } = await setup({
-      tidy: () => {
-        tidyCalls++;
-        return { edits: [] };
-      },
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "move-workstream",
+            workstream: "beacon-code-review",
+            parent: "beacon",
+            name: "Code Review",
+            reason: "Beacon Code Review is Beacon's pull request review area.",
+          }),
+        ],
+      }),
     });
-    const agent = workstreamStore.create("Vercel Agent", "");
-    const auto = workstreamStore.create("Automations", "", agent.id);
-    const review = workstreamStore.create("Vercel Agent Code Review", "");
+    const beacon = workstreamStore.create("Beacon", "");
+    const auto = workstreamStore.create("Automations", "", beacon.id);
+    const review = workstreamStore.create("Beacon Code Review", "");
     w.addThread("t1", { title: "Alert triage" });
     workstreamStore.assign("t1", auto.id);
     w.addThread("t2", { title: "Approve PRs" });
@@ -558,15 +564,176 @@ describe("moves workstream names imply", () => {
     const state = await run();
     const move = state.suggestions.find((s) => s.status === "pending");
     expect(move).toMatchObject({
-      summary: "Move Vercel Agent Code Review into Vercel Agent as Code Review",
-      reason: "Its name begins with Vercel Agent, so it belongs in that group.",
+      summary: "Move Beacon Code Review into Beacon as Code Review",
+      reason: "Beacon Code Review is Beacon's pull request review area.",
     });
-    expect(tidyCalls).toBe(1);
     expect((await decide([move!.id], "accept")).applied).toEqual([move!.id]);
     const moved = workstreamStore.getById(review.id)!;
-    expect(moved).toMatchObject({ name: "Code Review", parentId: agent.id });
-    expect(moved.aliases).toContain("Vercel Agent Code Review");
+    expect(moved).toMatchObject({ name: "Code Review", parentId: beacon.id });
+    expect(moved.aliases).toContain("Beacon Code Review");
     expect(workstreamStore.assignment("t2").workstreamId).toBe(review.id);
+  });
+
+  it("includes stored thread digests, archived samples for sparse workstreams, and user-created provenance in tidy", async () => {
+    const prompts: string[] = [];
+    const { w, workstreamStore, run, rpc } = await setup({
+      tidy: (prompt) => {
+        prompts.push(prompt);
+        return { edits: [] };
+      },
+    });
+    const db = openDatabase(w.bb);
+    const liveWs = workstreamStore.create("Harbor", "Core app");
+    const archWs = workstreamStore.create("Quill", "Agent harness");
+    w.addThread("live-1", { title: "Reviewing PR 42" });
+    workstreamStore.assign("live-1", liveWs.id);
+    w.addThread("arch-1", {
+      title: "Compaction study",
+      archivedAt: Date.now(),
+    });
+    workstreamStore.assign("arch-1", archWs.id);
+    db.prepare(
+      "INSERT INTO ws_analysis(thread_id, revision, at, result) VALUES (?, 1, 100, ?)",
+    ).run(
+      "live-1",
+      JSON.stringify({
+        title: "Reviewing PR 42",
+        goal: "Audit Harbor sidebar routing changes in PR 42.",
+        state: "complete",
+      }),
+    );
+    db.prepare(
+      "INSERT INTO ws_analysis(thread_id, revision, at, result) VALUES (?, 1, 200, ?)",
+    ).run(
+      "arch-1",
+      JSON.stringify({
+        title: "Explaining compaction",
+        goal: "Explain how Quill summarizes old turns on context overflow.",
+        state: "complete",
+      }),
+    );
+    await rpc("refresh");
+    await run();
+    expect(prompts[0]).toContain(
+      "[harbor] Harbor — Core app (1 thread; user-created)",
+    );
+    expect(prompts[0]).toContain(
+      "Audit Harbor sidebar routing changes in PR 42.",
+    );
+    expect(prompts[0]).toContain(
+      "[archived] Explaining compaction — Explain how Quill summarizes old turns on context overflow.",
+    );
+  });
+
+  it("drops obsolete accepted suggestions from tidy memory and auto-retires broken splits", async () => {
+    const prompts: string[] = [];
+    let splitCalls = 0;
+    const { w, workstreamStore, run, decide, rpc } = await setup({
+      split: () =>
+        splitCalls++ === 0
+          ? {
+              reason: "Separates routing from switchers.",
+              workstreams: [
+                { name: "Routing", description: "Navigation" },
+                { name: "Switcher", description: "Scope picker" },
+              ],
+              threads: [
+                { id: "r1", workstream: "Routing" },
+                { id: "r2", workstream: "Switcher" },
+                { id: "r3", workstream: "Switcher" },
+              ],
+            }
+          : { reason: "Keep as one.", workstreams: [], threads: [] },
+      tidy: (prompt) => {
+        prompts.push(prompt);
+        return {
+          edits:
+            prompts.length === 1
+              ? [
+                  tidyEdit({
+                    op: "move-workstream",
+                    workstream: "plugin-a",
+                    parent: "harbor",
+                    reason: "Plugin A sits under Harbor.",
+                  }),
+                ]
+              : [],
+        };
+      },
+    });
+    const harbor = workstreamStore.create("Harbor", "Core app");
+    workstreamStore.create("App", "Native UI", harbor.id);
+    const pluginA = workstreamStore.create("Plugin A", "External plugin");
+    const dash = workstreamStore.create("Dashboard", "Web UI");
+    w.addThread("t1", { title: "Fix nav" });
+    w.addThread("t2", { title: "Mock switcher" });
+    w.addThread("t3", { title: "Run switcher tests" });
+    for (const id of ["t1", "t2", "t3"]) workstreamStore.assign(id, dash.id);
+    await rpc("refresh");
+    const first = await run();
+    const move = first.suggestions.find((s) => s.kind === "edit")!;
+    const split = first.suggestions.find((s) => s.kind === "split")!;
+    await decide([move.id], "accept");
+    expect(workstreamStore.getById(pluginA.id)?.parentId).toBe(harbor.id);
+
+    // User later moves Plugin A back to top level and moves t1 out of Dashboard
+    // so only one split bucket keeps threads.
+    workstreamStore.move(pluginA.id, null);
+    workstreamStore.assign("t1", pluginA.id);
+    await rpc("organizeStatus", { action: "rebuild" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { state } = await rpc<{ state: SuggestionsStateWire }>("suggestions");
+    expect(state.suggestions.find((s) => s.id === split.id)).toMatchObject({
+      status: "stale",
+      problem:
+        "Nothing left to change: Only one of its workstreams still has threads.",
+    });
+
+    prompts.length = 0;
+    await run();
+    expect(prompts[0]).not.toContain("Move Plugin A into Harbor");
+  });
+
+  it("includes only multi-workstream coordination checkouts in tidy, not single-product repos", async () => {
+    const prompts: string[] = [];
+    const { w, workstreamStore, run, rpc } = await setup({
+      tidy: (prompt) => {
+        prompts.push(prompt);
+        return { edits: [] };
+      },
+    });
+    const db = openDatabase(w.bb);
+    const a = workstreamStore.create("Alpha", "Alpha product");
+    const b = workstreamStore.create("Beta", "Beta product");
+    const c = workstreamStore.create("Gamma", "Gamma product");
+    // Single-product checkout where 4/4 threads belong to Alpha despite pointing elsewhere.
+    for (let i = 1; i <= 4; i++) {
+      w.addThread(`prod-${i}`, { title: `Alpha work ${i}` });
+      workstreamStore.assign(`prod-${i}`, a.id);
+      db.prepare(
+        "INSERT INTO ws_thread_checkout(thread_id, path, elsewhere) VALUES (?, '/work/alpha/main', 1)",
+      ).run(`prod-${i}`);
+    }
+    // True coordination hub spanning 3 distinct workstreams evenly.
+    for (const [id, ws] of [
+      ["hub-1", a],
+      ["hub-2", b],
+      ["hub-3", c],
+    ] as const) {
+      w.addThread(id, { title: `Hub work ${id}` });
+      workstreamStore.assign(id, ws.id);
+      db.prepare(
+        "INSERT INTO ws_thread_checkout(thread_id, path, elsewhere) VALUES (?, '/work/hub', 1)",
+      ).run(id);
+    }
+    await rpc("refresh");
+    await run();
+    const coordinationBlock =
+      prompts[0]!.match(/<coordination>[\s\S]*?<\/coordination>/)?.[0] ?? "";
+    expect(coordinationBlock).toBe(
+      "<coordination>\n- /work/hub\n</coordination>",
+    );
   });
 });
 

@@ -45,20 +45,23 @@ describe("splitNow", () => {
     expect(now).toMatchObject({ arrivals: ["n1"], problem: null });
   });
 
-  it("stops when more threads joined than remain", () => {
+  it("retires when more threads joined than remain", () => {
     expect(
-      splitNow(split, tree({ a1: "auto", n1: "auto", n2: "auto" })).problem,
-    ).toBe("2 threads joined Automations since; ask again to include them.");
+      splitNow(split, tree({ a1: "auto", n1: "auto", n2: "auto" })),
+    ).toMatchObject({
+      problem: "2 threads joined Automations since; ask again to include them.",
+      moot: true,
+    });
   });
 
-  it("stops when none of its threads remain, or the split leaves one workstream", () => {
+  it("retires when none of its threads remain, or the split leaves one workstream", () => {
     expect(splitNow(split, tree({ n1: "auto" }))).toMatchObject({
       problem: "None of its threads are in Automations anymore.",
       moot: true,
     });
     expect(splitNow(split, tree({ a1: "auto", a2: "auto" }))).toMatchObject({
       problem: "Only one of its workstreams still has threads.",
-      moot: false,
+      moot: true,
     });
     expect(splitNow(split, tree({}, [])).problem).toBe(
       "None of its threads are in Automations anymore.",

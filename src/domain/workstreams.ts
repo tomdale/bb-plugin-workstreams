@@ -8,6 +8,8 @@ export type Workstream = {
   description: string;
   parentId: string | null;
   aliases: string[];
+  /** Whether the user created this workstream or Workstreams discovered it. */
+  origin?: "user" | "discovered";
   projectId?: string | null;
   projectSource?: "manual" | "learned" | "disabled" | null;
   projectRevision?: number;

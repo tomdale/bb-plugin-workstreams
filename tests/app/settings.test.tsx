@@ -39,7 +39,7 @@ const MODELS = [
   ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.1-sol"],
   ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.1-sol"],
   ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
-  ["Suggest changes", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
+  ["Suggest changes", "vercel-ai-gateway/openai/gpt-6.1-sol"],
 ] as const;
 
 afterEach(cleanup);

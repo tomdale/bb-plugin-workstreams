@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  mootEdit,
-  prefixMoves,
-  refusal,
-  type TreeState,
-} from "../../src/domain/tidy.ts";
+import { mootEdit, refusal, type TreeState } from "../../src/domain/tidy.ts";
 
 const state: TreeState = {
   workstreams: [
@@ -59,88 +54,5 @@ describe("mootEdit", () => {
     expect(refusal(edit, state)).toBe(
       "Workstreams go at most two levels deep.",
     );
-  });
-});
-
-describe("prefixMoves", () => {
-  const tree = (
-    workstreams: TreeState["workstreams"],
-    held: TreeState["held"] = {},
-  ): TreeState => ({ workstreams, held, threadWorkstream: {} });
-
-  it("moves a top-level workstream under the group its name begins with", () => {
-    const moves = prefixMoves(
-      tree([
-        { id: "va", name: "Vercel Agent", parentId: null },
-        { id: "auto", name: "Automations", parentId: "va" },
-        { id: "cr", name: "Vercel Agent Code Review", parentId: null },
-        // A workstream with no children isn't a group to move under.
-        { id: "v", name: "Vercel", parentId: null },
-      ]),
-    );
-    expect(moves).toEqual([
-      {
-        edit: {
-          op: "move-workstream",
-          workstream: "cr",
-          parent: "va",
-          name: "Code Review",
-        },
-        reason:
-          "Its name begins with Vercel Agent, so it belongs in that group.",
-      },
-    ]);
-  });
-
-  it("moves under a matching owner only when the subtree still fits two levels", () => {
-    const moves = prefixMoves(
-      tree([
-        { id: "va", name: "Vercel Agent", parentId: null },
-        { id: "auto", name: "Automations", parentId: "va" },
-        { id: "v", name: "Vercel", parentId: null },
-        { id: "iv", name: "Inside Vercel", parentId: "v" },
-        { id: "cr", name: "Vercel Agent Code Review", parentId: null },
-      ]),
-    );
-    expect(moves.map((m) => m.edit)).toEqual([
-      {
-        op: "move-workstream",
-        workstream: "cr",
-        parent: "va",
-        name: "Code Review",
-      },
-    ]);
-  });
-
-  it("matches whole words and leaves nested workstreams where they are", () => {
-    expect(
-      prefixMoves(
-        tree([
-          { id: "bb", name: "bb", parentId: null },
-          { id: "fx", name: "bb-plugin-fx-provider", parentId: null },
-          { id: "bb-todo", name: "Todo", parentId: "bb" },
-          { id: "w", name: "Workstreams", parentId: null },
-          { id: "w-ui", name: "UI", parentId: "w" },
-          { id: "x", name: "Other", parentId: null },
-          { id: "wp", name: "Workstreams Plugin", parentId: "x" },
-        ]),
-      ),
-    ).toEqual([]);
-  });
-
-  it("doesn't move a workstream under one that holds threads", () => {
-    expect(
-      prefixMoves(
-        tree(
-          [
-            { id: "w", name: "Workstreams", parentId: null },
-            { id: "w-ui", name: "UI", parentId: "w" },
-            { id: "wp", name: "Workstreams Plugin", parentId: null },
-          ],
-          // A legacy group holding threads beside its workstreams.
-          { w: 2 },
-        ),
-      ),
-    ).toEqual([]);
   });
 });

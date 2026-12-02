@@ -265,4 +265,57 @@ describe("tidyPrompt", () => {
       '"Beacon Code Review" in "Beacon" becomes "Code Review"',
     );
   });
+
+  it("marks user-created workstreams and renders archived samples without movable IDs", () => {
+    const enriched: TidyInput = {
+      ...input,
+      workstreams: [
+        { ...workstream("beacon", "Beacon"), origin: "user" },
+        workstream("auto", "Automations", "beacon"),
+        { ...workstream("review", "Beacon Code Review"), origin: "discovered" },
+      ],
+      threads: [
+        {
+          id: "live-1",
+          title: "Live automation",
+          work: "Debugging trigger retries.",
+          checkout: null,
+          workstreamId: "auto",
+        },
+        {
+          id: "arch-1",
+          title: "Old review",
+          work: "Evaluated approval rules.",
+          checkout: null,
+          workstreamId: "review",
+          archived: true,
+        },
+      ],
+    };
+    const prompt = tidyPrompt(enriched);
+    expect(prompt).toContain("[beacon] Beacon (group; user-created)");
+    expect(prompt).toContain(
+      "[r1] Live automation — Debugging trigger retries.",
+    );
+    expect(prompt).toContain(
+      "[archived] Old review — Evaluated approval rules.",
+    );
+    expect(prompt).not.toContain("[r2]");
+    expect(
+      parseTidy(
+        JSON.stringify({
+          edits: [
+            edit({ op: "move-thread", thread: "archived", workstream: "auto" }),
+            edit({ op: "move-thread", thread: "r2", workstream: "auto" }),
+            edit({
+              op: "move-thread",
+              thread: "r1",
+              workstream: "beacon-code-review",
+            }),
+          ],
+        }),
+        enriched,
+      ).map((entry) => entry.edit),
+    ).toEqual([{ op: "move-thread", thread: "live-1", workstream: "review" }]);
+  });
 });

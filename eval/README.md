@@ -146,14 +146,16 @@ workstreams and groups, and drops edits the structure's rules refuse, as
 production does. Each case in `eval/tidy-cases.ts` lists edits that must appear
 (moving a workstream into the product it is part of, a capability joining its
 product's group rather than a third level, renames that remove a repeated parent
-name, one home for a near-duplicate) and edits that must not (moving a personal
-tool into a work product whose capability has a similar name). Every case is a
-valid two-level tree. The report lists each reason that doesn't mention a
-workstream or thread from its own edit (`offWorkstream`) and each edit
-production would refuse, with the rule it breaks (`refused`); a case that
-expects a rename passes only when the move or rename gives the expected name.
+name, one home for a near-duplicate, refiling a clearly misfiled thread using
+its work summary) and edits that must not (moving a personal tool into a work
+product, merging distinct archived-only products, moving user-created top-level
+plugin workstreams into a group whose description keeps them outside). Every
+case is a valid two-level tree. A run fails when any edit would be refused by
+production rules (`refused`), when any reason fails to mention a workstream or
+thread from its own edit (`offWorkstream`), when a clean-tree case exceeds
+`maxEdits`, or when a rename misses its expected name.
 
-- `EVAL_MODEL`: model ID; default `anthropic/claude-sonnet-5.5`
+- `EVAL_MODEL`: model ID; default `openai/gpt-6.1-sol`
 - `EVAL_REASONING_LEVEL`: default `medium`
 - `EVAL_REPETITIONS`: repeat each case 1–20 times; default `3`
 - `EVAL_CASE`: run one case by ID

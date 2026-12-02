@@ -208,6 +208,7 @@ const workstreamSchema = z.object({
   description: z.string(),
   parentId: z.string().nullable(),
   aliases: z.array(z.string()),
+  origin: z.enum(["user", "discovered"]).optional(),
   projectId: z.string().min(1).nullable().optional(),
   projectSource: z
     .enum(["manual", "learned", "disabled"])

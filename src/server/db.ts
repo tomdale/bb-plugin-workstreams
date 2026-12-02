@@ -793,6 +793,21 @@ const MIGRATIONS = [
   // Which turn opened a durable question, so a newer turn or a recap from a
   // newer turn can supersede it.
   "ALTER TABLE ws_question ADD COLUMN turn_id TEXT",
+  // Upgrade installations still on the previous Suggest changes default
+  // (claude-sonnet-5.5 at medium) to openai/gpt-6.1-sol at medium, leaving
+  // custom model, reasoning, or service-tier choices untouched.
+  `UPDATE ws_meta
+     SET value = json_set(
+       value,
+       '$.organize.suggestionModel',
+       json('{"kind":"gateway","model":"openai/gpt-6.1-sol","reasoningLevel":"medium"}')
+     )
+   WHERE key = 'prefs'
+     AND json_valid(value)
+     AND json_extract(value, '$.organize.suggestionModel.kind') = 'gateway'
+     AND json_extract(value, '$.organize.suggestionModel.model') = 'anthropic/claude-sonnet-5.5'
+     AND json_extract(value, '$.organize.suggestionModel.reasoningLevel') = 'medium'
+     AND json_type(value, '$.organize.suggestionModel.serviceTier') IS NULL`,
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

@@ -53,7 +53,7 @@ const cleanAliases = (aliases: readonly string[]) => [
 type Row = Record<string, unknown>;
 
 const WORKSTREAM_COLUMNS =
-  "id, name, description, parent_id, aliases, project_id, project_source, project_revision";
+  "id, name, description, parent_id, aliases, origin, project_id, project_source, project_revision";
 
 type WorkstreamRow = {
   id: string;
@@ -61,6 +61,7 @@ type WorkstreamRow = {
   description: string;
   parent_id: string | null;
   aliases: string;
+  origin: string;
   project_id: string | null;
   project_source: Workstream["projectSource"];
   project_revision: number;
@@ -72,6 +73,7 @@ const toWorkstream = (row: WorkstreamRow): Workstream => ({
   description: row.description,
   parentId: row.parent_id,
   aliases: JSON.parse(row.aliases) as string[],
+  origin: row.origin === "discovered" ? "discovered" : "user",
   projectId: row.project_id,
   projectSource: row.project_source,
   projectRevision: row.project_revision,
@@ -504,6 +506,7 @@ export class WorkstreamStore {
       description: cleanDescription,
       parentId,
       aliases: cleanAliasList,
+      origin: "discovered",
       projectId: null,
       projectSource: null,
       projectRevision: 0,
@@ -566,6 +569,7 @@ export class WorkstreamStore {
         description: cleanDescription,
         parentId,
         aliases: cleanAliasList,
+        origin: "user",
         projectId: null,
         projectSource: null,
         projectRevision: 0,

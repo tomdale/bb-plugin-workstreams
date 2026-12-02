@@ -340,9 +340,10 @@ create workstreams.
 Workstreams proposes changes to your workstreams and groups and applies them
 only when you accept them: from the count on the sidebar's Workstreams heading,
 on **Organize**, or with `bb workstreams suggestions`. Suggestions use the
-**Suggest changes** model and categories the **Arrange categories** model (both
-default `anthropic/claude-sonnet-5.5`, reasoning `medium`). Turning off
-**Suggest changes** does not disable automatic categories.
+**Suggest changes** model (default `openai/gpt-6.1-sol`, reasoning `medium`),
+and categories use the **Arrange categories** model (default
+`anthropic/claude-sonnet-5.5`, reasoning `medium`). Turning off **Suggest
+changes** does not disable automatic categories.
 
 - **Splits:** When a workstream choice identifies a distinct lasting area inside
   a workstream that holds threads, Workstreams asks for a split: the new
@@ -351,31 +352,30 @@ default `anthropic/claude-sonnet-5.5`, reasoning `medium`). Turning off
   split must identify supported, independent areas, useful specificity, and a
   destination for every thread. The classifier can conclude that no lasting
   split is supported. Only acceptance creates the new workstreams; a workstream
-  already in a group cannot be split.
+  already in a group cannot be split. Workstreams automatically retires a split
+  to stale when fewer than two proposed workstreams keep threads or newer
+  threads outnumber the remaining ones.
 - **Other changes:** At most `8` changes per pass (merge into, move a workstream
   into or out of a group, possibly renamed, rename, group related workstreams,
   move a thread), each with a one-line reason. A move into a group drops the
   words the names share: "Vercel Agent Code Review" moves into "Vercel Agent" as
-  "Code Review". With **Suggest changes** on, a pass runs after changes to your
-  workstreams or to which visible threads are in them settle. Checks are
-  debounced by two seconds; titles and statuses alone do not start a pass.
-  Applicable changes waiting for review pause automatic passes; after a
-  decision, changed work is assessed. **Suggest now** runs splits and a pass
-  right away, replacing pending changes. A pass sees at most `12` threads per
-  workstream and `12` threads under Other; it can propose thread moves only for
-  the threads shown in that call. Workstream and thread IDs in its answer can
-  include the brackets shown in the prompt; unknown workstreams and threads not
-  shown in the pass are still rejected.
-- **Names:** A workstream outside any group whose name begins with a group's
-  whole name ("Vercel Agent Code Review" beside "Vercel Agent") gets a
-  suggestion to move into that group, renamed without the shared words ("Code
-  Review"); the old name stays as an alias. These need no model call, so they
-  appear whenever your workstreams change. A pass can also suggest clearer, more
-  concise names in context, preserving recognizable identities and distinctions
-  between workstreams.
-- **Memory:** A pass sees the workstreams you moved threads to, the suggestions
-  you accepted, and the ones you declined; a suggestion identical to a declined
-  one is never proposed again.
+  "Code Review", keeping the old name as an alias. With **Suggest changes** on,
+  a pass runs after changes to your workstreams or to which visible threads are
+  in them settle. Checks are debounced by two seconds; titles and statuses alone
+  do not start a pass. Applicable changes waiting for review pause automatic
+  passes; after a decision, changed work is assessed. **Suggest now** runs
+  splits and a pass right away, replacing pending changes. A pass sees at most
+  `12` visible threads per workstream (with stored summaries when available), up
+  to `3` archived context samples for sparse workstreams, and `12` threads under
+  Other; it can propose thread moves only for the visible threads shown in that
+  call. Passes also see whether you created a workstream and can suggest
+  clearer, more concise names in context while preserving recognizable product
+  identities and distinctions between workstreams. Workstream and thread IDs in
+  its answer can include the brackets shown in the prompt; unknown workstreams
+  and threads not shown in the pass are rejected.
+- **Memory:** A pass sees recent manual thread moves, accepted suggestions that
+  still match the current tree, and declined suggestions; a suggestion identical
+  to a declined one is never proposed again.
 - **Review and undo:** Each suggestion is a plain sentence saying what it does
   ("Merge Payments into Billing") and, in the app, a drawing of the sidebar now
   and after accepting that one change, with a ribbon from the threads it moves.
@@ -1422,7 +1422,7 @@ Open **Settings → Workstreams** to configure:
 | **Models**            | **Name and organize new threads**                                                                                | `openai/gpt-6.1-sol` (reasoning `none`)           | Titles a new thread and chooses its workstream when its first request is sent. It also chooses the workstream for a thread you move into a group, previews automatic moves, and checks whether threads fit their workstream's categories.                                                                                                                                                                                 |
 | **Models**            | **Update threads after each turn**                                                                               | `openai/gpt-6.1-sol` (reasoning `none`)           | When a turn ends, updates the thread's goal, its title while **Keep titles current** is on, and its status when the agent didn't report one. After a new request, it also decides whether the thread moves to another workstream.                                                                                                                                                                                         |
 | **Models**            | **Arrange categories**                                                                                           | `anthropic/claude-sonnet-5.5` (`medium`)          | Arranges a workstream's threads into categories when it reaches six, and rearranges them when a thread fits none.                                                                                                                                                                                                                                                                                                         |
-| **Models**            | **Suggest changes**                                                                                              | `On`, `anthropic/claude-sonnet-5.5` (`medium`)    | The switch on the row turns organizing suggestions on or off, and the picker chooses the model that writes them: splits and other changes to your workstreams and groups, for you to accept or decline. **Suggest now** works either way, and categories update on their own either way.                                                                                                                                  |
+| **Models**            | **Suggest changes**                                                                                              | `On`, `openai/gpt-6.1-sol` (`medium`)             | The switch on the row turns organizing suggestions on or off, and the picker chooses the model that writes them: splits and other changes to your workstreams and groups, for you to accept or decline. **Suggest now** works either way, and categories update on their own either way.                                                                                                                                  |
 | **Models**            | **Analysis machine**                                                                                             | `Only connected machine`                          | Machine whose Pi key is used for AI Gateway calls. Shown only while more than one machine is connected; the default uses any connected machine.                                                                                                                                                                                                                                                                           |
 
 | Section   | Setting                                  | Default                          | Details                                                                                                                                                                                                                           |

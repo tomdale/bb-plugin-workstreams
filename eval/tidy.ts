@@ -19,7 +19,7 @@ import { cases, matches, type EditPattern } from "./tidy-cases.ts";
 /** Paid contract evaluation; it never applies model results to the plugin. */
 const apiKey = await gatewayKey();
 if (!apiKey) throw new Error("AI Gateway authentication required");
-const model = process.env.EVAL_MODEL ?? "anthropic/claude-sonnet-5.5";
+const model = process.env.EVAL_MODEL ?? "openai/gpt-6.1-sol";
 const reasoningLevel = process.env.EVAL_REASONING_LEVEL ?? "medium";
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 3);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)
@@ -128,6 +128,8 @@ await Promise.all(
               e.edit.name?.toLowerCase() === name.toLowerCase(),
           ),
       );
+      const overLimit =
+        test.maxEdits !== undefined && edits.length > test.maxEdits;
       const names = new Map(test.input.workstreams.map((t) => [t.id, t.name]));
       const describe = (edit: TidyEdit) =>
         `${describeEdit(edit, {
@@ -142,10 +144,14 @@ await Promise.all(
           !error &&
           missed.length === 0 &&
           forbidden.length === 0 &&
-          misnamed.length === 0,
+          misnamed.length === 0 &&
+          refused.length === 0 &&
+          offWorkstream.length === 0 &&
+          !overLimit,
         error,
         missed,
         forbidden,
+        overLimit,
         offWorkstream: offWorkstream.map(
           (e) => `${describe(e.edit)} — ${e.reason}`,
         ),

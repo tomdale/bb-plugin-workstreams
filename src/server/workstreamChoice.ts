@@ -229,25 +229,43 @@ export class WorkstreamChoice {
     );
   }
 
-  /** Whether threads in a checkout point at other repositories. */
+  /**
+   * Whether threads in a checkout coordinate across other repositories rather
+   * than belonging mostly to one product workstream.
+   */
   coordinates(checkout: string): boolean {
-    return (
-      (
-        this.deps.db
-          .prepare(
-            "SELECT COUNT(*) AS n FROM ws_thread_checkout WHERE path = ? AND elsewhere = 1",
-          )
-          .get(checkout) as { n: number }
-      ).n >= COORDINATION_AT
-    );
+    return this.coordinationWorkspaces().includes(checkout);
   }
 
-  /** Checkouts that coordinate work in other repositories. */
+  /**
+   * Checkouts that coordinate work in other repositories. A checkout counts
+   * when at least `COORDINATION_AT` threads point elsewhere and, once at least
+   * three threads there have workstreams, work spans three or more workstreams
+   * with no single workstream holding over half of them.
+   */
   coordinationWorkspaces(): string[] {
     return (
       this.deps.db
         .prepare(
-          "SELECT path FROM ws_thread_checkout WHERE elsewhere = 1 GROUP BY path HAVING COUNT(*) >= ?",
+          `WITH per_path AS (
+             SELECT path, SUM(elsewhere) AS elsewhere_count
+             FROM ws_thread_checkout
+             GROUP BY path
+             HAVING SUM(elsewhere) >= ?
+           ),
+           per_ws AS (
+             SELECT c.path, s.workstream_id, COUNT(*) AS n
+             FROM ws_thread_checkout c
+             JOIN ws_thread_workstream s ON s.thread_id = c.thread_id
+             WHERE s.workstream_id IS NOT NULL
+             GROUP BY c.path, s.workstream_id
+           )
+           SELECT p.path
+           FROM per_path p
+           LEFT JOIN per_ws w ON w.path = p.path
+           GROUP BY p.path
+           HAVING COALESCE(SUM(w.n), 0) < 3
+              OR (COUNT(w.workstream_id) >= 3 AND MAX(w.n) * 2 <= SUM(w.n))`,
         )
         .all(COORDINATION_AT) as { path: string }[]
     ).map((row) => row.path);

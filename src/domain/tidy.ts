@@ -9,7 +9,6 @@ import { z } from "zod";
 import { HEADER, redact, stripFence, tagged } from "./analysis.ts";
 import { promptIds } from "./workstreamChoice.ts";
 import { takesThreads, workstreamAncestors } from "./workstreams.ts";
-import { startsWith } from "./layout.ts";
 import { PATH_MARK } from "./workstream-path.ts";
 
 const TIDY_EDITS_MAX = 8;
@@ -21,6 +20,7 @@ type TidyWorkstream = {
   readonly description: string | null;
   readonly parentId: string | null;
   readonly aliases: readonly string[];
+  readonly origin?: "user" | "discovered";
 };
 
 /** A thread as suggestions see it. */
@@ -31,6 +31,8 @@ export type SuggestThread = {
   readonly work?: string;
   /** Its workstream; null for Other. */
   readonly workstreamId: string | null;
+  /** Archived context sample shown to understand a workstream, never moved by tidy. */
+  readonly archived?: boolean;
 };
 
 /** A workstream created earlier in the same pass, referenced by name. */
@@ -113,6 +115,7 @@ function treeBlock(
           ? `group, with ${count} ${count === 1 ? "thread" : "threads"} of its own beside its workstreams`
           : "group"
         : `${count} ${count === 1 ? "thread" : "threads"}`,
+      workstream.origin === "user" ? "user-created" : null,
       workstream.aliases.length
         ? `aliases: ${workstream.aliases.map((a) => line(a, 60)).join(", ")}`
         : null,
@@ -124,6 +127,9 @@ function treeBlock(
 
 const threadLine = (short: string, thread: SuggestThread) =>
   `- [${short}] ${line(thread.title, 90)}${thread.work ? ` — ${line(thread.work, 1200)}` : ""}${thread.checkout ? ` (checkout ${line(thread.checkout, 80)})` : ""}`;
+
+const archivedThreadLine = (thread: SuggestThread) =>
+  `- [archived] ${line(thread.title, 90)}${thread.work ? ` — ${line(thread.work, 300)}` : ""}${thread.checkout ? ` (checkout ${line(thread.checkout, 80)})` : ""}`;
 
 const memoryBlocks = (
   decisions: readonly string[],
@@ -351,9 +357,9 @@ export type TidyInput = {
   readonly declined: readonly string[];
 };
 
-const TIDY_RULES = `You maintain the workstreams and groups that organize someone's agent threads in a sidebar. A workstream holds threads; a group holds workstreams. Propose at most ${TIDY_EDITS_MAX} edits that make them a clean, stable map of their work, or none when they are already clean. Each edit is shown to the user with your reason, so make each one worth a click.
+const TIDY_RULES = `You maintain the workstreams and groups that organize someone's agent threads in a sidebar. A workstream holds threads; a group holds workstreams. Propose at most ${TIDY_EDITS_MAX} edits that make them a clean, stable map of their work, or none when they are already clean. Prefer returning {"edits": []} over speculative or low-value changes: each edit is shown to the user with your reason, so make each one clearly worth a click.
 
-Good organization: a group holds either a product's features or a category's products (a category is an employer, a personal toolbox, or personal life); create one once there is evidence for at least two workstreams in it. A workstream needs no group. Groups don't nest, so a capability of a product that is itself a workstream sits beside that product in its group, never below it. Names are areas, never tasks, questions, pull requests, or bugs. One workstream per area: merge duplicates and near-duplicates. A workstream that belongs to a larger product goes into it. Workstreams side by side that are parts of one larger product or area get a new group: create it, listing them as its children. Move threads that sit under the wrong product. A repository or workspace used to route or coordinate work is not a product. Name workstreams and groups in Title Case, keeping product names' own spelling.
+Good organization: a group holds either a product's features or a category's products (a category is an employer, a personal toolbox, or personal life); create one once there is clear evidence for at least two workstreams in it and loose top-level entries genuinely need grouping. A workstream needs no group. Groups don't nest, so a capability of a product that is itself a workstream sits beside that product in its group, never below it. Names are areas, never tasks, questions, pull requests, or bugs. One workstream per area: merge true duplicates and near-duplicates, but never merge two distinct products, repositories, or tools merely because each has one or two threads, shares an employer or ecosystem, or has a vaguely similar description—read each workstream's threads (including [archived] context samples) before proposing a merge. A workstream that belongs to a larger product goes into it, unless its description or the group's description explicitly keeps it separate. Respect explicit scope boundaries in workstream descriptions and treat user-created workstreams conservatively: do not move or merge them unless they are clear duplicates or contradict their own stated scope. Workstreams side by side that are parts of one larger product or area can get a new group: create it, listing them as its children. Move threads only when the thread's work summary clearly proves it sits under the wrong product; never move a thread from a bare title or shared checkout alone. Lines marked [archived] are read-only context and cannot be moved. A repository or workspace used to route or coordinate work is not a product. Name workstreams and groups in Title Case, keeping product names' own spelling.
 
 Prefer concise, meaningful names in context: avoid repeating information already conveyed by the group an entry is in. Preserve established names of products and tools even when they repeat context, and retain distinctions between workstreams. Suggest renames when they improve clarity without changing an entry's scope or group.
 
@@ -372,12 +378,27 @@ function tidyThreadGroups(input: Pick<TidyInput, "workstreams" | "threads">) {
   const workstreams = new Set(promptIds(input.workstreams).keys());
   const groups = new Map<
     string | null,
-    { shown: SuggestThread[]; total: number }
+    { shown: SuggestThread[]; archived: SuggestThread[]; total: number }
   >();
   for (const thread of input.threads) {
     if (thread.workstreamId !== null && !workstreams.has(thread.workstreamId))
       continue;
-    const group = groups.get(thread.workstreamId) ?? { shown: [], total: 0 };
+    if (thread.archived) {
+      if (thread.workstreamId === null) continue;
+      const group = groups.get(thread.workstreamId) ?? {
+        shown: [],
+        archived: [],
+        total: 0,
+      };
+      group.archived.push(thread);
+      groups.set(thread.workstreamId, group);
+      continue;
+    }
+    const group = groups.get(thread.workstreamId) ?? {
+      shown: [],
+      archived: [],
+      total: 0,
+    };
     group.total++;
     if (group.shown.length < TIDY_THREADS_PER_WORKSTREAM)
       group.shown.push(thread);
@@ -388,13 +409,18 @@ function tidyThreadGroups(input: Pick<TidyInput, "workstreams" | "threads">) {
 
 export function tidyPrompt(input: TidyInput): string {
   const ids = promptIds(input.workstreams);
-  const rIds = threadIds(input.threads);
+  const rIds = threadIds(input.threads.filter((thread) => !thread.archived));
   const byWorkstream = tidyThreadGroups(input);
   const listed = [...ids]
     .filter(([id]) => byWorkstream.has(id))
     .map(([id, short]) => {
-      const { shown, total } = byWorkstream.get(id)!;
-      return `[${short}] ${line(input.workstreams.find((t) => t.id === id)!.name, 80)}:\n${shown.map((t) => threadLine(rIds.get(t.id)!, t)).join("\n")}${total > shown.length ? `\n(+${total - shown.length} more)` : ""}`;
+      const { shown, archived, total } = byWorkstream.get(id)!;
+      const lines = [
+        ...shown.map((t) => threadLine(rIds.get(t.id)!, t)),
+        ...(total > shown.length ? [`(+${total - shown.length} more)`] : []),
+        ...archived.map((t) => archivedThreadLine(t)),
+      ];
+      return `[${short}] ${line(input.workstreams.find((t) => t.id === id)!.name, 80)}:\n${lines.join("\n")}`;
     });
   const other = byWorkstream.get(null)?.shown ?? [];
   if (other.length)
@@ -526,7 +552,7 @@ export function parseTidy(text: string, input: TidyInput): ProposedEdit[] {
     ),
   );
   const threadOf = new Map(
-    [...threadIds(input.threads)]
+    [...threadIds(input.threads.filter((thread) => !thread.archived))]
       .filter(([id]) => shown.has(id))
       .map(([id, short]) => [short, id]),
   );
@@ -787,45 +813,6 @@ export function refusal(edit: TidyEdit, state: TreeState): string | null {
   }
 }
 
-/**
- * Top-level workstreams named as if they belonged under a group: "Vercel
- * Agent Code Review" beside "Vercel Agent". Each becomes a move under the
- * group its name begins with (the longest, when several do),
- * renamed without the shared words. Workstreams already under a parent keep it; moves that would
- * break a rule of the tree aren't proposed. No model is asked, so these are
- * found whenever the tree changes.
- */
-export function prefixMoves(state: TreeState): ProposedEdit[] {
-  const out: ProposedEdit[] = [];
-  for (const workstream of state.workstreams) {
-    if (workstream.parentId !== null) continue;
-    const parent = state.workstreams
-      .filter(
-        (other) =>
-          other.id !== workstream.id &&
-          other.name.length < workstream.name.length &&
-          startsWith(workstream.name, other.name) &&
-          state.workstreams.some((t) => t.parentId === other.id),
-      )
-      .sort((a, b) => b.name.length - a.name.length)[0];
-    if (!parent) continue;
-    const name = workstream.name.slice(parent.name.length).trim();
-    if (!validName(name)) continue;
-    const edit: TidyEdit = {
-      op: "move-workstream",
-      workstream: workstream.id,
-      parent: parent.id,
-      name,
-    };
-    if (refusal(edit, state)) continue;
-    out.push({
-      edit,
-      reason: `Its name begins with ${parent.name}, so it belongs in that group.`,
-    });
-  }
-  return out;
-}
-
 /** A stable identity for an edit, so a declined one isn't proposed again. */
 export function editKey(edit: TidyEdit | Split): string {
   if ("workstreams" in edit)
@@ -956,7 +943,7 @@ export function splitNow(split: Split, state: TreeState): SplitNow {
       split: now,
       arrivals,
       problem: `${arrivals.length} threads joined ${group.name} since; ask again to include them.`,
-      moot: false,
+      moot: true,
     };
   if (
     !split.repair &&
@@ -966,7 +953,7 @@ export function splitNow(split: Split, state: TreeState): SplitNow {
       split: now,
       arrivals,
       problem: "Only one of its workstreams still has threads.",
-      moot: false,
+      moot: true,
     };
   return { split: now, arrivals, problem: null, moot: false };
 }

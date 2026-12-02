@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MODELS,
   parsePrefs,
@@ -7,6 +7,7 @@ import {
 import { openDatabase, setMeta } from "../../src/server/db.ts";
 import { loadPrefs, savePrefs, seedPrefs } from "../../src/server/prefs.ts";
 import { fakeWorld } from "./fake-bb.ts";
+import { createTestPluginHost } from "./test-host.ts";
 
 describe("Workstreams prefs", () => {
   it("persists vivid choices after migrating schemes without resetting overrides", async () => {
@@ -338,5 +339,65 @@ describe("Workstreams prefs", () => {
       composerModel: DEFAULT_MODELS.composer,
       turnEndModel: DEFAULT_MODELS.turnEnd,
     });
+  });
+
+  it("migrates the legacy suggestion model default without overwriting custom picks", async () => {
+    const runUpgrade = async (saved: object) => {
+      const host = createTestPluginHost({ pluginId: "prefs-suggestion-mig" });
+      try {
+        const migrate = host.bb.storage.migrate.bind(host.bb.storage);
+        const spy = vi
+          .spyOn(host.bb.storage, "migrate")
+          .mockImplementation((db, migrations) => {
+            const boundary = migrations.findIndex((sql) =>
+              sql.includes('"openai/gpt-6.1-sol"'),
+            );
+            expect(boundary).toBeGreaterThan(0);
+            return migrate(db, migrations.slice(0, boundary));
+          });
+        const db = openDatabase(host.bb);
+        setMeta(db, "prefs", JSON.stringify(saved));
+        spy.mockRestore();
+        openDatabase(host.bb);
+        return loadPrefs(db).organize.suggestionModel;
+      } finally {
+        await host.harness.lifecycle.dispose();
+      }
+    };
+
+    expect(
+      await runUpgrade({
+        organize: {
+          suggestionModel: {
+            kind: "gateway",
+            model: "anthropic/claude-sonnet-5.5",
+            reasoningLevel: "medium",
+          },
+        },
+      }),
+    ).toEqual({
+      kind: "gateway",
+      model: "openai/gpt-6.1-sol",
+      reasoningLevel: "medium",
+    });
+
+    const customHigh = {
+      kind: "gateway",
+      model: "anthropic/claude-sonnet-5.5",
+      reasoningLevel: "high",
+    };
+    expect(
+      await runUpgrade({ organize: { suggestionModel: customHigh } }),
+    ).toEqual(customHigh);
+
+    const customTier = {
+      kind: "gateway",
+      model: "anthropic/claude-sonnet-5.5",
+      reasoningLevel: "medium",
+      serviceTier: "priority",
+    };
+    expect(
+      await runUpgrade({ organize: { suggestionModel: customTier } }),
+    ).toEqual(customTier);
   });
 });
