@@ -19,6 +19,7 @@ import {
   Component,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -54,6 +55,7 @@ import { CHIP_CLASS } from "../recap/marks.tsx";
 import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import { openThreadCommitTab } from "../commit/panel.ts";
 import { useReplyWorkspace } from "../reply/workspace.ts";
+import { useDockedTurn } from "../reply/useDockedTurn.ts";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -68,6 +70,23 @@ import {
 
 const ROW = "[data-timeline-row-id]";
 const ANCHOR = "data-ws-post-turn-anchor";
+const REPLACED = "data-ws-replaced-original";
+/**
+ * When a brief arrives for a row that has already been visible on screen for
+ * longer than this, offer a quiet "Show brief" bar instead of yanking text
+ * mid-read. Opening a thread whose brief is already stored swaps immediately.
+ */
+const LATE_ARRIVAL_MS = 2_000;
+
+function hideHost(host: HTMLElement) {
+  host.setAttribute(REPLACED, "");
+  host.style.display = "none";
+}
+
+function restoreHost(host: HTMLElement) {
+  host.removeAttribute(REPLACED);
+  host.style.display = "";
+}
 
 type Item = {
   messageId: string;
@@ -79,14 +98,22 @@ type Item = {
 type Target = {
   key: string;
   row: HTMLElement;
+  host: HTMLElement;
   anchor: HTMLElement;
   item: Item;
+  lateArrival: boolean;
 };
 
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class Boundary extends Component<
+  { children: ReactNode; onError?: () => void },
+  { failed: boolean }
+> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError?.();
   }
   render() {
     return this.state.failed ? null : this.props.children;
@@ -173,10 +200,31 @@ function usePlanControls(item: Item): PlanControls {
   };
 }
 
-function DocumentPanel({ item }: { item: Item }) {
+function DocumentPanel({
+  item,
+  host,
+  lateArrival,
+}: {
+  item: Item;
+  host: HTMLElement;
+  lateArrival: boolean;
+}) {
   const scope = usePortalScopeProps();
   const panel = experimental_useAppPanel();
-  const threadId = parseAssistantRowId(item.messageId)?.threadId ?? null;
+  const ref = parseAssistantRowId(item.messageId);
+  const threadId = ref?.threadId ?? null;
+  const docked = useDockedTurn(threadId, ref?.turnId ?? null);
+  const [showOriginal, setShowOriginal] = useState(lateArrival);
+  const [toggled, setToggled] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!showOriginal) {
+      hideHost(host);
+      return () => restoreHost(host);
+    }
+    restoreHost(host);
+  }, [host, showOriginal]);
+
   const workspace = useReplyWorkspace(threadId);
   const files = workspace?.files ?? null;
   const environmentId = files?.environmentId ?? null;
@@ -239,6 +287,33 @@ function DocumentPanel({ item }: { item: Item }) {
     const timer = setTimeout(() => setCopied(false), 1_500);
     return () => clearTimeout(timer);
   }, [copied]);
+  if (showOriginal) {
+    return (
+      <div
+        data-bb-plugin-root=""
+        data-bb-plugin={scope["data-bb-plugin"]}
+        data-ws-post-turn=""
+        data-ws-original-bar=""
+        className="mt-2 mb-1 flex items-center gap-2 px-2 text-[12px] leading-[18px] text-muted-foreground"
+      >
+        <span>
+          {lateArrival && !toggled
+            ? "Turn brief ready"
+            : "Showing original response"}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setToggled(true);
+            setShowOriginal(false);
+          }}
+          className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          Show brief
+        </button>
+      </div>
+    );
+  }
   return (
     <div
       data-bb-plugin-root=""
@@ -246,7 +321,7 @@ function DocumentPanel({ item }: { item: Item }) {
       data-ws-post-turn=""
       // A plan has no surface of its own, so its text lines up with the
       // response's, which BB insets by its message column's padding.
-      className={isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-4 mb-2"}
+      className={isPlanDocument(item.document) ? "mt-2 mb-2 px-2" : "mt-1 mb-2"}
     >
       <CommitOpenerContext.Provider value={openCommit}>
         <DocumentInteractionsContext.Provider value={interactions}>
@@ -254,6 +329,14 @@ function DocumentPanel({ item }: { item: Item }) {
             document={item.document}
             workstream={item.workstream}
             plan={isPlanDocument(item.document) ? plan : undefined}
+            showVerdict={docked === false}
+            original={{
+              label: "Original",
+              onClick: () => {
+                setToggled(true);
+                setShowOriginal(true);
+              },
+            }}
             copy={{
               label: copied ? "Copied" : "Copy",
               icon: (
@@ -300,6 +383,8 @@ export function PostTurnDocuments() {
     const pending = new Set<HTMLElement>();
     const lists: Lists = new Map();
     const drawn = new Map<HTMLElement, Target>();
+    /** When a row was first seen without a stored document, to avoid late mid-read swaps. */
+    const seenWithoutDoc = new WeakMap<HTMLElement, number>();
 
     const load = (threadId: string) => {
       let list = lists.get(threadId);
@@ -332,7 +417,11 @@ export function PostTurnDocuments() {
     };
     const publish = () => setTargets([...drawn.values()]);
     const release = (row: HTMLElement) => {
-      drawn.get(row)?.anchor.remove();
+      const target = drawn.get(row);
+      if (target) {
+        restoreHost(target.host);
+        target.anchor.remove();
+      }
       drawn.delete(row);
     };
     const current = (row: HTMLElement, target: Target) =>
@@ -344,7 +433,7 @@ export function PostTurnDocuments() {
       const id = row.dataset.timelineRowId ?? "";
       const ref = parseAssistantRowId(id);
       if (!ref || drawn.has(row)) return false;
-      const host = row.querySelector("[data-message-column]");
+      const host = row.querySelector<HTMLElement>("[data-message-column]");
       if (!host || host.closest(ROW) !== row) return false;
       const list = load(ref.threadId);
       let items: Map<string, Item>;
@@ -357,15 +446,31 @@ export function PostTurnDocuments() {
       // is stale; the full scan that replaced it judges the row again.
       if (lists.get(ref.threadId) !== list) return false;
       const item = items.get(id);
-      if (!item || !active || !row.isConnected || drawn.has(row)) return false;
+      if (!item) {
+        if (!seenWithoutDoc.has(row)) seenWithoutDoc.set(row, Date.now());
+        return false;
+      }
+      if (!active || !row.isConnected || drawn.has(row)) return false;
       if (row.dataset.timelineRowId !== id) return false;
+      const firstMissedAt = seenWithoutDoc.get(row);
+      const lateArrival =
+        firstMissedAt !== undefined &&
+        Date.now() - firstMissedAt > LATE_ARRIVAL_MS;
+      seenWithoutDoc.delete(row);
       // A stale anchor from an earlier lifetime is replaced, never doubled.
       for (const stale of row.querySelectorAll(`:scope > [${ANCHOR}]`))
         stale.remove();
       const anchor = document.createElement("div");
       anchor.setAttribute(ANCHOR, "");
       row.append(anchor);
-      drawn.set(row, { key: `${id}#${++counter}`, row, anchor, item });
+      drawn.set(row, {
+        key: `${id}#${++counter}`,
+        row,
+        host,
+        anchor,
+        item,
+        lateArrival,
+      });
       return true;
     };
 
@@ -441,8 +546,12 @@ export function PostTurnDocuments() {
 
   return targets.map((target) =>
     createPortal(
-      <Boundary key={target.key}>
-        <DocumentPanel item={target.item} />
+      <Boundary key={target.key} onError={() => restoreHost(target.host)}>
+        <DocumentPanel
+          item={target.item}
+          host={target.host}
+          lateArrival={target.lateArrival}
+        />
       </Boundary>,
       target.anchor,
       target.key,

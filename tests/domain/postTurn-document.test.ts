@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  BRIEF_LIMITS,
   canonicalDocument,
   checksSummary,
   DOCUMENT_LIMITS,
   documentText,
   foldedTotals,
+  isBriefDocument,
   validateDocument,
   type BlocksDocument,
+  type BriefDocument,
   type EnhancedDocument,
 } from "../../src/domain/postTurn/document.ts";
 import {
@@ -596,5 +599,136 @@ describe("response contract", () => {
     expect(RESPONSE_INSTRUCTIONS).toMatch(/plain Markdown/);
     expect(RESPONSE_INSTRUCTIONS).toMatch(/write no `:::reply` block/);
     expect(RESPONSE_INSTRUCTIONS.length).toBeLessThan(4096);
+  });
+});
+
+describe("BriefDocument (version 2)", () => {
+  it("validates a composable Turn Brief with all seven module types and formats documentText", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Diagnosed stale cache invalidation on reconnect",
+      },
+      lead: "Reconnect skipped the cache-clear callback when the socket resumed within 500ms.",
+      modules: [
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [
+            {
+              severity: "high",
+              summary: "Socket resume bypassed cache reset",
+              location: {
+                file: "src/sync/client.ts",
+                label: "client.ts:88-94",
+                line: 88,
+                endLine: 94,
+              },
+              detail: "Fast reconnect returned early before calling clear().",
+              action: "Reset cache before resolving the reconnect promise.",
+            },
+          ],
+        },
+        {
+          type: "rows",
+          title: "Changes",
+          items: [
+            {
+              label: "Sync client",
+              text: ["Moved ", { code: "clear()" }, " ahead of resume."],
+              detail: "Committed a1b2c3d.",
+            },
+          ],
+        },
+        {
+          type: "comparison",
+          title: "Retry strategies",
+          columns: ["Strategy", "Latency", "Safety"],
+          rows: [
+            { cells: ["Clear on resume", "2ms", "High"], recommended: true },
+            { cells: ["TTL expiry only", "0ms", "Low"] },
+          ],
+          note: "Measured on local reconnect tests.",
+        },
+        {
+          type: "checks",
+          scope: "local",
+          items: [
+            { name: "Unit tests", result: "passed", totals: { passed: 42 } },
+          ],
+        },
+        {
+          type: "excerpt",
+          label: "Reconnect log",
+          code: "reconnect: cleared 3 stale entries",
+          source: { file: "src/sync/client.ts", line: 91 },
+        },
+        {
+          type: "caveat",
+          tone: "warning",
+          title: "Untested path",
+          text: "Multi-tab offline recovery was not exercised.",
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    expect(isBriefDocument(brief)).toBe(true);
+    const md = documentText(brief);
+    expect(md).toContain("Diagnosed stale cache invalidation on reconnect");
+    expect(md).toContain(
+      "- [high] Socket resume bypassed cache reset ([client.ts:88-94](src/sync/client.ts#L88-L94))",
+    );
+    expect(md).toContain("| Clear on resume (recommended) | 2ms | High |");
+    expect(md).toContain("Untested path: Multi-tab offline recovery");
+  });
+
+  it("enforces module cap, caveat cap, single recommended row, and detail length limits", () => {
+    const tooMany = issuesOf({
+      version: 2,
+      kind: "brief",
+      lead: "x".repeat(BRIEF_LIMITS.lead + 1),
+      modules: [
+        {
+          type: "comparison",
+          title: "Options",
+          columns: ["Option", "Result"],
+          rows: [
+            { cells: ["A", "Fast"], recommended: true },
+            { cells: ["B", "Safe"], recommended: true },
+          ],
+        },
+        { type: "caveat", tone: "info", text: "One" },
+        { type: "caveat", tone: "warning", text: "Two" },
+        { type: "caveat", tone: "info", text: "Three" },
+        {
+          type: "rows",
+          title: "Tight",
+          items: [
+            {
+              label: "Area",
+              text: "Summary",
+              detail: "d".repeat(BRIEF_LIMITS.rowDetail + 1),
+            },
+          ],
+        },
+        {
+          type: "links",
+          items: [{ label: "Bad", url: "javascript:alert(1)" }],
+        },
+        {
+          type: "excerpt",
+          label: "Log",
+          code: "ok",
+        },
+      ],
+    });
+    const paths = tooMany.map((issue) => issue.path);
+    expect(paths).toContain("lead");
+    expect(paths).toContain("modules");
+    expect(paths).toContain("modules[0].rows");
+    expect(paths).toContain("modules[4].items[0].detail");
+    expect(paths).toContain("modules[5].items[0].url");
   });
 });

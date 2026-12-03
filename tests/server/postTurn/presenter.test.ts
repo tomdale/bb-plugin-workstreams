@@ -4,11 +4,14 @@ import { openDatabase } from "../../../src/server/db.ts";
 import { findFinalMessage } from "../../../src/server/postTurn/anchor.ts";
 import { PresentationStore } from "../../../src/server/postTurn/store.ts";
 import {
+  isInternalTurnPrompt,
+  isSingleCodeFenceResponse,
   isTrivialShortResponse,
   PostTurnPresenter,
   type Compose,
   type ComposeResult,
 } from "../../../src/server/postTurn/presenter.ts";
+import type { Recap } from "../../../src/domain/recap.ts";
 import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
 import {
   DEFAULT_PRESENTATION_MODEL,
@@ -183,7 +186,7 @@ describe("isTrivialShortResponse", () => {
   });
 
   it.each([
-    ["at least 250 characters", "a".repeat(250)],
+    ["at least 450 characters", "a".repeat(450)],
     ["a URL", "Opened https://example.com/pr/12 for review."],
     ["a thread mention", "Tracked in @thread:thr_demo1234."],
     ["a commit hash", "Cherry-picked a1b2c3d onto main."],
@@ -198,6 +201,25 @@ describe("isTrivialShortResponse", () => {
   ])("keeps responses containing %s", (_, text) => {
     expect(isTrivialShortResponse(text)).toBe(false);
   });
+  it("detects internal Workstreams reminder/waiting prompts and single-fence outputs", () => {
+    expect(
+      isInternalTurnPrompt(
+        "[Workstreams recap 3c4207a0-2536-4974-a69a-86ee21ce955d 1 42]\nYour turn ended without a recap.",
+      ),
+    ).toBe(true);
+    expect(
+      isInternalTurnPrompt("[Workstreams waiting abc-123]\nCheck status."),
+    ).toBe(true);
+    expect(isInternalTurnPrompt("Please fix the cache bug.")).toBe(false);
+
+    expect(isSingleCodeFenceResponse('```json\n{"ok": true}\n```')).toBe(true);
+    expect(
+      isSingleCodeFenceResponse("Here is the output:\n```sh\nls\n```"),
+    ).toBe(false);
+    expect(
+      isSingleCodeFenceResponse("```sh\nfirst\n```\n\n```sh\nsecond\n```"),
+    ).toBe(false);
+  });
 });
 
 describe("PostTurnPresenter", () => {
@@ -210,6 +232,7 @@ describe("PostTurnPresenter", () => {
     options: {
       compose?: Compose;
       prefs?: Partial<PresentationPrefs>;
+      recap?: () => Recap | null;
     } = {},
   ) {
     const host = await createInitializedTestPluginHost();
@@ -237,6 +260,7 @@ describe("PostTurnPresenter", () => {
       compose,
       title: () => "Summary model check",
       workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
+      ...(options.recap ? { recap: options.recap } : {}),
       changed,
       log: { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() } as never,
     });
@@ -476,6 +500,102 @@ describe("PostTurnPresenter", () => {
         document: { version: 1, blocks: [] },
       }),
     ).toMatchObject({ kind: "skipped" });
+  });
+
+  it("skips recap reminder turns, single fenced code blocks, and short waiting replies", async () => {
+    let currentRecap: Recap | null = null;
+    const w = await setup({ recap: () => currentRecap });
+    w.log.request(
+      "[Workstreams recap 3c4207a0-2536-4974-a69a-86ee21ce955d 1 12]\nYour turn ended without a recap.",
+    );
+    w.log.turn("t1", "Recap recorded above. See `src/app.ts`.");
+    expect(
+      await w.presenter.present(
+        THREAD,
+        "Recap recorded above. See `src/app.ts`.",
+      ),
+    ).toEqual({
+      kind: "skipped",
+      reason: "The turn is a recap reminder or waiting check.",
+    });
+
+    w.log.request("Print the config JSON.");
+    const fence = '```json\n{"enabled": true}\n```';
+    w.log.turn("t2", fence);
+    expect(await w.presenter.present(THREAD, fence)).toEqual({
+      kind: "skipped",
+      reason: "The response is a single fenced code block.",
+    });
+
+    w.log.request("Start the background worker.");
+    currentRecap = {
+      id: "r1",
+      turnId: "t3",
+      at: 1,
+      state: "waiting",
+      headline: "Waiting on worker build",
+      latest: [],
+      review: [],
+      unblock: [],
+      links: [],
+      next: [],
+      timeout: 120,
+      waitingAgents: [],
+    };
+    const waitingText = "Spawned @thread:thr_worker9 to run the build.";
+    w.log.turn("t3", waitingText);
+    expect(await w.presenter.present(THREAD, waitingText)).toEqual({
+      kind: "skipped",
+      reason: "The turn is a short waiting acknowledgement.",
+    });
+    expect(w.compose).not.toHaveBeenCalled();
+  });
+
+  it("passes userPrompt and turn-matched recap to compose, omitting stale recaps", async () => {
+    let currentRecap: Recap | null = {
+      id: "r1",
+      turnId: "t1",
+      at: 1,
+      state: "complete",
+      headline: "Fixed retry ordering",
+      latest: ["Moved clear() before resume"],
+      review: [],
+      unblock: [],
+      links: [{ title: "Report", location: "/tmp/report.md" }],
+      next: [{ title: "Merge PR", message: "Merge the retry PR" }],
+    };
+    const w = await setup({ recap: () => currentRecap });
+    w.log.request("Why did reconnect keep stale entries?");
+    w.log.turn("t1", ANSWER);
+    expect(await w.presenter.present(THREAD, ANSWER)).toEqual({
+      kind: "stored",
+      messageId: idOf("t1"),
+    });
+    expect(w.compose).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        userPrompt: "Why did reconnect keep stale entries?",
+        recap: expect.objectContaining({
+          state: "complete",
+          headline: "Fixed retry ordering",
+          links: [{ title: "Report", location: "/tmp/report.md" }],
+        }),
+      }),
+    );
+
+    // Turn t2 has a stale recap (turnId still t1), so recap is null.
+    w.log.request("Check the second handler too.");
+    const second = "Checked `src/other.ts` and found no stale entries.";
+    w.log.turn("t2", second);
+    expect(await w.presenter.present(THREAD, second)).toEqual({
+      kind: "stored",
+      messageId: idOf("t2"),
+    });
+    expect(w.compose).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        userPrompt: "Check the second handler too.",
+        recap: null,
+      }),
+    );
   });
 });
 

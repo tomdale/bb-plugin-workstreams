@@ -14,7 +14,10 @@ import {
   type EnhancedDocument,
 } from "../../../domain/postTurn/document.ts";
 import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
-import type { DocumentWorkstream } from "../../../domain/postTurn/message.ts";
+import type {
+  DocumentWorkstream,
+  PresentationRecap,
+} from "../../../domain/postTurn/message.ts";
 import type { Usage } from "../../../domain/trace.ts";
 import type { ChatMessage } from "../gateway.ts";
 import { untilAborted } from "./abort.ts";
@@ -40,6 +43,8 @@ export type PresentationInput = {
   title: string;
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
+  userPrompt?: string | null;
+  recap?: PresentationRecap | null;
 };
 
 export type PresentationStats = {
@@ -153,7 +158,10 @@ export async function runPresentation(options: {
         return unusable("The model's answer was not JSON.");
       }
 
-      const normalized = normalizePresentationOutput(parsed.value);
+      const normalized = normalizePresentationOutput(
+        parsed.value,
+        options.input.recap ?? null,
+      );
       if (normalized.kind === "none")
         return {
           kind: "none",

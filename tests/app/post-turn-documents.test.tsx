@@ -585,3 +585,111 @@ describe("plan documents", () => {
     expect(writeText).toHaveBeenCalledWith(documentText(SETTINGS_PLAN));
   });
 });
+
+describe("Turn Brief (version 2) and in-place Original toggle", () => {
+  it("replaces the original message column in-place and toggles cleanly between Original and Brief", async () => {
+    const target = row(T1);
+    const column = target.querySelector<HTMLElement>("[data-message-column]")!;
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Diagnosed stale reconnect cache",
+      },
+      lead: "Fast reconnect returned before clearing cached rows.",
+      modules: [
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [
+            {
+              severity: "high",
+              summary: "Early return skipped cache reset",
+              location: {
+                file: "src/sync/client.ts",
+                label: "client.ts:88",
+                line: 88,
+              },
+              detail: "Triggered whenever reconnect finished under 500ms.",
+              action: "Invoke clear() before resolving resume.",
+            },
+          ],
+        },
+        {
+          type: "comparison",
+          title: "Options",
+          columns: ["Approach", "Trade-off"],
+          rows: [
+            { cells: ["Reset on resume", "Simple, 2ms"], recommended: true },
+            { cells: ["TTL expiry", "Leaves stale window"] },
+          ],
+          note: "Benchmarked locally.",
+        },
+        {
+          type: "excerpt",
+          label: "Reconnect log",
+          code: "cleared 3 entries",
+          source: { file: "src/sync/client.ts", line: 91 },
+        },
+        {
+          type: "caveat",
+          tone: "warning",
+          title: "Not tested",
+          text: "Multi-tab offline recovery.",
+        },
+      ],
+    };
+    const { slot } = mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    // Original column stays untouched in DOM but hidden while Brief is active.
+    expect(column.innerHTML).toBe(ORIGINAL);
+    expect(column.hasAttribute("data-ws-replaced-original")).toBe(true);
+    expect(column.style.display).toBe("none");
+
+    // All brief modules render cleanly.
+    expect(target.querySelector("[data-doc-lead]")?.textContent).toContain(
+      "Fast reconnect returned",
+    );
+    expect(target.querySelector("[data-doc-findings]")?.textContent).toContain(
+      "Early return skipped cache reset",
+    );
+    expect(
+      target.querySelector("[data-doc-comparison] tr[data-recommended]"),
+    ).not.toBeNull();
+    expect(target.querySelector("[data-doc-excerpt]")?.textContent).toContain(
+      "cleared 3 entries",
+    );
+    expect(
+      target.querySelector('[data-doc-caveat="warning"]')?.textContent,
+    ).toContain("Multi-tab offline recovery");
+
+    // Clicking Original restores the original column and collapses the Brief to a 1-line bar.
+    const originalButton = [...target.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Original",
+    )!;
+    fireEvent.click(originalButton);
+    expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
+    expect(column.style.display).toBe("");
+    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+    expect(
+      target.querySelector("[data-ws-original-bar]")?.textContent,
+    ).toContain("Showing original response");
+
+    // Clicking Show brief switches back to the Brief and hides the original column again.
+    const showBriefButton = [...target.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Show brief",
+    )!;
+    fireEvent.click(showBriefButton);
+    expect(column.hasAttribute("data-ws-replaced-original")).toBe(true);
+    expect(column.style.display).toBe("none");
+    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+
+    // Unmounting always restores the original column.
+    slot.unmount();
+    expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
+    expect(column.style.display).toBe("");
+  });
+});

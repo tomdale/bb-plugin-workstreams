@@ -791,6 +791,8 @@ export default async function plugin(bb: BbPluginApi) {
     title,
     workstream,
     workspaceRoot,
+    userPrompt,
+    recap,
     prefs,
     signal,
   }) => {
@@ -824,6 +826,8 @@ export default async function plugin(bb: BbPluginApi) {
           title,
           workstream,
           workspaceRoot: workspaceRoot ?? null,
+          userPrompt: userPrompt ?? null,
+          recap: recap ?? null,
         },
         {
           hostId: await analysisHost(),
@@ -903,6 +907,7 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
+    recap: (threadId) => recaps.get(threadId)?.recap ?? null,
     changed: (threadId) => bb.realtime.publish("presentations", { threadId }),
     log: bb.log,
   });

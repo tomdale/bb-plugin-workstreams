@@ -12,8 +12,10 @@
  * check that nothing it wrote is hidden from a reader of the text.
  */
 import { z } from "zod";
+import { RECAP_STATES } from "../recap.ts";
 
 export const DOCUMENT_VERSION = 1;
+export const BRIEF_VERSION = 2;
 
 /** Bounds on one document, checked before rendering anything. */
 export const DOCUMENT_LIMITS = {
@@ -53,6 +55,38 @@ export const DOCUMENT_LIMITS = {
   notes: 6,
   /** Suggested replies under a plan. */
   replies: 4,
+} as const;
+
+/** Tighter bounds for a Turn Brief (`version: 2`, `kind: "brief"`), enforcing scannability. */
+export const BRIEF_LIMITS = {
+  /** Serialized JSON size, in characters. */
+  chars: 12_000,
+  /** Composable modules per brief. */
+  modules: 6,
+  /** Stored verdict headline shown once the docked RecapCard clears. */
+  verdictHeadline: 120,
+  /** Optional 1–2 sentence causal framing above modules. */
+  lead: 280,
+  rowItems: 12,
+  rowLabel: 40,
+  rowText: 280,
+  rowDetail: 240,
+  findingItems: 12,
+  findingSummary: 200,
+  findingDetail: 280,
+  findingAction: 180,
+  checks: 20,
+  checkDetail: 240,
+  comparisonColumns: 5,
+  comparisonRows: 12,
+  comparisonCell: 200,
+  comparisonNote: 280,
+  excerptLabel: 80,
+  excerptCode: 3_000,
+  caveatText: 400,
+  caveats: 2,
+  links: 12,
+  linkLabel: 80,
 } as const;
 
 const lineNumber = z.number().int().min(1).max(10_000_000);
@@ -246,6 +280,86 @@ const planSchema = z.strictObject({
 });
 export type Plan = z.infer<typeof planSchema>;
 
+export const FINDING_SEVERITIES = ["high", "medium", "low", "info"] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
+const findingLocation = z.union([fileSpan, urlSpan]);
+export type FindingLocation = z.infer<typeof findingLocation>;
+
+const findingItem = z.strictObject({
+  severity: z.enum(FINDING_SEVERITIES),
+  summary: richText,
+  location: findingLocation.optional(),
+  detail: richText.optional(),
+  action: richText.optional(),
+});
+export type FindingItem = z.infer<typeof findingItem>;
+
+const comparisonRow = z.strictObject({
+  cells: z.array(cell).min(1),
+  recommended: z.boolean().optional(),
+});
+export type ComparisonRow = z.infer<typeof comparisonRow>;
+
+const briefModuleSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("rows"),
+    title: richText,
+    items: z.array(rowItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("findings"),
+    title: richText,
+    items: z.array(findingItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("checks"),
+    title: richText.optional(),
+    scope: richText.optional(),
+    items: z.array(checkItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("comparison"),
+    title: richText,
+    columns: z.array(richText).min(2),
+    rows: z.array(comparisonRow).min(1),
+    note: richText.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("excerpt"),
+    label: richText,
+    code: z.string().min(1),
+    source: fileSpan.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("caveat"),
+    tone: z.enum(["warning", "info"]),
+    title: richText.optional(),
+    text: richText,
+  }),
+  z.strictObject({
+    type: z.literal("links"),
+    title: richText.optional(),
+    items: z.array(linkItem).min(1),
+  }),
+]);
+export type BriefModule = z.infer<typeof briefModuleSchema>;
+
+const briefVerdictSchema = z.strictObject({
+  state: z.enum(RECAP_STATES).optional(),
+  headline: z.string().min(1),
+});
+export type BriefVerdict = z.infer<typeof briefVerdictSchema>;
+
+const briefDocumentSchema = z.strictObject({
+  version: z.literal(BRIEF_VERSION),
+  kind: z.literal("brief"),
+  verdict: briefVerdictSchema.optional(),
+  lead: richText.optional(),
+  modules: z.array(briefModuleSchema).min(1),
+});
+export type BriefDocument = z.infer<typeof briefDocumentSchema>;
+
 const blocksDocumentSchema = z.strictObject({
   version: z.literal(DOCUMENT_VERSION),
   blocks: z.array(block).min(1),
@@ -254,15 +368,25 @@ const planDocumentSchema = z.strictObject({
   version: z.literal(DOCUMENT_VERSION),
   plan: planSchema,
 });
-const documentSchema = z.union([blocksDocumentSchema, planDocumentSchema]);
+const documentSchema = z.union([
+  briefDocumentSchema,
+  blocksDocumentSchema,
+  planDocumentSchema,
+]);
 export type BlocksDocument = { version: 1; blocks: Block[] };
 export type PlanDocument = { version: 1; plan: Plan };
-export type EnhancedDocument = BlocksDocument | PlanDocument;
+export type EnhancedDocument = BriefDocument | BlocksDocument | PlanDocument;
 
 export function isPlanDocument(
   document: EnhancedDocument,
 ): document is PlanDocument {
   return "plan" in document;
+}
+
+export function isBriefDocument(
+  document: EnhancedDocument,
+): document is BriefDocument {
+  return "kind" in document && document.kind === "brief";
 }
 
 /** The message Approve sends to the thread. */
@@ -362,22 +486,35 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       ok: false,
       issues: [{ path: "(document)", message: "Not a JSON value." }],
     };
-  if (serialized.length > DOCUMENT_LIMITS.chars)
+  const isBriefCandidate =
+    !!candidate &&
+    typeof candidate === "object" &&
+    ("kind" in candidate
+      ? (candidate as { kind?: unknown }).kind === "brief"
+      : "modules" in candidate && !("blocks" in candidate));
+  const charLimit = isBriefCandidate
+    ? BRIEF_LIMITS.chars
+    : DOCUMENT_LIMITS.chars;
+  if (serialized.length > charLimit)
     return {
       ok: false,
       issues: [
         {
           path: "(document)",
-          message: `The document is ${serialized.length.toLocaleString("en-US")} characters as JSON; the limit is ${DOCUMENT_LIMITS.chars.toLocaleString("en-US")}. Shorten it.`,
+          message: `The document is ${serialized.length.toLocaleString("en-US")} characters as JSON; the limit is ${charLimit.toLocaleString("en-US")}. Shorten it.`,
         },
       ],
     };
-  // The `plan` key picks the form, so issues name the fields of the form the
-  // candidate meant rather than a union's "no shape matched".
+  // Pick the schema by discriminant so issues name the fields the candidate
+  // meant rather than a union's "no shape matched".
   const planned =
     !!candidate && typeof candidate === "object" && "plan" in candidate;
   const parsed = (
-    planned ? planDocumentSchema : blocksDocumentSchema
+    isBriefCandidate
+      ? briefDocumentSchema
+      : planned
+        ? planDocumentSchema
+        : blocksDocumentSchema
   ).safeParse(candidate);
   if (!parsed.success) {
     for (const issue of parsed.error.issues)
@@ -632,6 +769,207 @@ export function validateDocument(candidate: unknown): DocumentValidation {
   ) => {
     if (count > limit) add(path, `Use at most ${limit} ${noun}.`);
   };
+  if (isBriefDocument(document)) {
+    if (document.verdict) {
+      checkPlainLabel(
+        document.verdict.headline,
+        "verdict.headline",
+        BRIEF_LIMITS.verdictHeadline,
+      );
+    }
+    optional(document.lead, "lead", BRIEF_LIMITS.lead);
+    bounded(
+      document.modules.length,
+      BRIEF_LIMITS.modules,
+      "modules",
+      "modules",
+    );
+    let caveats = 0;
+    document.modules.forEach((mod, i) => {
+      const at = `modules[${i}]`;
+      switch (mod.type) {
+        case "rows":
+          text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.items.length,
+            BRIEF_LIMITS.rowItems,
+            `${at}.items`,
+            "rows",
+          );
+          mod.items.forEach((row, j) => {
+            const where = `${at}.items[${j}]`;
+            text(row.label, `${where}.label`, BRIEF_LIMITS.rowLabel);
+            text(row.text, `${where}.text`, BRIEF_LIMITS.rowText);
+            optional(row.detail, `${where}.detail`, BRIEF_LIMITS.rowDetail);
+          });
+          break;
+        case "findings":
+          text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.items.length,
+            BRIEF_LIMITS.findingItems,
+            `${at}.items`,
+            "findings",
+          );
+          mod.items.forEach((finding, j) => {
+            const where = `${at}.items[${j}]`;
+            text(
+              finding.summary,
+              `${where}.summary`,
+              BRIEF_LIMITS.findingSummary,
+            );
+            if (finding.location) {
+              const loc = `${where}.location`;
+              if ("url" in finding.location) {
+                checkUrlTarget(finding.location.url, loc);
+                checkPlainLabel(
+                  finding.location.label,
+                  `${loc}.label`,
+                  DOCUMENT_LIMITS.title,
+                );
+              } else {
+                checkFileTarget(
+                  finding.location.file,
+                  finding.location.line,
+                  finding.location.endLine,
+                  loc,
+                );
+                if (finding.location.label !== undefined)
+                  checkPlainLabel(
+                    finding.location.label,
+                    `${loc}.label`,
+                    DOCUMENT_LIMITS.title,
+                  );
+              }
+            }
+            optional(
+              finding.detail,
+              `${where}.detail`,
+              BRIEF_LIMITS.findingDetail,
+            );
+            optional(
+              finding.action,
+              `${where}.action`,
+              BRIEF_LIMITS.findingAction,
+            );
+          });
+          break;
+        case "checks":
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          optional(mod.scope, `${at}.scope`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.items.length,
+            BRIEF_LIMITS.checks,
+            `${at}.items`,
+            "checks",
+          );
+          mod.items.forEach((check, j) => {
+            const where = `${at}.items[${j}]`;
+            text(check.name, `${where}.name`, DOCUMENT_LIMITS.title);
+            optional(check.detail, `${where}.detail`, BRIEF_LIMITS.checkDetail);
+            const totals = check.totals;
+            if (!totals) return;
+            const reported = [totals.passed, totals.failed, totals.skipped];
+            if (reported.every((n) => n === undefined))
+              add(
+                `${where}.totals`,
+                "Report at least one count, or omit totals.",
+              );
+            if (check.result === "passed" && (totals.failed ?? 0) > 0)
+              add(
+                `${where}.result`,
+                `A check that reports ${totals.failed} failed tests did not pass.`,
+              );
+          });
+          break;
+        case "comparison": {
+          text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.columns.length,
+            BRIEF_LIMITS.comparisonColumns,
+            `${at}.columns`,
+            "columns",
+          );
+          mod.columns.forEach((column, j) =>
+            text(column, `${at}.columns[${j}]`, DOCUMENT_LIMITS.title),
+          );
+          bounded(
+            mod.rows.length,
+            BRIEF_LIMITS.comparisonRows,
+            `${at}.rows`,
+            "rows",
+          );
+          let recommended = 0;
+          mod.rows.forEach((row, j) => {
+            if (row.recommended) recommended++;
+            if (row.cells.length !== mod.columns.length)
+              add(
+                `${at}.rows[${j}].cells`,
+                `Row has ${row.cells.length} cells; the table has ${mod.columns.length} columns.`,
+              );
+            row.cells.forEach((value, k) => {
+              if (typeof value !== "number")
+                text(
+                  value,
+                  `${at}.rows[${j}].cells[${k}]`,
+                  BRIEF_LIMITS.comparisonCell,
+                );
+            });
+          });
+          if (recommended > 1)
+            add(`${at}.rows`, "Mark at most one row as recommended.");
+          optional(mod.note, `${at}.note`, BRIEF_LIMITS.comparisonNote);
+          break;
+        }
+        case "excerpt":
+          text(mod.label, `${at}.label`, BRIEF_LIMITS.excerptLabel);
+          if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
+          if (mod.code.length > BRIEF_LIMITS.excerptCode)
+            add(
+              `${at}.code`,
+              `Excerpt is ${mod.code.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
+            );
+          if (CONTROL.test(mod.code))
+            add(`${at}.code`, "Excerpt contains control characters.");
+          if (mod.source) {
+            checkFileTarget(
+              mod.source.file,
+              mod.source.line,
+              mod.source.endLine,
+              `${at}.source`,
+            );
+            if (mod.source.label !== undefined)
+              checkPlainLabel(
+                mod.source.label,
+                `${at}.source.label`,
+                DOCUMENT_LIMITS.title,
+              );
+          }
+          break;
+        case "caveat":
+          caveats++;
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          text(mod.text, `${at}.text`, BRIEF_LIMITS.caveatText);
+          break;
+        case "links":
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(mod.items.length, BRIEF_LIMITS.links, `${at}.items`, "links");
+          mod.items.forEach((entry, j) => {
+            const where = `${at}.items[${j}]`;
+            checkPlainLabel(
+              entry.label,
+              `${where}.label`,
+              BRIEF_LIMITS.linkLabel,
+            );
+            if ("url" in entry) checkUrlTarget(entry.url, where);
+            else checkFileTarget(entry.file, entry.line, entry.endLine, where);
+          });
+          break;
+      }
+    });
+    bounded(caveats, BRIEF_LIMITS.caveats, "modules", "caveats");
+    return issues.length ? { ok: false, issues } : { ok: true, document };
+  }
   if (isPlanDocument(document)) {
     const plan = document.plan;
     text(plan.title, "plan.title", DOCUMENT_LIMITS.title);
@@ -850,6 +1188,10 @@ export function documentText(
 ): string {
   const out: string[] = [];
   if (heading) out.push(heading);
+  if (isBriefDocument(document)) {
+    out.push(...briefText(document));
+    return out.join("\n\n");
+  }
   if (isPlanDocument(document)) {
     out.push(...planText(document.plan));
     return out.join("\n\n");
@@ -962,6 +1304,105 @@ export function documentText(
   };
   visit(document.blocks, 0);
   return out.join("\n\n");
+}
+
+function briefText(brief: BriefDocument): string[] {
+  const out: string[] = [];
+  if (brief.verdict) out.push(brief.verdict.headline);
+  if (brief.lead) out.push(richMarkdown(brief.lead));
+  for (const mod of brief.modules) {
+    switch (mod.type) {
+      case "rows": {
+        const lines = [richMarkdown(mod.title), ""];
+        for (const row of mod.items)
+          lines.push(
+            `- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
+              row.detail ? `\n  ${richMarkdown(row.detail)}` : ""
+            }`,
+          );
+        out.push(lines.join("\n"));
+        break;
+      }
+      case "findings": {
+        const lines = [richMarkdown(mod.title), ""];
+        for (const item of mod.items) {
+          const loc = item.location
+            ? ` (${richMarkdown([item.location])})`
+            : "";
+          lines.push(
+            `- [${item.severity}] ${richMarkdown(item.summary)}${loc}${
+              item.detail ? `\n  ${richMarkdown(item.detail)}` : ""
+            }${item.action ? `\n  Fix: ${richMarkdown(item.action)}` : ""}`,
+          );
+        }
+        out.push(lines.join("\n"));
+        break;
+      }
+      case "checks": {
+        const qualifier = scopeQualifier(mod.scope);
+        const lines = [
+          `${mod.title ? richMarkdown(mod.title) : checksSummary(mod.items, qualifier)}${
+            mod.scope && !qualifier ? ` (${richMarkdown(mod.scope)})` : ""
+          }:`,
+        ];
+        for (const check of mod.items) {
+          const totals = check.totals ? ` (${totalsText(check.totals)})` : "";
+          lines.push(
+            `- ${richMarkdown(check.name)}: ${check.result}${totals}${
+              check.detail ? `. ${richMarkdown(check.detail)}` : ""
+            }`,
+          );
+        }
+        out.push(lines.join("\n"));
+        break;
+      }
+      case "comparison": {
+        const lines = [richMarkdown(mod.title), ""];
+        lines.push(`| ${mod.columns.map(cellText).join(" | ")} |`);
+        lines.push(`| ${mod.columns.map(() => "---").join(" | ")} |`);
+        for (const row of mod.rows) {
+          const cells = row.cells.map(cellText);
+          if (row.recommended && cells.length > 0)
+            cells[0] = `${cells[0]} (recommended)`;
+          lines.push(`| ${cells.join(" | ")} |`);
+        }
+        if (mod.note) lines.push("", richMarkdown(mod.note));
+        out.push(lines.join("\n"));
+        break;
+      }
+      case "excerpt": {
+        const header = mod.source
+          ? `${richMarkdown(mod.label)} (${richMarkdown([mod.source])})`
+          : richMarkdown(mod.label);
+        out.push(`${header}\n\n${fencedCode(mod.code)}`);
+        break;
+      }
+      case "caveat":
+        out.push(
+          [
+            mod.title ? `${richMarkdown(mod.title)}:` : null,
+            richMarkdown(mod.text),
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+        break;
+      case "links": {
+        const lines: string[] = [];
+        if (mod.title) lines.push(richMarkdown(mod.title), "");
+        for (const link of mod.items) {
+          const target =
+            "url" in link
+              ? link.url
+              : fileMarkdownTarget(link.file, link.line, link.endLine);
+          lines.push(`- [${link.label}](${target})`);
+        }
+        out.push(lines.join("\n"));
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 /**

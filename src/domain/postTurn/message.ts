@@ -14,6 +14,7 @@
  * drawn, while the original response stays as it was.
  */
 import { z } from "zod";
+import { itemParts, RECAP_STATES, type Recap } from "../recap.ts";
 import type { EnhancedDocument } from "./document.ts";
 
 export type AssistantMessageRef = {
@@ -48,6 +49,56 @@ export const documentWorkstreamSchema = z.object({
     .nullable(),
 });
 export type DocumentWorkstream = z.infer<typeof documentWorkstreamSchema>;
+
+/**
+ * The turn's recap card as handed to the presentation composer so the Turn
+ * Brief complements the card instead of repeating its headline, bullets,
+ * links, or next actions.
+ */
+export const presentationRecapSchema = z
+  .object({
+    state: z.enum(RECAP_STATES),
+    headline: z.string().min(1).max(200),
+    latest: z.array(z.string().max(400)).max(10),
+    review: z.array(z.string().max(400)).max(10),
+    unblock: z.array(z.string().max(400)).max(10),
+    links: z
+      .array(
+        z.object({
+          title: z.string().max(200),
+          location: z.string().max(2_048),
+        }),
+      )
+      .max(10),
+    next: z.array(z.string().max(240)).max(10),
+  })
+  .strict();
+export type PresentationRecap = z.infer<typeof presentationRecapSchema>;
+
+/** Projects a stored `Recap` into the compact context passed to composition. */
+export function toPresentationRecap(recap: Recap): PresentationRecap {
+  const formatItem = (item: Recap["latest"][number]) => {
+    const parts = itemParts(item);
+    return parts.detail ? `${parts.text} — ${parts.detail}` : parts.text;
+  };
+  return {
+    state: recap.state,
+    headline: recap.headline,
+    latest: recap.latest.map(formatItem),
+    review: recap.review.map(formatItem),
+    unblock: (recap.unblock ?? []).map(formatItem),
+    links: recap.links.map((link) => ({
+      title: link.title,
+      location: link.location,
+    })),
+    next: recap.next.map((action) => {
+      if (typeof action === "string") return action;
+      return action.title === action.message
+        ? action.title
+        : `${action.title}: ${action.message}`;
+    }),
+  };
+}
 
 /** One stored enhanced document, keyed by the message it follows. */
 export type StoredPresentation = {

@@ -11,6 +11,8 @@ export const PRESENTATION_LIMITS = {
   maxTokens: 16_000,
   /** A longer final response is left as it is. */
   responseChars: 24_000,
+  /** User prompt excerpt supplied as turn context. */
+  userPromptChars: 1_500,
   titleChars: 300,
 } as const;
 

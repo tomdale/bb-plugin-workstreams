@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { isBriefDocument } from "../../../src/domain/postTurn/document.ts";
 import type { Usage } from "../../../src/domain/trace.ts";
 import {
   runPresentation,
@@ -197,5 +198,98 @@ describe("runPresentation", () => {
       modelCalls: 1,
     });
     expect("invalid" in outcome && outcome.invalid).toBeFalsy();
+  });
+
+  it("normalizes kind='brief', injects recap verdict, and strips duplicate recap links", async () => {
+    const recap = {
+      state: "review" as const,
+      headline: "Fixed retry ordering",
+      latest: ["Moved clear() ahead of resume"],
+      review: ["Confirm reconnect behavior"],
+      unblock: [],
+      links: [
+        { title: "Report", location: "/tmp/report.md" },
+        { title: "PR", location: "https://github.com/org/repo/pull/5" },
+      ],
+      next: ["Merge PR"],
+    };
+    const briefEnvelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "",
+        lead: "Fast reconnect skipped cache reset.",
+        modules: [
+          {
+            type: "findings",
+            title: "Diagnosis",
+            items: [
+              {
+                severity: "high",
+                summary: "Resume returned before `clear()`",
+                file: "src/client.ts",
+                line: 42,
+                endLine: 48,
+                url: "",
+                locationLabel: "client.ts:42-48",
+                detail: "Affected reconnects under 500ms.",
+                action: "Call `clear()` before resolving.",
+              },
+            ],
+          },
+          {
+            type: "links",
+            title: "Artifacts",
+            items: [
+              {
+                label: "Duplicate report",
+                file: "/tmp/report.md",
+                line: 0,
+                endLine: 0,
+                url: "",
+              },
+              {
+                label: "Extra screenshot",
+                file: "/tmp/extra.png",
+                line: 0,
+                endLine: 0,
+                url: "",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model, calls } = scripted([
+      { text: JSON.stringify(briefEnvelope) },
+    ]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        userPrompt: "Why did reconnect keep stale entries?",
+        recap,
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document") throw new Error("expected document");
+    expect(outcome.document).toMatchObject({
+      version: 2,
+      kind: "brief",
+      verdict: { state: "review", headline: "Fixed retry ordering" },
+      lead: "Fast reconnect skipped cache reset.",
+    });
+    if (!isBriefDocument(outcome.document)) throw new Error("expected brief");
+    expect(outcome.document.modules).toHaveLength(2);
+    expect(outcome.document.modules[1]).toEqual({
+      type: "links",
+      title: "Artifacts",
+      items: [{ label: "Extra screenshot", file: "/tmp/extra.png" }],
+    });
+    const userMsg = calls[0]!.messages[1]!.content as string;
+    expect(userMsg).toContain("Why did reconnect keep stale entries?");
+    expect(userMsg).toContain("Fixed retry ordering");
   });
 });

@@ -22,9 +22,12 @@ import { isReplyBlock } from "../../domain/postTurn/instructions.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
+  PresentationRecap,
   StoredPresentation,
 } from "../../domain/postTurn/message.ts";
+import { toPresentationRecap } from "../../domain/postTurn/message.ts";
 import type { PresentationPrefs } from "../../domain/postTurn/prefs.ts";
+import type { Recap } from "../../domain/recap.ts";
 import { splitThreadMentions } from "../../domain/threadMentions.ts";
 import { findFinalMessage, type FinalMessage } from "./anchor.ts";
 import type { PresentationStore } from "./store.ts";
@@ -35,7 +38,11 @@ import { SpendCapError } from "../spendGuard.ts";
  * elements (URLs, files, threads, commit hashes, code, lists, tables,
  * headings, or questions) skip composition before calling the model.
  */
-const SHORT_PLAIN_SKIP_CHARS = 250;
+const SHORT_PLAIN_SKIP_CHARS = 450;
+const SHORT_WAITING_SKIP_CHARS = 800;
+
+const INTERNAL_PROMPT = /^\[Workstreams (?:recap|waiting) /;
+const SINGLE_CODE_FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1\s*$/;
 
 const SHORT_RICH_FEATURES = [
   /https?:\/\//i,
@@ -47,9 +54,31 @@ const SHORT_RICH_FEATURES = [
   /(?:^|[\s("'[])(?:\/[\w.-]+(?:\/[\w.-]+)+|[\w.-]+\/[\w./-]+|[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|rs|go|sh|sql|yml|yaml|toml|txt|png|jpg|jpeg|webp|svg|pdf))\b/i,
 ];
 
+/** True for Workstreams' own recap-reminder or waiting-check prompts. */
+export function isInternalTurnPrompt(
+  userPrompt: string | null | undefined,
+): boolean {
+  return (
+    typeof userPrompt === "string" && INTERNAL_PROMPT.test(userPrompt.trim())
+  );
+}
+
+/** True when the entire response is a single fenced code block (exact output). */
+export function isSingleCodeFenceResponse(text: string): boolean {
+  const trimmed = text.trim();
+  const match = SINGLE_CODE_FENCE.exec(trimmed);
+  if (!match) return false;
+  // Ensure there is not a second fence inside (i.e. only one opening + closing pair).
+  const fence = match[1]!;
+  const body = trimmed
+    .slice(trimmed.indexOf("\n") + 1, trimmed.lastIndexOf("\n"))
+    .trim();
+  return !new RegExp(`^${fence}`, "m").test(body);
+}
+
 /**
  * True when a short reply has neither interactive elements nor Markdown
- * structure, so an enhanced document adds nothing over the plain response.
+ * structure, so a Turn Brief adds nothing over the plain response.
  */
 export function isTrivialShortResponse(text: string): boolean {
   const trimmed = text.trim();
@@ -73,6 +102,10 @@ export type ComposeRequest = {
   workstream: DocumentWorkstream | null;
   /** Thread checkout root when known, so repo files become relative links. */
   workspaceRoot?: string | null;
+  /** The user prompt that started this turn, when available. */
+  userPrompt?: string | null;
+  /** This turn's recap card, when the agent reported one for the same turn. */
+  recap?: PresentationRecap | null;
   prefs: PresentationPrefs;
   signal: AbortSignal;
 };
@@ -116,6 +149,7 @@ export class PostTurnPresenter {
       title: (threadId: string) => string;
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
+      recap?: (threadId: string) => Recap | null;
       /** A thread's documents changed. */
       changed: (threadId: string) => void;
       log: BbPluginApi["log"];
@@ -224,12 +258,39 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`,
       };
+    if (injected === undefined && isInternalTurnPrompt(message.userPrompt))
+      return {
+        kind: "skipped",
+        reason: "The turn is a recap reminder or waiting check.",
+      };
+    if (injected === undefined && isSingleCodeFenceResponse(message.text))
+      return {
+        kind: "skipped",
+        reason: "The response is a single fenced code block.",
+      };
     if (injected === undefined && isTrivialShortResponse(message.text))
       return {
         kind: "skipped",
         reason: "The response is a short plain reply.",
       };
+    const storedRecap = this.deps.recap?.(message.threadId) ?? null;
+    const turnRecap =
+      storedRecap && storedRecap.turnId === message.turnId
+        ? toPresentationRecap(storedRecap)
+        : null;
+    if (
+      injected === undefined &&
+      turnRecap?.state === "waiting" &&
+      message.text.trim().length < SHORT_WAITING_SKIP_CHARS
+    )
+      return {
+        kind: "skipped",
+        reason: "The turn is a short waiting acknowledgement.",
+      };
     const workstream = this.deps.workstream(message.threadId);
+    const userPrompt = message.userPrompt
+      ? message.userPrompt.slice(0, PRESENTATION_LIMITS.userPromptChars)
+      : null;
     const result: ComposeResult =
       injected !== undefined
         ? { kind: "document", document: injected }
@@ -241,6 +302,8 @@ export class PostTurnPresenter {
               .slice(0, PRESENTATION_LIMITS.titleChars),
             workstream,
             workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
+            userPrompt,
+            recap: turnRecap,
             prefs: this.deps.prefs(),
             signal: AbortSignal.any([this.controller.signal, cancel.signal]),
           });

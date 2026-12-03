@@ -206,7 +206,7 @@ describe("normalizePresentationOutput", () => {
       expect(valid.issues[0]?.message).toContain("https:// or http://");
   });
 
-  it("picks an unrolled non-recursive schema for Google models and a recursive one for OpenAI/Anthropic", () => {
+  it("returns a flat non-recursive Brief schema compatible with Google, OpenAI, and Anthropic", () => {
     const google = JSON.stringify(
       presentationOutputSchema("google/gemini-3.1-flash-lite"),
     );
@@ -216,9 +216,10 @@ describe("normalizePresentationOutput", () => {
     const anthropic = JSON.stringify(
       presentationOutputSchema("anthropic/claude-sonnet-5.5"),
     );
-    expect(google).toContain("topSection");
-    expect(google).not.toContain('"$ref":"#/$defs/block"');
-    expect(openai).toContain('"$ref":"#/$defs/block"');
+    expect(google).toBe(openai);
     expect(anthropic).toBe(openai);
+    expect(google).toContain('"$ref":"#/$defs/brief"');
+    expect(google).not.toContain('"$ref":"#/$defs/block"');
+    expect(google).not.toContain('"const":"section"');
   });
 });

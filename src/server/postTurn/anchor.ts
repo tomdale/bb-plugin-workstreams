@@ -12,6 +12,7 @@ import {
   assistantMessageId,
   type AssistantMessageRef,
 } from "../../domain/postTurn/message.ts";
+import { inputText } from "../requests.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -19,6 +20,8 @@ export type FinalMessage = AssistantMessageRef & {
   messageId: string;
   text: string;
   seq: number;
+  /** The `client/turn/requested` prompt that initiated this turn, when found. */
+  userPrompt?: string | null;
 };
 
 export type FinalMessageLookup =
@@ -44,6 +47,7 @@ type LooseEvent = {
   data?: {
     parentToolCallId?: string;
     status?: string;
+    input?: unknown;
     item?: {
       type?: string;
       id?: string;
@@ -78,9 +82,14 @@ export async function findFinalMessage(
     } as Parameters<Sdk["threads"]["events"]["list"]>[0]) as Promise<
       LooseEvent[]
     >;
-  const [starts, ends] = await Promise.all([
+  const [starts, ends, requests] = await Promise.all([
     list({ types: ["turn/started"], order: "desc", limit: TURN_WINDOW }),
     list({ types: ["turn/completed"], order: "desc", limit: TURN_WINDOW }),
+    list({
+      types: ["client/turn/requested"],
+      order: "desc",
+      limit: TURN_WINDOW,
+    }),
   ]);
   const roots = starts.filter(
     (event) =>
@@ -151,6 +160,19 @@ export async function findFinalMessage(
       reason:
         "The turn's final message differs from the finished response; the thread changed.",
     };
+  const startedIdx = roots.indexOf(started);
+  const previousRootSeq =
+    startedIdx >= 0 ? (roots[startedIdx + 1]?.seq ?? -1) : -1;
+  const matchedRequest = requests.find(
+    (event) =>
+      event.type === "client/turn/requested" &&
+      typeof event.seq === "number" &&
+      event.seq < started.seq! &&
+      event.seq > previousRootSeq,
+  );
+  const userPrompt = matchedRequest
+    ? inputText(matchedRequest.data?.input) || null
+    : null;
   const ref = { threadId, turnId, itemId: item.id };
   return {
     ok: true,
@@ -159,6 +181,7 @@ export async function findFinalMessage(
       messageId: assistantMessageId(ref),
       text: item.text,
       seq: final.seq,
+      ...(userPrompt !== null ? { userPrompt } : {}),
     },
   };
 }

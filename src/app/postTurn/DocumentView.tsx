@@ -23,17 +23,22 @@ import {
   checksSummary,
   fileDisplayLabel,
   foldedTotals,
+  isBriefDocument,
   isPlanDocument,
   listItemParts,
   plainText,
   scopeQualifier,
   totalsText,
   type Block,
+  type BriefDocument,
+  type BriefModule,
   type EnhancedDocument,
+  type FindingSeverity,
   type LinkItem,
   type Plan,
   type RichText,
 } from "../../domain/postTurn/document.ts";
+import { RECAP_STATE_LABEL } from "../../domain/recap.ts";
 import {
   exactThreadMention,
   splitThreadMentions,
@@ -772,6 +777,37 @@ function Blocks({
   );
 }
 
+const WARNING = "M8 2.5 14 13H2L8 2.5Z M8 6.5v3 M8 11.25v.01";
+
+const SEVERITY_DOT: Record<FindingSeverity, string> = {
+  high: "bg-(--ws-failed-text)",
+  medium: "bg-(--ws-needs-input-text)",
+  low: "bg-muted-foreground/60",
+  info: "bg-muted-foreground/40",
+};
+
+const SEVERITY_LABEL: Record<FindingSeverity, string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  info: "Info",
+};
+
+const VERDICT_STATE_TEXT: Record<
+  NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
+  string
+> = {
+  complete: "text-(--ws-complete-text)",
+  review: "text-(--ws-review-text)",
+  waiting: "text-(--ws-waiting-text)",
+  blocked: "text-(--ws-needs-input-text)",
+};
+
+export type DocumentAction = {
+  label: string;
+  onClick?: () => void;
+};
+
 export type DocumentCopy = {
   label: string;
   icon: ReactNode;
@@ -792,6 +828,376 @@ export type PlanControls = {
   onApprove: () => void;
   onReply: (message: string) => void;
 };
+
+function HeaderAction({ action }: { action: DocumentAction }) {
+  return (
+    <button
+      type="button"
+      onClick={action.onClick}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      {action.label}
+    </button>
+  );
+}
+
+function FindingsModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "findings" }>;
+  path: string;
+}) {
+  return (
+    <div {...{ [PATH]: path }} data-doc-findings="" className="min-w-0">
+      <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
+        <Rich text={mod.title} />
+      </p>
+      <ul className="m-0 list-none divide-y divide-border/60 p-0">
+        {mod.items.map((item, i) => (
+          <li
+            key={i}
+            {...{ [PATH]: `${path}.items[${i}]` }}
+            className="grid grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 py-2 first:pt-0 last:pb-0"
+          >
+            <span
+              aria-label={SEVERITY_LABEL[item.severity]}
+              className={`mt-[7px] size-1.5 justify-self-center rounded-full ${SEVERITY_DOT[item.severity]}`}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="font-medium text-foreground [text-wrap:pretty]">
+                  <Rich text={item.summary} />
+                </span>
+                {item.location ? (
+                  <span className={`shrink-0 ${SECONDARY_CLASS}`}>
+                    {"url" in item.location ? (
+                      <InlineUrlLink
+                        url={item.location.url}
+                        label={item.location.label}
+                      />
+                    ) : (
+                      <InlineFileLink
+                        file={item.location.file}
+                        label={
+                          item.location.label ??
+                          fileDisplayLabel(
+                            item.location.file,
+                            item.location.line,
+                            item.location.endLine,
+                          )
+                        }
+                        line={item.location.line}
+                        endLine={item.location.endLine}
+                      />
+                    )}
+                  </span>
+                ) : null}
+              </div>
+              {item.detail ? (
+                <div
+                  className={`mt-0.5 text-muted-foreground [text-wrap:pretty] ${SECONDARY_CLASS}`}
+                >
+                  <Rich text={item.detail} />
+                </div>
+              ) : null}
+              {item.action ? (
+                <div
+                  className={`mt-1 text-foreground/90 [text-wrap:pretty] ${SECONDARY_CLASS}`}
+                >
+                  <span className="font-medium text-muted-foreground">
+                    Fix:{" "}
+                  </span>
+                  <Rich text={item.action} />
+                </div>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ComparisonModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "comparison" }>;
+  path: string;
+}) {
+  const label = plainText(mod.title);
+  return (
+    <figure
+      {...{ [PATH]: path }}
+      data-doc-comparison=""
+      className="m-0 min-w-0"
+    >
+      <figcaption className="mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
+        <Rich text={mod.title} />
+      </figcaption>
+      <div
+        role="region"
+        aria-label={label}
+        tabIndex={0}
+        data-doc-scroll=""
+        className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr>
+              {mod.columns.map((column, i) => (
+                <th
+                  key={i}
+                  scope="col"
+                  className="border-b border-border py-1.5 pr-4 align-bottom text-[11px] font-medium whitespace-nowrap text-muted-foreground last:pr-0"
+                >
+                  <Rich text={column} />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {mod.rows.map((row, i) => (
+              <tr
+                key={i}
+                {...{ [PATH]: `${path}.rows[${i}]` }}
+                data-recommended={row.recommended ? "" : undefined}
+                className={
+                  row.recommended ? "bg-(--ws-review-surface)" : undefined
+                }
+              >
+                {row.cells.map((value, j) => (
+                  <td
+                    key={j}
+                    className={`border-b border-border/60 py-2 pr-4 align-top tabular-nums last:pr-0 ${
+                      j === 0 && row.recommended
+                        ? "pl-2 font-medium text-(--ws-review-text)"
+                        : j === 0
+                          ? "font-medium"
+                          : ""
+                    } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
+                  >
+                    {typeof value === "number" ? (
+                      value.toLocaleString("en-US")
+                    ) : (
+                      <Rich text={value} />
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {mod.note ? (
+        <p className={`m-0 mt-2 text-muted-foreground ${SECONDARY_CLASS}`}>
+          <Rich text={mod.note} />
+        </p>
+      ) : null}
+    </figure>
+  );
+}
+
+function ExcerptModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "excerpt" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const copy = interactions?.copyCode ? interactions.copyCode(mod.code) : null;
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-code=""
+      data-doc-excerpt=""
+      className="min-w-0 overflow-hidden rounded-md bg-surface-recessed"
+    >
+      <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground">
+          <Rich text={mod.label} />
+        </span>
+        {mod.source ? (
+          <span className="shrink-0 text-[11px]">
+            <InlineFileLink
+              file={mod.source.file}
+              label={
+                mod.source.label ??
+                fileDisplayLabel(
+                  mod.source.file,
+                  mod.source.line,
+                  mod.source.endLine,
+                )
+              }
+              line={mod.source.line}
+              endLine={mod.source.endLine}
+            />
+          </span>
+        ) : null}
+        {copy}
+      </div>
+      <pre
+        data-doc-scroll=""
+        tabIndex={0}
+        className="m-0 overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[18px] text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <code>{mod.code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function CaveatModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "caveat" }>;
+  path: string;
+}) {
+  const warning = mod.tone === "warning";
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-caveat={mod.tone}
+      className={`grid grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 rounded-lg border px-3.5 py-2.5 ${
+        warning
+          ? "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)"
+          : "border-(--ws-review-border) bg-(--ws-review-surface)"
+      }`} /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
+    >
+      <Glyph
+        path={warning ? WARNING : INFO}
+        className={`${MARK_CLASS} ${
+          warning ? "text-(--ws-needs-input-text)" : "text-(--ws-review-text)"
+        }`}
+      />
+      <div className="min-w-0">
+        {mod.title ? (
+          <p className="m-0 text-[12px] font-semibold leading-[18px] text-foreground">
+            <Rich text={mod.title} />
+          </p>
+        ) : null}
+        <p className="m-0 [text-wrap:pretty]">
+          <Rich text={mod.text} />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
+  return (
+    <>
+      {modules.map((mod, i) => {
+        const at = `modules[${i}]`;
+        const divider = i > 0 ? "border-t border-border/60 pt-3" : "";
+        let content: ReactNode;
+        switch (mod.type) {
+          case "rows":
+            content = <Rows block={mod} path={at} />;
+            break;
+          case "findings":
+            content = <FindingsModule mod={mod} path={at} />;
+            break;
+          case "checks":
+            content = <Checks block={mod} path={at} />;
+            break;
+          case "comparison":
+            content = <ComparisonModule mod={mod} path={at} />;
+            break;
+          case "excerpt":
+            content = <ExcerptModule mod={mod} path={at} />;
+            break;
+          case "caveat":
+            content = <CaveatModule mod={mod} path={at} />;
+            break;
+          case "links":
+            content = <LinksBlock block={mod} path={at} />;
+            break;
+        }
+        return divider ? (
+          <div key={i} className={divider}>
+            {content}
+          </div>
+        ) : (
+          <div key={i}>{content}</div>
+        );
+      })}
+    </>
+  );
+}
+
+function BriefView({
+  document,
+  workstream,
+  copy,
+  original,
+  showVerdict = false,
+}: {
+  document: BriefDocument;
+  workstream: DocumentWorkstream | null;
+  copy: DocumentCopy;
+  original?: DocumentAction;
+  showVerdict?: boolean;
+}) {
+  const style = (
+    workstream?.color ? workstreamColorStyle(workstream.color) : {}
+  ) as CSSProperties;
+  const verdict = showVerdict ? document.verdict : undefined;
+  return (
+    <section
+      data-ws-document=""
+      data-ws-brief=""
+      style={style}
+      className="min-w-0 text-[13px] leading-[21px] text-foreground"
+    >
+      <header className="flex min-w-0 items-center gap-2 pb-1.5">
+        {verdict ? (
+          <div
+            data-doc-verdict=""
+            className="flex min-w-0 flex-1 items-baseline gap-2"
+          >
+            {verdict.state ? (
+              <span
+                className={`shrink-0 text-[11px] font-medium leading-[16px] ${VERDICT_STATE_TEXT[verdict.state]}`}
+              >
+                {RECAP_STATE_LABEL[verdict.state]}
+              </span>
+            ) : null}
+            <span className="min-w-0 truncate text-[12px] font-semibold leading-[18px] text-foreground">
+              {verdict.headline}
+            </span>
+          </div>
+        ) : (
+          <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
+            {workstream?.name}
+          </span>
+        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {original ? <HeaderAction action={original} /> : null}
+          <CopyButton copy={copy} />
+        </div>
+      </header>
+      <div
+        data-doc-body=""
+        className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
+      >
+        {document.lead ? (
+          <p
+            {...{ [PATH]: "lead" }}
+            data-doc-lead=""
+            className="m-0 [text-wrap:pretty]"
+          >
+            <Rich text={document.lead} />
+          </p>
+        ) : null}
+        <BriefModules modules={document.modules} />
+      </div>
+    </section>
+  );
+}
 
 function CopyButton({ copy }: { copy: DocumentCopy }) {
   return (
@@ -837,10 +1243,12 @@ function PlanSection({
 function PlanView({
   plan,
   copy,
+  original,
   controls,
 }: {
   plan: Plan;
   copy: DocumentCopy;
+  original?: DocumentAction;
   controls?: PlanControls;
 }) {
   const outcome = controls?.outcome ?? null;
@@ -866,7 +1274,10 @@ function PlanView({
           <span className="min-w-0 flex-1 text-[13px] font-semibold leading-4">
             Plan
           </span>
-          <CopyButton copy={copy} />
+          <div className="flex shrink-0 items-center gap-1">
+            {original ? <HeaderAction action={original} /> : null}
+            <CopyButton copy={copy} />
+          </div>
         </header>
         <h3
           {...{ [PATH]: "plan.title" }}
@@ -1023,15 +1434,37 @@ export function DocumentView({
   document,
   workstream,
   copy,
+  original,
+  showVerdict,
   plan,
 }: {
   document: EnhancedDocument;
   workstream: DocumentWorkstream | null;
   copy: DocumentCopy;
+  original?: DocumentAction;
+  /** Shows `verdict` on a `BriefDocument` when its RecapCard is no longer docked. */
+  showVerdict?: boolean;
   plan?: PlanControls;
 }) {
+  if (isBriefDocument(document))
+    return (
+      <BriefView
+        document={document}
+        workstream={workstream}
+        copy={copy}
+        original={original}
+        showVerdict={showVerdict}
+      />
+    );
   if (isPlanDocument(document))
-    return <PlanView plan={document.plan} copy={copy} controls={plan} />;
+    return (
+      <PlanView
+        plan={document.plan}
+        copy={copy}
+        original={original}
+        controls={plan}
+      />
+    );
   const style = (
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
@@ -1045,7 +1478,10 @@ export function DocumentView({
         <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
           {workstream?.name}
         </span>
-        <CopyButton copy={copy} />
+        <div className="flex shrink-0 items-center gap-1">
+          {original ? <HeaderAction action={original} /> : null}
+          <CopyButton copy={copy} />
+        </div>
       </header>
       <div
         data-doc-body=""

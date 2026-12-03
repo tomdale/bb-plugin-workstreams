@@ -15,7 +15,10 @@ import {
   COMMIT_SHA_PATTERN,
   commitMetadataSchema,
 } from "../../domain/commit.ts";
-import { documentWorkstreamSchema } from "../../domain/postTurn/message.ts";
+import {
+  documentWorkstreamSchema,
+  presentationRecapSchema,
+} from "../../domain/postTurn/message.ts";
 
 /** RPC between the plugin server and its `bb.host` entry on the machine. */
 export const hostContract = defineRpcContract({
@@ -119,6 +122,12 @@ export const hostContract = defineRpcContract({
         title: z.string().max(PRESENTATION_LIMITS.titleChars),
         workstream: documentWorkstreamSchema.nullable(),
         workspaceRoot: z.string().max(1_024).nullable().optional(),
+        userPrompt: z
+          .string()
+          .max(PRESENTATION_LIMITS.userPromptChars)
+          .nullable()
+          .optional(),
+        recap: presentationRecapSchema.nullable().optional(),
       })
       .strict(),
     output: z.object({
