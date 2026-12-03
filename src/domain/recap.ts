@@ -226,7 +226,7 @@ const recapFields = z
       .max(8)
       .default([])
       .describe(
-        "Review state only: optional links to artifacts or pages explicitly being reviewed, as absolute file paths or HTTPS URLs.",
+        "Review state only: optional links to artifacts or pages explicitly being reviewed, as absolute file paths or HTTPS URLs. When a preview deployment covers the changes, include deep links to specific examples of the change on that preview deployment.",
       ),
     next: z
       .array(nextActionSchema)
@@ -566,7 +566,7 @@ headline: purpose in past tense for complete/review, -ing for waiting, the block
 latest: 1–3 concrete results, most important first, about 12 words each; omit for a short answer. Advice states the recommendation itself, not an implemented change, and offers the action it proposes as Next. review: required for review state, 1–3 distinct steps to inspect or try the result and what to expect; UI steps include how to reach and exercise it. Items may be strings or { text, detail } with optional secondary detail; keep separate items, not semicolon-joined steps.
 waiting: headline names the awaited task; timeout is required, a realistic polling interval in seconds. The card prompts a status check at expiry if the turn is still current. Add { threadId, task } per awaited agent in waitingAgents; with several, headline names their shared outcome. Omit latest, review, links, and next.
 blocked: unblock is required, 1–3 steps only the user can take; latest may say what was tried. Omit review and links. next is optional: requests that resume the work once the user clears the blocker, such as retrying.
-links: review targets only, as absolute paths or HTTPS URLs; source files qualify only for requested source review.
+links: review targets only (absolute paths or HTTPS URLs); when a preview deployment covers the changes, link to specific examples on it; source files only for requested source review.
 next: required for complete and review; only a short factual answer with nothing left open omits it. Next names each thing the recap leaves open: a pull request unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision they still own; a step named but not done; an optional improvement or unauthorized change you recommended; for a handoff, how the destination reports back. These are optional future requests, not blocking approval or automatic execution; an unauthorized action belongs here, not in a question card, unless the recap cannot stand without the answer. Do authorized continuations yourself. Prefer { title, message, description? }: a 2–4-word button label of at most 28 characters, the self-contained plain-text request it sends, at most 120 characters, and optional hover context of at most 120. A string is both label and request. Whitespace and closing periods are normalized. The user decides whether to archive the thread.
 Advice-only example: {"state":"complete","headline":"Recommended renaming the label","latest":["Renaming matches the stored value without changing execution"],"next":[{"title":"Rename the label","message":"Rename the setting label and add a regression test"}]}.`;
 

@@ -90,6 +90,15 @@ it("scopes the attached recap policy to owned work and real completion", () => {
   );
 });
 
+it("asks review recaps for specific preview deployment links when one exists", () => {
+  expect(RECAP_INSTRUCTIONS).toMatch(
+    /links:[^.]*preview deployment[^.]*specific examples/,
+  );
+  expect(recapToolSchema.shape.links.description).toMatch(
+    /optional links[\s\S]*When a preview deployment[^.]*specific examples/,
+  );
+});
+
 it("advertises named parameters on a concrete root object", () => {
   const schema = recapToolSchema.toJSONSchema({ io: "input" });
   expect(schema.type).toBe("object");
