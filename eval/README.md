@@ -110,15 +110,19 @@ thread also under its parent thread. `EVAL_KIND` selects the call:
   the title, and one that changes the goal must rename it.
 
 A new title passes deterministic checks for starting with a specific `-ing`
-verb, repeating nothing its listing shows, and fitting a sidebar row
-(`EVAL_VISIBLE`, default `34` characters), plus an LLM judge check
-(`eval/judge.ts`) that scores semantic subject coverage against each case's
-rubric.
+verb, repeating nothing its listing shows, and staying within the hard
+`TITLE_MAX` cap (`EVAL_MAX_LENGTH`, default `48` characters), plus an LLM judge
+check (`eval/judge.ts`) that scores semantic subject coverage against each
+case's rubric. The runner records an advisory note and summary count for titles
+between the sidebar truncation target (`EVAL_VISIBLE`, default `34` characters)
+and `EVAL_MAX_LENGTH` without failing them.
 
 - `EVAL_MODEL`: default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `none`
 - `EVAL_JUDGE_MODEL`: default `anthropic/claude-sonnet-5.5`
 - `EVAL_JUDGE_REASONING_LEVEL`: default `none`
+- `EVAL_VISIBLE`: advisory sidebar target width; default `34`
+- `EVAL_MAX_LENGTH`: hard character limit; default `48` (`TITLE_MAX`)
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/title-eval.json`
 

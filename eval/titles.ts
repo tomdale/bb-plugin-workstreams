@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import type { DescriptionInput } from "../src/domain/analysis.ts";
+import { TITLE_MAX, type DescriptionInput } from "../src/domain/analysis.ts";
 import {
   gatewayComplete,
   gatewayKey,
@@ -39,8 +39,10 @@ import {
  *   wrote and a later request, and keeps the title or renames it.
  *
  * Structural rules (untitled requests, -ing verb, non-vague verb, avoiding
- * already-shown sidebar context, character width, keep vs. rename) are checked
- * deterministically; semantic subject coverage is scored by an LLM judge.
+ * already-shown sidebar context, hard `TITLE_MAX` cap, keep vs. rename) are
+ * checked deterministically; titles over `EVAL_VISIBLE` (default 34 chars) up
+ * to `TITLE_MAX` (48) are recorded as advisory notes; semantic subject
+ * coverage is scored by an LLM judge.
  */
 const apiKey = await gatewayKey();
 if (!apiKey) throw new Error("AI Gateway authentication required");
@@ -56,8 +58,9 @@ const judgeReasoning =
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 3);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)
   throw new Error("EVAL_REPETITIONS must be between 1 and 20");
-/** About what a sidebar row shows before it truncates. */
+/** Advisory sidebar target width before truncation; hard cap is `TITLE_MAX` (48). */
 const VISIBLE = Number(process.env.EVAL_VISIBLE ?? 34);
+const MAX_LENGTH = Number(process.env.EVAL_MAX_LENGTH ?? TITLE_MAX);
 
 const judge = createJudge({
   apiKey,
@@ -72,6 +75,7 @@ type Job = {
   parse: (text: string) => string | null;
   check: (title: string | null) => Promise<{
     problems: string[];
+    notes: string[];
     judge: JudgeVerdict | null;
   }>;
 };
@@ -128,19 +132,30 @@ async function checkNewTitle(
     avoid?: string[];
     untitled?: boolean;
   },
-): Promise<{ problems: string[]; judge: JudgeVerdict | null }> {
+): Promise<{
+  problems: string[];
+  notes: string[];
+  judge: JudgeVerdict | null;
+}> {
   if (test.untitled) {
     return {
       problems: title ? ["titled a request that says nothing"] : [],
+      notes: [],
       judge: null,
     };
   }
-  if (!title) return { problems: ["no title"], judge: null };
+  if (!title) return { problems: ["no title"], notes: [], judge: null };
   const lower = title.toLowerCase();
   const problems: string[] = [];
+  const notes: string[] = [];
   for (const word of test.avoid ?? [])
     if (lower.includes(word)) problems.push(`repeats "${word}"`);
-  if (title.length > VISIBLE) problems.push(`${title.length} characters`);
+  if (title.length > MAX_LENGTH)
+    problems.push(`${title.length} characters (max ${MAX_LENGTH})`);
+  else if (title.length > VISIBLE)
+    notes.push(
+      `${title.length} characters (over ${VISIBLE}-char sidebar target)`,
+    );
   const verb = lower.split(/\s+/)[0] ?? "";
   if (!verb.endsWith("ing")) problems.push("doesn't start with an -ing verb");
   else if (VAGUE_VERBS.includes(verb)) problems.push(`vague verb "${verb}"`);
@@ -150,7 +165,7 @@ async function checkNewTitle(
     titleJudgePrompt({ ...test, title }),
   );
   if (!verdict.pass) problems.push(`judge: ${verdict.reason}`);
-  return { problems, judge: verdict };
+  return { problems, notes, judge: verdict };
 }
 
 /**
@@ -204,11 +219,13 @@ if (kind === "turn-end-follow")
                 title && title !== test.title
                   ? ["renamed a title whose goal didn't change"]
                   : [],
+              notes: [],
               judge: null,
             }
           : !title || title === test.title
             ? {
                 problems: ["kept a title whose goal changed"],
+                notes: [],
                 judge: null,
               }
             : checkNewTitle(test.id, title, {
@@ -287,6 +304,7 @@ const results: {
   title: string | null;
   passed: boolean;
   problems: string[];
+  notes: string[];
   judge: JudgeVerdict | null;
   usage: { input: number; output: number; cost: number | null } | null;
   latencyMs: number;
@@ -299,6 +317,7 @@ await Promise.all(
       const begun = Date.now();
       let title: string | null = null;
       let problems: string[];
+      let notes: string[] = [];
       let verdict: JudgeVerdict | null = null;
       let usage: { input: number; output: number; cost: number | null } | null =
         null;
@@ -316,6 +335,7 @@ await Promise.all(
         title = job.parse(completion.text);
         const checked = await job.check(title);
         problems = checked.problems;
+        notes = checked.notes;
         verdict = checked.judge;
       } catch (e) {
         latencyMs = Date.now() - begun;
@@ -326,6 +346,7 @@ await Promise.all(
         title,
         passed: problems.length === 0,
         problems,
+        notes,
         judge: verdict,
         usage,
         latencyMs,
@@ -343,6 +364,7 @@ const lines = jobs.map((job) => {
 const passed = results.filter((r) => r.passed).length;
 const titled = results.filter((r) => r.title) as { title: string }[];
 const lengths = titled.map((r) => r.title.length).sort((a, b) => a - b);
+const overVisible = titled.filter((r) => r.title.length > VISIBLE).length;
 const modelCost = results.reduce((sum, r) => sum + (r.usage?.cost ?? 0), 0);
 const judgeCost = results.reduce(
   (sum, r) => sum + (r.judge?.usage?.cost ?? 0),
@@ -357,6 +379,8 @@ await writeFile(
       reasoningLevel,
       judgeModel,
       judgeReasoning,
+      visibleTarget: VISIBLE,
+      maxLength: MAX_LENGTH,
       cost: modelCost,
       judgeCost,
       results,
@@ -367,6 +391,6 @@ await writeFile(
 );
 console.log(lines.join("\n"));
 console.log(
-  `${passed}/${results.length} ${kind} titles ${model} (judge ${judgeModel}): median ${lengths[Math.floor(lengths.length / 2)] ?? 0} chars, ${titled.length} titled, $${modelCost.toFixed(4)} + $${judgeCost.toFixed(4)} judge`,
+  `${passed}/${results.length} ${kind} titles ${model} (judge ${judgeModel}): median ${lengths[Math.floor(lengths.length / 2)] ?? 0} chars, ${overVisible} over ${VISIBLE}, ${titled.length} titled, $${modelCost.toFixed(4)} + $${judgeCost.toFixed(4)} judge`,
 );
 process.exitCode = passed === results.length ? 0 : 1;
