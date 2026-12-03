@@ -227,13 +227,17 @@ const context: ChangeContext = {
 };
 
 /** A suggestion as the server would send it: the change, its delta, its sentence. */
-function suggest(id: string, body: TidyEdit | Split): Suggestion {
+function suggest(
+  id: string,
+  body: TidyEdit | Split,
+  reason: string,
+): Suggestion {
   const change = suggestionChange(body, context)!;
   return {
     id,
     kind: "workstreams" in body ? "split" : "edit",
     summary: changeHeadline(change),
-    reason: "",
+    reason,
     status: "pending",
     at: 0,
     decidedAt: null,
@@ -251,66 +255,102 @@ const supportThreads = (from: number, to: number) =>
     .filter((t) => t.workstream === "support")
     .slice(from, to)
     .map((t) => t.id);
-const split = suggest("split", {
-  workstreamId: "support",
-  workstreams: [
-    { name: "Triage", description: "", threadIds: supportThreads(0, 6) },
-    { name: "Macros", description: "", threadIds: supportThreads(6, 10) },
-    {
-      name: "Reporting",
-      description: "",
-      threadIds: supportThreads(10, 15),
-    },
-    {
-      name: "Escalations",
-      description: "",
-      threadIds: supportThreads(15, 19),
-    },
-    {
-      name: "Knowledge Base",
-      description: "",
-      threadIds: supportThreads(19, 23),
-    },
-  ],
-});
-const refile = suggest("move-thread", {
-  op: "move-thread",
-  thread: "infra-0",
-  workstream: "tools",
-});
-const merge = suggest("merge", { op: "merge", from: "notes", into: "docs" });
-const signIn = suggest("sign-in", {
-  op: "move-thread",
-  thread: "onboarding-0",
-  workstream: "partners",
-});
-const rename = suggest("rename", {
-  op: "rename",
-  workstream: "research",
-  name: "Customer Research",
-});
-const reparent = suggest("move-workstream", {
-  op: "move-workstream",
-  workstream: "tools",
-  parent: "dx",
-});
-const mobile = suggest("mobile", {
-  op: "rename",
-  workstream: "mobile",
-  name: "Mobile",
-});
-const retire = suggest("retire", {
-  op: "rename",
-  workstream: "legacy",
-  name: "Retired Tools",
-});
-const group = suggest("group", {
-  op: "group",
-  name: "Reliability",
-  description: "",
-  parent: null,
-  children: ["observability", "incidents"],
-});
+const split = suggest(
+  "split",
+  {
+    workstreamId: "support",
+    workstreams: [
+      { name: "Triage", description: "", threadIds: supportThreads(0, 6) },
+      { name: "Macros", description: "", threadIds: supportThreads(6, 10) },
+      {
+        name: "Reporting",
+        description: "",
+        threadIds: supportThreads(10, 15),
+      },
+      {
+        name: "Escalations",
+        description: "",
+        threadIds: supportThreads(15, 19),
+      },
+      {
+        name: "Knowledge Base",
+        description: "",
+        threadIds: supportThreads(19, 23),
+      },
+    ],
+  },
+  "Support has grown into five distinct workflows that stay clearer as separate workstreams.",
+);
+const refile = suggest(
+  "move-thread",
+  {
+    op: "move-thread",
+    thread: "infra-0",
+    workstream: "tools",
+  },
+  "This thread updates shared developer scripts rather than production infrastructure.",
+);
+const merge = suggest(
+  "merge",
+  { op: "merge", from: "notes", into: "docs" },
+  "Notes holds release and architecture drafts that duplicate the Docs workstream.",
+);
+const signIn = suggest(
+  "sign-in",
+  {
+    op: "move-thread",
+    thread: "onboarding-0",
+    workstream: "partners",
+  },
+  "This SSO rollout is for an external integration partner rather than general onboarding.",
+);
+const rename = suggest(
+  "rename",
+  {
+    op: "rename",
+    workstream: "research",
+    name: "Customer Research",
+  },
+  "Naming the workstream Customer Research separates interview notes from technical spikes.",
+);
+const reparent = suggest(
+  "move-workstream",
+  {
+    op: "move-workstream",
+    workstream: "tools",
+    parent: "dx",
+  },
+  "Tools covers local CLI and build utilities that belong under Developer Experience.",
+);
+const mobile = suggest(
+  "mobile",
+  {
+    op: "rename",
+    workstream: "mobile",
+    name: "Mobile",
+  },
+  "Using the plain Mobile name matches the capitalization of neighboring workstreams.",
+);
+const retire = suggest(
+  "retire",
+  {
+    op: "rename",
+    workstream: "legacy",
+    name: "Retired Tools",
+  },
+  "Retired Tools clarifies that these archived utilities are no longer maintained.",
+);
+const group = suggest(
+  "group",
+  {
+    op: "group",
+    name: "Reliability",
+    description: "",
+    parent: null,
+    children: ["observability", "incidents"],
+  },
+  "Observability and Incident Response track the same operational reliability area.",
+);
 
 /** A feed and RPC that decide like the server: a decision changes the state. */
 function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {

@@ -30,11 +30,12 @@ const suggestion = (
   change: Suggestion["change"],
   delta: Suggestion["delta"] = null,
   problem: string | null = null,
+  reason = "",
 ): Suggestion => ({
   id,
   kind: "edit",
   summary: headline,
-  reason: "",
+  reason,
   status: "pending",
   at: 0,
   decidedAt: null,
@@ -645,6 +646,54 @@ it("says so when nothing is left to review", async () => {
     await slot.findByRole("dialog", { name: "Organizing suggestions" }),
   );
   await review.findByText("No suggestions waiting");
+});
+
+it("shows each selected suggestion's rationale on desktop and compact viewports", async () => {
+  const first = {
+    ...merge,
+    reason: "Alpha duplicates Beta's scope across the same active threads.",
+  };
+  const second = {
+    ...rename,
+    reason: "Beta site distinguishes the website from the core Beta library.",
+  };
+  const { review } = await open([first, second]);
+  expect(
+    review.getByText(
+      "Alpha duplicates Beta's scope across the same active threads.",
+    ),
+  ).toBeTruthy();
+  expect(
+    review.queryByText(
+      "Beta site distinguishes the website from the core Beta library.",
+    ),
+  ).toBeNull();
+  fireEvent.click(
+    review.getByRole("button", { name: "Rename Beta to Beta site" }),
+  );
+  expect(
+    review.getByText(
+      "Beta site distinguishes the website from the core Beta library.",
+    ),
+  ).toBeTruthy();
+
+  cleanup();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width: 767px"),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+    onchange: null,
+  }));
+  const compact = await open([first, second]);
+  expect(
+    compact.review.getByText(
+      "Alpha duplicates Beta's scope across the same active threads.",
+    ),
+  ).toBeTruthy();
 });
 
 it("is a drawer on a compact viewport, with the list as a drop-down and the buttons above the drawing", async () => {

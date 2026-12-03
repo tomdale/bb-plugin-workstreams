@@ -2,9 +2,9 @@
  * The organizing suggestions' review, inside the modal the Workstreams count
  * opens (`SuggestionsChip`). It reads as one statement: on the left a plain
  * sentence for each pending change; on the right the selected change's
- * sentence as a title, Decline and Accept at its end, and below it the two
- * small sidebars, now and after accepting that one change
- * (`SuggestionMiniatures`).
+ * sentence as a title with its brief rationale underneath, Decline and Accept
+ * at its end, and below it the two small sidebars, now and after accepting
+ * that one change (`SuggestionMiniatures`).
  *
  * A decision applies at once. Its row keeps its place, so nothing below it
  * moves: it turns into a line with Undo for a few seconds, then dims, until
@@ -469,6 +469,8 @@ export function SuggestionsReview({
       : current?.kind === "outdated"
         ? current.headline
         : "";
+  const reason =
+    current?.kind === "open" ? current.suggestion.reason.trim() : "";
   const position = open.findIndex((item) => item.id === selectedId);
 
   const menu = (
@@ -557,7 +559,7 @@ export function SuggestionsReview({
     <div
       className={cn(
         "flex shrink-0 items-center gap-1.5",
-        compact && "flex-1 pb-1.5",
+        compact && "w-full pb-1.5",
         !current && "invisible",
       )}
     >
@@ -793,20 +795,45 @@ export function SuggestionsReview({
         >
           <div
             className={cn(
-              "flex shrink-0 items-start gap-4",
-              compact ? "mb-1" : "mb-2.5 border-b border-border pb-3.5 pt-0.5",
+              "flex shrink-0 flex-col",
+              compact
+                ? "mb-1 gap-2"
+                : "mb-2.5 gap-1.5 border-b border-border pb-3 pt-0.5",
             )}
           >
-            <h3
-              key={selectedId ?? "none"}
-              className={cn(
-                "m-0 min-w-0 flex-1 animate-in fade-in-0 text-[15px] leading-[22px] font-semibold text-pretty duration-150 motion-reduce:animate-none",
-                compact && "hidden",
-              )}
-            >
-              {title}
-            </h3>
-            {decideButtons}
+            {compact ? (
+              <>
+                {reason ? (
+                  <p
+                    key={selectedId ?? "none"}
+                    className="m-0 animate-in fade-in-0 text-[13px] leading-[18px] text-muted-foreground text-pretty duration-150 motion-reduce:animate-none"
+                  >
+                    {reason}
+                  </p>
+                ) : null}
+                {decideButtons}
+              </>
+            ) : (
+              <>
+                <div className="flex items-start gap-4">
+                  <h3
+                    key={selectedId ?? "none"}
+                    className="m-0 min-w-0 flex-1 animate-in fade-in-0 text-[15px] leading-[22px] font-semibold text-pretty duration-150 motion-reduce:animate-none"
+                  >
+                    {title}
+                  </h3>
+                  {decideButtons}
+                </div>
+                {reason ? (
+                  <p
+                    key={`${selectedId ?? "none"}-reason`}
+                    className="m-0 animate-in fade-in-0 text-[13px] leading-[18px] text-muted-foreground text-pretty duration-150 motion-reduce:animate-none"
+                  >
+                    {reason}
+                  </p>
+                ) : null}
+              </>
+            )}
           </div>
           {stage}
         </div>
