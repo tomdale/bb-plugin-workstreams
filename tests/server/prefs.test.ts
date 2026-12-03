@@ -4,7 +4,9 @@ import {
   parsePrefs,
   prefsPatchSchema,
 } from "../../src/domain/prefs.ts";
+import { DEFAULT_PRESENTATION_MODEL } from "../../src/domain/postTurn/prefs.ts";
 import { openDatabase, setMeta } from "../../src/server/db.ts";
+import { loadPresentationPrefs } from "../../src/server/postTurn/prefs.ts";
 import { loadPrefs, savePrefs, seedPrefs } from "../../src/server/prefs.ts";
 import { fakeWorld } from "./fake-bb.ts";
 import { createTestPluginHost } from "./test-host.ts";
@@ -494,5 +496,55 @@ describe("Workstreams prefs", () => {
     expect(preserved.organize.suggestionModel).toEqual(
       custom.organize.suggestionModel,
     );
+  });
+
+  it("migrates the previous Enhanced responses default to gpt-6-luna without overwriting custom picks", async () => {
+    const runUpgrade = async (saved: object) => {
+      const host = createTestPluginHost({ pluginId: "prefs-presentation-mig" });
+      try {
+        const migrate = host.bb.storage.migrate.bind(host.bb.storage);
+        const spy = vi
+          .spyOn(host.bb.storage, "migrate")
+          .mockImplementation((db, migrations) => {
+            const boundary = migrations.findIndex((sql) =>
+              sql.includes('"openai/gpt-6-luna"'),
+            );
+            expect(boundary).toBeGreaterThan(0);
+            return migrate(db, migrations.slice(0, boundary));
+          });
+        const db = openDatabase(host.bb);
+        setMeta(db, "presentationPrefs", JSON.stringify(saved));
+        spy.mockRestore();
+        openDatabase(host.bb);
+        return loadPresentationPrefs(db);
+      } finally {
+        await host.harness.lifecycle.dispose();
+      }
+    };
+
+    const upgraded = await runUpgrade({
+      enabled: true,
+      model: { kind: "gateway", model: "anthropic/claude-sonnet-5.5" },
+    });
+    expect(upgraded).toEqual({
+      enabled: true,
+      model: DEFAULT_PRESENTATION_MODEL,
+    });
+
+    const customModel = {
+      enabled: true,
+      model: { kind: "gateway", model: "openai/gpt-6.1-terra" },
+    };
+    expect(await runUpgrade(customModel)).toEqual(customModel);
+
+    const customTier = {
+      enabled: true,
+      model: {
+        kind: "gateway",
+        model: "anthropic/claude-sonnet-5.5",
+        serviceTier: "fast",
+      },
+    };
+    expect(await runUpgrade(customTier)).toEqual(customTier);
   });
 });

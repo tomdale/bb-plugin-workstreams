@@ -4,6 +4,7 @@ import { openDatabase } from "../../../src/server/db.ts";
 import { findFinalMessage } from "../../../src/server/postTurn/anchor.ts";
 import { PresentationStore } from "../../../src/server/postTurn/store.ts";
 import {
+  isTrivialShortResponse,
   PostTurnPresenter,
   type Compose,
   type ComposeResult,
@@ -167,6 +168,38 @@ describe("findFinalMessage", () => {
   });
 });
 
+const ANSWER = "Updated `src/app.ts` and verified locally.";
+
+describe("isTrivialShortResponse", () => {
+  it("flags short plain replies with no structure or interactive elements", () => {
+    expect(isTrivialShortResponse("Done. The dev server is running.")).toBe(
+      true,
+    );
+    expect(
+      isTrivialShortResponse(
+        "Restarted the local build and confirmed there are no console errors.",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["at least 250 characters", "a".repeat(250)],
+    ["a URL", "Opened https://example.com/pr/12 for review."],
+    ["a thread mention", "Tracked in @thread:thr_demo1234."],
+    ["a commit hash", "Cherry-picked a1b2c3d onto main."],
+    ["a workspace file path", "Updated src/app.ts cleanly."],
+    ["a named file", "Updated README.md with the new default."],
+    ["an absolute file path", "Saved screenshot at /tmp/preview.png."],
+    ["inline code or fences", "Ran `npm test` and passed."],
+    ["a bullet list", "Done:\n- Cleared cache"],
+    ["a Markdown heading", "## Status\nAll green."],
+    ["a Markdown table", "| A | B |\n| 1 | 2 |"],
+    ["a question or approval cue", "Ready to open the PR?"],
+  ])("keeps responses containing %s", (_, text) => {
+    expect(isTrivialShortResponse(text)).toBe(false);
+  });
+});
+
 describe("PostTurnPresenter", () => {
   const disposers: (() => Promise<void>)[] = [];
   afterEach(async () => {
@@ -226,14 +259,14 @@ describe("PostTurnPresenter", () => {
         return { kind: "document", document: CORRECTION };
       },
     });
-    w.log.turn("t1", "Answer.");
-    const first = w.presenter.present(THREAD, "Answer.");
-    const second = w.presenter.present(THREAD, "Answer.");
+    w.log.turn("t1", ANSWER);
+    const first = w.presenter.present(THREAD, ANSWER);
+    const second = w.presenter.present(THREAD, ANSWER);
     await vi.waitFor(() => expect(w.compose).toHaveBeenCalledTimes(1));
     release();
     expect(await first).toEqual({ kind: "stored", messageId: idOf("t1") });
     expect(await second).toEqual({ kind: "stored", messageId: idOf("t1") });
-    expect(await w.presenter.present(THREAD, "Answer.")).toEqual({
+    expect(await w.presenter.present(THREAD, ANSWER)).toEqual({
       kind: "skipped",
       reason: "This response already has one.",
     });
@@ -248,7 +281,7 @@ describe("PostTurnPresenter", () => {
       },
     ]);
     expect(w.compose.mock.calls[0]![0]).toMatchObject({
-      response: "Answer.",
+      response: ANSWER,
       title: "Summary model check",
       workstream: { name: "Evals" },
     });
@@ -263,11 +296,11 @@ describe("PostTurnPresenter", () => {
         return { kind: "document", document: CORRECTION };
       },
     });
-    w.log.turn("t1", "Answer.");
-    const pending = w.presenter.present(THREAD, "Answer.");
+    w.log.turn("t1", ANSWER);
+    const pending = w.presenter.present(THREAD, ANSWER);
     await vi.waitFor(() => expect(w.compose).toHaveBeenCalled());
     // A new turn starts and finishes before the composition does.
-    w.log.turn("t2", "Next answer.");
+    w.log.turn("t2", "Next answer in `src/next.ts`.");
     release();
     expect(await pending).toEqual({ kind: "stored", messageId: idOf("t1") });
     expect(w.store.list(THREAD).map((entry) => entry.messageId)).toEqual([
@@ -296,15 +329,15 @@ describe("PostTurnPresenter", () => {
     ],
   ] as const)("stores nothing when %s", async (_, result, reason) => {
     const w = await setup({ compose: async () => result as ComposeResult });
-    w.log.turn("t1", "Answer.");
-    const outcome = await w.presenter.present(THREAD, "Answer.");
+    w.log.turn("t1", ANSWER);
+    const outcome = await w.presenter.present(THREAD, ANSWER);
     expect(outcome.kind).toBe("skipped");
     expect((outcome as { reason: string }).reason).toMatch(reason);
     expect(w.store.list(THREAD)).toEqual([]);
     expect(w.changed).not.toHaveBeenCalled();
   });
 
-  it("does not enhance a reply block or an over-long response", async () => {
+  it("does not enhance a reply block, a short plain reply, or an over-long response", async () => {
     const w = await setup();
     const block = ':::reply{state="complete"}\n# Done\n:::';
     w.log.turn("t1", block);
@@ -312,24 +345,27 @@ describe("PostTurnPresenter", () => {
       kind: "skipped",
       reason: "The response is a reply block; it is drawn as one.",
     });
+    const trivial = "Done. Everything is green.";
+    w.log.turn("t2", trivial);
+    expect(await w.presenter.present(THREAD, trivial)).toEqual({
+      kind: "skipped",
+      reason: "The response is a short plain reply.",
+    });
     const long = "x".repeat(24_001);
-    w.log.turn("t2", long);
+    w.log.turn("t3", long);
     expect((await w.presenter.present(THREAD, long)).kind).toBe("skipped");
     expect(w.compose).not.toHaveBeenCalled();
   });
 
   it("ignores hidden, child, and archived threads, and everything while off", async () => {
     const w = await setup();
-    w.log.turn("t1", "Answer.");
-    w.presenter.onIdle({ ...w.thread, visibility: "hidden" }, "Answer.");
-    w.presenter.onIdle(
-      { ...w.thread, parentThreadId: "thr_parent" },
-      "Answer.",
-    );
-    w.presenter.onIdle({ ...w.thread, archivedAt: 1 }, "Answer.");
+    w.log.turn("t1", ANSWER);
+    w.presenter.onIdle({ ...w.thread, visibility: "hidden" }, ANSWER);
+    w.presenter.onIdle({ ...w.thread, parentThreadId: "thr_parent" }, ANSWER);
+    w.presenter.onIdle({ ...w.thread, archivedAt: 1 }, ANSWER);
     const off = await setup({ prefs: { enabled: false } });
-    off.log.turn("t1", "Answer.");
-    off.presenter.onIdle(off.thread, "Answer.");
+    off.log.turn("t1", ANSWER);
+    off.presenter.onIdle(off.thread, ANSWER);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(w.compose).not.toHaveBeenCalled();
     expect(off.compose).not.toHaveBeenCalled();
@@ -340,8 +376,8 @@ describe("PostTurnPresenter", () => {
 
   it("composes on idle for a visible thread with no parent", async () => {
     const w = await setup();
-    w.log.turn("t1", "Answer.");
-    w.presenter.onIdle(w.thread, "Answer.");
+    w.log.turn("t1", ANSWER);
+    w.presenter.onIdle(w.thread, ANSWER);
     await vi.waitFor(() => expect(w.changed).toHaveBeenCalledWith(THREAD));
     expect(w.store.has(idOf("t1"))).toBe(true);
   });
@@ -364,8 +400,8 @@ describe("PostTurnPresenter", () => {
       document: CORRECTION,
       createdAt: 1,
     });
-    w.log.turn("t1", "Answer.");
-    const pending = w.presenter.present(THREAD, "Answer.");
+    w.log.turn("t1", ANSWER);
+    const pending = w.presenter.present(THREAD, ANSWER);
     await vi.waitFor(() => expect(w.compose).toHaveBeenCalled());
     w.presenter.forget(THREAD);
     release();
@@ -379,7 +415,7 @@ describe("PostTurnPresenter", () => {
 
   it("stores nothing when the thread is deleted while its message is looked up", async () => {
     const w = await setup();
-    w.log.turn("t1", "Answer.");
+    w.log.turn("t1", ANSWER);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const list = w.log.list;
@@ -387,7 +423,7 @@ describe("PostTurnPresenter", () => {
       await gate;
       return list(args);
     };
-    const pending = w.presenter.present(THREAD, "Answer.");
+    const pending = w.presenter.present(THREAD, ANSWER);
     w.presenter.forget(THREAD);
     release();
     expect(await pending).toEqual({
@@ -407,14 +443,14 @@ describe("PostTurnPresenter", () => {
         return { kind: "document", document: CORRECTION };
       },
     });
-    w.log.turn("t1", "One.");
-    const first = w.presenter.present(THREAD, "One.");
+    w.log.turn("t1", "Updated `one.ts`.");
+    const first = w.presenter.present(THREAD, "Updated `one.ts`.");
     await vi.waitFor(() => expect(w.compose).toHaveBeenCalledTimes(1));
-    w.log.turn("t2", "Two.");
-    const second = w.presenter.present(THREAD, "Two.");
+    w.log.turn("t2", "Updated `two.ts`.");
+    const second = w.presenter.present(THREAD, "Updated `two.ts`.");
     await vi.waitFor(() => expect(w.compose).toHaveBeenCalledTimes(2));
-    w.log.turn("t3", "Three.");
-    expect(await w.presenter.present(THREAD, "Three.")).toEqual({
+    w.log.turn("t3", "Updated `three.ts`.");
+    expect(await w.presenter.present(THREAD, "Updated `three.ts`.")).toEqual({
       kind: "skipped",
       reason: "Other compositions are running.",
     });
@@ -423,7 +459,7 @@ describe("PostTurnPresenter", () => {
     expect(w.store.list(THREAD)).toHaveLength(2);
   });
 
-  it("stores an injected document without composing", async () => {
+  it("stores an injected document without composing, even for a short reply", async () => {
     const w = await setup();
     w.log.turn("t1", "Answer.");
     expect(

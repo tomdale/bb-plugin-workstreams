@@ -49,7 +49,7 @@ Choose structure from the content:
 - Return null when the original is already a short 1–3 sentence plain reply where a document adds no structure or interactive elements.
 
 Format: {"version":1,"blocks":[Block, ...]}
-Text is a string, or an array of spans: strings, {"code":"..."}, {"file":"path","label"?:"...","line"?:n,"endLine"?:n}, or {"url":"https://...","label":"..."}. Plain strings are literal: no Markdown or HTML.
+Text is a string, or an array of spans: strings, {"code":"..."}, {"file":"path","label"?:"...","line"?:n,"endLine"?:n}, or {"url":"https://...","label":"..."}. Plain strings are literal: no Markdown, no backticks (use {"code":"..."} spans instead), and no HTML.
 Blocks:
 {"type":"paragraph","text":Text}
 {"type":"rows","title"?:Text,"items":[{"label":Text,"text":Text,"detail"?:Text}, ...]}
@@ -62,7 +62,7 @@ Blocks:
 {"type":"callout","title":Text,"label"?:Text,"text"?:Text}
 {"type":"section","title":Text,"blocks":[Block, ...]} (first top-level section's title is the headline; sections nest at most ${DOCUMENT_LIMITS.sectionDepth} deep)
 
-A plan the response proposes and asks the user to approve before any of it is done takes the plan form instead of blocks:
+A step-by-step plan the response proposes and asks the user to approve before any of it is done takes the plan form instead of blocks (an investigation or diagnostic report with tables or logs that merely offers to implement a fix stays in blocks form):
 {"version":1,"plan":{"title":Text,"summary"?:Text,"steps":[{"title":Text,"detail"?:Text}, ...],"risks"?:[Text, ...],"notes"?:[{"label"?:Text,"text":Text}, ...],"replies"?:[string, ...]}}
 The title names the change; the summary says in one sentence why it is worth doing: the problem it solves, as the response gives it. Steps keep the response's order: each title is a few plain words, and its detail holds the essential technical specifics in a short sentence, using {"code":"..."} for identifiers and {"file":...}/{"url":...} for links. The plan leaves out effort estimates, deadlines, and how the work splits into pull requests, in notes too. Each risk is one caveat, and every caveat the response gives stays. Notes hold rationale and alternatives considered, with a short label naming each. Workstreams draws an Approve button that sends "Approved."; it stands for the response's request for approval, the one request the plan does not repeat as text. Any other question the response asks stays, as a note. Replies are up to ${DOCUMENT_LIMITS.replies} short messages the user might send instead of approving, written as the user would type them: questions the response leaves open that could keep them from approving, and direct changes to the plan. Ground each in the plan; offer none when nothing fits.
 

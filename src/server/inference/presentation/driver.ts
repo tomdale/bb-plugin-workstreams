@@ -13,10 +13,13 @@
 import {
   canonicalDocument,
   documentText,
+  isPlanDocument,
   summarizeIssues,
   validateDocument,
+  type Block,
   type DocumentIssue,
   type EnhancedDocument,
+  type RichText,
 } from "../../../domain/postTurn/document.ts";
 import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
 import type { DocumentWorkstream } from "../../../domain/postTurn/message.ts";
@@ -28,7 +31,7 @@ import {
   presentationRequest,
 } from "./prompt.ts";
 import { untilAborted } from "./abort.ts";
-import type { PreviewRender } from "./preview.ts";
+import type { Diagnostic, PreviewRender } from "./preview.ts";
 
 export type TextBlock = { type: "text"; text: string };
 export type ImageBlock = {
@@ -115,7 +118,118 @@ const isToolUse = (block: AssistantBlock): block is ToolUseBlock =>
   typeof (block as ToolUseBlock).id === "string" &&
   typeof (block as ToolUseBlock).name === "string";
 
-/** The final answer's JSON, allowing one surrounding code fence. */
+/** Inline Markdown backticks leaked into a plain text span. */
+const LITERAL_BACKTICKS = /`[^`\n]+`/;
+const MAX_BACKTICK_DIAGNOSTICS = 6;
+
+/**
+ * Flags plain text spans that contain paired inline backticks so the model
+ * replaces them with `{"code":"..."}` spans instead of rendering raw backticks.
+ */
+function backtickDiagnostics(document: EnhancedDocument): Diagnostic[] {
+  const found: Diagnostic[] = [];
+  const check = (value: RichText | undefined, path: string) => {
+    if (!value || found.length >= MAX_BACKTICK_DIAGNOSTICS) return;
+    const hit =
+      typeof value === "string"
+        ? LITERAL_BACKTICKS.test(value)
+        : value.some(
+            (span) => typeof span === "string" && LITERAL_BACKTICKS.test(span),
+          );
+    if (hit)
+      found.push({
+        viewport: "desktop",
+        path,
+        message:
+          'Contains literal backticks in plain text; use {"code":"..."} spans instead.',
+      });
+  };
+  const visitBlock = (block: Block, path: string) => {
+    if (found.length >= MAX_BACKTICK_DIAGNOSTICS) return;
+    switch (block.type) {
+      case "paragraph":
+      case "note":
+        check(block.text, `${path}.text`);
+        break;
+      case "callout":
+        check(block.label, `${path}.label`);
+        check(block.title, `${path}.title`);
+        check(block.text, `${path}.text`);
+        break;
+      case "code":
+        check(block.label, `${path}.label`);
+        break;
+      case "links":
+        check(block.title, `${path}.title`);
+        break;
+      case "rows":
+        check(block.title, `${path}.title`);
+        block.items.forEach((item, i) => {
+          check(item.label, `${path}.items[${i}].label`);
+          check(item.text, `${path}.items[${i}].text`);
+          check(item.detail, `${path}.items[${i}].detail`);
+        });
+        break;
+      case "list":
+        block.items.forEach((item, i) => {
+          if (typeof item === "string" || Array.isArray(item))
+            check(item, `${path}.items[${i}]`);
+          else {
+            check(item.text, `${path}.items[${i}].text`);
+            check(item.detail, `${path}.items[${i}].detail`);
+          }
+        });
+        break;
+      case "checks":
+        check(block.title, `${path}.title`);
+        check(block.scope, `${path}.scope`);
+        block.items.forEach((item, i) => {
+          check(item.name, `${path}.items[${i}].name`);
+          check(item.detail, `${path}.items[${i}].detail`);
+        });
+        break;
+      case "table":
+        check(block.title, `${path}.title`);
+        check(block.caption, `${path}.caption`);
+        block.columns.forEach((col, i) => check(col, `${path}.columns[${i}]`));
+        block.rows.forEach((row, ri) =>
+          row.forEach((cell, ci) => {
+            if (typeof cell !== "number")
+              check(cell, `${path}.rows[${ri}][${ci}]`);
+          }),
+        );
+        break;
+      case "section":
+        check(block.title, `${path}.title`);
+        block.blocks.forEach((child, i) =>
+          visitBlock(child, `${path}.blocks[${i}]`),
+        );
+        break;
+    }
+  };
+  if (isPlanDocument(document)) {
+    check(document.plan.title, "plan.title");
+    check(document.plan.summary, "plan.summary");
+    document.plan.steps.forEach((step, i) => {
+      check(step.title, `plan.steps[${i}].title`);
+      check(step.detail, `plan.steps[${i}].detail`);
+    });
+    document.plan.risks?.forEach((risk, i) => check(risk, `plan.risks[${i}]`));
+    document.plan.notes?.forEach((note, i) => {
+      check(note.label, `plan.notes[${i}].label`);
+      check(note.text, `plan.notes[${i}].text`);
+    });
+  } else {
+    document.blocks.forEach((block, i) => visitBlock(block, `blocks[${i}]`));
+  }
+  return found;
+}
+
+/**
+ * The final answer's JSON: accepts bare JSON, one surrounding code fence, a
+ * single fenced JSON block wrapped in brief prose, or a standalone
+ * `{"accept":true}` token wrapped in brief prose.
+ */
 function parseAnswer(
   content: readonly AssistantBlock[],
 ): { ok: true; value: unknown } | { ok: false } {
@@ -128,6 +242,23 @@ function parseAnswer(
   try {
     return { ok: true, value: JSON.parse(fenced ? fenced[1]! : text) };
   } catch {
+    // Tolerate brief wrapper prose around one fenced JSON block or around
+    // `{"accept":true}` so a previewed document is not lost to a short lead-in.
+    const innerFences = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)\n```/g)];
+    if (innerFences.length === 1) {
+      try {
+        return { ok: true, value: JSON.parse(innerFences[0]![1]!) };
+      } catch {
+        // Fall through.
+      }
+    }
+    const acceptMatch = /\{\s*"accept"\s*:\s*true\s*\}/.exec(text);
+    if (
+      acceptMatch &&
+      text.indexOf("{") === acceptMatch.index &&
+      text.lastIndexOf("}") === acceptMatch.index + acceptMatch[0].length - 1
+    )
+      return { ok: true, value: { accept: true } };
     return { ok: false };
   }
 }
@@ -258,6 +389,10 @@ export async function runPresentation(options: {
       document: valid.document,
       canonical: canonicalDocument(valid.document),
     };
+    const diagnostics = [
+      ...render.diagnostics,
+      ...backtickDiagnostics(valid.document),
+    ];
     const text = documentText(valid.document);
     const content: (TextBlock | ImageBlock)[] = [
       json({
@@ -271,7 +406,7 @@ export async function runPresentation(options: {
             truncated,
           }),
         ),
-        diagnostics: render.diagnostics,
+        diagnostics,
         folded: render.folded,
         text:
           text.length > PREVIEW_TEXT_CHARS

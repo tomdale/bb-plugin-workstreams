@@ -69,7 +69,7 @@ describe("enhanced responses", () => {
     modelCalls: 2,
     usage: { input: 1000, output: 400, cost: 0.01 },
   };
-  const TEXT = "Presets sync now.";
+  const TEXT = "Updated `src/presets.ts`; presets sync now.";
 
   async function setup(present: () => unknown) {
     const w = await world({ present });
@@ -111,7 +111,7 @@ describe("enhanced responses", () => {
       {
         source: "presentation",
         path: "presentation",
-        model: "anthropic/claude-sonnet-5.5",
+        model: "openai/gpt-6-luna",
         thread_id: "task",
         trace_id: null,
         status: "ok",

@@ -257,8 +257,16 @@ export class PreviewHost {
         throw new Error(
           measured?.error ?? "The preview could not be measured.",
         );
-      for (const issue of measured.issues)
+      for (const issue of measured.issues) {
+        // Intentional scroll containers (code blocks and tables) are expected
+        // to scroll sideways in the narrow 360px column; only flag desktop.
+        if (
+          viewport.name === "narrow" &&
+          issue.message.startsWith("Scrolls sideways:")
+        )
+          continue;
         diagnostics.push({ viewport: viewport.name, ...issue });
+      }
       folded = measured.folded;
       const height = Math.ceil(measured.rect.height);
       const clipHeight = Math.min(height, MAX_CAPTURE_HEIGHT);

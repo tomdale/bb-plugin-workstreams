@@ -139,8 +139,9 @@ describe("Enhanced responses through the plugin", () => {
     await w.harness.behavior.callRpc("setPresentationPrefs", {
       patch: { enabled: true },
     });
-    const turnId = finish(w, "task", "Presets sync now.");
-    await idle(w, "task", "Presets sync now.");
+    const text = "Updated `src/presets.ts`; presets sync now.";
+    const turnId = finish(w, "task", text);
+    await idle(w, "task", text);
     const messageId = assistantMessageId({
       threadId: "task",
       turnId,
@@ -159,13 +160,13 @@ describe("Enhanced responses through the plugin", () => {
     );
     expect(w.presents).toHaveLength(1);
     expect(w.presents[0]).toMatchObject({
-      model: "anthropic/claude-sonnet-5.5",
-      response: "Presets sync now.",
+      model: "openai/gpt-6-luna",
+      response: text,
       title: "Sync presets",
       workstream: { name: "Snooze" },
     });
     // A repeated idle event and a reload read the stored document.
-    await idle(w, "task", "Presets sync now.");
+    await idle(w, "task", text);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(w.presents).toHaveLength(1);
     // Nothing was sent to the working agent's thread.
@@ -187,12 +188,12 @@ describe("Enhanced responses through the plugin", () => {
     await w.harness.behavior.callRpc("setPresentationPrefs", {
       patch: { enabled: true },
     });
-    finish(w, "task", "First.");
-    await idle(w, "task", "First.");
+    finish(w, "task", "Updated `first.ts`.");
+    await idle(w, "task", "Updated `first.ts`.");
     await vi.waitFor(() => expect(w.presents).toHaveLength(1));
     answer = { ...composed, document: { version: 1, blocks: [{ type: "x" }] } };
-    finish(w, "task", "Second.");
-    await idle(w, "task", "Second.");
+    finish(w, "task", "Updated `second.ts`.");
+    await idle(w, "task", "Updated `second.ts`.");
     await vi.waitFor(() => expect(w.presents).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect((await list(w, "task")).items).toEqual([]);
@@ -211,8 +212,8 @@ describe("Plan documents through the plugin", () => {
     await w.harness.behavior.callRpc("setPresentationPrefs", {
       patch: { enabled: true },
     });
-    const turnId = finish(w, "task", "Here's the plan.");
-    await idle(w, "task", "Here's the plan.");
+    const turnId = finish(w, "task", "Here's the plan. Approve?");
+    await idle(w, "task", "Here's the plan. Approve?");
     const messageId = assistantMessageId({
       threadId: "task",
       turnId,

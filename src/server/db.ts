@@ -849,6 +849,21 @@ const MIGRATIONS = [
      AND json_type(value, '$.organize.suggestionModel.serviceTier') IS NULL`,
   "ALTER TABLE ws_agent_recap ADD COLUMN waiting_next_at INTEGER",
   "ALTER TABLE ws_agent_recap ADD COLUMN waiting_checks INTEGER NOT NULL DEFAULT 0",
+  // Upgrade installations still on the previous Enhanced responses default
+  // (anthropic/claude-sonnet-5.5 with no custom reasoning or service tier) to
+  // openai/gpt-6-luna, leaving custom model choices untouched.
+  `UPDATE ws_meta
+     SET value = json_set(
+       value,
+       '$.model',
+       json('{"kind":"gateway","model":"openai/gpt-6-luna"}')
+     )
+   WHERE key = 'presentationPrefs'
+     AND json_valid(value)
+     AND json_extract(value, '$.model.kind') = 'gateway'
+     AND json_extract(value, '$.model.model') = 'anthropic/claude-sonnet-5.5'
+     AND json_type(value, '$.model.reasoningLevel') IS NULL
+     AND json_type(value, '$.model.serviceTier') IS NULL`,
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

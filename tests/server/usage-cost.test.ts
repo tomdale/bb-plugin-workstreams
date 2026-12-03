@@ -184,30 +184,30 @@ describe("the composition loop's model client", () => {
       tool_use_id: "c1",
       content: [{ type: "text" as const, text: '{"ok":true}' }],
     };
+    const secondTurn = [
+      { role: "user" as const, content: "response json" },
+      {
+        role: "assistant" as const,
+        content: [
+          {
+            type: "tool_use" as const,
+            id: "c1",
+            name: "preview_document",
+            input: {},
+          },
+        ],
+      },
+      { role: "user" as const, content: [toolResult] },
+    ];
+    // Intermediate preview call caches the latest tool_result for the next turn.
     await model({
       system: "system prompt",
-      messages: [
-        { role: "user", content: "response json" },
-        {
-          role: "assistant",
-          content: [
-            {
-              type: "tool_use",
-              id: "c1",
-              name: "preview_document",
-              input: {},
-            },
-          ],
-        },
-        { role: "user", content: [toolResult] },
-      ],
+      messages: secondTurn,
       tools,
-      toolChoice: "none",
       maxTokens: 1024,
       signal: new AbortController().signal,
     });
     expect(bodies[1]).toMatchObject({
-      tool_choice: { type: "none" },
       messages: [
         { role: "user", content: [{ type: "text", text: "response json" }] },
         { role: "assistant" },
@@ -223,6 +223,42 @@ describe("the composition loop's model client", () => {
         },
       ],
     });
+    expect(bodies[1]).not.toHaveProperty("tool_choice");
+    // Final call with toolChoice === "none" cannot have a follow-up turn, so
+    // it caches up to the previous user turn instead of paying cache-write on
+    // the final tool_result.
+    await model({
+      system: "system prompt",
+      messages: secondTurn,
+      tools,
+      toolChoice: "none",
+      maxTokens: 1024,
+      signal: new AbortController().signal,
+    });
+    expect(bodies[2]).toMatchObject({
+      tool_choice: { type: "none" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: "response json",
+              cache_control: { type: "ephemeral" },
+            },
+          ],
+        },
+        { role: "assistant" },
+        {
+          role: "user",
+          content: [{ type: "tool_result", tool_use_id: "c1" }],
+        },
+      ],
+    });
+    expect(
+      (bodies[2]!.messages as { content: Record<string, unknown>[] }[])[2]!
+        .content[0],
+    ).not.toHaveProperty("cache_control");
     // Caller's tool_result object is not mutated.
     expect(toolResult).not.toHaveProperty("cache_control");
   });

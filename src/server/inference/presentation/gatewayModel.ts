@@ -36,12 +36,18 @@ const reply = z.object({
 const isAnthropicModel = (model: string) => model.startsWith("anthropic/");
 
 /**
- * Adds an ephemeral cache breakpoint to the last content block of the final
- * user message without mutating `messages`. String user messages are sent as
- * single text blocks so earlier turns keep the same wire shape after the
- * breakpoint moves to a later tool result.
+ * Adds an ephemeral cache breakpoint to one user message without mutating
+ * `messages`. Normally marks the final user turn so the next call reuses it;
+ * when `cacheLastTurn` is false (e.g. `toolChoice === "none"`, where no next
+ * turn can follow), marks the preceding user turn instead so prior prefix
+ * hits stay warm without paying the cache-write surcharge on a dead turn.
+ * String user messages are sent as single text blocks so earlier turns keep
+ * the same wire shape after the breakpoint moves to a later tool result.
  */
-function cachedMessages(messages: readonly Message[]): unknown[] {
+function cachedMessages(
+  messages: readonly Message[],
+  cacheLastTurn: boolean,
+): unknown[] {
   let lastUser = -1;
   for (let i = messages.length - 1; i >= 0; i--) {
     if (messages[i]!.role === "user") {
@@ -49,9 +55,19 @@ function cachedMessages(messages: readonly Message[]): unknown[] {
       break;
     }
   }
+  let targetUser = lastUser;
+  if (!cacheLastTurn) {
+    targetUser = -1;
+    for (let i = lastUser - 1; i >= 0; i--) {
+      if (messages[i]!.role === "user") {
+        targetUser = i;
+        break;
+      }
+    }
+  }
   return messages.map((message, index) => {
     if (message.role !== "user") return message;
-    const mark = index === lastUser;
+    const mark = index === targetUser;
     if (typeof message.content === "string") {
       if (!message.content) return message;
       return {
@@ -98,7 +114,9 @@ export function gatewayToolModel(options: {
           cache && system
             ? [{ type: "text", text: system, cache_control: EPHEMERAL }]
             : system,
-        messages: cache ? cachedMessages(messages) : messages,
+        messages: cache
+          ? cachedMessages(messages, toolChoice !== "none")
+          : messages,
         tools,
         ...(toolChoice === "none" && tools.length
           ? { tool_choice: { type: "none" } }

@@ -28,7 +28,7 @@ type Row = {
   cost: number | null;
   prompt_hash: string | null;
 };
-const TEXT = "Presets sync now.";
+const TEXT = "Updated `src/presets.ts`; presets sync now.";
 
 /**
  * A world composing for the thread `task`, whose machine answers when the

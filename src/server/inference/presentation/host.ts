@@ -1,7 +1,9 @@
 /**
- * The host side of one composition: a Chrome preview host and an AI Gateway
- * tool model on this machine, driven by the bounded loop. Chrome starts with
- * the composition and is closed when it ends, however it ends.
+ * The host side of one composition: a lazy Chrome preview host and an AI
+ * Gateway tool model on this machine, driven by the bounded loop. Chrome
+ * launches only when the model requests its first valid preview, so `null`
+ * responses and first-call failures never start a browser, and closes when the
+ * composition ends.
  */
 import { gatewayKey } from "../gateway.ts";
 import { findChrome } from "./chrome.ts";
@@ -41,20 +43,44 @@ export async function presentOnHost(options: {
       reason: "No Chrome on this machine for previews. Set CHROME_PATH.",
       ...none,
     };
-  let host: PreviewHost | null = null;
+  const state: {
+    host: PreviewHost | null;
+    opening: Promise<PreviewHost> | null;
+    closed: boolean;
+  } = { host: null, opening: null, closed: false };
+  const openHost = () => {
+    if (state.host) return Promise.resolve(state.host);
+    if (!state.opening) {
+      state.opening = PreviewHost.open({
+        chromePath,
+        styles: PREVIEW_STYLES,
+        theme: options.theme,
+        signal: options.signal,
+      }).then(
+        async (opened) => {
+          if (state.closed) {
+            await opened.close();
+            throw new Error("Composition ended before Chrome opened.");
+          }
+          state.host = opened;
+          return opened;
+        },
+        (error) => {
+          state.opening = null;
+          throw error;
+        },
+      );
+    }
+    return state.opening;
+  };
   try {
-    host = await PreviewHost.open({
-      chromePath,
-      styles: PREVIEW_STYLES,
-      theme: options.theme,
-      signal: options.signal,
-    });
-    const opened = host;
     return await runPresentation({
       input: options.input,
       model: gatewayToolModel({ model: options.model, apiKey }),
-      preview: (document, signal) =>
-        opened.render(document, options.input.workstream, signal),
+      preview: async (document, signal) => {
+        const opened = await openHost();
+        return opened.render(document, options.input.workstream, signal);
+      },
       signal: options.signal,
     });
   } catch (error) {
@@ -64,6 +90,7 @@ export async function presentOnHost(options: {
       ...none,
     };
   } finally {
-    await host?.close();
+    state.closed = true;
+    await state.host?.close();
   }
 }

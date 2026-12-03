@@ -154,7 +154,7 @@ describe.skipIf(!chromePath)("preview host", () => {
     }
   }, 60_000);
 
-  it("reports a table that scrolls sideways at the narrow width", async () => {
+  it("reports a table that scrolls sideways at desktop width, not narrow width", async () => {
     const host = await open();
     const wide: EnhancedDocument = {
       version: 1,
@@ -179,11 +179,17 @@ describe.skipIf(!chromePath)("preview host", () => {
     expect(
       result.diagnostics.some(
         (d) =>
-          d.viewport === "narrow" &&
+          d.viewport === "desktop" &&
           d.path === "blocks[0]" &&
           d.message.startsWith("Scrolls sideways"),
       ),
     ).toBe(true);
+    expect(
+      result.diagnostics.some(
+        (d) =>
+          d.viewport === "narrow" && d.message.startsWith("Scrolls sideways"),
+      ),
+    ).toBe(false);
   }, 60_000);
 
   it("lays out rows, links, code blocks, hashes, and thread chips with nothing cut off", async () => {

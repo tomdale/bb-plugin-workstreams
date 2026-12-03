@@ -13,6 +13,7 @@
  * doesn't get, and is not made up once the pause lifts.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { splitCommitHashes } from "../../domain/commitHash.ts";
 import {
   summarizeIssues,
   validateDocument,
@@ -24,9 +25,43 @@ import type {
   StoredPresentation,
 } from "../../domain/postTurn/message.ts";
 import type { PresentationPrefs } from "../../domain/postTurn/prefs.ts";
+import { splitThreadMentions } from "../../domain/threadMentions.ts";
 import { findFinalMessage, type FinalMessage } from "./anchor.ts";
 import type { PresentationStore } from "./store.ts";
 import { SpendCapError } from "../spendGuard.ts";
+
+/**
+ * Short plain replies below this length with no structure or interactive
+ * elements (URLs, files, threads, commit hashes, code, lists, tables,
+ * headings, or questions) skip composition before calling the model.
+ */
+const SHORT_PLAIN_SKIP_CHARS = 250;
+
+const SHORT_RICH_FEATURES = [
+  /https?:\/\//i,
+  /`/,
+  /\?/,
+  /^\s*(?:[-*+]|\d+\.)\s/m,
+  /^\s*#{1,6}\s/m,
+  /\|[^\n|]+\|/,
+  /(?:^|[\s("'[])(?:\/[\w.-]+(?:\/[\w.-]+)+|[\w.-]+\/[\w./-]+|[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|rs|go|sh|sql|yml|yaml|toml|txt|png|jpg|jpeg|webp|svg|pdf))\b/i,
+];
+
+/**
+ * True when a short reply has neither interactive elements nor Markdown
+ * structure, so an enhanced document adds nothing over the plain response.
+ */
+export function isTrivialShortResponse(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length >= SHORT_PLAIN_SKIP_CHARS) return false;
+  if (SHORT_RICH_FEATURES.some((pattern) => pattern.test(trimmed)))
+    return false;
+  if (splitThreadMentions(trimmed).some((part) => typeof part !== "string"))
+    return false;
+  if (splitCommitHashes(trimmed).some((part) => typeof part !== "string"))
+    return false;
+  return true;
+}
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -188,6 +223,11 @@ export class PostTurnPresenter {
       return {
         kind: "skipped",
         reason: `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`,
+      };
+    if (injected === undefined && isTrivialShortResponse(message.text))
+      return {
+        kind: "skipped",
+        reason: "The response is a short plain reply.",
       };
     const workstream = this.deps.workstream(message.threadId);
     const result: ComposeResult =

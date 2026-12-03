@@ -266,7 +266,7 @@ describe("runPresentation", () => {
     ).toMatchObject({ kind: "none" });
   });
 
-  it("accepts an answer in one code fence and rejects other text", async () => {
+  it("accepts an answer in one code fence or brief wrapper prose and rejects other text", async () => {
     const fenced = {
       ...answer(null),
       content: [
@@ -283,6 +283,37 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(ok.kind).toBe("document");
+    const wrappedAccept = {
+      ...answer(null),
+      content: [
+        { type: "text", text: 'Looks good! {"accept":true}' },
+      ] as AssistantBlock[],
+    };
+    expect(
+      await runPresentation({
+        input,
+        model: scripted(preview(CORRECTION), wrappedAccept).model,
+        preview: rendered,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ kind: "document", document: CORRECTION });
+    const wrappedFence = {
+      ...answer(null),
+      content: [
+        {
+          type: "text",
+          text: 'Ready to accept:\n```json\n{"accept":true}\n```',
+        },
+      ] as AssistantBlock[],
+    };
+    expect(
+      await runPresentation({
+        input,
+        model: scripted(preview(CORRECTION), wrappedFence).model,
+        preview: rendered,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ kind: "document", document: CORRECTION });
     const prose = {
       ...answer(null),
       content: [{ type: "text", text: "Here it is!" }] as AssistantBlock[],
@@ -298,6 +329,43 @@ describe("runPresentation", () => {
       kind: "failed",
       reason: "The final answer was not JSON.",
     });
+  });
+
+  it("reports literal backticks in plain text as preview diagnostics", async () => {
+    const withBackticks = {
+      version: 1 as const,
+      blocks: [
+        {
+          type: "paragraph" as const,
+          text: "Updated `foo` in plain text.",
+        },
+        {
+          type: "code" as const,
+          code: "const x = `template`;",
+        },
+      ],
+    };
+    const { model, seen } = scripted(
+      preview(withBackticks),
+      preview(CORRECTION),
+      answer({ accept: true }),
+    );
+    const outcome = await runPresentation({
+      input,
+      model,
+      preview: rendered,
+      signal: new AbortController().signal,
+    });
+    expect(outcome).toMatchObject({ kind: "document", previews: 2 });
+    const [result] = lastResults(seen[1]!);
+    expect(resultJson(result!).diagnostics).toEqual([
+      {
+        viewport: "desktop",
+        path: "blocks[0].text",
+        message:
+          'Contains literal backticks in plain text; use {"code":"..."} spans instead.',
+      },
+    ]);
   });
 
   it("stops previewing at the budget and still accepts the last success", async () => {

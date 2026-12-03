@@ -8,13 +8,12 @@ import { z } from "zod";
 import { modelChoiceSchema, type ModelChoice } from "../prefs.ts";
 
 /**
- * The picker's starting value. No presentation model has been evaluated; the
- * composition runs only after the experiment is turned on. Compositions send
- * the model id alone, so the model reasons at its provider's default.
+ * Default presentation model. Compositions send the model id alone, so the
+ * model reasons at its provider's default.
  */
 export const DEFAULT_PRESENTATION_MODEL: ModelChoice = {
   kind: "gateway",
-  model: "anthropic/claude-sonnet-5.5",
+  model: "openai/gpt-6-luna",
 };
 
 export const presentationPrefsSchema = z.object({
