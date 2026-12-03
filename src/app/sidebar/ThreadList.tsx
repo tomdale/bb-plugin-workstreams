@@ -158,7 +158,11 @@ export function WorkstreamsThreadList(props: PluginThreadListProps) {
   );
 }
 
-function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
+function ThreadList({
+  activeThreadId,
+  onNavigate,
+  experimental_scrollElement,
+}: PluginThreadListProps) {
   const ws = useWorkstreams();
   const { prefs, save: savePrefs } = usePrefs();
   const archived = useStableSidebarThreads({
@@ -376,6 +380,7 @@ function ThreadList({ activeThreadId, onNavigate }: PluginThreadListProps) {
     listRef,
     activeThreadId,
     (id) => listedIds?.has(id) ?? false,
+    experimental_scrollElement,
   );
   const captureLayout = useFlip(listRef, [...focused].sort().join(" "));
   /** Focus covers a whole top-level group, so it names every section in it. */

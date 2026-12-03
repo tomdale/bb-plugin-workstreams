@@ -33,9 +33,12 @@ export function useRevealActiveThread(
   listRef: RefObject<HTMLElement | null>,
   activeThreadId: string | null,
   listed: (threadId: string) => boolean,
+  scrollElement?: HTMLElement | null,
 ): void {
   const pending = useRef<string | null>(null);
   const stopSettling = useRef<() => void>(() => {});
+  const hostScroller = useRef<HTMLElement | null>(scrollElement ?? null);
+  hostScroller.current = scrollElement ?? null;
   useLayoutEffect(() => {
     stopSettling.current();
     pending.current = activeThreadId;
@@ -48,19 +51,46 @@ export function useRevealActiveThread(
     const list = listRef.current;
     if (!threadId || !list || !listed(threadId)) return;
     pending.current = null;
-    revealThreadRow(list, threadId);
-    stopSettling.current = keepRevealed(list, threadId);
+    const scroller = resolveScroller(list, hostScroller.current);
+    const height = revealThreadRow(list, threadId, scroller);
+    stopSettling.current = keepRevealed(list, threadId, scroller, height);
   });
 }
 
+function observedHeight(
+  entries?: readonly ResizeObserverEntry[],
+): number | null {
+  const entry = entries?.at(-1);
+  if (!entry) return null;
+  const block = entry.borderBoxSize?.[0]?.blockSize;
+  return typeof block === "number" ? block : entry.contentRect.height;
+}
+
 /**
- * Reveals `threadId`'s row again whenever `list` changes size, for
+ * Reveals `threadId`'s row again whenever `list` changes height, for
  * `SETTLE_MS` or until the user scrolls. Returns what stops it early.
  */
-function keepRevealed(list: HTMLElement, threadId: string): () => void {
-  const scroller = scrollerOf(list);
+function keepRevealed(
+  list: HTMLElement,
+  threadId: string,
+  scrollElement?: HTMLElement | null,
+  initialHeight: number | null = null,
+): () => void {
+  const scroller = resolveScroller(list, scrollElement);
   if (!scroller || typeof ResizeObserver === "undefined") return () => {};
-  const observer = new ResizeObserver(() => revealThreadRow(list, threadId));
+  let lastHeight = initialHeight;
+  const observer = new ResizeObserver((entries) => {
+    const height = observedHeight(entries);
+    if (height !== null) {
+      if (lastHeight === null) {
+        lastHeight = height;
+        return;
+      }
+      if (Math.abs(height - lastHeight) < 0.5) return;
+      lastHeight = height;
+    }
+    revealThreadRow(list, threadId, scroller);
+  });
   const stop = () => {
     observer.disconnect();
     clearTimeout(timer);
@@ -74,6 +104,14 @@ function keepRevealed(list: HTMLElement, threadId: string): () => void {
   return stop;
 }
 
+function threadAnchorSelector(threadId: string): string {
+  const escaped =
+    typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape(threadId)
+      : threadId.replace(/["\\]/g, "\\$&");
+  return `[data-sidebar-thread-id="${escaped}"]`;
+}
+
 /**
  * Scrolls `list`'s scrolling ancestor the least distance that brings one of
  * `threadId`'s drawn rows in the workstreams, Snoozed, or Archived fully into
@@ -84,12 +122,19 @@ function keepRevealed(list: HTMLElement, threadId: string): () => void {
  * Rows scrolling under the sticky Up Next and Pinned plate are hidden by it,
  * so the visible region starts below the plate and its fade. Rows in a
  * closing fold are leaving and do not count.
+ *
+ * Returns `list`'s height when geometry was read so `keepRevealed` can skip
+ * ResizeObserver deliveries whose height did not change.
  */
-export function revealThreadRow(list: HTMLElement, threadId: string): void {
-  const scroller = scrollerOf(list);
-  if (!scroller) return;
+export function revealThreadRow(
+  list: HTMLElement,
+  threadId: string,
+  scrollElement?: HTMLElement | null,
+): number | null {
+  const scroller = resolveScroller(list, scrollElement);
+  if (!scroller) return null;
   const rows = [
-    ...list.querySelectorAll<HTMLElement>("[data-sidebar-thread-id]"),
+    ...list.querySelectorAll<HTMLElement>(threadAnchorSelector(threadId)),
   ]
     .filter(
       (anchor) =>
@@ -98,8 +143,9 @@ export function revealThreadRow(list: HTMLElement, threadId: string): void {
     )
     .map((anchor) => anchor.closest<HTMLElement>(".ws-row") ?? anchor)
     .filter((row) => !isOverlayRow(row) && row.getClientRects().length > 0);
-  if (rows.length === 0) return;
+  if (rows.length === 0) return null;
 
+  const listHeight = list.getBoundingClientRect().height;
   const frame = scroller.getBoundingClientRect();
   const top = frame.top + scroller.clientTop;
   const bottom = top + scroller.clientHeight;
@@ -122,7 +168,8 @@ export function revealThreadRow(list: HTMLElement, threadId: string): void {
   let scrollBy: number | null = null;
   for (const row of rows) {
     const box = row.getBoundingClientRect();
-    if (box.top >= belowPlate - 0.5 && box.bottom <= bottom + 0.5) return;
+    if (box.top >= belowPlate - 0.5 && box.bottom <= bottom + 0.5)
+      return listHeight;
     const delta =
       box.top < belowPlate
         ? box.top - belowPlate - REVEAL_MARGIN_PX
@@ -131,12 +178,21 @@ export function revealThreadRow(list: HTMLElement, threadId: string): void {
       scrollBy = delta;
   }
   if (scrollBy !== null) scroller.scrollTop += scrollBy;
+  return listHeight;
 }
 
 /** Whether `row` is a copy in an overlay band (see `LOCATION_TRAITS`). */
 function isOverlayRow(row: HTMLElement): boolean {
   const location = row.dataset.rowLocation as RowLocation | undefined;
   return location !== undefined && LOCATION_TRAITS[location].overlay;
+}
+
+function resolveScroller(
+  list: HTMLElement,
+  scrollElement?: HTMLElement | null,
+): HTMLElement | null {
+  if (scrollElement && scrollElement.contains(list)) return scrollElement;
+  return scrollerOf(list);
 }
 
 /**

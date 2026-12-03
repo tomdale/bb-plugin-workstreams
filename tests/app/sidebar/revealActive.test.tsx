@@ -154,6 +154,15 @@ describe("revealThreadRow", () => {
     revealThreadRow(list, "a");
     expect(layout.scrollTop()).toBe(0);
   });
+
+  it("uses the host scroll element without calling getComputedStyle up the ancestors", () => {
+    const scroller = list.parentElement!;
+    layout.place(row("a", list), 400);
+    const computed = vi.spyOn(window, "getComputedStyle");
+    revealThreadRow(list, "a", scroller);
+    expect(layout.scrollTop()).toBe(400 + ROW_HEIGHT - VIEW_HEIGHT + 8);
+    expect(computed).not.toHaveBeenCalled();
+  });
 });
 
 describe("the thread list", () => {
@@ -281,5 +290,48 @@ describe("the thread list", () => {
     );
     act(() => slot.selectThread("beta"));
     expect(layout.scrollTop()).toBe(0);
+  });
+
+  it("skips ResizeObserver deliveries whose list height has not changed", async () => {
+    const observers = new Set<(entries: ResizeObserverEntry[]) => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        callback: (entries: ResizeObserverEntry[]) => void;
+        constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+          this.callback = callback;
+        }
+        observe() {
+          observers.add(this.callback);
+        }
+        unobserve() {}
+        disconnect() {
+          observers.delete(this.callback);
+        }
+      },
+    );
+    const shift = { px: 0 };
+    const { slot, layout } = await mountTall(shift);
+    act(() => slot.selectThread("beta"));
+    const revealed = layout.scrollTop();
+    expect(revealed).toBeGreaterThan(0);
+
+    const rects = vi.spyOn(Element.prototype, "getClientRects");
+    rects.mockClear();
+    const entry = (height: number) =>
+      [{ contentRect: { height } as DOMRectReadOnly }] as ResizeObserverEntry[];
+    // Initial delivery matches the list's 0px jsdom height: no reveal runs.
+    for (const cb of observers) cb(entry(0));
+    expect(rects).not.toHaveBeenCalled();
+
+    // Another unchanged-height delivery is also skipped.
+    for (const cb of observers) cb(entry(0));
+    expect(rects).not.toHaveBeenCalled();
+
+    // Once the list actually grows, the observer reveals the row again.
+    shift.px = 100;
+    for (const cb of observers) cb(entry(100));
+    expect(rects).toHaveBeenCalled();
+    expect(layout.scrollTop()).toBe(revealed + 100);
   });
 });
