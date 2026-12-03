@@ -67,14 +67,10 @@ const FIELD_SIZING =
 
 /**
  * Bounded description panel in the docked composer card: caps at
- * `min(20rem, 38dvh)` and shrinks cleanly on short cards before controls
- * scroll out of view. Expanded dialog mode lifts this cap so long bodies
- * fill the dialog height.
+ * `min(20rem, 38dvh)` and shrinks cleanly on short cards without reporting a
+ * large `max-content` intrinsic size to BB's sticky composer container.
  */
-const DOCKED_BODY_PANEL_CLASS = "max-h-[min(20rem,38dvh)] !shrink";
-const DOCKED_BODY_PANEL_STYLE = {
-  minHeight: "calc-size(max-content, min(size, 7.5rem))",
-};
+const DOCKED_BODY_PANEL_CLASS = "min-h-0 max-h-[min(20rem,38dvh)] shrink";
 
 interface StackRailProps {
   currentIndex: number;
@@ -958,7 +954,6 @@ export function PrApprovalForm({
             "mt-3 flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-background/60",
             inDialog ? "min-h-0 flex-1" : DOCKED_BODY_PANEL_CLASS,
           )}
-          style={inDialog ? undefined : DOCKED_BODY_PANEL_STYLE}
         >
           <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border/70 py-1 pl-3 pr-1.5 text-xs">
             <div className="flex min-w-0 items-center gap-2">

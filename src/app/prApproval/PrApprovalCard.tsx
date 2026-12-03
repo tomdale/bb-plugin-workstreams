@@ -11,6 +11,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { prApprovalPayloadSchema } from "../../server/prApproval/contracts.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
@@ -112,7 +113,7 @@ export function PrApprovalInteraction({
         ? null
         : createPortal(
             <div
-              className={QUESTION_CARD_CLASS}
+              className={cn(QUESTION_CARD_CLASS, "overflow-hidden")}
               role="region"
               aria-label="Pull request needs your approval"
               data-ws-pr-approval-card=""
