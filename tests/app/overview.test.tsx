@@ -315,3 +315,23 @@ it("opens from a workstream's name and menu in the sidebar", async () => {
   expect(await slot.findByRole("menuitem", { name: "Overview" })).toBeTruthy();
   slot.lifecycle.unmount();
 });
+
+it("offers Pin, Snooze, and Archive on row hover in title-bar order and wraps rows with BB's thread context menu", async () => {
+  const slot = await mount();
+  const row = rowOf(slot, "Feed ready");
+  expect(
+    row
+      .closest('[data-testid="bb-thread-actions-context-menu"]')
+      ?.getAttribute("data-thread-id"),
+  ).toBe("review");
+  expect(
+    within(row)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"))
+      .filter(
+        (label) =>
+          label === "Pin" || label === "Archive" || /^Snooze/.test(label ?? ""),
+      ),
+  ).toEqual(["Pin", expect.stringMatching(/^Snooze until/), "Archive"]);
+  slot.lifecycle.unmount();
+});

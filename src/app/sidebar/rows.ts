@@ -35,6 +35,8 @@ export type RowLocationTraits = {
    */
   readonly subtitle: boolean;
   readonly showPin: boolean;
+  /** Whether the row offers a Pin/Unpin hover button (every non-archived row). */
+  readonly canPin: boolean;
   readonly showArchive: boolean;
   /** Rows sit inside a workstream's group and indent from its header. */
   readonly inGroup: boolean;
@@ -49,6 +51,7 @@ const band = {
   attention: false,
   subtitle: false,
   showPin: false,
+  canPin: true,
   showArchive: true,
   inGroup: false,
   disclosure: true,
@@ -69,6 +72,7 @@ export const LOCATION_TRAITS: Record<RowLocation, RowLocationTraits> = {
   archived: {
     ...band,
     overlay: false,
+    canPin: false,
     showArchive: false,
     snooze: null,
   },

@@ -8,11 +8,12 @@
  * only a label, so these show no wake times.
  */
 import { toast } from "sonner";
-import type {
-  PluginAppSlots,
-  PluginSidebarThread,
-  PluginThreadAction,
-  PluginThreadActionRegistration,
+import {
+  experimental_THREAD_ACTION_GROUPS,
+  type PluginAppSlots,
+  type PluginSidebarThread,
+  type PluginThreadAction,
+  type PluginThreadActionRegistration,
 } from "@get-bb/plugin-sdk/app";
 import {
   defaultPreset,
@@ -32,9 +33,6 @@ import { snoozeThreads, wakeThreads } from "./actions.ts";
 
 /** The choice that wakes a snoozed thread now. */
 export const WAKE_NOW_CHOICE = "wake-now";
-
-/** BB's state group, beside Pin and Mark read. */
-const STATE_GROUP = "1_state";
 
 export type SnoozeActionData = {
   prefs: SnoozePrefs;
@@ -114,7 +112,8 @@ export function registerSnoozeThreadAction(app: {
     id: "snooze",
     title: "Snooze",
     icon: "Clock",
-    group: STATE_GROUP,
+    group: experimental_THREAD_ACTION_GROUPS.state,
+    order: 50,
     useData: useSnoozeActionData,
     item: ({ thread, data }) => snoozeThreadAction(thread.id, data, Date.now()),
   };

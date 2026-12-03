@@ -1,6 +1,7 @@
 import { memo } from "react";
 import {
   ThreadTitle,
+  experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
   useSidebarThreadDraft,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
@@ -182,71 +183,77 @@ export function HomeRow({
       data-unread={thread.isUnread || undefined}
       style={{ "--ws-depth": Math.min(depth, 2) } as React.CSSProperties}
     >
-      <a
-        className="ws-home-link"
-        href={thread.href}
-        data-ws-home-thread={thread.id}
-      >
-        {showMarkSlot ? (
-          <span className="ws-home-mark">
-            {slotMark ? (
-              <StatusMark mark={slotMark} isUnread={thread.isUnread} />
-            ) : null}
-          </span>
-        ) : null}
-        {thread.isPinned && showPin ? (
-          <span className="ws-home-pin" role="img" aria-label="Pinned">
-            <Icon name="Pin" className="ws-home-pin-icon" />
-          </span>
-        ) : null}
-        <span className="ws-home-text">
-          <span className="ws-home-title">
-            {inlineDot ? (
-              <span
-                className="ws-unread-inline"
-                role="img"
-                aria-label="Unread"
-              />
-            ) : null}
-            <ThreadTitle threadId={thread.id} />
-          </span>
-          {workstream || ask ? (
-            <span className="ws-home-meta">
-              {workstream ? (
-                <span
-                  className="ws-home-ws"
-                  style={
-                    workstreamColorStyle(
-                      workstream.color,
-                    ) as React.CSSProperties
-                  }
-                >
-                  <WorkstreamIcon className="ws-home-ws-icon" />
-                  <span className="ws-home-ws-name">{workstream.name}</span>
-                </span>
+      <ThreadActionsContextMenu thread={thread}>
+        <a
+          className="ws-home-link"
+          href={thread.href}
+          data-ws-home-thread={thread.id}
+        >
+          {showMarkSlot ? (
+            <span className="ws-home-mark">
+              {slotMark ? (
+                <StatusMark mark={slotMark} isUnread={thread.isUnread} />
               ) : null}
-              {ask ? <span className="ws-home-ask">{ask}</span> : null}
             </span>
           ) : null}
-        </span>
-        {hasUnsubmittedDraft ? (
-          <span className="ws-home-draft" role="img" aria-label="Unsent draft">
-            ✎
-          </span>
-        ) : null}
-        {trailing ? (
-          <span className="ws-home-age">{trailing}</span>
-        ) : showAge ? (
-          <span className="ws-home-age">
-            <span aria-hidden="true">
-              {relativeAge(thread.latestAttentionAt, now)}
+          {thread.isPinned && showPin ? (
+            <span className="ws-home-pin" role="img" aria-label="Pinned">
+              <Icon name="Pin" className="ws-home-pin-icon" />
             </span>
-            <span className="sr-only">
-              {relativeAgeLabel(thread.latestAttentionAt, now)}
+          ) : null}
+          <span className="ws-home-text">
+            <span className="ws-home-title">
+              {inlineDot ? (
+                <span
+                  className="ws-unread-inline"
+                  role="img"
+                  aria-label="Unread"
+                />
+              ) : null}
+              <ThreadTitle threadId={thread.id} />
             </span>
+            {workstream || ask ? (
+              <span className="ws-home-meta">
+                {workstream ? (
+                  <span
+                    className="ws-home-ws"
+                    style={
+                      workstreamColorStyle(
+                        workstream.color,
+                      ) as React.CSSProperties
+                    }
+                  >
+                    <WorkstreamIcon className="ws-home-ws-icon" />
+                    <span className="ws-home-ws-name">{workstream.name}</span>
+                  </span>
+                ) : null}
+                {ask ? <span className="ws-home-ask">{ask}</span> : null}
+              </span>
+            ) : null}
           </span>
-        ) : null}
-      </a>
+          {hasUnsubmittedDraft ? (
+            <span
+              className="ws-home-draft"
+              role="img"
+              aria-label="Unsent draft"
+            >
+              ✎
+            </span>
+          ) : null}
+          {trailing ? (
+            <span className="ws-home-age">{trailing}</span>
+          ) : showAge ? (
+            <span className="ws-home-age">
+              <span aria-hidden="true">
+                {relativeAge(thread.latestAttentionAt, now)}
+              </span>
+              <span className="sr-only">
+                {relativeAgeLabel(thread.latestAttentionAt, now)}
+              </span>
+            </span>
+          ) : null}
+        </a>
+      </ThreadActionsContextMenu>
       {disclosure ? (
         <button
           type="button"

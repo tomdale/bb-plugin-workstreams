@@ -976,4 +976,15 @@ describe("Home screen placement", () => {
       else delete (window as { matchMedia?: unknown }).matchMedia;
     }
   });
+
+  it("wraps each Home thread row in BB's thread context menu", async () => {
+    const slot = await mountHome({ threads: sample() });
+    const upNext = await slot.findByRole("region", { name: "Up Next" });
+    const link = within(upNext).getByRole("link", { name: /Asking task/ });
+    expect(
+      link
+        .closest('[data-testid="bb-thread-actions-context-menu"]')
+        ?.getAttribute("data-thread-id"),
+    ).toBe("ask");
+  });
 });

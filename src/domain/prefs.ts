@@ -206,6 +206,12 @@ const GROUPS = {
     showSnoozeButton: [z.boolean(), true],
     /** Archive button in the thread title bar. */
     showArchiveButton: [z.boolean(), true],
+    /** Pin button on Sidebar and Overview thread row hover. */
+    showRowPinButton: [z.boolean(), true],
+    /** Snooze button on Sidebar and Overview thread row hover. */
+    showRowSnoozeButton: [z.boolean(), true],
+    /** Archive button on Sidebar and Overview thread row hover. */
+    showRowArchiveButton: [z.boolean(), true],
   },
   newWork: {
     /** Preview a draft's workstream and title in the composer while you type. */

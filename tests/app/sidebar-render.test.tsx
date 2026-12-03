@@ -762,7 +762,7 @@ it("persists collapse state per group", async () => {
   second.lifecycle.unmount();
 });
 
-it("offers a Move to submenu in the row menu", async () => {
+it("attaches BB's unified thread context menu to each row", async () => {
   const slot = await mount(undefined, { settings: { showRecent: false } });
   const link = within(slot.getByRole("region", { name: "Alpha" })).getByRole(
     "link",
@@ -771,10 +771,7 @@ it("offers a Move to submenu in the row menu", async () => {
     },
   );
   fireEvent.contextMenu(link.closest("li")!);
-  const item = await slot.findByRole("menuitem", {
-    name: "Move to",
-  });
-  expect(item).toBeTruthy();
+  expect(await slot.findByRole("menu")).toBeTruthy();
   slot.lifecycle.unmount();
 });
 

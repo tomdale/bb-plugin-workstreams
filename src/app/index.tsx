@@ -45,6 +45,8 @@ import {
 } from "./snooze/SnoozeHeaderAction.tsx";
 import { SnoozeSettings } from "./snooze/SnoozeSettings.tsx";
 import { registerSnoozeThreadAction } from "./snooze/threadAction.ts";
+import { registerWorkstreamsThreadActions } from "./thread/threadActions.ts";
+import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
 import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
 import {
   NextUpCommandBridge,
@@ -159,6 +161,10 @@ export default definePluginApp((app) => {
     id: "debug-command",
     component: DebugCommandBridge,
   });
+  app.slots.experimental_appOverlay({
+    id: "trace-inspector",
+    component: TraceInspectorOverlay,
+  });
   registerReplyBlock(app);
   app.slots.experimental_appOverlay({
     id: "client-report",
@@ -208,6 +214,7 @@ export default definePluginApp((app) => {
     component: ArchiveHeaderAction,
   });
   registerSnoozeThreadAction(app);
+  registerWorkstreamsThreadActions(app);
   app.commands.register({
     id: "snooze-thread",
     title: "Workstreams: snooze this thread",

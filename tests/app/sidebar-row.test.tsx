@@ -121,13 +121,12 @@ it("opens a thread when its metadata is clicked", async () => {
   expect(props.onNavigate).toHaveBeenCalledOnce();
 });
 
-it("uses BB's navigation, thread requests, and SDK mutations from the row menu", async () => {
+it("uses BB's thread requests, pin mutation, and unified context menu on sidebar rows", async () => {
   const thread = sidebarThread("t1", {
     title: "Original title",
     sectionId: "sec_a",
     isUnread: true,
   });
-  const response = makeThreadResponse({ id: thread.id });
   const error = new Error("The thread could not be pinned");
   const slot = await mountSidebar([thread], {
     sdk: {
@@ -135,52 +134,32 @@ it("uses BB's navigation, thread requests, and SDK mutations from the row menu",
         pin: async () => {
           throw error;
         },
-        markRead: async () => response,
-        update: async () => response,
       },
     },
   });
-  const select = async (name: string) => {
-    fireEvent.contextMenu(
-      within(slot.getByRole("region", { name: "Alpha" })).getByRole("link", {
-        name: thread.displayTitle,
-      }),
-    );
-    fireEvent.click(await screen.findByRole("menuitem", { name }));
-  };
-  await select("Open in split");
-  expect(slot.inspection.navigateCalls).toContainEqual({
-    method: "toThread",
-    threadId: thread.id,
-    options: { split: true },
-  });
-  await select("Archive");
-  await select("Delete…");
+  const region = slot.getByRole("region", { name: "Alpha" });
+  const link = within(region).getByRole("link", { name: thread.displayTitle });
+  const row = link.closest(".group\\/row") as HTMLElement;
+  // Right-click opens BB's host-owned thread actions context menu.
+  expect(
+    link
+      .closest('[data-testid="bb-thread-actions-context-menu"]')
+      ?.getAttribute("data-thread-id"),
+  ).toBe(thread.id);
+  fireEvent.click(within(row).getByRole("button", { name: "Archive" }));
   expect(slot.inspection.experimental_threadRequestCalls).toEqual([
     { method: "requestArchive", threadIds: [thread.id] },
-    { method: "requestDelete", threadIds: [thread.id] },
   ]);
-  await select("Pin");
+  fireEvent.click(within(row).getByRole("button", { name: "Pin" }));
   await waitFor(() =>
     expect(slot.inspection.experimental_errorToasts).toContainEqual(
       expect.objectContaining({ fallbackMessage: "Failed to pin thread." }),
     ),
   );
-  await select("Mark read");
-  await select("Rename…");
-  const input = await screen.findByRole("textbox");
-  fireEvent.change(input, { target: { value: "Renamed thread" } });
-  fireEvent.click(screen.getByRole("button", { name: "Rename" }));
-  expect(slot.inspection.sdkCalls).toEqual(
-    expect.arrayContaining([
-      { method: "threads.pin", args: [{ threadId: thread.id }] },
-      { method: "threads.markRead", args: [{ threadId: thread.id }] },
-      {
-        method: "threads.update",
-        args: [{ threadId: thread.id, title: "Renamed thread" }],
-      },
-    ]),
-  );
+  expect(slot.inspection.sdkCalls).toContainEqual({
+    method: "threads.pin",
+    args: [{ threadId: thread.id }],
+  });
 });
 
 it("keeps the failure mark on a read thread whose last turn failed", async () => {

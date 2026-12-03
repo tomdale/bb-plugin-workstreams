@@ -559,19 +559,29 @@ it("surfaces settings save failures and reverts optimistic state", async () => {
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 });
 
-it("saves each title bar button switch under Title bar buttons, all on by default", async () => {
+it("saves each title bar and row hover switch under Action buttons, all on by default", async () => {
   const slot = await mount("threads");
-  const group = await slot.findByRole("region", { name: "Title bar buttons" });
+  const group = await slot.findByRole("region", { name: "Action buttons" });
   expect(
     within(group)
       .getAllByRole("switch")
       .map((toggle) => toggle.getAttribute("aria-label")),
-  ).toEqual(["Pin", "Snooze", "Archive"]);
+  ).toEqual([
+    "Pin in title bar",
+    "Pin on row hover",
+    "Snooze in title bar",
+    "Snooze on row hover",
+    "Archive in title bar",
+    "Archive on row hover",
+  ]);
 
   for (const [label, key] of [
-    ["Pin", "showPinButton"],
-    ["Snooze", "showSnoozeButton"],
-    ["Archive", "showArchiveButton"],
+    ["Pin in title bar", "showPinButton"],
+    ["Pin on row hover", "showRowPinButton"],
+    ["Snooze in title bar", "showSnoozeButton"],
+    ["Snooze on row hover", "showRowSnoozeButton"],
+    ["Archive in title bar", "showArchiveButton"],
+    ["Archive on row hover", "showRowArchiveButton"],
   ] as const) {
     const toggle = within(group).getByRole("switch", { name: label });
     expect(toggle.getAttribute("aria-checked")).toBe("true");

@@ -65,6 +65,7 @@ export async function mount(
   options: {
     activeThreadId?: string | null;
     settings?: Record<string, boolean | string | number>;
+    threadPrefs?: Record<string, unknown>;
     spinner?: unknown;
     onNavigate?: () => void;
     onRender?: ProfilerOnRenderCallback;
@@ -193,6 +194,7 @@ export async function mount(
               kind: "gateway",
               model: "google/gemini-3.1-flash-lite",
             },
+            ...options.threadPrefs,
           },
           newWork: {
             homeProjectId: "",

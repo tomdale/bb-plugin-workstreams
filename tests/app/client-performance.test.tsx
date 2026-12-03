@@ -19,10 +19,7 @@ import { workstreamIndex } from "../../src/domain/workstream-path.ts";
 import { parseSpinner, type SpinnerStyle } from "../../src/domain/spinner.ts";
 import { DEFAULT_SNOOZE_PREFS } from "../../src/domain/snooze.ts";
 import { Row } from "../../src/app/sidebar/Row.tsx";
-import {
-  RowMenu,
-  type RowMenuHandlers,
-} from "../../src/app/sidebar/RowMenu.tsx";
+import { RowMenu } from "../../src/app/sidebar/RowMenu.tsx";
 import { section, sidebarThread } from "./fixtures.ts";
 
 const harness = vi.hoisted(() => ({
@@ -357,15 +354,6 @@ it("measures per-hook RPC clients and realtime work", async () => {
 
 it("skips closed row and menu renders for unrelated preference publishes", async () => {
   const thread = sidebarThread("t1");
-  const handlers: RowMenuHandlers = {
-    rename: vi.fn(),
-    openParent: vi.fn(),
-    snooze: vi.fn(),
-    customSnooze: vi.fn(),
-    wake: vi.fn(),
-    reportError: vi.fn(),
-    inspect: vi.fn(),
-  };
   let rowRenders = 0;
   function LivePreferences() {
     usePrefs();
@@ -376,11 +364,7 @@ it("skips closed row and menu renders for unrelated preference publishes", async
       <>
         <LivePreferences />
         <Profiler id="row" onRender={() => rowRenders++}>
-          <RowMenu
-            thread={thread}
-            handlers={handlers}
-            snoozePrefs={DEFAULT_SNOOZE_PREFS}
-          >
+          <RowMenu thread={thread}>
             <Row
               thread={thread}
               depth={0}

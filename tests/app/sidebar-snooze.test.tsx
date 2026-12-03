@@ -425,37 +425,11 @@ it("keeps a snoozed child moving with its parent", async () => {
     await waitFor(() => slot.getByRole("button", { name: /^Snoozed\d*$/ })),
   );
   expect(groupRows(slot, "Alpha")).toEqual(["Parent task"]);
-  fireEvent.contextMenu(
-    within(slot.getByRole("region", { name: "Snoozed" })).getByRole("link", {
-      name: "Kid task",
-    }),
-  );
-  expect(screen.getByText("Wake now")).toBeTruthy();
-  slot.lifecycle.unmount();
-});
-
-it("marks the row menu's submenus with a chevron", async () => {
-  const slot = await mount(
-    [sidebarThread("parent", { sectionId: "sec_a", title: "Parent task" })],
-    {
-      settings: { showRecent: false },
-      sections: [section("sec_a", "Alpha")],
-    },
-  );
-  fireEvent.contextMenu(
-    within(slot.getByRole("region", { name: "Alpha" })).getByRole("link", {
-      name: "Parent task",
-    }),
-  );
-  for (const name of ["Move to", "Snooze"]) {
-    const item = await screen.findByRole("menuitem", { name });
-    expect(item.getAttribute("aria-haspopup")).toBe("menu");
-    expect(item.querySelector('[data-icon="ChevronRight"]')).not.toBeNull();
-  }
+  const kidRow = within(slot.getByRole("region", { name: "Snoozed" }))
+    .getByRole("link", { name: "Kid task" })
+    .closest(".group\\/row") as HTMLElement;
   expect(
-    screen
-      .getByRole("menuitem", { name: "Rename…" })
-      .querySelector('[data-icon="ChevronRight"]'),
-  ).toBeNull();
+    within(kidRow).getByRole("button", { name: /^Wake now/ }),
+  ).toBeTruthy();
   slot.lifecycle.unmount();
 });

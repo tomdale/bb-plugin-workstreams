@@ -149,51 +149,67 @@ describe("row hover buttons", () => {
     slot.lifecycle.unmount();
   });
 
-  it("offers the presets and Custom… in the right-click Snooze menu", async () => {
-    const slot = await mount(undefined, {
-      settings: { showRecent: false },
-      snoozePrefs: snoozeSettings(threeHours, weekend),
-    });
-    fireEvent.contextMenu(
-      within(slot.getByRole("region", { name: "Alpha" })).getByRole("link", {
-        name: "Parent task",
+  it("pins and unpins a thread from its row hover button", async () => {
+    const slot = await mount(
+      [sidebarThread("parent", { sectionId: "sec_a", title: "Parent task" })],
+      {
+        settings: { showRecent: false },
+        sdk: {
+          threads: {
+            pin: async () => ({ id: "parent" }) as never,
+          },
+        },
+      },
+    );
+    const row = await rowOf(slot);
+    fireEvent.click(within(row).getByRole("button", { name: "Pin" }));
+    await waitFor(() =>
+      expect(slot.inspection.sdkCalls).toContainEqual({
+        method: "threads.pin",
+        args: [{ threadId: "parent" }],
       }),
     );
-    const trigger = await screen.findByRole("menuitem", { name: "Snooze" });
-    fireEvent.keyDown(trigger, { key: "ArrowRight" });
-    const submenu = await waitFor(() => {
-      const menus = screen.getAllByRole("menu");
-      expect(menus.length).toBeGreaterThan(1);
-      return menus.at(-1)!;
-    });
-    expect(
-      within(submenu)
-        .getAllByRole("menuitem")
-        .map((item) => item.textContent),
-    ).toEqual([
-      expect.stringMatching(/^3 hours\(default\)/),
-      expect.stringMatching(/^This weekend/),
-      "Custom…",
-    ]);
     slot.lifecycle.unmount();
   });
 
-  it("puts the age right after the title and archive and snooze at the end", async () => {
+  it("hides individual row hover buttons when turned off in Threads settings", async () => {
+    const slot = await mount(undefined, {
+      settings: { showRecent: false },
+      threadPrefs: {
+        showRowPinButton: false,
+        showRowArchiveButton: false,
+      },
+    });
+    const row = await rowOf(slot);
+    await waitFor(() =>
+      expect(within(row).queryByRole("button", { name: "Pin" })).toBeNull(),
+    );
+    expect(within(row).queryByRole("button", { name: "Archive" })).toBeNull();
+    expect(snoozeButton(row)).toBeTruthy();
+    slot.lifecycle.unmount();
+  });
+
+  it("puts the age right after the title and pin, snooze, and archive at the end", async () => {
     const slot = await mount(undefined, { settings: { showRecent: false } });
     const row = await rowOf(slot);
     expect(
       within(row)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label"))
-        .filter((label) => label === "Archive" || /^Snooze/.test(label ?? "")),
-    ).toEqual(["Archive", expect.stringMatching(/^Snooze until/)]);
+        .filter(
+          (label) =>
+            label === "Pin" ||
+            label === "Archive" ||
+            /^Snooze/.test(label ?? ""),
+        ),
+    ).toEqual(["Pin", expect.stringMatching(/^Snooze until/), "Archive"]);
     const age = row.querySelector("[data-timestamp]")!;
     expect(age.textContent).toBe("now");
     expect(age.previousElementSibling!.textContent).toBe("Parent task");
     // The hover buttons are the row's last element, as on a header.
     expect(
       row.lastElementChild!.contains(
-        within(row).getByRole("button", { name: /^Snooze until/ }),
+        within(row).getByRole("button", { name: "Archive" }),
       ),
     ).toBe(true);
     slot.lifecycle.unmount();

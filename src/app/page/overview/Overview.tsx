@@ -12,7 +12,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { toast } from "sonner";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
+  useBbNavigate,
+  useSdk,
+} from "@get-bb/plugin-sdk/app";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -38,6 +42,8 @@ import {
 import type { Recap } from "../../../domain/recap.ts";
 import type { SnoozeWhen } from "../../../domain/snooze.ts";
 import { isRunning } from "../../../domain/upNext.ts";
+import { usePrefsSelector } from "../../prefs.ts";
+import { toggleThreadPin } from "../../thread/pinAction.ts";
 import {
   colorForWorkstream,
   workstreamColorStyle,
@@ -502,147 +508,180 @@ function OverviewTableRow({
   onCustomSnooze: () => void;
 }) {
   const { thread, next } = row;
+  const sdk = useSdk();
+  const showRowPin = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowPinButton ?? true,
+  );
+  const showRowSnooze = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowSnoozeButton ?? true,
+  );
+  const showRowArchive = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowArchiveButton ?? true,
+  );
+  const hasRowActions = showRowPin || showRowSnooze || showRowArchive;
   const mark = markOf(row);
   const settled = row.status === "complete" && !thread.isUnread;
   return (
-    <div
-      role="row"
-      data-status={row.status}
-      className="ws-overview-row group/row"
-    >
-      <span
-        role="cell"
-        className={cn("ws-overview-status", settled && "text-muted-foreground")}
+    <ThreadActionsContextMenu thread={thread}>
+      <div
+        role="row"
+        data-status={row.status}
+        className="ws-overview-row group/row"
       >
         <span
-          className="ws-overview-mark"
-          aria-hidden={mark ? undefined : true}
+          role="cell"
+          className={cn(
+            "ws-overview-status",
+            settled && "text-muted-foreground",
+          )}
         >
-          {/* The word beside the mark names the status. */}
-          {mark ? (
-            <span aria-hidden className="contents">
-              <StatusMark mark={mark} isUnread={thread.isUnread} />
+          <span
+            className="ws-overview-mark"
+            aria-hidden={mark ? undefined : true}
+          >
+            {/* The word beside the mark names the status. */}
+            {mark ? (
+              <span aria-hidden className="contents">
+                <StatusMark mark={mark} isUnread={thread.isUnread} />
+              </span>
+            ) : null}
+          </span>
+          {row.label}
+        </span>
+        <span role="presentation" className="ws-overview-main">
+          <span role="cell" className="ws-overview-thread">
+            <button
+              type="button"
+              onClick={onOpen}
+              className={cn(
+                "cursor-pointer rounded-sm text-left hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                thread.isUnread && "font-medium",
+              )}
+            >
+              {thread.displayTitle}
+            </button>
+          </span>
+          <span role="cell" className="ws-overview-summary">
+            {row.summary ? (
+              <RecapText text={row.summary} typeClass={TEXT} />
+            ) : null}
+          </span>
+        </span>
+        <span role="cell" className="ws-overview-next">
+          {next.prompt || thread.hasPendingInteraction ? (
+            <Prompt
+              threadId={thread.hasPendingInteraction ? thread.id : null}
+              fallback={next.prompt}
+            />
+          ) : null}
+          {next.steps.length ? (
+            <ol className="m-0 grid list-none gap-0.5 p-0">
+              {next.steps.map((step, index) => (
+                <li key={index} className="grid grid-cols-[14px_1fr] gap-1">
+                  <span className="tabular-nums text-muted-foreground">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0">
+                    <RecapText text={step.text} typeClass={TEXT} />
+                    {step.detail ? (
+                      <RecapText
+                        text={step.detail}
+                        typeClass={TEXT}
+                        className="text-muted-foreground"
+                      />
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+          {next.waiting ? (
+            <Waiting
+              recap={next.waiting}
+              cancelled={
+                ws.server.dismissedRecaps?.includes(next.waiting.id) ?? false
+              }
+            />
+          ) : null}
+          {next.actions.length || next.archive ? (
+            <span className="flex flex-wrap gap-1.5">
+              {next.actions.map((action, index) => {
+                const { title, message, description } = nextActionParts(action);
+                const button = (
+                  <button
+                    key={index}
+                    type="button"
+                    className={BUTTON}
+                    onClick={(event) =>
+                      event.shiftKey ? onOpen() : onSend(message)
+                    }
+                  >
+                    {title}
+                  </button>
+                );
+                return description || message !== title ? (
+                  <Hint key={index} label={description ?? message}>
+                    {button}
+                  </Hint>
+                ) : (
+                  button
+                );
+              })}
+              {next.archive ? (
+                <button type="button" className={BUTTON} onClick={onArchive}>
+                  Archive
+                </button>
+              ) : null}
             </span>
           ) : null}
         </span>
-        {row.label}
-      </span>
-      <span role="presentation" className="ws-overview-main">
-        <span role="cell" className="ws-overview-thread">
-          <button
-            type="button"
-            onClick={onOpen}
-            className={cn(
-              "cursor-pointer rounded-sm text-left hover:underline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring",
-              thread.isUnread && "font-medium",
-            )}
-          >
-            {thread.displayTitle}
-          </button>
-        </span>
-        <span role="cell" className="ws-overview-summary">
-          {row.summary ? (
-            <RecapText text={row.summary} typeClass={TEXT} />
-          ) : null}
-        </span>
-      </span>
-      <span role="cell" className="ws-overview-next">
-        {next.prompt || thread.hasPendingInteraction ? (
-          <Prompt
-            threadId={thread.hasPendingInteraction ? thread.id : null}
-            fallback={next.prompt}
-          />
-        ) : null}
-        {next.steps.length ? (
-          <ol className="m-0 grid list-none gap-0.5 p-0">
-            {next.steps.map((step, index) => (
-              <li key={index} className="grid grid-cols-[14px_1fr] gap-1">
-                <span className="tabular-nums text-muted-foreground">
-                  {index + 1}
-                </span>
-                <span className="min-w-0">
-                  <RecapText text={step.text} typeClass={TEXT} />
-                  {step.detail ? (
-                    <RecapText
-                      text={step.detail}
-                      typeClass={TEXT}
-                      className="text-muted-foreground"
-                    />
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        {next.waiting ? (
-          <Waiting
-            recap={next.waiting}
-            cancelled={
-              ws.server.dismissedRecaps?.includes(next.waiting.id) ?? false
-            }
-          />
-        ) : null}
-        {next.actions.length || next.archive ? (
-          <span className="flex flex-wrap gap-1.5">
-            {next.actions.map((action, index) => {
-              const { title, message, description } = nextActionParts(action);
-              const button = (
-                <button
-                  key={index}
-                  type="button"
-                  className={BUTTON}
-                  onClick={(event) =>
-                    event.shiftKey ? onOpen() : onSend(message)
-                  }
+        <span role="cell" className="ws-overview-age">
+          {hasRowActions ? (
+            <RowActions>
+              {showRowPin ? (
+                <HoverAction
+                  compact
+                  label={thread.isPinned ? "Unpin" : "Pin"}
+                  pressed={thread.isPinned}
+                  className={thread.isPinned ? "text-foreground" : undefined}
+                  onClick={() => toggleThreadPin(sdk, thread)}
                 >
-                  {title}
-                </button>
-              );
-              return description || message !== title ? (
-                <Hint key={index} label={description ?? message}>
-                  {button}
-                </Hint>
-              ) : (
-                button
-              );
-            })}
-            {next.archive ? (
-              <button type="button" className={BUTTON} onClick={onArchive}>
-                Archive
-              </button>
-            ) : null}
+                  <Icon name="Pin" className="size-3.5" />
+                </HoverAction>
+              ) : null}
+              {showRowSnooze ? (
+                <SnoozeAction
+                  compact
+                  kind="snooze"
+                  action="Snooze"
+                  prefs={ws.snoozePrefs}
+                  onSnooze={onSnooze}
+                  menu={
+                    <CurrentSnoozeMenuItems
+                      kit={plainMenuKit}
+                      prefs={ws.snoozePrefs}
+                      onSnooze={onSnooze}
+                      onCustom={onCustomSnooze}
+                    />
+                  }
+                />
+              ) : null}
+              {showRowArchive ? (
+                <HoverAction compact label="Archive" onClick={onArchive}>
+                  <Icon name="Archive" className="size-3.5" />
+                </HoverAction>
+              ) : null}
+            </RowActions>
+          ) : null}
+          <span
+            className="ws-overview-updated"
+            aria-label={relativeAgeLabel(thread.latestAttentionAt, now)}
+          >
+            {relativeAge(thread.latestAttentionAt, now)}
           </span>
-        ) : null}
-      </span>
-      <span role="cell" className="ws-overview-age">
-        <RowActions>
-          <HoverAction compact label="Archive" onClick={onArchive}>
-            <Icon name="Archive" className="size-3.5" />
-          </HoverAction>
-          <SnoozeAction
-            compact
-            kind="snooze"
-            action="Snooze"
-            prefs={ws.snoozePrefs}
-            onSnooze={onSnooze}
-            menu={
-              <CurrentSnoozeMenuItems
-                kit={plainMenuKit}
-                prefs={ws.snoozePrefs}
-                onSnooze={onSnooze}
-                onCustom={onCustomSnooze}
-              />
-            }
-          />
-        </RowActions>
-        <span
-          className="ws-overview-updated"
-          aria-label={relativeAgeLabel(thread.latestAttentionAt, now)}
-        >
-          {relativeAge(thread.latestAttentionAt, now)}
         </span>
-      </span>
-    </div>
+      </div>
+    </ThreadActionsContextMenu>
   );
 }
 

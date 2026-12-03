@@ -226,11 +226,14 @@ describe("Workstreams prefs", () => {
     await world.harness.lifecycle.dispose();
   });
 
-  it("shows every title bar button unless it is turned off", async () => {
+  it("shows every title bar and row hover button unless it is turned off", async () => {
     expect(parsePrefs({}).threads).toMatchObject({
       showPinButton: true,
       showSnoozeButton: true,
       showArchiveButton: true,
+      showRowPinButton: true,
+      showRowSnoozeButton: true,
+      showRowArchiveButton: true,
     });
     const world = await fakeWorld();
     const db = openDatabase(world.bb);
@@ -239,18 +242,27 @@ describe("Workstreams prefs", () => {
         showPinButton: false,
         showSnoozeButton: false,
         showArchiveButton: false,
+        showRowPinButton: false,
+        showRowSnoozeButton: false,
+        showRowArchiveButton: false,
       },
     });
     expect(loadPrefs(db).threads).toMatchObject({
       showPinButton: false,
       showSnoozeButton: false,
       showArchiveButton: false,
+      showRowPinButton: false,
+      showRowSnoozeButton: false,
+      showRowArchiveButton: false,
       autoTitle: true,
     });
     for (const key of [
       "showPinButton",
       "showSnoozeButton",
       "showArchiveButton",
+      "showRowPinButton",
+      "showRowSnoozeButton",
+      "showRowArchiveButton",
     ] as const) {
       expect(
         prefsPatchSchema.safeParse({ threads: { [key]: "no" } }).success,

@@ -629,24 +629,26 @@ or workstream leaves the scroll position alone. Unread titles use medium weight.
   children adds its chevron without widening it. A spinner, failure circle, or
   blocked circle widens the column, and the titles slide over as marks come and
   go. The spinner shape chosen in Settings sets its own width.
-- **Hover actions:** **Archive** and **Snooze** (click to snooze with your
-  default preset; rest the pointer for `350 ms` to open the snooze menu, or
-  click **Wake now** on a snoozed row). Thread rows and workstream headers share
-  one set of buttons at the row's end: they appear while the row is hovered,
-  holds keyboard focus, or has a menu open, and take no room otherwise. Thread
-  rows show **Archive** then **Snooze** or **Wake now**; workstream headers show
-  **New work**, **Snooze**, then **Focus**. A focused workstream's **Focus**
-  mark always shows, at the trailing edge so revealing other actions doesn't
-  move it. Touch screens, which can't hover, show only that mark; the rest stay
-  in the row's long-press menu. Section **⋯** menus always show, dimmed until
-  used.
-- **Right-click context menu:** **Open in split**, **Open parent** (for child
-  threads), **Move to** (**Automatic**, any workstream, or **No workstream**),
-  **Rename…**, **Pin / Unpin**, **Mark read / Mark unread**, **Inspect model
-  calls…** (when the debug UI is on), **Snooze / Change snooze / Wake now**,
-  **Archive**, and **Delete…**. A workstream header's menu holds **Overview**
-  and its hover actions: **Focus / Stop focusing**, **New work**, and **Snooze
-  \<N\> threads**. On touch screens, a long press opens either menu.
+- **Hover actions:** **Pin**, **Snooze** (click to snooze with your default
+  preset; rest the pointer for `350 ms` to open the snooze menu, or click **Wake
+  now** on a snoozed row), and **Archive**, matching the thread title bar's
+  order. Enable or disable each button independently for title bars and row
+  hover under **Settings → Workstreams → Threads → Action buttons**. Thread rows
+  and workstream headers share one set of buttons at the row's end: they appear
+  while the row is hovered, holds keyboard focus, or has a menu open, and take
+  no room otherwise. Workstream headers show **New work**, **Snooze**, then
+  **Focus**. A focused workstream's **Focus** mark always shows, at the trailing
+  edge so revealing other actions doesn't move it. Touch screens, which can't
+  hover, show only that mark; the rest live in the row's long-press menu.
+  Section **⋯** menus always show, dimmed until used.
+- **Right-click context menu:** Thread rows open BB's unified thread actions
+  menu (the same menu as the thread header's **⋯** button), listing BB's core
+  actions, other plugins' thread actions, and Workstreams' registered actions
+  (**Open parent** on child threads, **Snooze**, **Move to workstream**, and
+  **Inspect model calls…** while the debug UI is on). A workstream header's menu
+  holds **Overview** and its hover actions: **Focus / Stop focusing**, **New
+  work**, and **Snooze \<N\> threads**. On touch screens, a long press opens
+  either menu.
 
 #### Pull requests
 
@@ -798,7 +800,7 @@ Stream Deck plugin gets that token from the `bb` CLI.
   or switch back to **Automatic**. Child threads follow their parent and cannot
   be moved on their own.
 - **Thread header actions** (each on by default under **Settings → Workstreams →
-  Threads → Title bar buttons**):
+  Threads → Action buttons**):
   - **Pin:** Icon button that pins or unpins the current thread in BB, using a
     filled background while pinned.
   - **Snooze:** Split button on desktop (one-click default snooze + chevron menu
@@ -806,13 +808,15 @@ Stream Deck plugin gets that token from the `bb` CLI.
     \<time\>** with a **Wake now** option while snoozed. Hiding the button keeps
     the command palette's snooze and wake commands available.
   - **Archive:** Runs BB's archive flow on the current thread.
-- **Snooze in BB's thread menus:** On BB builds that take plugin thread actions,
-  BB's thread menus (a sidebar row's menu and right-click menu, and the thread
-  header's menu) list **Snooze** with your presets, after **Wake now** while
-  snoozed. Add **Snooze** to the Quick Actions plugin's ring under its
-  **Actions** settings, and the ring shows the same choices as a band with your
-  default lit. These menus show preset names without wake times and have no
-  **Custom…**.
+- **Workstreams actions in BB's thread menus:** On BB builds that take plugin
+  thread actions, BB's unified thread menu (the thread header's **⋯** menu,
+  sidebar right-click, Overview right-click, and phone Home long-press) lists
+  Workstreams' **Open parent** (on child threads), **Snooze** (with your
+  presets, after **Wake now** while snoozed), **Move to workstream**
+  (**Automatic** or any leaf workstream), and **Inspect model calls…** (while
+  the debug UI is on). Add **Snooze** or **Move to workstream** to the Quick
+  Actions plugin's ring under its **Actions** settings. Snooze in BB's menus
+  lists preset names without wake times and omits **Custom…**.
 
 ### Agent recap card (`WorkstreamsRecap`)
 
@@ -1351,9 +1355,10 @@ an Overview makes no model calls.
   action, once the thread has no turn, queued message, pending question, or
   background work. It archives the thread with its child threads and leaves a
   receipt with **Undo**.
-- **Row actions:** hovering or focusing a row shows **Archive** and **Snooze**
-  in place of its age, as on a sidebar row. Snooze confirms in a toast with
-  **Undo**.
+- **Row actions:** Hovering or focusing a row shows **Pin**, **Snooze**, and
+  **Archive** in place of its age, matching sidebar rows and controlled by
+  **Settings → Workstreams → Threads → Action buttons**. Right-clicking a row
+  opens BB's unified thread menu. Snooze confirms in a toast with **Undo**.
 
 Summary has its own column when the page is wider than `1000px`. Below that it
 sits under the title, and below `600px` each row stacks its status, title,
@@ -1474,7 +1479,7 @@ Open **Settings → Workstreams** to configure:
 | **Up Next**           | **Prioritize recent threads**                                                                                    | `Don't prioritize`                                | Threads whose turn ended within the chosen window (`Last hour` through `Last week`) come before older ones. Inside that group the tiers above still apply, so unread threads come first, then the ones that need your answer or review, while with **Prioritize unread threads** off those threads rank by what they need from you.                                                                                       |
 | **Working indicator** | **Style**, **Color**, **Track**                                                                                  | `Spokes`, `Subtle gray`, `Faded color`            | Choose from `7` spinner shapes (`Spokes`, `Sunburst`, `Arc`, `Orbit`, `Ring`, `Braille`, `Dots`), named or custom `#rrggbb` colors, and track styles for `Arc`/`Orbit`/`Ring`.                                                                                                                                                                                                                                            |
 | **Colors**            | **Use vivid colors**, then **Complete**, **Review**, **Waiting**, **Needs input**, **Failed**, and **Automatic** | On                                                | Enhances the active BB theme inside Workstreams. Off uses normal semantic colors. Swatches can follow another theme color or use a custom `#rrggbb`; custom colors bypass vivid enhancement. Both modes follow theme changes and BB's light or dark appearance, even when the system's differs. **Automatic** colors Workstreams' own choices and its suggestions.                                                        |
-| **Threads**           | **Pin**, **Snooze**, **Archive**                                                                                 | All `On`                                          | Under **Title bar buttons**: show or hide each button Workstreams adds to the thread title bar.                                                                                                                                                                                                                                                                                                                           |
+| **Threads**           | **Pin**, **Snooze**, **Archive** (**Title bar** / **Row hover**)                                                 | All `On`                                          | Under **Action buttons**: enable or disable **Pin**, **Snooze**, and **Archive** independently for the thread title bar and for Sidebar and Overview row hover.                                                                                                                                                                                                                                                           |
 | **Threads**           | **Keep titles current**                                                                                          | `On`                                              | Under **Titles**: Workstreams titles new threads and updates titles as focus evolves, leaving manual title edits made outside Workstreams alone until you clear them.                                                                                                                                                                                                                                                     |
 | **Threads**           | **Title on scroll**                                                                                              | `Minimize`                                        | Under **Heading**: `Minimize` shrinks the heading into the title bar as you scroll; `Float` leaves it over the thread, which moves beneath its shadow.                                                                                                                                                                                                                                                                    |
 | **Threads**           | **Title transition**                                                                                             | `Fade`                                            | Under **Heading**: chooses how the large heading hands off to the minimized title (`Fade`, `Scroll`, `Morph`, `Stagger`, `Flip`, `Rack focus`, or `Cascade`). In a narrow title bar the heading steps down at once. The Threads section hides this picker when **Title on scroll** is `Float`.                                                                                                                            |

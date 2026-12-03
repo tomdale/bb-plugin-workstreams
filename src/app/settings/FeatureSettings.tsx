@@ -334,55 +334,94 @@ export function ThreadsSettings() {
   // that shape that copy (how it takes over, and where it sits) appear only
   // while the title minimizes.
   const minimizing = prefs.threads.headingScroll === "minimize";
-  const titleBarButton = (
+  const actionRow = (
     label: string,
     icon: ReactNode,
-    checked: boolean,
-    onChange: (checked: boolean) => void,
+    titleBar: { checked: boolean; onChange: (checked: boolean) => void },
+    rowHover: { checked: boolean; onChange: (checked: boolean) => void },
   ) => (
-    <div className="flex min-h-8 items-center justify-between gap-3">
+    <div className="grid min-h-8 grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-3">
       <div className="flex min-w-0 items-center gap-2 text-sm text-foreground">
         {icon}
         <span className="truncate">{label}</span>
       </div>
-      <SettingSwitch
-        size="sm"
-        label={label}
-        checked={checked}
-        onChange={onChange}
-      />
+      <div className="flex justify-center">
+        <SettingSwitch
+          size="sm"
+          label={`${label} in title bar`}
+          checked={titleBar.checked}
+          onChange={titleBar.onChange}
+        />
+      </div>
+      <div className="flex justify-center">
+        <SettingSwitch
+          size="sm"
+          label={`${label} on row hover`}
+          checked={rowHover.checked}
+          onChange={rowHover.onChange}
+        />
+      </div>
     </div>
   );
   return (
     <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <SettingsGroup title="Title bar buttons">
+      <SettingsGroup title="Action buttons">
         <SectionRows compact>
-          {titleBarButton(
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem_5rem] items-center gap-3 pb-1 text-[11px] font-medium text-muted-foreground">
+            <span />
+            <span className="text-center">Title bar</span>
+            <span className="text-center">Row hover</span>
+          </div>
+          {actionRow(
             "Pin",
             <Icon
               name="Pin"
               className="size-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
             />,
-            prefs.threads.showPinButton,
-            (showPinButton) => update({ threads: { showPinButton } }),
+            {
+              checked: prefs.threads.showPinButton,
+              onChange: (showPinButton) =>
+                update({ threads: { showPinButton } }),
+            },
+            {
+              checked: prefs.threads.showRowPinButton,
+              onChange: (showRowPinButton) =>
+                update({ threads: { showRowPinButton } }),
+            },
           )}
-          {titleBarButton(
+          {actionRow(
             "Snooze",
             <SnoozeIcon className="size-3.5 shrink-0 text-muted-foreground" />,
-            prefs.threads.showSnoozeButton,
-            (showSnoozeButton) => update({ threads: { showSnoozeButton } }),
+            {
+              checked: prefs.threads.showSnoozeButton,
+              onChange: (showSnoozeButton) =>
+                update({ threads: { showSnoozeButton } }),
+            },
+            {
+              checked: prefs.threads.showRowSnoozeButton,
+              onChange: (showRowSnoozeButton) =>
+                update({ threads: { showRowSnoozeButton } }),
+            },
           )}
-          {titleBarButton(
+          {actionRow(
             "Archive",
             <Icon
               name="Archive"
               className="size-3.5 shrink-0 text-muted-foreground"
               aria-hidden="true"
             />,
-            prefs.threads.showArchiveButton,
-            (showArchiveButton) => update({ threads: { showArchiveButton } }),
+            {
+              checked: prefs.threads.showArchiveButton,
+              onChange: (showArchiveButton) =>
+                update({ threads: { showArchiveButton } }),
+            },
+            {
+              checked: prefs.threads.showRowArchiveButton,
+              onChange: (showRowArchiveButton) =>
+                update({ threads: { showRowArchiveButton } }),
+            },
           )}
         </SectionRows>
       </SettingsGroup>

@@ -5,6 +5,7 @@ import {
   experimental_useSidebarThreadSplit,
   experimental_useThreadRequests,
   useBbNavigate,
+  useSdk,
   useSidebarThreadDraft,
   useSidebarThreadRowStatus,
   useSidebarThreadShortcut,
@@ -20,6 +21,7 @@ import type { WorkView } from "../useWorkstreams.ts";
 import { MentionText } from "./MentionText.tsx";
 import { StatusMark } from "./StatusMark.tsx";
 import { usePrefsSelector } from "../prefs.ts";
+import { toggleThreadPin } from "../thread/pinAction.ts";
 import { HoverAction, RowActions, RowPressButton } from "./HoverActions.tsx";
 import { SnoozeAction, type SnoozeActionSpec } from "./SnoozeAction.tsx";
 import { MAX_INDENT, rowGeometry } from "./rowGeometry.ts";
@@ -88,6 +90,15 @@ export function Row({
   const timestamps = usePrefsSelector(
     (prefs) => prefs?.sidebar.timestamps ?? "show",
   );
+  const showRowPin = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowPinButton ?? true,
+  );
+  const showRowSnooze = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowSnoozeButton ?? true,
+  );
+  const showRowArchive = usePrefsSelector(
+    (prefs) => prefs?.threads.showRowArchiveButton ?? true,
+  );
   const age = useClock((now) =>
     timestamps === "hide" ? "" : relativeAge(thread.latestAttentionAt, now),
   );
@@ -102,6 +113,7 @@ export function Row({
   const inlineDot =
     thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
   const navigate = useBbNavigate();
+  const sdk = useSdk();
   const threadRequests = experimental_useThreadRequests();
   const openThread = (event: MouseEvent) => {
     event.preventDefault();
@@ -282,7 +294,13 @@ export function Row({
       </span>
       {/* Shown until the hover buttons take their place, as in BB's row. */}
       <span
-        className="ws-row-aside ws-row-details pointer-events-none relative flex max-w-[40%] shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden group-hover/row:hidden"
+        className={cn(
+          "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[40%] shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden",
+          ((traits.canPin && showRowPin) ||
+            (snoozeAction && showRowSnooze) ||
+            (traits.showArchive && showRowArchive)) &&
+            "group-hover/row:hidden",
+        )}
         onClick={(event) => {
           if (
             !event.defaultPrevented &&
@@ -303,22 +321,37 @@ export function Row({
         ) : null}
         <ThreadRowMetadata thread={thread} />
       </span>
-      {/* Archive, then snooze (its menu opens on hover), at the trailing
-          end, as on a workstream header. */}
-      <RowActions className="ws-row-aside">
-        {traits.showArchive ? (
-          <HoverAction
-            compact={compactActions}
-            label="Archive"
-            onClick={() => void threadRequests.requestArchive([thread.id])}
-          >
-            <Icon name="Archive" className="size-3.5" />
-          </HoverAction>
-        ) : null}
-        {snoozeAction ? (
-          <SnoozeAction {...snoozeAction} compact={compactActions} />
-        ) : null}
-      </RowActions>
+      {/* Pin, snooze (its menu opens on hover), then archive at the trailing
+          end, matching the thread title bar. */}
+      {(traits.canPin && showRowPin) ||
+      (snoozeAction && showRowSnooze) ||
+      (traits.showArchive && showRowArchive) ? (
+        <RowActions className="ws-row-aside">
+          {traits.canPin && showRowPin ? (
+            <HoverAction
+              compact={compactActions}
+              label={thread.isPinned ? "Unpin" : "Pin"}
+              pressed={thread.isPinned}
+              className={thread.isPinned ? "text-foreground" : undefined}
+              onClick={() => toggleThreadPin(sdk, thread)}
+            >
+              <Icon name="Pin" className="size-3.5" />
+            </HoverAction>
+          ) : null}
+          {snoozeAction && showRowSnooze ? (
+            <SnoozeAction {...snoozeAction} compact={compactActions} />
+          ) : null}
+          {traits.showArchive && showRowArchive ? (
+            <HoverAction
+              compact={compactActions}
+              label="Archive"
+              onClick={() => void threadRequests.requestArchive([thread.id])}
+            >
+              <Icon name="Archive" className="size-3.5" />
+            </HoverAction>
+          ) : null}
+        </RowActions>
+      ) : null}
       {shortcut ? (
         // BB's jump key while its modifier is held, last so the keys line
         // up down the list.

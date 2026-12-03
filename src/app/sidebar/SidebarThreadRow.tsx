@@ -130,13 +130,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
     }
   }
   return (
-    <RowMenu
-      thread={thread}
-      handlers={handlers}
-      snooze={snooze}
-      snoozePrefs={snoozePrefs}
-      showArchive={traits.showArchive}
-    >
+    <RowMenu thread={thread}>
       <li ref={handleRef} {...handleListeners} className="list-none">
         <Row
           thread={thread}

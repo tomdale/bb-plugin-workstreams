@@ -1402,7 +1402,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   display: grid;
   grid-template-columns:
     136px minmax(0, 200px) minmax(0, 1fr)
-    minmax(0, 250px) 60px;
+    minmax(0, 250px) 68px;
   grid-template-areas: "status thread summary next age";
   column-gap: 20px;
   align-items: start;
@@ -1462,9 +1462,10 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   color: inherit;
 }
 /* The row's actions take the age's place while they show. */
-.ws-overview-row:hover .ws-overview-updated,
-.ws-overview-row:has(:focus-visible) .ws-overview-updated,
-.ws-overview-row:has([data-state="open"]) .ws-overview-updated {
+.ws-overview-row:has(.ws-row-actions):hover .ws-overview-updated,
+.ws-overview-row:has(.ws-row-actions):has(:focus-visible) .ws-overview-updated,
+.ws-overview-row:has(.ws-row-actions):has([data-state="open"])
+  .ws-overview-updated {
   display: none;
 }
 @media (pointer: coarse) {
@@ -1474,7 +1475,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 @container overview (max-width: 1000px) {
   .ws-overview-row {
-    grid-template-columns: 136px minmax(0, 1fr) minmax(0, 230px) 60px;
+    grid-template-columns: 136px minmax(0, 1fr) minmax(0, 230px) 68px;
     grid-template-areas: "status thread next age";
   }
   .ws-overview-main {

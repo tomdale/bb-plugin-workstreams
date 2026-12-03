@@ -52,7 +52,6 @@ import {
 } from "@dnd-kit/sortable";
 import {
   useBbNavigate,
-  useSdk,
   type PluginSidebarThread,
   type PluginThreadListProps,
 } from "@get-bb/plugin-sdk/app";
@@ -78,7 +77,6 @@ import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import { workstreamGap } from "./workstreamGap.ts";
 import { BAND_LABELS, useBandOptions, type BandId } from "./useBandOptions.ts";
 import { GroupedBand } from "./GroupedBand.tsx";
-import { NameDialog, type NameRequest } from "./NameDialog.tsx";
 import { SuggestionsChip } from "./SuggestionsChip.tsx";
 import { headerCounts } from "./presentation.ts";
 import {
@@ -102,7 +100,6 @@ import {
   type RowLocation,
 } from "./rows.ts";
 import { type RowMenuHandlers } from "./RowMenu.tsx";
-import { TraceInspector } from "../debug/Inspector.tsx";
 import { useSidebarDnd, type Drop, groupKey } from "./dnd.tsx";
 import { acceptsThreadDrop, planDrop } from "./drop.ts";
 import { setComposerPreset } from "../composer/preset.ts";
@@ -168,7 +165,6 @@ function ThreadList({
   const archived = useStableSidebarThreads({
     experimental_lifecycles: ws.showArchived ? ["archived"] : [],
   });
-  const sdk = useSdk();
   const navigate = useBbNavigate();
   const { bandOptions, updateBandOptions } = useBandOptions();
   const {
@@ -178,7 +174,6 @@ function ThreadList({
     customSnooze,
     setCustomSnooze,
   } = useSidebarSnooze(ws);
-  const [nameRequest, setNameRequest] = useState<NameRequest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choosingWorkstream, setChoosingWorkstream] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -189,9 +184,6 @@ function ThreadList({
   // persisted: each reveal starts with every one collapsed.
   const [lowerExpanded, setLowerExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
-  );
-  const [inspecting, setInspecting] = useState<PluginSidebarThread | null>(
-    null,
   );
   const { projection, sections } = ws;
   const nameOf = useMemo(
@@ -433,37 +425,14 @@ function ThreadList({
   });
 
   const currentRowActions = useLatest({
-    sdk,
-    navigate,
-    onNavigate,
     setSnoozes: ws.setSnoozes,
   });
   const handlers = useMemo<RowMenuHandlers>(
     () => ({
-      rename: (thread) =>
-        setNameRequest({
-          title: "Rename thread",
-          initial: thread.title ?? thread.displayTitle,
-          submitLabel: "Rename",
-          onSubmit: async (title) => {
-            await currentRowActions.current.sdk.threads.update({
-              threadId: thread.id,
-              title,
-            });
-          },
-        }),
-      openParent: (thread) => {
-        if (thread.parentThreadId) {
-          currentRowActions.current.navigate.toThread(thread.parentThreadId);
-          currentRowActions.current.onNavigate();
-        }
-      },
-      inspect: (thread) => setInspecting(thread),
       snooze: (thread, when) => applySnooze({ threads: [thread] }, when),
       customSnooze: (thread) => setCustomSnooze({ threads: [thread] }),
       wake: (thread) =>
         wakeThreads(currentRowActions.current.setSnoozes, [thread]),
-      reportError: report,
     }),
     [],
   );
@@ -1243,10 +1212,6 @@ function ThreadList({
             {bandBody("snoozed", projection.snoozed, snoozedPlan)}
           </Band>
         ) : null}
-        <NameDialog
-          request={nameRequest}
-          onClose={() => setNameRequest(null)}
-        />
         <CustomSnoozeDialog
           open={customSnooze !== null}
           onClose={() => setCustomSnooze(null)}
@@ -1254,14 +1219,6 @@ function ThreadList({
             if (customSnooze) applySnooze(customSnooze, when);
           }}
         />
-        {inspecting ? (
-          <TraceInspector
-            open
-            onOpenChange={(open) => !open && setInspecting(null)}
-            target={{ link: { kind: "thread", ref: inspecting.id } }}
-            title={`Model calls for ${inspecting.displayTitle}`}
-          />
-        ) : null}
       </div>
     </DndContext>
   );

@@ -50,6 +50,8 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/snooze/SnoozeSettings.tsx");
   const { DebugCommandBridge } =
     await import("../../src/app/debug/DebugCommand.tsx");
+  const { TraceInspectorOverlay } =
+    await import("../../src/app/debug/TraceInspectorOverlay.tsx");
   expect(
     app.threadLists.find((entry) => entry.id === "sidebar")?.component,
   ).toBe(WorkstreamsThreadList);
@@ -111,6 +113,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     ["sticky-thread-goal", StickyGoalHeader],
     ["color-tokens", ColorTokenStyle],
     ["debug-command", DebugCommandBridge],
+    ["trace-inspector", TraceInspectorOverlay],
     ["stream-deck", StreamDeckBridge],
   ] as const) {
     expect(app.appOverlays.find((entry) => entry.id === id)?.component).toBe(
@@ -140,6 +143,7 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     experimental_threadContextItem: vi.fn(),
     experimental_threadContextCardSection: vi.fn(),
     experimental_threadHeaderAction: vi.fn(),
+    experimental_threadAction: vi.fn(),
   };
   const noop = () => {};
   app.setup({
@@ -187,6 +191,14 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
       ([action]) => action.id,
     ),
   ).toEqual(["pin", "snooze", "archive"]);
+  expect(
+    slots.experimental_threadAction.mock.calls.map(([action]) => action.id),
+  ).toEqual([
+    "snooze",
+    "open-parent",
+    "move-to-workstream",
+    "inspect-model-calls",
+  ]);
 });
 
 it("registers Pin and Archive actions in the thread header", async () => {
