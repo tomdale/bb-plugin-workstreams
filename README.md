@@ -1006,18 +1006,16 @@ it is on:
   the CLI, exports, notifications, forks, and the agent's own context keep the
   original. **Copy** copies the document's complete Markdown text, folded check
   rows included.
-- Composition is a bounded loop with one tool, `preview_document`. The model
-  receives the response, the thread's title, its workstream, and its checkout
-  root when known; each preview validates the candidate and, when valid, returns
-  screenshots at 720px and 360px, layout diagnostics, which blocks are folded,
-  and the text form. At most 3 previews, 5 model calls, and 150 seconds per
-  composition. The final answer is `null` or the last document that previewed
-  successfully, and the server validates it again before storing it.
-- Previews render the same component and stylesheet as the appended view, as
-  static markup in a private headless Chrome on the analysis machine. The page
-  has no script, a Content-Security-Policy that blocks every fetch, and no host
-  name resolution; the renderer draws the model's data as text and validated
-  links.
+- Composition runs one structured-output completion on the analysis machine
+  (plus at most one retry when validation rejects the output), with a 120-second
+  deadline and no headless browser. The model receives the response, the
+  thread's title, its workstream, and its checkout root when known, and answers
+  with typed blocks, a plan, or `none`. Inline text fields accept only
+  `` `code` `` and `[label](target)` Markdown, which Workstreams parses into
+  typed code, file, and URL spans before running `validateDocument` on both the
+  analysis machine and the server. The renderer draws every string as React
+  text, and the validator checks every link's URL scheme and file path before
+  Workstreams stores the document.
 - One document is stored per assistant message, so a repeated turn end, a second
   pane, a scroll, or a reload reads it without another model call. A document
   composed after a newer turn started still appears under the response it was
@@ -1045,8 +1043,7 @@ and URL spans), or a plan with steps, risks, notes, and suggested replies. The
 validator rejects unknown fields, unsafe URL schemes, directory paths, HTML in
 text, and documents over 24,000 characters or 40 blocks, pointing to the field
 at fault. The composing model must be an AI Gateway model (a Pi
-`vercel-ai-gateway/…` pick) that accepts tools and images, and the analysis
-machine needs Chrome (or `CHROME_PATH`).
+`vercel-ai-gateway/…` pick) that supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

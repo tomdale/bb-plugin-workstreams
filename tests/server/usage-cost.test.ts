@@ -10,8 +10,6 @@ import {
   gatewayComplete,
   reportedCost,
 } from "../../src/server/inference/gateway.ts";
-import { gatewayToolModel } from "../../src/server/inference/presentation/gatewayModel.ts";
-import { PREVIEW_TOOL_DEFINITION } from "../../src/server/inference/presentation/prompt.ts";
 import { openDatabase } from "../../src/server/db.ts";
 import { fakeWorld } from "./fake-bb.ts";
 
@@ -101,198 +99,6 @@ describe("a gateway completion", () => {
   });
 });
 
-describe("the composition loop's model client", () => {
-  it.each(COSTS)("reads a cost of %j as %j", async (sent, cost) => {
-    const model = gatewayToolModel({
-      model: "anthropic/test",
-      apiKey: "test-key",
-      fetch: (async () =>
-        json({
-          content: [{ type: "text", text: "null" }],
-          stop_reason: "end_turn",
-          usage: { input_tokens: 900, output_tokens: 40 },
-          ...(sent === undefined
-            ? {}
-            : { provider_metadata: { gateway: { cost: sent } } }),
-        })) as typeof fetch,
-    });
-    const reply = await model({
-      system: "",
-      messages: [],
-      tools: [],
-      maxTokens: 1024,
-      signal: new AbortController().signal,
-    });
-    expect(reply.usage).toEqual({ input: 900, output: 40, cost });
-  });
-
-  it("marks Anthropic prompt-cache breakpoints, handles toolChoice, and sums cached input tokens", async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const model = gatewayToolModel({
-      model: "anthropic/claude-sonnet-5.5",
-      apiKey: "test-key",
-      fetch: (async (_url, init) => {
-        bodies.push(JSON.parse(String(init?.body)));
-        return json({
-          content: [{ type: "text", text: '{"accept":true}' }],
-          stop_reason: "end_turn",
-          usage: {
-            input_tokens: 12,
-            cache_creation_input_tokens: 100,
-            cache_read_input_tokens: 3400,
-            output_tokens: 5,
-          },
-          provider_metadata: { gateway: { cost: "0.001" } },
-        });
-      }) as typeof fetch,
-    });
-    const tools = [PREVIEW_TOOL_DEFINITION];
-    const firstTurn = [{ role: "user" as const, content: "response json" }];
-    const reply1 = await model({
-      system: "system prompt",
-      messages: firstTurn,
-      tools,
-      maxTokens: 1024,
-      signal: new AbortController().signal,
-    });
-    expect(reply1.usage).toEqual({ input: 3512, output: 5, cost: 0.001 });
-    expect(bodies[0]).toMatchObject({
-      system: [
-        {
-          type: "text",
-          text: "system prompt",
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "response json",
-              cache_control: { type: "ephemeral" },
-            },
-          ],
-        },
-      ],
-    });
-    expect(bodies[0]).not.toHaveProperty("tool_choice");
-
-    const toolResult = {
-      type: "tool_result" as const,
-      tool_use_id: "c1",
-      content: [{ type: "text" as const, text: '{"ok":true}' }],
-    };
-    const secondTurn = [
-      { role: "user" as const, content: "response json" },
-      {
-        role: "assistant" as const,
-        content: [
-          {
-            type: "tool_use" as const,
-            id: "c1",
-            name: "preview_document",
-            input: {},
-          },
-        ],
-      },
-      { role: "user" as const, content: [toolResult] },
-    ];
-    // Intermediate preview call caches the latest tool_result for the next turn.
-    await model({
-      system: "system prompt",
-      messages: secondTurn,
-      tools,
-      maxTokens: 1024,
-      signal: new AbortController().signal,
-    });
-    expect(bodies[1]).toMatchObject({
-      messages: [
-        { role: "user", content: [{ type: "text", text: "response json" }] },
-        { role: "assistant" },
-        {
-          role: "user",
-          content: [
-            {
-              type: "tool_result",
-              tool_use_id: "c1",
-              cache_control: { type: "ephemeral" },
-            },
-          ],
-        },
-      ],
-    });
-    expect(bodies[1]).not.toHaveProperty("tool_choice");
-    // Final call with toolChoice === "none" cannot have a follow-up turn, so
-    // it caches up to the previous user turn instead of paying cache-write on
-    // the final tool_result.
-    await model({
-      system: "system prompt",
-      messages: secondTurn,
-      tools,
-      toolChoice: "none",
-      maxTokens: 1024,
-      signal: new AbortController().signal,
-    });
-    expect(bodies[2]).toMatchObject({
-      tool_choice: { type: "none" },
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: "response json",
-              cache_control: { type: "ephemeral" },
-            },
-          ],
-        },
-        { role: "assistant" },
-        {
-          role: "user",
-          content: [{ type: "tool_result", tool_use_id: "c1" }],
-        },
-      ],
-    });
-    expect(
-      (bodies[2]!.messages as { content: Record<string, unknown>[] }[])[2]!
-        .content[0],
-    ).not.toHaveProperty("cache_control");
-    // Caller's tool_result object is not mutated.
-    expect(toolResult).not.toHaveProperty("cache_control");
-  });
-
-  it("omits Anthropic cache_control for non-Anthropic models", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const model = gatewayToolModel({
-      model: "openai/gpt-6.2-sol",
-      apiKey: "test-key",
-      fetch: (async (_url, init) => {
-        sent = JSON.parse(String(init?.body));
-        return json({
-          content: [{ type: "text", text: "null" }],
-          stop_reason: "end_turn",
-          usage: { input_tokens: 50, output_tokens: 4 },
-        });
-      }) as typeof fetch,
-    });
-    await model({
-      system: "system prompt",
-      messages: [{ role: "user", content: "response json" }],
-      tools: [],
-      toolChoice: "none",
-      maxTokens: 1024,
-      signal: new AbortController().signal,
-    });
-    expect(sent).toMatchObject({
-      system: "system prompt",
-      messages: [{ role: "user", content: "response json" }],
-    });
-    expect(sent).not.toHaveProperty("tool_choice");
-  });
-});
-
 describe("the shapes a cost travels in", () => {
   it("accepts a null cost, and still reads a stored number", () => {
     expect(
@@ -312,9 +118,8 @@ describe("the shapes a cost travels in", () => {
     expect(
       hostContract.present.output.parse({
         kind: "failed",
-        reason: "The final answer was not JSON.",
+        reason: "The model's answer was not JSON.",
         invalid: true,
-        previews: 0,
         modelCalls: 1,
         usage,
       }),

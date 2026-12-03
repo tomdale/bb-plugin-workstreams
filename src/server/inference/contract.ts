@@ -105,9 +105,8 @@ export const hostContract = defineRpcContract({
     }),
   },
   /**
-   * Composes one enhanced response document: the bounded presentation loop
-   * with Chrome previews on this machine. The server validates the returned
-   * document again before storing it.
+   * Composes one enhanced response document on this machine via structured
+   * output. The server validates the returned document again before storing it.
    */
   present: {
     input: z
@@ -120,7 +119,6 @@ export const hostContract = defineRpcContract({
         title: z.string().max(PRESENTATION_LIMITS.titleChars),
         workstream: documentWorkstreamSchema.nullable(),
         workspaceRoot: z.string().max(1_024).nullable().optional(),
-        theme: z.enum(["light", "dark"]),
       })
       .strict(),
     output: z.object({
@@ -129,7 +127,6 @@ export const hostContract = defineRpcContract({
       reason: z.string().max(2_000).nullable(),
       /** A `failed` composition whose model answered with nothing usable. */
       invalid: z.boolean().optional(),
-      previews: z.number().int().min(0),
       modelCalls: z.number().int().min(0),
       usage: usageSchema,
     }),

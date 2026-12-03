@@ -1,10 +1,8 @@
 /**
- * Draws an enhanced response document. The appended view in BB and the
- * preview tool's screenshots both render this component, so what the
- * presentation model inspects is what a reader sees.
+ * Draws an enhanced response document below an assistant reply in BB.
  *
- * It imports nothing from the BB SDK: the preview host renders it to static
- * markup outside BB, with no script. Interactive affordances (the Copy action,
+ * It imports nothing from the BB SDK so it can also render standalone in the
+ * component gallery and tests. Interactive affordances (the Copy action,
  * thread chips, commit links, file previews, external links, code
  * copy, and a plan's Approve and replies) are supplied by the caller through
  * props and `DocumentInteractionsContext`, while folded content uses

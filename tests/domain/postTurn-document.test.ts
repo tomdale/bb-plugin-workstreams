@@ -112,7 +112,8 @@ describe("validateDocument", () => {
     ]);
     expect(issuesOf(paragraph("Run <script>alert(1)</script>"))[0]).toEqual({
       path: "blocks[0].text",
-      message: "HTML is not rendered. Put literal markup in a code span.",
+      message:
+        'HTML is not rendered (found "<script>"). Put literal markup in a code span.',
     });
     expect(
       issuesOf(paragraph(["Use ", { code: "<Icon name>" }, " here"])),

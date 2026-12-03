@@ -255,7 +255,6 @@ export async function fakeWorld(
           )) ?? {
             kind: "failed",
             reason: "No fake composition.",
-            previews: 0,
             modelCalls: 0,
             usage: { input: 0, output: 0, cost: 0 },
           }

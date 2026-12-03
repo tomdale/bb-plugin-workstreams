@@ -114,8 +114,15 @@ export async function gatewayKey(
   return env.AI_GATEWAY_API_KEY?.trim() || null;
 }
 
+export type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
 export async function gatewayComplete(request: {
-  prompt: string;
+  prompt?: string;
+  /** Multi-turn chat messages (used with `outputSchema` / Chat Completions). */
+  messages?: readonly ChatMessage[];
   /** Instruction for a tool-free completion; classifiers use the default. */
   systemPrompt?: string;
   model: string;
@@ -130,9 +137,13 @@ export async function gatewayComplete(request: {
   maxTokens?: number;
   reasoningLevel?: string;
   outputSchema?: Record<string, unknown>;
+  /** Name for `json_schema.name` when `outputSchema` is set. */
+  schemaName?: string;
   serviceTier?: string;
 }): Promise<Completion> {
-  const chat = Boolean(request.reasoningLevel || request.outputSchema);
+  const chat = Boolean(
+    request.reasoningLevel || request.outputSchema || request.messages,
+  );
   const effort = request.reasoningLevel;
   if (
     effort &&
@@ -169,12 +180,12 @@ export async function gatewayComplete(request: {
         model: request.model,
         ...(chat
           ? {
-              messages: [
+              messages: request.messages ?? [
                 {
                   role: "system",
                   content: request.systemPrompt ?? SYSTEM_PROMPT,
                 },
-                { role: "user", content: request.prompt },
+                { role: "user", content: request.prompt ?? "" },
               ],
               ...(effort ? { reasoning_effort: effort } : {}),
               ...(request.outputSchema
@@ -182,7 +193,7 @@ export async function gatewayComplete(request: {
                     response_format: {
                       type: "json_schema",
                       json_schema: {
-                        name: "thread_identity",
+                        name: request.schemaName ?? "thread_identity",
                         strict: true,
                         schema: request.outputSchema,
                       },
@@ -192,7 +203,7 @@ export async function gatewayComplete(request: {
             }
           : {
               system: request.systemPrompt ?? SYSTEM_PROMPT,
-              messages: [{ role: "user", content: request.prompt }],
+              messages: [{ role: "user", content: request.prompt ?? "" }],
               ...(request.disableThinking
                 ? { thinking: { type: "disabled" } }
                 : {}),

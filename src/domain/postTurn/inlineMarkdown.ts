@@ -1,0 +1,157 @@
+/**
+ * Safe inline Markdown parser for newly composed enhanced documents.
+ *
+ * Parses only inline code spans (`` `code` ``) and links (`[label](target)`)
+ * into the typed `RichText` span AST (`TextSpan[]`). Everything else remains
+ * literal text: no HTML, bold, italics, images, or headings are interpreted.
+ * Parsed links still pass through `validateDocument`, which enforces URL
+ * schemes, non-directory file targets, line bounds, and length limits.
+ */
+import type { RichText, TextSpan } from "./document.ts";
+
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const HASH_LINE = /^(.*)#L(\d+)(?:-L?(\d+))?$/;
+const COLON_LINE = /^(.*):(\d+)(?:-(\d+))?$/;
+
+/** Strips a single matching pair of backticks from a link label, e.g. `` `foo.ts` ``. */
+function cleanLinkLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length >= 3 &&
+    trimmed.startsWith("`") &&
+    trimmed.endsWith("`") &&
+    !trimmed.slice(1, -1).includes("`")
+  )
+    return trimmed.slice(1, -1).trim();
+  return trimmed;
+}
+
+function parseLinkTarget(label: string, rawTarget: string): TextSpan | null {
+  let target = rawTarget.trim();
+  if (target.startsWith("<") && target.endsWith(">"))
+    target = target.slice(1, -1).trim();
+  const cleanLabel = cleanLinkLabel(label);
+  if (!target || !cleanLabel) return null;
+  // Treat `file.ts:10` / `file.ts:10-20` (no `://`) as a file link with lines,
+  // not a URL scheme such as `a.ts:` or `https://host:8080`.
+  const isBareColonLine =
+    !target.includes("://") &&
+    COLON_LINE.test(target) &&
+    !target.startsWith(":");
+  if (!isBareColonLine && URL_SCHEME.test(target))
+    return { url: target, label: cleanLabel };
+  let file = target;
+  let line: number | undefined;
+  let endLine: number | undefined;
+  const hashMatch = HASH_LINE.exec(file);
+  if (hashMatch?.[1]) {
+    file = hashMatch[1];
+    line = Number(hashMatch[2]);
+    if (hashMatch[3]) endLine = Number(hashMatch[3]);
+  } else {
+    const colonMatch = COLON_LINE.exec(file);
+    if (colonMatch?.[1] && !colonMatch[1].endsWith("/")) {
+      file = colonMatch[1];
+      line = Number(colonMatch[2]);
+      if (colonMatch[3]) endLine = Number(colonMatch[3]);
+    }
+  }
+  try {
+    file = decodeURIComponent(file);
+  } catch {
+    // Keep malformed percent sequences verbatim so the validator can inspect them.
+  }
+  return {
+    file,
+    label: cleanLabel,
+    ...(line !== undefined ? { line } : {}),
+    ...(endLine !== undefined ? { endLine } : {}),
+  };
+}
+
+/**
+ * Converts a string containing `` `code` `` and `[label](target)` into a
+ * canonical `RichText` value (a plain string when no spans are present, or an
+ * array of `TextSpan`s).
+ */
+export function parseInlineMarkdown(input: string): RichText {
+  const spans: TextSpan[] = [];
+  let literal = "";
+  const flush = () => {
+    if (literal) {
+      spans.push(literal);
+      literal = "";
+    }
+  };
+  let i = 0;
+  const n = input.length;
+  while (i < n) {
+    const ch = input[i]!;
+    if (ch === "`") {
+      let ticks = 1;
+      while (i + ticks < n && input[i + ticks] === "`") ticks++;
+      const delim = "`".repeat(ticks);
+      const close = input.indexOf(delim, i + ticks);
+      if (close !== -1) {
+        let code = input.slice(i + ticks, close);
+        if (
+          ticks > 1 &&
+          code.startsWith(" ") &&
+          code.endsWith(" ") &&
+          code.trim().length > 0
+        )
+          code = code.slice(1, -1);
+        if (code.length > 0 && !code.includes("\n")) {
+          flush();
+          spans.push({ code });
+          i = close + ticks;
+          continue;
+        }
+      }
+      literal += delim;
+      i += ticks;
+      continue;
+    }
+    if (ch === "[") {
+      let j = i + 1;
+      let bracketDepth = 1;
+      while (j < n && bracketDepth > 0 && input[j] !== "\n") {
+        if (input[j] === "[") bracketDepth++;
+        else if (input[j] === "]") bracketDepth--;
+        j++;
+      }
+      if (bracketDepth === 0 && input[j] === "(") {
+        const label = input.slice(i + 1, j - 1);
+        let k = j + 1;
+        let closeParen = -1;
+        if (input[k] === "<") {
+          const gt = input.indexOf(">", k + 1);
+          if (gt !== -1 && input[gt + 1] === ")") closeParen = gt + 1;
+        } else {
+          let parenDepth = 1;
+          while (k < n && parenDepth > 0 && input[k] !== "\n") {
+            if (input[k] === "(") parenDepth++;
+            else if (input[k] === ")") parenDepth--;
+            if (parenDepth > 0) k++;
+          }
+          if (parenDepth === 0) closeParen = k;
+        }
+        if (closeParen !== -1) {
+          const span = parseLinkTarget(label, input.slice(j + 1, closeParen));
+          if (span) {
+            flush();
+            spans.push(span);
+            i = closeParen + 1;
+            continue;
+          }
+        }
+      }
+    }
+    literal += ch;
+    i++;
+  }
+  flush();
+  if (spans.length === 0) return "";
+  if (spans.length === 1 && typeof spans[0] === "string") return spans[0];
+  return spans;
+}

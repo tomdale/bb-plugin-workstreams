@@ -123,15 +123,14 @@ describe("an enhanced-response composition stopped mid-flight", () => {
     const s = await composing(() => ({
       kind: "failed",
       reason: "Stopped.",
-      previews: 1,
-      modelCalls: 3,
+      modelCalls: 2,
       usage: { input: 4000, output: 300, cost: 0.02 },
     }));
     await s.stop();
     expect(s.rows()).toMatchObject([
       {
         status: "aborted",
-        calls: 3,
+        calls: 2,
         input_tokens: 4000,
         output_tokens: 300,
         cost: 0.02,
@@ -146,8 +145,7 @@ describe("an enhanced-response composition stopped mid-flight", () => {
       kind: "document",
       document: DEPLOYED_CHANGE,
       reason: null,
-      previews: 1,
-      modelCalls: 2,
+      modelCalls: 1,
       usage: { input: 1000, output: 400, cost: 0.01 },
     }));
     await s.stop();
@@ -155,7 +153,7 @@ describe("an enhanced-response composition stopped mid-flight", () => {
     expect(s.rows()).toMatchObject([
       {
         status: "aborted",
-        calls: 2,
+        calls: 1,
         input_tokens: 1000,
         output_tokens: 400,
         cost: 0.01,

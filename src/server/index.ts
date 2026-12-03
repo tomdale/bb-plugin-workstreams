@@ -782,8 +782,8 @@ export default async function plugin(bb: BbPluginApi) {
    * Runs the bounded presentation loop on the analysis machine. While a spend
    * cap pauses calls the response gets no document and nothing is sent. A
    * composition that reached a model leaves one usage row for all its
-   * requests; one the machine turned away first (no key, no Chrome) spent
-   * nothing and leaves none.
+   * requests; one the machine turned away first (no key) spent nothing and
+   * leaves none.
    */
   const composePresentation: Compose = async ({
     threadId,
@@ -824,7 +824,6 @@ export default async function plugin(bb: BbPluginApi) {
           title,
           workstream,
           workspaceRoot: workspaceRoot ?? null,
-          theme: "dark",
         },
         {
           hostId: await analysisHost(),
@@ -851,7 +850,7 @@ export default async function plugin(bb: BbPluginApi) {
               usage: result.usage,
             };
       bb.log.info(
-        `Enhanced response composition: ${result.kind}, ${result.previews} previews, ${result.modelCalls} model calls, ${costText(result.usage.cost)}`,
+        `Enhanced response composition: ${result.kind}, ${result.modelCalls} model calls, ${costText(result.usage.cost)}`,
       );
       return result.kind === "document"
         ? { kind: "document", document: result.document }

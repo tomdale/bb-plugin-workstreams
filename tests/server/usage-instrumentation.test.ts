@@ -31,10 +31,6 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
         2,
         "the completion transport, reached only through gatewayComplete(",
       ],
-      "src/server/inference/presentation/gatewayModel.ts": [
-        1,
-        "the composition's model client, reached only through gatewayToolModel(",
-      ],
     },
   },
   {
@@ -45,16 +41,6 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
       "src/server/inference/host.ts": [
         1,
         "the machine's `complete` handler, reached only through hostRpc.call(",
-      ],
-    },
-  },
-  {
-    name: "gatewayToolModel(",
-    pattern: /\bgatewayToolModel\(/g,
-    sites: {
-      "src/server/inference/presentation/gatewayModel.ts": [
-        1,
-        "its definition",
       ],
       "src/server/inference/presentation/host.ts": [
         1,

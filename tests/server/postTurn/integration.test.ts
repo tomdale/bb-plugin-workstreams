@@ -16,8 +16,7 @@ const composed = {
   kind: "document",
   document: DEPLOYED_CHANGE,
   reason: null,
-  previews: 1,
-  modelCalls: 2,
+  modelCalls: 1,
   usage: { input: 1000, output: 400, cost: 0.01 },
 };
 

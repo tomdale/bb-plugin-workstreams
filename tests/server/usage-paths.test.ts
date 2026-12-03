@@ -65,8 +65,7 @@ describe("enhanced responses", () => {
     kind: "document",
     document: DEPLOYED_CHANGE,
     reason: null,
-    previews: 1,
-    modelCalls: 2,
+    modelCalls: 1,
     usage: { input: 1000, output: 400, cost: 0.01 },
   };
   const TEXT = "Updated `src/presets.ts`; presets sync now.";
@@ -115,7 +114,7 @@ describe("enhanced responses", () => {
         thread_id: "task",
         trace_id: null,
         status: "ok",
-        calls: 2,
+        calls: 1,
         input_tokens: 1000,
         output_tokens: 400,
         cost: 0.01,
@@ -137,8 +136,7 @@ describe("enhanced responses", () => {
   ])("records %s", async (_name, outcome, status) => {
     const w = await setup(() => ({
       reason: "Because.",
-      previews: 1,
-      modelCalls: 5,
+      modelCalls: 2,
       usage: { input: 9000, output: 800, cost: null },
       ...outcome,
     }));
@@ -147,7 +145,7 @@ describe("enhanced responses", () => {
     expect(rows(w)).toMatchObject([
       {
         status,
-        calls: 5,
+        calls: 2,
         input_tokens: 9000,
         output_tokens: 800,
         // No call of the composition reported a cost: unknown, not free.
@@ -177,8 +175,7 @@ describe("enhanced responses", () => {
   it("records nothing for a composition that never reached a model", async () => {
     const w = await setup(() => ({
       kind: "failed",
-      reason: "No Chrome on this machine for previews. Set CHROME_PATH.",
-      previews: 0,
+      reason: "No AI Gateway key on this machine.",
       modelCalls: 0,
       usage: { input: 0, output: 0, cost: null },
     }));

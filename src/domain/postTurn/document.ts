@@ -40,7 +40,7 @@ export const DOCUMENT_LIMITS = {
   /** Characters in a URL. */
   url: 2_048,
   /** Spans in one rich-text value. */
-  spans: 40,
+  spans: 80,
   listItems: 20,
   rowItems: 20,
   links: 16,
@@ -447,8 +447,15 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     if (value.length > limit)
       add(path, `Label is ${value.length} characters; the limit is ${limit}.`);
     if (CONTROL.test(value)) add(path, "Label contains control characters.");
-    if (HTML_TAG.test(value))
-      add(path, "HTML is not rendered. Use plain text.");
+    if (HTML_TAG.test(value)) {
+      const match = HTML_TAG.exec(value);
+      add(
+        path,
+        match
+          ? `HTML is not rendered (found "${match[0]}"). Use plain text.`
+          : "HTML is not rendered. Use plain text.",
+      );
+    }
   };
   const text = (value: RichText, path: string, limit: number) => {
     const spans = spansOf(value);
@@ -462,8 +469,12 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     spans.forEach((span, i) => {
       const at = typeof value === "string" ? path : `${path}[${i}]`;
       if (typeof span === "string") {
-        if (HTML_TAG.test(span))
-          add(at, "HTML is not rendered. Put literal markup in a code span.");
+        const match = HTML_TAG.exec(span);
+        if (match)
+          add(
+            at,
+            `HTML is not rendered (found "${match[0]}"). Put literal markup in a code span.`,
+          );
         return;
       }
       if ("code" in span) return;

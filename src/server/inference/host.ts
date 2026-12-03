@@ -44,7 +44,7 @@ export default experimental_defineHostEntry({
       ),
     }),
     present: async (
-      { model, response, title, workstream, workspaceRoot, theme },
+      { model, response, title, workstream, workspaceRoot },
       ctx,
     ) => {
       const outcome = await presentOnHost({
@@ -55,7 +55,6 @@ export default experimental_defineHostEntry({
           workspaceRoot: workspaceRoot ?? null,
         },
         model,
-        theme,
         signal: ctx.signal,
       });
       return {
@@ -65,7 +64,6 @@ export default experimental_defineHostEntry({
         ...(outcome.kind === "failed" && outcome.invalid
           ? { invalid: true }
           : {}),
-        previews: outcome.previews,
         modelCalls: outcome.modelCalls,
         usage: outcome.usage,
       };

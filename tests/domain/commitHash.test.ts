@@ -27,5 +27,20 @@ describe("commit hashes", () => {
     expect(splitCommitHashes("No hashes in /tmp/a1b2c3d/file.ts")).toEqual([
       "No hashes in /tmp/a1b2c3d/file.ts",
     ]);
+    expect(splitCommitHashes("Ignore foo.a1b2c3d extension")).toEqual([
+      "Ignore foo.a1b2c3d extension",
+    ]);
+    expect(
+      splitCommitHashes("Range 4d4d42c..347583b and a1b2c3d...e4f5a6b"),
+    ).toEqual([
+      "Range ",
+      { sha: "4d4d42c" },
+      "..",
+      { sha: "347583b" },
+      " and ",
+      { sha: "a1b2c3d" },
+      "...",
+      { sha: "e4f5a6b" },
+    ]);
   });
 });
