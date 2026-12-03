@@ -1665,12 +1665,10 @@ export function RecapCard() {
     useSidebarThread(threadId)?.hasPendingInteraction === true;
   const hasPendingInteraction = Boolean(durableQuestion) || nativeInteraction;
   // Archive is not offered for a thread the user is writing into, but the
-  // recap stays readable until the message goes out.
-  const continuing = useContinuing({
-    drafting: !isEmpty || attachmentCount > 0,
-    isSubmitting,
-    isRunning,
-  });
+  // recap stays readable until the message goes out. Only user drafting or
+  // submitting declines the recap; `sending` defers Archive while a turn is
+  // running without permanently declining the recap that turn just produced.
+  const continuing = !isEmpty || attachmentCount > 0 || isSubmitting;
   const sending = useContinuing({ drafting: false, isSubmitting, isRunning });
   const {
     recap,
@@ -1687,7 +1685,7 @@ export function RecapCard() {
   const isPhone = useIsCompactViewport();
   const layout: RecapLayout = isPhone ? "minimal" : (prefs?.layout ?? "full");
   const visibleRecap = dismissed ? null : recap;
-  const archive = useArchiveOffer(threadId, visibleRecap, continuing);
+  const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
   const archiveAction = useRef(archive.archive);
   archiveAction.current = archive.archive;
   const onArchive = useCallback(() => {

@@ -1187,6 +1187,24 @@ it("withdraws Archive once the user continues the thread", async () => {
   expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
+it("still offers Archive when the recap arrives while the turn is running", async () => {
+  sendingOverride.value = true;
+  const slot = await mount({ archivable: true });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "recap_get"),
+    ).toBe(true),
+  );
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(
+    slot.inspection.rpcCalls.some((call) => call.method === "archiveStatus"),
+  ).toBe(false);
+
+  sendingOverride.value = false;
+  slot.lifecycle.rerender(<RecapCard />);
+  expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+});
+
 it("restores a dismissed recap without archiving", async () => {
   const slot = await mount({ archivable: true, recap: { id: "r2" } });
   fireEvent.click(await slot.findByRole("button", { name: "Dismiss recap" }));

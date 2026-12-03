@@ -11,12 +11,16 @@ const declined = new Set<string>();
 
 /**
  * Archive on the recap card: offered once the server confirms the thread has
- * no outstanding work, and hidden while the user continues the thread.
+ * no outstanding work, and hidden while the user continues the thread or a
+ * turn is running. Only user continuation (drafting or submitting) declines
+ * the recap for the session; an active turn finishing never declines the
+ * recap it just produced.
  */
 export function useArchiveOffer(
   threadId: string | null,
   recap: Recap | null,
   continuing = false,
+  running = false,
 ) {
   const { rpc, refresh } = useSharedServerActions();
   // The threads the projection lists: hidden and archived ones are not.
@@ -40,6 +44,7 @@ export function useArchiveOffer(
     recapId !== null &&
     !declined.has(recapId) &&
     !continuing &&
+    !running &&
     !activeWork;
 
   useEffect(() => {
