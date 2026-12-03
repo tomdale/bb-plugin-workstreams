@@ -75,6 +75,58 @@ const resultJson = (result: ToolResultBlock) =>
   JSON.parse((result.content[0] as { text: string }).text);
 
 describe("runPresentation", () => {
+  it("accepts the last successfully previewed document via accept token", async () => {
+    const { model } = scripted(preview(CORRECTION), answer({ accept: true }));
+    const outcome = await runPresentation({
+      input,
+      model,
+      preview: rendered,
+      signal: new AbortController().signal,
+    });
+    expect(outcome).toEqual({
+      kind: "document",
+      document: CORRECTION,
+      previews: 1,
+      modelCalls: 2,
+      usage: { input: 200, output: 100, cost: 0.002 },
+    });
+  });
+
+  it("refuses accept token when no preview succeeded or extra fields are present", async () => {
+    expect(
+      await runPresentation({
+        input,
+        model: scripted(answer({ accept: true })).model,
+        preview: rendered,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({
+      kind: "failed",
+      invalid: true,
+      reason: "The final document was never previewed.",
+      previews: 0,
+    });
+    expect(
+      await runPresentation({
+        input,
+        model: scripted(
+          preview(CORRECTION),
+          answer({ accept: true, document: DEPLOYED_CHANGE }),
+        ).model,
+        preview: rendered,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ kind: "failed", invalid: true });
+    expect(
+      await runPresentation({
+        input,
+        model: scripted(preview(CORRECTION), answer({ accept: false })).model,
+        preview: rendered,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ kind: "failed", invalid: true });
+  });
+
   it("accepts the last successfully previewed document", async () => {
     const { model, seen } = scripted(preview(CORRECTION), answer(CORRECTION));
     const outcome = await runPresentation({
@@ -273,6 +325,13 @@ describe("runPresentation", () => {
     const [refused] = lastResults(seen[4]!);
     expect(refused!.is_error).toBe(true);
     expect(resultJson(refused!).error).toMatch(/^No previews left/);
+    // Once previews reach the budget, the loop disables tool use while
+    // keeping the tool definition in place for prompt-cache reuse.
+    const calls = (model as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0]![0].toolChoice).toBeUndefined();
+    expect(calls[2]![0].toolChoice).toBeUndefined();
+    expect(calls[3]![0].toolChoice).toBe("none");
+    expect(calls[3]![0].tools).toHaveLength(1);
   });
 
   it("ends when the model call budget runs out", async () => {
@@ -406,6 +465,29 @@ describe("runPresentation", () => {
       reason: "The model's answer was cut off at its token limit.",
     });
   });
+
+  it("stops immediately without previewing when a tool_use reply hits max_tokens", async () => {
+    const preview2 = vi.fn(capture);
+    const { model } = scripted(
+      { ...preview({}), stopReason: "max_tokens" },
+      answer(null),
+    );
+    expect(
+      await runPresentation({
+        input,
+        model,
+        preview: preview2,
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({
+      kind: "failed",
+      invalid: true,
+      reason: "The model's answer was cut off at its token limit.",
+      previews: 0,
+      modelCalls: 1,
+    });
+    expect(preview2).not.toHaveBeenCalled();
+  });
 });
 
 describe("what a composition reports it used", () => {
@@ -485,8 +567,7 @@ describe("presentation prompt", () => {
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toMatch(/you do not continue the task/);
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(PREVIEW_TOOL);
-    expect(PRESENTATION_SYSTEM_PROMPT).toMatch(
-      /exactly the last document whose preview succeeded, or null/,
-    );
+    expect(PRESENTATION_SYSTEM_PROMPT).toMatch(/\{"accept":true\}/);
+    expect(PRESENTATION_SYSTEM_PROMPT).toMatch(/Reply with only null/);
   });
 });

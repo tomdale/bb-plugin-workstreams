@@ -1,9 +1,10 @@
 /**
  * The bounded presentation loop. A model gets the finished response and one
  * tool, `preview_document`; it may preview up to the preview budget, then
- * answers with JSON. The answer is accepted only when it is null, or when it
- * is exactly the last candidate whose preview succeeded and it validates
- * again. Anything else, or any limit reached first, yields no document.
+ * answers with JSON. The answer is accepted when it is null, when it is
+ * `{"accept":true}` after a successful preview, or when it matches the last
+ * candidate whose preview succeeded and validates again. Anything else, a
+ * truncated reply, or any limit reached first yields no document.
  *
  * The loop is independent of the model service and the renderer: the host
  * entry supplies an AI Gateway client and the Chrome preview host, and tests
@@ -57,6 +58,8 @@ export type ToolModel = (request: {
   system: string;
   messages: readonly Message[];
   tools: readonly (typeof PREVIEW_TOOL_DEFINITION)[];
+  /** Set to `"none"` once the preview budget is spent, while keeping `tools` unchanged for cache reuse. */
+  toolChoice?: "auto" | "none";
   maxTokens: number;
   signal: AbortSignal;
 }) => Promise<{
@@ -129,6 +132,18 @@ function parseAnswer(
   }
 }
 
+/** True only for `{"accept":true}` with no extra keys. */
+function isAcceptAnswer(value: unknown): boolean {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    return false;
+  const keys = Object.keys(value);
+  return (
+    keys.length === 1 &&
+    keys[0] === "accept" &&
+    (value as { accept?: unknown }).accept === true
+  );
+}
+
 const json = (value: unknown): TextBlock => ({
   type: "text",
   text: JSON.stringify(value),
@@ -151,8 +166,10 @@ export async function runPresentation(options: {
   const usage: Usage = { input: 0, output: 0, cost: null };
   let previews = 0;
   let modelCalls = 0;
-  /** The last candidate whose preview succeeded, canonical. */
-  let previewed: string | null = null;
+  /** The last candidate whose preview succeeded, validated and canonical. */
+  let previewed: { document: EnhancedDocument; canonical: string } | null =
+    null;
+  const lastPreview = () => previewed;
   const stats = () => ({ previews, modelCalls, usage: { ...usage } });
   const failed = (reason: string): PresentationOutcome => ({
     kind: "failed",
@@ -189,8 +206,9 @@ export async function runPresentation(options: {
         [
           json({
             ok: false,
-            error:
-              "No previews left. Answer with the last document that previewed successfully, or null.",
+            error: previewed
+              ? 'No previews left. Reply with {"accept":true} to use the last document that previewed successfully, or null.'
+              : "No previews left and no preview succeeded. Reply with null.",
           }),
         ],
         true,
@@ -236,7 +254,10 @@ export async function runPresentation(options: {
         true,
       );
     }
-    previewed = canonicalDocument(valid.document);
+    previewed = {
+      document: valid.document,
+      canonical: canonicalDocument(valid.document),
+    };
     const text = documentText(valid.document);
     const content: (TextBlock | ImageBlock)[] = [
       json({
@@ -284,6 +305,9 @@ export async function runPresentation(options: {
           system: PRESENTATION_SYSTEM_PROMPT,
           messages: [...messages],
           tools: [PREVIEW_TOOL_DEFINITION],
+          ...(previews >= limits.previews
+            ? { toolChoice: "none" as const }
+            : {}),
           maxTokens: limits.maxTokens,
           signal,
         }),
@@ -293,6 +317,10 @@ export async function runPresentation(options: {
       usage.output += reply.usage.output;
       if (reply.usage.cost !== null)
         usage.cost = (usage.cost ?? 0) + reply.usage.cost;
+      // Stop on truncation before running tool calls: a tool_use cut off at
+      // maxTokens holds an incomplete document and would otherwise retry.
+      if (reply.stopReason === "max_tokens")
+        return unusable("The model's answer was cut off at its token limit.");
       messages.push({ role: "assistant", content: reply.content });
       const calls = reply.content.filter(isToolUse);
       if (calls.length) {
@@ -301,8 +329,6 @@ export async function runPresentation(options: {
         messages.push({ role: "user", content: results });
         continue;
       }
-      if (reply.stopReason === "max_tokens")
-        return unusable("The model's answer was cut off at its token limit.");
       const answer = parseAnswer(reply.content);
       if (!answer.ok) return unusable("The final answer was not JSON.");
       if (answer.value === null)
@@ -311,14 +337,21 @@ export async function runPresentation(options: {
           reason: "The model chose to add no document.",
           ...stats(),
         };
+      if (isAcceptAnswer(answer.value)) {
+        const last = lastPreview();
+        if (last === null)
+          return unusable("The final document was never previewed.");
+        return { kind: "document", document: last.document, ...stats() };
+      }
       const valid = validateDocument(answer.value);
       if (!valid.ok)
         return unusable(
           `The final document is invalid: ${summarizeIssues(valid.issues)}`,
         );
-      if (previewed === null)
+      const last = lastPreview();
+      if (last === null)
         return unusable("The final document was never previewed.");
-      if (canonicalDocument(valid.document) !== previewed)
+      if (canonicalDocument(valid.document) !== last.canonical)
         return unusable(
           "The final document differs from the last one that previewed successfully.",
         );
