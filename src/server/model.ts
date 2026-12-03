@@ -45,6 +45,12 @@ import {
   type WorkstreamChoiceInput,
 } from "../domain/workstreamChoice.ts";
 import {
+  parseWaitingWatchdog,
+  waitingWatchdogPrompt,
+  waitingWatchdogSchema,
+  type WaitingWatchdogInput,
+} from "../domain/waitingWatchdog.ts";
+import {
   TRACE_KIND_TITLE,
   type Trace,
   type TraceKind,
@@ -114,6 +120,11 @@ export const MODEL_CALLS = {
     parse: (text: string, input: TidyInput) => parseTidy(text, input),
     schema: () => tidySchema(),
     maxTokens: 12_000,
+  },
+  "waiting-watchdog": {
+    prompt: (input: WaitingWatchdogInput) => waitingWatchdogPrompt(input),
+    parse: (text: string) => parseWaitingWatchdog(text),
+    schema: () => waitingWatchdogSchema(),
   },
 } satisfies Record<
   TraceKind,
@@ -227,6 +238,10 @@ export function summarize(
       ]
         .filter(Boolean)
         .join(" · ");
+    }
+    case "waiting-watchdog": {
+      const decision = value as OutputOf<"waiting-watchdog">;
+      return `${decision.verdict} · ${decision.reason}`;
     }
   }
 }

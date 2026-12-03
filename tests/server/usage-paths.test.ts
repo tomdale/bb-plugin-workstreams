@@ -389,7 +389,9 @@ describe("recap reminders", () => {
     await vi.advanceTimersByTimeAsync(11_000);
     expect(s.sentWith("waitingRecapId")).toHaveLength(1);
     expect(nudged()).toEqual({ waiting_nudged: 1 });
-    expect(rows(s.w)).toMatchObject([reminderRow]);
+    expect(rows(s.w)).toMatchObject([
+      { ...reminderRow, source: "waiting-check" },
+    ]);
   });
 
   it("does not count the user's own message sent from a recap", async () => {

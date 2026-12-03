@@ -48,6 +48,11 @@ const EVENT: Record<TraceKind, { label: string; description: string }> = {
     description:
       "The model chose the thread's workstream on its own: within a group you dropped it on, for a preview of automatic moves, or for a thread that had none.",
   },
+  "waiting-watchdog": {
+    label: "Waiting watchdog",
+    description:
+      "When a waiting timeout expired, the watchdog checked whether awaited subagents were making forward progress so the parent thread wakes only when intervention is needed.",
+  },
 };
 const STATES: Record<string, { label: string; description: string }> = {
   "needs-input": {

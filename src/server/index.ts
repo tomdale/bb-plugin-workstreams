@@ -52,6 +52,7 @@ import { UserError, WorkstreamService } from "./service.ts";
 import type { RetitleBasis } from "../domain/titles.ts";
 import { TraceStore } from "./trace.ts";
 import { AgentRecaps } from "./recap.ts";
+import { WaitingWatchdog } from "./waitingWatchdog.ts";
 import { ChangeFeed } from "./changes.ts";
 import type { StateSlice } from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
@@ -600,12 +601,25 @@ export default async function plugin(bb: BbPluginApi) {
   bb.onDispose(() => analyzer.dispose());
   const questions = new QuestionStore(db, bb);
   void questions.reconcilePending();
+  let pullRequests: PullRequestTracker | null = null;
+  const waitingWatchdog = new WaitingWatchdog({
+    sdk: () => bb.sdk,
+    inference,
+    model: async () => currentPrefs().analysis.turnEndModel,
+    pullRequests: () =>
+      pullRequests ?? {
+        list: () => [],
+        refresh: async () => null,
+      },
+    log: (message) => bb.log.warn(message),
+  });
   recaps = new AgentRecaps({
     bb,
     db,
     prefs: () => loadRecapPrefs(db),
     since: () => recapToolSince(db),
     usage: usageGate,
+    watchdog: waitingWatchdog,
     onRecap: (threadId, turnId) => {
       void questions.onRecap(threadId, turnId);
     },
@@ -1542,7 +1556,7 @@ export default async function plugin(bb: BbPluginApi) {
     suggestions: () => ({ pendingSuggestions: suggestions.pendingCount() }),
   } satisfies Record<StateSlice, () => object>;
 
-  const pullRequests = new PullRequestTracker({
+  pullRequests = new PullRequestTracker({
     store: pullRequestStore,
     now: Date.now,
     // Reading a machine's `gh` must never start the machine: only a connected,
@@ -1569,12 +1583,16 @@ export default async function plugin(bb: BbPluginApi) {
     canHold: (workstreamId) =>
       workstreamStore.getById(workstreamId) !== null &&
       workstreamStore.workstreams(workstreamId) === 0,
-    changed: () => bb.realtime.publish("pull-requests-changed", {}),
+    changed: () => {
+      bb.realtime.publish("pull-requests-changed", {});
+      recaps.onPullRequestsChanged();
+    },
     log: (message) => bb.log.warn(message),
   });
-  workstreamStore.onPullRequestsMoved = () => pullRequests.rowsChanged();
-  bb.onDispose(() => pullRequests.dispose());
-  pullRequests.start();
+  const tracker = pullRequests;
+  workstreamStore.onPullRequestsMoved = () => tracker.rowsChanged();
+  bb.onDispose(() => tracker.dispose());
+  tracker.start();
   const workstreamLabel = (workstreamId: string) => {
     try {
       return workstreamPath(workstreamId, workstreamStore.list());
@@ -2167,9 +2185,9 @@ export default async function plugin(bb: BbPluginApi) {
     traceReplay: ({ id }) =>
       userFacing(async () => ({ trace: await inference.replay(id) })),
     traceClear: async () => ({ removed: traces.clear() }),
-    trackedPullRequests: async () => ({ items: pullRequests.list() }),
+    trackedPullRequests: async () => ({ items: tracker.list() }),
     refreshTrackedPullRequest: async ({ id }) => ({
-      item: await pullRequests.refresh(id),
+      item: await tracker.refresh(id),
     }),
     /**
      * Starts the thread a debug brief was written for. It runs in Workstreams'
@@ -2240,7 +2258,7 @@ export default async function plugin(bb: BbPluginApi) {
 
   registerCli(bb, {
     pullRequests: {
-      tracker: pullRequests,
+      tracker,
       label: workstreamLabel,
       workstreamOf: (threadId) =>
         workstreamStore.assignment(threadId).workstreamId,

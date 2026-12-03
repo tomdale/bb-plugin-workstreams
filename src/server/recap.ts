@@ -45,14 +45,17 @@ import {
   type Recap,
 } from "../domain/recap.ts";
 import type { RecapPrefs } from "../domain/recapPrefs.ts";
-import type { UsageStatus } from "../domain/usage.ts";
+import type { UsageSource, UsageStatus } from "../domain/usage.ts";
+import { MAX_WATCHDOG_EXTENSIONS } from "../domain/waitingWatchdog.ts";
 import { replyInstructions } from "../domain/replyInstructions.ts";
 import { loadClientReport, saveClientReport } from "./clientReport.ts";
 import type { Database } from "./db.ts";
 import { UserError } from "./service.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
+import { SpendCapError } from "./spendGuard.ts";
 import { ToolLoopGuard } from "./toolLoopGuard.ts";
 import { threadTurnUsage, type UsageGate } from "./usage.ts";
+import type { WaitingWatchdogService } from "./waitingWatchdog.ts";
 
 type Row = {
   thread_id: string;
@@ -70,7 +73,11 @@ type Row = {
   proven: number;
   waiting_nudged: number;
   waiting_cancelled: number;
+  waiting_next_at: number | null;
+  waiting_checks: number;
 };
+
+const COMPACT_COMMAND = /^\/compact(?:\s|$)/i;
 
 const REMINDER_MARKER = /^\[Workstreams recap ([a-f0-9-]+) (\d+) (\d+)\]/;
 const reminderSchema = z.object({
@@ -114,6 +121,7 @@ export class AgentRecaps {
     string,
     ReturnType<typeof setTimeout>
   >();
+  private readonly waitingInFlight = new Set<string>();
   private readonly waitingChecks = new Set<Promise<void>>();
   /** Threads whose reminder or waiting check a spend cap held back. */
   private readonly heldReminders = new Set<string>();
@@ -143,6 +151,8 @@ export class AgentRecaps {
       since: () => number;
       /** Asked before a reminder or waiting check is sent, and told after. */
       usage: UsageGate;
+      /** Optional server-side watchdog for awaited agents and tracked PRs. */
+      watchdog?: WaitingWatchdogService;
       /** A recap was accepted for this thread and turn. */
       onRecap?: (threadId: string, turnId: string) => void;
       /** A thread's recap record changed. */
@@ -334,6 +344,13 @@ export class AgentRecaps {
               "Recap reminder cancelled because the conversation changed.",
           } as const);
     }
+    // Bare `/compact` compacts context without running an agent turn; keep the
+    // prior recap intact instead of wiping it and triggering a reminder.
+    if (
+      ctx.queuedMessages.length === 0 &&
+      COMPACT_COMMAND.test(ctx.input.text.trim())
+    )
+      return null;
     this.reset(
       ctx.thread.id,
       ctx.queuedMessages.length
@@ -366,12 +383,55 @@ export class AgentRecaps {
 
   /** Coalesces idle events per thread; a repeat during a check runs again. */
   onIdle(threadId: string): Promise<void> {
-    const recap = this.get(threadId)?.recap;
-    if (recap) this.scheduleWaiting(threadId, recap);
     this.loopGuard.forget(threadId);
     // A capped turn's notice shows only once the thread is idle.
     if (this.row(threadId).capped) this.deps.onChange(threadId);
     return this.check(threadId);
+  }
+
+  /**
+   * Re-checks non-agent waiting recaps whenever tracked pull requests update,
+   * so CI failure, completion, or merge wakes the parent immediately without
+   * waiting for the next timer tick.
+   */
+  onPullRequestsChanged(): void {
+    const watchdog = this.deps.watchdog;
+    if (!watchdog || this.controller.signal.aborted) return;
+    const rows = this.deps.db
+      .prepare(
+        `SELECT thread_id, recap FROM ws_agent_recap
+         WHERE recap IS NOT NULL AND waiting_nudged = 0 AND waiting_cancelled = 0
+           AND json_extract(recap, '$.state') = 'waiting'`,
+      )
+      .all() as Pick<Row, "thread_id" | "recap">[];
+    for (const row of rows) {
+      const recap = parse(row.recap);
+      if (!recap || recap.state !== "waiting" || recap.waitingAgents?.length)
+        continue;
+      if (this.waitingInFlight.has(row.thread_id)) continue;
+      const run = (async () => {
+        const pr = await watchdog.checkPullRequests({
+          threadId: row.thread_id,
+          recap,
+          refresh: false,
+          signal: this.controller.signal,
+        });
+        if (!pr.matched || pr.action !== "wake") return;
+        this.cancelWaitingTimer(row.thread_id);
+        await this.checkWaiting(row.thread_id, recap, {
+          trigger: "pr-changed",
+          reason: pr.reason,
+        });
+      })()
+        .catch((error: unknown) => {
+          if (!this.controller.signal.aborted)
+            this.deps.bb.log.warn(
+              `Pull-request waiting check failed for ${row.thread_id}: ${String(error)}`,
+            );
+        })
+        .finally(() => this.waitingChecks.delete(run));
+      this.waitingChecks.add(run);
+    }
   }
 
   /**
@@ -401,6 +461,7 @@ export class AgentRecaps {
     const work = (async () => {
       do {
         this.repeat.delete(threadId);
+        await this.reconcileWaitingOnIdle(threadId);
         await this.enforce(threadId);
       } while (this.repeat.has(threadId) && !this.controller.signal.aborted);
     })()
@@ -663,12 +724,16 @@ export class AgentRecaps {
              recap = COALESCE(?, recap),
              waiting_nudged = CASE WHEN ? IS NULL THEN waiting_nudged ELSE 0 END,
              waiting_cancelled = CASE WHEN ? IS NULL THEN waiting_cancelled ELSE 0 END,
+             waiting_next_at = CASE WHEN ? IS NULL THEN waiting_next_at ELSE NULL END,
+             waiting_checks = CASE WHEN ? IS NULL THEN waiting_checks ELSE 0 END,
              dismissed = CASE WHEN ? IS NULL THEN dismissed ELSE 0 END
            WHERE thread_id = ? AND epoch = ?`,
         )
         .run(
           turnId,
           recap ? JSON.stringify(recap) : null,
+          recap ? 1 : null,
+          recap ? 1 : null,
           recap ? 1 : null,
           recap ? 1 : null,
           recap ? 1 : null,
@@ -688,7 +753,8 @@ export class AgentRecaps {
     this.deps.db
       .prepare(
         `UPDATE ws_agent_recap SET epoch = epoch + 1, intercepts = 0, capped = 0,
-           accepted_turn = NULL, recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0, reminder_token = NULL, input_key = ?
+           accepted_turn = NULL, recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0,
+           waiting_next_at = NULL, waiting_checks = 0, reminder_token = NULL, input_key = ?
          WHERE thread_id = ?`,
       )
       .run(inputKey, threadId);
@@ -698,9 +764,13 @@ export class AgentRecaps {
    * Whether the spend guard lets a turn start in the thread now. A refusal
    * holds the thread in `held` for `sendDeferred`.
    */
-  private admitted(threadId: string, held: Set<string>): boolean {
+  private admitted(
+    threadId: string,
+    source: UsageSource,
+    held: Set<string>,
+  ): boolean {
     try {
-      this.deps.usage.admit("recap-reminder");
+      this.deps.usage.admit(source);
       return true;
     } catch {
       held.add(threadId);
@@ -714,6 +784,7 @@ export class AgentRecaps {
    */
   private async startTurn(
     threadId: string,
+    source: "recap-reminder" | "waiting-check",
     send: () => Promise<unknown>,
   ): Promise<void> {
     const started = Date.now();
@@ -725,7 +796,7 @@ export class AgentRecaps {
       this.deps.usage.record(
         threadTurnUsage({
           at: started,
-          source: "recap-reminder",
+          source,
           threadId,
           status,
           durationMs: Date.now() - started,
@@ -740,23 +811,80 @@ export class AgentRecaps {
     this.waitingTimers.delete(threadId);
   }
 
+  private cancelWaitingForInterrupt(threadId: string, recapId: string): void {
+    this.cancelWaitingTimer(threadId);
+    const changed = this.deps.db
+      .prepare(
+        `UPDATE ws_agent_recap SET waiting_cancelled = 1
+         WHERE thread_id = ? AND waiting_cancelled = 0 AND json_extract(recap, '$.id') = ?`,
+      )
+      .run(threadId, recapId).changes;
+    if (changed > 0) this.deps.onChange(threadId);
+  }
+
+  /**
+   * Returns true when `turnId` has a recorded `turn/completed` whose status is
+   * not `"completed"` (for example `"interrupted"` after a manual stop).
+   */
+  private async turnEndedUnsuccessfully(
+    threadId: string,
+    turnId: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const [completed] = await this.deps.bb.sdk.threads.events
+      .list({
+        threadId,
+        types: ["turn/completed"],
+        order: "desc",
+        limit: "1",
+        signal,
+      })
+      .catch(() => []);
+    return Boolean(
+      completed &&
+      completed.type === "turn/completed" &&
+      completed.scope.kind === "turn" &&
+      completed.scope.turnId === turnId &&
+      completed.data.status !== "completed",
+    );
+  }
+
+  private async reconcileWaitingOnIdle(threadId: string): Promise<void> {
+    const stored = this.get(threadId);
+    if (!stored || stored.recap.state !== "waiting") return;
+    if (stored.waitingCancelled) {
+      this.cancelWaitingTimer(threadId);
+      return;
+    }
+    if (
+      await this.turnEndedUnsuccessfully(
+        threadId,
+        stored.recap.turnId,
+        this.controller.signal,
+      )
+    ) {
+      this.cancelWaitingForInterrupt(threadId, stored.recap.id);
+      return;
+    }
+    this.scheduleWaiting(threadId, stored.recap);
+  }
+
   private scheduleWaiting(threadId: string, recap: Recap) {
     this.cancelWaitingTimer(threadId);
-    if (
-      recap.state !== "waiting" ||
-      !recap.timeout ||
-      this.get(threadId)?.waitingCancelled ||
-      this.deps.db
-        .prepare(
-          "SELECT 1 FROM ws_agent_recap WHERE thread_id = ? AND waiting_nudged = 1",
-        )
-        .get(threadId)
-    )
-      return;
+    if (recap.state !== "waiting" || !recap.timeout) return;
+    const row = this.deps.db
+      .prepare(
+        "SELECT waiting_nudged, waiting_cancelled, waiting_next_at FROM ws_agent_recap WHERE thread_id = ?",
+      )
+      .get(threadId) as
+      | Pick<Row, "waiting_nudged" | "waiting_cancelled" | "waiting_next_at">
+      | undefined;
+    if (!row || row.waiting_nudged === 1 || row.waiting_cancelled === 1) return;
+    const targetAt = row.waiting_next_at ?? recap.at + recap.timeout * 1000;
     const timer = setTimeout(
       () => {
         this.waitingTimers.delete(threadId);
-        const check = this.checkWaiting(threadId, recap)
+        const check = this.checkWaiting(threadId, recap, { trigger: "timer" })
           .catch((error: unknown) => {
             if (!this.controller.signal.aborted)
               this.deps.bb.log.warn(
@@ -766,56 +894,235 @@ export class AgentRecaps {
           .finally(() => this.waitingChecks.delete(check));
         this.waitingChecks.add(check);
       },
-      Math.max(0, recap.at + recap.timeout * 1000 - Date.now()),
+      Math.max(0, targetAt - Date.now()),
     );
     timer.unref();
     this.waitingTimers.set(threadId, timer);
   }
 
-  private async checkWaiting(threadId: string, recap: Recap) {
-    const signal = this.controller.signal;
-    const sdk = this.deps.bb.sdk;
-    if ((await this.latestTurn(threadId, signal)) !== recap.turnId) return;
-    const thread = await sdk.threads.get({ threadId, signal });
-    if (
-      signal.aborted ||
-      thread.status !== "idle" ||
-      thread.archivedAt !== null ||
-      thread.visibility !== "visible" ||
-      thread.queuedMessageCount > 0 ||
-      this.get(threadId)?.recap.id !== recap.id ||
-      this.get(threadId)?.waitingCancelled
-    )
-      return;
-    // Asked before the reservation, so a paused check can still be sent later.
-    if (!this.admitted(threadId, this.heldWaiting)) return;
-    // Reserve once durably before sending; a reload cannot duplicate the prompt.
-    const reserved = this.deps.db
+  private deferWaiting(
+    threadId: string,
+    recap: Recap,
+    delaySeconds: number,
+    reason: string,
+  ): void {
+    const nextAt = Date.now() + Math.max(1, delaySeconds) * 1000;
+    const updated = this.deps.db
       .prepare(
-        `UPDATE ws_agent_recap SET waiting_nudged = 1
-      WHERE thread_id = ? AND waiting_nudged = 0 AND waiting_cancelled = 0
-        AND json_extract(recap, '$.id') = ?`,
+        `UPDATE ws_agent_recap SET waiting_checks = waiting_checks + 1, waiting_next_at = ?
+         WHERE thread_id = ? AND waiting_nudged = 0 AND waiting_cancelled = 0
+           AND json_extract(recap, '$.id') = ?`,
       )
-      .run(threadId, recap.id).changes;
-    if (!reserved) return;
-    await this.startTurn(threadId, () =>
-      sdk.threads.send({
-        threadId,
-        mode: "start",
-        pluginSubmission: {
-          pluginId: this.deps.bb.pluginId,
-          data: { waitingRecapId: recap.id },
-        },
-        input: [
-          {
-            type: "text",
-            visibility: "agent-only",
-            mentions: [],
-            text: `[Workstreams waiting ${recap.id}]\nThe waiting timeout expired. Check the status of the async task you reported, continue authorized work if ready, and report a recap. If it is still running, report waiting with a realistic timeout.`,
-          },
-        ],
-      }),
+      .run(nextAt, threadId, recap.id).changes;
+    if (!updated) return;
+    this.deps.bb.log.info(
+      `Waiting watchdog deferred ${threadId} for ${delaySeconds}s: ${reason}`,
     );
+    this.scheduleWaiting(threadId, recap);
+  }
+
+  private async checkWaiting(
+    threadId: string,
+    recap: Recap,
+    options: { trigger: "timer" | "pr-changed"; reason?: string } = {
+      trigger: "timer",
+    },
+  ) {
+    if (this.waitingInFlight.has(threadId)) return;
+    this.waitingInFlight.add(threadId);
+    try {
+      const signal = this.controller.signal;
+      const sdk = this.deps.bb.sdk;
+      if ((await this.latestTurn(threadId, signal)) !== recap.turnId) return;
+      if (await this.turnEndedUnsuccessfully(threadId, recap.turnId, signal)) {
+        this.cancelWaitingForInterrupt(threadId, recap.id);
+        return;
+      }
+      const thread = await sdk.threads.get({ threadId, signal });
+      if (
+        signal.aborted ||
+        thread.status !== "idle" ||
+        thread.archivedAt !== null ||
+        thread.visibility !== "visible" ||
+        thread.queuedMessageCount > 0 ||
+        this.get(threadId)?.recap.id !== recap.id ||
+        this.get(threadId)?.waitingCancelled
+      )
+        return;
+
+      let wakeReason: string | null = options.reason ?? null;
+      const watchdog = this.deps.watchdog;
+      if (watchdog && options.trigger === "timer") {
+        const row = this.row(threadId);
+        if (row.waiting_nudged === 1 || row.waiting_cancelled === 1) return;
+        if (recap.waitingAgents?.length) {
+          if (row.waiting_checks >= MAX_WATCHDOG_EXTENSIONS) {
+            wakeReason = `Awaited agents were checked ${row.waiting_checks} times; waking parent to confirm progress.`;
+          } else {
+            let outcome: Awaited<
+              ReturnType<WaitingWatchdogService["checkAgents"]>
+            >;
+            try {
+              outcome = await watchdog.checkAgents({
+                threadId,
+                recap,
+                checkNumber: row.waiting_checks + 1,
+                signal,
+              });
+            } catch (error) {
+              if (error instanceof SpendCapError) {
+                this.heldWaiting.add(threadId);
+                return;
+              }
+              throw error;
+            }
+            if (signal.aborted) return;
+            if (outcome.action === "defer") {
+              this.deferWaiting(
+                threadId,
+                recap,
+                outcome.delaySeconds,
+                outcome.reason,
+              );
+              return;
+            }
+            wakeReason = outcome.reason;
+          }
+        } else {
+          const prOutcome = await watchdog.checkPullRequests({
+            threadId,
+            recap,
+            refresh: true,
+            signal,
+          });
+          if (signal.aborted) return;
+          if (prOutcome.matched) {
+            if (
+              prOutcome.action === "defer" &&
+              row.waiting_checks < MAX_WATCHDOG_EXTENSIONS
+            ) {
+              this.deferWaiting(
+                threadId,
+                recap,
+                prOutcome.delaySeconds,
+                prOutcome.reason,
+              );
+              return;
+            }
+            wakeReason =
+              prOutcome.action === "wake"
+                ? prOutcome.reason
+                : `CI checks remained pending across ${row.waiting_checks} watchdog checks (${prOutcome.reason}).`;
+          }
+        }
+      }
+
+      // Re-check currentness after async watchdog work before reserving.
+      if (
+        signal.aborted ||
+        this.get(threadId)?.recap.id !== recap.id ||
+        this.get(threadId)?.waitingCancelled
+      )
+        return;
+      // Asked before the reservation, so a paused check can still be sent later.
+      if (!this.admitted(threadId, "waiting-check", this.heldWaiting)) return;
+      // Reserve once durably before sending; a reload cannot duplicate the prompt.
+      const reserved = this.deps.db
+        .prepare(
+          `UPDATE ws_agent_recap SET waiting_nudged = 1
+        WHERE thread_id = ? AND waiting_nudged = 0 AND waiting_cancelled = 0
+          AND json_extract(recap, '$.id') = ?`,
+        )
+        .run(threadId, recap.id).changes;
+      if (!reserved) return;
+      const promptText = wakeReason
+        ? `[Workstreams waiting ${recap.id}]\nThe waiting watchdog woke this thread: ${wakeReason}\nInspect the task, take recovery action or continue authorized work if ready, and report a recap. If it is still running normally, report waiting with a realistic timeout.`
+        : `[Workstreams waiting ${recap.id}]\nThe waiting timeout expired. Check the status of the async task you reported, continue authorized work if ready, and report a recap. If it is still running, report waiting with a realistic timeout.`;
+      await this.startTurn(threadId, "waiting-check", () =>
+        sdk.threads.send({
+          threadId,
+          mode: "start",
+          pluginSubmission: {
+            pluginId: this.deps.bb.pluginId,
+            data: { waitingRecapId: recap.id },
+          },
+          input: [
+            {
+              type: "text",
+              visibility: "agent-only",
+              mentions: [],
+              text: promptText,
+            },
+          ],
+        }),
+      );
+    } finally {
+      this.waitingInFlight.delete(threadId);
+    }
+  }
+
+  /**
+   * Turns that cannot or must not emit a recap: compaction-only `/compact`
+   * turns (no LLM step) and `update_environment_directory` handoff turns where
+   * BB immediately starts the next turn in the new directory.
+   */
+  private async turnSkipsRecap(
+    threadId: string,
+    turnId: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const events = await this.deps.bb.sdk.threads.events
+      .list({
+        threadId,
+        types: [
+          "thread/compacted",
+          "system/operation",
+          "item/started",
+          "item/completed",
+          "turn/started",
+        ],
+        order: "desc",
+        limit: "30",
+        signal,
+      })
+      .catch(() => []);
+    let sawCompaction = false;
+    let sawAgentOutput = false;
+    for (const event of events) {
+      if (event.scope.kind !== "turn" || event.scope.turnId !== turnId)
+        continue;
+      if (event.type === "thread/compacted") {
+        sawCompaction = true;
+      } else if (event.type === "system/operation") {
+        const data = event.data as {
+          operation?: unknown;
+          status?: unknown;
+        } | null;
+        if (
+          data?.operation === "environment_directory_update" &&
+          data?.status === "completed"
+        )
+          return true;
+      } else if (event.type === "item/started") {
+        const item = (event.data as { item?: { type?: unknown } } | null)?.item;
+        if (item?.type === "contextCompaction") sawCompaction = true;
+      } else if (event.type === "item/completed") {
+        const item = (
+          event.data as {
+            item?: { type?: unknown; tool?: unknown; status?: unknown };
+          } | null
+        )?.item;
+        if (
+          item?.type === "toolCall" &&
+          item?.tool === "update_environment_directory" &&
+          item?.status !== "failed"
+        )
+          return true;
+        if (item?.type === "agentMessage" || item?.type === "toolCall")
+          sawAgentOutput = true;
+      }
+    }
+    return sawCompaction && !sawAgentOutput;
   }
 
   private async enforce(threadId: string) {
@@ -858,6 +1165,14 @@ export class AgentRecaps {
         .run(completed.seq, threadId);
       return;
     }
+    if (await this.turnSkipsRecap(threadId, completed.scope.turnId, signal)) {
+      this.deps.db
+        .prepare(
+          "UPDATE ws_agent_recap SET checked_seq = ? WHERE thread_id = ?",
+        )
+        .run(completed.seq, threadId);
+      return;
+    }
     const thread = await sdk.threads.get({ threadId, signal });
     if (
       thread.status !== "idle" ||
@@ -874,7 +1189,7 @@ export class AgentRecaps {
     // still marked below.
     if (
       row.intercepts < reminders &&
-      !this.admitted(threadId, this.heldReminders)
+      !this.admitted(threadId, "recap-reminder", this.heldReminders)
     )
       return;
     const token = randomUUID();
@@ -904,7 +1219,7 @@ export class AgentRecaps {
       return;
     }
     this.deps.onChange(threadId);
-    await this.startTurn(threadId, () =>
+    await this.startTurn(threadId, "recap-reminder", () =>
       sdk.threads.send({
         threadId,
         mode: "start",

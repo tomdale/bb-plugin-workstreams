@@ -847,6 +847,8 @@ const MIGRATIONS = [
      AND json_extract(value, '$.organize.suggestionModel.model') = 'openai/gpt-6.1-sol'
      AND json_extract(value, '$.organize.suggestionModel.reasoningLevel') = 'medium'
      AND json_type(value, '$.organize.suggestionModel.serviceTier') IS NULL`,
+  "ALTER TABLE ws_agent_recap ADD COLUMN waiting_next_at INTEGER",
+  "ALTER TABLE ws_agent_recap ADD COLUMN waiting_checks INTEGER NOT NULL DEFAULT 0",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {
