@@ -391,6 +391,13 @@ const dependentMove: Suggestion = {
   arrivals: [],
 };
 
+const outdatedEdit: Suggestion = {
+  ...rename,
+  id: "outdated-edit",
+  problem: "That workstream now holds threads beside its group.",
+  delta: null,
+};
+
 /** A feed and RPC that decide like the server: a decision changes the state. */
 function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {
   const [state, setState] = useState<SuggestionsStateWire>({
@@ -527,7 +534,9 @@ function SuggestionsExample() {
           wide
           note="When a split has threads that joined since or an edit depends on a new group, review lists each planned move and arrival."
         >
-          <Frame suggestions={[splitWithArrivals, dependentMove]} />
+          <Frame
+            suggestions={[splitWithArrivals, dependentMove, outdatedEdit]}
+          />
         </Variant>
         <Variant label="Compact viewport" note="The list is a drop-down.">
           <Frame suggestions={[merge, rename, group]} compact />

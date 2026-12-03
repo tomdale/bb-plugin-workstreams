@@ -218,6 +218,35 @@ it("lists each suggestion as a sentence, the first selected and titling the pane
   // Out-of-date suggestions are counted, not listed.
   expect(review.queryByText("Move Infra into Platform")).toBeNull();
   expect(review.getByText("1 out of date")).toBeTruthy();
+  expect(review.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+});
+
+it("dismisses out-of-date suggestions from the footer without disturbing open ones", async () => {
+  const decidedCalls: { ids: string[]; decision: string }[] = [];
+  const { review } = await open([merge, rename, outdated], {
+    suggestionsDecide: (input) => {
+      const call = input as { ids: string[]; decision: "accept" | "decline" };
+      decidedCalls.push(call);
+      return {
+        applied: call.ids,
+        failed: [],
+        entries: {},
+        state: stateOf([merge, rename]),
+      };
+    },
+  });
+  expect(review.getByText("1 out of date")).toBeTruthy();
+  fireEvent.click(review.getByRole("button", { name: "Dismiss" }));
+  await waitFor(() => expect(review.queryByText("1 out of date")).toBeNull());
+  expect(decidedCalls).toEqual([{ ids: [outdated.id], decision: "decline" }]);
+  // Open suggestions stay intact and selectable.
+  expect(
+    review.getByRole("heading", { name: "Merge Alpha into Beta" }),
+  ).toBeTruthy();
+  expect(rows(review)).toEqual([
+    "Merge Alpha into Beta",
+    "Rename Beta to Beta site",
+  ]);
 });
 
 it("gives the keys on the buttons", async () => {

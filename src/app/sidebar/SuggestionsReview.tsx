@@ -19,8 +19,8 @@
  *
  * Only suggestions that can apply now are offered. One the tree has since
  * outgrown, while the modal is open, stays in its place, dimmed and out of
- * date, with its buttons off; the rest are counted at the foot, where Workstreams
- * can dismiss them.
+ * date, explaining why it no longer applies; pending suggestions that cannot
+ * apply are counted at the foot, where you can dismiss them.
  */
 import {
   useCallback,
@@ -205,6 +205,7 @@ export function SuggestionsReview({
     new Map(),
   );
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [dismissingStale, setDismissingStale] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -248,7 +249,7 @@ export function SuggestionsReview({
   const allById = new Map(allSuggestions.map((s) => [s.id, s] as const));
   const pending = allSuggestions.filter((s) => s.status === "pending");
   const ready = pending.filter((s) => !s.problem && s.change);
-  const stale = pending.length - ready.length;
+  const blocked = pending.filter((s) => Boolean(s.problem) || !s.change);
   const readyById = new Map(ready.map((s) => [s.id, s] as const));
   for (const s of ready) seen.current.set(s.id, s.headline);
   kept.current = keepOrder(kept.current, [
@@ -620,6 +621,35 @@ export function SuggestionsReview({
     }
   };
 
+  const dismissStale = async () => {
+    if (blocked.length === 0 || dismissingStale) return;
+    const ids = blocked.map((s) => s.id);
+    setDismissingStale(true);
+    try {
+      const result = await rpc.call("suggestionsDecide", {
+        ids,
+        decision: "decline",
+      });
+      setState(result.state);
+      for (const id of result.applied) seen.current.delete(id);
+      setDismissed((was) => {
+        const next = new Set(was);
+        for (const id of result.applied) next.add(id);
+        return next;
+      });
+      if (result.applied.length > 0)
+        setAnnouncement(
+          `Dismissed ${plural(result.applied.length, "out-of-date suggestion")}.`,
+        );
+      for (const failure of result.failed)
+        toast.error(`Couldn't dismiss: ${failure.reason}`);
+    } catch (cause) {
+      toast.error(message(cause));
+    } finally {
+      setDismissingStale(false);
+    }
+  };
+
   const decideButtons =
     current?.kind === "outdated" ? (
       <div
@@ -937,9 +967,17 @@ export function SuggestionsReview({
           {stage}
         </div>
       </div>
-      {stale > 0 ? (
-        <div className="flex h-9 shrink-0 items-center border-t border-border px-4 text-xs text-muted-foreground">
-          {stale} out of date
+      {blocked.length > 0 ? (
+        <div className="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-border px-4 text-xs text-muted-foreground">
+          <span>{blocked.length} out of date</span>
+          <button
+            type="button"
+            disabled={dismissingStale}
+            onClick={() => void dismissStale()}
+            className={TEXT_BUTTON}
+          >
+            {dismissingStale ? "Dismissing…" : "Dismiss"}
+          </button>
         </div>
       ) : null}
     </div>
