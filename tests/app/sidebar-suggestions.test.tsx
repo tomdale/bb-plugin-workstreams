@@ -269,11 +269,43 @@ it("draws the sidebar now and after accepting the selected change", async () => 
   const ribbon = review.getByRole("button", {
     name: "1 thread to Beta: Parent task",
   });
-  // A ribbon names its threads on hover, with their count.
+  // On desktop, the moving thread titles show by default beside the ribbon.
+  const card = review.getByRole("region", { name: "Moving threads" });
+  expect(within(card).getByText("Parent task")).toBeTruthy();
+  expect(within(card).getByText("1 thread")).toBeTruthy();
+  // Hovering and leaving keeps the default list visible on desktop.
+  fireEvent.mouseEnter(ribbon);
+  expect(within(card).getByText("Parent task")).toBeTruthy();
+  fireEvent.mouseLeave(ribbon);
+  expect(
+    within(review.getByRole("region", { name: "Moving threads" })).getByText(
+      "Parent task",
+    ),
+  ).toBeTruthy();
+  // Thin ribbons expand their transparent hit path vertically above the visual ribbon.
+  const visual = dialog.querySelector<SVGPathElement>(".ws-mini-ribbon")!;
+  expect(visual.getAttribute("d")).not.toBe(ribbon.getAttribute("d"));
+});
+
+it("keeps compact thread titles as an on-hover tooltip so they don't cover the drawing", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width: 767px"),
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    dispatchEvent: () => false,
+    onchange: null,
+  }));
+  const { review } = await open([merge]);
+  expect(review.queryByRole("tooltip")).toBeNull();
+  const ribbon = review.getByRole("button", {
+    name: "1 thread to Beta: Parent task",
+  });
   fireEvent.mouseEnter(ribbon);
   const card = review.getByRole("tooltip");
   expect(within(card).getByText("Parent task")).toBeTruthy();
-  expect(within(card).getByText("1 thread")).toBeTruthy();
   fireEvent.mouseLeave(ribbon);
   expect(review.queryByRole("tooltip")).toBeNull();
 });

@@ -401,17 +401,17 @@ body:has([data-ws-suggestions])
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--ws-mini-mid) minmax(0, 1fr);
 }
-.ws-mini-wrap,
-.ws-mini-caps {
-  width: max(300px, min(640px, 100%));
+.ws-mini-stage {
+  max-width: 640px;
 }
-.ws-mini[data-flows] .ws-mini-wrap,
-.ws-mini[data-flows] .ws-mini-caps {
-  width: max(300px, min(440px, 100% - 186px));
+.ws-mini[data-flows] .ws-mini-stage {
+  max-width: 440px;
 }
-.ws-mini[data-compact] .ws-mini-wrap,
-.ws-mini[data-compact] .ws-mini-caps {
-  width: 100%;
+.ws-mini[data-compact] .ws-mini-stage {
+  max-width: none;
+}
+.ws-mini-aside {
+  width: clamp(136px, 31%, 176px);
 }
 .ws-mini-scroll {
   scrollbar-width: none;
@@ -470,8 +470,15 @@ body:has([data-ws-suggestions])
   fill-opacity: var(--ws-mini-ribbon);
   stroke: none;
   outline: none;
-  pointer-events: auto;
+  pointer-events: none;
   transition: fill-opacity 120ms ease;
+}
+.ws-mini-ribbon-hit {
+  fill: transparent;
+  stroke: none;
+  outline: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
 .ws-mini-ribbon[data-thin] {
   fill-opacity: var(--ws-mini-ribbon-thin);
@@ -482,7 +489,7 @@ body:has([data-ws-suggestions])
 .ws-mini-ribbon[data-thin][data-on] {
   fill-opacity: var(--ws-mini-ribbon-thin-on);
 }
-.ws-mini-ribbon:focus-visible {
+.ws-mini-ribbon-group:has(.ws-mini-ribbon-hit:focus-visible) > .ws-mini-ribbon {
   stroke: var(--ws-mini-color);
   stroke-width: 1;
   stroke-opacity: 0.8;
@@ -503,12 +510,8 @@ body:has([data-ws-suggestions])
 .ws-mini-note-now {
   left: 0;
 }
-/* The card listing a ribbon's threads: beside the drawing where there is
-   room, over its foot on a narrow screen. */
-.ws-mini-titles {
-  left: calc(100% + 16px);
-  width: 170px;
-}
+/* The card listing a ribbon's threads: in `.ws-mini-aside` beside the drawing
+   on desktop, and over the drawing's foot on a compact viewport. */
 .ws-mini[data-compact] .ws-mini-titles {
   top: auto !important;
   bottom: 0;

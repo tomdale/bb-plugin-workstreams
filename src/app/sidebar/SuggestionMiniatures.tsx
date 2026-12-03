@@ -9,8 +9,10 @@
  * row's height is not known beforehand. When the two sidebars are taller than
  * the pane they scroll together with the touched rows in the middle, and the
  * rows beyond the edge are counted ("3 rows above") rather than cut in half.
- * A ribbon takes the pointer and the keyboard: hovered or focused, it shows
- * the titles of the threads it carries, and their true count.
+ * Beside the sidebars on desktop, the moving threads of the first flow show by
+ * default and switch as each ribbon is hovered or focused; thin ribbons use a
+ * taller transparent hit area so 1–2 thread moves stay easy to target. On a
+ * compact viewport the thread list opens as an overlay on hover or focus.
  */
 import {
   useLayoutEffect,
@@ -33,13 +35,15 @@ import { PATH_SEPARATOR } from "../../domain/workstream-path.ts";
 const TITLES_SHOWN = 12;
 /** Height of the "rows above" and "rows below" lines at the pane's edges. */
 const NOTE_PX = 17;
+/** Minimum vertical hit target for thin ribbons so 1–2 thread flows stay easy to hover. */
+const MIN_RIBBON_HIT_PX = 14;
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 const total = (flow: MiniFlow) => flow.threads.length;
 const labelOf = (to: MiniFlow["to"]) =>
   to.prefix ? `${to.prefix}${PATH_SEPARATOR}${to.name}` : to.name;
 
-type Ribbon = { flow: number; d: string; thin: boolean };
+type Ribbon = { flow: number; d: string; hitD: string; thin: boolean };
 type Notes = { above: [number, number]; below: [number, number] };
 type Geometry = {
   ribbons: Ribbon[];
@@ -49,6 +53,25 @@ type Geometry = {
 };
 
 const NO_NOTES: Notes = { above: [0, 0], below: [0, 0] };
+
+const ribbonPath = (
+  x0: number,
+  x1: number,
+  x2: number,
+  x3: number,
+  a1: number,
+  a2: number,
+  b1: number,
+  b2: number,
+) => {
+  const mx = (x1 + x2) / 2;
+  return `M${x0} ${a1}H${x1}C${mx} ${a1} ${mx} ${b1} ${x2} ${b1}H${x3}V${b2}H${x2}C${mx} ${b2} ${mx} ${a2} ${x1} ${a2}H${x0}Z`;
+};
+
+const padSpan = (from: number, to: number): readonly [number, number] => {
+  const extra = Math.max(0, (MIN_RIBBON_HIT_PX - (to - from)) / 2);
+  return [from - extra, to + extra];
+};
 
 /** Everything the layout decides, measured from the drawn ticks. */
 function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
@@ -62,7 +85,6 @@ function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
   const x1 = nowBox.right - g.left;
   const x2 = afterBox.left - g.left;
   const x3 = afterBox.right - g.left;
-  const mx = (x1 + x2) / 2;
   const span = (side: string, flow: number) => {
     const rects = [
       ...column(side).querySelectorAll<HTMLElement>(`[data-flow="${flow}"]`),
@@ -82,11 +104,14 @@ function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
     if (!from || !to) return;
     const [a1, a2] = from;
     const [b1, b2] = to;
+    const [ha1, ha2] = padSpan(a1, a2);
+    const [hb1, hb2] = padSpan(b1, b2);
     centers[flow.index] = (b1 + b2) / 2;
     ribbons.push({
       flow: flow.index,
       thin: total(flow) < 3,
-      d: `M${x0} ${a1}H${x1}C${mx} ${a1} ${mx} ${b1} ${x2} ${b1}H${x3}V${b2}H${x2}C${mx} ${b2} ${mx} ${a2} ${x1} ${a2}H${x0}Z`,
+      d: ribbonPath(x0, x1, x2, x3, a1, a2, b1, b2),
+      hitD: ribbonPath(x0, x1, x2, x3, ha1, ha2, hb1, hb2),
     });
   });
   return { ribbons, centers, notes: NO_NOTES };
@@ -211,6 +236,7 @@ export function SuggestionMiniatures({
     notes: NO_NOTES,
   });
   const [active, setActive] = useState<number | null>(null);
+  const [cardHeight, setCardHeight] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
   const flowStyles = useMemo(
     () => model.flows.map((flow) => workstreamColorStyle(flow.color)),
@@ -251,17 +277,18 @@ export function SuggestionMiniatures({
     };
   }, [model]);
 
-  const flow = active === null ? null : model.flows[active];
+  const shown = active ?? (!compact && model.flows.length > 0 ? 0 : null);
+  const flow = shown === null ? null : (model.flows[shown] ?? null);
+  useLayoutEffect(() => {
+    setCardHeight(card.current?.offsetHeight ?? 0);
+  }, [shown, model]);
   const cardTop =
     flow && geometry.centers[flow.index] !== undefined
       ? Math.max(
           0,
           Math.min(
-            geometry.centers[flow.index]! -
-              scrollTop -
-              (card.current?.offsetHeight ?? 0) / 2,
-            (wrap.current?.clientHeight ?? 0) -
-              (card.current?.offsetHeight ?? 0),
+            geometry.centers[flow.index]! - scrollTop - cardHeight / 2,
+            (wrap.current?.clientHeight ?? 0) - cardHeight,
           ),
         )
       : 0;
@@ -279,6 +306,39 @@ export function SuggestionMiniatures({
     ]?.focus();
   };
 
+  const titlesCard = flow ? (
+    <div
+      ref={card}
+      role={compact ? "tooltip" : "region"}
+      aria-label={compact ? undefined : "Moving threads"}
+      style={{ top: cardTop }}
+      className={cn(
+        "ws-mini-titles pointer-events-none absolute animate-in fade-in-0 text-xs leading-[17px] text-foreground duration-100 motion-reduce:animate-none",
+        !compact && "inset-x-0",
+      )}
+    >
+      <p className="m-0 mb-1 text-foreground text-pretty">
+        {flow.to.prefix ? (
+          <span className="text-muted-foreground">{flow.to.prefix}: </span>
+        ) : null}
+        {flow.to.name}
+        <span className="ml-1.5 whitespace-nowrap text-muted-foreground">
+          {plural(total(flow), "thread")}
+        </span>
+      </p>
+      {flow.threads.slice(0, TITLES_SHOWN).map((thread) => (
+        <p key={thread.id} className="m-0 mb-0.5 text-pretty">
+          {thread.title}
+        </p>
+      ))}
+      {flow.threads.length > TITLES_SHOWN ? (
+        <p className="m-0 text-muted-foreground">
+          and {flow.threads.length - TITLES_SHOWN} more
+        </p>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <div
       data-compact={compact ? "" : undefined}
@@ -286,115 +346,111 @@ export function SuggestionMiniatures({
       className="ws-mini flex min-h-0 flex-1 flex-col"
     >
       <p className="sr-only">{summary}</p>
-      <div className="ws-mini-caps mb-1.5 grid h-7 shrink-0 items-center text-xs text-muted-foreground">
-        <span>Now</span>
-        <span className="col-start-3">After accepting</span>
-      </div>
-      <div ref={wrap} className="ws-mini-wrap relative min-h-0 flex-1">
-        <div
-          ref={scroller}
-          className="ws-mini-scroll absolute inset-0 overflow-y-auto rounded-sm"
-        >
-          <div className="ws-mini-grid relative">
-            <div data-side="now" className="min-w-0">
-              {model.now.map((node) => (
-                <Workstream
-                  key={node.key}
-                  node={node}
-                  flowStyles={flowStyles}
-                />
-              ))}
-            </div>
-            <div data-side="after" className="col-start-3 min-w-0">
-              {model.after.map((node) => (
-                <Workstream
-                  key={node.key}
-                  node={node}
-                  flowStyles={flowStyles}
-                />
-              ))}
-            </div>
-            <svg
-              aria-hidden={geometry.ribbons.length ? undefined : true}
-              className="pointer-events-none absolute inset-0 size-full overflow-visible"
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div className="ws-mini-stage flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="ws-mini-caps mb-1.5 grid h-7 shrink-0 items-center text-xs text-muted-foreground">
+            <span>Now</span>
+            <span className="col-start-3">After accepting</span>
+          </div>
+          <div ref={wrap} className="ws-mini-wrap relative min-h-0 flex-1">
+            <div
+              ref={scroller}
+              className="ws-mini-scroll absolute inset-0 overflow-y-auto rounded-sm"
             >
-              {geometry.ribbons.map((ribbon) => {
-                const f = model.flows[ribbon.flow]!;
-                return (
-                  <path
-                    key={ribbon.flow}
-                    d={ribbon.d}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`${plural(total(f), "thread")} to ${labelOf(f.to)}: ${f.threads.map((t) => t.title).join(", ")}`}
-                    data-thin={ribbon.thin ? "" : undefined}
-                    data-on={active === ribbon.flow ? "" : undefined}
-                    className="ws-mini-ribbon ws-mini-accent"
-                    style={flowStyles[ribbon.flow] as CSSProperties}
-                    onMouseEnter={() => setActive(ribbon.flow)}
-                    onMouseLeave={() =>
-                      setActive((now) => (now === ribbon.flow ? null : now))
-                    }
-                    onFocus={() => setActive(ribbon.flow)}
-                    onBlur={() =>
-                      setActive((now) => (now === ribbon.flow ? null : now))
-                    }
-                    onKeyDown={stepBand}
-                  />
-                );
-              })}
-            </svg>
+              <div className="ws-mini-grid relative">
+                <div data-side="now" className="min-w-0">
+                  {model.now.map((node) => (
+                    <Workstream
+                      key={node.key}
+                      node={node}
+                      flowStyles={flowStyles}
+                    />
+                  ))}
+                </div>
+                <div data-side="after" className="col-start-3 min-w-0">
+                  {model.after.map((node) => (
+                    <Workstream
+                      key={node.key}
+                      node={node}
+                      flowStyles={flowStyles}
+                    />
+                  ))}
+                </div>
+                <svg
+                  aria-hidden={geometry.ribbons.length ? undefined : true}
+                  className="pointer-events-none absolute inset-0 size-full overflow-visible"
+                >
+                  {geometry.ribbons.map((ribbon) => {
+                    const f = model.flows[ribbon.flow]!;
+                    const on =
+                      active === ribbon.flow ||
+                      (active === null &&
+                        !compact &&
+                        model.flows.length > 1 &&
+                        ribbon.flow === 0);
+                    return (
+                      <g key={ribbon.flow} className="ws-mini-ribbon-group">
+                        <path
+                          d={ribbon.d}
+                          aria-hidden
+                          data-thin={ribbon.thin ? "" : undefined}
+                          data-on={on ? "" : undefined}
+                          className="ws-mini-ribbon ws-mini-accent"
+                          style={flowStyles[ribbon.flow] as CSSProperties}
+                        />
+                        <path
+                          d={ribbon.hitD}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${plural(total(f), "thread")} to ${labelOf(f.to)}: ${f.threads.map((t) => t.title).join(", ")}`}
+                          className="ws-mini-ribbon-hit"
+                          onMouseEnter={() => setActive(ribbon.flow)}
+                          onMouseLeave={() =>
+                            setActive((now) =>
+                              now === ribbon.flow ? null : now,
+                            )
+                          }
+                          onFocus={() => setActive(ribbon.flow)}
+                          onBlur={() =>
+                            setActive((now) =>
+                              now === ribbon.flow ? null : now,
+                            )
+                          }
+                          onKeyDown={stepBand}
+                        />
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            </div>
+            {(
+              [
+                ["top", "now", geometry.notes.above[0]!, "above"],
+                ["bottom", "now", geometry.notes.below[0]!, "below"],
+                ["top", "after", geometry.notes.above[1]!, "above"],
+                ["bottom", "after", geometry.notes.below[1]!, "below"],
+              ] as const
+            ).map(([edge, side, count, where]) =>
+              count > 0 ? (
+                <span
+                  key={`${edge}${side}`}
+                  className={cn(
+                    "ws-mini-note absolute h-[17px] bg-background text-[11px] leading-[17px] tabular-nums text-muted-foreground",
+                    edge === "top" ? "top-0" : "bottom-0",
+                    side === "now" ? "ws-mini-note-now" : "ws-mini-note-after",
+                  )}
+                >
+                  {plural(count, "row")} {where}
+                </span>
+              ) : null,
+            )}
+            {compact ? titlesCard : null}
           </div>
         </div>
-        {(
-          [
-            ["top", "now", geometry.notes.above[0]!, "above"],
-            ["bottom", "now", geometry.notes.below[0]!, "below"],
-            ["top", "after", geometry.notes.above[1]!, "above"],
-            ["bottom", "after", geometry.notes.below[1]!, "below"],
-          ] as const
-        ).map(([edge, side, count, where]) =>
-          count > 0 ? (
-            <span
-              key={`${edge}${side}`}
-              className={cn(
-                "ws-mini-note absolute h-[17px] bg-background text-[11px] leading-[17px] tabular-nums text-muted-foreground",
-                edge === "top" ? "top-0" : "bottom-0",
-                side === "now" ? "ws-mini-note-now" : "ws-mini-note-after",
-              )}
-            >
-              {plural(count, "row")} {where}
-            </span>
-          ) : null,
-        )}
-        {flow ? (
-          <div
-            ref={card}
-            role="tooltip"
-            style={{ top: cardTop }}
-            className="ws-mini-titles pointer-events-none absolute animate-in fade-in-0 text-xs leading-[17px] text-foreground duration-100 motion-reduce:animate-none"
-          >
-            <p className="m-0 mb-1 text-foreground">
-              {flow.to.prefix ? (
-                <span className="text-muted-foreground">
-                  {flow.to.prefix}:{" "}
-                </span>
-              ) : null}
-              {flow.to.name}
-              <span className="ml-1.5 whitespace-nowrap text-muted-foreground">
-                {plural(total(flow), "thread")}
-              </span>
-            </p>
-            {flow.threads.slice(0, TITLES_SHOWN).map((thread) => (
-              <p key={thread.id} className="m-0 mb-0.5 text-pretty">
-                {thread.title}
-              </p>
-            ))}
-            {flow.threads.length > TITLES_SHOWN ? (
-              <p className="m-0 text-muted-foreground">
-                and {flow.threads.length - TITLES_SHOWN} more
-              </p>
-            ) : null}
+        {!compact && model.flows.length > 0 ? (
+          <div className="ws-mini-aside relative mt-[34px] shrink-0">
+            {titlesCard}
           </div>
         ) : null}
       </div>
