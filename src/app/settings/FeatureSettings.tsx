@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { experimental_useSidebarThreads, useRpc } from "@get-bb/plugin-sdk/app";
+import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   RECENT_LIMIT,
@@ -12,6 +13,7 @@ import {
   type UpNextFreshWindow,
 } from "../../domain/upNext.ts";
 import { usePrefs } from "../prefs.ts";
+import { SnoozeIcon } from "../snooze/icons.tsx";
 import { ModelField } from "./ModelField.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
 import {
@@ -332,114 +334,157 @@ export function ThreadsSettings() {
   // that shape that copy (how it takes over, and where it sits) appear only
   // while the title minimizes.
   const minimizing = prefs.threads.headingScroll === "minimize";
+  const titleBarButton = (
+    label: string,
+    icon: ReactNode,
+    checked: boolean,
+    onChange: (checked: boolean) => void,
+  ) => (
+    <div className="flex min-h-8 items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+        {icon}
+        <span className="truncate">{label}</span>
+      </div>
+      <SettingSwitch
+        size="sm"
+        label={label}
+        checked={checked}
+        onChange={onChange}
+      />
+    </div>
+  );
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <SectionRows>
-        <SettingRow
-          label="Keep titles current"
-          description="Title new threads promptly and update titles to follow their current substantive focus. Titles you edit outside Workstreams stay fixed until you clear them."
-          control={
-            <SettingSwitch
-              label="Keep titles current"
-              checked={prefs.threads.autoTitle}
-              onChange={(autoTitle) => update({ threads: { autoTitle } })}
-            />
-          }
-        />
-        <SettingRow
-          label="Title on scroll"
-          description="Minimize the heading into the title bar as you scroll, or float it over the thread."
-          control={
-            <SegmentedControl
-              label="Title on scroll"
-              value={prefs.threads.headingScroll}
-              options={[
-                { value: "minimize", label: "Minimize" },
-                { value: "float", label: "Float" },
-              ]}
-              onChange={(headingScroll) =>
-                update({ threads: { headingScroll } })
-              }
-            />
-          }
-        />
-        {minimizing ? (
+      <SettingsGroup title="Title bar buttons">
+        <SectionRows compact>
+          {titleBarButton(
+            "Pin",
+            <Icon
+              name="Pin"
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />,
+            prefs.threads.showPinButton,
+            (showPinButton) => update({ threads: { showPinButton } }),
+          )}
+          {titleBarButton(
+            "Snooze",
+            <SnoozeIcon className="size-3.5 shrink-0 text-muted-foreground" />,
+            prefs.threads.showSnoozeButton,
+            (showSnoozeButton) => update({ threads: { showSnoozeButton } }),
+          )}
+          {titleBarButton(
+            "Archive",
+            <Icon
+              name="Archive"
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />,
+            prefs.threads.showArchiveButton,
+            (showArchiveButton) => update({ threads: { showArchiveButton } }),
+          )}
+        </SectionRows>
+      </SettingsGroup>
+      <SettingsGroup title="Titles">
+        <SectionRows>
           <SettingRow
-            label="Title transition"
-            description={
-              TITLE_TRANSITIONS.find(
-                (option) => option.value === prefs.threads.headingTransition,
-              )?.description
-            }
+            label="Keep titles current"
+            description="Title new threads promptly and update titles to follow their current substantive focus. Titles you edit outside Workstreams stay fixed until you clear them."
             control={
-              <SettingsPicker
-                label="Title transition"
-                value={prefs.threads.headingTransition}
-                options={TITLE_TRANSITIONS}
-                onChange={(headingTransition) =>
-                  update({ threads: { headingTransition } })
-                }
+              <SettingSwitch
+                size="sm"
+                label="Keep titles current"
+                checked={prefs.threads.autoTitle}
+                onChange={(autoTitle) => update({ threads: { autoTitle } })}
               />
             }
           />
-        ) : null}
-        {minimizing && prefs.threads.headingTransition !== "fade" ? (
+        </SectionRows>
+      </SettingsGroup>
+      <SettingsGroup title="Heading">
+        <SectionRows>
           <SettingRow
-            label="Scroll style"
-            description={
-              prefs.threads.headingHandoff === "direct"
-                ? "The title changes as far as you scroll."
-                : "A short scroll starts the change and it finishes on its own."
-            }
+            label="Title on scroll"
+            description="Minimize the heading into the title bar as you scroll, or float it over the thread."
             control={
               <SegmentedControl
-                label="Scroll style"
-                value={prefs.threads.headingHandoff}
+                label="Title on scroll"
+                value={prefs.threads.headingScroll}
                 options={[
-                  { value: "direct", label: "Direct" },
-                  { value: "latch", label: "Latch" },
+                  { value: "minimize", label: "Minimize" },
+                  { value: "float", label: "Float" },
                 ]}
-                onChange={(headingHandoff) =>
-                  update({ threads: { headingHandoff } })
+                onChange={(headingScroll) =>
+                  update({ threads: { headingScroll } })
                 }
               />
             }
           />
-        ) : null}
-        {minimizing ? (
-          <SettingRow
-            label="Title alignment"
-            description="Place the minimized title's slot at the left or middle of the title bar. The workstream name and title stay left aligned."
-            control={
-              <SegmentedControl
-                label="Title alignment"
-                value={prefs.threads.headingAlign}
-                options={[
-                  { value: "left", label: "Left" },
-                  { value: "center", label: "Centered" },
-                ]}
-                onChange={(headingAlign) =>
-                  update({ threads: { headingAlign } })
-                }
-              />
-            }
-          />
-        ) : null}
-        <SettingRow
-          label="Show archive button"
-          description="Add an Archive button to thread headers."
-          control={
-            <SettingSwitch
-              label="Show archive button"
-              checked={prefs.threads.showArchiveButton}
-              onChange={(showArchiveButton) =>
-                update({ threads: { showArchiveButton } })
+          {minimizing ? (
+            <SettingRow
+              label="Title transition"
+              description={
+                TITLE_TRANSITIONS.find(
+                  (option) => option.value === prefs.threads.headingTransition,
+                )?.description
+              }
+              control={
+                <SettingsPicker
+                  label="Title transition"
+                  value={prefs.threads.headingTransition}
+                  options={TITLE_TRANSITIONS}
+                  onChange={(headingTransition) =>
+                    update({ threads: { headingTransition } })
+                  }
+                />
               }
             />
-          }
-        />
-      </SectionRows>
+          ) : null}
+          {minimizing && prefs.threads.headingTransition !== "fade" ? (
+            <SettingRow
+              label="Scroll style"
+              description={
+                prefs.threads.headingHandoff === "direct"
+                  ? "The title changes as far as you scroll."
+                  : "A short scroll starts the change and it finishes on its own."
+              }
+              control={
+                <SegmentedControl
+                  label="Scroll style"
+                  value={prefs.threads.headingHandoff}
+                  options={[
+                    { value: "direct", label: "Direct" },
+                    { value: "latch", label: "Latch" },
+                  ]}
+                  onChange={(headingHandoff) =>
+                    update({ threads: { headingHandoff } })
+                  }
+                />
+              }
+            />
+          ) : null}
+          {minimizing ? (
+            <SettingRow
+              label="Title alignment"
+              description="Place the minimized title's slot at the left or middle of the title bar. The workstream name and title stay left aligned."
+              control={
+                <SegmentedControl
+                  label="Title alignment"
+                  value={prefs.threads.headingAlign}
+                  options={[
+                    { value: "left", label: "Left" },
+                    { value: "center", label: "Centered" },
+                  ]}
+                  onChange={(headingAlign) =>
+                    update({ threads: { headingAlign } })
+                  }
+                />
+              }
+            />
+          ) : null}
+        </SectionRows>
+      </SettingsGroup>
     </div>
   );
 }

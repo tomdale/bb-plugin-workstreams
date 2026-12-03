@@ -20,6 +20,7 @@ import {
   type SnoozeWhen,
 } from "../../domain/snooze.ts";
 import { useNow, useServerState } from "../useWorkstreams.ts";
+import { usePrefs } from "../prefs.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { snoozeThreads, wakeThreads } from "./actions.ts";
 import { CustomSnoozeDialog } from "./CustomSnoozeDialog.tsx";
@@ -40,6 +41,7 @@ export function SnoozeHeaderAction({
   threadId,
   isCompactViewport,
 }: PluginThreadHeaderActionProps) {
+  const { prefs: appPrefs } = usePrefs();
   const { server, setSnoozes } = useServerState();
   const thread = useSidebarThread(threadId);
   const portalScope = usePortalScopeProps();
@@ -69,9 +71,10 @@ export function SnoozeHeaderAction({
     };
   });
 
-  // Hidden and archived threads aren't in the sidebar, so there's nothing
-  // to snooze them out of.
-  if (!thread) return null;
+  // Hidden until preferences load, so a turned-off button never flashes;
+  // command palette commands still stay wired above. Hidden and archived
+  // threads aren't in the sidebar, so there's nothing to snooze them out of.
+  if (!appPrefs?.threads.showSnoozeButton || !thread) return null;
 
   const defaultWhen = presetWhen(preset, now);
   const defaultTitle = `Snooze ${describeWake(defaultWhen.until, now, defaultWhen.events)}`;

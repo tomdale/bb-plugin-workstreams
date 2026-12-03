@@ -559,21 +559,32 @@ it("surfaces settings save failures and reverts optimistic state", async () => {
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 });
 
-it("saves the Show archive button switch, on by default", async () => {
+it("saves each title bar button switch under Title bar buttons, all on by default", async () => {
   const slot = await mount("threads");
-  const toggle = await slot.findByRole("switch", {
-    name: "Show archive button",
-  });
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(toggle.getAttribute("aria-checked")).toBe("false"),
-  );
+  const group = await slot.findByRole("region", { name: "Title bar buttons" });
   expect(
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input),
-  ).toEqual([{ patch: { threads: { showArchiveButton: false } } }]);
+    within(group)
+      .getAllByRole("switch")
+      .map((toggle) => toggle.getAttribute("aria-label")),
+  ).toEqual(["Pin", "Snooze", "Archive"]);
+
+  for (const [label, key] of [
+    ["Pin", "showPinButton"],
+    ["Snooze", "showSnoozeButton"],
+    ["Archive", "showArchiveButton"],
+  ] as const) {
+    const toggle = within(group).getByRole("switch", { name: label });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(toggle.getAttribute("aria-checked")).toBe("false"),
+    );
+    expect(
+      slot.inspection.rpcCalls
+        .filter((call) => call.method === "setPrefs")
+        .map((call) => call.input),
+    ).toContainEqual({ patch: { threads: { [key]: false } } });
+  }
 });
 
 it("saves New threads preferences", async () => {

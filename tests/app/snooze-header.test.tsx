@@ -8,7 +8,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
-import { SnoozeHeaderAction } from "../../src/app/snooze/SnoozeHeaderAction.tsx";
+import {
+  SnoozeHeaderAction,
+  headerSnoozers,
+} from "../../src/app/snooze/SnoozeHeaderAction.tsx";
 import { DEFAULT_SNOOZE_PREFS } from "../../src/domain/snooze.ts";
 import { emptyState, sidebarThread } from "./fixtures.ts";
 import { chooseOption } from "./select.ts";
@@ -16,9 +19,12 @@ import { chooseOption } from "./select.ts";
 afterEach(cleanup);
 
 async function mount({
+  showSnoozeButton,
   snoozes = {},
   threads = [sidebarThread("t1", { title: "Task" })],
 }: {
+  /** Omitted leaves the stored preferences without the field. */
+  showSnoozeButton?: boolean;
   snoozes?: Record<
     string,
     { until: number | null; attentionAt: number; at: number }
@@ -33,6 +39,11 @@ async function mount({
     {
       sidebarThreads: { threads },
       rpc: {
+        prefs: () => ({
+          prefs: {
+            threads: showSnoozeButton === undefined ? {} : { showSnoozeButton },
+          },
+        }),
         state: () => ({
           ...emptyState(),
           snoozes: { ...currentSnoozes },
@@ -134,4 +145,23 @@ it("shows a snoozed thread's wake time and hides for threads not in the sidebar"
   await new Promise((resolve) => setTimeout(resolve, 10));
   expect(hidden.queryByRole("button")).toBeNull();
   hidden.lifecycle.unmount();
+});
+
+it("stays hidden when the setting is off, while keeping command palette snooze wired", async () => {
+  const slot = await mount({ showSnoozeButton: false });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
+    ).toBe(true),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(slot.queryByRole("button")).toBeNull();
+  expect(headerSnoozers.get("t1")?.snoozed).toBe(false);
+  headerSnoozers.get("t1")?.snooze();
+  await waitFor(() =>
+    expect(slot.inspection.rpcCalls.some((c) => c.method === "snooze")).toBe(
+      true,
+    ),
+  );
+  slot.lifecycle.unmount();
 });

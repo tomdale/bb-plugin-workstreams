@@ -200,7 +200,11 @@ const GROUPS = {
     headingScroll: [z.enum(["minimize", "float"]), "minimize"],
     /** Where the heading's text sits: aligned with the messages, or centered. */
     headingAlign: [z.enum(["left", "center"]), "left"],
-    /** An icon-only Archive button in thread headers. */
+    /** Pin button in the thread title bar. */
+    showPinButton: [z.boolean(), true],
+    /** Snooze button in the thread title bar. */
+    showSnoozeButton: [z.boolean(), true],
+    /** Archive button in the thread title bar. */
     showArchiveButton: [z.boolean(), true],
   },
   newWork: {

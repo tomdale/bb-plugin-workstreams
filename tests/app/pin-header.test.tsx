@@ -10,10 +10,13 @@ import { sidebarThread } from "./fixtures.ts";
 afterEach(cleanup);
 
 function mount({
+  showPinButton,
   compact = false,
   threads = [sidebarThread("t1", { title: "Task" })],
   sdk,
 }: {
+  /** Omitted leaves the stored preferences without the field. */
+  showPinButton?: boolean;
   compact?: boolean;
   threads?: PluginSidebarThread[];
   sdk?: Parameters<typeof renderSlot>[2] extends infer O
@@ -26,11 +29,20 @@ function mount({
     { component: PinHeaderAction },
     { threadId: "t1", projectId: "proj_1", isCompactViewport: compact },
     {
+      rpc: {
+        prefs: () => ({
+          prefs: {
+            threads: showPinButton === undefined ? {} : { showPinButton },
+          },
+        }),
+      },
       sidebarThreads: { threads },
       sdk,
     },
   );
 }
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 it("shows an icon-only Pin button and pins the thread on click", async () => {
   const response = makeThreadResponse({ id: "t1" });
@@ -136,9 +148,26 @@ it("ignores repeated clicks while a pin mutation is in flight", async () => {
   slot.lifecycle.unmount();
 });
 
+it("stays hidden when the setting is off", async () => {
+  const slot = mount({ showPinButton: false });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
+    ).toBe(true),
+  );
+  await settle();
+  expect(slot.queryByRole("button")).toBeNull();
+  slot.lifecycle.unmount();
+});
+
 it("hides for a thread outside the active sidebar list", async () => {
   const slot = mount({ threads: [sidebarThread("other")] });
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
+    ).toBe(true),
+  );
+  await settle();
   expect(slot.queryByRole("button")).toBeNull();
   slot.lifecycle.unmount();
 });

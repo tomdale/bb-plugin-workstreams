@@ -7,21 +7,25 @@ import { useRef } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
+import { usePrefs } from "../prefs.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 
 /**
- * Icon-only Pin toggle in the thread header. Uses BB's pin and unpin mutations
- * directly, matching the sidebar row menu, and lights up while the thread is
- * pinned. Hidden for threads outside the active sidebar list.
+ * Icon-only Pin toggle in the thread header; the Threads settings section
+ * turns it off. Uses BB's pin and unpin mutations directly, matching the
+ * sidebar row menu, and lights up while the thread is pinned. Hidden for
+ * threads outside the active sidebar list.
  */
 export function PinHeaderAction({ threadId }: PluginThreadHeaderActionProps) {
+  const { prefs } = usePrefs();
   const sdk = useSdk();
   const thread = useSidebarThread(threadId);
   const inFlight = useRef(new Set<string>());
 
+  // Hidden until preferences load, so a turned-off button never flashes.
   // Hidden and archived threads aren't in the sidebar, so there's nothing
   // to pin them into.
-  if (!thread) return null;
+  if (!prefs?.threads.showPinButton || !thread) return null;
 
   const pinned = thread.isPinned;
   const label = pinned ? "Unpin" : "Pin";

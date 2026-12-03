@@ -226,19 +226,36 @@ describe("Workstreams prefs", () => {
     await world.harness.lifecycle.dispose();
   });
 
-  it("shows the header Archive button unless it is turned off", async () => {
-    expect(parsePrefs({}).threads.showArchiveButton).toBe(true);
+  it("shows every title bar button unless it is turned off", async () => {
+    expect(parsePrefs({}).threads).toMatchObject({
+      showPinButton: true,
+      showSnoozeButton: true,
+      showArchiveButton: true,
+    });
     const world = await fakeWorld();
     const db = openDatabase(world.bb);
-    savePrefs(db, { threads: { showArchiveButton: false } });
+    savePrefs(db, {
+      threads: {
+        showPinButton: false,
+        showSnoozeButton: false,
+        showArchiveButton: false,
+      },
+    });
     expect(loadPrefs(db).threads).toMatchObject({
+      showPinButton: false,
+      showSnoozeButton: false,
       showArchiveButton: false,
       autoTitle: true,
     });
-    expect(
-      prefsPatchSchema.safeParse({ threads: { showArchiveButton: "no" } })
-        .success,
-    ).toBe(false);
+    for (const key of [
+      "showPinButton",
+      "showSnoozeButton",
+      "showArchiveButton",
+    ] as const) {
+      expect(
+        prefsPatchSchema.safeParse({ threads: { [key]: "no" } }).success,
+      ).toBe(false);
+    }
     await world.harness.lifecycle.dispose();
   });
 
