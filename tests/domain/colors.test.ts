@@ -292,14 +292,12 @@ describe("theme fallbacks", () => {
       declarations(colorTokenCss({ ...DEFAULT_COLORS, vivid: false })),
     );
   });
-  it("keeps commit-hash and merged-PR defaults independent of vivid colors", () => {
+  it("keeps merged-PR default independent of vivid colors", () => {
     expect(declarations(css)).toMatchObject({
-      "--ws-hash-digits":
-        "color-mix(inoklab,oklch(95.1%0.026236.824)75%,transparent)",
-      "--ws-hash-letters":
-        "color-mix(inoklab,oklch(89.4%0.057293.283)70%,transparent)",
       "--ws-pr-merged": "#8e4ec6",
     });
+    expect(declarations(css)).not.toHaveProperty("--ws-hash-digits");
+    expect(declarations(css)).not.toHaveProperty("--ws-hash-letters");
     expect(colorTokenCss({ ...DEFAULT_COLORS, vivid: true })).not.toMatch(
       /--ws-(hash|pr-merged)/,
     );

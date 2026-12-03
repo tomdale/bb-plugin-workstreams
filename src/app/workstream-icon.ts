@@ -35,3 +35,6 @@ export const PULL_REQUEST_ICON = {
 /** A check's result in the pull request view: a filled circle with a tick or a cross. */
 export const CHECK_PASSED_ICON = "workstreams/check-passed";
 export const CHECK_FAILED_ICON = "workstreams/check-failed";
+
+/** A git commit mark for the Commit side-panel tab. */
+export const GIT_COMMIT_ICON = "workstreams/git-commit";

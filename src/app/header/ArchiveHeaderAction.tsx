@@ -4,6 +4,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Hint } from "../Hint.tsx";
+import { useRegisterThreadPanel } from "../commit/panel.ts";
 import { usePrefs } from "../prefs.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 
@@ -20,6 +21,7 @@ import { useSidebarThread } from "../useStableSidebarThreads.ts";
 export function ArchiveHeaderAction({
   threadId,
 }: PluginThreadHeaderActionProps) {
+  useRegisterThreadPanel(threadId);
   const { prefs } = usePrefs();
   const listed = useSidebarThread(threadId) !== undefined;
   const threadRequests = experimental_useThreadRequests();

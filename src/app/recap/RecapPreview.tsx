@@ -148,13 +148,7 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
   );
 }
 
-export function RecapPreview({
-  layout,
-  hashColors,
-}: {
-  layout: RecapLayout;
-  hashColors?: { digits: string | null; letters: string | null };
-}) {
+export function RecapPreview({ layout }: { layout: RecapLayout }) {
   const [index, setIndex] = useState(0);
   const slides = useRef<(HTMLDivElement | null)[]>([]);
   const show = (next: number) => {
@@ -255,7 +249,6 @@ export function RecapPreview({
                 layout={layout}
                 showArchive={example.showArchive}
                 agents={example.agents}
-                hashColors={hashColors}
                 className="mb-0"
                 paused={!active}
               />

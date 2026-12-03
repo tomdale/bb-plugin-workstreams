@@ -26,6 +26,7 @@
 import { KeyChip } from "../../primitives/KeyChip.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  experimental_useAppPanel,
   useBbNavigate,
   useRpc,
   type PluginSidebarThread,
@@ -46,8 +47,8 @@ import { colorForWorkstream } from "../../../domain/workstreamColor.ts";
 import type { RecapFiles } from "../../../domain/recap.ts";
 import { focusedSet } from "../../home/model.ts";
 import { usePrefs } from "../../prefs.ts";
-import { useRecapPrefs } from "../../recap/prefs.ts";
-import { HashColors } from "../../composer/RecapCard.tsx";
+import { CommitOpenerContext, type CommitOpener } from "../../recap/Sha.tsx";
+import { HOME_COMMIT_TAB, openCommitTab } from "../../commit/panel.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
 import { shareJson } from "../../structuralSharing.ts";
 import { useThreadChanged, useUnscopedChanged } from "../../useChanged.ts";
@@ -225,8 +226,8 @@ export function Queue({
   onOrganize: () => void;
 }) {
   const rpc = useRpc<RpcContract>();
+  const panel = experimental_useAppPanel();
   const { prefs } = usePrefs();
-  const { prefs: recapPrefs } = useRecapPrefs();
   const navigate = useBbNavigate();
   const actions = useQueueActions();
   const suggestions = useSuggestions(ws);
@@ -600,12 +601,13 @@ export function Queue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const hashColors = useMemo(
-    () => ({
-      digits: recapPrefs?.hashDigits ?? null,
-      letters: recapPrefs?.hashLetters ?? null,
-    }),
-    [recapPrefs?.hashDigits, recapPrefs?.hashLetters],
+  const environmentId = files?.environmentId ?? null;
+  const openCommit = useMemo<CommitOpener | null>(
+    () =>
+      environmentId
+        ? (sha) => openCommitTab(panel, HOME_COMMIT_TAB, sha, environmentId)
+        : null,
+    [panel, environmentId],
   );
 
   const heading: QueueHeading | null = thread
@@ -718,7 +720,7 @@ export function Queue({
     threadAnswers.length === 0;
 
   return (
-    <HashColors.Provider value={hashColors}>
+    <CommitOpenerContext.Provider value={openCommit}>
       <div className="relative h-full min-h-0 flex-1">
         <div
           ref={motion.page}
@@ -862,7 +864,7 @@ export function Queue({
           if (thread) snooze(thread.id, when);
         }}
       />
-    </HashColors.Provider>
+    </CommitOpenerContext.Provider>
   );
 }
 

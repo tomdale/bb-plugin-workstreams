@@ -22,6 +22,7 @@ import {
   Markdown,
   UrlLink,
   experimental_FileLink as FileLink,
+  experimental_useAppPanel,
   useComposer,
   useRpc,
   useBbNavigate,
@@ -76,15 +77,13 @@ import {
   MARK_ROW_CLASS,
   PHONE_SECONDARY,
 } from "../recap/marks.tsx";
+import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import {
-  HashColors,
-  NO_HASH_COLORS,
-  Sha,
-  type HashColorPrefs,
-} from "../recap/Sha.tsx";
+  THREAD_COMMIT_TAB,
+  openCommitTab,
+  useRegisterThreadPanel,
+} from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
-
-export { HashColors };
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -1527,7 +1526,6 @@ export function RecapCardPreview({
   layout,
   showArchive = false,
   className,
-  hashColors = NO_HASH_COLORS,
   agents = null,
   paused = false,
 }: {
@@ -1535,7 +1533,6 @@ export function RecapCardPreview({
   layout: RecapLayout;
   showArchive?: boolean;
   className?: string;
-  hashColors?: HashColorPrefs;
   /** Stand-ins for the recap's awaited agent threads. */
   agents?: Readonly<Record<string, AgentView>> | null;
   /** Hidden carousel slides do not run their waiting countdown. */
@@ -1543,20 +1540,18 @@ export function RecapCardPreview({
 }) {
   return (
     <PreviewAgents.Provider value={agents}>
-      <HashColors.Provider value={hashColors}>
-        <div inert className={cn(cardClass(recap.state, layout), className)}>
-          <CardBody
-            recap={recap}
-            layout={layout}
-            files={null}
-            threadId={null}
-            showArchive={showArchive}
-            archiveBusy={false}
-            archiveError={null}
-            waitingCancelled={paused}
-          />
-        </div>
-      </HashColors.Provider>
+      <div inert className={cn(cardClass(recap.state, layout), className)}>
+        <CardBody
+          recap={recap}
+          layout={layout}
+          files={null}
+          threadId={null}
+          showArchive={showArchive}
+          archiveBusy={false}
+          archiveError={null}
+          waitingCancelled={paused}
+        />
+      </div>
     </PreviewAgents.Provider>
   );
 }
@@ -1663,6 +1658,8 @@ export function RecapCard() {
     composerRef.current.focus();
   }, []);
   const threadId = scope.kind === "thread" ? scope.threadId : null;
+  const panel = experimental_useAppPanel();
+  useRegisterThreadPanel(threadId);
   const durableQuestion = usePendingQuestion(threadId);
   const nativeInteraction =
     useSidebarThread(threadId)?.hasPendingInteraction === true;
@@ -1825,14 +1822,16 @@ export function RecapCard() {
     };
   }, [entrance]);
 
-  const hashDigits = prefs?.hashDigits ?? null;
-  const hashLetters = prefs?.hashLetters ?? null;
-  const hashColors = useMemo(
-    () => ({ digits: hashDigits, letters: hashLetters }),
-    [hashDigits, hashLetters],
+  const environmentId = files?.environmentId ?? null;
+  const openCommit = useMemo<CommitOpener | null>(
+    () =>
+      environmentId
+        ? (sha) => openCommitTab(panel, THREAD_COMMIT_TAB, sha, environmentId)
+        : null,
+    [panel, environmentId],
   );
   return (
-    <HashColors.Provider value={hashColors}>
+    <CommitOpenerContext.Provider value={openCommit}>
       <div ref={markerRef} className="contents">
         {frame ? (
           // flow-root keeps the card's bottom margin inside the measured slot.
@@ -1921,6 +1920,6 @@ export function RecapCard() {
           </p>
         ) : null}
       </div>
-    </HashColors.Provider>
+    </CommitOpenerContext.Provider>
   );
 }

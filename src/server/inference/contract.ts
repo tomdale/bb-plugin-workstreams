@@ -11,6 +11,10 @@ import {
   pullRequestLookupSchema,
 } from "../../domain/pullRequests.ts";
 import { prApprovalCodeEvidenceSchema } from "../prApproval/contracts.ts";
+import {
+  COMMIT_SHA_PATTERN,
+  commitMetadataSchema,
+} from "../../domain/commit.ts";
 import { documentWorkstreamSchema } from "../../domain/postTurn/message.ts";
 
 /** RPC between the plugin server and its `bb.host` entry on the machine. */
@@ -83,6 +87,21 @@ export const hostContract = defineRpcContract({
       .strict(),
     output: z.object({
       evidence: prApprovalCodeEvidenceSchema.nullable(),
+    }),
+  },
+  /**
+   * Reads read-only git commit metadata (full SHA, subject, body, author,
+   * date, parents, and GitHub commit URL from `origin`) in a local checkout.
+   */
+  readCommitMetadata: {
+    input: z
+      .object({
+        workspacePath: z.string().min(1).max(2000),
+        sha: z.string().regex(COMMIT_SHA_PATTERN),
+      })
+      .strict(),
+    output: z.object({
+      commit: commitMetadataSchema.nullable(),
     }),
   },
   /**

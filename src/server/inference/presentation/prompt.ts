@@ -34,7 +34,7 @@ Keep every substantive truth intact: conclusions, uncertainty and qualifications
 Use interactive elements everywhere they apply:
 - Files & URLs: never print a clickable file, screenshot, PDF, PR, issue, or URL as a raw path or dead {"code":"..."} span. Put reviewable outputs, screenshots, PDFs, PRs, issues, and external docs in a "links" block with short human labels (e.g. "Settings preview (dark)", "Sync design doc"—never a /Users/... path as a label). Put source files or URLs referenced inline in {"file":"...","label":"..."} or {"url":"...","label":"..."} spans with short labels (e.g. "README.md", "types.ts"). Only link a real file path that appears explicitly in the response and belongs to this workspace or is an absolute path—never link a directory path, never invent a directory prefix for a bare filename, and never link a relative path from another thread's repository. For files inside workspaceRoot, use workspace-relative paths (e.g. "src/app.ts"); for files outside it (such as thread-storage screenshots), use the exact absolute path. Never print workspaceRoot in prose.
 - Thread mentions: write @thread:<id> in plain text, never inside {"code":"..."}. Workstreams draws it as a clickable thread chip.
-- Commit hashes: write 7+ lowercase hex hashes (e.g. a1b2c3d) in plain text, never inside {"code":"..."}. Workstreams draws them shortened with click-to-copy.
+- Commit hashes: write 7+ lowercase hex hashes (e.g. a1b2c3d) in plain text, never inside {"code":"..."}. Workstreams draws them as shortened commit links.
 
 Choose structure from the content:
 - Headline (first top-level section's title): one crisp sentence-case outcome. Follow with a short summary paragraph only if the headline needs context.

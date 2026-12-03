@@ -104,11 +104,6 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "the rainbow on the custom-color swatch",
   },
   {
-    file: "src/app/recap/RecapSettings.tsx",
-    text: '{ digits: "#5b7c99", letters: "#86709c" }',
-    reason: "a color input's starting value must be #rrggbb",
-  },
-  {
     file: "src/app/settings/ColorSettings.tsx",
     text: '"#808080"',
     reason: "a color input's starting value must be #rrggbb",

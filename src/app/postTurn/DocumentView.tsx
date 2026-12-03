@@ -5,7 +5,7 @@
  *
  * It imports nothing from the BB SDK: the preview host renders it to static
  * markup outside BB, with no script. Interactive affordances (the Copy action,
- * thread chips, copyable commit hashes, file previews, external links, code
+ * thread chips, commit links, file previews, external links, code
  * copy, and a plan's Approve and replies) are supplied by the caller through
  * props and `DocumentInteractionsContext`, while folded content uses
  * `<details>`, which opens without script.
@@ -50,6 +50,7 @@ import {
   CHIP_CLASS,
   FILE,
   Glyph,
+  INLINE_LINK_CLASS,
   LABEL_CLASS,
   LINK,
   MARK_CLASS,
@@ -70,9 +71,7 @@ const INFO =
 const USER =
   "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M3.25 13.5a4.75 4.75 0 0 1 9.5 0";
 
-/** Inline clickable link style, matching BB's file/timeline accent. */
-export const INLINE_LINK_CLASS =
-  "text-file-accent underline decoration-file-accent/35 underline-offset-[3px] hover:decoration-file-accent";
+export { INLINE_LINK_CLASS };
 
 /**
  * Draws a thread mention. Kept as a standalone context for callers that supply
@@ -116,23 +115,9 @@ function StaticSha({ sha }: { sha: string }) {
   return (
     <span
       data-doc-sha={sha}
-      className="inline-flex items-baseline gap-0.5 font-mono text-[0.923em] text-(--ws-hash-digits)"
+      className={`font-mono text-[0.923em] ${INLINE_LINK_CLASS}`}
     >
-      <span>
-        {[...sha.slice(0, 7)].map((char, index) =>
-          /[a-f]/.test(char) ? (
-            <span key={index} className="text-(--ws-hash-letters)">
-              {char}
-            </span>
-          ) : (
-            char
-          ),
-        )}
-      </span>
-      <Glyph
-        path={COPY}
-        className="size-[0.9em] shrink-0 self-center opacity-50"
-      />
+      {sha.slice(0, 7)}
     </span>
   );
 }

@@ -2023,6 +2023,26 @@ export default async function plugin(bb: BbPluginApi) {
         outcome: await planOutcomes.answer(threadId, messageId, answer),
       })),
     recapPrefs: async () => ({ prefs: loadRecapPrefs(db) }),
+    commitMetadata: async ({ environmentId, sha }) => {
+      try {
+        const environment = await bb.sdk.environments.get({ environmentId });
+        if (!environment.hostId || !environment.path) return { commit: null };
+        const machine = await bb.sdk.hosts.get({ hostId: environment.hostId });
+        if (
+          machine.status !== "connected" ||
+          machine.lifecycle.phase !== "active"
+        ) {
+          return { commit: null };
+        }
+        return await hostRpc.call(
+          "readCommitMetadata",
+          { workspacePath: environment.path, sha },
+          { hostId: environment.hostId, timeoutMs: 3_500 },
+        );
+      } catch {
+        return { commit: null };
+      }
+    },
     setRecapPrefs: async ({ patch }) => {
       const prefs = saveRecapPrefs(db, patch);
       recaps.prefsChanged();

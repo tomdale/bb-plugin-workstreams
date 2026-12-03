@@ -3,8 +3,8 @@
  * applies loaded preferences. Declarations have zero specificity so window-local
  * overrides win in any load order. Text, border, and surface are the coordinated
  * vivid paints; strong, soft, and mark use text, while band uses the solid paint.
- * Surface, footer, and rule are translucent. Commit hashes and merged-PR
- * indicators use independent colors.
+ * Surface, footer, and rule are translucent. Merged-PR indicators use an
+ * independent color.
  */
 :where(
   [data-bb-plugin="workstreams"],
@@ -14,16 +14,6 @@
   --ws-automatic-text: var(--ws-automatic-text);
   --ws-text-min-l: 0;
   --ws-text-max-l: 0.55;
-  --ws-hash-digits: color-mix(
-    in oklab,
-    oklch(39.1% 0.09 240.876) 75%,
-    transparent
-  );
-  --ws-hash-letters: color-mix(
-    in oklab,
-    oklch(43.2% 0.232 292.759) 70%,
-    transparent
-  );
   --ws-pr-merged: #8e4ec6;
 }
 :where(
@@ -32,16 +22,6 @@
 ) {
   --ws-text-min-l: 0.78;
   --ws-text-max-l: 1;
-  --ws-hash-digits: color-mix(
-    in oklab,
-    oklch(95.1% 0.026 236.824) 75%,
-    transparent
-  );
-  --ws-hash-letters: color-mix(
-    in oklab,
-    oklch(89.4% 0.057 293.283) 70%,
-    transparent
-  );
 }
 
 :where(

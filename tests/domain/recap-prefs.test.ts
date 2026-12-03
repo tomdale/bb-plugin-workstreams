@@ -7,8 +7,6 @@ it("fills defaults for missing or invalid preferences", () => {
     reminders: 3,
     layout: "full",
     replies: false,
-    hashDigits: null,
-    hashLetters: null,
   });
   expect(parseRecapPrefs({ layout: "huge", required: "yes" })).toMatchObject({
     required: true,
@@ -26,8 +24,15 @@ it("clamps reminders to their range", () => {
   expect(parseRecapPrefs({ reminders: -1 }).reminders).toBe(0);
 });
 
-it("keeps valid hash colors and drops invalid ones", () => {
-  const prefs = parseRecapPrefs({ hashDigits: "#336699", hashLetters: "red" });
-  expect(prefs.hashDigits).toBe("#336699");
-  expect(prefs.hashLetters).toBeNull();
+it("ignores retired hash color fields in stored preferences", () => {
+  const prefs = parseRecapPrefs({
+    hashDigits: "#336699",
+    hashLetters: "#445566",
+  });
+  expect(prefs).toEqual({
+    required: true,
+    reminders: 3,
+    layout: "full",
+    replies: false,
+  });
 });

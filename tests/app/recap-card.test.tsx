@@ -150,8 +150,6 @@ async function mount(
   options: {
     layout?: string;
     composer?: { text?: string };
-    hashDigits?: string;
-    hashLetters?: string;
     recap?: Record<string, unknown> | null;
     capped?: boolean;
     files?: RecapFiles | null;
@@ -161,6 +159,7 @@ async function mount(
     archive?: () => { ok: boolean } | Promise<{ ok: boolean }>;
     send?: (input: unknown) => { ok: boolean } | Promise<{ ok: boolean }>;
     agents?: (input: { threadIds: string[] }) => { agents: unknown[] };
+    openTab?: () => boolean;
   } = {},
 ) {
   const banner = { component: RecapCard };
@@ -203,8 +202,6 @@ async function mount(
             required: true,
             reminders: 3,
             layout: options.layout ?? "full",
-            hashDigits: options.hashDigits ?? null,
-            hashLetters: options.hashLetters ?? null,
           },
         }),
         state: () => emptyState(),
@@ -240,6 +237,9 @@ async function mount(
         recap_agents: (input: unknown) =>
           options.agents?.(input as { threadIds: string[] }) ?? { agents: [] },
       },
+      ...(options.openTab
+        ? { experimental_panel: { openTab: options.openTab } }
+        : {}),
     },
   );
 }
@@ -909,7 +909,7 @@ it.each(["full", "minimal"])(
     ).toBe("/work/docs/Design%20Notes.md");
     expect(region.textContent).not.toContain("](Documents/");
     expect(
-      slot.getByRole("button", { name: "Copy commit abc1234" }),
+      slot.getByRole("button", { name: "Open commit abc1234" }),
     ).toBeTruthy();
     const document = slot
       .getByRole("link", { name: "production plan" })
@@ -1456,28 +1456,47 @@ it.each([false, true])(
   },
 );
 
-it("renders commit hashes as chips and leaves thread mentions to BB's Markdown", async () => {
+it("opens the Commit tab for commit hashes and leaves thread mentions to BB's Markdown", async () => {
   const slot = await mount({
     recap: { latest: ["Pushed cef48186269c for @thread:other"] },
+    openTab: () => true,
   });
   await slot.findByRole("region", { name: "Latest recap" });
-  const sha = slot.getByRole("button", { name: "Copy commit cef48186269c" });
+  const sha = slot.getByRole("button", { name: "Open commit cef48186269c" });
   expect(sha.textContent).toBe("cef4818");
   expect(slot.queryByRole("link")).toBeNull();
   expect(slot.getByText(/@thread:other/)).toBeTruthy();
+
+  fireEvent.click(sha);
+  expect(slot.inspection.experimental_panelCalls).toEqual([
+    {
+      method: "openTab",
+      options: {
+        tab: {
+          id: "commit",
+          context: { kind: "thread" },
+          availability: "action",
+        },
+        params: { sha: "cef48186269c", environmentId: "env_1" },
+        title: "cef4818",
+      },
+    },
+  ]);
 });
 
-it("colors hash digits and letters from settings", async () => {
+it("falls back to click-to-copy for commit hashes without a workspace", async () => {
   const slot = await mount({
-    hashDigits: "#112233",
-    hashLetters: "#445566",
+    files: null,
     recap: { latest: ["Pushed cef48186269c"] },
   });
   await slot.findByRole("region", { name: "Latest recap" });
   const sha = slot.getByRole("button", { name: "Copy commit cef48186269c" });
-  expect(sha.style.color).toBe("rgb(17, 34, 51)");
-  expect((sha.querySelector("span span") as HTMLElement).style.color).toBe(
-    "rgb(68, 85, 102)",
+  expect(sha.textContent).toBe("cef4818");
+  fireEvent.click(sha);
+  await waitFor(() =>
+    expect(slot.inspection.experimental_clipboardWrites).toEqual([
+      { text: "cef48186269c" },
+    ]),
   );
 });
 

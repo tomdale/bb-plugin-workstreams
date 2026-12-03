@@ -41,6 +41,7 @@ import {
 } from "../domain/usage.ts";
 import { entrySchema } from "./journal.ts";
 import { trackedPullRequestSchema } from "../domain/pullRequests.ts";
+import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
 
 const analysisSchema = z.object({
@@ -1061,6 +1062,17 @@ export const rpcContract = defineRpcContract({
   refreshTrackedPullRequest: {
     input: z.object({ id: z.string() }),
     output: z.object({ item: trackedPullRequestSchema.nullable() }),
+  },
+  /**
+   * Reads commit metadata (subject, body, author, date, parents, and GitHub
+   * URL from `origin`) for one commit in an environment's workspace.
+   */
+  commitMetadata: {
+    input: z.object({
+      environmentId: z.string().min(1),
+      sha: z.string().regex(COMMIT_SHA_PATTERN),
+    }),
+    output: z.object({ commit: commitMetadataSchema.nullable() }),
   },
 });
 

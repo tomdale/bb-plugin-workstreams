@@ -187,11 +187,12 @@ describe("PostTurnDocuments", () => {
         },
       ],
     }));
-    renderSlot(
+    const slot = renderSlot(
       { component: PostTurnDocuments },
       {},
       {
         rpc: { presentations } as never,
+        experimental_panel: { openTab: () => true },
         sdk: {
           threads: {
             get: async () => ({
@@ -212,16 +213,27 @@ describe("PostTurnDocuments", () => {
         target.querySelector("[data-doc-links] a, [data-doc-links] button"),
       ).not.toBeNull(),
     );
-    // Commit hashes render shortened with click-to-copy full SHA.
+    // Commit hashes render shortened as commit links opening BB's Commit tab.
     const shaButton = target.querySelector<HTMLButtonElement>(
-      'button[aria-label="Copy commit a1b2c3d4e5"]',
+      'button[aria-label="Open commit a1b2c3d4e5"]',
     )!;
     expect(shaButton).not.toBeNull();
     expect(shaButton.textContent).toBe("a1b2c3d");
     fireEvent.click(shaButton);
-    expect(writeText).toHaveBeenCalledWith("a1b2c3d4e5");
+    expect(slot.inspection.experimental_panelCalls).toContainEqual({
+      method: "openTab",
+      options: {
+        tab: {
+          id: "commit",
+          context: { kind: "thread" },
+          availability: "action",
+        },
+        params: { sha: "a1b2c3d4e5", environmentId: "env_1" },
+        title: "a1b2c3d",
+      },
+    });
     expect(
-      target.querySelector('button[aria-label="Copy commit 4d5e6f7"]'),
+      target.querySelector('button[aria-label="Open commit 4d5e6f7"]'),
     ).not.toBeNull();
 
     // URL links (inline, bare, and chip) render as links with exact hrefs.

@@ -29,6 +29,7 @@ import {
   UrlLink,
   experimental_FileLink as FileLink,
   experimental_Icon as Icon,
+  experimental_useAppPanel,
   useRealtime,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
@@ -50,8 +51,8 @@ import { evidenceFilePath } from "../../domain/replyComponents.ts";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
 import { CHIP_CLASS } from "../recap/marks.tsx";
-import { useRecapPrefs } from "../recap/prefs.ts";
-import { HashColors, Sha } from "../recap/Sha.tsx";
+import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
+import { openThreadCommitTab } from "../commit/panel.ts";
 import { useReplyWorkspace } from "../reply/workspace.ts";
 import {
   DocumentInteractionsContext,
@@ -174,15 +175,17 @@ function usePlanControls(item: Item): PlanControls {
 
 function DocumentPanel({ item }: { item: Item }) {
   const scope = usePortalScopeProps();
+  const panel = experimental_useAppPanel();
   const threadId = parseAssistantRowId(item.messageId)?.threadId ?? null;
   const workspace = useReplyWorkspace(threadId);
   const files = workspace?.files ?? null;
-  const { prefs: recapPrefs } = useRecapPrefs();
-  const hashDigits = recapPrefs?.hashDigits ?? null;
-  const hashLetters = recapPrefs?.hashLetters ?? null;
-  const hashColors = useMemo(
-    () => ({ digits: hashDigits, letters: hashLetters }),
-    [hashDigits, hashLetters],
+  const environmentId = files?.environmentId ?? null;
+  const openCommit = useMemo<CommitOpener | null>(
+    () =>
+      environmentId
+        ? (sha) => openThreadCommitTab(threadId, sha, environmentId, panel)
+        : null,
+    [threadId, environmentId, panel],
   );
   const interactions = useMemo<DocumentInteractions>(
     () => ({
@@ -245,7 +248,7 @@ function DocumentPanel({ item }: { item: Item }) {
       // response's, which BB insets by its message column's padding.
       className={isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-4 mb-2"}
     >
-      <HashColors.Provider value={hashColors}>
+      <CommitOpenerContext.Provider value={openCommit}>
         <DocumentInteractionsContext.Provider value={interactions}>
           <DocumentView
             document={item.document}
@@ -268,7 +271,7 @@ function DocumentPanel({ item }: { item: Item }) {
             }}
           />
         </DocumentInteractionsContext.Provider>
-      </HashColors.Provider>
+      </CommitOpenerContext.Provider>
     </div>
   );
 }

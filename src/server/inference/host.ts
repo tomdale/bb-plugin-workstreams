@@ -12,6 +12,7 @@ import { presentOnHost } from "./presentation/host.ts";
 import { readGitHubContextOnHost } from "../githubContext/host.ts";
 import { readPullRequestsOnHost } from "../pullRequests/host.ts";
 import { readBranchEvidence, runGit } from "../prApproval/gitEvidence.ts";
+import { readCommitMetadata } from "../commitMetadata.ts";
 
 const NO_KEY =
   "Analysis failed: no AI Gateway key on this machine. Sign Pi in to Vercel AI Gateway. No fallback model was used.";
@@ -32,6 +33,13 @@ export default experimental_defineHostEntry({
       evidence: await readBranchEvidence(
         runGit,
         { workspacePath, base, head },
+        ctx.signal,
+      ),
+    }),
+    readCommitMetadata: async ({ workspacePath, sha }, ctx) => ({
+      commit: await readCommitMetadata(
+        runGit,
+        { workspacePath, sha },
         ctx.signal,
       ),
     }),

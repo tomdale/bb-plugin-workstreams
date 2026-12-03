@@ -33,6 +33,10 @@ export const LINK =
 /** Interactive pill chip for file and URL links, shared by recap cards and enhanced documents. */
 export const CHIP_CLASS = `inline-flex max-w-full items-center gap-1.5 truncate rounded-full no-underline hover:no-underline border border-border bg-background/60 px-2 py-px text-[11.5px] font-medium leading-[1.6] text-foreground/80 hover:border-foreground/25 hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:py-1`;
 
+/** Inline clickable link style, matching BB's file/timeline accent. */
+export const INLINE_LINK_CLASS =
+  "text-file-accent underline decoration-file-accent/35 underline-offset-[3px] hover:decoration-file-accent";
+
 export function Glyph({
   path,
   className,

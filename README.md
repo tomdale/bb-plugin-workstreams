@@ -834,9 +834,12 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
     **Next actions**, typically a retry (such as **Try again**) you click once
     you have cleared the blocker. Use a question card instead when the agent
     needs a specific choice.
-- **Interactive tokens:** `@thread:<id>` mentions render as clickable thread
-  chips; Git commit hashes (`7–40` hex characters containing letters and digits)
-  render shortened with configurable digit/letter tints and click-to-copy.
+- **Interactive tokens:** `@thread:<id>` mentions appear as clickable thread
+  chips, and Git commit hashes (`7–40` hex characters with both letters and
+  digits) appear as shortened commit links. Clicking a commit hash opens
+  Workstreams' Commit side-panel tab with commit details, diffs from `bb--git`,
+  a Copy SHA button, and a GitHub link when `origin` points to GitHub. Without a
+  Git workspace, clicking copies the hash instead.
 - **Next actions:** Up to `3` follow-up actions. After completed work, agents
   surface concrete useful recommendations and unresolved optional improvements
   as self-contained actions, including recommendations in the reply. Agents
@@ -994,12 +997,13 @@ it is on:
 - Workstreams draws the document below the original response, which BB keeps as
   the agent wrote it. Interactive elements match the recap card: `@thread:<id>`
   mentions (including code-wrapped ones) draw as clickable thread chips,
-  lowercase commit hashes draw shortened with click-to-copy using your commit
-  hash colors, file links open BB's file preview (workspace-relative or host
-  paths, with optional line ranges), HTTP(S) URLs open directly, and code blocks
-  include a Copy button. BB's stored messages, the CLI, exports, notifications,
-  forks, and the agent's own context keep the original. **Copy** copies the
-  document's complete Markdown text, folded check rows included.
+  lowercase commit hashes open BB's Commit side-panel tab (or copy the hash
+  without a Git workspace), file links open BB's file preview
+  (workspace-relative or host paths, with optional line ranges), HTTP(S) URLs
+  open directly, and code blocks include a Copy button. BB's stored messages,
+  the CLI, exports, notifications, forks, and the agent's own context keep the
+  original. **Copy** copies the document's complete Markdown text, folded check
+  rows included.
 - Composition is a bounded loop with one tool, `preview_document`. The model
   receives the response, the thread's title, its workstream, and its checkout
   root when known; each preview validates the candidate and, when valid, returns
@@ -1477,7 +1481,6 @@ Open **Settings → Workstreams** to configure:
 | **Recap**             | **Structured replies**                                                                                           | `Off`                                             | Agents report each turn with the recap tool, then write the reply as one `:::reply` block that ends the turn. Shown only with the tomdale/bb fork.                                                                                                                                                                                                                                                                        |
 | **Recap**             | **Enhanced responses**                                                                                           | `Off`, `anthropic/claude-sonnet-5.5`              | Experimental. After each turn in a top-level thread, the chosen AI Gateway model composes a document below the final response, and agents write plain Markdown instead of reply blocks. The model reasons at its provider's default; the picker's reasoning level is not sent. See [Enhanced responses](#enhanced-responses-experiment).                                                                                  |
 | **Recap**             | **Layout**                                                                                                       | `Full` (`Full` / `Compact`)                       | Card layout on desktop (`Compact` is always used on phones), with a live preview carousel.                                                                                                                                                                                                                                                                                                                                |
-| **Recap**             | **Commit hash colors**                                                                                           | Theme default                                     | Custom `#rrggbb` colors for commit-hash digits and letters, with **Reset**.                                                                                                                                                                                                                                                                                                                                               |
 | **Snooze**            | **Presets**                                                                                                      | `4` presets, **Tomorrow morning** default         | `1–6` presets every snooze menu lists before **Custom…**: add, edit, delete, drag to reorder, and choose the **Default** a click uses.                                                                                                                                                                                                                                                                                    |
 | **Snooze**            | **Wake on thread events**, **Wake on child thread events**, **Wake on pull request events**                      | All `On`                                          | Which wake events end a snooze that wakes on events (see [Wake events](#wake-events)).                                                                                                                                                                                                                                                                                                                                    |
 | **New threads**       | **Name and organize as you write**                                                                               | `On`                                              | Shows a guess at a new thread's workstream in the composer as you write. The guessed workstream holds the thread after you send until its start call answers.                                                                                                                                                                                                                                                             |

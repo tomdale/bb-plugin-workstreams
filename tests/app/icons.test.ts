@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_FAILED_ICON,
   CHECK_PASSED_ICON,
+  GIT_COMMIT_ICON,
   PULL_REQUEST_ICON,
   SPARKLES_ICON,
   TAG_ICON,
@@ -31,6 +32,7 @@ describe("the plugin's declared icons", () => {
     ["pr-closed", PULL_REQUEST_ICON.closed],
     ["check-passed", CHECK_PASSED_ICON],
     ["check-failed", CHECK_FAILED_ICON],
+    ["git-commit", GIT_COMMIT_ICON],
   ])("declares %s under the name the UI uses", (key, name) => {
     expect(name).toBe(`workstreams/${key}`);
     expect(declared[key]).toBeTruthy();

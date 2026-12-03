@@ -50,8 +50,6 @@ function mount(dismissed: boolean) {
             required: true,
             reminders: 3,
             layout: "full",
-            hashDigits: null,
-            hashLetters: null,
           },
         }),
         state: () => ({

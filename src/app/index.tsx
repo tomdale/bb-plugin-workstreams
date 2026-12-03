@@ -1,7 +1,7 @@
 // Workstreams frontend entry: the sidebar thread list, the Workstreams page,
 // thread header actions (snooze, archive), the recap and question
 // cards, the reply block, enhanced responses, and the settings sections.
-import { definePluginApp } from "@get-bb/plugin-sdk/app";
+import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
 import { ServerStateRealtime } from "./serverState.ts";
 import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
@@ -60,9 +60,21 @@ import {
   ThreadGoalRow,
   ThreadWorkstreamRow,
 } from "./thread/ThreadInfoRows.tsx";
-import { WORKSTREAM_ICON } from "./workstream-icon.ts";
+import { GIT_COMMIT_ICON, WORKSTREAM_ICON } from "./workstream-icon.ts";
 import "./theme/tokens.css";
 import "./styles.css";
+
+const ThreadCommitTab = experimental_lazy(() =>
+  import("./commit/CommitTab.tsx").then((m) => ({
+    default: m.ThreadCommitTab,
+  })),
+);
+
+const HomeCommitTab = experimental_lazy(() =>
+  import("./commit/CommitTab.tsx").then((m) => ({
+    default: m.HomeCommitTab,
+  })),
+);
 
 export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
@@ -291,5 +303,23 @@ export default definePluginApp((app) => {
     icon: WORKSTREAM_ICON,
     path: "home",
     component: WorkstreamsPage,
+  });
+  app.slots.experimental_tab?.({
+    id: "commit",
+    title: "Commit",
+    icon: GIT_COMMIT_ICON,
+    context: { kind: "thread" },
+    availability: "action",
+    layout: "flush",
+    component: ThreadCommitTab,
+  });
+  app.slots.experimental_tab?.({
+    id: "commit",
+    title: "Commit",
+    icon: GIT_COMMIT_ICON,
+    context: { kind: "nav-panel", panelId: "home" },
+    availability: "action",
+    layout: "flush",
+    component: HomeCommitTab,
   });
 });

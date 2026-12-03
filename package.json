@@ -21,7 +21,8 @@
         "pr-merged": "./assets/pr-merged.svg",
         "pr-closed": "./assets/pr-closed.svg",
         "check-passed": "./assets/check-passed.svg",
-        "check-failed": "./assets/check-failed.svg"
+        "check-failed": "./assets/check-failed.svg",
+        "git-commit": "./assets/git-commit.svg"
       }
     },
     "server": "./src/server/index.ts",

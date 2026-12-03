@@ -241,7 +241,6 @@ const variants: readonly {
   label: string;
   preset: Preset;
   state: Recap["state"];
-  hashColor?: "theme" | "semantic";
   note?: string;
 }[] = [
   { label: "Release summary, review", preset: "summary", state: "review" },
@@ -256,18 +255,10 @@ const variants: readonly {
     state: "review",
   },
   {
-    label: "Commit hashes, theme defaults",
+    label: "Commit hashes",
     preset: "hashes",
     state: "review",
-    hashColor: "theme",
-    note: "Hashes use the card's own color.",
-  },
-  {
-    label: "Commit hashes, custom theme colors",
-    preset: "hashes",
-    state: "review",
-    hashColor: "semantic",
-    note: "Digits take one theme color and letters another.",
+    note: "Shortened commit hashes open the Commit side-panel tab in BB.",
   },
   { label: "Multiple next actions", preset: "next", state: "review" },
   { label: "Awaited agent states", preset: "agents", state: "waiting" },
@@ -338,14 +329,6 @@ function RecapExample() {
                   )}
                   layout={layout}
                   showArchive={archive}
-                  hashColors={
-                    variant.hashColor === "semantic"
-                      ? {
-                          digits: "var(--ws-needs-input-text)",
-                          letters: "var(--ws-complete-text)",
-                        }
-                      : undefined
-                  }
                   agents={{
                     ...fixtures.agents,
                     "gallery-agent": {
@@ -376,8 +359,7 @@ import type { Recap } from "../../src/domain/recap";
 
 const recap: Recap = ${JSON.stringify(recapFor("hashes", "review", []), null, 2)};
 
-<RecapCardPreview recap={recap} layout="full" showArchive={false}
-  hashColors={{ digits: "var(--ws-needs-input-text)", letters: "var(--ws-complete-text)" }} />
+<RecapCardPreview recap={recap} layout="full" showArchive={false} />
 
 <RecapCardPreview layout="full"
   recap={{ ...recap, state: "waiting", waitingAgents: [
