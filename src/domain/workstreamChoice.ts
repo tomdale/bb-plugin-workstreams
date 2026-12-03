@@ -15,7 +15,14 @@
  * names (`fork-core`), and the parser maps them back from the same input.
  */
 import { z } from "zod";
-import { excerpt, HEADER, redact, stripFence, tagged } from "./analysis.ts";
+import {
+  clip,
+  excerpt,
+  HEADER,
+  redact,
+  stripFence,
+  tagged,
+} from "./analysis.ts";
 import type { WorkstreamAnswer } from "./classify.ts";
 import {
   assertProposalLevels,
@@ -27,6 +34,8 @@ import { PATH_MARK, PATH_SEPARATOR } from "./workstream-path.ts";
 
 /** Requests are excerpted to this much each. */
 const REQUEST_CHARS = 1200;
+/** Descriptions in `<workstream_tree>` are clipped at a word boundary to this much. */
+const DESCRIPTION_CHARS = 500;
 /**
  * At most this many workstreams are listed: the answer's ID enums stay within
  * structured-output limits.
@@ -49,6 +58,8 @@ export type WorkstreamChoiceInput = {
   /** Substantive requests, oldest first: the first, second, and latest. */
   readonly requests: readonly string[];
   readonly project: string | null;
+  /** True for an unsent composer draft preview, where the project is only the composer's selection. */
+  readonly draft?: boolean;
   readonly checkout: string | null;
   readonly workstreams: readonly ChoiceWorkstream[];
   /** Visible top-level threads in each workstream. */
@@ -133,7 +144,10 @@ function treeBlock(
   };
   const rows = [...ids].map(([id, short]) => {
     const workstream = byId.get(id)!;
-    const description = line(workstream.description ?? "", 240);
+    const description = clip(
+      redact(workstream.description ?? ""),
+      DESCRIPTION_CHARS,
+    );
     const aliases = workstream.aliases.map((alias) => line(alias, 60));
     const count = input.counts?.[id] ?? 0;
     const facts = [
@@ -149,7 +163,7 @@ function treeBlock(
 
 const CHOICE_RULES = `Choose the workstream this thread's work belongs to: the most specific listed workstream whose scope genuinely covers it. Entries marked "group" hold workstreams, never threads, so they can't be chosen: choose one of their workstreams, or propose a new workstream of the same kind inside the group. A broad top-level workstream covers the product as a whole or work without a supported narrower area. When requests establish a distinct lasting capability within that broad product, propose a workstream inside it rather than using the broad product as the final identity. A single-purpose tool covers its fixes, refactors, and reviews without separate workstreams for those tasks. If no workstream covers the work, propose one new workstream: the product, area, or capability that later threads would also belong to, named for that area ("Billing", "Mobile app"), never for this thread's task, question, pull request, or bug, and never for a repository or workspace used to route or coordinate work. Workstreams go at most two levels deep: a top-level entry, then the workstreams inside it. Give a new workstream a parent only when that parent is top-level. Choose an existing second-level workstream for work on its finer areas. Use meaningful lasting areas rather than General or Other. Thread volume does not establish workstreams inside another.
 
-A workstream about a different product is never a fit, however close: when the requests name the product, platform, or tool the work belongs to, a workstream beneath a different owner doesn't fit however closely its description matches, and a new workstream under the named owner is the answer. A tool used only as the method for otherwise unspecified work doesn't make the work about that tool, and a bare URL or reference supports at most a product the requests name; with no supported owner, give no workstream. When proposing a new top-level workstream, use the owner's recognizable product name, not that name joined to a capability or an implementation layer. In this call, propose supplies one new workstream; parent names an existing top-level entry or is null. When the product is absent, establish its recognizable product name at the top level first. Work on a product's SDK establishes that product first too, rather than a top-level workstream named for the product plus SDK. An independently named tool product keeps its whole name. Name new workstreams in Title Case, keeping product names' own spelling. Hints are evidence, not rules.`;
+A workstream about a different product is never a fit, however close: when the requests name the product, platform, or tool the work belongs to, a workstream beneath a different owner doesn't fit however closely its description matches, and a new workstream under the named owner is the answer. A tool used only as the method for otherwise unspecified work doesn't make the work about that tool, and a bare URL or reference supports at most a product the requests name; with no supported owner, give no workstream. When proposing a new top-level workstream, use the owner's recognizable product name, not that name joined to a capability or an implementation layer. In this call, propose supplies one new workstream; parent names an existing top-level entry or is null. When the product is absent, establish its recognizable product name at the top level first. Work on a product's SDK establishes that product first too, rather than a top-level workstream named for the product plus SDK. An independently named tool product keeps its whole name. Name new workstreams in Title Case, keeping product names' own spelling. Project, checkout, and hints are evidence, not rules: when the requests name a different product, plugin, or tool, follow the named owner rather than the project.`;
 
 /**
  * Where an answer moves the thread, as its listing names it: the chosen
@@ -234,7 +248,7 @@ export function choiceSections(
       ? `The thread's generated title:\n${tagged("title", line(input.title, 120))}`
       : null,
     input.project
-      ? `The project it runs in:\n${tagged("project", line(input.project, 100))}`
+      ? `${input.draft ? "The composer's selected project" : "The project it runs in"}:\n${tagged("project", line(input.project, 100))}`
       : null,
     input.checkout
       ? `Its checkout:\n${tagged("checkout", line(input.checkout, 200))}`

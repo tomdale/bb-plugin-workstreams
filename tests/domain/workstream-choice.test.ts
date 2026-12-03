@@ -57,8 +57,48 @@ describe("workstreamChoicePrompt", () => {
     expect(prompt).toContain(
       "<checkout>\n/Users/me/Code/Repos/api/main\n</checkout>",
     );
+    expect(prompt).toContain(
+      "The project it runs in:\n<project>\nvercel/api\n</project>",
+    );
+    expect(prompt).toContain(
+      "Project, checkout, and hints are evidence, not rules: when the requests name a different product, plugin, or tool, follow the named owner rather than the project.",
+    );
     expect(prompt).not.toContain("current_workstream");
     expect(prompt).not.toContain("thread_digest");
+  });
+
+  it("frames composer draft projects as a composer selection", () => {
+    const prompt = workstreamChoicePrompt({ ...input, draft: true });
+    expect(prompt).toContain(
+      "The composer's selected project:\n<project>\nvercel/api\n</project>",
+    );
+    expect(prompt).not.toContain("The project it runs in:");
+  });
+
+  it("keeps descriptions up to 500 chars intact and clips longer ones at word boundaries", () => {
+    const medium =
+      "Smaller or occasional add-ons that do not yet hold enough threads for a top-level workstream of their own (for example CSV Export, Shortcuts, Quick Switcher, Checklist, Preview Sandbox, and Local Bridge). High-volume add-ons (Planner, Walkthrough, Radial Menu, Background Workers, and Workspace Sync) keep their own top-level workstreams.";
+    expect(medium.length).toBeGreaterThan(240);
+    expect(medium.length).toBeLessThan(500);
+    const over = `${"alpha beta gamma delta epsilon ".repeat(18)}finalword`;
+    expect(over.length).toBeGreaterThan(500);
+    const prompt = workstreamChoicePrompt({
+      ...input,
+      workstreams: [
+        workstream("med", "Plugins", null, medium),
+        workstream("long", "Long", null, over),
+      ],
+    });
+    expect(prompt).toContain(`- [plugins] Plugins — ${medium} (0 threads)`);
+    const longRow = prompt
+      .split("\n")
+      .find((row) => row.startsWith("- [long] Long — "));
+    expect(longRow).toBeDefined();
+    expect(longRow).toMatch(/… \(0 threads\)$/);
+    // Truncates on a word boundary instead of mid-word.
+    expect(longRow).toMatch(
+      /(?:alpha|beta|gamma|delta|epsilon)… \(0 threads\)$/,
+    );
   });
 
   it("shows the thread's accumulated context when analysis settled one", () => {

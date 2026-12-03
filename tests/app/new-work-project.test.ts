@@ -130,16 +130,17 @@ it("holds a send until the project move ends", () => {
   }
 });
 
-it("asks the preview about your project, not a default its own answer supplied", async () => {
+it("asks the preview only about a project you chose, never an initial, supplied, or previous-draft project", async () => {
   vi.useFakeTimers();
   try {
     const route = vi.fn(deps.route);
     const work = new NewWork({ ...deps, route });
+    // BB resolves an initial project; it is not your choice.
     work.observeSelection({ projectId: "a" });
     work.observe("Look for plugins in the BB plugin market");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(route).toHaveBeenCalledTimes(1);
-    expect(route).toHaveBeenLastCalledWith(expect.any(String), "a");
+    expect(route).toHaveBeenLastCalledWith(expect.any(String), null);
 
     // The preview's workstream supplies project b, and the composer lands on it.
     work.supplyProject("b");
@@ -147,17 +148,28 @@ it("asks the preview about your project, not a default its own answer supplied",
     await vi.advanceTimersByTimeAsync(5_000);
     expect(route).toHaveBeenCalledTimes(1);
 
-    // Typing more asks again, still with the project that wasn't supplied.
+    // Typing more asks again, still with no project because you haven't picked one.
     work.observe("Look for plugins in the BB plugin market for PRs");
     await vi.advanceTimersByTimeAsync(1_000);
     expect(route).toHaveBeenCalledTimes(2);
-    expect(route).toHaveBeenLastCalledWith(expect.any(String), "a");
+    expect(route).toHaveBeenLastCalledWith(expect.any(String), null);
 
-    // A project you choose is asked about.
+    // A project you choose re-asks the preview with that project.
     work.observeSelection({ projectId: "c" });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(route).toHaveBeenCalledTimes(3);
     expect(route).toHaveBeenLastCalledWith(expect.any(String), "c");
+
+    // Sending clears your choice so the next draft does not inherit project c.
+    work.markSubmitted();
+    work.observe("");
+    work.observe("Investigate unrelated plugin metrics");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(route).toHaveBeenCalledTimes(4);
+    expect(route).toHaveBeenLastCalledWith(
+      "Investigate unrelated plugin metrics",
+      null,
+    );
     work.dispose();
   } finally {
     vi.useRealTimers();

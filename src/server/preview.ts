@@ -15,6 +15,7 @@ import {
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
 import { workstreamPath } from "../domain/workstream-path.ts";
+import { NO_PROJECT } from "../domain/workstreamProject.ts";
 import type { GitHubContextFetcher } from "./githubContext/fetcher.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
 import type { Inference } from "./model.ts";
@@ -77,9 +78,10 @@ export class ComposerPreview {
     const mentioned = this.mentionedWorkstream(text, explain);
     if (mentioned) return mentioned;
     const projects = await this.deps.sdk().projects.list();
-    const project = options.pickedProjectId
-      ? (projects.find((p) => p.id === options.pickedProjectId)?.name ?? null)
-      : null;
+    const project =
+      options.pickedProjectId && options.pickedProjectId !== NO_PROJECT
+        ? (projects.find((p) => p.id === options.pickedProjectId)?.name ?? null)
+        : null;
     const choice = this.deps.workstreamChoice.draft(project);
     const githubContext = this.deps.githubContext
       ? await this.deps.githubContext.fetchForText(text, {

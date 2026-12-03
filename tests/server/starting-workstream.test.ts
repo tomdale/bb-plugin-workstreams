@@ -1,4 +1,5 @@
 import { DEFAULT_MODELS } from "../../src/domain/prefs.ts";
+import { NO_PROJECT } from "../../src/domain/workstreamProject.ts";
 /**
  * How a new thread gets its first workstream and title: the workstream you
  * picked in the composer, the workstream whose ＋ opened it, the
@@ -407,5 +408,33 @@ describe("the composer's preview", () => {
     expect(world.completions.at(-1)).toMatchObject({
       model: DEFAULT_MODELS.composer.model,
     });
+  });
+
+  it("frames a picked project as a composer selection and omits No project", async () => {
+    world = await fakeWorld({
+      complete: () =>
+        JSON.stringify({
+          title: { verb: "Investigating", subject: "usage metrics" },
+          workstream: null,
+          propose: null,
+          scopeShift: false,
+        }),
+    });
+    await world.harness.behavior.callRpc("preview", {
+      prompt: "Check why usage metrics are missing",
+      pickedProjectId: "proj_1",
+    });
+    expect(world.completions.at(-1)!.prompt).toContain(
+      "The composer's selected project:\n<project>\nZebracorn\n</project>",
+    );
+    expect(world.completions.at(-1)!.prompt).not.toContain(
+      "The project it runs in:",
+    );
+
+    await world.harness.behavior.callRpc("preview", {
+      prompt: "Check why usage metrics are missing",
+      pickedProjectId: NO_PROJECT,
+    });
+    expect(world.completions.at(-1)!.prompt).not.toContain("<project>");
   });
 });

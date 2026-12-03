@@ -188,6 +188,7 @@ export class WorkstreamChoice {
   ): Omit<WorkstreamChoiceInput, "requests" | "title"> {
     return {
       project,
+      draft: true,
       checkout: null,
       workstreams: this.deps.workstreamStore.list(),
       counts: this.counts(),

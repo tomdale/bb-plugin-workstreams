@@ -36,6 +36,9 @@ describe("start call", () => {
     expect(prompt).toContain("and choose its workstream");
     expect(prompt).toContain("[billing] Billing");
     expect(prompt).toContain("<hint>");
+    expect(prompt).toContain(
+      "The project it runs in:\n<project>\natlas\n</project>",
+    );
     // The opening request is the evidence once, not again as a requests block.
     expect(prompt.match(/<opening_request>/g)).toHaveLength(1);
     expect(Object.keys(startSchema(root).properties as object)).toEqual([
@@ -128,5 +131,16 @@ describe("start call", () => {
     expect(prompt.match(/<\/opening_request>/g)).toHaveLength(1);
     // Prompts without fetched GitHub metadata omit the block.
     expect(startPrompt(root)).not.toContain("<github_context>");
+  });
+
+  it("frames composer draft projects differently from running threads", () => {
+    const prompt = startPrompt({
+      ...root,
+      choice: { ...root.choice!, draft: true },
+    });
+    expect(prompt).toContain(
+      "The composer's selected project:\n<project>\natlas\n</project>",
+    );
+    expect(prompt).not.toContain("The project it runs in:");
   });
 });
