@@ -379,4 +379,60 @@ describe("PrApprovalForm", () => {
       view.getByLabelText("Pull request description markdown"),
     ).toBeTruthy();
   });
+
+  it("displays code evidence diffstat, Not pushed warning, and Commits & files view", () => {
+    const view = renderSlot(
+      { component: PrApprovalForm },
+      {
+        pullRequests: [
+          {
+            ...singlePr,
+            pushed: false,
+            stats: {
+              filesChanged: 2,
+              additions: 45,
+              deletions: 7,
+              totalCommits: 2,
+            },
+            commits: [
+              { sha: "8b17f041234", subject: "feat: add evidence" },
+              { sha: "e682bdc5678", subject: "test: cover diffstat" },
+            ],
+            files: [
+              {
+                path: "src/a.ts",
+                additions: 30,
+                deletions: 7,
+                status: "modified",
+              },
+              {
+                path: "src/b.ts",
+                additions: 15,
+                deletions: 0,
+                status: "added",
+              },
+            ],
+          },
+        ],
+        disabled: false,
+        cancelDisabled: false,
+        onSubmit: vi.fn(),
+        onCancel: vi.fn(),
+      },
+    );
+
+    expect(view.getByText(/2 commits/)).toBeTruthy();
+    expect(view.getByText(/2 files/)).toBeTruthy();
+    expect(view.getByText("+45")).toBeTruthy();
+    expect(view.getByText("−7")).toBeTruthy();
+    expect(view.getByText("Not pushed")).toBeTruthy();
+
+    fireEvent.click(view.getByRole("button", { name: "Commits & files" }));
+    const evidence = view.container.querySelector("[data-ws-pr-evidence]");
+    expect(evidence).not.toBeNull();
+    expect(evidence?.textContent).toContain("8b17f04");
+    expect(evidence?.textContent).toContain("feat: add evidence");
+    expect(evidence?.textContent).toContain("src/a.ts");
+    expect(evidence?.textContent).toContain("src/b.ts");
+  });
 });

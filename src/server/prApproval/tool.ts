@@ -9,6 +9,7 @@ import {
   PR_APPROVAL_TOOL_NAME,
   prApprovalResponseSchema,
   prApprovalToolInputSchema,
+  type PrApprovalCodeEvidence,
   type PrApprovalDraft,
   type PrApprovalExisting,
   type PrApprovalPayload,
@@ -39,36 +40,79 @@ export type ExistingPrLookup = (
   signal?: AbortSignal,
 ) => Promise<PrApprovalExisting | null> | PrApprovalExisting | null;
 
+export type BranchEvidenceLookup = (
+  pr: Pick<PrApprovalDraft, "base" | "head" | "repository">,
+  threadId: string,
+  signal?: AbortSignal,
+) => Promise<PrApprovalCodeEvidence | null> | PrApprovalCodeEvidence | null;
+
+function payloadByteLength(payload: PrApprovalPayload): number {
+  return new TextEncoder().encode(JSON.stringify(payload)).length;
+}
+
 function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
-async function enrichWithExisting(
+async function enrichPayload(
   payload: PrApprovalPayload,
   lookupExisting: ExistingPrLookup | undefined,
+  lookupEvidence: BranchEvidenceLookup | undefined,
   threadId: string,
   signal?: AbortSignal,
 ): Promise<PrApprovalPayload> {
-  if (!lookupExisting) return payload;
-  const hasUpdates = payload.pullRequests.some((pr) => pr.action === "update");
-  if (!hasUpdates) return payload;
+  if (!lookupExisting && !lookupEvidence) return payload;
 
   const enrichedItems = await Promise.all(
     payload.pullRequests.map(async (pr) => {
-      if (pr.action !== "update") return pr;
-      try {
-        const existing = await lookupExisting(pr, threadId, signal);
-        if (!existing) return pr;
-        return {
-          ...pr,
-          existing,
-          ...(pr.draft === undefined && existing.draft !== undefined
-            ? { draft: existing.draft }
-            : {}),
-        };
-      } catch {
-        return pr;
+      let next = pr;
+      if (lookupExisting && pr.action === "update") {
+        try {
+          const existing = await lookupExisting(pr, threadId, signal);
+          if (existing) {
+            next = {
+              ...next,
+              existing,
+              ...(next.draft === undefined && existing.draft !== undefined
+                ? { draft: existing.draft }
+                : {}),
+            };
+          }
+        } catch {
+          /* Best-effort baseline lookup. */
+        }
       }
+      if (
+        lookupEvidence &&
+        (next.commits === undefined ||
+          next.stats === undefined ||
+          next.files === undefined ||
+          next.pushed === undefined)
+      ) {
+        try {
+          const evidence = await lookupEvidence(next, threadId, signal);
+          if (evidence) {
+            next = {
+              ...next,
+              ...(next.commits === undefined && evidence.commits?.length
+                ? { commits: evidence.commits }
+                : {}),
+              ...(next.stats === undefined && evidence.stats !== undefined
+                ? { stats: evidence.stats }
+                : {}),
+              ...(next.files === undefined && evidence.files?.length
+                ? { files: evidence.files }
+                : {}),
+              ...(next.pushed === undefined && evidence.pushed !== undefined
+                ? { pushed: evidence.pushed }
+                : {}),
+            };
+          }
+        } catch {
+          /* Best-effort local git inspection. */
+        }
+      }
+      return next;
     }),
   );
 
@@ -76,20 +120,28 @@ async function enrichWithExisting(
     ...payload,
     pullRequests: enrichedItems,
   };
-  // Drop existing baselines if attaching them would push the card over BB's payload cap.
-  if (
-    new TextEncoder().encode(JSON.stringify(candidate)).length >
-    MAX_INTERACTION_PAYLOAD_BYTES
-  ) {
-    return payload;
+  if (payloadByteLength(candidate) <= MAX_INTERACTION_PAYLOAD_BYTES) {
+    return candidate;
   }
-  return candidate;
+  // If enriched file/commit lists push the card over BB's payload cap, keep
+  // compact stats and update baselines first, then fall back to the base payload.
+  const withoutLists: PrApprovalPayload = {
+    ...payload,
+    pullRequests: enrichedItems.map(
+      ({ files: _f, commits: _c, ...rest }) => rest,
+    ),
+  };
+  if (payloadByteLength(withoutLists) <= MAX_INTERACTION_PAYLOAD_BYTES) {
+    return withoutLists;
+  }
+  return payload;
 }
 
 export function registerPrApprovalTool(
   bb: BbPluginApi,
   store?: QuestionStore,
   lookupExisting?: ExistingPrLookup,
+  lookupEvidence?: BranchEvidenceLookup,
 ): void {
   bb.agents.registerTool({
     name: PR_APPROVAL_TOOL_NAME,
@@ -113,9 +165,10 @@ export function registerPrApprovalTool(
           error instanceof Error ? error.message : String(error),
         );
       }
-      const payload = await enrichWithExisting(
+      const payload = await enrichPayload(
         basePayload,
         lookupExisting,
+        lookupEvidence,
         ctx.threadId,
         ctx.signal,
       );

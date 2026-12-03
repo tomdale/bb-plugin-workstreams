@@ -5,7 +5,29 @@ import type {
 } from "../../server/prApproval/contracts.ts";
 import type { QuestionAttachment } from "../question/question-form-state.ts";
 
-export type PrBodyMode = "preview" | "edit" | "diff";
+export type PrBodyMode = "preview" | "edit" | "diff" | "evidence";
+
+export function hasCodeEvidence(pr: PrApprovalDraft): boolean {
+  return Boolean(
+    (pr.commits && pr.commits.length > 0) ||
+    (pr.files && pr.files.length > 0) ||
+    pr.stats !== undefined,
+  );
+}
+
+export function hasCodeEvidenceLists(pr: PrApprovalDraft): boolean {
+  return Boolean(
+    (pr.commits && pr.commits.length > 0) || (pr.files && pr.files.length > 0),
+  );
+}
+
+export function codeEvidenceTabLabel(pr: PrApprovalDraft): string {
+  const hasCommits = Boolean(pr.commits && pr.commits.length > 0);
+  const hasFiles = Boolean(pr.files && pr.files.length > 0);
+  if (hasCommits && hasFiles) return "Commits & files";
+  if (hasCommits) return "Commits";
+  return "Files";
+}
 
 export interface PrDraftEditState {
   title: string;
@@ -262,7 +284,8 @@ export function restorePrApprovalState(
         typeof (saved as { body?: unknown }).body === "string" &&
         ((saved as { mode?: unknown }).mode === "preview" ||
           (saved as { mode?: unknown }).mode === "edit" ||
-          (saved as { mode?: unknown }).mode === "diff")
+          (saved as { mode?: unknown }).mode === "diff" ||
+          (saved as { mode?: unknown }).mode === "evidence")
       ) {
         const entry = saved as {
           title: string;

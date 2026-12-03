@@ -36,6 +36,30 @@ export function buildPrApprovalPayload(
         ...(draft !== undefined ? { draft } : {}),
         ...(item.number !== undefined ? { number: item.number } : {}),
         ...(item.url !== undefined ? { url: item.url.trim() } : {}),
+        ...(item.commits?.length
+          ? {
+              commits: item.commits.map((commit) => ({
+                sha: commit.sha.trim(),
+                subject: commit.subject.trim(),
+              })),
+            }
+          : {}),
+        ...(item.stats !== undefined ? { stats: item.stats } : {}),
+        ...(item.files?.length
+          ? {
+              files: item.files.map((file) => ({
+                path: file.path.trim(),
+                ...(file.additions !== undefined
+                  ? { additions: file.additions }
+                  : {}),
+                ...(file.deletions !== undefined
+                  ? { deletions: file.deletions }
+                  : {}),
+                ...(file.status !== undefined ? { status: file.status } : {}),
+              })),
+            }
+          : {}),
+        ...(item.pushed !== undefined ? { pushed: item.pushed } : {}),
       };
     }),
   };

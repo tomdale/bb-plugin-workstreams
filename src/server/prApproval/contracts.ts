@@ -10,8 +10,65 @@ export const MAX_PR_TITLE_LENGTH = 256;
 export const MAX_PR_BODY_LENGTH = 40_000;
 export const MAX_PR_SUMMARY_LENGTH = 1000;
 export const MAX_PR_FEEDBACK_LENGTH = 4096;
+export const MAX_PR_COMMITS = 30;
+export const MAX_PR_FILES = 50;
 
 const nonBlank = (value: string) => value.trim().length > 0;
+const HEX_SHA = /^[0-9a-f]{4,40}$/i;
+
+export const PR_FILE_STATUSES = [
+  "added",
+  "modified",
+  "deleted",
+  "renamed",
+] as const;
+export type PrFileStatus = (typeof PR_FILE_STATUSES)[number];
+
+export const prApprovalCommitSchema = z.strictObject({
+  sha: z
+    .string()
+    .min(4)
+    .max(40)
+    .refine((value) => HEX_SHA.test(value.trim()), "SHA must be hexadecimal")
+    .describe("Commit hash (short or full)."),
+  subject: z
+    .string()
+    .min(1)
+    .max(300)
+    .refine(nonBlank, "Commit subject cannot be blank")
+    .describe("First line of the commit message."),
+});
+export type PrApprovalCommit = z.infer<typeof prApprovalCommitSchema>;
+
+export const prApprovalStatsSchema = z.strictObject({
+  filesChanged: z.number().int().nonnegative(),
+  additions: z.number().int().nonnegative(),
+  deletions: z.number().int().nonnegative(),
+  totalCommits: z.number().int().nonnegative().optional(),
+});
+export type PrApprovalStats = z.infer<typeof prApprovalStatsSchema>;
+
+export const prApprovalFileSchema = z.strictObject({
+  path: z
+    .string()
+    .min(1)
+    .max(500)
+    .refine(nonBlank, "File path cannot be blank"),
+  additions: z.number().int().nonnegative().optional(),
+  deletions: z.number().int().nonnegative().optional(),
+  status: z.enum(PR_FILE_STATUSES).optional(),
+});
+export type PrApprovalFile = z.infer<typeof prApprovalFileSchema>;
+
+export const prApprovalCodeEvidenceSchema = z.object({
+  commits: z.array(prApprovalCommitSchema).max(MAX_PR_COMMITS).optional(),
+  stats: prApprovalStatsSchema.optional(),
+  files: z.array(prApprovalFileSchema).max(MAX_PR_FILES).optional(),
+  pushed: z.boolean().optional(),
+});
+export type PrApprovalCodeEvidence = z.infer<
+  typeof prApprovalCodeEvidenceSchema
+>;
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -85,6 +142,29 @@ const prDraftToolItemSchema = z.strictObject({
     .describe(
       'Canonical GitHub URL of the pull request when action is "update".',
     ),
+  commits: z
+    .array(prApprovalCommitSchema)
+    .max(MAX_PR_COMMITS)
+    .optional()
+    .describe(
+      "Optional commits included in base..head. Omit to let Workstreams read them from the thread checkout.",
+    ),
+  stats: prApprovalStatsSchema
+    .optional()
+    .describe(
+      "Optional diffstat summary (filesChanged, additions, deletions, totalCommits). Omit to let Workstreams read it from the thread checkout.",
+    ),
+  files: z
+    .array(prApprovalFileSchema)
+    .max(MAX_PR_FILES)
+    .optional()
+    .describe(
+      "Optional changed file entries for base...head. Omit to let Workstreams read them from the thread checkout.",
+    ),
+  pushed: z
+    .boolean()
+    .optional()
+    .describe("Optional flag indicating whether head is pushed to origin."),
 });
 
 export const prApprovalToolInputSchema = z.strictObject({
@@ -127,6 +207,10 @@ export const prApprovalDraftSchema = z.object({
   url: z.string().min(1).optional(),
   /** Current live PR snapshot on GitHub when action is "update", for diffing. */
   existing: prApprovalExistingSchema.optional(),
+  commits: z.array(prApprovalCommitSchema).max(MAX_PR_COMMITS).optional(),
+  stats: prApprovalStatsSchema.optional(),
+  files: z.array(prApprovalFileSchema).max(MAX_PR_FILES).optional(),
+  pushed: z.boolean().optional(),
 });
 export type PrApprovalDraft = z.infer<typeof prApprovalDraftSchema>;
 

@@ -1119,6 +1119,11 @@ supersession lifecycle as `AskUserQuestion`:
   its tracked PR store (or a bounded `gh` read) and opens the card on a
   **Changes** diff view showing title, state, and description differences
   against GitHub.
+- Workstreams reads `base..head` commits, three-dot diffstat (`filesChanged`,
+  `+additions`, `−deletions`), changed files, and local push status from the
+  thread's checkout when the agent omits them (or displays values passed by the
+  agent). The card displays a compact diffstat summary (plus **Not pushed** when
+  `origin/<head>` does not match `head`) and a **Commits & files** panel view.
 - Click the title (or its edit icon) to edit it inline, flip the description
   between **Preview**, **Edit**, and **Your edits** (once modified) to inspect
   your diff against the agent's proposal, or switch between **Ready** and

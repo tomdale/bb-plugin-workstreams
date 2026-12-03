@@ -25,6 +25,43 @@ const singlePr: PrApprovalDraft = {
   base: "main",
   title: "Add dedicated pull request approval card",
   draft: false,
+  pushed: true,
+  stats: { filesChanged: 6, additions: 412, deletions: 28, totalCommits: 3 },
+  commits: [
+    {
+      sha: "8b17f04",
+      subject:
+        "feat(pr-approval): add RequestPullRequestApproval tool and card",
+    },
+    {
+      sha: "e682bdc",
+      subject: "fix(pr-approval): keep review card below sticky header",
+    },
+    {
+      sha: "e90637a",
+      subject: "feat(pr-approval): add stack rail, diffs, and expand dialog",
+    },
+  ],
+  files: [
+    {
+      path: "src/server/prApproval/contracts.ts",
+      additions: 148,
+      deletions: 0,
+      status: "added",
+    },
+    {
+      path: "src/app/prApproval/PrApprovalForm.tsx",
+      additions: 196,
+      deletions: 14,
+      status: "modified",
+    },
+    {
+      path: "src/app/prApproval/PrDiffView.tsx",
+      additions: 68,
+      deletions: 14,
+      status: "added",
+    },
+  ],
   body: `Replaces generic \`AskUserQuestion\` artifacts with a pull request review card built for approving GitHub PRs before publishing.
 
 ## What changed
@@ -47,6 +84,15 @@ const draftPr: PrApprovalDraft = {
   base: "main",
   title: "Virtualize long workstream groups in the sidebar",
   draft: true,
+  pushed: false,
+  stats: { filesChanged: 4, additions: 185, deletions: 42, totalCommits: 2 },
+  commits: [
+    { sha: "4a19d2b", subject: "wip(sidebar): add row window calculator" },
+    {
+      sha: "7c02f1e",
+      subject: "wip(sidebar): wire virtualized list container",
+    },
+  ],
   body: `Work-in-progress virtualization for workstreams holding more than 40 open threads.
 
 ## Still to check

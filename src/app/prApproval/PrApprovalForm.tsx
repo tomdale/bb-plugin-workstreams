@@ -31,6 +31,7 @@ import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { formatQuestionText } from "../question/question-markdown.ts";
 import { Hint } from "../Hint.tsx";
+import { PrCodeEvidenceView } from "./PrCodeEvidenceView.tsx";
 import { PrDiffView } from "./PrDiffView.tsx";
 import {
   actionHeading,
@@ -38,9 +39,12 @@ import {
   approveButtonLabel,
   buildPrApprovalResponse,
   canSubmitChanges,
+  codeEvidenceTabLabel,
   draftStateFor,
   firstUnviewedPrIndex,
   githubCompareUrl,
+  hasCodeEvidence,
+  hasCodeEvidenceLists,
   isPrEdited,
   isStackChainBroken,
   restorePrApprovalState,
@@ -609,10 +613,20 @@ export function PrApprovalForm({
   const hasExistingBaseline =
     currentPr.action === "update" && currentPr.existing !== undefined;
   const showDiffOption = hasExistingBaseline || currentEdited;
+  const showEvidenceStrip =
+    hasCodeEvidence(currentPr) || currentPr.pushed === false;
+  const showEvidenceTab = hasCodeEvidenceLists(currentPr);
+  const evidenceLabel = codeEvidenceTabLabel(currentPr);
   const activeMode: PrBodyMode =
     currentDraft.mode === "diff" && !showDiffOption
       ? "preview"
-      : currentDraft.mode;
+      : currentDraft.mode === "evidence" && !showEvidenceTab
+        ? "preview"
+        : currentDraft.mode;
+  const commitCount =
+    currentPr.stats?.totalCommits ?? currentPr.commits?.length ?? 0;
+  const fileCount =
+    currentPr.stats?.filesChanged ?? currentPr.files?.length ?? 0;
   const chainBroken = isStackChainBroken(pullRequests, safeIndex);
   const hasDraftFeedbackHidden =
     !formState.requestingChanges &&
@@ -853,6 +867,75 @@ export function PrApprovalForm({
           </div>
         </div>
 
+        {showEvidenceStrip ? (
+          <div
+            data-ws-pr-evidence-summary=""
+            className="mt-1 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+          >
+            {hasCodeEvidence(currentPr) ? (
+              showEvidenceTab ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    updateCurrentDraft((draft) => ({
+                      ...draft,
+                      mode: activeMode === "evidence" ? "preview" : "evidence",
+                    }))
+                  }
+                  className="cursor-pointer rounded text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default"
+                >
+                  {commitCount > 0 ? (
+                    <span className="tabular-nums">
+                      {commitCount} {commitCount === 1 ? "commit" : "commits"}
+                      {fileCount > 0 || currentPr.stats ? ", " : ""}
+                    </span>
+                  ) : null}
+                  {fileCount > 0 ? (
+                    <span className="tabular-nums">
+                      {fileCount} {fileCount === 1 ? "file" : "files"}
+                      {currentPr.stats ? ", " : ""}
+                    </span>
+                  ) : null}
+                  {currentPr.stats ? (
+                    <span className="tabular-nums">
+                      <span className="text-(--ws-complete-text)">
+                        +{currentPr.stats.additions}
+                      </span>{" "}
+                      <span className="text-(--ws-failed-text)">
+                        −{currentPr.stats.deletions}
+                      </span>
+                    </span>
+                  ) : null}
+                </button>
+              ) : (
+                <span className="tabular-nums">
+                  {commitCount > 0
+                    ? `${commitCount} ${commitCount === 1 ? "commit" : "commits"}, `
+                    : ""}
+                  {fileCount} {fileCount === 1 ? "file" : "files"}
+                  {currentPr.stats ? (
+                    <>
+                      ,{" "}
+                      <span className="text-(--ws-complete-text)">
+                        +{currentPr.stats.additions}
+                      </span>{" "}
+                      <span className="text-(--ws-failed-text)">
+                        −{currentPr.stats.deletions}
+                      </span>
+                    </>
+                  ) : null}
+                </span>
+              )
+            ) : null}
+            {currentPr.pushed === false ? (
+              <span className="font-medium text-(--ws-needs-input-text)">
+                Not pushed
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
         {chainBroken ? (
           <p
             role="status"
@@ -879,8 +962,10 @@ export function PrApprovalForm({
         >
           <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-border/70 py-1 pl-3 pr-1.5 text-xs">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="font-medium text-foreground">Description</span>
-              {bodyEdited ? (
+              <span className="font-medium text-foreground">
+                {activeMode === "evidence" ? evidenceLabel : "Description"}
+              </span>
+              {activeMode !== "evidence" && bodyEdited ? (
                 <span className="text-muted-foreground">Edited</span>
               ) : null}
             </div>
@@ -955,6 +1040,27 @@ export function PrApprovalForm({
                   Your edits
                 </button>
               ) : null}
+              {showEvidenceTab ? (
+                <button
+                  type="button"
+                  aria-pressed={activeMode === "evidence"}
+                  disabled={disabled}
+                  onClick={() =>
+                    updateCurrentDraft((draft) => ({
+                      ...draft,
+                      mode: "evidence",
+                    }))
+                  }
+                  className={cn(
+                    "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                    activeMode === "evidence"
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {evidenceLabel}
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -962,7 +1068,9 @@ export function PrApprovalForm({
             key={`${currentPr.id}:${activeMode}`}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto"
           >
-            {activeMode === "diff" ? (
+            {activeMode === "evidence" ? (
+              <PrCodeEvidenceView pr={currentPr} />
+            ) : activeMode === "diff" ? (
               <PrDiffView {...diffTarget} />
             ) : activeMode === "preview" ? (
               currentDraft.body.trim().length > 0 ? (

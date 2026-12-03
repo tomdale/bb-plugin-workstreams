@@ -348,4 +348,65 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
     expect(parsed.pullRequests[0]?.editedFields).toEqual(["draft"]);
   });
+
+  it("enriches PRs with branch code evidence without overwriting agent-supplied fields", async () => {
+    host = createTestPluginHost({ pluginId: "workstreams" });
+    const db = openDatabase(host.bb);
+    const store = new QuestionStore(db, host.bb);
+    registerPrApprovalTool(host.bb, store, undefined, async () => ({
+      commits: [{ sha: "1234abc", subject: "from git checkout" }],
+      stats: { filesChanged: 2, additions: 40, deletions: 5, totalCommits: 1 },
+      files: [
+        { path: "src/a.ts", additions: 40, deletions: 5, status: "modified" },
+      ],
+      pushed: false,
+    }));
+
+    const call = host.harness.behavior.callAgentTool(
+      PR_APPROVAL_TOOL_NAME,
+      {
+        pullRequests: [
+          {
+            ...sampleInput.pullRequests[0]!,
+            commits: [{ sha: "aaaa111", subject: "explicit agent commit" }],
+          },
+        ],
+      },
+      { threadId: "thr_evidence" },
+    );
+
+    const interaction = await waitForInteraction(host);
+    const pending = store.pending("thr_evidence")!;
+    expect(isPrApprovalPayload(pending.payload)).toBe(true);
+    if (isPrApprovalPayload(pending.payload)) {
+      const pr = pending.payload.pullRequests[0]!;
+      expect(pr.commits).toEqual([
+        { sha: "aaaa111", subject: "explicit agent commit" },
+      ]);
+      expect(pr.stats).toEqual({
+        filesChanged: 2,
+        additions: 40,
+        deletions: 5,
+        totalCommits: 1,
+      });
+      expect(pr.files).toEqual([
+        { path: "src/a.ts", additions: 40, deletions: 5, status: "modified" },
+      ]);
+      expect(pr.pushed).toBe(false);
+    }
+
+    host.harness.submitInteraction(interaction.id, {
+      kind: "pull-request-approval",
+      decision: "approved",
+      pullRequests: [
+        {
+          id: "pr0",
+          title: sampleInput.pullRequests[0]!.title,
+          body: sampleInput.pullRequests[0]!.body,
+          draft: false,
+        },
+      ],
+    });
+    await call;
+  });
 });

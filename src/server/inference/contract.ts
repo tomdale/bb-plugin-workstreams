@@ -10,6 +10,7 @@ import {
   PULL_REQUEST_BATCH_SIZE,
   pullRequestLookupSchema,
 } from "../../domain/pullRequests.ts";
+import { prApprovalCodeEvidenceSchema } from "../prApproval/contracts.ts";
 import { documentWorkstreamSchema } from "../../domain/postTurn/message.ts";
 
 /** RPC between the plugin server and its `bb.host` entry on the machine. */
@@ -66,6 +67,22 @@ export const hostContract = defineRpcContract({
       .strict(),
     output: z.object({
       results: z.array(githubContextLookupSchema).max(GITHUB_CONTEXT_MAX_URLS),
+    }),
+  },
+  /**
+   * Reads read-only git code evidence (commits, diffstat, changed files, and
+   * pushed status) for a proposed PR's base..head range in a local checkout.
+   */
+  readBranchEvidence: {
+    input: z
+      .object({
+        workspacePath: z.string().min(1).max(2000),
+        base: z.string().min(1).max(300),
+        head: z.string().min(1).max(300),
+      })
+      .strict(),
+    output: z.object({
+      evidence: prApprovalCodeEvidenceSchema.nullable(),
     }),
   },
   /**

@@ -673,68 +673,96 @@ export default async function plugin(bb: BbPluginApi) {
     ).results;
   const pullRequestStore = new PullRequestStore(db);
   registerQuestionTool(bb, questions);
-  registerPrApprovalTool(bb, questions, async (pr, threadId, signal) => {
-    const repoLower = pr.repository.toLowerCase();
-    const targetUrl =
-      pr.url ??
-      (pr.number !== undefined &&
-      /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(pr.repository)
-        ? `https://github.com/${pr.repository}/pull/${pr.number}`
-        : null);
-    // 1. Fast path: already tracked in Workstreams' local PR store.
-    const cached = pullRequestStore
-      .all()
-      .find(
-        ({ item }) =>
-          (targetUrl && item.url === targetUrl) ||
-          (pr.number !== undefined &&
-            item.repository.toLowerCase() === repoLower &&
-            item.number === pr.number),
-      );
-    if (cached) {
-      return {
-        title: cached.item.title,
-        body: cached.item.body,
-        draft: cached.item.status === "draft",
-      };
-    }
-    if (!targetUrl) return null;
-    // 2. Bounded live read on an active machine so updates still show a real
-    //    diff even when the PR wasn't tracked yet; never wakes a machine.
-    let hostname = "github.com";
-    try {
-      hostname = new URL(targetUrl).hostname;
-    } catch {
-      return null;
-    }
-    let preferredHostId: string | null = null;
-    try {
-      const thread = await bb.sdk.threads.get({ threadId });
-      if (thread.environmentId) {
-        const environment = await bb.sdk.environments.get({
-          environmentId: thread.environmentId,
-        });
-        preferredHostId = environment.hostId ?? null;
+  registerPrApprovalTool(
+    bb,
+    questions,
+    async (pr, threadId, signal) => {
+      const repoLower = pr.repository.toLowerCase();
+      const targetUrl =
+        pr.url ??
+        (pr.number !== undefined &&
+        /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(pr.repository)
+          ? `https://github.com/${pr.repository}/pull/${pr.number}`
+          : null);
+      // 1. Fast path: already tracked in Workstreams' local PR store.
+      const cached = pullRequestStore
+        .all()
+        .find(
+          ({ item }) =>
+            (targetUrl && item.url === targetUrl) ||
+            (pr.number !== undefined &&
+              item.repository.toLowerCase() === repoLower &&
+              item.number === pr.number),
+        );
+      if (cached) {
+        return {
+          title: cached.item.title,
+          body: cached.item.body,
+          draft: cached.item.status === "draft",
+        };
       }
-    } catch {
-      /* Fall back to any active configured host. */
-    }
-    const hostId = await githubContextHost(preferredHostId);
-    if (!hostId) return null;
-    const results = await readPullRequestsOnHost(
-      hostId,
-      { hostname, urls: [targetUrl] },
-      3_500,
-      signal,
-    );
-    const first = results[0];
-    if (first?.outcome !== "found") return null;
-    return {
-      title: first.pullRequest.title,
-      body: first.pullRequest.body,
-      draft: first.pullRequest.isDraft,
-    };
-  });
+      if (!targetUrl) return null;
+      // 2. Bounded live read on an active machine so updates still show a real
+      //    diff even when the PR wasn't tracked yet; never wakes a machine.
+      let hostname = "github.com";
+      try {
+        hostname = new URL(targetUrl).hostname;
+      } catch {
+        return null;
+      }
+      let preferredHostId: string | null = null;
+      try {
+        const thread = await bb.sdk.threads.get({ threadId });
+        if (thread.environmentId) {
+          const environment = await bb.sdk.environments.get({
+            environmentId: thread.environmentId,
+          });
+          preferredHostId = environment.hostId ?? null;
+        }
+      } catch {
+        /* Fall back to any active configured host. */
+      }
+      const hostId = await githubContextHost(preferredHostId);
+      if (!hostId) return null;
+      const results = await readPullRequestsOnHost(
+        hostId,
+        { hostname, urls: [targetUrl] },
+        3_500,
+        signal,
+      );
+      const first = results[0];
+      if (first?.outcome !== "found") return null;
+      return {
+        title: first.pullRequest.title,
+        body: first.pullRequest.body,
+        draft: first.pullRequest.isDraft,
+      };
+    },
+    async (pr, threadId, signal) => {
+      const thread = await bb.sdk.threads.get({ threadId });
+      if (!thread.environmentId) return null;
+      const environment = await bb.sdk.environments.get({
+        environmentId: thread.environmentId,
+      });
+      if (!environment.hostId || !environment.path) return null;
+      const machine = await bb.sdk.hosts.get({ hostId: environment.hostId });
+      if (
+        machine.status !== "connected" ||
+        machine.lifecycle.phase !== "active"
+      )
+        return null;
+      const response = await hostRpc.call(
+        "readBranchEvidence",
+        {
+          workspacePath: environment.path,
+          base: pr.base,
+          head: pr.head,
+        },
+        { hostId: environment.hostId, timeoutMs: 3_500, signal },
+      );
+      return response.evidence;
+    },
+  );
   const presentations = new PresentationStore(db);
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
