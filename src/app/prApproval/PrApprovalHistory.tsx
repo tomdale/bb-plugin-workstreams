@@ -22,6 +22,13 @@ import { safeExternalUrl } from "../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
 import { QuestionAttachment } from "../question/QuestionAttachment.tsx";
+import { PrDiffView } from "./PrDiffView.tsx";
+import { formatEditedFieldLabel } from "./pr-approval-state.ts";
+
+const COLLAPSED_STACK_LIMIT = 2;
+
+const RESOLVED_HISTORY_CARD_CLASS =
+  "relative mx-auto my-2 w-full min-w-0 max-w-4xl rounded-lg border border-border bg-card/50 px-4 py-3 text-foreground";
 
 function statusLabel(record: PrApprovalHistory): string {
   if (record.result) {
@@ -56,6 +63,9 @@ export function PrApprovalHistoryCard({
 }) {
   const scope = usePortalScopeProps();
   const [expanded, setExpanded] = useState(false);
+  const [diffOpenByKey, setDiffOpenByKey] = useState<Record<string, boolean>>(
+    {},
+  );
 
   const items = record.result
     ? record.result.pullRequests
@@ -66,7 +76,20 @@ export function PrApprovalHistoryCard({
       }));
   const count = items.length;
   const heading =
-    count > 1 ? `Pull request stack (${count})` : "Pull request review";
+    count > 1
+      ? expanded
+        ? "Pull request stack"
+        : `Pull request stack (${count})`
+      : "Pull request review";
+  const collapsedItems =
+    count > COLLAPSED_STACK_LIMIT + 1
+      ? items.slice(0, COLLAPSED_STACK_LIMIT)
+      : items;
+  const hiddenCount = items.length - collapsedItems.length;
+  const cardClass =
+    record.status === "pending"
+      ? cn(QUESTION_CARD_CLASS, "my-2")
+      : RESOLVED_HISTORY_CARD_CLASS;
 
   return (
     <div
@@ -76,7 +99,7 @@ export function PrApprovalHistoryCard({
       data-ws-question-result={
         record.result ? JSON.stringify(record.result) : undefined
       }
-      className={cn(QUESTION_CARD_CLASS, "my-2")}
+      className={cardClass}
       role="region"
       aria-label="Pull request review record"
     >
@@ -100,7 +123,7 @@ export function PrApprovalHistoryCard({
           </span>
           {!expanded ? (
             <span className="mt-1.5 block space-y-1.5">
-              {items.map((pr, index) => (
+              {collapsedItems.map((pr, index) => (
                 <span key={pr.id ?? index} className="block min-w-0 text-sm">
                   <span className="line-clamp-1 font-medium text-foreground [overflow-wrap:anywhere]">
                     {pr.title}
@@ -116,6 +139,12 @@ export function PrApprovalHistoryCard({
                   </span>
                 </span>
               ))}
+              {hiddenCount > 0 ? (
+                <span className="block text-xs text-muted-foreground">
+                  +{hiddenCount} more pull{" "}
+                  {hiddenCount === 1 ? "request" : "requests"}
+                </span>
+              ) : null}
               {record.result?.feedback ? (
                 <span className="line-clamp-2 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {record.result.feedback}
@@ -132,10 +161,14 @@ export function PrApprovalHistoryCard({
           className="mt-3 space-y-5 border-t border-border/60 pt-3"
         >
           {items.map((pr, index) => {
+            const key = pr.id ?? String(index);
             const prUrl = pr.url ? safeExternalUrl(pr.url) : null;
             const isDraft = pr.draft === true;
+            const hasBodyDiff = pr.original?.body !== undefined;
+            const showingDiff = hasBodyDiff && diffOpenByKey[key] === true;
+            const editedLabels = pr.editedFields?.map(formatEditedFieldLabel);
             return (
-              <section key={pr.id ?? index} className="min-w-0 space-y-2">
+              <section key={key} className="min-w-0 space-y-2">
                 <div>
                   <h3 className="m-0 text-[15px] font-semibold leading-[1.35] text-foreground [overflow-wrap:anywhere]">
                     {pr.title}
@@ -149,6 +182,7 @@ export function PrApprovalHistoryCard({
 
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {/* slop-ok: 2 matches PullRequestView and PullRequestList PR icon and tone */}
                     <span
                       aria-hidden="true"
                       className={cn(
@@ -202,14 +236,38 @@ export function PrApprovalHistoryCard({
                     {pr.draft !== undefined ? (
                       <span>{isDraft ? "Draft" : "Ready"}</span>
                     ) : null}
-                    {pr.editedFields?.length ? (
-                      <span>Edited {pr.editedFields.join(", ")}</span>
+                    {editedLabels?.length ? (
+                      <span>Edited {editedLabels.join(", ")}</span>
+                    ) : null}
+                    {hasBodyDiff ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDiffOpenByKey((prev) => ({
+                            ...prev,
+                            [key]: !prev[key],
+                          }))
+                        }
+                        className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+                      >
+                        {showingDiff ? "Show final" : "Show edits"}
+                      </button>
                     ) : null}
                   </div>
                 </div>
 
                 <div className="max-h-72 overflow-y-auto pt-1">
-                  {pr.body.trim().length > 0 ? (
+                  {showingDiff ? (
+                    <PrDiffView
+                      beforeTitle={pr.original?.title ?? pr.title}
+                      afterTitle={pr.title}
+                      beforeBody={pr.original?.body ?? pr.body}
+                      afterBody={pr.body}
+                      beforeDraft={pr.original?.draft}
+                      afterDraft={pr.draft}
+                      fileLabel="Your edits"
+                    />
+                  ) : pr.body.trim().length > 0 ? (
                     <Markdown content={pr.body} />
                   ) : (
                     <p className="m-0 text-xs text-muted-foreground">
@@ -224,7 +282,9 @@ export function PrApprovalHistoryCard({
           {record.result?.feedback || record.result?.attachments?.length ? (
             <div className="space-y-1.5 border-t border-border/60 pt-3">
               <p className="m-0 text-xs font-medium text-muted-foreground">
-                Requested changes
+                {record.result.feedbackTarget
+                  ? `Requested changes on ${record.result.feedbackTarget.title}`
+                  : "Requested changes"}
               </p>
               {record.result.feedback ? (
                 <p className="m-0 whitespace-pre-wrap break-words text-sm text-foreground">

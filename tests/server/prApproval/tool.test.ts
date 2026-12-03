@@ -277,4 +277,75 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     expect(parsed.decision).toBe("approved");
     expect(parsed.edited).toBe(false);
   });
+
+  it("enriches update PRs with existing GitHub snapshot and maps feedbackPrId to feedbackTarget", async () => {
+    host = createTestPluginHost({ pluginId: "workstreams" });
+    const db = openDatabase(host.bb);
+    const store = new QuestionStore(db, host.bb);
+    registerPrApprovalTool(host.bb, store, async () => ({
+      title: "Current GitHub title",
+      body: "Current GitHub body",
+      draft: true,
+    }));
+
+    const call = host.harness.behavior.callAgentTool(
+      PR_APPROVAL_TOOL_NAME,
+      {
+        pullRequests: [
+          {
+            action: "update",
+            repository: "tomdale/bb-plugin-workstreams",
+            head: "tomdale/fix-scroll",
+            base: "main",
+            number: 42,
+            title: "Proposed updated title",
+            body: "Proposed updated body",
+          },
+        ],
+      },
+      { threadId: "thr_update" },
+    );
+
+    const interaction = await waitForInteraction(host);
+    const pending = store.pending("thr_update")!;
+    expect(isPrApprovalPayload(pending.payload)).toBe(true);
+    if (isPrApprovalPayload(pending.payload)) {
+      expect(pending.payload.pullRequests[0]?.existing).toEqual({
+        title: "Current GitHub title",
+        body: "Current GitHub body",
+        draft: true,
+      });
+      // Seeded from existing.draft when agent omitted draft on update.
+      expect(pending.payload.pullRequests[0]?.draft).toBe(true);
+    }
+
+    host.harness.submitInteraction(interaction.id, {
+      kind: "pull-request-approval",
+      decision: "changes_requested",
+      feedback: "Keep the old bullet too.",
+      feedbackPrId: "pr0",
+      pullRequests: [
+        {
+          id: "pr0",
+          title: "Proposed updated title",
+          body: "Proposed updated body",
+          draft: false,
+        },
+      ],
+    });
+
+    const raw = (await call) as { content: Array<{ text?: string }> };
+    const parsed = prApprovalToolResultSchema.parse(
+      JSON.parse(raw.content[0]!.text!),
+    );
+    expect(parsed.decision).toBe("changes_requested");
+    expect(parsed.feedbackTarget).toEqual({
+      id: "pr0",
+      repository: "tomdale/bb-plugin-workstreams",
+      head: "tomdale/fix-scroll",
+      title: "Proposed updated title",
+      number: 42,
+    });
+    expect(parsed.pullRequests[0]?.editedFields).toEqual(["draft"]);
+  });
 });

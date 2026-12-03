@@ -97,6 +97,19 @@ describe("prApproval contracts and translation", () => {
         ],
       }).success,
     ).toBe(false);
+    expect(
+      prApprovalToolInputSchema.safeParse({
+        pullRequests: [
+          {
+            repository: "tomdale/repo",
+            head: "feat",
+            base: "main",
+            title: "x".repeat(257),
+            body: "",
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   it("tracks edited fields and original values on approval", () => {

@@ -143,6 +143,21 @@ export function buildPrApprovalToolResult(
   }));
 
   const feedback = response.feedback?.trim();
+  const targetItem =
+    response.decision === "changes_requested" && response.feedbackPrId
+      ? pullRequests.find((pr) => pr.id === response.feedbackPrId)
+      : undefined;
+  const feedbackTarget = targetItem
+    ? {
+        id: targetItem.id ?? response.feedbackPrId!,
+        repository: targetItem.repository,
+        head: targetItem.head,
+        title: targetItem.title,
+        ...(targetItem.number !== undefined
+          ? { number: targetItem.number }
+          : {}),
+      }
+    : undefined;
 
   return {
     kind: "pull-request-approval",
@@ -151,6 +166,7 @@ export function buildPrApprovalToolResult(
     ...(payload.summary !== undefined ? { summary: payload.summary } : {}),
     pullRequests,
     ...(feedback ? { feedback } : {}),
+    ...(feedbackTarget ? { feedbackTarget } : {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
     instruction: buildInstruction(response.decision, anyEdited),
     submission: response,

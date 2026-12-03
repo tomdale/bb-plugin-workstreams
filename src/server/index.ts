@@ -658,8 +658,83 @@ export default async function plugin(bb: BbPluginApi) {
     recaps,
     analyzer,
   });
+  const readPullRequestsOnHost = async (
+    hostId: string,
+    request: { hostname: string; urls: string[] },
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) =>
+    (
+      await hostRpc.call("readPullRequests", request, {
+        hostId,
+        timeoutMs,
+        signal,
+      })
+    ).results;
+  const pullRequestStore = new PullRequestStore(db);
   registerQuestionTool(bb, questions);
-  registerPrApprovalTool(bb, questions);
+  registerPrApprovalTool(bb, questions, async (pr, threadId, signal) => {
+    const repoLower = pr.repository.toLowerCase();
+    const targetUrl =
+      pr.url ??
+      (pr.number !== undefined &&
+      /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(pr.repository)
+        ? `https://github.com/${pr.repository}/pull/${pr.number}`
+        : null);
+    // 1. Fast path: already tracked in Workstreams' local PR store.
+    const cached = pullRequestStore
+      .all()
+      .find(
+        ({ item }) =>
+          (targetUrl && item.url === targetUrl) ||
+          (pr.number !== undefined &&
+            item.repository.toLowerCase() === repoLower &&
+            item.number === pr.number),
+      );
+    if (cached) {
+      return {
+        title: cached.item.title,
+        body: cached.item.body,
+        draft: cached.item.status === "draft",
+      };
+    }
+    if (!targetUrl) return null;
+    // 2. Bounded live read on an active machine so updates still show a real
+    //    diff even when the PR wasn't tracked yet; never wakes a machine.
+    let hostname = "github.com";
+    try {
+      hostname = new URL(targetUrl).hostname;
+    } catch {
+      return null;
+    }
+    let preferredHostId: string | null = null;
+    try {
+      const thread = await bb.sdk.threads.get({ threadId });
+      if (thread.environmentId) {
+        const environment = await bb.sdk.environments.get({
+          environmentId: thread.environmentId,
+        });
+        preferredHostId = environment.hostId ?? null;
+      }
+    } catch {
+      /* Fall back to any active configured host. */
+    }
+    const hostId = await githubContextHost(preferredHostId);
+    if (!hostId) return null;
+    const results = await readPullRequestsOnHost(
+      hostId,
+      { hostname, urls: [targetUrl] },
+      3_500,
+      signal,
+    );
+    const first = results[0];
+    if (first?.outcome !== "found") return null;
+    return {
+      title: first.pullRequest.title,
+      body: first.pullRequest.body,
+      draft: first.pullRequest.isDraft,
+    };
+  });
   const presentations = new PresentationStore(db);
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
@@ -1448,7 +1523,6 @@ export default async function plugin(bb: BbPluginApi) {
     suggestions: () => ({ pendingSuggestions: suggestions.pendingCount() }),
   } satisfies Record<StateSlice, () => object>;
 
-  const pullRequestStore = new PullRequestStore(db);
   const pullRequests = new PullRequestTracker({
     store: pullRequestStore,
     now: Date.now,
@@ -1471,14 +1545,8 @@ export default async function plugin(bb: BbPluginApi) {
         };
       }
     },
-    read: async (hostId, request, signal) =>
-      (
-        await hostRpc.call("readPullRequests", request, {
-          hostId,
-          timeoutMs: 90_000,
-          signal,
-        })
-      ).results,
+    read: (hostId, request, signal) =>
+      readPullRequestsOnHost(hostId, request, 90_000, signal),
     canHold: (workstreamId) =>
       workstreamStore.getById(workstreamId) !== null &&
       workstreamStore.workstreams(workstreamId) === 0,

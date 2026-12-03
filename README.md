@@ -1102,28 +1102,42 @@ The tool renders a dedicated pull request review card above the composer (and
 inside the Workstreams page queue) using the same durable wait, recovery, and
 supersession lifecycle as `AskUserQuestion`:
 
-- The card displays the pull request title, destination repository, optional
-  existing PR number link, `head into base` branch routing, and rendered
-  GitHub-flavored Markdown description. Multi-PR stacks (`2–8` pull requests)
-  show tabs in base-to-tip order on wide viewports and a dot stepper on narrow
-  viewports.
-- Click the title to edit it inline, flip the description between **Preview**
-  and **Edit** to adjust the Markdown source directly, or switch between
-  **Ready** and **Draft** before approving. **Reset edits** restores the agent's
-  original text and draft flag for the active pull request.
-- **Approve PR** (or **Approve draft PR**, **Approve update**, or **Approve N
-  PRs**) returns your approval together with the exact final title, body, draft
-  flag, repository, and branches (including any inline edits), so the agent
-  publishes directly without asking a second time.
-- **Request changes** opens an inline feedback field (with pasted images and
-  file attachments) and sends revision instructions back to the agent without
-  publishing.
+- The card leads with the action being approved (**New pull request**, **New
+  draft pull request**, **Update pull request #N**, or **Review N pull
+  requests**), an **Expand** button that opens the review in a full-height
+  dialog without losing edits, the pull request title (`256`-character GitHub
+  limit), destination repository, `head into base` branch routing, a GitHub
+  **Compare** link for new PRs (or `#N` link for updates), and the rendered
+  GitHub-flavored Markdown description.
+- Multi-PR stacks (`2–8` pull requests) show a base-to-tip stack rail with
+  reviewed counts (`1 of 2 reviewed`), arrow-key navigation, a broken-chain
+  warning if a base branch does not match the previous PR's head, and a **Next:
+  PR K of N** primary button until you have opened every PR (alongside an
+  **Approve all N** shortcut on desktop). Narrow viewports show a compact dot
+  stepper.
+- For an update, Workstreams reads the current title, body, and draft flag from
+  its tracked PR store (or a bounded `gh` read) and opens the card on a
+  **Changes** diff view showing title, state, and description differences
+  against GitHub.
+- Click the title (or its edit icon) to edit it inline, flip the description
+  between **Preview**, **Edit**, and **Your edits** (once modified) to inspect
+  your diff against the agent's proposal, or switch between **Ready** and
+  **Draft** before approving. **Reset edits** restores the agent's original text
+  and draft flag for the active pull request.
+- **Approve PR** (or **Approve PR with edits**, **Approve draft PR**, **Approve
+  update**, or **Approve N PRs**, also triggered with `Cmd/Ctrl+Enter`) returns
+  your approval together with the exact final title, body, draft flag,
+  repository, and branches, so the agent publishes directly without asking a
+  second time.
+- **Request changes** opens an inline feedback field (with pasted images, file
+  attachments, and a **PR K** / **Whole stack** scope switch on stacks) and
+  sends revision instructions back to the agent without publishing.
 - **Dismiss** hides the card, ends the agent's wait without approving, and
   leaves a **Show PR review** button above the composer.
-- Completed reviews appear inline in the timeline as collapsible cards showing
-  the outcome (**Approved**, **Approved with edits**, **Changes requested**,
-  **Dismissed**, or **Superseded**), final PR details, original title when
-  edited, and any requested changes.
+- Completed reviews appear inline in the timeline as neutral collapsible cards
+  showing the outcome (**Approved**, **Approved with edits**, **Changes
+  requested**, **Dismissed**, or **Superseded**), final PR details, original
+  title and a **Show edits** diff toggle when edited, and any requested changes.
 
 ### Workstreams page (`/plugins/workstreams/home`)
 

@@ -5,7 +5,8 @@ export const PR_APPROVAL_RENDERER_ID = "pull-request-approval";
 export const PR_APPROVAL_TOOL_NAME = "RequestPullRequestApproval";
 
 export const MAX_PR_DRAFTS = 8;
-export const MAX_PR_TITLE_LENGTH = 500;
+/** GitHub caps pull request titles at 256 characters. */
+export const MAX_PR_TITLE_LENGTH = 256;
 export const MAX_PR_BODY_LENGTH = 40_000;
 export const MAX_PR_SUMMARY_LENGTH = 1000;
 export const MAX_PR_FEEDBACK_LENGTH = 4096;
@@ -106,6 +107,13 @@ export const prApprovalToolInputSchema = z.strictObject({
 });
 export type PrApprovalToolInput = z.infer<typeof prApprovalToolInputSchema>;
 
+export const prApprovalExistingSchema = z.object({
+  title: z.string(),
+  body: z.string(),
+  draft: z.boolean().optional(),
+});
+export type PrApprovalExisting = z.infer<typeof prApprovalExistingSchema>;
+
 export const prApprovalDraftSchema = z.object({
   id: z.string().min(1),
   action: z.enum(["create", "update"]),
@@ -117,6 +125,8 @@ export const prApprovalDraftSchema = z.object({
   draft: z.boolean().optional(),
   number: z.number().int().positive().optional(),
   url: z.string().min(1).optional(),
+  /** Current live PR snapshot on GitHub when action is "update", for diffing. */
+  existing: prApprovalExistingSchema.optional(),
 });
 export type PrApprovalDraft = z.infer<typeof prApprovalDraftSchema>;
 
@@ -151,6 +161,8 @@ export const prApprovalResponseSchema = z.object({
     .max(MAX_PR_FEEDBACK_LENGTH)
     .refine(nonBlank, "Feedback cannot be blank")
     .optional(),
+  /** Optional PR id when stack feedback targets one specific PR. */
+  feedbackPrId: z.string().min(1).optional(),
   attachments: z.array(interactionAttachmentSchema).max(100).optional(),
 });
 export type PrApprovalResponse = z.infer<typeof prApprovalResponseSchema>;
@@ -191,6 +203,17 @@ export const prApprovalResultItemSchema = z.object({
 });
 export type PrApprovalResultItem = z.infer<typeof prApprovalResultItemSchema>;
 
+export const prApprovalFeedbackTargetSchema = z.object({
+  id: z.string().min(1),
+  repository: z.string().min(1),
+  head: z.string().min(1),
+  title: z.string().min(1),
+  number: z.number().int().positive().optional(),
+});
+export type PrApprovalFeedbackTarget = z.infer<
+  typeof prApprovalFeedbackTargetSchema
+>;
+
 export const prApprovalToolResultSchema = z.object({
   kind: z.literal("pull-request-approval"),
   decision: z.enum(["approved", "changes_requested"]),
@@ -198,6 +221,7 @@ export const prApprovalToolResultSchema = z.object({
   summary: z.string().optional(),
   pullRequests: z.array(prApprovalResultItemSchema).min(1).max(MAX_PR_DRAFTS),
   feedback: z.string().optional(),
+  feedbackTarget: prApprovalFeedbackTargetSchema.optional(),
   attachments: z.array(prApprovalResultAttachmentSchema).optional(),
   instruction: z.string(),
   submission: prApprovalResponseSchema.optional(),

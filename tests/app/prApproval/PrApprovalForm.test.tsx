@@ -4,6 +4,7 @@ import { cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrApprovalForm } from "../../../src/app/prApproval/PrApprovalForm.tsx";
 import type { PrApprovalDraft } from "../../../src/server/prApproval/contracts.ts";
+import { serializePrApprovalState } from "../../../src/app/prApproval/pr-approval-state.ts";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -45,7 +46,7 @@ const stackedPrs: PrApprovalDraft[] = [
 ];
 
 describe("PrApprovalForm", () => {
-  it("renders repo, branches, title, Markdown preview, and approves inline edits and draft toggle", () => {
+  it("renders action header, compare link, inline edits, Your edits diff, and approves with edits", () => {
     const onSubmit = vi.fn();
     const view = renderSlot(
       { component: PrApprovalForm },
@@ -58,9 +59,11 @@ describe("PrApprovalForm", () => {
       },
     );
 
+    expect(view.getByText("New pull request")).toBeTruthy();
     expect(view.getByText("tomdale/bb-plugin-workstreams")).toBeTruthy();
     expect(view.getByText("tomdale/pr-review-card")).toBeTruthy();
     expect(view.getByText("main")).toBeTruthy();
+    expect(view.getByText("Compare")).toBeTruthy();
     expect(view.getByText(/Built for approving PRs/)).toBeTruthy();
 
     // Edit title inline (newlines stripped)
@@ -73,12 +76,17 @@ describe("PrApprovalForm", () => {
     expect(titleInput.value).toBe("Add purpose-built PR approval card");
     expect(view.getByRole("button", { name: "Reset edits" })).toBeTruthy();
 
-    // Toggle Ready -> Draft updates the primary button label
-    expect(view.getByRole("button", { name: "Approve PR" })).toBeTruthy();
+    // Toggle Ready -> Draft updates action heading & button label
+    expect(
+      view.getByRole("button", { name: "Approve PR with edits" }),
+    ).toBeTruthy();
     fireEvent.click(view.getByRole("radio", { name: "Draft" }));
-    expect(view.getByRole("button", { name: "Approve draft PR" })).toBeTruthy();
+    expect(view.getByText("New draft pull request")).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "Approve draft with edits" }),
+    ).toBeTruthy();
 
-    // Switch body to Edit mode and modify Markdown
+    // Switch body to Edit mode and modify Markdown, then view Your edits diff
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const bodyEditor = view.getByLabelText(
       "Pull request description markdown",
@@ -88,8 +96,13 @@ describe("PrApprovalForm", () => {
     });
     expect(view.getByText("Edited")).toBeTruthy();
 
+    fireEvent.click(view.getByRole("button", { name: "Your edits" }));
+    expect(view.container.querySelector("[data-ws-pr-diff]")).not.toBeNull();
+
     // Approve submits the edited fields
-    fireEvent.click(view.getByRole("button", { name: "Approve draft PR" }));
+    fireEvent.click(
+      view.getByRole("button", { name: "Approve draft with edits" }),
+    );
     expect(onSubmit).toHaveBeenCalledWith({
       kind: "pull-request-approval",
       decision: "approved",
@@ -102,6 +115,202 @@ describe("PrApprovalForm", () => {
         },
       ],
     });
+  });
+
+  it("defaults update PRs with existing GitHub snapshot to the Changes diff view", () => {
+    const view = renderSlot(
+      { component: PrApprovalForm },
+      {
+        pullRequests: [
+          {
+            id: "pr0",
+            action: "update",
+            repository: "tomdale/repo",
+            head: "fix",
+            base: "main",
+            number: 42,
+            url: "https://github.com/tomdale/repo/pull/42",
+            draft: false,
+            title: "Updated PR title",
+            body: "Updated body line.",
+            existing: {
+              title: "Old PR title",
+              body: "Old body line.",
+              draft: true,
+            },
+          },
+        ],
+        disabled: false,
+        cancelDisabled: false,
+        onSubmit: vi.fn(),
+        onCancel: vi.fn(),
+      },
+    );
+
+    expect(view.getByText("Update pull request #42")).toBeTruthy();
+    expect(
+      view
+        .getByRole("button", { name: "Changes" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(view.container.querySelector("[data-ws-pr-diff]")).not.toBeNull();
+    expect(view.getByText(/State changed from/)).toBeTruthy();
+  });
+
+  it("guides through unviewed PRs in a stack, warns on broken chain, and scopes feedback", () => {
+    const onSubmit = vi.fn();
+    const view = renderSlot(
+      { component: PrApprovalForm },
+      {
+        pullRequests: stackedPrs,
+        summary: "Base-to-tip order.",
+        disabled: false,
+        cancelDisabled: false,
+        onSubmit,
+        onCancel: vi.fn(),
+      },
+    );
+
+    expect(view.getByText("Review 2 pull requests")).toBeTruthy();
+    expect(view.getByText("1 of 2 reviewed")).toBeTruthy();
+    // Primary button guides to unviewed PR 2; Approve all 2 is escape hatch
+    expect(view.getByRole("button", { name: "Approve all 2" })).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Next: PR 2 of 2" }));
+
+    expect(view.getByText("2 of 2 reviewed")).toBeTruthy();
+    const titleInput = view.getByLabelText(
+      "Pull request title",
+    ) as HTMLTextAreaElement;
+    expect(titleInput.value).toBe("Second PR in stack");
+
+    // Request changes defaults to current PR (PR 2) in a stack
+    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
+    const scopeGroup = view.getByRole("radiogroup", {
+      name: "Feedback scope",
+    });
+    expect(
+      within(scopeGroup)
+        .getByRole("radio", { name: "PR 2" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.change(view.getByLabelText("Requested changes"), {
+      target: { value: "Clarify layer two." },
+    });
+
+    // Back hides drawer and warns draft feedback won't be sent on approve
+    fireEvent.click(view.getByRole("button", { name: "Back" }));
+    expect(
+      view.getByText(/Draft change feedback will not be sent if you approve/),
+    ).toBeTruthy();
+
+    // Reopen and submit changes scoped to pr1
+    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
+    fireEvent.click(view.getByRole("button", { name: "Send changes" }));
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: "pull-request-approval",
+      decision: "changes_requested",
+      feedback: "Clarify layer two.",
+      feedbackPrId: "pr1",
+      pullRequests: [
+        {
+          id: "pr0",
+          title: "First PR in stack",
+          body: "Layer one.",
+          draft: false,
+        },
+        {
+          id: "pr1",
+          title: "Second PR in stack",
+          body: "Layer two.",
+          draft: false,
+        },
+      ],
+    });
+  });
+
+  it("expands into a full dialog while preserving edits and approves via Cmd+Enter", () => {
+    const onSubmit = vi.fn();
+    const view = renderSlot(
+      { component: PrApprovalForm },
+      {
+        pullRequests: [singlePr],
+        disabled: false,
+        cancelDisabled: false,
+        onSubmit,
+        onCancel: vi.fn(),
+      },
+    );
+
+    fireEvent.change(view.getByLabelText("Pull request title"), {
+      target: { value: "Edited before expand" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Expand" }));
+    const dialog = view.getByRole("dialog");
+    expect(
+      (
+        within(dialog).getByLabelText(
+          "Pull request title",
+        ) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Edited before expand");
+
+    // Cmd+Enter approves directly
+    fireEvent.keyDown(dialog.querySelector("[data-ws-pr-approval-form]")!, {
+      key: "Enter",
+      metaKey: true,
+    });
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: "pull-request-approval",
+      decision: "approved",
+      pullRequests: [
+        {
+          id: "pr0",
+          title: "Edited before expand",
+          body: singlePr.body,
+          draft: false,
+        },
+      ],
+    });
+  });
+
+  it("ignores stale sessionStorage drafts when proposal fingerprint changes", () => {
+    sessionStorage.setItem(
+      "ws-pr-approval-draft:same-key",
+      serializePrApprovalState(
+        {
+          drafts: {
+            pr0: {
+              title: "Stale round-1 edit",
+              body: "Stale body",
+              draft: true,
+              mode: "preview",
+            },
+          },
+          viewed: { pr0: true },
+          requestingChanges: false,
+          feedbackScope: "stack",
+          feedback: "",
+          attachments: [],
+        },
+        [{ ...singlePr, title: "Old round-1 proposal" }],
+      ),
+    );
+
+    const view = renderSlot(
+      { component: PrApprovalForm },
+      {
+        persistenceKey: "same-key",
+        pullRequests: [singlePr],
+        disabled: false,
+        cancelDisabled: false,
+        onSubmit: vi.fn(),
+        onCancel: vi.fn(),
+      },
+    );
+
+    expect(
+      (view.getByLabelText("Pull request title") as HTMLTextAreaElement).value,
+    ).toBe(singlePr.title);
   });
 
   it("prevents approving when title is blank and lets the user reset edits", () => {
@@ -121,8 +330,11 @@ describe("PrApprovalForm", () => {
     fireEvent.change(titleInput, { target: { value: "   " } });
     expect(view.getByRole("alert").textContent).toContain("Title is required");
     expect(
-      (view.getByRole("button", { name: "Approve PR" }) as HTMLButtonElement)
-        .disabled,
+      (
+        view.getByRole("button", {
+          name: "Approve PR with edits",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
 
     fireEvent.click(view.getByRole("button", { name: "Reset edits" }));
@@ -131,105 +343,6 @@ describe("PrApprovalForm", () => {
       (view.getByRole("button", { name: "Approve PR" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
-  });
-
-  it("opens Request changes drawer, preserves feedback on Back, and submits feedback", () => {
-    const onSubmit = vi.fn();
-    const view = renderSlot(
-      { component: PrApprovalForm },
-      {
-        pullRequests: [singlePr],
-        disabled: false,
-        cancelDisabled: false,
-        onSubmit,
-        onCancel: vi.fn(),
-      },
-    );
-
-    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
-    const sendButton = view.getByRole("button", {
-      name: "Send changes",
-    }) as HTMLButtonElement;
-    expect(sendButton.disabled).toBe(true);
-
-    const feedback = view.getByLabelText("Requested changes");
-    fireEvent.change(feedback, {
-      target: { value: "Add a testing checklist." },
-    });
-    expect(sendButton.disabled).toBe(false);
-
-    // Back hides drawer without discarding text
-    fireEvent.click(view.getByRole("button", { name: "Back" }));
-    expect(view.queryByLabelText("Requested changes")).toBeNull();
-
-    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
-    expect(
-      (view.getByLabelText("Requested changes") as HTMLTextAreaElement).value,
-    ).toBe("Add a testing checklist.");
-
-    fireEvent.click(view.getByRole("button", { name: "Send changes" }));
-    expect(onSubmit).toHaveBeenCalledWith({
-      kind: "pull-request-approval",
-      decision: "changes_requested",
-      pullRequests: [
-        {
-          id: "pr0",
-          title: singlePr.title,
-          body: singlePr.body,
-          draft: false,
-        },
-      ],
-      feedback: "Add a testing checklist.",
-    });
-  });
-
-  it("navigates multi-PR stack tabs and approves edits across all PRs", () => {
-    const onSubmit = vi.fn();
-    const view = renderSlot(
-      { component: PrApprovalForm },
-      {
-        pullRequests: stackedPrs,
-        summary: "Base-to-tip order.",
-        disabled: false,
-        cancelDisabled: false,
-        onSubmit,
-        onCancel: vi.fn(),
-      },
-    );
-
-    const tablist = view.getByRole("tablist", {
-      name: "Pull requests in stack",
-    });
-    const tabs = within(tablist).getAllByRole("tab");
-    expect(tabs).toHaveLength(2);
-    expect(view.getByText(/Base-to-tip order/)).toBeTruthy();
-
-    fireEvent.click(tabs[1]!);
-    const titleInput = view.getByLabelText(
-      "Pull request title",
-    ) as HTMLTextAreaElement;
-    expect(titleInput.value).toBe("Second PR in stack");
-    fireEvent.change(titleInput, { target: { value: "Second PR (updated)" } });
-
-    fireEvent.click(view.getByRole("button", { name: "Approve 2 PRs" }));
-    expect(onSubmit).toHaveBeenCalledWith({
-      kind: "pull-request-approval",
-      decision: "approved",
-      pullRequests: [
-        {
-          id: "pr0",
-          title: "First PR in stack",
-          body: "Layer one.",
-          draft: false,
-        },
-        {
-          id: "pr1",
-          title: "Second PR (updated)",
-          body: "Layer two.",
-          draft: false,
-        },
-      ],
-    });
   });
 
   it("offers Add description when body is empty and labels update PRs cleanly", () => {

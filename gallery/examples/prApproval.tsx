@@ -63,11 +63,19 @@ const updatePr: PrApprovalDraft = {
   base: "main",
   number: 184,
   url: "https://github.com/tomdale/bb-plugin-workstreams/pull/184",
+  draft: false,
   title: "Settle thread headings immediately on detached open",
   body: `Updated the summary after adding the regression test for mid-scroll thread opens.
 
 - Skips the reveal transition when BB restores a detached scroll position
 - Adds a browser test covering scroll-restored threads`,
+  existing: {
+    title: "Fix heading transition on thread switch",
+    draft: true,
+    body: `Fixes a visual glitch when switching threads.
+
+- Skips the reveal transition when BB restores a detached scroll position`,
+  },
 };
 
 const emptyBodyPr: PrApprovalDraft = {
@@ -175,11 +183,12 @@ function historySample(
             head: singlePr.head,
             base: singlePr.base,
             title: "Add purpose-built pull request approval card",
-            body: singlePr.body,
+            body: `${singlePr.body}\n- Verified stack rail and diff views`,
             draft: true,
-            editedFields: ["title", "draft"],
+            editedFields: ["title", "body", "draft"],
             original: {
               title: singlePr.title,
+              body: singlePr.body,
               draft: false,
             },
           },

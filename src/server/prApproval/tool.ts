@@ -9,6 +9,9 @@ import {
   PR_APPROVAL_TOOL_NAME,
   prApprovalResponseSchema,
   prApprovalToolInputSchema,
+  type PrApprovalDraft,
+  type PrApprovalExisting,
+  type PrApprovalPayload,
 } from "./contracts.ts";
 import {
   PR_APPROVAL_INSTRUCTIONS,
@@ -21,6 +24,7 @@ import {
   buildPrApprovalToolResult,
   describePrApprovalSubmission,
 } from "./translate.ts";
+import { MAX_INTERACTION_PAYLOAD_BYTES } from "../questions/translate.ts";
 import {
   attachmentContentParts,
   copyAttachmentsList,
@@ -29,13 +33,63 @@ import type { QuestionStore } from "../questions/store.ts";
 
 const PR_APPROVAL_TIMEOUT_MS = 60 * 60 * 1000;
 
+export type ExistingPrLookup = (
+  pr: Pick<PrApprovalDraft, "repository" | "number" | "url">,
+  threadId: string,
+  signal?: AbortSignal,
+) => Promise<PrApprovalExisting | null> | PrApprovalExisting | null;
+
 function errorResult(message: string): PluginAgentToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
+}
+
+async function enrichWithExisting(
+  payload: PrApprovalPayload,
+  lookupExisting: ExistingPrLookup | undefined,
+  threadId: string,
+  signal?: AbortSignal,
+): Promise<PrApprovalPayload> {
+  if (!lookupExisting) return payload;
+  const hasUpdates = payload.pullRequests.some((pr) => pr.action === "update");
+  if (!hasUpdates) return payload;
+
+  const enrichedItems = await Promise.all(
+    payload.pullRequests.map(async (pr) => {
+      if (pr.action !== "update") return pr;
+      try {
+        const existing = await lookupExisting(pr, threadId, signal);
+        if (!existing) return pr;
+        return {
+          ...pr,
+          existing,
+          ...(pr.draft === undefined && existing.draft !== undefined
+            ? { draft: existing.draft }
+            : {}),
+        };
+      } catch {
+        return pr;
+      }
+    }),
+  );
+
+  const candidate: PrApprovalPayload = {
+    ...payload,
+    pullRequests: enrichedItems,
+  };
+  // Drop existing baselines if attaching them would push the card over BB's payload cap.
+  if (
+    new TextEncoder().encode(JSON.stringify(candidate)).length >
+    MAX_INTERACTION_PAYLOAD_BYTES
+  ) {
+    return payload;
+  }
+  return candidate;
 }
 
 export function registerPrApprovalTool(
   bb: BbPluginApi,
   store?: QuestionStore,
+  lookupExisting?: ExistingPrLookup,
 ): void {
   bb.agents.registerTool({
     name: PR_APPROVAL_TOOL_NAME,
@@ -51,14 +105,20 @@ export function registerPrApprovalTool(
     },
     parameters: prApprovalToolInputSchema,
     async execute(input, ctx) {
-      const payload = buildPrApprovalPayload(input);
+      const basePayload = buildPrApprovalPayload(input);
       try {
-        assertPrApprovalPayloadFits(payload);
+        assertPrApprovalPayloadFits(basePayload);
       } catch (error) {
         return errorResult(
           error instanceof Error ? error.message : String(error),
         );
       }
+      const payload = await enrichWithExisting(
+        basePayload,
+        lookupExisting,
+        ctx.threadId,
+        ctx.signal,
+      );
 
       let durableId: string | undefined;
       let result;

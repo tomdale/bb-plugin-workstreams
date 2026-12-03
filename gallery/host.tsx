@@ -20,9 +20,11 @@ import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
 import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
 import CircleIcon from "@hugeicons/core-free-icons/CircleIcon";
 import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
+import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
 import Loading03Icon from "@hugeicons/core-free-icons/Loading03Icon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -45,6 +47,8 @@ const icons: Readonly<Record<string, IconSvgElement>> = {
   X: Cancel01Icon,
   Circle: CircleIcon,
   Copy: Copy01Icon,
+  Edit: Edit02Icon,
+  ExternalLink: ArrowUpRight01Icon,
   Loading: Loading03Icon,
   Spinner: Loading03Icon,
   Plus: PlusSignIcon,

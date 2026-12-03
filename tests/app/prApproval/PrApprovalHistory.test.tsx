@@ -31,11 +31,12 @@ const editedResult: PrApprovalToolResult = {
       head: "tomdale/pr-review-card",
       base: "main",
       title: "Add purpose-built PR review card",
-      body: "## Summary\n\nClean review card.",
+      body: "## Summary\n\nClean review card with edits.",
       draft: true,
-      editedFields: ["title", "draft"],
+      editedFields: ["title", "body", "draft"],
       original: {
         title: "Add PR card",
+        body: "## Summary\n\nClean review card.",
         draft: false,
       },
     },
@@ -67,7 +68,7 @@ const record: PrApprovalHistory = {
 };
 
 describe("PrApprovalHistoryCard and timeline integration", () => {
-  it("expands to show edited fields, original title, and rendered body", () => {
+  it("expands to show edited fields, original title, rendered body, and Show edits diff", () => {
     const view = render(<PrApprovalHistoryCard record={record} />);
     expect(view.getByText("Approved with edits")).toBeTruthy();
     expect(view.getByText("Add purpose-built PR review card")).toBeTruthy();
@@ -75,8 +76,13 @@ describe("PrApprovalHistoryCard and timeline integration", () => {
 
     fireEvent.click(view.getByRole("button"));
     expect(view.getByText("Originally: Add PR card")).toBeTruthy();
-    expect(view.getByText("Edited title, draft")).toBeTruthy();
-    expect(view.getByText(/Clean review card\./)).toBeTruthy();
+    expect(
+      view.getByText("Edited title, description, Ready/Draft"),
+    ).toBeTruthy();
+    expect(view.getByText(/Clean review card with edits\./)).toBeTruthy();
+
+    fireEvent.click(view.getByRole("button", { name: "Show edits" }));
+    expect(view.container.querySelector("[data-ws-pr-diff]")).not.toBeNull();
   });
 
   it("renders inline timeline rows from direct payload or question_at RPC", async () => {
