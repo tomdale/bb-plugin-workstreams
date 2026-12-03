@@ -466,13 +466,23 @@ describe("work outside the sidebar", () => {
     expect(m.archived).toBe(2);
   });
 
-  it("draws a rename of an archived-only workstream", () => {
+  it("draws a rename of an archived-only workstream with a label connector", () => {
     const m = miniature(
       sidebarWith({ op: "rename", workstream: "gone", name: "Retired" }),
     )!;
     expect(find(m.now, "Gone").hot).toBe(true);
     expect(find(m.after, "Retired").ticks).toEqual([]);
     expect(m.archived).toBe(0);
+    expect(m.flows).toEqual([]);
+    expect(m.links).toMatchObject([{ from: "gone", to: "gone" }]);
+  });
+
+  it("connects an archived-only merge from source to target when no visible threads flow", () => {
+    const m = miniature(
+      sidebarWith({ op: "merge", from: "gone", into: "docs" }),
+    )!;
+    expect(m.flows).toEqual([]);
+    expect(m.links).toMatchObject([{ from: "gone", to: "docs" }]);
   });
 
   it("draws a merge into a workstream with listed threads: snoozed ticks arrive after the others", () => {
@@ -496,6 +506,8 @@ describe("work outside the sidebar", () => {
     )!;
     // Docs' three threads are listed, and `held` names them too.
     expect(find(m.after, "Guides").ticks.some((t) => t.hidden)).toBe(false);
+    // Visible threads already draw a flow ribbon, so no label connector is added.
+    expect(m.links).toEqual([]);
   });
 });
 

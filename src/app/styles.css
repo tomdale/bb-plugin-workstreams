@@ -473,6 +473,14 @@ body:has([data-ws-suggestions])
   pointer-events: none;
   transition: fill-opacity 120ms ease;
 }
+.ws-mini-link {
+  fill: none;
+  stroke: var(--ws-mini-color);
+  stroke-width: 1.5;
+  stroke-opacity: 0.55;
+  stroke-linecap: round;
+  pointer-events: none;
+}
 .ws-mini-ribbon-hit {
   fill: transparent;
   stroke: none;

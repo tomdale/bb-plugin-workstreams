@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import type {
   MiniFlow,
+  MiniLink,
   Miniature,
   MiniWorkstream,
 } from "./suggestionMiniatures.ts";
@@ -44,9 +45,11 @@ const labelOf = (to: MiniFlow["to"]) =>
   to.prefix ? `${to.prefix}${PATH_SEPARATOR}${to.name}` : to.name;
 
 type Ribbon = { flow: number; d: string; hitD: string; thin: boolean };
+type Connector = { key: string; d: string; color: MiniLink["color"] };
 type Notes = { above: [number, number]; below: [number, number] };
 type Geometry = {
   ribbons: Ribbon[];
+  connectors: Connector[];
   /** Each flow's vertical center in the scrolled content. */
   centers: number[];
   notes: Notes;
@@ -73,8 +76,12 @@ const padSpan = (from: number, to: number): readonly [number, number] => {
   return [from - extra, to + extra];
 };
 
-/** Everything the layout decides, measured from the drawn ticks. */
-function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
+/** Everything the layout decides, measured from the drawn ticks and labels. */
+function measure(
+  scroller: HTMLElement,
+  flows: readonly MiniFlow[],
+  links: readonly MiniLink[],
+): Geometry {
   const grid = scroller.firstElementChild as HTMLElement;
   const column = (side: string) =>
     grid.querySelector<HTMLElement>(`[data-side="${side}"]`)!;
@@ -96,6 +103,28 @@ function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
         ] as const)
       : null;
   };
+  const labelAnchor = (side: string, key: string) => {
+    const el = [
+      ...column(side).querySelectorAll<HTMLElement>("[data-mini-key]"),
+    ].find((candidate) => candidate.dataset.miniKey === key);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    let textRight = r.right;
+    if (side === "now" && typeof document.createRange === "function") {
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tr = range.getBoundingClientRect();
+        if (tr.width > 0) textRight = Math.min(r.right, tr.right);
+      } catch {
+        // Fallback to element box when range measurement is unavailable.
+      }
+    }
+    return {
+      y: (r.top + r.bottom) / 2 - g.top,
+      x: side === "now" ? Math.min(x1 + 4, textRight - g.left + 8) : x2 - 6,
+    };
+  };
   const ribbons: Ribbon[] = [];
   const centers: number[] = [];
   flows.forEach((flow) => {
@@ -114,7 +143,22 @@ function measure(scroller: HTMLElement, flows: readonly MiniFlow[]): Geometry {
       hitD: ribbonPath(x0, x1, x2, x3, ha1, ha2, hb1, hb2),
     });
   });
-  return { ribbons, centers, notes: NO_NOTES };
+  const connectors: Connector[] = [];
+  for (const link of links) {
+    const from = labelAnchor("now", link.from);
+    const to = labelAnchor("after", link.to);
+    if (!from || !to) continue;
+    // Run straight out of the Now label to the middle gap, then curve smoothly
+    // into the After label so connectors never cut through neighboring names.
+    const gapLeft = Math.max(from.x, x1);
+    const mx = (gapLeft + to.x) / 2;
+    connectors.push({
+      key: `${link.from}->${link.to}`,
+      color: link.color,
+      d: `M${from.x} ${from.y}H${gapLeft}C${mx} ${from.y} ${mx} ${to.y} ${to.x} ${to.y}`,
+    });
+  }
+  return { ribbons, connectors, centers, notes: NO_NOTES };
 }
 
 /**
@@ -187,6 +231,7 @@ function Workstream({
       <span
         className="ws-mini-name"
         data-row
+        data-mini-key={node.key}
         data-hot-row={node.hot ? "" : undefined}
       >
         {node.prefix ? (
@@ -232,6 +277,7 @@ export function SuggestionMiniatures({
   const card = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState<Geometry>({
     ribbons: [],
+    connectors: [],
     centers: [],
     notes: NO_NOTES,
   });
@@ -254,7 +300,7 @@ export function SuggestionMiniatures({
     if (!box || !pane) return;
     let first = true;
     const run = () => {
-      const next = measure(pane, model.flows);
+      const next = measure(pane, model.flows, model.links);
       next.notes = crop(pane, first);
       first = false;
       setGeometry(next);
@@ -380,6 +426,17 @@ export function SuggestionMiniatures({
                   aria-hidden={geometry.ribbons.length ? undefined : true}
                   className="pointer-events-none absolute inset-0 size-full overflow-visible"
                 >
+                  {geometry.connectors.map((connector) => (
+                    <path
+                      key={connector.key}
+                      d={connector.d}
+                      aria-hidden
+                      className="ws-mini-link ws-mini-accent"
+                      style={
+                        workstreamColorStyle(connector.color) as CSSProperties
+                      }
+                    />
+                  ))}
                   {geometry.ribbons.map((ribbon) => {
                     const f = model.flows[ribbon.flow]!;
                     const on =

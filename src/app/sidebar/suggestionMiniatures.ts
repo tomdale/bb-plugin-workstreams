@@ -195,12 +195,23 @@ export type MiniFlow = {
   readonly threads: readonly { readonly id: string; readonly title: string }[];
 };
 
+/**
+ * Connects a renamed, reparented, or merged workstream's Now and After labels
+ * when it has zero moving visible threads (no ribbon of its own).
+ */
+export type MiniLink = {
+  readonly from: string;
+  readonly to: string;
+  readonly color: WorkstreamColor;
+};
+
 export type Miniature = {
   /** Archived or hidden threads the change moves, which are not drawn. */
   readonly archived: number;
   readonly now: readonly MiniWorkstream[];
   readonly after: readonly MiniWorkstream[];
   readonly flows: readonly MiniFlow[];
+  readonly links: readonly MiniLink[];
 };
 
 type Section = { readonly id: string; readonly name: string };
@@ -615,10 +626,54 @@ function draw(shown: MiniatureInput): Miniature {
       subs: node.workstreams.map((sub) => convert(sub, hot)),
     };
   };
+  const nowMini = now.nodes.map((node) => convert(node, hotNow));
+  const afterMini = after.nodes.map((node) => convert(node, hotAfter));
+  const indexNodes = (nodes: readonly MiniWorkstream[]) => {
+    const map = new Map<string, MiniWorkstream>();
+    const visit = (node: MiniWorkstream) => {
+      map.set(node.key, node);
+      node.subs.forEach(visit);
+    };
+    nodes.forEach(visit);
+    return map;
+  };
+  const nowByKey = indexNodes(nowMini);
+  const afterByKey = indexNodes(afterMini);
+  const hasFlowTick = (node: MiniWorkstream) =>
+    node.ticks.some((tick) => tick.flow !== null);
+  const links: MiniLink[] = [];
+  for (const [id, was] of nowByKey) {
+    if (id === OTHER_ID) continue;
+    const will = afterByKey.get(id);
+    if (!will) continue;
+    if (hasFlowTick(was) || hasFlowTick(will)) continue;
+    const renamedOrMoved =
+      was.prefix !== will.prefix ||
+      was.name !== will.name ||
+      nowWorkstreams.get(id)?.parentId !== nextWorkstreams.get(id)?.parentId;
+    if (renamedOrMoved) links.push({ from: id, to: id, color: colorOf(id) });
+  }
+  // A merge of an archived-only or empty workstream into one target has no
+  // thread flows and drops the source from `after`; connect source to target.
+  if (flows.length === 0 && input.delta.removed.length === 1) {
+    const removedId = input.delta.removed[0]!;
+    const surviving = [...touchedWorkstreams].filter(
+      (id) => !input.delta.removed.includes(id) && afterByKey.has(id),
+    );
+    if (nowByKey.has(removedId) && surviving.length === 1) {
+      const targetId = surviving[0]!;
+      if (
+        !hasFlowTick(nowByKey.get(removedId)!) &&
+        !hasFlowTick(afterByKey.get(targetId)!)
+      )
+        links.push({ from: removedId, to: targetId, color: colorOf(targetId) });
+    }
+  }
   return {
     archived: input.delta.archived,
-    now: now.nodes.map((node) => convert(node, hotNow)),
-    after: after.nodes.map((node) => convert(node, hotAfter)),
+    now: nowMini,
+    after: afterMini,
     flows,
+    links,
   };
 }

@@ -946,6 +946,7 @@ it("draws a workstream whose threads are all archived as a name, and counts them
   ).toEqual(expect.arrayContaining(["Gamma", "Gamma site"]));
   expect(dialog.querySelectorAll("[data-hidden]").length).toBe(0);
   expect(dialog.querySelectorAll(".ws-mini-ribbon").length).toBe(0);
+  expect(dialog.querySelectorAll(".ws-mini-link").length).toBe(1);
   expect(dialog.textContent).toContain(
     "5 archived threads move and aren't drawn.",
   );
