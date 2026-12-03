@@ -216,6 +216,11 @@ export const RecapText = memo(function RecapText({
 
 // Labels sit in a gutter beside their row, and above it on narrow cards.
 const ROW_CLASS = `${LABEL_GUTTER_CLASS} py-2 @max-[24rem]/recap:grid-cols-1`;
+// "To unblock" outgrows the standard gutter, so a blocked card widens it for
+// every row, keeping the rows' text aligned.
+// Written out in full so Tailwind finds the class.
+const WIDE_ROW_CLASS =
+  "grid grid-cols-[4.25rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 py-2 @max-[24rem]/recap:grid-cols-1";
 
 /** Whole seconds until a waiting recap's status check; 0 once due or cancelled. */
 export function useWaitingCountdown(recap: Recap, cancelled: boolean) {
@@ -570,11 +575,14 @@ function StateLine({
 
 function Row({
   label,
+  wide,
   accent,
   children,
 }: {
   /** Omitted when the row stands alone and needs no heading. */
   label?: string;
+  /** A gutter wide enough for a long label such as "To unblock". */
+  wide?: boolean;
   /** The label's accent text color. */
   accent: string;
   children: ReactNode;
@@ -582,9 +590,16 @@ function Row({
   const compact = useContext(CompactContext);
   return (
     <section
-      className={cn(label ? ROW_CLASS : "py-2", compact && "py-1 first:pt-1.5")}
+      className={cn(
+        label ? (wide ? WIDE_ROW_CLASS : ROW_CLASS) : "py-2",
+        compact && "py-1 first:pt-1.5",
+      )}
     >
-      {label ? <h3 className={cn(LABEL_CLASS, accent)}>{label}</h3> : null}
+      {label ? (
+        <h3 className={cn(LABEL_CLASS, "whitespace-nowrap", accent)}>
+          {label}
+        </h3>
+      ) : null}
       <div className="min-w-0">{children}</div>
     </section>
   );
@@ -796,13 +811,14 @@ export const RecapSummary = memo(function RecapSummary({
         {working || !results ? null : (
           <Row
             label={review ? "Done" : blocked ? "Tried" : undefined}
+            wide={blocked}
             accent={accent.text}
           >
             <Results done={recap.latest} accent={accent.text} />
           </Row>
         )}
         {blocked ? (
-          <Row label="To unblock" accent={accent.text}>
+          <Row label="To unblock" wide accent={accent.text}>
             <Steps items={unblock} />
           </Row>
         ) : null}

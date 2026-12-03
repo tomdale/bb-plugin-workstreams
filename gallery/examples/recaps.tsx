@@ -247,6 +247,7 @@ const variants: readonly {
   { label: "Release summary, review", preset: "summary", state: "review" },
   { label: "Release summary, complete", preset: "summary", state: "complete" },
   { label: "Release summary, waiting", preset: "summary", state: "waiting" },
+  { label: "Release summary, blocked", preset: "summary", state: "blocked" },
   { label: "Goal only", preset: "goal-only", state: "complete" },
   { label: "Long results and review", preset: "long", state: "review" },
   {
