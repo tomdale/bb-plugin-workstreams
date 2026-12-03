@@ -4,6 +4,7 @@ import {
   extractGitHubUrls,
   formatGitHubContextItem,
   parseGitHubUrl,
+  previewPullRequestsFromContext,
 } from "../../src/domain/githubContext.ts";
 
 describe("parseGitHubUrl", () => {
@@ -166,5 +167,44 @@ describe("formatGitHubContextItem", () => {
         "Title: Billing webhook drops retries",
       ].join("\n"),
     );
+  });
+});
+
+describe("previewPullRequestsFromContext", () => {
+  it("returns summary entries for pull requests only", () => {
+    expect(
+      previewPullRequestsFromContext([
+        {
+          kind: "pull-request",
+          url: "https://github.com/acme/monorepo/pull/42",
+          repository: "acme/monorepo",
+          number: 42,
+          title: "Fix invoice retries",
+          body: "Details",
+          state: "OPEN",
+          isDraft: true,
+          labels: [],
+        },
+        {
+          kind: "issue",
+          url: "https://github.com/acme/monorepo/issues/17",
+          repository: "acme/monorepo",
+          number: 17,
+          title: "Billing webhook drops retries",
+          body: "",
+          state: "OPEN",
+          labels: [],
+        },
+      ]),
+    ).toEqual([
+      {
+        url: "https://github.com/acme/monorepo/pull/42",
+        repository: "acme/monorepo",
+        number: 42,
+        title: "Fix invoice retries",
+        state: "OPEN",
+        isDraft: true,
+      },
+    ]);
   });
 });

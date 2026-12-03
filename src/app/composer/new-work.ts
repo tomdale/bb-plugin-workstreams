@@ -9,6 +9,10 @@
  * draft: the next empty draft starts over.
  */
 import type { ComposerSelection } from "@get-bb/plugin-sdk/app";
+import {
+  extractGitHubUrls,
+  type PreviewPullRequest,
+} from "../../domain/githubContext.ts";
 import type { ProjectChoice } from "../../domain/projectChoice.ts";
 import type { Preview } from "../../server/preview.ts";
 import type { ComposedIdentity } from "../../server/composed-drafts.ts";
@@ -65,6 +69,8 @@ export type NewWorkState = {
   userProjectId?: string | null;
   /** The start call's latest preview of the draft. */
   decision: Preview | null;
+  /** Fetched pull requests whose URLs are still in the current draft. */
+  pullRequests: readonly PreviewPullRequest[];
   classifying: boolean;
   error: string | null;
   errors: number;
@@ -75,11 +81,52 @@ export type NewWorkViewState = Pick<
   NewWorkState,
   | "identity"
   | "decision"
+  | "pullRequests"
   | "projectOverride"
   | "classifying"
   | "error"
   | "errors"
 >;
+
+const EMPTY_PULL_REQUESTS: readonly PreviewPullRequest[] = [];
+
+function samePullRequests(
+  a: readonly PreviewPullRequest[],
+  b: readonly PreviewPullRequest[],
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, index) =>
+      item.url === b[index]!.url &&
+      item.repository === b[index]!.repository &&
+      item.number === b[index]!.number &&
+      item.title === b[index]!.title &&
+      item.state === b[index]!.state &&
+      item.isDraft === b[index]!.isDraft,
+  );
+}
+
+/**
+ * Keeps only fetched pull requests still referenced in `text`, returning
+ * `previous` when unchanged so typing around a link never forces re-renders.
+ */
+function activePullRequests(
+  text: string,
+  candidates: readonly PreviewPullRequest[] | undefined,
+  previous: readonly PreviewPullRequest[],
+): readonly PreviewPullRequest[] {
+  if (!candidates || candidates.length === 0 || !text)
+    return EMPTY_PULL_REQUESTS;
+  const urls = new Set(
+    extractGitHubUrls(text)
+      .filter((target) => target.kind === "pull-request")
+      .map((target) => target.url),
+  );
+  if (urls.size === 0) return EMPTY_PULL_REQUESTS;
+  const next = candidates.filter((pr) => urls.has(pr.url));
+  if (next.length === 0) return EMPTY_PULL_REQUESTS;
+  return samePullRequests(next, previous) ? previous : next;
+}
 
 /** What the server moves the thread by: the workstream the field shows. */
 export function submittedIdentity(
@@ -318,6 +365,7 @@ export class NewWork {
       identity: null,
       selection: null,
       decision: null,
+      pullRequests: EMPTY_PULL_REQUESTS,
       classifying: false,
       error: null,
       errors: 0,
@@ -348,6 +396,7 @@ export class NewWork {
     return {
       identity: this.state.identity,
       decision: this.state.decision,
+      pullRequests: this.state.pullRequests,
       projectOverride: this.state.projectOverride,
       classifying: this.state.classifying,
       error: this.state.error,
@@ -364,6 +413,7 @@ export class NewWork {
     const viewChanged =
       this.viewState.identity !== this.state.identity ||
       this.viewState.decision !== this.state.decision ||
+      this.viewState.pullRequests !== this.state.pullRequests ||
       this.viewState.projectOverride !== this.state.projectOverride ||
       this.viewState.classifying !== this.state.classifying ||
       this.viewState.error !== this.state.error ||
@@ -420,9 +470,15 @@ export class NewWork {
     if (!trimmed) this.flushPendingIdentityReport();
     const sent = !trimmed && this.submitted;
     if (sent) this.forgetSentDraft();
+    const pullRequests = activePullRequests(
+      trimmed,
+      this.state.pullRequests,
+      this.state.pullRequests,
+    );
     this.set({
       text: trimmed,
       error: null,
+      pullRequests,
       ...(trimmed
         ? {}
         : {
@@ -766,7 +822,12 @@ export class NewWork {
         }
       }
 
-      this.set({ decision, identity: nextIdentity });
+      const pullRequests = activePullRequests(
+        this.state.text,
+        decision.pullRequests,
+        this.state.pullRequests,
+      );
+      this.set({ decision, pullRequests, identity: nextIdentity });
     } catch (error) {
       finish(mine === this.generation ? "failed" : "superseded", { error });
       if (mine === this.generation) {

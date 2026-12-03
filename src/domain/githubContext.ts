@@ -41,6 +41,32 @@ export const githubItemContextSchema = z.object({
 });
 export type GitHubItemContext = z.infer<typeof githubItemContextSchema>;
 
+/** Summary of a fetched pull request shown as an attachment in the composer. */
+export const previewPullRequestSchema = z.object({
+  url: z.string().max(2048),
+  repository: z.string().max(205),
+  number: z.number().int().positive(),
+  title: z.string().max(GITHUB_CONTEXT_TITLE_MAX),
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+  isDraft: z.boolean(),
+});
+export type PreviewPullRequest = z.infer<typeof previewPullRequestSchema>;
+
+export function previewPullRequestsFromContext(
+  items: readonly GitHubItemContext[],
+): PreviewPullRequest[] {
+  return items
+    .filter((item) => item.kind === "pull-request")
+    .map((item) => ({
+      url: item.url,
+      repository: item.repository,
+      number: item.number,
+      title: item.title,
+      state: item.state,
+      isDraft: item.isDraft === true,
+    }));
+}
+
 export const GITHUB_CONTEXT_FAILURES = [
   "gh_missing",
   "auth",

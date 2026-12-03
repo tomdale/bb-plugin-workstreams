@@ -13,6 +13,10 @@ import {
 } from "./questions/pending-contracts.ts";
 import { z } from "zod";
 import { WORK_STATES } from "../domain/analysis.ts";
+import {
+  GITHUB_CONTEXT_MAX_URLS,
+  previewPullRequestSchema,
+} from "../domain/githubContext.ts";
 import { prefsPatchSchema, prefsSchema } from "../domain/prefs.ts";
 import { recapPrefsSchema } from "../domain/recapPrefs.ts";
 import { presentationPrefsSchema } from "../domain/postTurn/prefs.ts";
@@ -362,6 +366,11 @@ const previewSchema = z.object({
   proposal: draftWorkstreamProposalSchema.nullable().optional(),
   /** The title the new thread would start with. */
   title: z.string().nullable().optional(),
+  /** Pull requests detected in the draft and fetched via `gh`. */
+  pullRequests: z
+    .array(previewPullRequestSchema)
+    .max(GITHUB_CONTEXT_MAX_URLS)
+    .optional(),
   traceId: z.string().nullable(),
   explanation: z
     .object({ notes: z.array(z.string()), durationMs: z.number() })

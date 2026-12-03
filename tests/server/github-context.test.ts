@@ -400,13 +400,34 @@ describe("composer preview and thread start with GitHub URLs", () => {
     const preview = (await world.harness.behavior.callRpc("preview", {
       prompt: `review ${prUrl(42)}`,
       draftKey: "draft-1",
-    })) as { workstreamId?: string | null; title?: string | null };
+    })) as {
+      workstreamId?: string | null;
+      title?: string | null;
+      pullRequests?: {
+        url: string;
+        repository: string;
+        number: number;
+        title: string;
+        state: string;
+        isDraft: boolean;
+      }[];
+    };
 
     expect(world.githubContextReads).toEqual([
       { hostId: "host_1", hostname: "github.com", urls: [prUrl(42)] },
     ]);
     expect(preview.workstreamId).toBe(billing.id);
     expect(preview.title).toBe("Reviewing invoice retry backoff");
+    expect(preview.pullRequests).toEqual([
+      {
+        url: prUrl(42),
+        repository: "acme/monorepo",
+        number: 42,
+        title: "Fix billing invoice retry backoff",
+        state: "OPEN",
+        isDraft: false,
+      },
+    ]);
     expect(world.completions[0]!.prompt).toContain("<github_context>");
     expect(world.completions[0]!.prompt).toContain(
       "packages/billing/src/retry.ts",

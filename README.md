@@ -139,9 +139,11 @@ When a draft or opening request includes a GitHub pull request or issue URL and
 `gh` is installed and signed in on a connected active machine, Workstreams
 fetches the item's title, description, labels, branch, and changed files (up to
 `5` URLs per prompt) and passes them to the composer preview and start calls.
-The server caches those lookups across subsequent previews and the thread's
-start call. If no machine is available or `gh` fails, Workstreams classifies the
-prompt without that metadata.
+Fetched pull requests appear above the composer prompt box with their status
+icon, number, and title, linking to GitHub. The server caches those lookups
+across subsequent previews and the thread's start call. If no machine is
+available or `gh` fails, Workstreams classifies the prompt without that
+metadata.
 
 To associate a workstream with a BB project, open **Workstreams → Organize**,
 click the workstream, and choose **Project**. **Automatic** learns an

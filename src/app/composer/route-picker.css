@@ -80,3 +80,103 @@
   line-height: 1rem;
   color: var(--muted-foreground);
 }
+
+/* Fetched pull requests detected in the composer draft, directly above the
+   prompt box. */
+.ws-composer-prs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 0 2px;
+  list-style: none;
+}
+
+.ws-composer-pr-item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ws-composer-prs[data-ws-composer-prs-multiple] .ws-composer-pr-item {
+  max-width: min(100%, 24rem);
+}
+
+.ws-composer-pr-chip {
+  --ws-composer-pr-tone: var(--muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px 0 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--foreground);
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.ws-composer-pr-chip:hover {
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+  border-color: var(--border);
+  text-decoration: none;
+}
+
+.ws-composer-pr-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ws-composer-pr-chip[data-pr-state="open"] {
+  --ws-composer-pr-tone: var(--ws-complete-text);
+}
+
+.ws-composer-pr-chip[data-pr-state="draft"] {
+  --ws-composer-pr-tone: var(--muted-foreground);
+}
+
+.ws-composer-pr-chip[data-pr-state="merged"] {
+  --ws-composer-pr-tone: var(--ws-pr-merged);
+}
+
+.ws-composer-pr-chip[data-pr-state="closed"] {
+  --ws-composer-pr-tone: var(--ws-failed-text);
+}
+
+.ws-composer-pr-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--ws-composer-pr-tone);
+}
+
+.ws-composer-pr-id {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.ws-composer-pr-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
+}
+
+@media (pointer: coarse) {
+  .ws-composer-pr-chip {
+    height: 30px;
+    padding: 0 10px 0 8px;
+    font-size: 12.5px;
+  }
+}

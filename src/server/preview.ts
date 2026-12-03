@@ -8,6 +8,10 @@
  */
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import {
+  previewPullRequestsFromContext,
+  type PreviewPullRequest,
+} from "../domain/githubContext.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
 import { workstreamPath } from "../domain/workstream-path.ts";
@@ -30,6 +34,8 @@ export type Preview = {
   proposal?: DraftWorkstreamProposal | null;
   /** The title the thread would start with. */
   title?: string | null;
+  /** Pull requests detected in the draft and fetched via `gh`. */
+  pullRequests?: PreviewPullRequest[];
   /** The debug trace of the model call behind it, if any. */
   traceId: string | null;
   /**
@@ -110,6 +116,7 @@ export class ComposerPreview {
         ? `The start call chose the workstream "${label}".`
         : "The start call found no clear workstream.",
     );
+    const pullRequests = previewPullRequestsFromContext(githubContext);
     return {
       id: randomUUID(),
       confidence: label ? "medium" : "low",
@@ -120,6 +127,7 @@ export class ComposerPreview {
       workstreamId: workstream?.workstreamId ?? null,
       proposal: workstream?.proposed ?? null,
       title: value.title,
+      ...(pullRequests.length > 0 ? { pullRequests } : {}),
       traceId,
     };
   }

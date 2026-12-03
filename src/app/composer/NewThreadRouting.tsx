@@ -22,6 +22,7 @@ import {
   workstreamProject,
 } from "../../domain/workstreamProject.ts";
 import { ProjectDefaultOffer } from "./ProjectDefaultOffer.tsx";
+import { ComposerPullRequests } from "./ComposerPullRequests.tsx";
 
 export function NewThreadRouting() {
   const rpc = useRpc<RpcContract>();
@@ -264,6 +265,7 @@ export function NewThreadRouting() {
               {picker}
             </div>
           )}
+          <ComposerPullRequests pullRequests={state.pullRequests} />
           {noteSlot ? createPortal(offer, noteSlot) : offer}
           {state.error ? (
             <p key={state.errors} role="alert" className="ws-composer-error">
@@ -337,6 +339,7 @@ const emptySnapshot = () => EMPTY_STATE;
 const EMPTY_STATE: NewWorkViewState = {
   identity: null,
   decision: null,
+  pullRequests: [],
   projectOverride: false,
   classifying: false,
   error: null,
