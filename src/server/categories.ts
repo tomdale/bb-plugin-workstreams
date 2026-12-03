@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { choiceRequests } from "./requests.ts";
+import { randomUUID } from "node:crypto";
+import { choiceRequests, requestKey } from "./requests.ts";
 import { z } from "zod";
 import {
   applyCategoryFit,
@@ -153,7 +153,7 @@ export class Categories {
     const basis = collection.threads.find(
       (thread) => thread.id === threadId,
     )!.workKey;
-    const key = `request:${createHash("sha256").update(request).digest("hex")}`;
+    const key = requestKey(request);
     if (
       previous?.work[threadId]?.basis === basis &&
       previous.work[threadId]?.key === key
@@ -238,29 +238,46 @@ export class Categories {
           );
         else this.save(records);
       } else {
-        const workKeys = new Map(
-          collection.threads.map((thread) => [thread.id, thread.workKey]),
+        const threadsById = new Map(
+          collection.threads.map((thread) => [thread.id, thread]),
         );
-        const work = Object.fromEntries(
-          Object.entries(record.work).filter(
-            ([id, event]) => workKeys.get(id) === event.basis,
-          ),
-        );
+        let arranged = record.arranged;
+        const work: Record["work"] = {};
+        for (const [threadId, event] of Object.entries(record.work)) {
+          const thread = threadsById.get(threadId);
+          if (thread?.workKey === event.basis) {
+            work[threadId] = event;
+            continue;
+          }
+          // When analysis finishes with the exact request we already settled at
+          // dispatch, advance `arranged` to the analyzed workKey so `update`
+          // settles without repeating the same fit and classification calls.
+          if (
+            thread &&
+            arranged?.[threadId] === event.key &&
+            thread.latestRequestKey === event.key
+          )
+            arranged = { ...arranged, [threadId]: thread.workKey };
+        }
         const pruned = record.generation
           ? pruneCategories(record.generation, collection.threads)
           : null;
-        records.set(id, { ...record, work, generation: pruned });
+        records.set(id, { ...record, work, arranged, generation: pruned });
         if (JSON.stringify(pruned) !== JSON.stringify(record.generation)) {
           records.set(id, {
             ...record,
             work,
+            arranged,
             generation: pruned,
             attempted: "",
             attemptId: randomUUID(),
             status: "settled",
           });
           this.commit(records, id, "Removed threads that left the collection.");
-        } else if (JSON.stringify(work) !== JSON.stringify(record.work))
+        } else if (
+          JSON.stringify(work) !== JSON.stringify(record.work) ||
+          arranged !== record.arranged
+        )
           this.save(records);
       }
     }

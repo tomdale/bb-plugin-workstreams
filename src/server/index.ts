@@ -938,6 +938,9 @@ export default async function plugin(bb: BbPluginApi) {
               title: thread.title,
               work: analysis[thread.id]?.goal ?? "",
               workKey: analysis[thread.id]?.requestsKey ?? "",
+              ...(analysis[thread.id]?.latestRequestKey
+                ? { latestRequestKey: analysis[thread.id]!.latestRequestKey! }
+                : {}),
             })),
         }));
     },

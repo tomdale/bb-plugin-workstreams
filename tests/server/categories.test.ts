@@ -2,6 +2,7 @@ import { createTestPluginHost } from "./test-host.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Categories } from "../../src/server/categories.ts";
 import { openDatabase } from "../../src/server/db.ts";
+import { requestKey } from "../../src/server/requests.ts";
 import type {
   CategoryCollection,
   CategoryDecision,
@@ -171,6 +172,7 @@ describe("persisted collection categories", () => {
       "Investigate access control instead of billing",
     );
     await engine.requestChanged("t0", "continue");
+    await engine.requestChanged("t0", "/compact");
     await engine.requestChanged("child", "Change the delegated task");
     expect(classify).toHaveBeenCalledTimes(2);
     engine.dispose();
@@ -201,6 +203,21 @@ describe("persisted collection categories", () => {
     state.collections[0]!.threads[0]!.workKey = "analyzed-request-2";
     await engine.reconcile();
     expect(classify).toHaveBeenCalledTimes(3);
+    expect(engine.pendingRequest("t0", "request-1")).toBeUndefined();
+  });
+
+  it("skips re-assessing when analysis catches up with the exact dispatched request", async () => {
+    const { engine, classify, fit, state } = setup();
+    await engine.reconcile();
+    const request = "Check CI on PR #42";
+    await engine.requestChanged("t0", request);
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(classify).toHaveBeenCalledTimes(2);
+    state.collections[0]!.threads[0]!.workKey = "analyzed-request-2";
+    state.collections[0]!.threads[0]!.latestRequestKey = requestKey(request);
+    await engine.reconcile();
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(classify).toHaveBeenCalledTimes(2);
     expect(engine.pendingRequest("t0", "request-1")).toBeUndefined();
   });
 

@@ -89,12 +89,14 @@ describe("category classifier contract", () => {
   it("uses explicit nullable category schemas accepted by the Arrange categories model", () => {
     expect(categorySchema(input())).toMatchObject({
       properties: {
+        keep: { type: "boolean", enum: [false] },
         categories: { items: { properties: { id: { type: "null" } } } },
       },
     });
     expect(categorySchema({ ...input(), current: generation() })).toMatchObject(
       {
         properties: {
+          keep: { type: "boolean" },
           categories: {
             items: {
               properties: {
@@ -110,6 +112,13 @@ describe("category classifier contract", () => {
         },
       },
     );
+    const incomplete = generation();
+    incomplete.categories[0]!.threadIds.shift();
+    expect(categorySchema({ ...input(), current: incomplete })).toMatchObject({
+      properties: {
+        keep: { type: "boolean", enum: [false] },
+      },
+    });
   });
   it("maps short prompt IDs back to actual threads", () => {
     expect(
@@ -237,5 +246,14 @@ describe("category classifier contract", () => {
     expect(prompt).toContain(
       "Minor or superficial improvements do not justify changes",
     );
+    expect(prompt).toContain("Use keep=true");
+  });
+  it("lists unfiled threads and forbids keep=true when current categories omit any thread", () => {
+    const incomplete = generation();
+    incomplete.categories[0]!.threadIds.shift();
+    const prompt = categoryPrompt({ ...input(), current: incomplete });
+    expect(prompt).toContain("Unfiled threads not yet in any category: r1.");
+    expect(prompt).not.toContain("Use keep=true");
+    expect(prompt).toContain("Return keep=false and the complete arrangement");
   });
 });

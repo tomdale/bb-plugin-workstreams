@@ -88,6 +88,8 @@ type ThreadAnalysis = {
    * no request carries them forward instead of asking again.
    */
   readonly requestsKey?: string | null;
+  /** The latest substantive request hashed with `requestKey`, used to reconcile dispatched work. */
+  readonly latestRequestKey?: string | null;
 };
 
 /** A stored result plus the debug trace of the call behind it. */

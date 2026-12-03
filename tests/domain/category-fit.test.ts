@@ -36,9 +36,12 @@ const input: CategoryFitInput = {
 };
 
 describe("category fit check", () => {
-  it("shows the staying members and only the changed threads' work", () => {
+  it("shows the staying members, current category of filed changes, and only the changed threads' work", () => {
     const prompt = categoryFitPrompt(input);
     expect(prompt).toContain("[c1] Billing: Annual plans");
+    expect(prompt).toContain("[r1] (currently in c1) Invoice rounding");
+    expect(prompt).toContain("[r5] Invoice PDF totals");
+    expect(prompt).not.toContain("[r5] (currently in");
     expect(prompt).toContain("Work on Invoice PDF totals");
     expect(prompt).not.toContain("Work on Role checks");
     expect(

@@ -19,6 +19,8 @@ export type CategoryThread = {
   work: string;
   /** Changes with substantive request evidence, not title or status updates. */
   workKey: string;
+  /** Matches a pending dispatched request key once analysis incorporates that same request. */
+  latestRequestKey?: string;
 };
 
 export type CategoryCollection = {
@@ -100,9 +102,33 @@ const categoryIds = (input: CategoryInput) =>
     ]),
   );
 
+function coversCollection(input: CategoryInput): boolean {
+  if (!input.current) return false;
+  const expected = new Set(input.threads.map((thread) => thread.id));
+  return isPartition(
+    input.current.categories.flatMap((category) => category.threadIds),
+    expected,
+  );
+}
+
 export function categoryPrompt(input: CategoryInput): string {
   const shortOf = shortIds(input);
   const categories = categoryIds(input);
+  const covers = coversCollection(input);
+  const filed = new Set(
+    input.current?.categories.flatMap((category) => category.threadIds) ?? [],
+  );
+  const unfiled = input.current?.categories.length
+    ? input.threads
+        .filter((thread) => !filed.has(thread.id))
+        .map((thread) => shortOf.get(thread.id)!)
+    : [];
+  const unfiledLine = unfiled.length
+    ? `\nUnfiled threads not yet in any category: ${unfiled.join(", ")}.\n`
+    : "";
+  const returnRule = covers
+    ? `Use keep=true with categories=[] when keeping the current arrangement. This form requires the current categories to file every listed thread exactly once; explain the choice in reason. Otherwise return keep=false and the complete arrangement: every listed thread ID exactly once, with no empty categories. Give a short reason naming the useful distinction or why the current arrangement should stay.`
+    : `Return keep=false and the complete arrangement: every listed thread ID exactly once, with no empty categories. Give a short reason naming the useful distinction.`;
   return `${HEADER}
 
 Organize the current collection of agent threads within one workstream into useful sidebar categories. These categories describe this collection, not permanent product or feature identity.
@@ -137,9 +163,9 @@ ${tagged(
         .join("\n")
     : "(none)",
 )}
-
+${unfiledLine}
 Return {"keep": boolean, "reason": string, "categories": [{"id": string|null, "name": string, "threadIds": string[]}]}.
-Use keep=true with categories=[] when keeping the current arrangement. This form requires the current categories to file every listed thread exactly once; explain the choice in reason. Otherwise return keep=false and the complete arrangement: every listed thread ID exactly once, with no empty categories. Give a short reason naming the useful distinction or why the current arrangement should stay.`;
+${returnRule}`;
 }
 
 export function categorySchema(input: CategoryInput): Record<string, unknown> {
@@ -147,7 +173,9 @@ export function categorySchema(input: CategoryInput): Record<string, unknown> {
     type: "object",
     additionalProperties: false,
     properties: {
-      keep: { type: "boolean" },
+      keep: coversCollection(input)
+        ? { type: "boolean" }
+        : { type: "boolean", enum: [false] },
       reason: { type: "string" },
       categories: {
         type: "array",
@@ -286,6 +314,12 @@ export function categoryFitPrompt(input: CategoryFitInput): string {
   const shortOf = shortIds(input);
   const categories = categoryIds(input);
   const changed = new Set(input.changed);
+  const currentCategoryOf = new Map<string, string>();
+  for (const category of input.current.categories) {
+    const short = categories.get(category.id);
+    if (!short) continue;
+    for (const id of category.threadIds) currentCategoryOf.set(id, short);
+  }
   const members = (category: Category) =>
     input.threads.filter(
       (thread) =>
@@ -295,7 +329,7 @@ export function categoryFitPrompt(input: CategoryFitInput): string {
 
 A workstream's current agent threads are arranged into sidebar categories. Some threads are new to the workstream or their work changed. Decide whether each of them fits an existing category as it stands.
 
-A thread fits a category when it shares the one theme the category's name and members share. Choose null when no category's theme covers it, when it would fit only by stretching a category's theme, or when it shares a theme with another listed thread that no category covers. A thread's status or stage alone does not establish what it is about.
+A thread fits a category when it shares the one theme the category's name and members share. Keep a thread already in a category where it is when its latest request continues or checks status on the same work; move it or choose null only when its work has shifted to a different subject. For an unfiled thread, choose null when no category's theme covers it, when it would fit only by stretching a category's theme, or when it shares a theme with another listed thread that no category covers. A thread's status or stage alone does not establish what it is about.
 
 ${tagged("current_workstream", clean(input.label, 300))}
 
@@ -319,10 +353,10 @@ ${tagged(
   "threads",
   input.threads
     .filter((thread) => changed.has(thread.id))
-    .map(
-      (thread) =>
-        `- [${shortOf.get(thread.id)}] ${clean(thread.title, 120)}${thread.work ? ` — ${clean(thread.work, 1200)}` : ""}`,
-    )
+    .map((thread) => {
+      const current = currentCategoryOf.get(thread.id);
+      return `- [${shortOf.get(thread.id)}]${current ? ` (currently in ${current})` : ""} ${clean(thread.title, 120)}${thread.work ? ` — ${clean(thread.work, 1200)}` : ""}`;
+    })
     .join("\n"),
 )}
 
