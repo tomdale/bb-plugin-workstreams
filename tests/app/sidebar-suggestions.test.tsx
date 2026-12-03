@@ -31,6 +31,7 @@ const suggestion = (
   delta: Suggestion["delta"] = null,
   problem: string | null = null,
   reason = "",
+  arrivals: Suggestion["arrivals"] = [],
 ): Suggestion => ({
   id,
   kind: "edit",
@@ -43,7 +44,7 @@ const suggestion = (
   change,
   delta,
   headline,
-  arrivals: [],
+  arrivals,
   traceId: null,
 });
 
@@ -277,7 +278,7 @@ it("draws the sidebar now and after accepting the selected change", async () => 
   expect(review.queryByRole("tooltip")).toBeNull();
 });
 
-it("says so when a change moves no thread, and when it can't be drawn", async () => {
+it("says so when a change moves no thread, and lists planned moves and arrivals when delta is null", async () => {
   const quiet = suggestion("quiet", "Create Ops", merge.change, {
     workstreams: [{ id: "new:/ops", name: "Ops", parentId: null }],
     removed: [],
@@ -286,19 +287,65 @@ it("says so when a change moves no thread, and when it can't be drawn", async ()
     archived: 0,
     touched: [],
   });
-  const undrawn = suggestion("undrawn", "Move Docs to Ops", merge.change);
+  const undrawn = suggestion(
+    "undrawn",
+    "Split Alpha into Triage and Fixes",
+    {
+      op: "split",
+      moves: [
+        {
+          from: place("Alpha"),
+          to: [
+            { name: "Alpha", created: false },
+            { name: "Triage", created: true },
+          ],
+          threads: [{ id: "parent", title: "Parent task" }],
+          carried: 0,
+        },
+        {
+          from: place("Alpha"),
+          to: [
+            { name: "Alpha", created: false },
+            { name: "Fixes", created: true },
+          ],
+          threads: [{ id: "bug-1", title: "Fix login timeout" }],
+          carried: 0,
+        },
+      ],
+    },
+    null,
+    null,
+    "Separates incoming triage from active bug fixes.",
+    [{ id: "new-1", title: "Investigate webhook retry" }],
+  );
   const { review, dialog } = await open([quiet, undrawn]);
-  expect(dialog.textContent).toContain("No thread moves.");
-  fireEvent.click(review.getByRole("button", { name: "Move Docs to Ops" }));
-  await review.findByText("The sidebar can't be drawn for this suggestion.");
+  // Sorted by weight: undrawn (2 threads) is selected first.
+  expect(
+    review.queryByText("The sidebar can't be drawn for this suggestion."),
+  ).toBeNull();
+  const moves = within(review.getByRole("list", { name: "Planned moves" }));
+  expect(moves.getByText("Parent task")).toBeTruthy();
+  expect(moves.getByText("Fix login timeout")).toBeTruthy();
+  expect(moves.getAllByText("new")).toHaveLength(2);
+  const arrivalsSection = within(
+    review.getByRole("region", { name: "Threads that joined since" }),
+  );
+  expect(
+    arrivalsSection.getByText(
+      "Accepting also places 1 thread that joined since:",
+    ),
+  ).toBeTruthy();
+  expect(arrivalsSection.getByText("Investigate webhook retry")).toBeTruthy();
   // It can still be decided.
   expect(
     (
       review.getByRole("button", {
-        name: "Accept: Move Docs to Ops",
+        name: "Accept: Split Alpha into Triage and Fixes",
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(false);
+  fireEvent.click(review.getByRole("button", { name: "Create Ops" }));
+  expect(dialog.textContent).toContain("No thread moves.");
 });
 
 it("steps between changes with J and K and the arrow keys", async () => {

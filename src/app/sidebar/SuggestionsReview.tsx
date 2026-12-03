@@ -42,6 +42,10 @@ import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { keepOrder } from "../../domain/feed.ts";
+import type {
+  SuggestionChange,
+  WorkstreamPlace,
+} from "../../domain/suggestion-change.ts";
 import { Hint } from "../Hint.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { suggestionSubject } from "../debug/subjects.ts";
@@ -630,12 +634,16 @@ export function SuggestionsReview({
                 : "No thread moves."
           }`}
         />
+      ) : delta && !base ? (
+        <Placeholder>Loading…</Placeholder>
+      ) : current.suggestion.change ? (
+        <SuggestionMoveList
+          key={current.id}
+          change={current.suggestion.change}
+          arrivals={current.suggestion.arrivals}
+        />
       ) : (
-        <Placeholder>
-          {base
-            ? "The sidebar can't be drawn for this suggestion."
-            : "Loading…"}
-        </Placeholder>
+        <Placeholder>Loading…</Placeholder>
       )
     ) : current?.kind === "outdated" ? (
       <Placeholder>This suggestion is out of date</Placeholder>
@@ -855,6 +863,132 @@ const ICON_BUTTON =
 
 const TEXT_BUTTON =
   "h-6 shrink-0 cursor-pointer rounded-md px-1.5 text-xs text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
+function Place({
+  place,
+  muted = false,
+}: {
+  place: WorkstreamPlace;
+  muted?: boolean;
+}) {
+  if (place.length === 0)
+    return (
+      <span className={muted ? "text-muted-foreground" : "text-foreground"}>
+        Top level
+      </span>
+    );
+  return (
+    <>
+      {place.map((part, i) => (
+        <span key={i}>
+          {i > 0 ? <span className="text-muted-foreground">: </span> : null}
+          <span
+            className={
+              muted || i < place.length - 1
+                ? "text-muted-foreground"
+                : "text-foreground"
+            }
+          >
+            {part.name}
+          </span>
+          {part.created ? (
+            <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+              new
+            </span>
+          ) : null}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Fallback view when a suggestion has no sidebar delta to draw (for example a
+ * split with threads that joined since, or an edit referencing a workstream
+ * another suggestion creates). Lists each planned move in Now / After columns
+ * and any threads that joined since.
+ */
+function SuggestionMoveList({
+  change,
+  arrivals,
+}: {
+  change: SuggestionChange;
+  arrivals: readonly { readonly id: string; readonly title: string }[];
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="mb-1.5 grid h-7 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_4.5rem] items-center gap-x-4 pr-1 text-xs text-muted-foreground">
+        <span>Now</span>
+        <span>After accepting</span>
+        <span className="sr-only">Count</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+        <ul
+          aria-label="Planned moves"
+          className="m-0 list-none divide-y divide-border p-0"
+        >
+          {change.moves.map((move, index) => {
+            const count = move.threads.length || move.carried;
+            return (
+              <li key={index} className="py-2.5 first:pt-1">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_4.5rem] items-baseline gap-x-4 text-xs leading-[18px]">
+                  <div className="min-w-0 font-medium text-pretty">
+                    {move.from ? (
+                      <Place place={move.from} muted />
+                    ) : move.threads.length > 0 ? (
+                      <span className="font-normal text-muted-foreground">
+                        No workstream
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 font-medium text-pretty">
+                    <Place place={move.to} />
+                  </div>
+                  <span className="text-right tabular-nums text-muted-foreground">
+                    {count > 0 ? plural(count, "thread") : null}
+                  </span>
+                </div>
+                {move.threads.length > 0 ? (
+                  <ul className="m-0 mt-1.5 list-none space-y-1 p-0">
+                    {move.threads.map((thread) => (
+                      <li
+                        key={thread.id}
+                        className="text-[13px] leading-[18px] text-foreground text-pretty"
+                      >
+                        {thread.title}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {arrivals.length > 0 ? (
+          <section
+            aria-label="Threads that joined since"
+            className="mt-1 border-t border-border pt-3"
+          >
+            <p className="m-0 text-xs leading-[18px] text-muted-foreground text-pretty">
+              Accepting also places {plural(arrivals.length, "thread")} that
+              joined since:
+            </p>
+            <ul className="m-0 mt-1.5 list-none space-y-1 p-0">
+              {arrivals.map((thread) => (
+                <li
+                  key={thread.id}
+                  className="text-[13px] leading-[18px] text-foreground text-pretty"
+                >
+                  {thread.title}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 function Placeholder({ children }: { children: string }) {
   return (

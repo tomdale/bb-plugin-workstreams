@@ -279,7 +279,7 @@ const split = suggest(
       },
     ],
   },
-  "Support has grown into five distinct workflows that stay clearer as separate workstreams.",
+  "Support holds five distinct workflows: triage, macros, reporting, escalations, and knowledge base.",
 );
 const refile = suggest(
   "move-thread",
@@ -351,6 +351,45 @@ const group = suggest(
   },
   "Observability and Incident Response track the same operational reliability area.",
 );
+
+const splitWithArrivals: Suggestion = {
+  ...split,
+  id: "split-arrivals",
+  delta: null,
+  arrivals: [
+    { id: "arrival-1", title: "Investigate webhook retry backlog" },
+    { id: "arrival-2", title: "Draft quarterly escalation summary" },
+  ],
+};
+const dependentMove: Suggestion = {
+  id: "dependent-move",
+  kind: "edit",
+  summary: "Move Docs into Platform",
+  reason:
+    "Docs belongs inside the new Platform group once it is created by the earlier suggestion.",
+  status: "pending",
+  at: 0,
+  decidedAt: null,
+  problem: null,
+  change: {
+    op: "move-workstream",
+    moves: [
+      {
+        from: [{ name: "Docs", created: false }],
+        to: [
+          { name: "Platform", created: true },
+          { name: "Docs", created: false },
+        ],
+        threads: [],
+        carried: 4,
+      },
+    ],
+  },
+  delta: null,
+  headline: "Move Docs into Platform",
+  traceId: null,
+  arrivals: [],
+};
 
 /** A feed and RPC that decide like the server: a decision changes the state. */
 function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {
@@ -481,6 +520,13 @@ function SuggestionsExample() {
           note="A long split: one workstream into five, with a ribbon for each."
         >
           <Frame suggestions={[split]} />
+        </Variant>
+        <Variant
+          label="Move list fallback"
+          wide
+          note="When a split has threads that joined since or an edit depends on a new group, review lists each planned move and arrival."
+        >
+          <Frame suggestions={[splitWithArrivals, dependentMove]} />
         </Variant>
         <Variant label="Compact viewport" note="The list is a drop-down.">
           <Frame suggestions={[merge, rename, group]} compact />
