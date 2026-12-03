@@ -19,6 +19,12 @@ import {
 } from "../src/domain/turnEnd.ts";
 import { VAGUE_VERBS, followUpCases, titleCases } from "./title-cases.ts";
 import { pathNames } from "../src/domain/workstream-path.ts";
+import {
+  createJudge,
+  DEFAULT_JUDGE_MODEL,
+  DEFAULT_JUDGE_REASONING,
+  type JudgeVerdict,
+} from "./judge.ts";
 
 /**
  * Paid evaluation of the titles Workstreams writes, through the production
@@ -32,11 +38,9 @@ import { pathNames } from "../src/domain/workstream-path.ts";
  * - `EVAL_KIND=turn-end-follow`: the turn-end call sees a title Workstreams
  *   wrote and a later request, and keeps the title or renames it.
  *
- * A new title passes when it starts with an -ing verb that says what kind of
- * work it is, names its case's subject, repeats nothing the sidebar already
- * shows beside it, and fits the visible width of a sidebar row. A follow-up
- * passes when it keeps the title for a next step and renames it for a new
- * goal.
+ * Structural rules (untitled requests, -ing verb, non-vague verb, avoiding
+ * already-shown sidebar context, character width, keep vs. rename) are checked
+ * deterministically; semantic subject coverage is scored by an LLM judge.
  */
 const apiKey = await gatewayKey();
 if (!apiKey) throw new Error("AI Gateway authentication required");
@@ -46,39 +50,107 @@ if (!KINDS.includes(kind))
   throw new Error(`EVAL_KIND must be one of ${KINDS.join(", ")}`);
 const model = process.env.EVAL_MODEL ?? "openai/gpt-6.2-sol";
 const reasoningLevel = process.env.EVAL_REASONING_LEVEL ?? "none";
+const judgeModel = process.env.EVAL_JUDGE_MODEL ?? DEFAULT_JUDGE_MODEL;
+const judgeReasoning =
+  process.env.EVAL_JUDGE_REASONING_LEVEL ?? DEFAULT_JUDGE_REASONING;
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 3);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)
   throw new Error("EVAL_REPETITIONS must be between 1 and 20");
 /** About what a sidebar row shows before it truncates. */
 const VISIBLE = Number(process.env.EVAL_VISIBLE ?? 34);
 
+const judge = createJudge({
+  apiKey,
+  model: judgeModel,
+  reasoningLevel: judgeReasoning,
+});
+
 type Job = {
   id: string;
   prompt: string;
   schema: Record<string, unknown>;
   parse: (text: string) => string | null;
-  check: (title: string | null) => string[];
+  check: (title: string | null) => Promise<{
+    problems: string[];
+    judge: JudgeVerdict | null;
+  }>;
 };
 
-/** What's wrong with a new title, by the case's words. */
-function newTitleProblems(
+function titleJudgePrompt(args: {
+  requests: string[];
+  previousTitle?: string;
+  workstream?: string;
+  parent?: string;
+  criteria: string;
+  title: string;
+}): string {
+  const context = [
+    args.workstream ? `Workstream: ${args.workstream}` : null,
+    args.parent ? `Parent thread: ${args.parent}` : null,
+    args.previousTitle ? `Previous title: ${args.previousTitle}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return `Judge whether this short sidebar thread title accurately and usefully identifies the user's work.
+
+Rules:
+- Judge ONLY semantic coverage against the rubric below.
+- Accept concise phrasing, reasonable synonyms, and natural paraphrases. A sidebar title is ~34 characters and does not need to mention every detail from the request (for example, "Reviewing Phase 1 transport" is a good concise title for reviewing a Phase 1 transport implementation for security and boundary issues).
+- The title is displayed beside the Workstream and Parent thread in <context>; do NOT penalize it for omitting words already shown there.
+- Do NOT fail a title for character length, capitalization, punctuation, or repeated sidebar words; those are checked separately.
+- Fail a title that is vague/generic, describes the wrong goal or subject, names only a PR number or document instead of its subject, or drops an identifier needed to distinguish sibling work.
+
+${context ? `<context>\n${context}\n</context>\n\n` : ""}<requests>
+${args.requests.map((r, i) => `${i + 1}. ${r}`).join("\n")}
+</requests>
+
+<rubric>
+${args.criteria}
+</rubric>
+
+<generated_title>
+${args.title}
+</generated_title>
+
+Return {"pass": boolean, "reason": string} with one short sentence explaining the verdict.`;
+}
+
+/** Deterministic checks plus semantic LLM judge for a new title. */
+async function checkNewTitle(
+  id: string,
   title: string | null,
-  test: { must: string[][]; avoid?: string[]; untitled?: boolean },
-): string[] {
-  if (test.untitled) return title ? ["titled a request that says nothing"] : [];
-  if (!title) return ["no title"];
+  test: {
+    requests: string[];
+    previousTitle?: string;
+    workstream?: string;
+    parent?: string;
+    criteria: string;
+    avoid?: string[];
+    untitled?: boolean;
+  },
+): Promise<{ problems: string[]; judge: JudgeVerdict | null }> {
+  if (test.untitled) {
+    return {
+      problems: title ? ["titled a request that says nothing"] : [],
+      judge: null,
+    };
+  }
+  if (!title) return { problems: ["no title"], judge: null };
   const lower = title.toLowerCase();
   const problems: string[] = [];
-  for (const any of test.must)
-    if (!any.some((word) => lower.includes(word)))
-      problems.push(`names none of ${any.join("/")}`);
   for (const word of test.avoid ?? [])
     if (lower.includes(word)) problems.push(`repeats "${word}"`);
   if (title.length > VISIBLE) problems.push(`${title.length} characters`);
   const verb = lower.split(/\s+/)[0] ?? "";
   if (!verb.endsWith("ing")) problems.push("doesn't start with an -ing verb");
   else if (VAGUE_VERBS.includes(verb)) problems.push(`vague verb "${verb}"`);
-  return problems;
+
+  const verdict = await judge.check(
+    `title:${kind}:${id}:${title}`,
+    titleJudgePrompt({ ...test, title }),
+  );
+  if (!verdict.pass) problems.push(`judge: ${verdict.reason}`);
+  return { problems, judge: verdict };
 }
 
 /**
@@ -125,14 +197,25 @@ if (kind === "turn-end-follow")
       prompt: turnEndPrompt(turnEnd),
       schema: turnEndSchema(turnEnd),
       parse: (text: string) => parseTurnEnd(text, turnEnd).title,
-      check: (title) =>
+      check: async (title) =>
         test.expect === "keep"
-          ? title && title !== test.title
-            ? ["renamed a title whose goal didn't change"]
-            : []
+          ? {
+              problems:
+                title && title !== test.title
+                  ? ["renamed a title whose goal didn't change"]
+                  : [],
+              judge: null,
+            }
           : !title || title === test.title
-            ? ["kept a title whose goal changed"]
-            : newTitleProblems(title, { must: test.must ?? [] }),
+            ? {
+                problems: ["kept a title whose goal changed"],
+                judge: null,
+              }
+            : checkNewTitle(test.id, title, {
+                requests: test.requests,
+                previousTitle: test.title,
+                criteria: test.criteria ?? "",
+              }),
     });
   }
 else
@@ -156,7 +239,15 @@ else
         prompt: startPrompt(input),
         schema: startSchema(input),
         parse: (text) => parseStart(text, input).title,
-        check: (title) => newTitleProblems(title, test),
+        check: (title) =>
+          checkNewTitle(test.id, title, {
+            requests: [test.request],
+            workstream: test.workstream,
+            parent: test.parent,
+            criteria: test.criteria,
+            avoid: test.avoid,
+            untitled: test.untitled,
+          }),
       });
     } else {
       const input: TurnEndInput = {
@@ -177,13 +268,29 @@ else
         prompt: turnEndPrompt(input),
         schema: turnEndSchema(input),
         parse: (text) => parseTurnEnd(text, input).title,
-        check: (title) => newTitleProblems(title, test),
+        check: (title) =>
+          checkNewTitle(test.id, title, {
+            requests: [test.request],
+            workstream: test.workstream,
+            parent: test.parent,
+            criteria: test.criteria,
+            avoid: test.avoid,
+            untitled: test.untitled,
+          }),
       });
     }
   }
 
 const queue = Array.from({ length: repetitions }, () => jobs).flat();
-const results: Record<string, unknown>[] = [];
+const results: {
+  id: string;
+  title: string | null;
+  passed: boolean;
+  problems: string[];
+  judge: JudgeVerdict | null;
+  usage: { input: number; output: number; cost: number | null } | null;
+  latencyMs: number;
+}[] = [];
 let cursor = 0;
 await Promise.all(
   Array.from({ length: 4 }, async () => {
@@ -192,6 +299,10 @@ await Promise.all(
       const begun = Date.now();
       let title: string | null = null;
       let problems: string[];
+      let verdict: JudgeVerdict | null = null;
+      let usage: { input: number; output: number; cost: number | null } | null =
+        null;
+      let latencyMs = 0;
       try {
         const completion = await gatewayComplete({
           apiKey,
@@ -200,9 +311,14 @@ await Promise.all(
           reasoningLevel,
           outputSchema: job.schema,
         });
+        latencyMs = Date.now() - begun;
+        usage = completion.usage;
         title = job.parse(completion.text);
-        problems = job.check(title);
+        const checked = await job.check(title);
+        problems = checked.problems;
+        verdict = checked.judge;
       } catch (e) {
+        latencyMs = Date.now() - begun;
         problems = [String(e)];
       }
       results.push({
@@ -210,7 +326,9 @@ await Promise.all(
         title,
         passed: problems.length === 0,
         problems,
-        latencyMs: Date.now() - begun,
+        judge: verdict,
+        usage,
+        latencyMs,
       });
     }
   }),
@@ -225,12 +343,30 @@ const lines = jobs.map((job) => {
 const passed = results.filter((r) => r.passed).length;
 const titled = results.filter((r) => r.title) as { title: string }[];
 const lengths = titled.map((r) => r.title.length).sort((a, b) => a - b);
+const modelCost = results.reduce((sum, r) => sum + (r.usage?.cost ?? 0), 0);
+const judgeCost = results.reduce(
+  (sum, r) => sum + (r.judge?.usage?.cost ?? 0),
+  0,
+);
 await writeFile(
   process.env.EVAL_OUTPUT ?? "/tmp/title-eval.json",
-  JSON.stringify({ kind, model, reasoningLevel, results }, null, 2),
+  JSON.stringify(
+    {
+      kind,
+      model,
+      reasoningLevel,
+      judgeModel,
+      judgeReasoning,
+      cost: modelCost,
+      judgeCost,
+      results,
+    },
+    null,
+    2,
+  ),
 );
 console.log(lines.join("\n"));
 console.log(
-  `${passed}/${results.length} ${kind} titles ${model}: median ${lengths[Math.floor(lengths.length / 2)] ?? 0} chars, ${titled.length} titled`,
+  `${passed}/${results.length} ${kind} titles ${model} (judge ${judgeModel}): median ${lengths[Math.floor(lengths.length / 2)] ?? 0} chars, ${titled.length} titled, $${modelCost.toFixed(4)} + $${judgeCost.toFixed(4)} judge`,
 );
 process.exitCode = passed === results.length ? 0 : 1;

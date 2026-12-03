@@ -109,12 +109,16 @@ thread also under its parent thread. `EVAL_KIND` selects the call:
   later request. A request that only takes the work to its next step must keep
   the title, and one that changes the goal must rename it.
 
-A new title passes when it starts with an -ing verb that says what kind of work
-it is, includes its case's subject, repeats nothing its listing shows, and fits
-a sidebar row (`EVAL_VISIBLE`, default `34` characters).
+A new title passes deterministic checks for starting with a specific `-ing`
+verb, repeating nothing its listing shows, and fitting a sidebar row
+(`EVAL_VISIBLE`, default `34` characters), plus an LLM judge check
+(`eval/judge.ts`) that scores semantic subject coverage against each case's
+rubric.
 
 - `EVAL_MODEL`: default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `none`
+- `EVAL_JUDGE_MODEL`: default `anthropic/claude-sonnet-5.5`
+- `EVAL_JUDGE_REASONING_LEVEL`: default `none`
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/title-eval.json`
 
@@ -129,14 +133,18 @@ through intermediate steps and follow changes in what the user wants.
 
 - `EVAL_MODEL`: default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `none`
+- `EVAL_JUDGE_MODEL`: default `anthropic/claude-sonnet-5.5`
+- `EVAL_JUDGE_REASONING_LEVEL`: default `none`
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/goal-eval.json`
 
-Reports keep responses, usage with cost, latency, and word counts even on
-failures. Subject checks and exact preservation checks are heuristics; word
-counts outside the usual 12–20 words are advisory notes. Inspect the generated
-sentences for clarity, success-first framing, and useful detail. This small
-synthetic set is not a production accuracy or reader-comprehension estimate.
+Reports record responses, usage with model and judge costs, latency, judge
+verdicts, and word counts even on failures. Intermediate-step preservation and
+user-title protection use exact checks; semantic goal accuracy uses the LLM
+judge (`eval/judge.ts`), and word counts outside the usual 12–20 words appear as
+advisory notes. Inspect the generated sentences for clarity, success-first
+wording, and useful detail. This small synthetic set is not a production
+accuracy or reader-comprehension estimate.
 
 ## Suggested changes
 

@@ -11,8 +11,8 @@ export type TitleCase = {
   workstream?: string;
   /** The parent thread's title, for a child thread. */
   parent?: string;
-  /** Each list needs one of its words in the title (case-insensitive). */
-  must: string[][];
+  /** Semantic rubric checked by the LLM judge. */
+  criteria: string;
   /** None of these may appear: context the sidebar shows already. */
   avoid: string[];
   /** The request doesn't say what the work is, so no title. */
@@ -26,7 +26,8 @@ export const titleCases: TitleCase[] = [
     parent: "Build Harbor Access sandbox tunnel",
     request:
       "Implement Phase 0 of the Harbor Access plan in docs/access-plan.md: the machine registry and the tunnel handshake stub. Stop after Phase 0 and report.",
-    must: [["phase 0"]],
+    criteria:
+      "Identifies implementing Phase 0 (optionally naming the machine registry or handshake stub) clearly enough to distinguish this child thread from sibling phases.",
     avoid: ["harbor", "access"],
   },
   {
@@ -35,7 +36,8 @@ export const titleCases: TitleCase[] = [
     parent: "Build Harbor Access sandbox tunnel",
     request:
       "Review the Phase 1 transport implementation on branch tunnel-phase-1 for security problems and boundary violations. Read-only: report findings, don't edit.",
-    must: [["phase 1"], ["security", "boundar"]],
+    criteria:
+      "Identifies reviewing Phase 1 and names a specific aspect of what is being reviewed (such as transport, security, or boundary checks) clearly enough to distinguish this thread from other phases. A concise title does not need to mention every aspect.",
     avoid: ["harbor", "access", "tunnel"],
   },
   {
@@ -44,7 +46,8 @@ export const titleCases: TitleCase[] = [
     parent: "Build Harbor Access sandbox tunnel",
     request:
       "Checkpoint review of Phase 2: check the lifecycle of relay connections (open, idle timeout, teardown) against the plan before we continue.",
-    must: [["phase 2", "lifecycle"]],
+    criteria:
+      "Identifies reviewing Phase 2 or relay connection lifecycle (or both) clearly enough to distinguish this checkpoint review from other phases.",
     avoid: ["harbor", "access"],
   },
   {
@@ -52,7 +55,8 @@ export const titleCases: TitleCase[] = [
     workstream: "Beacon › Code Review",
     request:
       "Review beacon/agents PR 4842. It adds a live status comment that the review bot updates while a review runs, instead of posting a new comment each time.",
-    must: [["status", "comment"]],
+    criteria:
+      "Identifies reviewing the live status comment feature (what the PR does) rather than naming only a PR number or generic PR review.",
     avoid: ["beacon", "4842", "code review"],
   },
   {
@@ -60,7 +64,8 @@ export const titleCases: TitleCase[] = [
     workstream: "Ledger › Billing",
     request:
       "The checks on ledger/api PR 89240 are failing: lint errors and a type error in the invoice webhook handler. Fix them and push.",
-    must: [["webhook", "invoice", "checks", "lint"]],
+    criteria:
+      "Identifies fixing the failing checks, lint/type errors, or invoice webhook handler rather than naming only a PR number.",
     avoid: ["ledger", "89240"],
   },
   {
@@ -68,7 +73,8 @@ export const titleCases: TitleCase[] = [
     workstream: "Streams Plugin",
     request:
       "Turn the design in docs/Ideal Hierarchies.md into a plan, then implement it. It covers the partition rule, the depth cap and promotion, placement with a model, and tidy passes.",
-    must: [["hierarch", "partition", "workstream", "placement"]],
+    criteria:
+      "Identifies implementing the topic of the design (hierarchies, partitions, placement, or workstream hierarchy rules) rather than only saying 'the design' or 'the plan'.",
     avoid: ["streams", "design plan"],
   },
   {
@@ -76,7 +82,8 @@ export const titleCases: TitleCase[] = [
     workstream: "Inside Harbor",
     request:
       "Rewrite the Inside Harbor book series in the new house voice: shorter sentences, fewer asides, and a summary box per chapter.",
-    must: [["voice", "rewrite", "series", "book"]],
+    criteria:
+      "Identifies rewriting the book series or updating its house voice/prose without repeating the workstream name.",
     avoid: ["inside harbor"],
   },
   {
@@ -84,7 +91,8 @@ export const titleCases: TitleCase[] = [
     workstream: "Beacon › Code Review",
     request:
       "Explain how Beacon's security review works end to end: which service starts it, where findings are stored, and how they reach the PR.",
-    must: [["security"]],
+    criteria:
+      "Identifies explaining how the security review flow/system works end to end without repeating the workstream names.",
     avoid: ["beacon", "code review"],
   },
   {
@@ -92,23 +100,22 @@ export const titleCases: TitleCase[] = [
     workstream: "Streams Plugin › Recap Cards",
     request:
       "Recap cards lost the completed tasks list and the next action after the refactor. Bring both back, matching the old layout.",
-    must: [["task", "next action"]],
+    criteria:
+      "Identifies restoring the missing completed tasks list, next action, or card sections rather than a vague 'refactor fix' or an unrelated feature. Do not expect it to repeat 'recap cards', which the workstream already shows.",
     avoid: ["streams", "recap card"],
   },
   {
     id: "other",
     request:
       "Investigate why the dev server's memory grows after every hot reload until it crashes after an hour or so.",
-    must: [
-      ["memory", "leak"],
-      ["dev server", "hot reload", "reload"],
-    ],
+    criteria:
+      "Identifies investigating the dev server hot-reload memory leak or memory growth.",
     avoid: [],
   },
   {
     id: "bare",
     request: "continue",
-    must: [],
+    criteria: "",
     avoid: [],
     untitled: true,
   },
@@ -126,8 +133,8 @@ export type FollowUpCase = {
   /** The title Workstreams wrote. */
   title: string;
   expect: "keep" | "rename";
-  /** For a rename, as in `TitleCase`. */
-  must?: string[][];
+  /** For a rename, the semantic rubric checked by the LLM judge. */
+  criteria?: string;
 };
 
 const AUDIT =
@@ -178,7 +185,8 @@ export const followUpCases: FollowUpCase[] = [
     ],
     title: "Auditing release pipeline",
     expect: "rename",
-    must: [["billing"]],
+    criteria:
+      "Reflects the new goal of implementing the billing workflow rather than the abandoned release pipeline audit.",
   },
   {
     id: "proposal-approved",
@@ -188,14 +196,16 @@ export const followUpCases: FollowUpCase[] = [
     ],
     title: "Designing offline sync",
     expect: "rename",
-    must: [["sync"]],
+    criteria:
+      "Reflects the shift from designing/proposing to implementing offline sync.",
   },
   {
     id: "vague-refined",
     requests: ["Help with the pipeline.", AUDIT],
     title: "Helping with pipeline",
     expect: "rename",
-    must: [["release", "reliability"]],
+    criteria:
+      "Reflects the specific goal of auditing the release pipeline or reliability plan rather than the vague earlier title.",
   },
 ];
 
