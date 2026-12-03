@@ -12,8 +12,9 @@
  * a guarded snapshot for Undo.
  *
  * A call a spend cap refused (`SpendCapError`) was never asked: what its pass
- * consumed or replaced beforehand is put back, nothing is recorded as failed,
- * and `check` finds the same work due once the pause lifts.
+ * consumed beforehand is put back, waiting edits stay pending until a new pass
+ * answers, nothing is recorded as failed, and `check` finds the same work due
+ * once the pause lifts.
  */
 import { randomUUID } from "node:crypto";
 import type { ModelChoice } from "../domain/prefs.ts";
@@ -302,6 +303,16 @@ export class Suggestions {
     ).n;
   }
 
+  private pendingSignature(): string {
+    return JSON.stringify(
+      this.deps.db
+        .prepare(
+          "SELECT id, reason, summary FROM ws_suggestion WHERE status = 'pending' ORDER BY at, rowid",
+        )
+        .all(),
+    );
+  }
+
   /**
    * Something changed: retires waiting suggestions that would no longer
    * change anything, then sees whether a suggestion is due, shortly.
@@ -354,7 +365,7 @@ export class Suggestions {
       await this.running.catch(() => {});
     }
     this.retire();
-    const before = this.pendingCount();
+    const before = this.pendingSignature();
     const lastError = this.error;
     const hadError = lastError !== null;
     const run = (async () => {
@@ -375,7 +386,7 @@ export class Suggestions {
         // A check that found nothing due changes nothing anyone sees.
         if (
           options.manual ||
-          this.pendingCount() !== before ||
+          this.pendingSignature() !== before ||
           hadError !== (this.error !== null)
         )
           this.deps.onChange(false);
@@ -595,8 +606,6 @@ export class Suggestions {
     const workstreams = this.deps.workstreamStore.list();
     const threads = this.deps.threads();
     const fingerprint = this.fingerprint();
-    /** Waiting edits this pass replaced, put back if the pass is never asked. */
-    const replaced: string[] = [];
     if (!manual) {
       // Older installations have no fingerprint. Adopt the current snapshot
       // as the baseline instead of turning an upgrade into a model call.
@@ -608,39 +617,12 @@ export class Suggestions {
         );
         return;
       }
-      // Edits that stopped fitting the tree don't hold up a new pass.
-      const tree = this.tree();
-      const waiting = (
-        this.deps.db
-          .prepare(
-            "SELECT * FROM ws_suggestion WHERE status = 'pending' AND kind = 'edit'",
-          )
-          .all() as Row[]
-      ).some((row) => !this.problem(row, tree));
       if (
-        waiting ||
         fingerprint === memo.fingerprint ||
         fingerprint === this.failedFingerprint
       )
         return;
-    } else
-      // A fresh pass replaces the edits still waiting from an older one.
-      for (const row of this.deps.db
-        .prepare(
-          "SELECT id FROM ws_suggestion WHERE status = 'pending' AND kind = 'edit'",
-        )
-        .all() as { id: string }[]) {
-        this.settle(row.id, "stale", "A newer pass replaced it.");
-        replaced.push(row.id);
-      }
-    setMeta(
-      this.deps.db,
-      TIDY_KEY,
-      JSON.stringify({
-        at: this.now(),
-        fingerprint: memo.fingerprint ?? fingerprint,
-      } satisfies TidyMemo),
-    );
+    }
     const held = this.held();
     const tidyThreads = this.tidyThreads(workstreams, held);
     const activeCheckouts = new Set(
@@ -672,25 +654,32 @@ export class Suggestions {
         label: `${threads.length} threads, ${workstreams.length} workstreams`,
       }));
     } catch (error) {
-      if (error instanceof SpendCapError) {
-        // No pass ran: the waiting edits and the last pass's record stand.
-        this.deps.db.transaction(() => {
-          for (const id of replaced)
-            this.deps.db
-              .prepare(
-                "UPDATE ws_suggestion SET status = 'pending', decided_at = NULL, detail = NULL WHERE id = ? AND status = 'stale'",
-              )
-              .run(id);
-          setMeta(this.deps.db, TIDY_KEY, JSON.stringify(memo));
-        })();
-      } else this.failedFingerprint = fingerprint;
+      if (!(error instanceof SpendCapError))
+        this.failedFingerprint = fingerprint;
       throw error;
     }
     if (this.fingerprint() !== fingerprint) {
+      // Record the pre-change baseline if this was the first pass, so the
+      // scheduled follow-up runs against the changed tree instead of treating
+      // it as an upgrade baseline.
+      if (memo.fingerprint === undefined)
+        setMeta(
+          this.deps.db,
+          TIDY_KEY,
+          JSON.stringify({ ...memo, fingerprint } satisfies TidyMemo),
+        );
       this.again = true;
       return;
     }
     this.deps.db.transaction(() => {
+      // Replace waiting edits only once the fresh pass has answered for the
+      // current tree, so a failed, paused, or superseded pass leaves them.
+      for (const row of this.deps.db
+        .prepare(
+          "SELECT id FROM ws_suggestion WHERE status = 'pending' AND kind = 'edit'",
+        )
+        .all() as { id: string }[])
+        this.settle(row.id, "stale", "A newer pass replaced it.");
       const pass = randomUUID();
       const tree = this.tree();
       for (const { edit, reason } of value)

@@ -920,9 +920,9 @@ describe("automatic tidy after changes", () => {
     expect(calls).toBe(1);
   });
 
-  it("waits for pending edits, then catches up after a decline", async () => {
+  it("runs while pending edits wait and replaces them with the new pass's edits", async () => {
     let calls = 0;
-    const { workstreamStore, run, decide, rpc } = await setup({
+    const { workstreamStore, run, rpc } = await setup({
       tidy: () => {
         calls++;
         return {
@@ -935,31 +935,115 @@ describe("automatic tidy after changes", () => {
                     name: "Alpha Two",
                   }),
                 ]
-              : [],
+              : [
+                  tidyEdit({
+                    op: "rename",
+                    workstream: "beta",
+                    name: "Beta Two",
+                  }),
+                ],
         };
       },
     });
     workstreamStore.create("Alpha", "");
     await rpc("refresh");
-    const [rename] = (await run()).suggestions;
+    const [first] = (await run()).suggestions;
+    expect(first).toMatchObject({
+      summary: "Rename Alpha to Alpha Two",
+      status: "pending",
+    });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     workstreamStore.create("Beta", "");
     await rpc("organizeStatus", { action: "rebuild" });
-    await vi.advanceTimersByTimeAsync(2_500);
-    expect(calls).toBe(1);
-    await decide([rename!.id], "decline");
+    const revBefore = (
+      await rpc<{ changes: { revisions: Record<string, number> } }>(
+        "stateSlices",
+        { slices: ["suggestions"] },
+      )
+    ).changes.revisions.suggestions!;
     await vi.advanceTimersByTimeAsync(2_500);
     expect(calls).toBe(2);
-    expect(
-      (
-        await rpc<{ state: SuggestionsStateWire }>("suggestions")
-      ).state.suggestions.find((s) => s.id === rename!.id)?.status,
-    ).toBe("declined");
+    const after = (await rpc<{ state: SuggestionsStateWire }>("suggestions"))
+      .state.suggestions;
+    expect(after.map((s) => [s.summary, s.status])).toEqual([
+      ["Rename Beta to Beta Two", "pending"],
+      ["Rename Alpha to Alpha Two", "stale"],
+    ]);
+    expect(after[1]).toMatchObject({
+      id: first!.id,
+      problem: "A newer pass replaced it.",
+    });
+    // Replacing 1 pending edit with 1 different pending edit must still
+    // notify views even though the pending count did not change.
+    const revAfter = (
+      await rpc<{ changes: { revisions: Record<string, number> } }>(
+        "stateSlices",
+        { slices: ["suggestions"] },
+      )
+    ).changes.revisions.suggestions!;
+    expect(revAfter).toBeGreaterThan(revBefore);
+  });
+
+  it("keeps existing pending edits when an automatic pass fails", async () => {
+    let calls = 0;
+    let fail = false;
+    const { workstreamStore, run, rpc } = await setup({
+      tidy: () => {
+        calls++;
+        if (fail) throw new Error("model offline");
+        return {
+          edits: [
+            tidyEdit({
+              op: "rename",
+              workstream: "alpha",
+              name: "Alpha Two",
+            }),
+          ],
+        };
+      },
+    });
+    workstreamStore.create("Alpha", "");
+    await rpc("refresh");
+    const [first] = (await run()).suggestions;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    workstreamStore.create("Beta", "");
+    fail = true;
+    await rpc("organizeStatus", { action: "rebuild" });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(calls).toBe(2);
+    const after = (await rpc<{ state: SuggestionsStateWire }>("suggestions"))
+      .state.suggestions;
+    expect(after).toEqual([first]);
+  });
+
+  it("does not re-run tidy after declining an edit when the tree did not change", async () => {
+    let calls = 0;
+    const { workstreamStore, run, decide } = await setup({
+      tidy: () => {
+        calls++;
+        return {
+          edits: [
+            tidyEdit({
+              op: "rename",
+              workstream: "alpha",
+              name: "Alpha Two",
+            }),
+          ],
+        };
+      },
+    });
+    workstreamStore.create("Alpha", "");
+    const [rename] = (await run()).suggestions;
+    expect(calls).toBe(1);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await decide([rename!.id], "decline");
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(calls).toBe(1);
   });
 });
 
 describe("a follow-up tidy pass", () => {
-  it("runs once you've decided every suggestion and accepted one", async () => {
+  it("runs after accepting a suggestion even while another edit is still pending", async () => {
     let tidyCalls = 0;
     const { w, workstreamStore, run, decide, rpc } = await setup({
       tidy: (prompt) => {
@@ -975,23 +1059,37 @@ describe("a follow-up tidy pass", () => {
                     workstream: id("Alpha"),
                     name: "Alpha Two",
                   }),
+                  tidyEdit({
+                    op: "rename",
+                    workstream: id("Beta"),
+                    name: "Beta Two",
+                  }),
                 ]
               : [],
         };
       },
     });
     workstreamStore.create("Alpha", "");
+    workstreamStore.create("Beta", "");
     w.addThread("t1", { title: "Alpha task" });
     workstreamStore.assign("t1", workstreamStore.resolve("Alpha")!.id);
     await rpc("refresh");
-    const [rename] = (await run()).suggestions;
+    const [renameAlpha, renameBeta] = (await run()).suggestions;
     expect(tidyCalls).toBe(1);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await decide([rename!.id], "accept");
-    // The accepted edit schedules a follow-up; rebuilding without another
-    // accepted edit must not schedule a third pass.
+    await decide([renameAlpha!.id], "accept");
+    // The accepted edit schedules a follow-up right away instead of waiting
+    // on Beta's pending edit; rebuilding without another change must not
+    // schedule a third pass.
     await vi.advanceTimersByTimeAsync(2_500);
     expect(tidyCalls).toBe(2);
+    const suggestions = (
+      await rpc<{ state: SuggestionsStateWire }>("suggestions")
+    ).state.suggestions;
+    expect(suggestions.find((s) => s.id === renameBeta!.id)).toMatchObject({
+      status: "stale",
+      problem: "A newer pass replaced it.",
+    });
     await rpc("organizeStatus", { action: "rebuild" });
     await vi.advanceTimersByTimeAsync(2_500);
     expect(tidyCalls).toBe(2);

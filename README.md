@@ -363,19 +363,20 @@ changes** does not disable automatic categories.
   move a thread), each with a one-line reason. A move into a group drops the
   words the names share: "Vercel Agent Code Review" moves into "Vercel Agent" as
   "Code Review", keeping the old name as an alias. With **Suggest changes** on,
-  a pass runs after changes to your workstreams or to which visible threads are
-  in them settle. Checks are debounced by two seconds; titles and statuses alone
-  do not start a pass. Applicable changes waiting for review pause automatic
-  passes; after a decision, changed work is assessed. **Suggest now** runs
-  splits and a pass right away, replacing pending changes. A pass sees at most
-  `12` visible threads per workstream (with stored summaries when available), up
-  to `3` archived context samples for sparse workstreams, and `12` threads under
-  Other; it can propose thread moves only for the visible threads shown in that
-  call. Passes also see whether you created a workstream and can suggest
-  clearer, more concise names in context while preserving recognizable product
-  identities and distinctions between workstreams. Workstream and thread IDs in
-  its answer can include the brackets shown in the prompt; unknown workstreams
-  and threads not shown in the pass are rejected.
+  Workstreams runs a pass after changes to your workstreams or to which visible
+  threads are in them settle, even while earlier tidy suggestions await review.
+  Checks wait two seconds for changes to settle, while titles and statuses alone
+  do not start a pass. Once a pass answers for the current tree, it replaces
+  pending tidy changes; a failed, paused, or superseded pass leaves them
+  pending. **Suggest now** runs splits and a pass right away. A pass sees at
+  most `12` visible threads per workstream (with stored summaries when
+  available), up to `3` archived context samples for sparse workstreams, and
+  `12` threads under Other; it can propose thread moves only for the visible
+  threads shown in that call. Passes also see whether you created a workstream
+  and can suggest clearer, more concise names in context while preserving
+  recognizable product identities and distinctions between workstreams.
+  Workstream and thread IDs in its answer can include the brackets shown in the
+  prompt; unknown workstreams and threads not shown in the pass are rejected.
 - **Memory:** A pass sees recent manual thread moves, accepted suggestions that
   still match the current tree, and declined suggestions; a suggestion identical
   to a declined one is never proposed again.
