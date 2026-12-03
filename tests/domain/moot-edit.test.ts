@@ -44,6 +44,30 @@ describe("mootEdit", () => {
     ).toBe("A workstream it names is gone.");
   });
 
+  it("marks move-thread moot once its thread leaves visibleThreads", () => {
+    const edit = {
+      op: "move-thread" as const,
+      thread: "t1",
+      workstream: "cli",
+    };
+    expect(
+      mootEdit(edit, { ...state, visibleThreads: new Set(["t1"]) }),
+    ).toBeNull();
+    expect(mootEdit(edit, { ...state, visibleThreads: new Set() })).toBe(
+      "That thread is no longer open.",
+    );
+    expect(refusal(edit, { ...state, visibleThreads: new Set() })).toBe(
+      "That thread is no longer open.",
+    );
+    // Workstream-level edits still apply when threads are archived.
+    expect(
+      mootEdit(
+        { op: "rename", workstream: "cli", name: "CLI" },
+        { ...state, visibleThreads: new Set() },
+      ),
+    ).toBeNull();
+  });
+
   it("leaves rule breaks, which may pass later, to refusal", () => {
     const edit = {
       op: "move-workstream" as const,

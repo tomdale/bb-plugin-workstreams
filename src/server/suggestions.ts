@@ -215,6 +215,8 @@ export class Suggestions {
       enabled: () => boolean;
       /** Visible, non-archived top-level threads. */
       threads: () => readonly TitledThread[];
+      /** Whether `threads()` reflects a completed inventory read. Defaults to true. */
+      threadsReady?: () => boolean;
       splitThreads?: (workstreamId: string) => Promise<SuggestThread[]>;
       checkout: (threadId: string) => string | null;
       coordination: () => string[];
@@ -262,6 +264,7 @@ export class Suggestions {
     const known = {
       workstreams: this.deps.workstreamStore.list(),
       titles: new Map(this.deps.threads().map((r) => [r.id, r.title])),
+      storedTitles: new Map<string, string | undefined>(),
     };
     return rows.map((row) => {
       const review =
@@ -330,6 +333,7 @@ export class Suggestions {
     return JSON.stringify([
       this.deps.workstreamStore.revision(),
       this.deps.enabled(),
+      this.deps.threadsReady?.() ?? true,
       this.deps
         .threads()
         .map((thread) => thread.id)
@@ -852,6 +856,10 @@ export class Suggestions {
 
   private tree(): TreeState {
     const assignments = this.deps.workstreamStore.assignments();
+    const visibleThreads =
+      (this.deps.threadsReady?.() ?? true)
+        ? new Set(this.deps.threads().map((thread) => thread.id))
+        : undefined;
     return {
       workstreams: this.deps.workstreamStore.list(),
       held: this.held(),
@@ -860,7 +868,33 @@ export class Suggestions {
           .filter((assignment) => !assignment.inheritedFrom)
           .map((assignment) => [assignment.threadId, assignment.workstreamId]),
       ),
+      ...(visibleThreads ? { visibleThreads } : {}),
     };
+  }
+
+  /** Last stored title for a thread not currently in `deps.threads()`. */
+  private storedTitle(
+    threadId: string,
+    cache?: Map<string, string | undefined>,
+  ): string | undefined {
+    if (cache?.has(threadId)) return cache.get(threadId);
+    const titleRow = this.deps.db
+      .prepare("SELECT observed, written FROM ws_title WHERE thread_id = ?")
+      .get(threadId) as
+      { observed: string | null; written: string | null } | undefined;
+    const clean = (value: string | null | undefined) =>
+      value?.replace(/\s+/g, " ").trim() || undefined;
+    let found = clean(titleRow?.observed) ?? clean(titleRow?.written);
+    if (!found) {
+      const analysisRow = this.deps.db
+        .prepare("SELECT result FROM ws_analysis WHERE thread_id = ?")
+        .get(threadId) as { result: string } | undefined;
+      found = analysisRow
+        ? readStoredWork(analysisRow.result).title
+        : undefined;
+    }
+    cache?.set(threadId, found);
+    return found;
   }
 
   /** Names for descriptions; `new:` references read as their names. */
@@ -903,6 +937,7 @@ export class Suggestions {
     known: {
       workstreams: readonly Workstream[];
       titles: ReadonlyMap<string, string>;
+      storedTitles: Map<string, string | undefined>;
     },
   ): {
     change: SuggestionChange | null;
@@ -938,6 +973,7 @@ export class Suggestions {
       title: (id) =>
         known.titles.get(id) ??
         ("workstreams" in body ? body.threadTitles?.[id] : undefined) ??
+        this.storedTitle(id, known.storedTitles) ??
         "Untitled thread",
       visible: (id) => known.titles.has(id),
       creates,
@@ -1193,6 +1229,7 @@ export class Suggestions {
               id: edit.thread,
               name:
                 this.deps.threads().find((r) => r.id === edit.thread)?.title ??
+                this.storedTitle(edit.thread) ??
                 edit.thread,
             });
             break;

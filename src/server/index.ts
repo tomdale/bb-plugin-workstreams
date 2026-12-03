@@ -1057,6 +1057,7 @@ export default async function plugin(bb: BbPluginApi) {
       buildForest(service.threads())
         .threads.map((node) => node.thread)
         .filter((thread) => !thread.isHidden && !thread.isArchived),
+    threadsReady: () => service.reconciledAt() !== null,
     checkout: (threadId) => workstreamChoice.checkoutOf(threadId),
     coordination: () => workstreamChoice.coordinationWorkspaces(),
     splitThreads: (workstreamId) =>

@@ -624,7 +624,7 @@ export function SuggestionsReview({
                   )
                   .join("; ") + "."
               : drawing.archived
-                ? `${plural(drawing.archived, "archived thread")} move, which isn't drawn.`
+                ? `${plural(drawing.archived, "archived thread")} ${drawing.archived === 1 ? "moves" : "move"}, which ${drawing.archived === 1 ? "isn't" : "aren't"} drawn.`
                 : "No thread moves."
           }`}
         />

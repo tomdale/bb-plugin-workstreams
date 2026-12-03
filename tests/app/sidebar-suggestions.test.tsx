@@ -747,7 +747,77 @@ it("draws a workstream whose threads are all archived as a name, and counts them
   expect(dialog.querySelectorAll("[data-hidden]").length).toBe(0);
   expect(dialog.querySelectorAll(".ws-mini-ribbon").length).toBe(0);
   expect(dialog.textContent).toContain(
-    "5 archived threads also move and aren't drawn.",
+    "5 archived threads move and aren't drawn.",
+  );
+  expect(dialog.textContent).not.toContain("also move");
+  expect(dialog.textContent).toContain(
+    "5 archived threads move, which aren't drawn.",
+  );
+});
+
+it("uses singular grammar for one archived thread and includes 'also' only when visible threads move too", async () => {
+  const archivedOnly = suggestion(
+    "archived-only",
+    "Rename Gamma to Gamma site",
+    {
+      op: "rename",
+      moves: [
+        {
+          from: place("Gamma"),
+          to: place("Gamma site"),
+          threads: [],
+          carried: 0,
+        },
+      ],
+    },
+    {
+      workstreams: [{ id: "gamma", name: "Gamma site", parentId: null }],
+      removed: [],
+      assignments: [],
+      held: [],
+      archived: 1,
+      touched: ["gamma"],
+    },
+  );
+  const withVisible = suggestion(
+    "with-visible",
+    "Merge Alpha into Beta",
+    {
+      op: "merge",
+      moves: [
+        {
+          from: place("Alpha"),
+          to: place("Beta"),
+          threads: [{ id: "parent", title: "Parent task" }],
+          carried: 0,
+        },
+      ],
+    },
+    {
+      workstreams: [],
+      removed: ["alpha"],
+      assignments: [{ threadId: "parent", workstreamId: "beta" }],
+      held: [
+        { threadId: "parent", workstreamId: "alpha", title: "Parent task" },
+      ],
+      archived: 1,
+      touched: ["alpha", "beta"],
+    },
+  );
+  const { dialog, review } = await openWith([archivedOnly, withVisible]);
+  // Sorted by weight: withVisible (1 visible thread) is selected first.
+  expect(dialog.textContent).toContain(
+    "1 archived thread also moves and isn't drawn.",
+  );
+  fireEvent.click(
+    review.getByRole("button", { name: "Rename Gamma to Gamma site" }),
+  );
+  expect(dialog.textContent).toContain(
+    "1 archived thread moves and isn't drawn.",
+  );
+  expect(dialog.textContent).not.toContain("also moves");
+  expect(dialog.textContent).toContain(
+    "1 archived thread moves, which isn't drawn.",
   );
 });
 

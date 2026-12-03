@@ -1076,4 +1076,98 @@ describe("suggestion checks after organizer passes", () => {
       await host.harness.lifecycle.dispose();
     }
   });
+
+  it("retires pending move-thread suggestions when their thread is archived, and keeps stored titles while not yet reconciled", async () => {
+    const host = createTestPluginHost({
+      pluginId: "suggestion-archive-retire",
+    });
+    try {
+      const db = openDatabase(host.bb);
+      const workstreamStore = new WorkstreamStore(db);
+      const platform = workstreamStore.create("Platform");
+      const reviews = workstreamStore.create("Reviews");
+      workstreamStore.assign("t1", platform.id);
+      workstreamStore.assign("t2", platform.id);
+      db.prepare(
+        "INSERT INTO ws_title (thread_id, observed, written, locked) VALUES (?, ?, ?, 0)",
+      ).run("t1", "Review pull request 42", null);
+      db.prepare(
+        "INSERT INTO ws_analysis (thread_id, revision, at, result) VALUES (?, 1, ?, ?)",
+      ).run("t2", 100, JSON.stringify({ title: "Stored analysis title" }));
+
+      let ready = true;
+      let threads = [
+        { id: "t1", title: "Review pull request 42" },
+        { id: "t2", title: "Stored analysis title" },
+      ];
+      const suggestions = new Suggestions({
+        db,
+        inference: null as never,
+        workstreamStore,
+        journal: new Journal(db),
+        model: async () => null as never,
+        enabled: () => false,
+        threads: () => threads,
+        threadsReady: () => ready,
+        checkout: () => null,
+        coordination: () => [],
+        onChange: () => {},
+        log: () => {},
+      });
+      const propose = (
+        suggestions as unknown as {
+          propose: (...args: unknown[]) => void;
+        }
+      ).propose.bind(suggestions);
+      propose(
+        "pass-1",
+        "edit",
+        { op: "move-thread", thread: "t1", workstream: reviews.id },
+        "Fits Reviews",
+        null,
+      );
+      propose(
+        "pass-1",
+        "edit",
+        { op: "move-thread", thread: "t2", workstream: reviews.id },
+        "Fits Reviews",
+        null,
+      );
+
+      // Before inventory finishes loading on restart, threads() is empty, so
+      // pending move-thread edits stay unretired and keep their stored titles
+      // from ws_title / ws_analysis rather than degrading to "Untitled thread".
+      ready = false;
+      threads = [];
+      suggestions.check();
+      const beforeReady = suggestions.state().suggestions;
+      expect(beforeReady.every((s) => s.status === "pending")).toBe(true);
+      expect(beforeReady.map((s) => s.headline)).toEqual([
+        "Move “Review pull request 42” to Reviews",
+        "Move “Stored analysis title” to Reviews",
+      ]);
+
+      // Once inventory is ready and t1 is archived (no longer in threads()),
+      // t1's move-thread suggestion retires while t2's remains pending.
+      ready = true;
+      threads = [{ id: "t2", title: "Stored analysis title" }];
+      suggestions.checkIfChanged();
+      const afterArchive = suggestions.state().suggestions;
+      const t1 = afterArchive.find((s) =>
+        s.summary.includes("Review pull request 42"),
+      )!;
+      const t2 = afterArchive.find((s) =>
+        s.summary.includes("Stored analysis title"),
+      )!;
+      expect(t1.status).toBe("stale");
+      expect(t1.problem).toBe(
+        "Nothing left to change: That thread is no longer open.",
+      );
+      expect(t2.status).toBe("pending");
+      expect(t2.problem).toBeNull();
+      suggestions.dispose();
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
 });

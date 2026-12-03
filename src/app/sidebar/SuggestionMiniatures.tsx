@@ -405,7 +405,7 @@ export function SuggestionMiniatures({
             : null}
           {hasHidden && model.archived > 0 ? " " : null}
           {model.archived > 0
-            ? `${plural(model.archived, "archived thread")} also ${model.archived === 1 ? "moves" : "move"} and ${model.archived === 1 ? "isn't" : "aren't"} drawn.`
+            ? `${plural(model.archived, "archived thread")}${model.flows.length > 0 ? " also" : ""} ${model.archived === 1 ? "moves" : "move"} and ${model.archived === 1 ? "isn't" : "aren't"} drawn.`
             : null}
         </p>
       ) : null}

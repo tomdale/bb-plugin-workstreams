@@ -645,8 +645,14 @@ export type TreeState = {
     parentId: string | null;
   }[];
   readonly held: Held;
-  /** Each thread's workstream. */
+  /** Each thread's workstream, archived ones included. */
   readonly threadWorkstream: Readonly<Record<string, string | null>>;
+  /**
+   * Visible (non-archived, non-hidden) top-level thread IDs. When present, a
+   * `move-thread` edit whose thread is no longer open is moot; splits still
+   * move archived threads of their workstream.
+   */
+  readonly visibleThreads?: ReadonlySet<string>;
 };
 
 /**
@@ -662,6 +668,8 @@ export function mootEdit(edit: TidyEdit, state: TreeState): string | null {
     case "move-thread":
       if (!(edit.thread in state.threadWorkstream))
         return "That thread is gone.";
+      if (state.visibleThreads && !state.visibleThreads.has(edit.thread))
+        return "That thread is no longer open.";
       if (!exists(edit.workstream)) return "That workstream is gone.";
       if (state.threadWorkstream[edit.thread] === edit.workstream)
         return "The thread is already there.";
