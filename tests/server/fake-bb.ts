@@ -440,21 +440,51 @@ export async function fakeWorld(
         ],
       },
       providers: {
-        models: async () => ({
-          models: [
-            {
-              id: "model-1",
-              model: "gpt-5.5",
-              isDefault: true,
-              defaultReasoningEffort: "medium",
-              supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
-            },
-          ],
-          providers: [{ id: "openai", serviceTiers: [{ id: "fast" }] }],
-          modelLoadError: null,
-          permissionCeiling: "accept-edits",
-          selectedOnlyModels: [],
-        }),
+        models: async (args?: { providerId?: string }) =>
+          args?.providerId === "pi"
+            ? {
+                models: [
+                  {
+                    id: "anthropic/claude-fable-5-2",
+                    model: "anthropic/claude-fable-5-2",
+                    isDefault: true,
+                    defaultReasoningEffort: "medium",
+                    supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+                  },
+                ],
+                providers: [
+                  {
+                    id: "pi",
+                    capabilities: { permissionModes: ["full"] },
+                  },
+                ],
+                modelLoadError: null,
+                permissionCeiling: "full",
+                selectedOnlyModels: [],
+              }
+            : {
+                models: [
+                  {
+                    id: "model-1",
+                    model: "gpt-5.5",
+                    isDefault: true,
+                    defaultReasoningEffort: "medium",
+                    supportedReasoningEfforts: [{ reasoningEffort: "medium" }],
+                  },
+                ],
+                providers: [
+                  {
+                    id: "openai",
+                    serviceTiers: [{ id: "fast" }],
+                    capabilities: {
+                      permissionModes: ["accept-edits", "auto", "full"],
+                    },
+                  },
+                ],
+                modelLoadError: null,
+                permissionCeiling: "accept-edits",
+                selectedOnlyModels: [],
+              },
       },
       threads: {
         getPluginMetadata: async () => ({}),

@@ -808,6 +808,45 @@ const MIGRATIONS = [
      AND json_extract(value, '$.organize.suggestionModel.model') = 'anthropic/claude-sonnet-5.5'
      AND json_extract(value, '$.organize.suggestionModel.reasoningLevel') = 'medium'
      AND json_type(value, '$.organize.suggestionModel.serviceTier') IS NULL`,
+  // Upgrade installations still on exact openai/gpt-6.1-sol gateway defaults
+  // to openai/gpt-6.2-sol, leaving custom models, reasoning levels, or service
+  // tiers untouched.
+  `UPDATE ws_meta
+     SET value = json_set(
+       value,
+       '$.analysis.newThreadModel',
+       json('{"kind":"gateway","model":"openai/gpt-6.2-sol","reasoningLevel":"none"}')
+     )
+   WHERE key = 'prefs'
+     AND json_valid(value)
+     AND json_extract(value, '$.analysis.newThreadModel.kind') = 'gateway'
+     AND json_extract(value, '$.analysis.newThreadModel.model') = 'openai/gpt-6.1-sol'
+     AND json_extract(value, '$.analysis.newThreadModel.reasoningLevel') = 'none'
+     AND json_type(value, '$.analysis.newThreadModel.serviceTier') IS NULL`,
+  `UPDATE ws_meta
+     SET value = json_set(
+       value,
+       '$.analysis.turnEndModel',
+       json('{"kind":"gateway","model":"openai/gpt-6.2-sol","reasoningLevel":"none"}')
+     )
+   WHERE key = 'prefs'
+     AND json_valid(value)
+     AND json_extract(value, '$.analysis.turnEndModel.kind') = 'gateway'
+     AND json_extract(value, '$.analysis.turnEndModel.model') = 'openai/gpt-6.1-sol'
+     AND json_extract(value, '$.analysis.turnEndModel.reasoningLevel') = 'none'
+     AND json_type(value, '$.analysis.turnEndModel.serviceTier') IS NULL`,
+  `UPDATE ws_meta
+     SET value = json_set(
+       value,
+       '$.organize.suggestionModel',
+       json('{"kind":"gateway","model":"openai/gpt-6.2-sol","reasoningLevel":"medium"}')
+     )
+   WHERE key = 'prefs'
+     AND json_valid(value)
+     AND json_extract(value, '$.organize.suggestionModel.kind') = 'gateway'
+     AND json_extract(value, '$.organize.suggestionModel.model') = 'openai/gpt-6.1-sol'
+     AND json_extract(value, '$.organize.suggestionModel.reasoningLevel') = 'medium'
+     AND json_type(value, '$.organize.suggestionModel.serviceTier') IS NULL`,
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

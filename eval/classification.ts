@@ -27,7 +27,7 @@ if (!apiKey) throw new Error("AI Gateway authentication required");
 const kind = process.env.EVAL_KIND ?? "workstream-choice";
 if (!["workstream-choice", "start", "turn-end"].includes(kind))
   throw new Error("EVAL_KIND must be workstream-choice, start, or turn-end");
-const model = process.env.EVAL_MODEL ?? "openai/gpt-6.1-sol";
+const model = process.env.EVAL_MODEL ?? "openai/gpt-6.2-sol";
 const reasoningLevel = process.env.EVAL_REASONING_LEVEL ?? "none";
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 1);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)

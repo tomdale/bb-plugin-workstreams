@@ -11,8 +11,15 @@ type Reasoning = NonNullable<
 type ServiceTier = NonNullable<
   Parameters<Sdk["threads"]["spawn"]>[0]["serviceTier"]
 >;
+type PermissionMode = NonNullable<
+  Parameters<Sdk["threads"]["spawn"]>[0]["permissionMode"]
+>;
 const TIMEOUT_MS = 120_000;
-const PERMISSION_MODE = "accept-edits" as const;
+const PREFERRED_PERMISSION_MODES: readonly PermissionMode[] = [
+  "accept-edits",
+  "auto",
+  "full",
+];
 
 export async function resolveExecution(
   sdk: Sdk,
@@ -59,18 +66,27 @@ export async function resolveExecution(
       `Provider ${choice.providerId} does not support service tier ${choice.serviceTier}. Choose a supported tier.`,
     );
   const serviceTier = choice.serviceTier as ServiceTier | undefined;
+  const supportedModes = provider?.capabilities?.permissionModes;
+  const permissionMode: PermissionMode =
+    (supportedModes?.length
+      ? (PREFERRED_PERMISSION_MODES.find((mode) =>
+          supportedModes.includes(mode),
+        ) ?? supportedModes[0])
+      : undefined) ?? "accept-edits";
   return {
     providerId: choice.providerId,
     model: model.model,
     reasoningLevel,
+    permissionMode,
     ...(serviceTier ? { serviceTier } : {}),
   };
 }
 
 /**
  * Completes a prompt in an unlisted BB thread, retaining the request only in
- * the worker's conversation. `accept-edits` is BB's least-permissive spawn mode;
- * Workstreams supplies no tools or filesystem task, so workers cannot organize.
+ * the worker's conversation. Picks the least-permissive spawn mode the
+ * provider supports (`accept-edits`, `auto`, `full`); Workstreams supplies no
+ * tools or filesystem task, so workers cannot organize.
  */
 export async function runWorker(
   sdk: Sdk,
@@ -95,7 +111,6 @@ export async function runWorker(
       ? { environment: { type: "reuse" as const, environmentId } }
       : { environment: { type: "project-default" as const } }),
     ...execution,
-    permissionMode: PERMISSION_MODE,
     title: "Workstreams worker",
     visibility: "hidden",
     pluginMetadata: { [WORKER_THREAD_MARKER.key]: WORKER_THREAD_MARKER.value },

@@ -17,7 +17,7 @@ titles where it reads them, optional conflicting hints, checkouts, and the
 thread's current workstream; cases with an expected scope change also check
 `scopeShift`. Cases live in `eval/classification-cases.ts`.
 
-- `EVAL_MODEL`: model ID; default `openai/gpt-6.1-sol`
+- `EVAL_MODEL`: model ID; default `openai/gpt-6.2-sol`
 - `EVAL_KIND`: `workstream-choice`, `start`, or `turn-end`
 - `EVAL_REASONING_LEVEL`: explicit gateway effort; default `none`
 - `EVAL_OUTPUT`: JSON report path; default `/tmp/classification-eval.json`
@@ -113,7 +113,7 @@ A new title passes when it starts with an -ing verb that says what kind of work
 it is, includes its case's subject, repeats nothing its listing shows, and fits
 a sidebar row (`EVAL_VISIBLE`, default `34` characters).
 
-- `EVAL_MODEL`: default `openai/gpt-6.1-sol`
+- `EVAL_MODEL`: default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `none`
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/title-eval.json`
@@ -127,7 +127,7 @@ misleading recap headlines, housekeeping and testing follow-ups, a real change
 of purpose, and a title the user wrote. Goals must keep the settled outcome
 through intermediate steps and follow changes in what the user wants.
 
-- `EVAL_MODEL`: default `openai/gpt-6.1-sol`
+- `EVAL_MODEL`: default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `none`
 - `EVAL_REPETITIONS`: 1–20; default `3`
 - `EVAL_OUTPUT`: default `/tmp/goal-eval.json`
@@ -155,7 +155,7 @@ production rules (`refused`), when any reason fails to mention a workstream or
 thread from its own edit (`offWorkstream`), when a clean-tree case exceeds
 `maxEdits`, or when a rename misses its expected name.
 
-- `EVAL_MODEL`: model ID; default `openai/gpt-6.1-sol`
+- `EVAL_MODEL`: model ID; default `openai/gpt-6.2-sol`
 - `EVAL_REASONING_LEVEL`: default `medium`
 - `EVAL_REPETITIONS`: repeat each case 1–20 times; default `3`
 - `EVAL_CASE`: run one case by ID

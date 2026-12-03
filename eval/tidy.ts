@@ -19,7 +19,7 @@ import { cases, matches, type EditPattern } from "./tidy-cases.ts";
 /** Paid contract evaluation; it never applies model results to the plugin. */
 const apiKey = await gatewayKey();
 if (!apiKey) throw new Error("AI Gateway authentication required");
-const model = process.env.EVAL_MODEL ?? "openai/gpt-6.1-sol";
+const model = process.env.EVAL_MODEL ?? "openai/gpt-6.2-sol";
 const reasoningLevel = process.env.EVAL_REASONING_LEVEL ?? "medium";
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 3);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)

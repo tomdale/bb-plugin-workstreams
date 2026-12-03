@@ -44,7 +44,7 @@ const kind = process.env.EVAL_KIND ?? "start";
 const KINDS = ["start", "turn-end", "turn-end-follow"];
 if (!KINDS.includes(kind))
   throw new Error(`EVAL_KIND must be one of ${KINDS.join(", ")}`);
-const model = process.env.EVAL_MODEL ?? "openai/gpt-6.1-sol";
+const model = process.env.EVAL_MODEL ?? "openai/gpt-6.2-sol";
 const reasoningLevel = process.env.EVAL_REASONING_LEVEL ?? "none";
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 3);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20)

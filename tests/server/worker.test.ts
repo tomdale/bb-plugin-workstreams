@@ -62,3 +62,30 @@ it("uses the worker path only when gatewayModel returns null", async () => {
   expect(analysis).toHaveLength(1);
   expect(analysis[0]!.usage).toBeNull();
 });
+
+it("spawns a provider-pi worker with its supported full permission mode", async () => {
+  world = await fakeWorld();
+  const w = world;
+  w.addThread("analysis", { projectId: "proj_1" });
+  await w.harness.behavior.callRpc("refresh", null);
+  const db = w.bb.storage.database();
+  const { savePrefs } = await import("../../src/server/prefs.ts");
+  savePrefs(db, {
+    analysis: {
+      turnEndModel: {
+        kind: "provider",
+        providerId: "pi",
+        model: "anthropic/claude-fable-5-2",
+        reasoningLevel: "medium",
+      },
+    },
+  });
+  await w.harness.behavior.runCli(["analyze", "analysis"]).catch(() => null);
+  expect(w.workerCalls).toHaveLength(1);
+  expect(w.workerCalls[0]).toMatchObject({
+    providerId: "pi",
+    model: "anthropic/claude-fable-5-2",
+    reasoningLevel: "medium",
+    permissionMode: "full",
+  });
+});

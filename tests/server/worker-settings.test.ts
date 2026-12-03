@@ -2,27 +2,35 @@ import { expect, it, vi } from "vitest";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { resolveExecution } from "../../src/server/inference/worker.ts";
 
-const sdk = {
-  providers: {
-    models: vi.fn().mockResolvedValue({
-      models: [
-        {
-          id: "selected-id",
-          model: "selected",
-          isDefault: true,
-          defaultReasoningEffort: "medium",
-          supportedReasoningEfforts: [
-            { reasoningEffort: "low" },
-            { reasoningEffort: "medium" },
-          ],
-        },
-      ],
-      providers: [
-        { id: "test", serviceTiers: [{ id: "fast" }, { id: "default" }] },
-      ],
-    }),
-  },
-} as unknown as BbPluginApi["sdk"];
+function mockSdk(permissionModes?: readonly string[]) {
+  return {
+    providers: {
+      models: vi.fn().mockResolvedValue({
+        models: [
+          {
+            id: "selected-id",
+            model: "selected",
+            isDefault: true,
+            defaultReasoningEffort: "medium",
+            supportedReasoningEfforts: [
+              { reasoningEffort: "low" },
+              { reasoningEffort: "medium" },
+            ],
+          },
+        ],
+        providers: [
+          {
+            id: "test",
+            serviceTiers: [{ id: "fast" }, { id: "default" }],
+            ...(permissionModes ? { capabilities: { permissionModes } } : {}),
+          },
+        ],
+      }),
+    },
+  } as unknown as BbPluginApi["sdk"];
+}
+
+const sdk = mockSdk(["accept-edits", "auto", "full"]);
 const choice = {
   kind: "provider" as const,
   providerId: "test",
@@ -37,8 +45,21 @@ it("preserves the selected model, reasoning, and tier", async () => {
     providerId: "test",
     model: "selected",
     reasoningLevel: "low",
+    permissionMode: "accept-edits",
     serviceTier: "fast",
   });
+});
+it("chooses the least-permissive permission mode the provider supports", async () => {
+  expect(
+    (await resolveExecution(mockSdk(["full", "auto"]), choice, scope))
+      .permissionMode,
+  ).toBe("auto");
+  expect(
+    (await resolveExecution(mockSdk(["full"]), choice, scope)).permissionMode,
+  ).toBe("full");
+  expect(
+    (await resolveExecution(mockSdk(undefined), choice, scope)).permissionMode,
+  ).toBe("accept-edits");
 });
 it("does not substitute the default model", async () => {
   await expect(

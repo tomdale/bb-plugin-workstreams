@@ -62,7 +62,7 @@ export const DEFAULT_MODELS = {
    */
   newThread: {
     kind: "gateway",
-    model: "openai/gpt-6.1-sol",
+    model: "openai/gpt-6.2-sol",
     reasoningLevel: "none",
   },
   /**
@@ -79,7 +79,7 @@ export const DEFAULT_MODELS = {
   /** Settles a thread's title, goal, status, and workstream when a turn ends. */
   turnEnd: {
     kind: "gateway",
-    model: "openai/gpt-6.1-sol",
+    model: "openai/gpt-6.2-sol",
     reasoningLevel: "none",
   },
   /** Arranges a collection's threads into categories. */
@@ -91,7 +91,7 @@ export const DEFAULT_MODELS = {
   /** Reviewed changes to the workstreams and groups. */
   suggestion: {
     kind: "gateway",
-    model: "openai/gpt-6.1-sol",
+    model: "openai/gpt-6.2-sol",
     reasoningLevel: "medium",
   },
 } as const satisfies Record<string, ModelChoice>;

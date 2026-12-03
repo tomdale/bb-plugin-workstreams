@@ -208,7 +208,7 @@ describe("naming a thread from its opening request", () => {
     await vi.waitFor(() => expect(w.threads.get("t1")?.title).not.toBeNull());
     expect(openingCalls(w)).toHaveLength(1);
     const { prompt, model } = openingCalls(w)[0]!;
-    expect(model).toBe("openai/gpt-6.1-sol");
+    expect(model).toBe("openai/gpt-6.2-sol");
     expect(prompt).toContain(REQUEST);
     expect(prompt).toContain(
       'Return {"title": {"verb": string, "subject": string}|null}',

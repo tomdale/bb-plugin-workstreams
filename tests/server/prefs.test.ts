@@ -386,7 +386,7 @@ describe("Workstreams prefs", () => {
       }),
     ).toEqual({
       kind: "gateway",
-      model: "openai/gpt-6.1-sol",
+      model: "openai/gpt-6.2-sol",
       reasoningLevel: "medium",
     });
 
@@ -408,5 +408,91 @@ describe("Workstreams prefs", () => {
     expect(
       await runUpgrade({ organize: { suggestionModel: customTier } }),
     ).toEqual(customTier);
+  });
+
+  it("migrates exact gpt-6.1-sol gateway defaults to gpt-6.2-sol without overwriting custom picks", async () => {
+    const runUpgrade = async (saved: object) => {
+      const host = createTestPluginHost({ pluginId: "prefs-sol-62-mig" });
+      try {
+        const migrate = host.bb.storage.migrate.bind(host.bb.storage);
+        const spy = vi
+          .spyOn(host.bb.storage, "migrate")
+          .mockImplementation((db, migrations) => {
+            const boundary = migrations.findIndex((sql) =>
+              sql.includes('"openai/gpt-6.2-sol"'),
+            );
+            expect(boundary).toBeGreaterThan(0);
+            return migrate(db, migrations.slice(0, boundary));
+          });
+        const db = openDatabase(host.bb);
+        setMeta(db, "prefs", JSON.stringify(saved));
+        spy.mockRestore();
+        openDatabase(host.bb);
+        return loadPrefs(db);
+      } finally {
+        await host.harness.lifecycle.dispose();
+      }
+    };
+
+    const upgraded = await runUpgrade({
+      analysis: {
+        newThreadModel: {
+          kind: "gateway",
+          model: "openai/gpt-6.1-sol",
+          reasoningLevel: "none",
+        },
+        turnEndModel: {
+          kind: "gateway",
+          model: "openai/gpt-6.1-sol",
+          reasoningLevel: "none",
+        },
+      },
+      organize: {
+        suggestionModel: {
+          kind: "gateway",
+          model: "openai/gpt-6.1-sol",
+          reasoningLevel: "medium",
+        },
+      },
+    });
+    expect(upgraded.analysis.newThreadModel).toEqual(DEFAULT_MODELS.newThread);
+    expect(upgraded.analysis.turnEndModel).toEqual(DEFAULT_MODELS.turnEnd);
+    expect(upgraded.organize.suggestionModel).toEqual(
+      DEFAULT_MODELS.suggestion,
+    );
+
+    const custom = {
+      analysis: {
+        newThreadModel: {
+          kind: "gateway",
+          model: "openai/gpt-6.1-sol",
+          reasoningLevel: "low",
+        },
+        turnEndModel: {
+          kind: "gateway",
+          model: "openai/gpt-6.1-sol",
+          reasoningLevel: "none",
+          serviceTier: "fast",
+        },
+      },
+      organize: {
+        suggestionModel: {
+          kind: "provider",
+          providerId: "pi",
+          model: "vercel-ai-gateway/openai/gpt-6.1-sol",
+          reasoningLevel: "medium",
+        },
+      },
+    };
+    const preserved = await runUpgrade(custom);
+    expect(preserved.analysis.newThreadModel).toEqual(
+      custom.analysis.newThreadModel,
+    );
+    expect(preserved.analysis.turnEndModel).toEqual(
+      custom.analysis.turnEndModel,
+    );
+    expect(preserved.organize.suggestionModel).toEqual(
+      custom.organize.suggestionModel,
+    );
   });
 });

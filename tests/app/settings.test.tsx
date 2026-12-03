@@ -36,10 +36,10 @@ const MODELS = [
     "Name and organize as you write",
     "vercel-ai-gateway/google/gemini-3.1-flash-lite",
   ],
-  ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.1-sol"],
-  ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.1-sol"],
+  ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.2-sol"],
+  ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.2-sol"],
   ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
-  ["Suggest changes", "vercel-ai-gateway/openai/gpt-6.1-sol"],
+  ["Suggest changes", "vercel-ai-gateway/openai/gpt-6.2-sol"],
 ] as const;
 
 afterEach(cleanup);
