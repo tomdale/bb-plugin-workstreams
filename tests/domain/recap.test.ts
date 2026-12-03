@@ -663,6 +663,19 @@ it("reports a blocker with the steps only the user can take", () => {
   expect(() =>
     recapInputSchema.parse({ state: "blocked", headline: "Blocked" }),
   ).toThrow();
+  const withRetry = toRecap(
+    recapInputSchema.parse({
+      state: "blocked",
+      headline: "Commit signing is blocked on 1Password",
+      unblock: ["Unlock 1Password"],
+      next: [{ title: "Try again", message: "Retry the signed commit" }],
+    }),
+    { id: "r", turnId: "t", at: 1 },
+  );
+  expect(withRetry.next).toEqual([
+    { title: "Try again", message: "Retry the signed commit" },
+  ]);
+  expect(recapMarkdown(withRetry)).toContain("**Next:**");
   expect(() =>
     recapInputSchema.parse({
       state: "complete",

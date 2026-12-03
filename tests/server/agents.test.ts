@@ -66,7 +66,7 @@ describe("next-action instruction contract", () => {
   );
   it("states the same Next requirement in the recap field schema", () => {
     const description = recapToolSchema.shape.next.description ?? "";
-    expect(description).toContain("required except for a short factual answer");
+    expect(description).toContain("except for a short factual answer");
     expect(description).toContain("how the destination reports back");
   });
   it("carries its Next example in the tool instructions alone", () => {

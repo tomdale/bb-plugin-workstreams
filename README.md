@@ -830,8 +830,10 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
     prompts the agent once to check status and report back.
   - **Blocked** (amber, the Needs input color): Used when the agent can't
     continue until you do something only you can do. The headline says what
-    blocks it, and **To unblock** lists `1–3` steps for you. Use a question card
-    instead when the agent needs a specific choice.
+    blocks it, and **To unblock** lists `1–3` steps for you. It can also offer
+    **Next actions**, typically a retry (such as **Try again**) you click once
+    you have cleared the blocker. Use a question card instead when the agent
+    needs a specific choice.
 - **Interactive tokens:** `@thread:<id>` mentions render as clickable thread
   chips; Git commit hashes (`7–40` hex characters containing letters and digits)
   render shortened with configurable digit/letter tints and click-to-copy.

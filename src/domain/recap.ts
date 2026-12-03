@@ -233,7 +233,7 @@ const recapFields = z
       .max(3)
       .default([])
       .describe(
-        "Complete and review only: one to three future requests or questions shown as buttons, required except for a short factual answer that leaves nothing open. Name a pull request that is unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision the user still owns; a step the reply names but nobody did; an optional improvement or unauthorized change the reply recommends; and for a handoff, how the destination reports back. Use { title, message, description? }: title is a short sentence-case button label of at most 28 characters, message supplies the follow-up request, and optional description holds longer context shown on hover and in the action menu. Keep button labels very short. Strings remain supported as the same short label and sent message.",
+        "Complete, review, and blocked only: one to three future requests or questions shown as buttons. Required except for a short factual answer that leaves nothing open; optional when blocked, where they resume the work once the user clears the blocker, such as a retry. Name a pull request that is unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision the user still owns; a step the reply names but nobody did; an optional improvement or unauthorized change the reply recommends; and for a handoff, how the destination reports back. Use { title, message, description? }: title is a short sentence-case button label of at most 28 characters, message supplies the follow-up request, and optional description holds longer context shown on hover and in the action menu. Keep button labels very short. Strings remain supported as the same short label and sent message.",
       ),
   })
   .strict();
@@ -336,7 +336,6 @@ export const recapInputSchema = z
       timeout: z.null().optional(),
       waitingAgents: z.array(z.never()).max(0).default([]),
       unblock: z.array(unblockStepSchema).min(1).max(3),
-      next: z.array(z.never()).max(0).default([]),
       review: z
         .union([z.array(z.never()).max(0), z.literal("")])
         .nullable()
@@ -463,7 +462,7 @@ export function toRecap(
         ? input.links.map((item) => ({ ...item, title: tidy(item.title) }))
         : [],
     next:
-      input.state === "waiting" || input.state === "blocked"
+      input.state === "waiting"
         ? []
         : input.next.map((action) =>
             typeof action === "string"
@@ -566,7 +565,7 @@ Write terse sentence-case inline Markdown without closing periods. Limits count 
 headline: purpose in past tense for complete/review, -ing for waiting, the blocker for blocked, at most 80 characters; a short factual answer states the answer itself and omits latest, review, links, and next.
 latest: 1–3 concrete results, most important first, about 12 words each; omit for a short answer. Advice states the recommendation itself, not an implemented change, and offers the action it proposes as Next. review: required for review state, 1–3 distinct steps to inspect or try the result and what to expect; UI steps include how to reach and exercise it. Items may be strings or { text, detail } with optional secondary detail; keep separate items, not semicolon-joined steps.
 waiting: headline names the awaited task; timeout is required, a realistic polling interval in seconds. The card prompts a status check at expiry if the turn is still current. Add { threadId, task } per awaited agent in waitingAgents; with several, headline names their shared outcome. Omit latest, review, links, and next.
-blocked: unblock is required, 1–3 steps only the user can take; latest may say what was tried. Omit review, links, and next.
+blocked: unblock is required, 1–3 steps only the user can take; latest may say what was tried. Omit review and links. next is optional: requests that resume the work once the user clears the blocker, such as retrying.
 links: review targets only, as absolute paths or HTTPS URLs; source files qualify only for requested source review.
 next: required for complete and review; only a short factual answer with nothing left open omits it. Next names each thing the recap leaves open: a pull request unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision they still own; a step named but not done; an optional improvement or unauthorized change you recommended; for a handoff, how the destination reports back. These are optional future requests, not blocking approval or automatic execution; an unauthorized action belongs here, not in a question card, unless the recap cannot stand without the answer. Do authorized continuations yourself. Prefer { title, message, description? }: a 2–4-word button label of at most 28 characters, the self-contained plain-text request it sends, at most 120 characters, and optional hover context of at most 120. A string is both label and request. Whitespace and closing periods are normalized. The user decides whether to archive the thread.
 Advice-only example: {"state":"complete","headline":"Recommended renaming the label","latest":["Renaming matches the stored value without changing execution"],"next":[{"title":"Rename the label","message":"Rename the setting label and add a regression test"}]}.`;

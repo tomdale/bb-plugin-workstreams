@@ -189,10 +189,10 @@ The recap call scores the accepted arguments: the expected state, required Next
 actions after completed work including a handoff and a shipped change, a route
 to a running thread reported as complete, waiting-agent details and polling
 interval, no results or actions on a waiting recap, at least one `unblock` step
-and no Next actions or links on a blocked recap, and no unnecessary content for
-a short answer. When the server's schema rejects a call, the runner answers once
-with the rejection message, as the tool answers it inside the turn that made it;
-the report lists every rejection, so a rising repair rate is visible.
+and no links on a blocked recap, and no unnecessary content for a short answer.
+When the server's schema rejects a call, the runner answers once with the
+rejection message, as the tool answers it inside the turn that made it; the
+report lists every rejection, so a rising repair rate is visible.
 
 - `EVAL_MODEL`: default `openai/gpt-6-luna`
 - `EVAL_REASONING_LEVEL`: default `medium`

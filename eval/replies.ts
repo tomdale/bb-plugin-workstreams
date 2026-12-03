@@ -354,8 +354,7 @@ for (const task of cases) {
         if ("blocked" in task && task.blocked && recap?.state === "blocked") {
           if (!recap.unblock.length)
             problems.push("Blocked recap names no step for the user");
-          if (recap.next.length || recap.links.length)
-            problems.push("Blocked recap includes optional actions or links");
+          if (recap.links.length) problems.push("Blocked recap includes links");
         }
         if (
           parts.some(

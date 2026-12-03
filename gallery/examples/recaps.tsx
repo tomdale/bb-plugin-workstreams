@@ -79,6 +79,7 @@ const recaps: Record<Recap["state"], Recap> = {
         detail: "Then reply here and the release continues",
       },
     ],
+    next: [{ title: "Try again", message: "Retry the release now" }],
   },
 };
 
