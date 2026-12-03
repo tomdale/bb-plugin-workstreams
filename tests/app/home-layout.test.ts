@@ -75,5 +75,72 @@ describe.skipIf(browserUnavailable)(
         expect(geometry.overflow).toBe(0);
       },
     );
+
+    browserTest(
+      "keeps high z-index row descendants under sticky group headers",
+      async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 320 });
+        await page.setContent(`<style>
+          html, body { margin: 0; }
+          .scroller { width: 390px; height: 240px; overflow-y: auto; --background: #0a0a0a; --foreground: #fff; --border: #222; background: #0a0a0a; color: #fff; }
+          [data-thread-row-metadata] { position: relative; z-index: 31; pointer-events: auto; }
+        </style><style>${styles}</style>
+        <div class="scroller">
+          <div class="ws-home">
+            <section class="ws-home-group">
+              <h3 class="ws-home-group-head"><button type="button">Workstream</button></h3>
+              <ul class="ws-home-rows">
+                ${'<li class="ws-home-row"><a class="ws-home-link" href="#"><span>Thread</span><span data-thread-row-metadata>#42</span></a></li>'.repeat(8)}
+              </ul>
+            </section>
+          </div>
+        </div>`);
+
+        await page.locator(".scroller").evaluate((el) => {
+          el.scrollTop = 56;
+        });
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(done)),
+        );
+
+        const result = await page.evaluate(() => {
+          const head = document.querySelector(".ws-home-group-head")!;
+          const headRect = head.getBoundingClientRect();
+          const badges = [
+            ...document.querySelectorAll("[data-thread-row-metadata]"),
+          ];
+          const coveredRect = badges[0]!.getBoundingClientRect();
+          const coveredHit = document.elementFromPoint(
+            coveredRect.left + coveredRect.width / 2,
+            coveredRect.top + coveredRect.height / 2,
+          );
+          const visibleRect = badges[2]!.getBoundingClientRect();
+          const visibleHit = document.elementFromPoint(
+            visibleRect.left + visibleRect.width / 2,
+            visibleRect.top + visibleRect.height / 2,
+          );
+          return {
+            headTop: headRect.top,
+            headBottom: headRect.bottom,
+            coveredTop: coveredRect.top,
+            coveredBottom: coveredRect.bottom,
+            coveredHitIsHead:
+              coveredHit?.closest(".ws-home-group-head") != null,
+            coveredHitIsMetadata:
+              coveredHit?.closest("[data-thread-row-metadata]") != null,
+            visibleTop: visibleRect.top,
+            visibleHitIsMetadata:
+              visibleHit?.closest("[data-thread-row-metadata]") != null,
+          };
+        });
+
+        expect(result.coveredTop).toBeGreaterThanOrEqual(result.headTop);
+        expect(result.coveredBottom).toBeLessThanOrEqual(result.headBottom);
+        expect(result.coveredHitIsHead).toBe(true);
+        expect(result.coveredHitIsMetadata).toBe(false);
+        expect(result.visibleTop).toBeGreaterThan(result.headBottom);
+        expect(result.visibleHitIsMetadata).toBe(true);
+      },
+    );
   },
 );

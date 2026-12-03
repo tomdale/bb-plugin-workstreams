@@ -98,11 +98,13 @@ section:has(> [data-bb-plugin-root] > [data-ws-home="hidden"]) {
   list-style: none;
 }
 
-/* Rows */
+/* Rows: isolate each row's stacking context so high z-index descendants
+   cannot paint above sticky group headers. */
 .ws-home-row {
   display: flex;
   align-items: stretch;
   border-radius: 10px;
+  isolation: isolate;
 }
 .ws-home-link {
   display: flex;
