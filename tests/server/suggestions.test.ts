@@ -1268,4 +1268,111 @@ describe("suggestion checks after organizer passes", () => {
       await host.harness.lifecycle.dispose();
     }
   });
+
+  it("pauses automatic tidy passes while a review pane holds a lease, defers in-flight replacements, and resumes on close", async () => {
+    let calls = 0;
+    let releaseInFlight: (() => void) | null = null;
+    const { workstreamStore, run, rpc } = await setup({
+      tidy: async () => {
+        calls++;
+        if (calls === 1)
+          return {
+            edits: [
+              tidyEdit({
+                op: "rename",
+                workstream: "alpha",
+                name: "Alpha Two",
+              }),
+            ],
+          };
+        if (calls === 2) {
+          await new Promise<void>((resolve) => {
+            releaseInFlight = resolve;
+          });
+          return {
+            edits: [
+              tidyEdit({
+                op: "rename",
+                workstream: "beta",
+                name: "Beta Two",
+              }),
+            ],
+          };
+        }
+        return {
+          edits: [
+            tidyEdit({
+              op: "rename",
+              workstream: "beta",
+              name: "Beta Two",
+            }),
+          ],
+        };
+      },
+    });
+    workstreamStore.create("Alpha", "");
+    await rpc("refresh");
+    const [first] = (await run()).suggestions;
+    expect(first?.summary).toBe("Rename Alpha to Alpha Two");
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Trigger an automatic pass, then open the review pane while it is in flight.
+    workstreamStore.create("Beta", "");
+    await rpc("organizeStatus", { action: "rebuild" });
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(calls).toBe(2);
+    expect(releaseInFlight).not.toBeNull();
+
+    await rpc("suggestionsReviewing", { id: "pane-1", active: true });
+    // Even after the in-flight pass resolves and another change arrives,
+    // pending suggestions must not be replaced while the pane is open.
+    releaseInFlight!();
+    await vi.advanceTimersByTimeAsync(2_500);
+    workstreamStore.create("Gamma", "");
+    await rpc("organizeStatus", { action: "rebuild" });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(calls).toBe(2);
+    const whileOpen = (
+      await rpc<{ state: SuggestionsStateWire }>("suggestions")
+    ).state.suggestions;
+    expect(whileOpen.filter((s) => s.status === "pending")).toHaveLength(1);
+    expect(whileOpen[0]?.id).toBe(first!.id);
+
+    // Closing the review pane releases the lease and runs the deferred pass.
+    await rpc("suggestionsReviewing", { id: "pane-1", active: false });
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(calls).toBe(3);
+    const afterClose = (
+      await rpc<{ state: SuggestionsStateWire }>("suggestions")
+    ).state.suggestions;
+    expect(
+      afterClose.filter((s) => s.status === "pending").map((s) => s.summary),
+    ).toEqual(["Rename Beta to Beta Two"]);
+  });
+
+  it("keeps the same suggestion ID when a newer pass proposes the same edit", async () => {
+    let reason = "First reason";
+    const { workstreamStore, run } = await setup({
+      tidy: () => ({
+        edits: [
+          tidyEdit({
+            op: "rename",
+            workstream: "alpha",
+            name: "Alpha Two",
+            reason,
+          }),
+        ],
+      }),
+    });
+    workstreamStore.create("Alpha", "");
+    const [first] = (await run()).suggestions;
+    reason = "Updated reason";
+    const second = (await run()).suggestions;
+    expect(second).toHaveLength(1);
+    expect(second[0]).toMatchObject({
+      id: first!.id,
+      status: "pending",
+      reason: "Updated reason",
+    });
+  });
 });

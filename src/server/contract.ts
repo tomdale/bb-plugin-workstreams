@@ -962,6 +962,15 @@ export const rpcContract = defineRpcContract({
     input: z.object({ id: z.string().min(1), entryId: z.string().optional() }),
     output: z.object({ state: suggestionsStateSchema }),
   },
+  /**
+   * Acquires, renews, or releases a review-pane pause lease. While any lease is
+   * active, automatic suggestion passes pause so pending suggestions do not
+   * shift under the user's cursor; leases expire automatically if a pane drops.
+   */
+  suggestionsReviewing: {
+    input: z.object({ id: z.string().min(1), active: z.boolean() }),
+    output: z.object({}),
+  },
   /** Analysis calls and journal events for one thread, newest first. */
   threadActivity: {
     input: z.object({ threadId: z.string().min(1) }),

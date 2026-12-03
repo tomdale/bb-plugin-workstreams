@@ -54,6 +54,8 @@ import {
 
 /** How long an automatic check waits for changes to settle. */
 const CHECK_DEBOUNCE_MS = 2_000;
+/** How long a review pane's pause lease stays active without renewal. */
+const REVIEW_HOLD_MS = 2 * 60_000;
 
 type SuggestionStatus = "pending" | "accepted" | "declined" | "stale";
 
@@ -204,6 +206,12 @@ export class Suggestions {
   private failedFingerprint: string | null = null;
   /** What the last `check` saw; see `checkIfChanged`. */
   private checked: string | null = null;
+  /** Active review-pane pause leases (`id -> expiresAt`). */
+  private reviewHolds = new Map<string, number>();
+  /** An automatic pass was skipped or deferred while a review pane was open. */
+  private deferredWhileReviewing = false;
+  /** Fires when the soonest review lease expires without an explicit release. */
+  private holdExpiryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly deps: {
@@ -235,6 +243,58 @@ export class Suggestions {
   dispose(): void {
     this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.holdExpiryTimer) clearTimeout(this.holdExpiryTimer);
+  }
+
+  /**
+   * Acquires, renews, or releases a review-pane pause lease. While any lease is
+   * active, automatic suggestion passes pause (while state-driven retirement
+   * still runs); releasing the last lease resumes deferred checks.
+   */
+  setReviewing(id: string, active: boolean): void {
+    if (this.disposed) return;
+    if (active) {
+      this.reviewHolds.set(id, this.now() + REVIEW_HOLD_MS);
+      if (this.timer) {
+        clearTimeout(this.timer);
+        this.timer = null;
+        this.deferredWhileReviewing = true;
+      }
+    } else {
+      this.reviewHolds.delete(id);
+    }
+    this.scheduleHoldExpiry();
+    if (!this.isReviewing() && this.deferredWhileReviewing) {
+      this.deferredWhileReviewing = false;
+      this.check();
+    }
+  }
+
+  private isReviewing(): boolean {
+    const now = this.now();
+    for (const [id, expiresAt] of this.reviewHolds) {
+      if (expiresAt <= now) this.reviewHolds.delete(id);
+    }
+    return this.reviewHolds.size > 0;
+  }
+
+  private scheduleHoldExpiry(): void {
+    if (this.holdExpiryTimer) {
+      clearTimeout(this.holdExpiryTimer);
+      this.holdExpiryTimer = null;
+    }
+    if (this.disposed || this.reviewHolds.size === 0) return;
+    const soonest = Math.min(...this.reviewHolds.values());
+    const delay = Math.max(0, soonest - this.now());
+    this.holdExpiryTimer = setTimeout(() => {
+      this.holdExpiryTimer = null;
+      if (!this.isReviewing() && this.deferredWhileReviewing) {
+        this.deferredWhileReviewing = false;
+        this.check();
+      } else {
+        this.scheduleHoldExpiry();
+      }
+    }, delay);
   }
 
   state(): SuggestionsState {
@@ -324,9 +384,18 @@ export class Suggestions {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (!this.deps.enabled()) return;
+    if (this.isReviewing()) {
+      this.deferredWhileReviewing = true;
+      return;
+    }
     this.timer = setTimeout(() => {
       this.timer = null;
-      if (this.deps.enabled()) void this.run({ manual: false }).catch(() => {});
+      if (!this.deps.enabled()) return;
+      if (this.isReviewing()) {
+        this.deferredWhileReviewing = true;
+        return;
+      }
+      void this.run({ manual: false }).catch(() => {});
     }, CHECK_DEBOUNCE_MS);
   }
 
@@ -357,6 +426,10 @@ export class Suggestions {
    * a tidy pass now. One run at a time; a request during a run runs after it.
    */
   async run(options: { manual: boolean }): Promise<void> {
+    if (!options.manual && this.isReviewing()) {
+      this.deferredWhileReviewing = true;
+      return;
+    }
     if (this.running) {
       if (!options.manual) {
         this.again = true;
@@ -524,6 +597,15 @@ export class Suggestions {
             );
           throw error;
         });
+      if (!manual && this.isReviewing()) {
+        if (request)
+          this.deps.workstreamStore.restoreDivisionRequest(
+            workstream.id,
+            request,
+          );
+        this.deferredWhileReviewing = true;
+        return;
+      }
       if (value.split.workstreams.length > 0)
         this.propose(
           randomUUID(),
@@ -671,20 +753,48 @@ export class Suggestions {
       this.again = true;
       return;
     }
+    if (!manual && this.isReviewing()) {
+      this.deferredWhileReviewing = true;
+      return;
+    }
     this.deps.db.transaction(() => {
       // Replace waiting edits only once the fresh pass has answered for the
-      // current tree, so a failed, paused, or superseded pass leaves them.
+      // current tree, keeping the existing row ID when the fresh pass proposes
+      // the same edit key so open review panes do not churn unchanged items.
+      const tree = this.tree();
+      const valid = value.filter(({ edit }) => !refusal(edit, tree));
+      const freshKeys = new Set(valid.map(({ edit }) => editKey(edit)));
+      const keptByKey = new Map<string, string>();
       for (const row of this.deps.db
         .prepare(
-          "SELECT id FROM ws_suggestion WHERE status = 'pending' AND kind = 'edit'",
+          "SELECT id, key FROM ws_suggestion WHERE status = 'pending' AND kind = 'edit'",
         )
-        .all() as { id: string }[])
-        this.settle(row.id, "stale", "A newer pass replaced it.");
+        .all() as { id: string; key: string }[]) {
+        if (freshKeys.has(row.key)) keptByKey.set(row.key, row.id);
+        else this.settle(row.id, "stale", "A newer pass replaced it.");
+      }
       const pass = randomUUID();
-      const tree = this.tree();
-      for (const { edit, reason } of value)
-        if (!refusal(edit, tree))
+      const names = this.names();
+      for (const { edit, reason } of valid) {
+        const key = editKey(edit);
+        const keptId = keptByKey.get(key);
+        if (keptId) {
+          this.deps.db
+            .prepare(
+              "UPDATE ws_suggestion SET pass_id = ?, body = ?, reason = ?, summary = ?, trace_id = ? WHERE id = ?",
+            )
+            .run(
+              pass,
+              JSON.stringify(edit),
+              reason,
+              describeEdit(edit, names),
+              traceId,
+              keptId,
+            );
+        } else {
           this.propose(pass, "edit", edit, reason, traceId);
+        }
+      }
       setMeta(
         this.deps.db,
         TIDY_KEY,

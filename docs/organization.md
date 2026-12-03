@@ -185,18 +185,21 @@ Tidy proposes at most eight edits: merge a workstream into another, move a
 workstream into or out of a group, rename, group workstreams, or move a thread.
 Automatic checks debounce changes for two seconds. A change to the workstreams
 and groups or to which visible threads are in them starts a pass, even when
-pending tidy edits await review. Once the new pass answers for the current tree,
-it replaces those pending tidy edits, while a failed, paused, or superseded pass
-leaves them pending. Titles and statuses alone do not trigger a pass. **Suggest
-now** runs a pass explicitly. Tidy sees at most twelve current threads per
-workstream (with stored summaries when available), up to three non-movable
-archived context samples for sparse workstreams, and twelve threads in No
-workstream, plus user-created markers, still-matching accepted decisions, recent
-manual moves, and declined suggestions. Tidy favors concise, meaningful names in
-context without losing recognizable identities or distinctions between
-workstreams. Workstreams automatically retires a split to stale when fewer than
-two proposed workstreams keep threads or newer threads outnumber the remaining
-ones.
+pending tidy edits await review. While the Organizing suggestions review pane is
+open, it renews a pause lease so automatic passes defer until the pane closes or
+the lease expires; state-driven retirement still runs when a thread or
+workstream changes. Once a new pass answers for the current tree, it replaces
+removed pending tidy edits and updates matching ones in place, while a failed,
+paused, or superseded pass leaves them pending. Titles and statuses alone do not
+trigger a pass. **Suggest now** runs a pass explicitly. Tidy sees at most twelve
+current threads per workstream (with stored summaries when available), up to
+three non-movable archived context samples for sparse workstreams, and twelve
+threads in No workstream, plus user-created markers, still-matching accepted
+decisions, recent manual moves, and declined suggestions. Tidy favors concise,
+meaningful names in context without losing recognizable identities or
+distinctions between workstreams. Workstreams automatically retires a split to
+stale when fewer than two proposed workstreams keep threads or newer threads
+outnumber the remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change

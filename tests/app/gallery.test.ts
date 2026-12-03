@@ -199,12 +199,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       const box = await ribbons.first().boundingBox();
       expect(box!.width).toBeGreaterThan(100);
       expect(box!.height).toBeGreaterThan(4);
-      await ribbons.first().hover();
-      const card = wide.getByRole("tooltip");
+      // On desktop, the first flow's moving threads show by default beside the
+      // ribbons and switch as each ribbon is hovered.
+      const card = wide.getByRole("region", { name: "Moving threads" });
       await card.waitFor();
-      expect(await card.textContent()).toMatch(/\d+ threads/);
+      const firstText = await card.textContent();
+      expect(firstText).toMatch(/\d+ threads/);
+      await ribbons.nth(1).hover();
+      await expect.poll(() => card.textContent()).not.toBe(firstText);
       await page.mouse.move(0, 0);
-      await card.waitFor({ state: "detached" });
+      await expect.poll(() => card.textContent()).toBe(firstText);
 
       // A decision keeps its row's place, with Undo, and the keys step.
       await wide

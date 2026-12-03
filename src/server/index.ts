@@ -2136,6 +2136,10 @@ export default async function plugin(bb: BbPluginApi) {
         suggestions.reopen(id);
         return { state: suggestions.state() };
       }),
+    suggestionsReviewing: async ({ id, active }) => {
+      suggestions.setReviewing(id, active);
+      return {};
+    },
     organizeStatus: async (input) => {
       if (input?.action === "rebuild") {
         const state = await organizerInstance.rebuild();

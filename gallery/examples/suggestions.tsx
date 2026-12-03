@@ -428,6 +428,7 @@ function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {
         }
         if (method === "suggestionsReopen")
           return { state: set("pending", [(input as { id: string }).id]) };
+        if (method === "suggestionsReviewing") return {};
         throw new Error(`The gallery has no ${method}`);
       },
     } as unknown as Rpc;

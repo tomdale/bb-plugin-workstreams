@@ -80,9 +80,26 @@ type Decided = {
 
 /** How long a decision's line keeps its Undo. */
 const DECIDED_MS = 6_000;
+/** How often an open review pane renews its server pause lease. */
+const REVIEW_HOLD_RENEW_MS = 45_000;
 
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
+
+/** Turns a server retirement/problem string into a short reason for review. */
+function outdatedReason(problem: string | null | undefined): string {
+  if (!problem) return "Something changed before you decided.";
+  const trimmed = problem.replace(/^Nothing left to change:\s*/i, "").trim();
+  if (trimmed === "That thread is no longer open.")
+    return "That thread was archived or closed.";
+  if (trimmed === "The thread is already there.")
+    return "That thread is already in that workstream.";
+  if (trimmed === "The workstream is already there.")
+    return "That workstream is already in that place.";
+  if (trimmed === "It already has that name.")
+    return "That workstream already has that name.";
+  return trimmed;
+}
 
 /** Threads moved, the measure Workstreams also lists suggestions by. */
 const weight = (s: Suggestion) =>
@@ -96,7 +113,7 @@ type Item =
   /** Decided here; its line stays. */
   | { id: string; kind: "decided"; decided: Decided }
   /** Listed before; the tree has since outgrown it. */
-  | { id: string; kind: "outdated"; headline: string };
+  | { id: string; kind: "outdated"; headline: string; problem: string | null };
 
 /** A key on a button, as the design draws it. */
 function Key({ children, filled }: { children: string; filled?: boolean }) {
@@ -187,9 +204,13 @@ export function SuggestionsReview({
   const [decided, setDecided] = useState<ReadonlyMap<string, Decided>>(
     new Map(),
   );
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const holdId = useRef(
+    `review-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+  );
   /** The live receipts, oldest first; U undoes the last. */
   const receipts = useRef<string[]>([]);
   const kept = useRef<string[]>([]);
@@ -198,6 +219,23 @@ export function SuggestionsReview({
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // Pause automatic suggestion passes while this pane is open so proposed
+  // changes never shift under the user's cursor; release on close.
+  useEffect(() => {
+    const id = holdId.current;
+    const hold = () =>
+      void rpc
+        .call("suggestionsReviewing", { id, active: true })
+        .catch(() => {});
+    hold();
+    const renew = setInterval(hold, REVIEW_HOLD_RENEW_MS);
+    return () => {
+      clearInterval(renew);
+      void rpc
+        .call("suggestionsReviewing", { id, active: false })
+        .catch(() => {});
+    };
+  }, [rpc]);
   useUnscopedChanged(() => void read());
   useEffect(
     () => () => {
@@ -206,9 +244,9 @@ export function SuggestionsReview({
     [],
   );
 
-  const pending = (state?.suggestions ?? []).filter(
-    (s) => s.status === "pending",
-  );
+  const allSuggestions = state?.suggestions ?? [];
+  const allById = new Map(allSuggestions.map((s) => [s.id, s] as const));
+  const pending = allSuggestions.filter((s) => s.status === "pending");
   const ready = pending.filter((s) => !s.problem && s.change);
   const stale = pending.length - ready.length;
   const readyById = new Map(ready.map((s) => [s.id, s] as const));
@@ -217,7 +255,7 @@ export function SuggestionsReview({
     ...[...ready].sort((a, b) => weight(b) - weight(a)).map((s) => s.id),
     ...decided.keys(),
     ...[...seen.current.keys()].filter(
-      (id) => !readyById.has(id) && !decided.has(id),
+      (id) => !readyById.has(id) && !decided.has(id) && !dismissed.has(id),
     ),
   ]);
   const items: Item[] = kept.current.flatMap((id): Item[] => {
@@ -225,7 +263,14 @@ export function SuggestionsReview({
     if (done) return [{ id, kind: "decided", decided: done }];
     const suggestion = readyById.get(id);
     if (suggestion) return [{ id, kind: "open", suggestion }];
-    return [{ id, kind: "outdated", headline: seen.current.get(id) ?? "" }];
+    return [
+      {
+        id,
+        kind: "outdated",
+        headline: seen.current.get(id) ?? "",
+        problem: allById.get(id)?.problem ?? null,
+      },
+    ];
   });
   const open = items.filter(
     (item): item is Extract<Item, { kind: "open" }> => item.kind === "open",
@@ -233,6 +278,7 @@ export function SuggestionsReview({
   const current =
     items.find((item) => item.id === selected && item.kind !== "decided") ??
     open[0] ??
+    items.find((item) => item.kind === "outdated") ??
     null;
   const selectedId = current?.id ?? null;
   const live = receipts.current.filter((id) => decided.get(id)?.live);
@@ -274,10 +320,12 @@ export function SuggestionsReview({
     });
   }, []);
   focusInitial.current = focusSelected;
+  const initialFocused = useRef(false);
   useEffect(() => {
-    // Radix focuses the dialog itself, and the drawer has no such hook.
-    if (compact) focusSelected();
-  }, [compact, focusSelected]);
+    if (!selectedId || initialFocused.current) return;
+    initialFocused.current = true;
+    focusSelected();
+  }, [selectedId, focusSelected]);
 
   const forget = (ids: readonly string[]) => {
     for (const id of ids) {
@@ -559,58 +607,91 @@ export function SuggestionsReview({
     );
   });
 
-  const decideButtons = (
-    <div
-      className={cn(
-        "flex shrink-0 items-center gap-1.5",
-        compact && "w-full pb-1.5",
-        !current && "invisible",
-      )}
-    >
-      {current?.kind === "open" ? (
-        <DebugThreadButton
-          subject={suggestionSubject(current.suggestion, "the sidebar")}
-        />
-      ) : null}
-      <Button
-        type="button"
-        variant="outline"
-        disabled={!canDecide}
-        aria-label={title ? `Decline: ${title}` : "Decline"}
-        aria-keyshortcuts="D"
-        onClick={() =>
-          current?.kind === "open" &&
-          void decide([current.suggestion], "decline")
-        }
+  const dismissOutdated = (id: string) => {
+    seen.current.delete(id);
+    setDismissed((was) => new Set(was).add(id));
+    if (open.length > 0) {
+      setSelected(open[0]!.id);
+      focusSelected();
+    } else if (live.length === 0) {
+      onClose();
+    } else {
+      setSelected(null);
+    }
+  };
+
+  const decideButtons =
+    current?.kind === "outdated" ? (
+      <div
         className={cn(
-          "h-7 gap-2 px-3 text-[13px] text-foreground",
-          compact && "h-[34px] flex-1",
+          "flex shrink-0 items-center gap-1.5",
+          compact && "w-full pb-1.5",
         )}
       >
-        Decline
-        <Key>D</Key>
-      </Button>
-      <Button
-        ref={accept}
-        type="button"
-        disabled={!canDecide}
-        aria-label={title ? `Accept: ${title}` : "Accept"}
-        aria-keyshortcuts="A"
-        onClick={() =>
-          current?.kind === "open" &&
-          void decide([current.suggestion], "accept")
-        }
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => dismissOutdated(current.id)}
+          className={cn(
+            "h-7 px-3 text-[13px] text-foreground",
+            compact && "h-[34px] flex-1",
+          )}
+        >
+          {open.length > 0 ? "Next suggestion" : "Close"}
+        </Button>
+      </div>
+    ) : (
+      <div
         className={cn(
-          "h-7 gap-2 px-3 text-[13px] font-medium",
-          compact && "h-[34px] flex-1",
+          "flex shrink-0 items-center gap-1.5",
+          compact && "w-full pb-1.5",
+          !current && "invisible",
         )}
       >
-        <Icon name="Check" className="!size-3.5" aria-hidden />
-        Accept
-        <Key filled>A</Key>
-      </Button>
-    </div>
-  );
+        {current?.kind === "open" ? (
+          <DebugThreadButton
+            subject={suggestionSubject(current.suggestion, "the sidebar")}
+          />
+        ) : null}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!canDecide}
+          aria-label={title ? `Decline: ${title}` : "Decline"}
+          aria-keyshortcuts="D"
+          onClick={() =>
+            current?.kind === "open" &&
+            void decide([current.suggestion], "decline")
+          }
+          className={cn(
+            "h-7 gap-2 px-3 text-[13px] text-foreground",
+            compact && "h-[34px] flex-1",
+          )}
+        >
+          Decline
+          <Key>D</Key>
+        </Button>
+        <Button
+          ref={accept}
+          type="button"
+          disabled={!canDecide}
+          aria-label={title ? `Accept: ${title}` : "Accept"}
+          aria-keyshortcuts="A"
+          onClick={() =>
+            current?.kind === "open" &&
+            void decide([current.suggestion], "accept")
+          }
+          className={cn(
+            "h-7 gap-2 px-3 text-[13px] font-medium",
+            compact && "h-[34px] flex-1",
+          )}
+        >
+          <Icon name="Check" className="!size-3.5" aria-hidden />
+          Accept
+          <Key filled>A</Key>
+        </Button>
+      </div>
+    );
 
   const stage =
     current?.kind === "open" ? (
@@ -646,7 +727,17 @@ export function SuggestionsReview({
         <Placeholder>Loading…</Placeholder>
       )
     ) : current?.kind === "outdated" ? (
-      <Placeholder>This suggestion is out of date</Placeholder>
+      <div
+        role="status"
+        className="m-auto flex max-w-xs flex-col items-center gap-1 text-center"
+      >
+        <p className="m-0 text-[13px] font-medium text-foreground">
+          This suggestion is out of date
+        </p>
+        <p className="m-0 text-xs text-muted-foreground text-pretty">
+          {outdatedReason(current.problem)}
+        </p>
+      </div>
     ) : (
       <Placeholder>
         {loadError

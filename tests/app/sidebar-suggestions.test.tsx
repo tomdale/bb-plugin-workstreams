@@ -683,7 +683,27 @@ it("opens Organize from the menu", async () => {
   });
 });
 
-it("marks a change the tree outgrew in place, with its buttons off", async () => {
+it("acquires a review pause lease on open and releases it on close", async () => {
+  const calls: { id: string; active: boolean }[] = [];
+  const { slot, review } = await open([merge], {
+    suggestionsReviewing: (input) => {
+      calls.push(input as { id: string; active: boolean });
+      return {};
+    },
+  });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]!.active).toBe(true);
+  fireEvent.click(review.getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(
+      slot.queryByRole("dialog", { name: "Organizing suggestions" }),
+    ).toBeNull(),
+  );
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual({ id: calls[0]!.id, active: false });
+});
+
+it("explains why a suggestion went out of date and offers Next suggestion or Close", async () => {
   let current = [merge, rename];
   const { slot, review } = await open(
     [merge, rename],
@@ -705,14 +725,37 @@ it("marks a change the tree outgrew in place, with its buttons off", async () =>
   expect(rows(review)[0]).toContain("Merge Alpha into Beta");
   fireEvent.click(row);
   await review.findByText("This suggestion is out of date");
-  expect(
-    (
-      review.getByRole("button", {
-        name: "Accept: Merge Alpha into Beta",
-      }) as HTMLButtonElement
-    ).disabled,
-  ).toBe(true);
+  expect(review.getByText("Alpha no longer exists.")).toBeTruthy();
   expect(review.getByText("1 out of date")).toBeTruthy();
+  // Replaces disabled Accept/Decline with Next suggestion, which dismisses the
+  // outdated row and advances to the remaining open change.
+  fireEvent.click(review.getByRole("button", { name: "Next suggestion" }));
+  await review.findByRole("heading", { name: "Rename Beta to Beta site" });
+  expect(
+    review.queryByRole("button", { name: /Merge Alpha into Beta/ }),
+  ).toBeNull();
+
+  // When the last open suggestion retires because its thread was archived, the
+  // pane explains why and offers Close.
+  current = [
+    {
+      ...rename,
+      status: "stale",
+      problem: "Nothing left to change: That thread is no longer open.",
+      delta: null,
+    },
+  ];
+  await act(async () => {
+    await slot.emitRealtime("changed", {});
+  });
+  await review.findByText("That thread was archived or closed.");
+  const closeButtons = review.getAllByRole("button", { name: "Close" });
+  fireEvent.click(closeButtons.at(-1)!);
+  await waitFor(() =>
+    expect(
+      slot.queryByRole("dialog", { name: "Organizing suggestions" }),
+    ).toBeNull(),
+  );
 });
 
 it("says so when nothing is left to review", async () => {
