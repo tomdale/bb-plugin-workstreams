@@ -17,10 +17,8 @@ export type CategoryThread = {
   id: string;
   title: string;
   work: string;
-  /** Changes with substantive request evidence, not title or status updates. */
+  /** Settled thread goal from analysis; unchanged follow-ups keep the same key. */
   workKey: string;
-  /** Matches a pending dispatched request key once analysis incorporates that same request. */
-  latestRequestKey?: string;
 };
 
 export type CategoryCollection = {

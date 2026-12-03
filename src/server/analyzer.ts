@@ -46,11 +46,9 @@ import type { Database } from "./db.ts";
 import { displayTitle, type InventoryThread } from "./inventory.ts";
 import { modelLabel, type Inference } from "./model.ts";
 import {
-  choiceRequests,
   inputText,
   isSubstantiveRequest,
   openingOf,
-  requestKey,
   senderOfStart,
 } from "./requests.ts";
 import {
@@ -605,9 +603,6 @@ export class Analyzer {
           requestsKey: full
             ? context.requestsKey
             : (previous?.requestsKey ?? null),
-          latestRequestKey: full
-            ? context.latestRequestKey
-            : (previous?.latestRequestKey ?? null),
           revision,
           at: this.now(),
           model: modelLabel(model),
@@ -747,7 +742,6 @@ export class Analyzer {
   ): Promise<{
     requests: DescriptionInput["requests"];
     requestsKey: string;
-    latestRequestKey: string | null;
     sourceThreadId: string | null;
     lastAssistantText: string | null;
   }> {
@@ -789,14 +783,11 @@ export class Analyzer {
     if (lastAssistantText === null)
       lastAssistantText = (await sdk.threads.output({ threadId: thread.id }))
         .output;
-    const latest = requests.at(-1)?.text;
-    const latestNormalized = latest ? choiceRequests([latest])[0] : undefined;
     return {
       requests,
       requestsKey: createHash("sha256")
         .update(JSON.stringify(requests.map((r) => r.text)))
         .digest("hex"),
-      latestRequestKey: latestNormalized ? requestKey(latestNormalized) : null,
       sourceThreadId: thread.sourceThreadId ?? senderOfStart(first),
       lastAssistantText,
     };

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { choiceRequests, requestKey } from "./requests.ts";
 import { z } from "zod";
 import {
   applyCategoryFit,
@@ -24,7 +23,6 @@ const recordSchema = z.object({
   attempted: z.string(),
   attemptId: z.string(),
   status: z.enum(["pending", "settled"]),
-  work: z.record(z.string(), z.object({ basis: z.string(), key: z.string() })),
   /**
    * Each thread's work key when the current arrangement was last settled, so a
    * later change can tell which threads arrived or changed. Absent before an
@@ -58,10 +56,6 @@ export class Categories {
   /** A spend cap refused a call in the current round of `drain`. */
   private refused = false;
   private controller = new AbortController();
-  private requests = new Map<
-    string,
-    { basis: string; key: string; text: string }
-  >();
 
   constructor(
     private readonly deps: {
@@ -123,70 +117,6 @@ export class Categories {
 
   dispose() {
     this.controller.abort();
-    this.requests.clear();
-  }
-
-  /** Dispatch precedes prompt-history persistence; retain only the in-flight text. */
-  pendingRequest(threadId: string, basis: string): string | undefined {
-    const request = this.requests.get(threadId);
-    return request?.basis === basis ? request.text : undefined;
-  }
-
-  async requestChanged(threadId: string, text: string): Promise<void> {
-    if (this.controller.signal.aborted) return;
-    const request = choiceRequests([text])[0];
-    if (!request) return;
-    const collections = this.deps.collections();
-    const collection = collections.find((item) =>
-      item.threads.some((thread) => thread.id === threadId),
-    );
-    if (!collection) return;
-    const records = this.read();
-    const previous = records.get(collection.workstreamId);
-    if (
-      categoryAction(
-        previous?.generation ?? null,
-        collection.threads.length,
-      ) !== "classify"
-    )
-      return;
-    const basis = collection.threads.find(
-      (thread) => thread.id === threadId,
-    )!.workKey;
-    const key = requestKey(request);
-    if (
-      previous?.work[threadId]?.basis === basis &&
-      previous.work[threadId]?.key === key
-    )
-      return;
-    this.requests.set(threadId, { basis, key, text: request });
-    records.set(collection.workstreamId, {
-      generation: previous?.generation ?? null,
-      attempted: "",
-      attemptId: randomUUID(),
-      status: "settled",
-      error: null,
-      work: { ...previous?.work, [threadId]: { basis, key } },
-      // The work the arrangement settled from still tells this request's
-      // thread apart as changed.
-      arranged: previous?.arranged,
-    });
-    this.save(records);
-    this.settled = null;
-    return this.reconcileWith(collections);
-  }
-
-  private key(collection: CategoryCollection, record?: Record): string {
-    return categoryCollectionKey({
-      ...collection,
-      threads: collection.threads.map((thread) => ({
-        ...thread,
-        workKey:
-          record?.work[thread.id]?.basis === thread.workKey
-            ? record.work[thread.id]!.key
-            : thread.workKey,
-      })),
-    });
   }
 
   async reconcile(retryFailed = false): Promise<void> {
@@ -238,60 +168,21 @@ export class Categories {
           );
         else this.save(records);
       } else {
-        const threadsById = new Map(
-          collection.threads.map((thread) => [thread.id, thread]),
-        );
-        let arranged = record.arranged;
-        const work: Record["work"] = {};
-        for (const [threadId, event] of Object.entries(record.work)) {
-          const thread = threadsById.get(threadId);
-          if (thread?.workKey === event.basis) {
-            work[threadId] = event;
-            continue;
-          }
-          // When analysis finishes with the exact request we already settled at
-          // dispatch, advance `arranged` to the analyzed workKey so `update`
-          // settles without repeating the same fit and classification calls.
-          if (
-            thread &&
-            arranged?.[threadId] === event.key &&
-            thread.latestRequestKey === event.key
-          )
-            arranged = { ...arranged, [threadId]: thread.workKey };
-        }
         const pruned = record.generation
           ? pruneCategories(record.generation, collection.threads)
           : null;
-        records.set(id, { ...record, work, arranged, generation: pruned });
         if (JSON.stringify(pruned) !== JSON.stringify(record.generation)) {
           records.set(id, {
             ...record,
-            work,
-            arranged,
             generation: pruned,
             attempted: "",
             attemptId: randomUUID(),
             status: "settled",
           });
           this.commit(records, id, "Removed threads that left the collection.");
-        } else if (
-          JSON.stringify(work) !== JSON.stringify(record.work) ||
-          arranged !== record.arranged
-        )
-          this.save(records);
+        }
       }
     }
-    const work = new Map(
-      [...this.read().values()].flatMap((record) =>
-        Object.entries(record.work),
-      ),
-    );
-    for (const [id, request] of this.requests)
-      if (
-        work.get(id)?.key !== request.key ||
-        work.get(id)?.basis !== request.basis
-      )
-        this.requests.delete(id);
   }
 
   private async drain(initial: CategoryCollection[]) {
@@ -377,16 +268,15 @@ export class Categories {
     const current = generation
       ? pruneCategories(generation, collection.threads)
       : null;
-    const key = this.key(collection, previous);
+    const key = categoryCollectionKey(collection);
     if (previous?.attempted === key && previous.status === "settled")
       return null;
-    const keys = this.workKeys(collection, previous);
+    const keys = this.workKeys(collection);
     const record: Record = {
       generation: current,
       attempted: key,
       attemptId: randomUUID(),
       status: "pending",
-      work: previous?.work ?? {},
       arranged: previous?.arranged,
       error: null,
     };
@@ -509,7 +399,7 @@ export class Categories {
     );
     return (
       !latest ||
-      this.key(latest, this.read().get(workstreamId)) !== key ||
+      categoryCollectionKey(latest) !== key ||
       this.read().get(workstreamId)?.attemptId !== record.attemptId
     );
   }
@@ -538,18 +428,12 @@ export class Categories {
     else this.save(fresh);
   }
 
-  /** Each thread's work as the record last saw it (see `key`). */
-  private workKeys(
-    collection: CategoryCollection,
-    record?: Record,
-  ): { [threadId: string]: string } {
+  /** Each thread's current work key. */
+  private workKeys(collection: CategoryCollection): {
+    [threadId: string]: string;
+  } {
     return Object.fromEntries(
-      collection.threads.map((thread) => [
-        thread.id,
-        record?.work[thread.id]?.basis === thread.workKey
-          ? record.work[thread.id]!.key
-          : thread.workKey,
-      ]),
+      collection.threads.map((thread) => [thread.id, thread.workKey]),
     );
   }
 }

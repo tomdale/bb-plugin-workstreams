@@ -3,7 +3,6 @@
  * reads what a thread was asked to do: analysis, ownership evidence, and the
  * opening title.
  */
-import { createHash } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 
@@ -34,10 +33,6 @@ export const isSubstantiveRequest = (text: string) =>
     text.trim(),
   ) &&
   !/^\/\S+\s*$/.test(text.trim());
-
-/** Stable hash for one normalized substantive request, shared by dispatch and turn-end analysis. */
-export const requestKey = (request: string) =>
-  `request:${createHash("sha256").update(request).digest("hex")}`;
 
 const requestText = (text: string) =>
   text.replace(/^\[bb message from thread:[^\]]*\]\s*/i, "").trim();

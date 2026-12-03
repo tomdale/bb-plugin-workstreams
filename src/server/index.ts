@@ -933,15 +933,16 @@ export default async function plugin(bb: BbPluginApi) {
               (thread) =>
                 assignments.get(thread.id)?.workstreamId === workstream.id,
             )
-            .map((thread) => ({
-              id: thread.id,
-              title: thread.title,
-              work: analysis[thread.id]?.goal ?? "",
-              workKey: analysis[thread.id]?.requestsKey ?? "",
-              ...(analysis[thread.id]?.latestRequestKey
-                ? { latestRequestKey: analysis[thread.id]!.latestRequestKey! }
-                : {}),
-            })),
+            .map((thread) => {
+              const goal =
+                analysis[thread.id]?.goal?.replace(/\s+/g, " ").trim() ?? "";
+              return {
+                id: thread.id,
+                title: thread.title,
+                work: goal,
+                workKey: goal,
+              };
+            }),
         }));
     },
     classify: async (input, signal) => {
@@ -950,9 +951,7 @@ export default async function plugin(bb: BbPluginApi) {
       return (
         await inference.run(
           "categories",
-          await categoryEvidence(bb.sdk, input, signal, (id, basis) =>
-            categories.pendingRequest(id, basis),
-          ),
+          await categoryEvidence(bb.sdk, input, signal),
           {
             model: currentPrefs().organize.categoryModel,
             label: input.label,
@@ -972,13 +971,7 @@ export default async function plugin(bb: BbPluginApi) {
       return (
         await inference.run(
           "category-fit",
-          await categoryEvidence(
-            bb.sdk,
-            input,
-            signal,
-            (id, basis) => categories.pendingRequest(id, basis),
-            new Set(input.changed),
-          ),
+          await categoryEvidence(bb.sdk, input, signal, new Set(input.changed)),
           {
             model: currentPrefs().analysis.newThreadModel,
             label: input.label,
@@ -1215,20 +1208,15 @@ export default async function plugin(bb: BbPluginApi) {
       ctx.origin !== null &&
       ctx.attempt === "start-turn" &&
       Date.now() - ctx.thread.createdAt < 10 * 60_000;
-    const substantive =
-      isSubstantiveRequest(ctx.input.text) &&
-      (await withoutSubagentDeliveries(bb.sdk, ctx.thread.id, [ctx.input.text]))
-        .length > 0;
-    if (substantive)
-      void categories
-        .requestChanged(ctx.thread.id, ctx.input.text)
-        .catch((error) =>
-          bb.log.warn(
-            `Scheduling category assessment failed: ${String(error)}`,
-          ),
-        );
     if (!fresh) {
       // A newer request needs the turn's end, with its complete context.
+      const substantive =
+        isSubstantiveRequest(ctx.input.text) &&
+        (
+          await withoutSubagentDeliveries(bb.sdk, ctx.thread.id, [
+            ctx.input.text,
+          ])
+        ).length > 0;
       if (substantive) starts.cancel(ctx.thread.id);
       return { action: "proceed" };
     }

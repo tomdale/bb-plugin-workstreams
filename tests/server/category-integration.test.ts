@@ -68,6 +68,8 @@ it("snoozes and archives prune categories without changing assignments or native
       workstreamId: workstream.id,
       provenance: "manual",
     });
+  // A dispatched follow-up alone does not recategorize until turn-end analysis
+  // settles a changed goal.
   const dispatch = world.harness.registrations.hooks["message.dispatch"]!;
   await dispatch(
     makeMessageDispatchHookContext({
@@ -78,10 +80,33 @@ it("snoozes and archives prune categories without changing assignments or native
       },
     }),
   );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(calls).toHaveLength(1);
+
+  const db = world.bb.storage.database();
+  db.prepare(
+    "INSERT OR REPLACE INTO ws_analysis(thread_id, revision, at, result) VALUES ('t0', 2, 2, ?)",
+  ).run(
+    JSON.stringify({
+      revision: 2,
+      at: 2,
+      state: "complete",
+      recap: "Pivoted",
+      ask: null,
+      goal: "Implement permission inheritance instead of storage indexes.",
+      model: "fake",
+    }),
+  );
+  await world.harness.behavior.callRpc("organizeStatus", { action: "rebuild" });
   await vi.waitFor(() => expect(calls).toHaveLength(2));
   expect(calls[1]).toContain(
-    "Latest request: Now investigate permission inheritance instead of storage indexes",
+    "Desired outcome: Implement permission inheritance instead of storage indexes.",
   );
+
+  // Keeping the same settled goal does not trigger another classification.
+  await world.harness.behavior.callRpc("organizeStatus", { action: "rebuild" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(calls).toHaveLength(2);
 
   await world.harness.behavior.callRpc("snooze", {
     threadIds: ["t5"],
@@ -97,7 +122,6 @@ it("snoozes and archives prune categories without changing assignments or native
     ).not.toContain("t5"),
   );
   expect(calls).toHaveLength(2);
-  const db = world.bb.storage.database();
   db.prepare(
     "INSERT OR REPLACE INTO ws_analysis(thread_id, revision, at, result) VALUES ('t4', 1, 1, ?)",
   ).run(

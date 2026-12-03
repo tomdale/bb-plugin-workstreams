@@ -2,7 +2,6 @@ import { createTestPluginHost } from "./test-host.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Categories } from "../../src/server/categories.ts";
 import { openDatabase } from "../../src/server/db.ts";
-import { requestKey } from "../../src/server/requests.ts";
 import type {
   CategoryCollection,
   CategoryDecision,
@@ -156,39 +155,22 @@ describe("persisted collection categories", () => {
     expect(classify).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/Checking/));
   });
-  it("assesses a dispatched substantive request without waiting for analysis and deduplicates drains", async () => {
-    const { engine, classify, create } = setup();
-    await engine.reconcile();
-    await engine.requestChanged(
-      "t0",
-      "Investigate access control instead of billing",
-    );
-    expect(classify).toHaveBeenCalledTimes(2);
-    expect(engine.pendingRequest("t0", "request-1")).toBe(
-      "Investigate access control instead of billing",
-    );
-    await engine.requestChanged(
-      "t0",
-      "Investigate access control instead of billing",
-    );
-    await engine.requestChanged("t0", "continue");
-    await engine.requestChanged("t0", "/compact");
-    await engine.requestChanged("child", "Change the delegated task");
-    expect(classify).toHaveBeenCalledTimes(2);
-    engine.dispose();
-    await create().reconcile();
-    expect(classify).toHaveBeenCalledTimes(2);
-  });
-
-  it("checks a dispatched request's thread against the categories, again on the next one", async () => {
-    const { engine, classify, fit } = setup();
+  it("checks only threads whose settled work key changed", async () => {
+    const { engine, state, classify, fit } = setup();
     await engine.reconcile();
     const home = engine
       .generations()
       ["workstream-a"]!.categories.find((c) => c.threadIds.includes("t0"))!;
     fit.mockImplementation(async () => ({ t0: home.id }));
-    await engine.requestChanged("t0", "Fix invoice rounding for euros");
-    await engine.requestChanged("t0", "Also fix rounding for yen");
+    // Same workKey triggers nothing.
+    await engine.reconcile();
+    expect(fit).not.toHaveBeenCalled();
+    // Changing t0's workKey checks only t0 and keeps categories when it fits.
+    state.collections[0]!.threads[0]!.workKey =
+      "Fix invoice rounding for euros";
+    await engine.reconcile();
+    state.collections[0]!.threads[0]!.workKey = "Also fix rounding for yen";
+    await engine.reconcile();
     expect(fit.mock.calls.map(([input]) => input.changed)).toEqual([
       ["t0"],
       ["t0"],
@@ -196,29 +178,28 @@ describe("persisted collection categories", () => {
     expect(classify).toHaveBeenCalledTimes(1);
   });
 
-  it("rechecks updated analyzed work after a dispatched request and releases its temporary text", async () => {
-    const { engine, classify, state } = setup();
+  it("reads persisted records that still hold the legacy work map", async () => {
+    const { engine, classify, create } = setup();
     await engine.reconcile();
-    await engine.requestChanged("t0", "Investigate permissions");
-    state.collections[0]!.threads[0]!.workKey = "analyzed-request-2";
-    await engine.reconcile();
-    expect(classify).toHaveBeenCalledTimes(3);
-    expect(engine.pendingRequest("t0", "request-1")).toBeUndefined();
-  });
-
-  it("skips re-assessing when analysis catches up with the exact dispatched request", async () => {
-    const { engine, classify, fit, state } = setup();
-    await engine.reconcile();
-    const request = "Check CI on PR #42";
-    await engine.requestChanged("t0", request);
-    expect(fit).toHaveBeenCalledTimes(1);
-    expect(classify).toHaveBeenCalledTimes(2);
-    state.collections[0]!.threads[0]!.workKey = "analyzed-request-2";
-    state.collections[0]!.threads[0]!.latestRequestKey = requestKey(request);
-    await engine.reconcile();
-    expect(fit).toHaveBeenCalledTimes(1);
-    expect(classify).toHaveBeenCalledTimes(2);
-    expect(engine.pendingRequest("t0", "request-1")).toBeUndefined();
+    const db = openDatabase(hosts.at(-1)!.bb);
+    const row = db
+      .prepare("SELECT value FROM ws_meta WHERE key = 'workstream_categories'")
+      .get() as { value: string };
+    const stored = JSON.parse(row.value) as Record<
+      string,
+      Record<string, unknown>
+    >;
+    stored["workstream-a"]!.work = {
+      t0: { basis: "request-1", key: "request:abc" },
+    };
+    db.prepare(
+      "UPDATE ws_meta SET value = ? WHERE key = 'workstream_categories'",
+    ).run(JSON.stringify(stored));
+    engine.dispose();
+    const restarted = create();
+    await restarted.reconcile();
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(restarted.generations()["workstream-a"]?.categories).toHaveLength(2);
   });
 
   it("does not recategorize for title-only updates", async () => {

@@ -1,7 +1,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { CategoryInput } from "../domain/categories.ts";
 import { excerpt } from "../domain/analysis.ts";
-import { choiceRequests, requestEvidence } from "./requests.ts";
+import { requestEvidence } from "./requests.ts";
 
 /**
  * Fetch requests only for an assessment, not for every sidebar refresh. A fit
@@ -11,7 +11,6 @@ export async function categoryEvidence<T extends CategoryInput>(
   sdk: BbPluginApi["sdk"],
   input: T,
   signal: AbortSignal,
-  pendingRequest: (threadId: string, basis: string) => string | undefined,
   only?: ReadonlySet<string>,
 ): Promise<T> {
   const threads = [...input.threads];
@@ -25,18 +24,11 @@ export async function categoryEvidence<T extends CategoryInput>(
         signal.throwIfAborted();
         const { thread, index } = wanted[cursor++]!;
         const requests = await requestEvidence(sdk, thread.id);
-        const pending = pendingRequest(thread.id, thread.workKey);
-        const current = pending
-          ? choiceRequests([
-              ...requests.filter((request) => request !== pending),
-              pending,
-            ])
-          : requests;
         threads[index] = {
           ...thread,
           work: [
             thread.work ? `Desired outcome: ${excerpt(thread.work, 160)}` : "",
-            ...current
+            ...requests
               .reverse()
               .map(
                 (request, i) =>

@@ -58,7 +58,6 @@ const analysisSchema = z.object({
   model: z.string(),
   reported: z.boolean().optional(),
   requestsKey: z.string().nullable().optional(),
-  latestRequestKey: z.string().nullable().optional(),
   traceId: z.string().nullable().default(null),
 });
 
