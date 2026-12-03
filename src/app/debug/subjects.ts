@@ -89,7 +89,10 @@ export function draftSubject(decision: Preview, request: string): DebugSubject {
         label: "Outcome",
         value: `${decision.subject ?? "no workstream yet"} · ${decision.confidence} confidence`,
       },
-      { label: "Reason the model gave", value: decision.reason || "none" },
+      // ComposerPreview synthesizes `reason`; the start call does not return one.
+      ...(decision.reason
+        ? [{ label: "How it was chosen", value: decision.reason }]
+        : []),
       ...(decision.explanation?.notes.length
         ? [{ label: "Steps", value: decision.explanation.notes.join("\n") }]
         : []),

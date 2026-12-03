@@ -6,6 +6,7 @@ vi.mock("sonner", () => ({ toast }));
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { DebugThreadButton } from "../../src/app/debug/DebugThreadButton.tsx";
+import { draftSubject } from "../../src/app/debug/subjects.ts";
 import type { DebugSubject } from "../../src/domain/debug-thread.ts";
 
 beforeEach(() => {
@@ -198,4 +199,40 @@ it("stops the click before the row around it hears it", async () => {
     document.body.removeEventListener("click", heard);
     document.body.removeEventListener("pointerdown", heard);
   }
+});
+
+it("labels a composer preview's synthesized reason without attributing it to the model", () => {
+  const result = draftSubject(
+    {
+      id: "preview_1",
+      confidence: "medium",
+      reason: "Suggested from the draft.",
+      subject: "Plugins",
+      workstreamId: "ws_plugins",
+      title: "Investigating usage metrics",
+      traceId: "tr_1",
+    },
+    "check why usage metrics are missing",
+  );
+  expect(result.facts).toContainEqual({
+    label: "How it was chosen",
+    value: "Suggested from the draft.",
+  });
+  expect(
+    result.facts.some((fact) => fact.label === "Reason the model gave"),
+  ).toBe(false);
+
+  const withoutReason = draftSubject(
+    {
+      id: "preview_2",
+      confidence: "low",
+      reason: "",
+      subject: null,
+      traceId: "tr_2",
+    },
+    "hello",
+  );
+  expect(
+    withoutReason.facts.some((fact) => fact.label === "How it was chosen"),
+  ).toBe(false);
 });
