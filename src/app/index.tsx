@@ -1,10 +1,11 @@
 // Workstreams frontend entry: the sidebar thread list, the Workstreams page,
-// thread header actions (snooze, archive), the recap and question
+// thread header actions (pin, snooze, archive), the recap and question
 // cards, the reply block, enhanced responses, and the settings sections.
 import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
 import { ServerStateRealtime } from "./serverState.ts";
 import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
+import { PinHeaderAction } from "./header/PinHeaderAction.tsx";
 import { RecapCard } from "./composer/RecapCard.tsx";
 import { registerReplyBlock } from "./reply/register.ts";
 import { ClientReport } from "./reply/ClientReport.tsx";
@@ -190,6 +191,11 @@ export default definePluginApp((app) => {
     id: "home",
     title: "Workstreams",
     component: HomeSection,
+  });
+  app.slots.experimental_threadHeaderAction?.({
+    id: "pin",
+    title: "Pin",
+    component: PinHeaderAction,
   });
   app.slots.experimental_threadHeaderAction?.({
     id: "snooze",

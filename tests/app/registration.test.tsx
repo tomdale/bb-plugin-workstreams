@@ -31,6 +31,8 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/StickyGoalHeader.tsx");
   const { ArchiveHeaderAction } =
     await import("../../src/app/header/ArchiveHeaderAction.tsx");
+  const { PinHeaderAction } =
+    await import("../../src/app/header/PinHeaderAction.tsx");
   const { SnoozeHeaderAction } =
     await import("../../src/app/snooze/SnoozeHeaderAction.tsx");
   const { ColorTokenStyle } =
@@ -116,8 +118,9 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     );
   }
   for (const [id, component] of [
-    ["archive", ArchiveHeaderAction],
+    ["pin", PinHeaderAction],
     ["snooze", SnoozeHeaderAction],
+    ["archive", ArchiveHeaderAction],
   ] as const) {
     expect(
       app.threadHeaderActions.find((entry) => entry.id === id)?.component,
@@ -183,11 +186,14 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     slots.experimental_threadHeaderAction.mock.calls.map(
       ([action]) => action.id,
     ),
-  ).toEqual(["snooze", "archive"]);
+  ).toEqual(["pin", "snooze", "archive"]);
 });
 
-it("registers an Archive action in the thread header", async () => {
+it("registers Pin and Archive actions in the thread header", async () => {
   const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
+  expect(
+    app.threadHeaderActions.find((action) => action.id === "pin")?.title,
+  ).toBe("Pin");
   expect(
     app.threadHeaderActions.find((action) => action.id === "archive")?.title,
   ).toBe("Archive");

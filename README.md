@@ -798,6 +798,8 @@ Stream Deck plugin gets that token from the `bb` CLI.
   or switch back to **Automatic**. Child threads follow their parent and cannot
   be moved on their own.
 - **Thread header actions:**
+  - **Pin:** Icon button that pins or unpins the current thread in BB, using a
+    filled background while pinned.
   - **Snooze:** Split button on desktop (one-click default snooze + chevron menu
     for all presets and **Custom…**) or menu button on phones; shows **Snoozed
     \<time\>** with a **Wake now** option while snoozed.
