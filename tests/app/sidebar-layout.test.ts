@@ -393,5 +393,70 @@ describe.skipIf(browserUnavailable)(
         });
       },
     );
+
+    browserTest(
+      "keeps high z-index thread row metadata under the Up Next plate",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setContent(`<style>${styles}
+          * { box-sizing: border-box; }
+          body { margin: 0; }
+          .scroller { width: 260px; height: 200px; overflow: auto; --sidebar: #0a0a0a; --background: #0a0a0a; background: #0a0a0a; color: white; }
+          .ws-list { display: flex; flex-direction: column; padding: 4px 8px 12px; --ws-list-pad-top: 4px; }
+          .ws-needs { height: 60px; margin-right: 8px; margin-left: 8px; padding: 0; }
+          .heading { height: 13px; margin: 8px 0 0; }
+          .ws-row { position: relative; display: flex; justify-content: space-between; align-items: center; height: 20px; flex: 0 0 20px; }
+          .row-link { position: absolute; inset: 0; }
+          .ws-row-details { position: relative; display: flex; align-items: center; pointer-events: none; }
+          /* Matches BB's experimental_ThreadRowMetadata, which renders at z-[31]. */
+          [data-thread-row-metadata] { position: relative; z-index: 31; pointer-events: auto; }
+        </style>
+        <div class="scroller"><div class="ws-list">
+          <div class="ws-presence ws-up-next-sticky"><div><section class="ws-needs"></section></div></div>
+          <h2 class="heading">Workstreams</h2>
+          ${'<div class="ws-row"><a class="row-link" href="#"></a><span>Thread</span><span class="ws-row-details"><span data-thread-row-metadata data-has-items>#42</span></span></div>'.repeat(20)}
+        </div></div>`);
+        // Scroll so the first row sits completely underneath the Up Next card
+        // while a lower row remains visible below the plate.
+        await page.locator(".scroller").evaluate((el) => {
+          el.scrollTop = 60;
+        });
+        await page.evaluate(
+          () => new Promise((done) => requestAnimationFrame(done)),
+        );
+        const result = await page.evaluate(() => {
+          const badges = [
+            ...document.querySelectorAll("[data-thread-row-metadata]"),
+          ];
+          const coveredRect = badges[0]!.getBoundingClientRect();
+          const coveredHit = document.elementFromPoint(
+            coveredRect.left + coveredRect.width / 2,
+            coveredRect.top + coveredRect.height / 2,
+          );
+          const visibleRect = badges[4]!.getBoundingClientRect();
+          const visibleHit = document.elementFromPoint(
+            visibleRect.left + visibleRect.width / 2,
+            visibleRect.top + visibleRect.height / 2,
+          );
+          return {
+            coveredTop: coveredRect.top,
+            coveredBottom: coveredRect.bottom,
+            coveredHitIsSticky:
+              coveredHit?.closest(".ws-up-next-sticky") != null,
+            coveredHitIsMetadata:
+              coveredHit?.closest("[data-thread-row-metadata]") != null,
+            visibleTop: visibleRect.top,
+            visibleHitIsMetadata:
+              visibleHit?.closest("[data-thread-row-metadata]") != null,
+          };
+        });
+        expect(result.coveredTop).toBeGreaterThanOrEqual(4);
+        expect(result.coveredBottom).toBeLessThanOrEqual(64);
+        expect(result.coveredHitIsSticky).toBe(true);
+        expect(result.coveredHitIsMetadata).toBe(false);
+        expect(result.visibleTop).toBeGreaterThan(74);
+        expect(result.visibleHitIsMetadata).toBe(true);
+      },
+    );
   },
 );
