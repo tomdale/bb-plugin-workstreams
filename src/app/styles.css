@@ -1336,50 +1336,42 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
-/* Subtle unified card for Turn Briefs: calm state-tinted outer border and
-   surface with a slightly richer recap-style header band separated by a soft
-   tinted hairline. */
-.ws-brief-card {
-  --ws-brief-accent: var(--border);
-  --ws-brief-tint: transparent;
-  --ws-brief-header-tint: transparent;
-  --ws-brief-rule: var(--border);
-  overflow: hidden;
+/* V6 Neutral-inspired header card for Turn Briefs: calm lifted surface and
+   neutral border subtly tinted by the turn's status color. Only the header
+   (status, headline, summary) sits in the card; all modules below sit
+   directly on BB's thread canvas. */
+.ws-brief-header-card {
+  --ws-brief-base: color-mix(in oklab, var(--foreground) 3%, var(--background));
   border-radius: 10px;
-  border: 1px solid
-    color-mix(in oklab, var(--ws-brief-accent) 42%, var(--border));
-  background: color-mix(in oklab, var(--ws-brief-tint) 65%, var(--background));
+  border: 1px solid var(--border);
+  background: var(--ws-brief-base);
 }
-.ws-brief-card[data-tone="complete"] {
+.ws-brief-header-card[data-tone="complete"] {
   --ws-brief-accent: var(--ws-complete);
-  --ws-brief-tint: var(--ws-complete-footer);
-  --ws-brief-header-tint: var(--ws-complete-surface);
-  --ws-brief-rule: var(--ws-complete-rule);
 }
-.ws-brief-card[data-tone="review"] {
+.ws-brief-header-card[data-tone="review"] {
   --ws-brief-accent: var(--ws-review);
-  --ws-brief-tint: var(--ws-review-footer);
-  --ws-brief-header-tint: var(--ws-review-surface);
-  --ws-brief-rule: var(--ws-review-rule);
 }
-.ws-brief-card[data-tone="blocked"] {
+.ws-brief-header-card[data-tone="blocked"] {
   --ws-brief-accent: var(--ws-needs-input);
-  --ws-brief-tint: var(--ws-needs-input-footer);
-  --ws-brief-header-tint: var(--ws-needs-input-surface);
-  --ws-brief-rule: var(--ws-needs-input-rule);
 }
-.ws-brief-card[data-tone="waiting"] {
+.ws-brief-header-card[data-tone="waiting"] {
   --ws-brief-accent: var(--ws-waiting);
-  --ws-brief-tint: var(--ws-waiting-footer);
-  --ws-brief-header-tint: var(--ws-waiting-surface);
-  --ws-brief-rule: var(--ws-waiting-rule);
 }
-.ws-brief-header {
-  background: var(--ws-brief-header-tint);
-  border-bottom: 1px solid var(--ws-brief-rule);
+.ws-brief-header-card[data-tone]:not([data-tone="neutral"]) {
+  border-color: color-mix(in oklab, var(--ws-brief-accent) 22%, var(--border));
+  background: color-mix(
+    in oklab,
+    var(--ws-brief-accent) 4.5%,
+    var(--ws-brief-base)
+  );
 }
-.ws-brief-header-only {
-  background: var(--ws-brief-header-tint);
+.ws-brief-state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
 }
 [data-ws-expanded-original] {
   margin-top: 8px;

@@ -1011,14 +1011,15 @@ it is on:
   blocks, short waiting replies under 800 characters, short plain replies under
   450 characters with no links, paths, commits, mentions, code, lists, tables,
   or questions, and responses over 24,000 characters.
-- Workstreams replaces the assistant message column in place with a state-tinted
-  Turn Brief card. Its tinted header band holds the state label (**Complete**,
-  **Ready for review**, or **Blocked**), headline, context sentence, and
-  **Copy** button above hairline-separated sections. A **Show agent response**
-  toggle below the brief expands BB's original Markdown underneath it without
-  hiding the brief. If a brief arrives after a message has already been visible
-  for more than two seconds, Workstreams shows a **Turn brief ready · Show
-  brief** bar so text never shifts mid-read.
+- Workstreams replaces the assistant message column in place with a Turn Brief.
+  A header card tinted by the turn's status (**Complete**, **Ready for review**,
+  or **Blocked**) frames the status label, headline, summary, and **Copy**
+  button. Every section below the header sits directly on BB's thread
+  background. A **Show agent response** toggle below the brief expands BB's
+  original Markdown underneath it without hiding the brief. If a brief arrives
+  after a message has already been visible for more than two seconds,
+  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
+  mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero

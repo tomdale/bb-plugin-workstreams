@@ -1487,24 +1487,27 @@ function BriefView({
       </button>
     </div>
   );
+  const tone = state ?? "neutral";
   return (
     <section
       data-ws-document=""
       data-ws-brief=""
-      data-tone={state ?? "neutral"}
+      data-tone={tone}
       style={style}
-      className="ws-brief-card @container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
+      className="@container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
     >
       <header
         data-doc-brief-header=""
-        className={`px-4 py-3 ${hasBody ? "ws-brief-header" : "ws-brief-header-only"}`}
+        data-tone={tone}
+        className="ws-brief-header-card px-[18px] py-4"
       >
         <div className="flex min-w-0 items-center justify-between gap-3">
           {stateWord ? (
             <span
               data-doc-verdict=""
-              className={`text-[11px] font-medium leading-[1.6] whitespace-nowrap ${toneClass}`}
+              className={`inline-flex items-center gap-1.5 text-[12px] font-semibold leading-4 whitespace-nowrap ${toneClass}`}
             >
+              <span aria-hidden="true" className="ws-brief-state-dot" />
               {stateWord}
             </span>
           ) : workstream?.name ? (
@@ -1519,7 +1522,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className="m-0 mt-0.5 text-[16px] font-medium leading-[1.4] tracking-[-0.006em] text-foreground [text-wrap:balance]"
+            className="m-0 mt-1 text-[17px] font-semibold leading-[24px] tracking-[-0.015em] text-foreground [text-wrap:balance]"
           >
             {headline}
           </h3>
@@ -1528,14 +1531,14 @@ function BriefView({
           <p
             {...{ [PATH]: "lead" }}
             data-doc-lead=""
-            className="m-0 mt-1.5 max-w-[640px] text-[13px] leading-[1.5] text-foreground/85 [text-wrap:pretty]"
+            className="m-0 mt-1.5 max-w-[64ch] text-[13.5px] leading-[21px] text-foreground/85 [text-wrap:pretty]"
           >
             <Rich text={document.lead} />
           </p>
         ) : null}
       </header>
       {hasBody ? (
-        <div className="px-4 pb-3.5">
+        <div data-doc-brief-body="" className="min-w-0">
           <BriefModules modules={document.modules} toneClass={toneClass} />
           {showArtifacts && document.artifacts ? (
             <BriefArtifactLinks artifacts={document.artifacts} />

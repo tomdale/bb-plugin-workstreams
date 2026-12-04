@@ -776,12 +776,15 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Turn Brief renders inside a subtle unified state-tinted card with a recap-style header band.
-    expect(briefEl.className).toContain("ws-brief-card");
+    // Turn Brief renders canvas-native with a status-tinted V6 neutral card
+    // around only the header (status, headline, summary).
+    expect(briefEl.className).not.toContain("ws-brief-card");
     expect(briefEl.getAttribute("data-tone")).toBe("review");
     const header = briefEl.querySelector("[data-doc-brief-header]")!;
     expect(header).not.toBeNull();
-    expect(header.className).toContain("ws-brief-header");
+    expect(header.className).toContain("ws-brief-header-card");
+    expect(header.getAttribute("data-tone")).toBe("review");
+    expect(header.querySelector(".ws-brief-state-dot")).not.toBeNull();
     expect(header.querySelector("[data-doc-verdict]")?.textContent).toBe(
       "Ready for review",
     );
@@ -791,6 +794,8 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(header.querySelector("[data-doc-lead]")?.textContent).toContain(
       "The agent moved cache clearing",
     );
+    expect(briefEl.querySelector("[data-doc-brief-body]")).not.toBeNull();
+    expect(header.querySelector("[data-doc-before-after]")).toBeNull();
     // Unboxed Before / After renders both columns.
     expect(
       briefEl.querySelector("[data-doc-before-after]")?.textContent,
