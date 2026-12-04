@@ -56,7 +56,11 @@ import {
   type PlanOutcome,
 } from "../../domain/postTurn/message.ts";
 import {
+  ambiguousShortRepositories,
   formatPullRequestRef,
+  pullRequestDisplayParts,
+  resolvePrimaryPullRequestRepository,
+  type PullRequestDisplayOptions,
   type PullRequestLookupScope,
   type PullRequestReference,
 } from "../../domain/pullRequestMentions.ts";
@@ -211,7 +215,11 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   pr,
   label,
   threadId,
-}: DocumentPullRequestProps & { threadId: string | null }) {
+  displayOptions,
+}: DocumentPullRequestProps & {
+  threadId: string | null;
+  displayOptions?: PullRequestDisplayOptions;
+}) {
   const tracked = usePullRequestSelector(
     (state) => findTrackedPullRequest(state.items, pr),
     `${pr.url}\n${pr.ref}`,
@@ -222,6 +230,10 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   const repository = tracked?.repository ?? pr.repository;
   const number = tracked?.number ?? pr.number;
   const canonicalRef = formatPullRequestRef(repository, number);
+  const display = pullRequestDisplayParts(
+    { repository, number },
+    displayOptions,
+  );
   const title = tracked?.title.trim() || label || `Pull request ${number}`;
   const cue = tracked ? pullRequestCue(tracked) : null;
   const ariaLabel = tracked
@@ -237,8 +249,10 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
         />
       </span>
       <span className="min-w-0 truncate">
-        <span className="ws-brief-pr-repo">{repository}</span>
-        <span className="ws-brief-pr-num">#{number}</span>
+        {display.prefix ? (
+          <span className="ws-brief-pr-repo">{display.prefix}</span>
+        ) : null}
+        <span className="ws-brief-pr-num">{display.number}</span>
       </span>
       {label ? <span className="ws-brief-pr-label">{label}</span> : null}
     </>
@@ -474,6 +488,15 @@ function DocumentPanel({
   const workspace = useThreadWorkspace(threadId);
   const files = workspace?.files ?? null;
   const environmentId = files?.environmentId ?? null;
+  const prDisplay = useMemo<PullRequestDisplayOptions>(() => {
+    const primaryRepository = resolvePrimaryPullRequestRepository(scopedPrs, [
+      files?.root,
+    ]);
+    const ambiguousShortRepos = ambiguousShortRepositories(
+      scopedPrs.length > 0 ? scopedPrs : globalPrs,
+    );
+    return { primaryRepository, ambiguousShortRepos };
+  }, [scopedPrs, globalPrs, files?.root]);
   const openCommit = useMemo<CommitOpener | null>(
     () =>
       environmentId
@@ -486,7 +509,11 @@ function DocumentPanel({
       thread: drawThread,
       sha: drawSha,
       pr: (props: DocumentPullRequestProps) => (
-        <BriefPullRequestChip {...props} threadId={threadId} />
+        <BriefPullRequestChip
+          {...props}
+          threadId={threadId}
+          displayOptions={prDisplay}
+        />
       ),
       prLookup,
       file: ({ file, label, line, endLine, chip }: DocumentFileLinkProps) => {
@@ -544,7 +571,7 @@ function DocumentPanel({
       copyCode: (code: string) => <CodeCopyButton code={code} />,
       imageSrc: (file: string) => briefImageUrl(item.messageId, file),
     }),
-    [files, item.messageId, prLookup, threadId],
+    [files, item.messageId, prDisplay, prLookup, threadId],
   );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);

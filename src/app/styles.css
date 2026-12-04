@@ -909,9 +909,8 @@ body:has([data-ws-suggestions])
   }
 }
 
-/* Inline pull request chip inside Turn Briefs and enhanced documents: matches
-   BB's inline thread chip geometry while carrying Workstreams' status-toned
-   pull request glyph (`ws-pr-toned`). */
+/* Inline pull request chip inside Turn Briefs and enhanced documents:
+   borderless 5px chip with a faint wash of the PR's status color (`ws-pr-toned`). */
 .ws-brief-pr-chip {
   display: inline-flex;
   align-items: center;
@@ -920,13 +919,9 @@ body:has([data-ws-suggestions])
   min-width: 0;
   margin: -0.15em 0;
   padding: 1px 6px 1px 5px;
-  border-radius: 9999px;
-  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
-  background: color-mix(
-    in oklab,
-    var(--surface-raised, var(--muted)) 55%,
-    transparent
-  );
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: color-mix(in oklab, var(--ws-pr-tone) 11%, transparent);
   font-size: 0.875em;
   font-weight: 500;
   line-height: 1.35;
@@ -939,18 +934,28 @@ body:has([data-ws-suggestions])
     background-color 120ms ease,
     border-color 120ms ease;
 }
+.ws-brief-pr-chip[data-tone="muted"] {
+  background: color-mix(in oklab, var(--muted) 72%, transparent);
+}
+[data-doc-headline] .ws-brief-pr-chip {
+  font-size: 0.8em;
+  vertical-align: 1px;
+}
 a.ws-brief-pr-chip,
 button.ws-brief-pr-chip {
   cursor: pointer;
 }
 a.ws-brief-pr-chip:hover,
 button.ws-brief-pr-chip:hover {
+  background: color-mix(in oklab, var(--ws-pr-tone) 18%, transparent);
+  text-decoration: none;
+}
+a.ws-brief-pr-chip[data-tone="muted"]:hover,
+button.ws-brief-pr-chip[data-tone="muted"]:hover {
   background: var(
     --state-hover,
-    color-mix(in oklab, var(--muted) 80%, transparent)
+    color-mix(in oklab, var(--muted) 92%, transparent)
   );
-  border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
-  text-decoration: none;
 }
 a.ws-brief-pr-chip:focus-visible,
 button.ws-brief-pr-chip:focus-visible {

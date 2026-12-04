@@ -960,11 +960,12 @@ it is on:
   optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
   Copy button. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
-  output and render as clickable pull request chips throughout the brief.
-  Tracked chips show status-colored icons and the shared hover popover, and
-  clicking any chip opens the pull request on GitHub in the browser. BB's stored
-  messages, the CLI, exports, notifications, forks, and the agent's own context
-  keep the original.
+  output and render as status-tinted pull request chips throughout the brief
+  (`#number` in the thread's primary repository and `repo#number` across
+  repositories). Tracked chips show status-colored icons and the shared hover
+  popover, and clicking any chip opens the pull request on GitHub in the
+  browser. BB's stored messages, the CLI, exports, notifications, forks, and the
+  agent's own context keep the original.
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
   deadline and no headless browser. The model receives the thread's title,

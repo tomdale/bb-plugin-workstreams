@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ambiguousShortRepositories,
   exactPullRequestMention,
   extractPullRequestUrls,
   formatPullRequestRef,
   isPullRequestRefLabel,
   parseExactPullRequestReferenceUrl,
+  pullRequestDisplayParts,
+  resolvePrimaryPullRequestRepository,
   splitPullRequestMentions,
   type PullRequestReference,
 } from "../../src/domain/pullRequestMentions.ts";
@@ -218,5 +221,48 @@ describe("exactPullRequestMention", () => {
     );
     expect(exactPullRequestMention("PR #482", scope)).toEqual(BILLING_PR);
     expect(exactPullRequestMention("git diff PR #482", scope)).toBeNull();
+  });
+});
+
+describe("pullRequestDisplayParts", () => {
+  it("shows #N for the thread's primary repository and repo#N across repositories", () => {
+    const primary = resolvePrimaryPullRequestRepository([BILLING_PR]);
+    expect(primary).toBe("acme/billing");
+    expect(
+      pullRequestDisplayParts(BILLING_PR, { primaryRepository: primary }),
+    ).toEqual({ prefix: null, number: "#482" });
+    expect(
+      pullRequestDisplayParts(WEB_PR, { primaryRepository: primary }),
+    ).toEqual({ prefix: "web", number: "#42" });
+    expect(
+      pullRequestDisplayParts(GHE_PR, { primaryRepository: primary }),
+    ).toEqual({ prefix: "service", number: "#7" });
+  });
+
+  it("uses workspace hints when a thread links multiple repositories and disambiguates colliding short names", () => {
+    expect(
+      resolvePrimaryPullRequestRepository([BILLING_PR, WEB_PR]),
+    ).toBeNull();
+    expect(
+      resolvePrimaryPullRequestRepository(
+        [BILLING_PR, WEB_PR],
+        ["/work/billing/pr-482"],
+      ),
+    ).toBe("acme/billing");
+
+    const otherWeb: PullRequestReference = {
+      url: "https://github.com/other/web/pull/9",
+      repository: "other/web",
+      number: 9,
+      ref: "other/web#9",
+    };
+    const ambiguous = ambiguousShortRepositories([WEB_PR, otherWeb]);
+    expect(ambiguous.has("web")).toBe(true);
+    expect(
+      pullRequestDisplayParts(WEB_PR, {
+        primaryRepository: "acme/billing",
+        ambiguousShortRepos: ambiguous,
+      }),
+    ).toEqual({ prefix: "acme/web", number: "#42" });
   });
 });

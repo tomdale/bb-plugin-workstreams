@@ -46,6 +46,100 @@ export function formatPullRequestRef(
   return `${repository}#${number}`;
 }
 
+export type PullRequestDisplayOptions = {
+  /**
+   * The thread's primary repository (`owner/repo`, case-insensitive). PRs in
+   * this repository display `#number`; PRs in other repositories display
+   * `repo#number` (or `owner/repo#number` when `ambiguousShortRepos` contains
+   * the short repository name).
+   */
+  readonly primaryRepository?: string | null;
+  /** Lowercase short repo names shared by multiple owners in scope. */
+  readonly ambiguousShortRepos?: ReadonlySet<string>;
+};
+
+/**
+ * Formats the visible inline chip text for a pull request reference:
+ * `#number` inside the thread's primary repository, `repo#number` across
+ * repositories, or `owner/repo#number` when two repos share the same short name.
+ * Stored Markdown and tooltips always keep canonical `owner/repo#number`.
+ */
+export function pullRequestDisplayParts(
+  pr: Pick<PullRequestReference, "repository" | "number">,
+  options?: PullRequestDisplayOptions,
+): { prefix: string | null; number: string } {
+  const number = `#${pr.number}`;
+  const repoLower = pr.repository.toLowerCase();
+  const primary = options?.primaryRepository?.toLowerCase() ?? null;
+  if (primary && repoLower === primary) {
+    return { prefix: null, number };
+  }
+  const slash = pr.repository.indexOf("/");
+  const shortRepo = slash >= 0 ? pr.repository.slice(slash + 1) : pr.repository;
+  if (
+    slash >= 0 &&
+    options?.ambiguousShortRepos?.has(shortRepo.toLowerCase())
+  ) {
+    return { prefix: pr.repository, number };
+  }
+  return { prefix: shortRepo, number };
+}
+
+/**
+ * Resolves a thread's single primary repository from its linked PRs (falling
+ * back to matching optional workspace path / project hints when a thread links
+ * multiple repositories). Returns null when no single repository dominates.
+ */
+export function resolvePrimaryPullRequestRepository(
+  scopedPrs: readonly Pick<PullRequestReference, "repository">[],
+  workspaceHints?: readonly (string | null | undefined)[],
+): string | null {
+  const unique = new Map<string, string>();
+  for (const pr of scopedPrs) {
+    const key = pr.repository.toLowerCase();
+    if (!unique.has(key)) unique.set(key, pr.repository);
+  }
+  if (unique.size === 0) return null;
+  if (unique.size === 1) return [...unique.values()][0]!;
+  const hintNames = new Set<string>();
+  for (const hint of workspaceHints ?? []) {
+    if (!hint) continue;
+    for (const seg of hint.split(/[\\/]+/)) {
+      const cleaned = seg.trim().toLowerCase();
+      if (cleaned) hintNames.add(cleaned);
+    }
+  }
+  if (hintNames.size === 0) return null;
+  const matches = [...unique.values()].filter((repository) =>
+    hintNames.has(repoShortName(repository).toLowerCase()),
+  );
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+/** Short repo names (`repo`, lowercase) owned by more than one `owner/repo`. */
+export function ambiguousShortRepositories(
+  prs: readonly Pick<PullRequestReference, "repository">[],
+): ReadonlySet<string> {
+  const ownersByShort = new Map<string, Set<string>>();
+  for (const pr of prs) {
+    const slash = pr.repository.indexOf("/");
+    if (slash < 0) continue;
+    const shortLower = pr.repository.slice(slash + 1).toLowerCase();
+    const fullLower = pr.repository.toLowerCase();
+    let set = ownersByShort.get(shortLower);
+    if (!set) {
+      set = new Set();
+      ownersByShort.set(shortLower, set);
+    }
+    set.add(fullLower);
+  }
+  const ambiguous = new Set<string>();
+  for (const [shortLower, set] of ownersByShort) {
+    if (set.size > 1) ambiguous.add(shortLower);
+  }
+  return ambiguous;
+}
+
 /**
  * Parses a clean pull request reference URL (`https://<host>/<owner>/<repo>/pull/<number>`
  * with optional trailing slash, and no subpath tab, query, or fragment).

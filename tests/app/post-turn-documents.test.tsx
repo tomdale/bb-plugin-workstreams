@@ -1301,7 +1301,10 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(list.closest("[data-doc-brief-header]")).not.toBeNull();
     const items = list.querySelectorAll("li");
     expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toContain("Approved acme/web#41");
+    expect(items[0]?.textContent).toContain("Approved web#41");
+    expect(
+      items[0]?.querySelector('[data-doc-pr="acme/web#41"]'),
+    ).not.toBeNull();
     expect(items[1]?.textContent).toContain("src/handler.ts");
   });
 
@@ -1788,11 +1791,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     });
 
     // Headline, lead, finding summary, code-wrapped ref, sources, links, and artifacts
-    // all draw canonical PR chips with consistent notation.
+    // draw tinted PR chips with `#N` in-repo and `repo#N` cross-repo while keeping
+    // canonical `owner/repo#N` in `data-doc-pr`.
     const headlineChip = target.querySelector<HTMLAnchorElement>(
       '[data-doc-headline] a.ws-brief-pr-chip[data-doc-pr="acme/billing#482"]',
     );
-    expect(headlineChip?.textContent).toBe("acme/billing#482");
+    expect(headlineChip?.textContent).toBe("#482");
     expect(headlineChip?.dataset.tone).toBe("running");
 
     const leadChips = Array.from(
@@ -1800,10 +1804,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         "[data-doc-lead] a.ws-brief-pr-chip",
       ),
     );
-    expect(leadChips.map((el) => el.textContent)).toEqual([
-      "acme/billing#482",
-      "acme/web#42",
-    ]);
+    expect(leadChips.map((el) => el.textContent)).toEqual(["#482", "web#42"]);
 
     // Deep comment link stays a normal inline link, not a PR chip.
     const commentLink = target.querySelector<HTMLAnchorElement>(
@@ -1812,11 +1813,11 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(commentLink).not.toBeNull();
     expect(commentLink?.classList.contains("ws-brief-pr-chip")).toBe(false);
 
-    // Custom link title on a links-module PR chip stays beside the canonical ref.
+    // Custom link title on a links-module PR chip stays beside the compact ref.
     const customLinkChip = target.querySelector<HTMLAnchorElement>(
       '[data-doc-links] a.ws-brief-pr-chip[data-doc-pr="acme/web#42"]',
     );
-    expect(customLinkChip?.textContent).toBe("acme/web#42Companion frontend");
+    expect(customLinkChip?.textContent).toBe("web#42Companion frontend");
 
     // Focusing a tracked brief PR chip shows the shared lightweight PR popover.
     fireEvent.focus(headlineChip!);

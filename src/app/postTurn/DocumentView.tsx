@@ -65,6 +65,7 @@ import {
   exactPullRequestMention,
   isPullRequestRefLabel,
   parseExactPullRequestReferenceUrl,
+  pullRequestDisplayParts,
   splitPullRequestMentions,
   type PullRequestLookupScope,
   type PullRequestReference,
@@ -231,10 +232,12 @@ function PullRequestRefChip({
   if (interactions?.pr) {
     return <>{interactions.pr({ pr, label: customLabel, chip })}</>;
   }
+  const display = pullRequestDisplayParts(pr);
   return (
     <span
       data-doc-pr={pr.ref}
       data-doc-url={pr.url}
+      data-tone="muted"
       className="ws-brief-pr-chip ws-pr-toned"
     >
       <span className="ws-brief-pr-icon" aria-hidden="true">
@@ -243,8 +246,10 @@ function PullRequestRefChip({
         </svg>
       </span>
       <span className="min-w-0 truncate">
-        <span className="ws-brief-pr-repo">{pr.repository}</span>
-        <span className="ws-brief-pr-num">#{pr.number}</span>
+        {display.prefix ? (
+          <span className="ws-brief-pr-repo">{display.prefix}</span>
+        ) : null}
+        <span className="ws-brief-pr-num">{display.number}</span>
       </span>
       {customLabel ? (
         <span className="ws-brief-pr-label">{customLabel}</span>
