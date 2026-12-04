@@ -1150,7 +1150,8 @@ expandable technical detail and sources; `comparison` tables with an optional
 recommended row; `checks` folded when passing and expanded on failure with
 reported test totals; numbered `review` or unblock steps; `discussion`
 paragraphs collapsed by default behind a disclosure; labelled `rows`; copyable
-code `excerpt` blocks with optional source links; `caveat` notices; and extra
+`excerpt` blocks supporting syntax-highlighted code, inline line annotations,
+diffs, and quoted prose with optional source links; `caveat` notices; and extra
 `links` strips. The renderer also supports existing `version: 1` block documents
 and approval `plan` documents. The validator rejects unknown fields, unsafe URL
 schemes, directory paths, HTML in text, oversized fields, and Turn Briefs over

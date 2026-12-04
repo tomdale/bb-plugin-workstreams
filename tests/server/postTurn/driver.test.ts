@@ -508,4 +508,149 @@ describe("runPresentation", () => {
     expect(outcome.attempts[0]!.issue).toMatch(/collapsed a \d+-character/);
     expect(outcome.attempts[1]!.issue).toMatch(/collapsed a \d+-character/);
   });
+
+  it("normalizes annotated code, diff, and quote excerpt wire envelopes", async () => {
+    const briefEnvelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Excerpt wire modes normalize cleanly",
+        lead: "",
+        modules: [
+          {
+            type: "excerpt",
+            format: "code",
+            label: "Reconnect handler",
+            language: "ts",
+            startLine: 79,
+            code: "return client.cache.snapshot();",
+            before: "",
+            after: "",
+            paragraphs: [],
+            annotations: [
+              {
+                line: 79,
+                endLine: 0,
+                tone: "bug",
+                text: "Returns before `clear()`.",
+              },
+            ],
+            sourceFile: "src/sync/client.ts",
+            sourceLine: 79,
+            sourceEndLine: 79,
+            sourceUrl: "",
+            sourceLabel: "client.ts:79",
+          },
+          {
+            type: "excerpt",
+            format: "diff",
+            label: "Header card diff",
+            language: "tsx",
+            startLine: 1495,
+            code: "",
+            before: '<section className="ws-brief-card">',
+            after: "<section>",
+            paragraphs: [],
+            annotations: [
+              {
+                line: 1495,
+                endLine: 0,
+                tone: "win",
+                text: "Removes outer card wrapper.",
+              },
+            ],
+            sourceFile: "",
+            sourceLine: 0,
+            sourceEndLine: 0,
+            sourceUrl: "",
+            sourceLabel: "",
+          },
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Draft review comment",
+            language: "",
+            startLine: 0,
+            code: "",
+            before: "",
+            after: "",
+            paragraphs: ["Keep `429` forwarded through `api-agent`."],
+            annotations: [],
+            sourceFile: "",
+            sourceLine: 0,
+            sourceEndLine: 0,
+            sourceUrl: "https://github.com/org/repo/pull/42",
+            sourceLabel: "org/repo#42",
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(briefEnvelope) }]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules).toEqual([
+      {
+        type: "excerpt",
+        label: "Reconnect handler",
+        language: "ts",
+        startLine: 79,
+        code: "return client.cache.snapshot();",
+        annotations: [
+          {
+            line: 79,
+            tone: "bug",
+            text: ["Returns before ", { code: "clear()" }, "."],
+          },
+        ],
+        source: {
+          file: "src/sync/client.ts",
+          label: "client.ts:79",
+          line: 79,
+          endLine: 79,
+        },
+      },
+      {
+        type: "excerpt",
+        format: "diff",
+        label: "Header card diff",
+        language: "tsx",
+        startLine: 1495,
+        before: '<section className="ws-brief-card">',
+        after: "<section>",
+        annotations: [
+          {
+            line: 1495,
+            tone: "win",
+            text: "Removes outer card wrapper.",
+          },
+        ],
+      },
+      {
+        type: "excerpt",
+        format: "quote",
+        label: "Draft review comment",
+        paragraphs: [
+          [
+            "Keep ",
+            { code: "429" },
+            " forwarded through ",
+            { code: "api-agent" },
+            ".",
+          ],
+        ],
+        source: {
+          url: "https://github.com/org/repo/pull/42",
+          label: "org/repo#42",
+        },
+      },
+    ]);
+  });
 });

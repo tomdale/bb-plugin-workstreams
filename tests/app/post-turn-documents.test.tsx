@@ -956,4 +956,101 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     // overlay's own no-op host was not invoked.
     expect(overlay.inspection.navigateCalls).toEqual([]);
   });
+
+  it("renders syntax-highlighted annotated code, diffs, and quoted prose excerpts", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "complete", headline: "Excerpt modes" },
+      modules: [
+        {
+          type: "excerpt",
+          format: "code",
+          label: "Early return on fast reconnect",
+          language: "ts",
+          startLine: 79,
+          code: "const elapsed = 5_000;\nreturn client.cache.snapshot();",
+          annotations: [
+            {
+              line: 80,
+              tone: "bug",
+              text: ["Returns before ", { code: "clear()" }, "."],
+            },
+          ],
+          source: { file: "src/sync/client.ts", line: 79, endLine: 80 },
+        },
+        {
+          type: "excerpt",
+          format: "diff",
+          label: "Header-only brief card",
+          language: "tsx",
+          startLine: 1495,
+          before: '<section className="ws-brief-card">',
+          after: "<section>",
+          annotations: [
+            {
+              line: 1495,
+              tone: "win",
+              text: "Moves card chrome onto the header only.",
+            },
+          ],
+        },
+        {
+          type: "excerpt",
+          format: "quote",
+          label: "Draft review comment",
+          paragraphs: [
+            ["Looks good to merge; keep ", { code: "429" }, " forwarded."],
+          ],
+          source: {
+            url: "https://github.com/org/repo/pull/42",
+            label: "org/repo#42",
+          },
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-excerpt]").length).toBe(3),
+    );
+
+    const codeExcerpt = target.querySelector(
+      '[data-doc-excerpt-format="code"]',
+    )!;
+    expect(codeExcerpt.querySelector('[data-syn="kw"]')?.textContent).toBe(
+      "const",
+    );
+    expect(codeExcerpt.querySelector('[data-syn="num"]')?.textContent).toBe(
+      "5_000",
+    );
+    expect(
+      codeExcerpt.querySelector('[data-doc-annotation="bug"]')?.textContent,
+    ).toContain("Returns before clear().");
+
+    const diffExcerpt = target.querySelector(
+      '[data-doc-excerpt-format="diff"]',
+    )!;
+    expect(
+      diffExcerpt.querySelector('[data-diff-line="remove"]')?.textContent,
+    ).toContain("ws-brief-card");
+    expect(
+      diffExcerpt.querySelector('[data-diff-line="add"]')?.textContent,
+    ).toContain("<section>");
+    expect(
+      diffExcerpt.querySelector('[data-doc-annotation="win"]')?.textContent,
+    ).toContain("Moves card chrome onto the header only.");
+
+    const quoteExcerpt = target.querySelector(
+      '[data-doc-excerpt-format="quote"]',
+    )!;
+    expect(
+      quoteExcerpt.querySelector("[data-doc-excerpt-quote]")?.textContent,
+    ).toContain("Looks good to merge; keep 429 forwarded.");
+    expect(
+      quoteExcerpt.querySelector(
+        'a[href="https://github.com/org/repo/pull/42"]',
+      ),
+    ).not.toBeNull();
+  });
 });

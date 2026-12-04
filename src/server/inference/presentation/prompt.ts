@@ -65,7 +65,10 @@ Compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened (tot
 - \`review\`: numbered review steps on \`review\` turns (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, or rationale. BB collapses this section by default so the brief stays scannable.
 - \`rows\`: simple key/value specs when \`findings\` does not fit (1–${BRIEF_LIMITS.rowItems} items; 1–3 word \`label\`, concise \`text\`, optional 1-line \`detail\`).
-- \`excerpt\`: exact CLI output, error stack, diff, or quote when exact wording matters (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, \`code\` <= ${BRIEF_LIMITS.excerptCode}, optional \`source\`).
+- \`excerpt\`: verbatim snippet when exact wording matters (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, optional \`source\`):
+  - \`format: "code"\`: syntax-highlighted code, SQL, config, CLI output, or error stack (\`code\` <= ${BRIEF_LIMITS.excerptCode}, optional \`language\` such as "ts", "tsx", "sql", "json", "sh", optional 1-based \`startLine\`, and up to ${BRIEF_LIMITS.excerptAnnotations} inline \`annotations\` calling out specific line numbers with \`tone\` "info"|"warning"|"bug"|"win").
+  - \`format: "diff"\`: exact compact diff using either a unified patch in \`code\` or short \`before\`/\`after\` strings, with optional \`language\`, \`startLine\`, and inline \`annotations\`.
+  - \`format: "quote"\`: drafted PR review comment, Linear update, Slack message, or verbatim policy/doc quote rendered in proportional prose (1–${BRIEF_LIMITS.excerptQuoteParagraphs} \`paragraphs\`, <= ${BRIEF_LIMITS.excerptQuoteParagraph} chars each).
 - \`caveat\`: urgent risk or untested boundary that must stay visible on the surface (\`tone\`: "warning"|"info", optional \`title\`, \`text\` <= ${BRIEF_LIMITS.caveatText}; at most ${BRIEF_LIMITS.caveats}).
 - \`links\`: extra reviewable files, screenshots, PDFs, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 
@@ -228,20 +231,52 @@ const BRIEF_MODULE_VARIANTS = [
     additionalProperties: false,
     required: [
       "type",
+      "format",
       "label",
+      "language",
+      "startLine",
       "code",
+      "before",
+      "after",
+      "paragraphs",
+      "annotations",
       "sourceFile",
       "sourceLine",
       "sourceEndLine",
+      "sourceUrl",
       "sourceLabel",
     ],
     properties: {
       type: { type: "string", const: "excerpt" },
+      format: { type: "string", enum: ["code", "diff", "quote"] },
       label: { type: "string" },
+      language: { type: "string" },
+      startLine: { type: "integer" },
       code: { type: "string" },
+      before: { type: "string" },
+      after: { type: "string" },
+      paragraphs: { type: "array", items: { type: "string" } },
+      annotations: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["line", "endLine", "tone", "text"],
+          properties: {
+            line: { type: "integer" },
+            endLine: { type: "integer" },
+            tone: {
+              type: "string",
+              enum: ["info", "warning", "bug", "win"],
+            },
+            text: { type: "string" },
+          },
+        },
+      },
       sourceFile: { type: "string" },
       sourceLine: { type: "integer" },
       sourceEndLine: { type: "integer" },
+      sourceUrl: { type: "string" },
       sourceLabel: { type: "string" },
     },
   },
@@ -600,7 +635,10 @@ function normalizeBriefModule(
       };
     }
     case "excerpt": {
+      const format =
+        m.format === "diff" || m.format === "quote" ? m.format : "code";
       const sourceFile = optString(m.sourceFile);
+      const sourceUrl = optString(m.sourceUrl);
       const sourceLabel = optString(m.sourceLabel);
       const sourceLine = optLine(m.sourceLine);
       const sourceEndLine = optLine(m.sourceEndLine);
@@ -611,12 +649,96 @@ function normalizeBriefModule(
             ...(sourceLine !== undefined ? { line: sourceLine } : {}),
             ...(sourceEndLine !== undefined ? { endLine: sourceEndLine } : {}),
           }
-        : undefined;
+        : sourceUrl
+          ? { url: sourceUrl, label: sourceLabel ?? sourceUrl }
+          : undefined;
+      const label =
+        typeof m.label === "string" ? parseInlineMarkdown(m.label) : m.label;
+
+      if (format === "quote") {
+        const paragraphs = Array.isArray(m.paragraphs)
+          ? m.paragraphs
+              .filter((p) => typeof p !== "string" || p.trim() !== "")
+              .map((p) => (typeof p === "string" ? parseInlineMarkdown(p) : p))
+          : typeof m.code === "string" && m.code.trim() !== ""
+            ? m.code
+                .split(/\n{2,}/)
+                .map((p) => p.trim())
+                .filter(Boolean)
+                .map(parseInlineMarkdown)
+            : undefined;
+        return {
+          type: "excerpt",
+          format: "quote",
+          label,
+          ...(paragraphs && paragraphs.length > 0 ? { paragraphs } : {}),
+          ...(source ? { source } : {}),
+        };
+      }
+
+      const language = optString(m.language);
+      const startLine = optLine(m.startLine);
+      const rawAnnotations = Array.isArray(m.annotations)
+        ? m.annotations
+            .filter(
+              (entry): entry is Record<string, unknown> =>
+                Boolean(entry) && typeof entry === "object",
+            )
+            .map((entry) => {
+              const line = optLine(entry.line);
+              const endLine = optLine(entry.endLine);
+              const text = optString(entry.text);
+              if (line === undefined || !text) return null;
+              const tone =
+                entry.tone === "info" ||
+                entry.tone === "warning" ||
+                entry.tone === "bug" ||
+                entry.tone === "win"
+                  ? entry.tone
+                  : undefined;
+              return {
+                line,
+                ...(endLine !== undefined && endLine > line ? { endLine } : {}),
+                ...(tone ? { tone } : {}),
+                text: parseInlineMarkdown(text),
+              };
+            })
+            .filter((entry) => entry !== null)
+        : [];
+      const annotations =
+        rawAnnotations.length > 0 ? rawAnnotations : undefined;
+      const rawCode =
+        typeof m.code === "string" && m.code.trim() !== "" ? m.code : undefined;
+
+      if (format === "diff") {
+        const before = typeof m.before === "string" ? m.before : "";
+        const after = typeof m.after === "string" ? m.after : "";
+        const hasPair =
+          rawCode === undefined &&
+          (before.trim() !== "" || after.trim() !== "");
+        return {
+          type: "excerpt",
+          format: "diff",
+          label,
+          ...(language ? { language } : {}),
+          ...(startLine !== undefined ? { startLine } : {}),
+          ...(hasPair
+            ? { before, after }
+            : rawCode !== undefined
+              ? { code: rawCode }
+              : {}),
+          ...(annotations ? { annotations } : {}),
+          ...(source ? { source } : {}),
+        };
+      }
+
       return {
         type: "excerpt",
-        label:
-          typeof m.label === "string" ? parseInlineMarkdown(m.label) : m.label,
+        label,
+        ...(language ? { language } : {}),
+        ...(startLine !== undefined ? { startLine } : {}),
         code: m.code,
+        ...(annotations ? { annotations } : {}),
         ...(source ? { source } : {}),
       };
     }

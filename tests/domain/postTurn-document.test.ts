@@ -996,4 +996,115 @@ describe("checkBriefCompleteness", () => {
       }),
     ).toBeNull();
   });
+
+  it("validates syntax-highlighted, annotated, diff, and quote excerpt modes", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "excerpt",
+          format: "code",
+          label: "Early return on fast reconnect",
+          language: "ts",
+          startLine: 79,
+          code: "if (elapsed < 5_000) {\n  return client.cache.snapshot();\n}",
+          annotations: [
+            {
+              line: 80,
+              tone: "bug",
+              text: ["Returns before ", { code: "clear()" }, "."],
+            },
+          ],
+          source: { file: "src/sync/client.ts", line: 79, endLine: 81 },
+        },
+        {
+          type: "excerpt",
+          format: "diff",
+          label: "Header-only brief card",
+          language: "tsx",
+          startLine: 1495,
+          before: '<section className="ws-brief-card">\n  <header />',
+          after: '<section>\n  <header className="ws-brief-header-card" />',
+          annotations: [
+            {
+              line: 1496,
+              tone: "win",
+              text: "Moves the card border onto the header only.",
+            },
+          ],
+          source: {
+            file: "src/app/postTurn/DocumentView.tsx",
+            line: 1495,
+            endLine: 1496,
+          },
+        },
+        {
+          type: "excerpt",
+          format: "quote",
+          label: "Draft review comment",
+          paragraphs: [
+            ["Looks good to merge; keep ", { code: "429" }, " forwarded."],
+          ],
+          source: {
+            url: "https://github.com/org/repo/pull/42",
+            label: "org/repo#42",
+          },
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("```ts");
+    expect(text).toContain("- Line 80: Returns before `clear()`.");
+    expect(text).toContain("```diff");
+    expect(text).toContain('-<section className="ws-brief-card">');
+    expect(text).toContain("> Looks good to merge; keep `429` forwarded.");
+
+    // Reject mismatched fields across excerpt formats.
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Bad quote",
+            code: "not allowed",
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "excerpt",
+            format: "diff",
+            label: "Bad diff",
+            code: "-a\n+b",
+            before: "a",
+            after: "b",
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "excerpt",
+            label: "Bad annotation range",
+            code: "const x = 1;",
+            annotations: [{ line: 10, endLine: 5, text: "Inverted" }],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
 });

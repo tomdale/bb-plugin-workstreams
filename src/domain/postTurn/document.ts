@@ -12,6 +12,7 @@
  * check that nothing it wrote is hidden from a reader of the text.
  */
 import { z } from "zod";
+import { computeLineDiff } from "../prDiff.ts";
 import { RECAP_STATES } from "../recap.ts";
 
 export const DOCUMENT_VERSION = 1;
@@ -85,6 +86,11 @@ export const BRIEF_LIMITS = {
   comparisonNote: 400,
   excerptLabel: 80,
   excerptCode: 3_000,
+  excerptLanguage: 32,
+  excerptAnnotations: 6,
+  excerptAnnotationText: 200,
+  excerptQuoteParagraphs: 4,
+  excerptQuoteParagraph: 600,
   caveatText: 500,
   caveats: 2,
   reviewItems: 6,
@@ -309,6 +315,25 @@ const comparisonRow = z.strictObject({
 });
 export type ComparisonRow = z.infer<typeof comparisonRow>;
 
+export const EXCERPT_FORMATS = ["code", "diff", "quote"] as const;
+export type ExcerptFormat = (typeof EXCERPT_FORMATS)[number];
+
+export const EXCERPT_ANNOTATION_TONES = [
+  "info",
+  "warning",
+  "bug",
+  "win",
+] as const;
+export type ExcerptAnnotationTone = (typeof EXCERPT_ANNOTATION_TONES)[number];
+
+const excerptAnnotation = z.strictObject({
+  line: lineNumber,
+  endLine: lineNumber.optional(),
+  tone: z.enum(EXCERPT_ANNOTATION_TONES).optional(),
+  text: richText,
+});
+export type ExcerptAnnotation = z.infer<typeof excerptAnnotation>;
+
 const briefModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("rows"),
@@ -335,9 +360,16 @@ const briefModuleSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("excerpt"),
+    format: z.enum(EXCERPT_FORMATS).optional(),
     label: richText,
-    code: z.string().min(1),
-    source: fileSpan.optional(),
+    language: z.string().min(1).optional(),
+    startLine: lineNumber.optional(),
+    code: z.string().min(1).optional(),
+    before: z.string().optional(),
+    after: z.string().optional(),
+    paragraphs: z.array(richText).min(1).optional(),
+    annotations: z.array(excerptAnnotation).min(1).optional(),
+    source: findingLocation.optional(),
   }),
   z.strictObject({
     type: z.literal("caveat"),
@@ -956,31 +988,148 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.note, `${at}.note`, BRIEF_LIMITS.comparisonNote);
           break;
         }
-        case "excerpt":
+        case "excerpt": {
           text(mod.label, `${at}.label`, BRIEF_LIMITS.excerptLabel);
-          if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
-          if (mod.code.length > BRIEF_LIMITS.excerptCode)
-            add(
-              `${at}.code`,
-              `Excerpt is ${mod.code.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
-            );
-          if (CONTROL.test(mod.code))
-            add(`${at}.code`, "Excerpt contains control characters.");
-          if (mod.source) {
-            checkFileTarget(
-              mod.source.file,
-              mod.source.line,
-              mod.source.endLine,
-              `${at}.source`,
-            );
-            if (mod.source.label !== undefined)
-              checkPlainLabel(
-                mod.source.label,
-                `${at}.source.label`,
-                DOCUMENT_LIMITS.title,
+          const format = mod.format ?? "code";
+          if (mod.source) checkFindingLocation(mod.source, `${at}.source`);
+          const checkLanguage = () => {
+            if (mod.language === undefined) return;
+            if (mod.language.length > BRIEF_LIMITS.excerptLanguage)
+              add(
+                `${at}.language`,
+                `Language is ${mod.language.length} characters; the limit is ${BRIEF_LIMITS.excerptLanguage}.`,
               );
+            if (!/^[A-Za-z0-9_+#.-]+$/.test(mod.language))
+              add(
+                `${at}.language`,
+                "Language must be a plain identifier (such as ts, tsx, sql, json, or sh).",
+              );
+          };
+          const checkAnnotations = () => {
+            if (!mod.annotations) return;
+            bounded(
+              mod.annotations.length,
+              BRIEF_LIMITS.excerptAnnotations,
+              `${at}.annotations`,
+              "annotations",
+            );
+            mod.annotations.forEach((ann, j) => {
+              const where = `${at}.annotations[${j}]`;
+              if (ann.endLine !== undefined && ann.endLine < ann.line)
+                add(
+                  `${where}.endLine`,
+                  "Annotation end line must be at or after its start line.",
+                );
+              text(
+                ann.text,
+                `${where}.text`,
+                BRIEF_LIMITS.excerptAnnotationText,
+              );
+            });
+          };
+          const checkRawCode = (value: string, fieldPath: string) => {
+            if (value.length > BRIEF_LIMITS.excerptCode)
+              add(
+                fieldPath,
+                `Excerpt is ${value.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
+              );
+            if (CONTROL.test(value))
+              add(fieldPath, "Excerpt contains control characters.");
+          };
+          if (format === "quote") {
+            if (!mod.paragraphs)
+              add(`${at}.paragraphs`, "Quote excerpt requires paragraphs.");
+            else {
+              bounded(
+                mod.paragraphs.length,
+                BRIEF_LIMITS.excerptQuoteParagraphs,
+                `${at}.paragraphs`,
+                "paragraphs",
+              );
+              mod.paragraphs.forEach((p, j) =>
+                text(
+                  p,
+                  `${at}.paragraphs[${j}]`,
+                  BRIEF_LIMITS.excerptQuoteParagraph,
+                ),
+              );
+            }
+            if (mod.code !== undefined)
+              add(`${at}.code`, "Quote excerpt uses paragraphs, not code.");
+            if (mod.before !== undefined || mod.after !== undefined)
+              add(
+                `${at}.before`,
+                "Quote excerpt does not accept before/after diff text.",
+              );
+            if (mod.language !== undefined)
+              add(`${at}.language`, "Quote excerpt does not accept language.");
+            if (mod.startLine !== undefined)
+              add(
+                `${at}.startLine`,
+                "Quote excerpt does not accept startLine.",
+              );
+            if (mod.annotations !== undefined)
+              add(
+                `${at}.annotations`,
+                "Quote excerpt does not accept line annotations.",
+              );
+          } else if (format === "diff") {
+            if (mod.paragraphs !== undefined)
+              add(
+                `${at}.paragraphs`,
+                "Diff excerpt uses code or before/after, not paragraphs.",
+              );
+            const hasPair = mod.before !== undefined || mod.after !== undefined;
+            if (mod.code !== undefined && hasPair) {
+              add(
+                `${at}.code`,
+                "Diff excerpt takes either code or before/after, not both.",
+              );
+            } else if (hasPair) {
+              if (mod.before === undefined || mod.after === undefined) {
+                add(
+                  `${at}.before`,
+                  "Diff excerpt with before/after must provide both strings.",
+                );
+              } else {
+                if (!mod.before.trim() && !mod.after.trim())
+                  add(`${at}.before`, "Diff excerpt is empty.");
+                checkRawCode(mod.before, `${at}.before`);
+                checkRawCode(mod.after, `${at}.after`);
+              }
+            } else if (mod.code !== undefined) {
+              if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
+              checkRawCode(mod.code, `${at}.code`);
+            } else {
+              add(
+                `${at}.code`,
+                "Diff excerpt requires code or a before/after pair.",
+              );
+            }
+            checkLanguage();
+            checkAnnotations();
+          } else {
+            if (mod.paragraphs !== undefined)
+              add(
+                `${at}.paragraphs`,
+                "Code excerpt uses code, not paragraphs.",
+              );
+            if (mod.before !== undefined || mod.after !== undefined)
+              add(
+                `${at}.before`,
+                "Code excerpt does not accept before/after; use format: 'diff'.",
+              );
+            if (mod.code === undefined) {
+              add(`${at}.code`, "Code excerpt requires code.");
+            } else {
+              if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
+              checkRawCode(mod.code, `${at}.code`);
+            }
+            checkLanguage();
+            checkAnnotations();
           }
           break;
+        }
         case "caveat":
           caveats++;
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
@@ -1219,12 +1368,38 @@ function richMarkdown(text: RichText): string {
     .join("");
 }
 
-function fencedCode(code: string): string {
+function fencedCode(code: string, language?: string): string {
   let run = 3;
   for (const match of code.matchAll(/`+/g))
     if (match[0].length >= run) run = match[0].length + 1;
   const fence = "`".repeat(run);
-  return `${fence}\n${code.replace(/\n+$/, "")}\n${fence}`;
+  return `${fence}${language ?? ""}\n${code.replace(/\n+$/, "")}\n${fence}`;
+}
+
+/** Plain text copied when the user clicks Copy on an excerpt module. */
+export function excerptCopyText(
+  mod: Extract<BriefModule, { type: "excerpt" }>,
+): string {
+  const format = mod.format ?? "code";
+  if (format === "quote") {
+    return (mod.paragraphs ?? []).map(richMarkdown).join("\n\n");
+  }
+  if (
+    format === "diff" &&
+    mod.before !== undefined &&
+    mod.after !== undefined
+  ) {
+    return computeLineDiff(mod.before, mod.after)
+      .map((line) =>
+        line.kind === "remove"
+          ? `-${line.text}`
+          : line.kind === "add"
+            ? `+${line.text}`
+            : ` ${line.text}`,
+      )
+      .join("\n");
+  }
+  return mod.code ?? "";
 }
 
 const cellText = (value: RichText | number) =>
@@ -1439,10 +1614,39 @@ function briefText(brief: BriefDocument): string[] {
         break;
       }
       case "excerpt": {
+        const format = mod.format ?? "code";
         const header = mod.source
           ? `${richMarkdown(mod.label)} (${richMarkdown([mod.source])})`
           : richMarkdown(mod.label);
-        out.push(`${header}\n\n${fencedCode(mod.code)}`);
+        if (format === "quote") {
+          const quoted = (mod.paragraphs ?? [])
+            .map((p) =>
+              richMarkdown(p)
+                .split("\n")
+                .map((l) => `> ${l}`)
+                .join("\n"),
+            )
+            .join("\n>\n");
+          out.push(`${header}\n\n${quoted}`);
+          break;
+        }
+        const copyBody = excerptCopyText(mod);
+        const fenceLang = format === "diff" ? "diff" : mod.language;
+        const parts = [`${header}\n\n${fencedCode(copyBody, fenceLang)}`];
+        if (mod.annotations?.length) {
+          parts.push(
+            mod.annotations
+              .map((ann) => {
+                const range =
+                  ann.endLine && ann.endLine > ann.line
+                    ? `Lines ${ann.line}-${ann.endLine}`
+                    : `Line ${ann.line}`;
+                return `- ${range}: ${richMarkdown(ann.text)}`;
+              })
+              .join("\n"),
+          );
+        }
+        out.push(parts.join("\n\n"));
         break;
       }
       case "caveat":

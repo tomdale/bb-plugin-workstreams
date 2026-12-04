@@ -146,3 +146,32 @@
     transparent
   );
 }
+
+:where(
+  :root,
+  [data-bb-plugin="workstreams"],
+  [data-bb-plugin-root]:not([data-bb-plugin])
+) {
+  --ws-syn-kw: oklch(0.51 0.16 12);
+  --ws-syn-fn: oklch(0.46 0.16 290);
+  --ws-syn-str: oklch(0.44 0.12 245);
+  --ws-syn-num: oklch(0.46 0.14 250);
+  --ws-syn-type: oklch(0.48 0.13 55);
+  --ws-syn-attr: oklch(0.46 0.13 245);
+  --ws-syn-tag: oklch(0.44 0.12 155);
+  --ws-syn-comment: oklch(0.52 0 0);
+}
+:where(
+  .dark,
+  .dark [data-bb-plugin="workstreams"],
+  .dark [data-bb-plugin-root]:not([data-bb-plugin])
+) {
+  --ws-syn-kw: oklch(0.73 0.15 15);
+  --ws-syn-fn: oklch(0.77 0.13 295);
+  --ws-syn-str: oklch(0.78 0.1 235);
+  --ws-syn-num: oklch(0.76 0.11 240);
+  --ws-syn-type: oklch(0.8 0.12 65);
+  --ws-syn-attr: oklch(0.77 0.1 235);
+  --ws-syn-tag: oklch(0.76 0.12 155);
+  --ws-syn-comment: oklch(0.62 0 0);
+}
