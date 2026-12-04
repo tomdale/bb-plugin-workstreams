@@ -25,6 +25,7 @@ import {
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
 import {
   isPrApprovalPayload,
@@ -39,7 +40,7 @@ import {
 import { useLiveReview } from "../prReview/active.ts";
 import { usePrReviewSession } from "../prReview/store.ts";
 import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
-import { usePendingQuestion } from "./pending.ts";
+import { usePendingQuestion, useRefreshPendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import type { JsonValue } from "@get-bb/plugin-sdk";
@@ -84,12 +85,23 @@ export function QuestionAnchor() {
   const { scope } = composer;
   const threadId = scope.kind === "thread" ? scope.threadId : null;
   const pending = usePendingQuestion(threadId);
+  const refreshPending = useRefreshPendingQuestion(threadId);
   const thread = useSidebarThread(threadId);
   const native = thread?.hasPendingInteraction === true;
   const [anchor, setAnchorElement] = useState<HTMLElement | null>(null);
   const rpc = useRpc<RpcContract>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setBusy(false);
+    setError(null);
+  }, [pending?.id]);
+  useEffect(() => {
+    // If BB drops the native pending interaction (for example, on plugin
+    // reload) before a fresh realtime signal arrives, re-read `question_pending`
+    // so the durable card switches straight into recoverable mode.
+    if (!native && pending && !pending.recoverable) refreshPending();
+  }, [native, pending, refreshPending]);
   const recover = async (
     value: Parameters<typeof rpc.call<"question_recover">>[1]["value"],
     dismiss: boolean,
@@ -182,7 +194,7 @@ export function QuestionAnchor() {
       {prReview ? null : showsCard && pending ? (
         isPrApprovalPayload(pending.payload) ? (
           <div
-            className={QUESTION_CARD_CLASS}
+            className={cn(QUESTION_CARD_CLASS, "overflow-hidden")}
             role="region"
             aria-label="Pull request needs your approval"
             data-ws-pr-approval-card=""

@@ -24,7 +24,10 @@ import {
   describePrReviewSubmission,
 } from "./translate.ts";
 import type { PrReviewSessionStore } from "./session-store.ts";
-import type { QuestionStore } from "../questions/store.ts";
+import {
+  AWAITING_USER_RESULT_TEXT,
+  type QuestionStore,
+} from "../questions/store.ts";
 
 export function parseReviewAnswer(
   sessionStore: PrReviewSessionStore,
@@ -106,7 +109,6 @@ export function registerPrReviewTools({
     description: PR_REVIEW_APPROVAL_TOOL_DESCRIPTION,
     instructions: PR_REVIEW_APPROVAL_INSTRUCTIONS,
     async execute(input, { threadId, signal }) {
-      let id: string | undefined;
       let session: PrReviewSession | undefined;
       try {
         const [context, turn] = await Promise.all([
@@ -122,58 +124,43 @@ export function registerPrReviewTools({
           threadId,
         });
         const payload = buildPrReviewPayload(session);
-        id = store.open(threadId, payload, turn);
-        const wait = await bb.ui.requestInput(
-          {
-            threadId,
-            rendererId: PR_REVIEW_RENDERER_ID,
-            title: buildPrReviewInteractionTitle(
-              input.pullRequest,
-              payload.findingCount,
-            ),
-            payload: { ...payload, durableId: id },
-            timeoutMs: 3600000,
-            describeSubmission: (value) => {
-              try {
-                const { session, response } = parseReviewAnswer(
-                  sessionStore,
-                  threadId,
-                  payload,
-                  value,
-                );
-                return describePrReviewSubmission(session, response);
-              } catch {
-                return {};
-              }
-            },
-          },
-          { signal },
-        );
-        if (wait.outcome === "cancelled") {
-          const superseded = store.takeSuperseded(id);
-          const released = store.takeRelease(id);
-          const dismissed = !superseded && (released || wait.reason === "user");
-          if (!superseded) store.interrupted(id);
-          return content(
-            buildPrReviewToolResult(
-              session,
-              dismissed ? "dismissed" : "cancelled",
-            ),
-          );
-        }
-        if (store.pending(threadId)?.id !== id)
-          throw new Error("Review was superseded");
-        const { response, result } = parseReviewAnswer(
-          sessionStore,
+        await store.openInteraction({
           threadId,
+          rendererId: PR_REVIEW_RENDERER_ID,
+          title: buildPrReviewInteractionTitle(
+            input.pullRequest,
+            payload.findingCount,
+          ),
           payload,
-          wait.value,
-        );
-        store.finishReview(id, threadId, { result, response });
-        return content(result);
+          turnId: turn,
+          timeoutMs: 3600000,
+          keepOnOpenError: true,
+          describeSubmission: (value) => {
+            try {
+              const { session, response } = parseReviewAnswer(
+                sessionStore,
+                threadId,
+                payload,
+                value,
+              );
+              return describePrReviewSubmission(session, response);
+            } catch {
+              return {};
+            }
+          },
+        });
+        return {
+          content: [{ type: "text" as const, text: AWAITING_USER_RESULT_TEXT }],
+        };
       } catch (e) {
-        if (id) store.interrupted(id);
-        if (session && id && store.pending(threadId)?.id === id)
+        const pending = store.pending(threadId);
+        if (
+          session &&
+          pending &&
+          "kind" in pending.payload &&
+          pending.payload.kind === "pull-request-review" &&
+          pending.payload.session === session.session
+        )
           return failure(
             `${e instanceof Error ? e.message : String(e)}. The card remains open; retry with session ${session.session} to keep the user's decisions`,
           );

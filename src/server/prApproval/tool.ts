@@ -27,10 +27,9 @@ import {
 } from "./translate.ts";
 import { MAX_INTERACTION_PAYLOAD_BYTES } from "../questions/translate.ts";
 import {
-  attachmentContentParts,
-  copyAttachmentsList,
-} from "../questions/attachments.ts";
-import type { QuestionStore } from "../questions/store.ts";
+  AWAITING_USER_RESULT_TEXT,
+  type QuestionStore,
+} from "../questions/store.ts";
 
 const PR_APPROVAL_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -159,7 +158,7 @@ export type UpdatedPrNotice = (threadId: string, urls: string[]) => void;
 
 export function registerPrApprovalTool(
   bb: BbPluginApi,
-  store?: QuestionStore,
+  store: QuestionStore,
   lookupExisting?: ExistingPrLookup,
   lookupEvidence?: BranchEvidenceLookup,
   onUpdate?: UpdatedPrNotice,
@@ -204,121 +203,52 @@ export function registerPrApprovalTool(
         ctx.threadId,
         ctx.signal,
       );
-
-      let durableId: string | undefined;
-      let result;
-      try {
-        const turnId = store
-          ? await store.latestTurn(ctx.threadId, ctx.signal)
-          : null;
-        durableId = store?.open(ctx.threadId, payload, turnId);
-        result = await bb.ui.requestInput(
-          {
-            threadId: ctx.threadId,
-            rendererId: PR_APPROVAL_RENDERER_ID,
-            title: buildPrApprovalInteractionTitle(payload),
-            payload: { ...payload, ...(durableId ? { durableId } : {}) },
-            timeoutMs: PR_APPROVAL_TIMEOUT_MS,
-            presentation: {
-              label: {
-                pending: "Awaiting PR approval",
-                completed: "Reviewed",
-              },
-              icon: { glyph: "workstreams/pr-open" },
-            },
-            describeSubmission: (value) => {
-              const parsed = prApprovalResponseSchema.safeParse(value);
-              if (!parsed.success) return {};
-              return describePrApprovalSubmission(
-                payload,
-                buildPrApprovalToolResult(payload, parsed.data),
-              );
-            },
-          },
-          { signal: ctx.signal },
+      if (ctx.signal?.aborted) {
+        return errorResult(
+          "The pull request review was cancelled before it could be shown. Do not publish without approval.",
         );
+      }
+
+      const turnId = await store.latestTurn(ctx.threadId, ctx.signal);
+      if (ctx.signal?.aborted) {
+        return errorResult(
+          "The pull request review was cancelled before it could be shown. Do not publish without approval.",
+        );
+      }
+
+      try {
+        await store.openInteraction({
+          threadId: ctx.threadId,
+          rendererId: PR_APPROVAL_RENDERER_ID,
+          title: buildPrApprovalInteractionTitle(payload),
+          payload,
+          turnId,
+          timeoutMs: PR_APPROVAL_TIMEOUT_MS,
+          presentation: {
+            label: {
+              pending: "Awaiting PR approval",
+              completed: "Reviewed",
+            },
+            icon: { glyph: "workstreams/pr-open" },
+          },
+          describeSubmission: (value) => {
+            const parsed = prApprovalResponseSchema.safeParse(value);
+            if (!parsed.success) return {};
+            return describePrApprovalSubmission(
+              payload,
+              buildPrApprovalToolResult(payload, parsed.data),
+            );
+          },
+        });
       } catch (error) {
-        if (durableId) store?.finish(durableId);
         return errorResult(
           `The pull request review card could not be shown (${error instanceof Error ? error.message : String(error)}). Only one prompt can await the user at a time. Do not publish the pull request without approval.`,
         );
       }
 
-      if (result.outcome === "cancelled") {
-        if (durableId && store?.takeSuperseded(durableId)) {
-          return errorResult(
-            "The earlier pull request review was superseded by a newer turn. Do not publish without approval.",
-          );
-        }
-        const dismissedCard = durableId
-          ? (store?.takeRelease(durableId) ?? false)
-          : false;
-        if (durableId) {
-          if (result.reason === "user" && !dismissedCard)
-            store?.finish(durableId, null, "dismissed");
-          else store?.interrupted(durableId);
-        }
-        return errorResult(
-          dismissedCard
-            ? "The user dismissed the pull request review card without approving it. Do not publish. The card stays open for them, and an approval or change request would reach you as their next message."
-            : `The pull request review was cancelled (${result.reason}) without approval. Do not publish. Continue only independent work and report what remains blocked.`,
-        );
-      }
-
-      const parsed = prApprovalResponseSchema.safeParse(result.value);
-      if (!parsed.success) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          "The pull request review response could not be read. Do not publish. Call RequestPullRequestApproval again.",
-        );
-      }
-      if (
-        parsed.data.decision === "changes_requested" &&
-        !parsed.data.feedback?.trim() &&
-        !parsed.data.attachments?.length
-      ) {
-        return errorResult(
-          "The user requested changes without providing feedback. Do not publish.",
-        );
-      }
-
-      let response = parsed.data;
-      try {
-        if (response.attachments?.length) {
-          const thread = await bb.sdk.threads.get({ threadId: ctx.threadId });
-          const copied = await copyAttachmentsList(
-            bb,
-            thread.projectId,
-            response.attachments,
-          );
-          response = { ...response, attachments: copied };
-        }
-      } catch (error) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          `The review's attachments could not be copied into this project (${error instanceof Error ? error.message : String(error)}). Ask the user to attach them again.`,
-        );
-      }
-
-      const toolResult = buildPrApprovalToolResult(payload, response);
-      try {
-        const attachmentParts = await attachmentContentParts(
-          bb,
-          toolResult.attachments ?? [],
-        );
-        if (durableId) store?.finish(durableId, toolResult, "answered");
-        return {
-          content: [
-            { type: "text", text: JSON.stringify(toolResult) },
-            ...attachmentParts,
-          ],
-        };
-      } catch (error) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          `The review's attachments could not be read for the agent (${error instanceof Error ? error.message : String(error)}). Ask the user to attach them again.`,
-        );
-      }
+      return {
+        content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+      };
     },
   });
 }

@@ -19,8 +19,7 @@ import {
   describeAnswers,
   validateToolInput,
 } from "./translate.ts";
-import { agentToolResult, copyAnswerAttachments } from "./attachments.ts";
-import type { QuestionStore } from "./store.ts";
+import { AWAITING_USER_RESULT_TEXT, type QuestionStore } from "./store.ts";
 
 export const TOOL_NAME = "AskUserQuestion";
 
@@ -32,7 +31,7 @@ function errorResult(message: string): PluginAgentToolResult {
 
 export function registerQuestionTool(
   bb: BbPluginApi,
-  store?: QuestionStore,
+  store: QuestionStore,
 ): void {
   bb.agents.registerTool({
     name: TOOL_NAME,
@@ -58,122 +57,49 @@ export function registerQuestionTool(
           error instanceof Error ? error.message : String(error),
         );
       }
-
-      let durableId: string | undefined;
-      let result;
-      try {
-        const turnId = store
-          ? await store.latestTurn(ctx.threadId, ctx.signal)
-          : null;
-        durableId = store?.open(ctx.threadId, payload, turnId);
-        result = await bb.ui.requestInput(
-          {
-            threadId: ctx.threadId,
-            rendererId: ASK_USER_QUESTION_RENDERER_ID,
-            title: buildInteractionTitle(payload),
-            payload: { ...payload, ...(durableId ? { durableId } : {}) },
-            timeoutMs: QUESTION_TIMEOUT_MS,
-            presentation: {
-              label: { pending: "Awaiting your answer", completed: "Answered" },
-              icon: { glyph: "MessageQuestion" },
-            },
-            describeSubmission: (value) => {
-              const parsed = interactionResponseSchema.safeParse(value);
-              if (!parsed.success) return {};
-              return describeAnswers(
-                payload,
-                buildToolResult(payload, parsed.data),
-              );
-            },
-          },
-          { signal: ctx.signal },
+      if (ctx.signal?.aborted) {
+        return errorResult(
+          "The question was cancelled before it could be shown. Missing input remains unresolved. Continue only independent work and report what remains blocked.",
         );
+      }
+
+      const turnId = await store.latestTurn(ctx.threadId, ctx.signal);
+      if (ctx.signal?.aborted) {
+        return errorResult(
+          "The question was cancelled before it could be shown. Missing input remains unresolved. Continue only independent work and report what remains blocked.",
+        );
+      }
+
+      try {
+        await store.openInteraction({
+          threadId: ctx.threadId,
+          rendererId: ASK_USER_QUESTION_RENDERER_ID,
+          title: buildInteractionTitle(payload),
+          payload,
+          turnId,
+          timeoutMs: QUESTION_TIMEOUT_MS,
+          presentation: {
+            label: { pending: "Awaiting your answer", completed: "Answered" },
+            icon: { glyph: "MessageQuestion" },
+          },
+          describeSubmission: (value) => {
+            const parsed = interactionResponseSchema.safeParse(value);
+            if (!parsed.success) return {};
+            return describeAnswers(
+              payload,
+              buildToolResult(payload, parsed.data),
+            );
+          },
+        });
       } catch (error) {
-        if (durableId) store?.finish(durableId);
         return errorResult(
           `The question could not be shown (${error instanceof Error ? error.message : String(error)}). Only one prompt can await the user at a time; group related questions in one AskUserQuestion call. Missing input remains unresolved. Continue only independent work and report what remains blocked.`,
         );
       }
 
-      if (result.outcome === "cancelled") {
-        // A newer turn or message superseded this question and cancelled its
-        // native waiter; keep the superseded outcome intact.
-        if (durableId && store?.takeSuperseded(durableId)) {
-          return errorResult(
-            "The earlier question was superseded by a newer turn.",
-          );
-        }
-        // Reload and turn interruption lose the native waiter, not the user's
-        // outstanding decision. Dismissing the card also cancels the waiter,
-        // so the composer can send, and leaves the question open for them.
-        // Only an explicit cancellation elsewhere resolves the record.
-        const dismissedCard = durableId
-          ? (store?.takeRelease(durableId) ?? false)
-          : false;
-        if (durableId) {
-          if (result.reason === "user" && !dismissedCard)
-            store?.finish(durableId, null, "dismissed");
-          else store?.interrupted(durableId);
-        }
-        return errorResult(
-          dismissedCard
-            ? "The user dismissed the question without answering it. This is not a decision or approval. The question stays open for them, and an answer would reach you as their next message. Continue only work independent of the missing input and report what remains blocked."
-            : `The question was cancelled (${result.reason}) without an answer. This is not a decision or approval. Continue only work independent of the missing input and report what remains blocked.`,
-        );
-      }
-
-      const parsed = interactionResponseSchema.safeParse(result.value);
-      if (!parsed.success) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          "The answer could not be read. The required input remains unresolved. Use AskUserQuestion to request it again; continue only independent work.",
-        );
-      }
-      if (
-        !Object.values(parsed.data.answers).some(
-          (answer) =>
-            answer.selected.length > 0 ||
-            answer.freeText?.trim() ||
-            answer.attachments?.length,
-        )
-      ) {
-        return errorResult(
-          "The user submitted no answers. The required input remains unresolved. Continue only independent work and report what remains blocked.",
-        );
-      }
-      let answer: typeof parsed.data;
-      let targetProjectId: string;
-      try {
-        const thread = await bb.sdk.threads.get({ threadId: ctx.threadId });
-        targetProjectId = thread.projectId;
-        answer = await copyAnswerAttachments(bb, targetProjectId, parsed.data);
-      } catch (error) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          `The answer's attachments could not be copied into this project (${error instanceof Error ? error.message : String(error)}). Ask the user to attach them again.`,
-        );
-      }
-      const toolResult = buildToolResult(payload, answer);
-      if (Object.keys(toolResult.answers).length === 0) {
-        return errorResult(
-          "The user submitted no answers. The required input remains unresolved. Continue only independent work and report what remains blocked.",
-        );
-      }
-      try {
-        const agentResult = await agentToolResult(bb, toolResult);
-        if (durableId)
-          store?.finish(
-            durableId,
-            toolResult,
-            Object.keys(toolResult.answers).length ? "answered" : "unknown",
-          );
-        return agentResult;
-      } catch (error) {
-        if (durableId) store?.finish(durableId);
-        return errorResult(
-          `The answer's attachments could not be read for the agent (${error instanceof Error ? error.message : String(error)}). Ask the user to attach them again.`,
-        );
-      }
+      return {
+        content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+      };
     },
   });
 }

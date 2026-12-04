@@ -5,6 +5,12 @@ import {
   type FakePluginHost,
   makePluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk/testing";
+import { openDatabase } from "../../../src/server/db.ts";
+import {
+  AWAITING_USER_RESULT_TEXT,
+  QuestionStore,
+} from "../../../src/server/questions/store.ts";
+import { deliveredQuestionResult } from "../../../src/server/questions/history.ts";
 import {
   TOOL_NAME,
   questionConfig,
@@ -20,23 +26,41 @@ import {
 
 /** The question tool alone, configured the way Workstreams configures it. */
 function plugin(bb: Parameters<typeof registerQuestionTool>[0]) {
-  registerQuestionTool(bb);
+  const store = new QuestionStore(openDatabase(bb), bb);
+  registerQuestionTool(bb, store);
   bb.agents.configure((context) => ({
     ...questionConfig(context.provider.capabilities.supportsNativeUserQuestion),
     skills: [],
   }));
+  return store;
 }
 
-function createHost(): FakePluginHost {
+type SentMessage = {
+  threadId: string;
+  input: Array<{ type: string; text?: string }>;
+};
+
+function createHost() {
+  const send = vi.fn(async (_args: SentMessage) => ({}));
   const host = createTestPluginHost({
     pluginId: "workstreams",
     sdk: {
-      threads: { get: async () => ({ projectId: "project-test" }) },
+      threads: {
+        get: async () => ({ projectId: "project-test" }),
+        send,
+      },
       projects: { attachments: { copy: async () => undefined } },
     },
   });
-  plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-  return host;
+  const store = plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+  return { host, store, send };
+}
+
+function delivered(send: ReturnType<typeof vi.fn>): ToolResult {
+  const sent = send.mock.calls.at(-1)?.[0] as SentMessage | undefined;
+  const parsed = deliveredQuestionResult(sent?.input[0]?.text ?? "");
+  if (!parsed) throw new Error("expected a delivered question result");
+  return parsed;
 }
 
 function configurationContext(
@@ -80,7 +104,7 @@ describe("provider gating", () => {
   it.each(["claude-code", "some-plugin-provider"])(
     "withholds the tool from %s, which declares it natively",
     async (providerId) => {
-      const host = createHost();
+      const { host } = createHost();
       const resolved = await host.harness.resolveAgentConfiguration(
         configurationContext(providerId, true),
       );
@@ -100,7 +124,7 @@ describe("provider gating", () => {
   it.each(["codex", "pi", "acp-cursor"])(
     "registers the tool for %s with the schema generated from its input parser",
     async (providerId) => {
-      const host = createHost();
+      const { host } = createHost();
       const resolved = await host.harness.resolveAgentConfiguration(
         configurationContext(providerId),
       );
@@ -117,7 +141,7 @@ describe("provider gating", () => {
   it.each(["codex", "pi", "acp-cursor"])(
     "does not prescribe provider-specific plan tools to %s",
     async (providerId) => {
-      const host = createHost();
+      const { host } = createHost();
       const resolved = await host.harness.resolveAgentConfiguration(
         configurationContext(providerId),
       );
@@ -129,7 +153,7 @@ describe("provider gating", () => {
   );
 
   it("advertises multiSelect as optional and defaults it during execution", async () => {
-    const host = createHost();
+    const { host, send } = createHost();
     const resolved = await host.harness.resolveAgentConfiguration(
       configurationContext("codex"),
     );
@@ -171,9 +195,10 @@ describe("provider gating", () => {
       },
     });
 
-    const answered = host.harness.callAgentTool(TOOL_NAME, {
+    const answered = await host.harness.callAgentTool(TOOL_NAME, {
       questions: [{ ...questions[0], multiSelect: undefined }],
     });
+    expect(await resultText(answered)).toBe(AWAITING_USER_RESULT_TEXT);
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
     );
@@ -181,13 +206,13 @@ describe("provider gating", () => {
     host.harness.submitInteraction(pending.id, {
       answers: { q0: { selected: ["q0o1"] } },
     });
-    const result = JSON.parse(await resultText(await answered)) as ToolResult;
-    expect(result.questions[0]?.multiSelect).toBe(false);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(delivered(send).questions[0]?.multiSelect).toBe(false);
   });
 
   it("accepts options both with and without descriptions", async () => {
-    const host = createHost();
-    const call = host.harness.callAgentTool(TOOL_NAME, {
+    const { host, send } = createHost();
+    const call = await host.harness.callAgentTool(TOOL_NAME, {
       questions: [
         {
           question: "Which layout should we use?",
@@ -202,6 +227,7 @@ describe("provider gating", () => {
         },
       ],
     });
+    expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
     );
@@ -218,8 +244,8 @@ describe("provider gating", () => {
     host.harness.submitInteraction(pending.id, {
       answers: { q0: { selected: ["q0o0"] } },
     });
-    const result = JSON.parse(await resultText(await call)) as ToolResult;
-    expect(result.questions[0]?.options).toEqual([
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(delivered(send).questions[0]?.options).toEqual([
       { label: "Calmer docked card (Recommended)" },
       {
         label: "Inline in timeline",
@@ -251,7 +277,7 @@ describe("asking a question", () => {
       },
     ],
   ])("rejects unknown fields on the %s object", async (_level, input) => {
-    const host = createHost();
+    const { host } = createHost();
     await expect(host.harness.callAgentTool(TOOL_NAME, input)).rejects.toThrow(
       'Unrecognized key: "extra"',
     );
@@ -261,8 +287,8 @@ describe("asking a question", () => {
   it.each([0, 1])(
     "accepts %i meaningful suggestions with freeform input",
     async (optionCount) => {
-      const host = createHost();
-      const call = host.harness.callAgentTool(TOOL_NAME, {
+      const { host, send } = createHost();
+      const call = await host.harness.callAgentTool(TOOL_NAME, {
         questions: [
           {
             ...questions[0],
@@ -270,6 +296,7 @@ describe("asking a question", () => {
           },
         ],
       });
+      expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
       await vi.waitFor(() =>
         expect(host.harness.pendingInteractions).toHaveLength(1),
       );
@@ -287,15 +314,17 @@ describe("asking a question", () => {
       host.harness.submitInteraction(pending.id, {
         answers: { q0: { selected: [], freeText: "My required input" } },
       });
-      expect(JSON.parse(await resultText(await call)).answers).toEqual({
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(delivered(send).answers).toEqual({
         "Which database should we use?": "My required input",
       });
     },
   );
 
-  it("opens an interaction and returns the answer in Claude's result shape", async () => {
-    const host = createHost();
-    const call = host.harness.callAgentTool(TOOL_NAME, { questions });
+  it("opens an interaction and delivers the answer in Claude's result shape", async () => {
+    const { host, send } = createHost();
+    const call = await host.harness.callAgentTool(TOOL_NAME, { questions });
+    expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
 
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
@@ -336,7 +365,8 @@ describe("asking a question", () => {
       answers: { q0: { selected: ["q0o0"], freeText: "with pgbouncer" } },
     });
 
-    const parsed = JSON.parse(await resultText(await call)) as ToolResult;
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    const parsed = delivered(send);
     expect(parsed.answers).toEqual({
       "Which database should we use?": "Postgres (Recommended); with pgbouncer",
     });
@@ -347,44 +377,54 @@ describe("asking a question", () => {
   });
 
   it("keeps the decision unresolved when the user dismisses the question", async () => {
-    const host = createHost();
-    const call = host.harness.callAgentTool(TOOL_NAME, { questions });
+    const { host, store, send } = createHost();
+    await host.harness.callAgentTool(TOOL_NAME, { questions });
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
     );
-    host.harness.cancelInteraction(host.harness.pendingInteractions[0]!.id);
+    const interaction = host.harness.pendingInteractions[0]!;
+    host.harness.cancelInteraction(interaction.id);
 
-    const result = await call;
-    expect(result).toMatchObject({ isError: true });
-    expect(await resultText(result)).toContain("without an answer");
-    expect(await resultText(result)).toContain("not a decision or approval");
+    await vi.waitFor(() =>
+      expect(store.pending(interaction.threadId)).toBeNull(),
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it("leaves approvals unresolved when the interaction expires", async () => {
-    const host = createTestPluginHost({ pluginId: "workstreams" });
+  it("leaves approvals recoverable when the interaction expires", async () => {
+    const send = vi.fn(async () => ({}));
+    const host = createTestPluginHost({
+      pluginId: "workstreams",
+      sdk: { threads: { send } },
+    });
     host.bb.ui.requestInput = async () => ({
       outcome: "cancelled",
       reason: "timeout",
     });
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
+    const store = plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
     const result = await host.harness.callAgentTool(TOOL_NAME, { questions });
-    expect(result).toMatchObject({ isError: true });
-    expect(await resultText(result)).toContain("not a decision or approval");
+    expect(await resultText(result)).toBe(AWAITING_USER_RESULT_TEXT);
+    expect(send).not.toHaveBeenCalled();
+    expect(store.pending("thread-test")).toMatchObject({ recoverable: true });
   });
 
-  it("reports an empty submission as an error instead of a blank answer", async () => {
-    const host = createHost();
-    const call = host.harness.callAgentTool(TOOL_NAME, { questions });
+  it("keeps the card recoverable instead of delivering a blank answer", async () => {
+    const { host, store, send } = createHost();
+    await host.harness.callAgentTool(TOOL_NAME, { questions });
     await vi.waitFor(() =>
       expect(host.harness.pendingInteractions).toHaveLength(1),
     );
-    host.harness.submitInteraction(host.harness.pendingInteractions[0]!.id, {
+    const interaction = host.harness.pendingInteractions[0]!;
+    host.harness.submitInteraction(interaction.id, {
       answers: { q0: { selected: [] } },
     });
 
-    const result = await call;
-    expect(result).toMatchObject({ isError: true });
-    expect(await resultText(result)).toContain("no answers");
+    await vi.waitFor(() =>
+      expect(store.pending(interaction.threadId)).toMatchObject({
+        recoverable: true,
+      }),
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("explains the collision when a second question races the first", async () => {
@@ -404,7 +444,7 @@ describe("asking a question", () => {
   });
 
   it("rejects oversized previews before opening an interaction", async () => {
-    const host = createHost();
+    const { host } = createHost();
     const preview = "x".repeat(4096);
     const result = await host.harness.callAgentTool(TOOL_NAME, {
       questions: Array.from({ length: 4 }, (_unused, index) => ({

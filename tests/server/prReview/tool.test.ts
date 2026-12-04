@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
-import { QuestionStore } from "../../../src/server/questions/store.ts";
+import {
+  AWAITING_USER_RESULT_TEXT,
+  QuestionStore,
+} from "../../../src/server/questions/store.ts";
 import { fakeWorld } from "../fake-bb.ts";
 import { setup, threadId, pullRequest, finding } from "./fixtures.ts";
 import {
@@ -102,7 +105,12 @@ it.each(["invalid answer", "request error", "dismissal"])(
         session,
         pullRequest,
       });
-      if (mode !== "request error") {
+      if (mode === "request error") {
+        expect(await call).toMatchObject({ isError: true });
+      } else {
+        expect(await call).toEqual({
+          content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+        });
         await vi.waitFor(() =>
           expect(w.harness.pendingInteractions).toHaveLength(1),
         );
@@ -138,20 +146,19 @@ it.each(["invalid answer", "request error", "dismissal"])(
           });
         } else w.harness.submitInteraction(id, { kind: "invalid" });
       }
-      const result = await call;
-      if (mode === "dismissal")
-        expect(unpack(result)).toMatchObject({
-          outcome: "dismissed",
-          instruction: expect.stringContaining("remains open"),
+      await vi.waitFor(async () => {
+        const pending = (await w.harness.behavior.callRpc("question_pending", {
+          threadId,
+        })) as { id: string; recoverable: boolean } | null;
+        expect(pending).toMatchObject({
+          recoverable: true,
+          payload: { session },
         });
-      else expect(result).toMatchObject({ isError: true });
+      });
       const pending = (await w.harness.behavior.callRpc("question_pending", {
         threadId,
       })) as { id: string };
-      expect(pending).toMatchObject({
-        recoverable: true,
-        payload: { session },
-      });
+      expect(w.sent).toHaveLength(0);
       expect(
         await w.harness.behavior.callRpc("pr_review_session", key),
       ).toMatchObject({
@@ -227,11 +234,15 @@ it.each(["composer", "queue", "restart"] as const)(
         decidedCount: 1,
         findingCount: 2,
       });
-      const ask = tool("RequestPullRequestReviewApproval", {
-        session,
-        pullRequest,
-        summary: "Please revise",
-        proposedEvent: "REQUEST_CHANGES",
+      expect(
+        await tool("RequestPullRequestReviewApproval", {
+          session,
+          pullRequest,
+          summary: "Please revise",
+          proposedEvent: "REQUEST_CHANGES",
+        }),
+      ).toEqual({
+        content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
       });
       const card = await pending();
       expect(card.rendererId).toBe(PR_REVIEW_RENDERER_ID);
@@ -250,12 +261,14 @@ it.each(["composer", "queue", "restart"] as const)(
         ],
       };
       w.harness.submitInteraction(card.id, discuss);
-      expect(unpack(await ask)).toMatchObject({ outcome: "discuss" });
+      await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+      const [discussInput] = w.sent.at(-1)!.input as { text: string }[];
+      expect(deliveredPrReviewResult(discussInput!.text)).toMatchObject({
+        outcome: "discuss",
+      });
       const f = finding("b");
-      const controller = new AbortController();
-      const again = tool(
-        "RequestPullRequestReviewApproval",
-        {
+      expect(
+        await tool("RequestPullRequestReviewApproval", {
           session,
           pullRequest,
           findings: [
@@ -265,9 +278,10 @@ it.each(["composer", "queue", "restart"] as const)(
               reply: "Only on retry.",
             },
           ],
-        },
-        controller.signal,
-      );
+        }),
+      ).toEqual({
+        content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+      });
       const final = await pending();
       await w.harness.behavior.emitThreadEvent("interaction.pending", {
         thread: w.threads.get(threadId)!,
@@ -318,9 +332,8 @@ it.each(["composer", "queue", "restart"] as const)(
       let result: unknown;
       if (route === "restart") {
         const image = w.bb.storage.database().serialize();
-        controller.abort();
-        expect(unpack(await again).outcome).toBe("cancelled");
         await w.harness.lifecycle.dispose();
+        expect(w.sent).toHaveLength(1);
         w = await fakeWorld({
           beforeActivate(host) {
             const db = host.bb.storage.database();
@@ -368,7 +381,9 @@ it.each(["composer", "queue", "restart"] as const)(
             value: answer,
           });
         } else w.harness.submitInteraction(final.id, answer);
-        result = unpack(await again);
+        await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+        const [input] = w.sent.at(-1)!.input as { text: string }[];
+        result = deliveredPrReviewResult(input!.text);
       }
       const approved = prReviewToolResultSchema.parse(result);
       expect(approved.github?.createReview?.body).toEqual({

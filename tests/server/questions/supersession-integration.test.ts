@@ -66,16 +66,24 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
     stubEvents(w, events);
 
     // Turn 1 calls AskUserQuestion; interaction opens, attaches, and later times out / interrupts.
-    const waiter = new AbortController();
-    const toolCall = w.harness.callAgentTool("AskUserQuestion", questionInput, {
+    let resolveInteraction!: (value: {
+      outcome: "cancelled";
+      reason: "timeout";
+    }) => void;
+    const originalRequestInput = w.bb.ui.requestInput.bind(w.bb.ui);
+    let capturedPayload: unknown;
+    w.bb.ui.requestInput = ((request, _options) => {
+      capturedPayload = request.payload;
+      return new Promise((resolve) => {
+        resolveInteraction = resolve;
+      });
+    }) as typeof w.bb.ui.requestInput;
+    await w.harness.callAgentTool("AskUserQuestion", questionInput, {
       threadId: thread.id,
       projectId: thread.projectId,
-      signal: waiter.signal,
     });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = w.harness.pendingInteractions[0]!;
+    w.bb.ui.requestInput = originalRequestInput;
+    const interaction = { id: "int_1", payload: capturedPayload };
     await w.harness.behavior.emitThreadEvent("interaction.pending", {
       thread,
       interaction: {
@@ -92,14 +100,18 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
       } as never,
     });
     // Simulate timeout / interruption leaving the durable card recoverable.
-    waiter.abort();
-    await toolCall;
-
+    resolveInteraction({ outcome: "cancelled", reason: "timeout" });
+    await vi.waitFor(async () => {
+      const pendingBefore = (await w.harness.behavior.callRpc(
+        "question_pending",
+        { threadId: thread.id },
+      )) as { id: string; recoverable: boolean } | null;
+      expect(pendingBefore).toMatchObject({ recoverable: true });
+    });
     const pendingBefore = (await w.harness.behavior.callRpc(
       "question_pending",
       { threadId: thread.id },
     )) as { id: string; recoverable: boolean } | null;
-    expect(pendingBefore).toMatchObject({ recoverable: true });
 
     // Inter-thread message arrives from another thread via `bb thread tell`.
     const hook = w.harness.registrations.hooks["message.dispatch"]!;

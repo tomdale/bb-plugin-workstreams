@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Database } from "../db.ts";
@@ -15,7 +16,12 @@ import {
   type PendingInteractionPayload,
 } from "./pending-contracts.ts";
 import { buildToolResult, buildInteractionPayload } from "./translate.ts";
-import { copyAnswerAttachments, copyAttachmentsList } from "./attachments.ts";
+import {
+  attachmentContentParts,
+  copyAnswerAttachments,
+  copyAttachmentsList,
+  type ReadableAttachment,
+} from "./attachments.ts";
 import {
   DELIVERED_QUESTION_PREFIX,
   RECOVERED_QUESTION_PREFIX,
@@ -56,6 +62,36 @@ import { buildPrReviewToolResult } from "../prReview/translate.ts";
 import { parseReviewAnswer } from "../prReview/tool.ts";
 import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
 type InteractionResult = ToolResult | PrApprovalToolResult | PrReviewToolResult;
+
+/**
+ * Tool return text when Workstreams opens a durable interactive card. Matches
+ * BB's detached-tool waiting notice while keeping the card's lifetime outside
+ * BB's detached tool-call registry, so plugin reloads keep the card open and
+ * never wake the idle agent with a tool-failed notice.
+ */
+export const AWAITING_USER_RESULT_TEXT =
+  "The request is shown to the user. A successful result will arrive separately. Do not ask again or assume an answer. Continue independent work; if blocked, briefly say what you are waiting for and end your turn.";
+
+export type OpenInteractionRequest = {
+  threadId: string;
+  rendererId: string;
+  title: string;
+  payload: PendingInteractionPayload;
+  turnId: string | null;
+  timeoutMs: number;
+  presentation?: Parameters<
+    BbPluginApi["ui"]["requestInput"]
+  >[0]["presentation"];
+  describeSubmission?: Parameters<
+    BbPluginApi["ui"]["requestInput"]
+  >[0]["describeSubmission"];
+  /**
+   * Keep the durable row open and recoverable if opening the native
+   * interaction rejects immediately (used by PR reviews so saved decisions
+   * survive a transient transport failure).
+   */
+  keepOnOpenError?: boolean;
+};
 
 /** Events read back from the newest when checking whether a question's turn has passed. */
 const TURN_LOOKBACK = 100;
@@ -168,6 +204,15 @@ type PendingRecord = PendingRow & {
 export class QuestionStore {
   private live = new Set<string>();
   /**
+   * Snapshot of the plugin-load async context (outside any agent tool call).
+   * Running `bb.ui.requestInput` inside this snapshot opens BB's native
+   * pending interaction without detaching the active tool call in BB's
+   * tool-call registry, so reloading Workstreams never fails the tool call or
+   * wakes an idle thread to reopen the card.
+   */
+  private readonly runDetached = AsyncLocalStorage.snapshot();
+  private disposed = false;
+  /**
    * Questions whose native waiter this process cancelled because the user
    * dismissed the card. The waiter's cancellation is not an explicit
    * dismissal of the decision: the question stays open and recoverable.
@@ -187,6 +232,9 @@ export class QuestionStore {
       bb.realtime.publish(channel, value),
     ),
   ) {
+    bb.onDispose(() => {
+      this.disposed = true;
+    });
     // A process can vanish between send and acknowledgement. Keep the question
     // available for explicit retry rather than silently losing the decision.
     const reset = db
@@ -209,14 +257,24 @@ export class QuestionStore {
   }
 
   private changed(threadId: string) {
-    this.bb.realtime.publish(questionChannel(threadId), {});
+    if (this.disposed) return;
+    try {
+      this.bb.realtime.publish(questionChannel(threadId), {});
+    } catch {
+      /* Teardown raced with a realtime publish. */
+    }
   }
 
   private changedQuestion(id: string) {
-    const row = this.db
-      .prepare("SELECT thread_id FROM ws_question WHERE id = ?")
-      .get(id) as { thread_id: string } | undefined;
-    if (row) this.changed(row.thread_id);
+    if (this.disposed) return;
+    try {
+      const row = this.db
+        .prepare("SELECT thread_id FROM ws_question WHERE id = ?")
+        .get(id) as { thread_id: string } | undefined;
+      if (row) this.changed(row.thread_id);
+    } catch {
+      /* Teardown raced with a status read. */
+    }
   }
 
   private pendingRow(threadId: string): PendingRow | undefined {
@@ -285,6 +343,95 @@ export class QuestionStore {
     if (prior?.wasLive)
       void this.cancelSupersededInteraction(threadId, prior.id);
     return id;
+  }
+
+  /**
+   * Opens a durable card and starts BB's native pending interaction outside
+   * the calling tool's async context so plugin reloads never abort a detached
+   * tool call or wake the idle agent. Resolves once the native interaction is
+   * accepted; throws if opening fails immediately.
+   */
+  async openInteraction(request: OpenInteractionRequest): Promise<{
+    id: string;
+    settled: Awaited<ReturnType<BbPluginApi["ui"]["requestInput"]>> | null;
+  }> {
+    const id = this.open(request.threadId, request.payload, request.turnId);
+    const wait = this.runDetached(() =>
+      this.bb.ui.requestInput({
+        threadId: request.threadId,
+        rendererId: request.rendererId,
+        title: request.title,
+        payload: { ...request.payload, durableId: id },
+        timeoutMs: request.timeoutMs,
+        ...(request.presentation ? { presentation: request.presentation } : {}),
+        ...(request.describeSubmission
+          ? { describeSubmission: request.describeSubmission }
+          : {}),
+      }),
+    );
+    const PENDING = Symbol("pending");
+    const immediate = await Promise.race([
+      wait.then(
+        (result) => ({ kind: "settled" as const, result }),
+        (error: unknown) => ({ kind: "rejected" as const, error }),
+      ),
+      new Promise<typeof PENDING>((resolve) =>
+        setImmediate(() => resolve(PENDING)),
+      ),
+    ]);
+    if (immediate !== PENDING) {
+      if (immediate.kind === "rejected") {
+        if (request.keepOnOpenError) this.interrupted(id);
+        else this.finish(id);
+        throw immediate.error;
+      }
+      await this.settleNativeWait(request.threadId, id, immediate.result);
+      return { id, settled: immediate.result };
+    }
+    void wait.then(
+      (result) => this.settleNativeWait(request.threadId, id, result),
+      (error: unknown) => {
+        if (this.disposed) return;
+        this.bb.log.warn(
+          `Pending interaction ${id} failed while waiting: ${String(error)}`,
+        );
+        this.interrupted(id);
+      },
+    );
+    return { id, settled: null };
+  }
+
+  private async settleNativeWait(
+    threadId: string,
+    id: string,
+    result: Awaited<ReturnType<BbPluginApi["ui"]["requestInput"]>>,
+  ): Promise<void> {
+    if (this.disposed) return;
+    if (result.outcome === "cancelled") {
+      if (this.takeSuperseded(id)) return;
+      const dismissedCard = this.takeRelease(id);
+      const row = this.pendingRecord(threadId);
+      const isReview =
+        row?.id === id &&
+        isPrReviewPayload(
+          pendingInteractionPayloadSchema.parse(JSON.parse(row.payload)),
+        );
+      if (result.reason === "user" && !dismissedCard && !isReview) {
+        this.finish(id, null, "dismissed");
+      } else {
+        this.interrupted(id);
+      }
+      return;
+    }
+    try {
+      await this.deliverAnswer(threadId, id, result.value, { live: true });
+    } catch (error) {
+      if (this.disposed) return;
+      this.bb.log.warn(
+        `Delivering answer for interaction ${id} failed: ${String(error)}`,
+      );
+      this.interrupted(id);
+    }
   }
 
   /** Thread ids with an open durable question or PR approval card. */
@@ -1011,7 +1158,22 @@ export class QuestionStore {
       this.onPendingChange?.(threadId);
       return;
     }
+    await this.deliverAnswer(threadId, id, value, { live: false });
+  }
+
+  private async deliverAnswer(
+    threadId: string,
+    id: string,
+    value: unknown,
+    { live }: { live: boolean },
+  ) {
+    const row = this.pendingRecord(threadId);
+    if (!row || row.id !== id)
+      throw new Error("This question is no longer pending");
+    if (!live && this.live.has(id))
+      throw new Error("Answer the active question card instead");
     if (
+      !live &&
       row.status === "pending" &&
       (await this.hasMovedOn(threadId, row).catch(() => false))
     ) {
@@ -1022,17 +1184,11 @@ export class QuestionStore {
       JSON.parse(row.payload),
     );
     let afterSend: (() => void) | undefined;
-    let deliver: (projectId: string) => Promise<{
+    let needsProject = false;
+    let deliver: (projectId: string | null) => Promise<{
       prefix: string;
       result: InteractionResult;
-      attachments: readonly {
-        type: "localImage" | "localFile";
-        projectId: string;
-        path: string;
-        mimeType?: string;
-        sourceProjectId?: string;
-        sourcePath?: string;
-      }[];
+      attachments: readonly ReadableAttachment[];
     }>;
     if (isPrReviewPayload(payload)) {
       const { response, result } = parseReviewAnswer(
@@ -1055,16 +1211,23 @@ export class QuestionStore {
         !submitted.attachments?.length
       )
         throw new Error("Please describe the changes you want");
+      needsProject = Boolean(submitted.attachments?.length);
       deliver = async (projectId) => {
-        const attachments = submitted.attachments?.length
-          ? await copyAttachmentsList(this.bb, projectId, submitted.attachments)
-          : [];
+        const attachments =
+          submitted.attachments?.length && projectId
+            ? await copyAttachmentsList(
+                this.bb,
+                projectId,
+                submitted.attachments,
+              )
+            : (submitted.attachments ?? []);
         const response =
           attachments.length > 0 ? { ...submitted, attachments } : submitted;
+        const result = buildPrApprovalToolResult(payload, response);
         return {
           prefix: DELIVERED_PR_APPROVAL_PREFIX,
-          result: buildPrApprovalToolResult(payload, response),
-          attachments,
+          result,
+          attachments: result.attachments ?? [],
         };
       };
     } else {
@@ -1078,19 +1241,21 @@ export class QuestionStore {
         )
       )
         throw new Error("Please answer at least one question");
+      needsProject = Object.values(submitted.answers).some((answer) =>
+        Boolean(answer.attachments?.length),
+      );
       deliver = async (projectId) => {
-        const answer = await copyAnswerAttachments(
-          this.bb,
-          projectId,
-          submitted,
-        );
+        const answer =
+          needsProject && projectId
+            ? await copyAnswerAttachments(this.bb, projectId, submitted)
+            : submitted;
         const result = buildToolResult(payload, answer);
         if (Object.keys(result.answers).length === 0)
           throw new Error("Please answer at least one question");
         return {
           prefix: DELIVERED_QUESTION_PREFIX,
           result,
-          attachments: Object.values(answer.answers).flatMap(
+          attachments: Object.values(result.annotations ?? {}).flatMap(
             (entry) => entry.attachments ?? [],
           ),
         };
@@ -1105,25 +1270,25 @@ export class QuestionStore {
       .run(id);
     if (!claim.changes) throw new Error("This answer is already being sent");
     try {
-      const thread = await this.bb.sdk.threads.get({ threadId });
-      const { prefix, result, attachments } = await deliver(thread.projectId);
-      const images = await Promise.all(
-        attachments
-          .filter(
-            (attachment) =>
-              attachment.type === "localImage" &&
-              !attachment.mimeType?.startsWith("image/svg"),
-          )
-          .map(async (attachment) => {
-            const content = await this.bb.sdk.projects.attachments.read({
-              projectId: attachment.sourceProjectId ?? attachment.projectId,
-              path: attachment.sourcePath ?? attachment.path,
-            });
-            return {
+      const projectId = needsProject
+        ? (await this.bb.sdk.threads.get({ threadId })).projectId
+        : null;
+      const { prefix, result, attachments } = await deliver(projectId);
+      const attachmentParts =
+        attachments.length > 0
+          ? await attachmentContentParts(this.bb, attachments)
+          : [];
+      const extraInputs = attachmentParts.map((part) =>
+        part.type === "image"
+          ? {
               type: "image" as const,
-              url: `data:${content.mimeType};base64,${Buffer.from(content.bytes).toString("base64")}`,
-            };
-          }),
+              url: `data:${part.mimeType};base64,${part.data}`,
+            }
+          : {
+              type: "text" as const,
+              text: part.text,
+              mentions: [],
+            },
       );
       await this.bb.sdk.threads.send({
         threadId,
@@ -1134,17 +1299,19 @@ export class QuestionStore {
             text: `${prefix}\n\n${JSON.stringify(result)}`,
             mentions: [],
           },
-          ...images,
+          ...extraInputs,
         ],
       });
       if (afterSend) afterSend();
       else this.finish(id, result, "answered");
     } catch (error) {
-      this.db
-        .prepare(
-          "UPDATE ws_question SET status = 'pending' WHERE id = ? AND status = 'sending'",
-        )
-        .run(id);
+      if (!this.disposed) {
+        this.db
+          .prepare(
+            "UPDATE ws_question SET status = 'pending' WHERE id = ? AND status = 'sending'",
+          )
+          .run(id);
+      }
       throw error;
     }
   }

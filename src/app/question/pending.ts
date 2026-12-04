@@ -185,3 +185,9 @@ export function usePendingQuestion(threadId: string | null) {
   }, [connection, store]);
   return pending;
 }
+
+/** Triggers a fresh `question_pending` read for `threadId` in this client. */
+export function useRefreshPendingQuestion(threadId: string | null): () => void {
+  const store = useStore(threadId);
+  return store?.refresh ?? (() => {});
+}

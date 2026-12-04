@@ -163,7 +163,7 @@ describe("durable questions", () => {
     const value = { answers: { q0: { selected: [], freeText: "Tomorrow" } } };
     await store().answer(interaction.threadId, pending.id, value);
     await call;
-    expect(send).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(store().pending(interaction.threadId)).toBeNull();
     const history = await store().history(interaction.threadId);
     expect(history[0]?.status).toBe("answered");
@@ -301,7 +301,7 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("resolves normal answers and explicit dismissal without recovery messages", async () => {
+  it("delivers normal answers and resolves explicit dismissal without sending a message", async () => {
     const { host, send, store } = setup();
     for (const dismiss of [false, true]) {
       const call = host.harness.callAgentTool("AskUserQuestion", input);
@@ -309,18 +309,20 @@ describe("durable questions", () => {
         expect(host.harness.pendingInteractions).toHaveLength(1),
       );
       const interaction = host.harness.pendingInteractions[0]!;
+      await call;
       if (dismiss) host.harness.cancelInteraction(interaction.id);
       else
         host.harness.submitInteraction(interaction.id, {
           answers: { q0: { selected: [], freeText: "Yes" } },
         });
-      await call;
-      expect(store().pending(interaction.threadId)).toBeNull();
+      await vi.waitFor(() =>
+        expect(store().pending(interaction.threadId)).toBeNull(),
+      );
       expect((await store().history(interaction.threadId))[0]).toMatchObject({
         status: dismiss ? "dismissed" : "answered",
       });
     }
-    expect(send).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
     await host.harness.lifecycle.dispose();
   });
 
@@ -405,22 +407,21 @@ describe("durable questions", () => {
     });
 
     await store().setHidden(threadId, id, true);
-    const result = await call;
+    await call;
 
     expect(cancel).toHaveBeenCalledWith({
       threadId,
       interactionId: interaction.id,
     });
-    // The agent is told the user dismissed it, not that a decision was made.
-    expect(JSON.stringify(result)).toContain(
-      "The user dismissed the question without answering it",
-    );
+    expect(send).not.toHaveBeenCalled();
     // The question stays open and answerable, with its card dismissed.
-    expect(store().pending(threadId)).toMatchObject({
-      id,
-      recoverable: true,
-      hidden: true,
-    });
+    await vi.waitFor(() =>
+      expect(store().pending(threadId)).toMatchObject({
+        id,
+        recoverable: true,
+        hidden: true,
+      }),
+    );
     // The card comes back, and the user's own message closes the question.
     await store().setHidden(threadId, id, false);
     expect(store().pending(threadId)).toMatchObject({ hidden: false });
@@ -554,15 +555,12 @@ describe("durable questions", () => {
         input: { text: "[bb message from thread:thr_other]\nSkip this." },
       }),
     ).toBe(true);
-    const result = await call;
+    await call;
 
     expect(cancel).toHaveBeenCalledWith({
       threadId,
       interactionId: interaction.id,
     });
-    expect(JSON.stringify(result)).toContain(
-      "The earlier question was superseded by a newer turn.",
-    );
     expect(store().pending(threadId)).toBeNull();
     expect(await store().atInteraction(threadId, interaction.id)).toMatchObject(
       {
@@ -783,8 +781,11 @@ it.each([false, true])(
       await call;
       await store().answer(interaction.threadId, saved.id, answer);
     } else {
-      host.harness.submitInteraction(interaction.id, answer);
       await call;
+      host.harness.submitInteraction(interaction.id, answer);
+      await vi.waitFor(() =>
+        expect(store().pending(interaction.threadId)).toBeNull(),
+      );
     }
     const history = (await store().history(interaction.threadId))[0]!;
     if (!("result" in history)) throw new Error("Expected a question record");

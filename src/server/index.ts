@@ -3003,8 +3003,17 @@ export default async function plugin(bb: BbPluginApi) {
           .filter((pr) => pr.links.some((link) => link.threadId === threadId));
         const activeWatches = prWatchStore.activeSummaries(threadId);
         const pendingInteractions: string[] = [];
-        if (questions.pendingThreadIds().includes(threadId)) {
-          pendingInteractions.push("AskUserQuestion pending");
+        const pendingCard = questions.pending(threadId);
+        if (pendingCard) {
+          const kind =
+            "kind" in pendingCard.payload
+              ? pendingCard.payload.kind === "pull-request-approval"
+                ? "RequestPullRequestApproval"
+                : "RequestPullRequestReviewApproval"
+              : "AskUserQuestion";
+          pendingInteractions.push(
+            `${kind} pending${pendingCard.recoverable ? " (recoverable)" : ""}`,
+          );
         }
         const recentEntries = journal
           .list({ threadId, external: true, limit: 8 })
@@ -3037,7 +3046,7 @@ export default async function plugin(bb: BbPluginApi) {
             value: `${prefs.advanced.debugRecord ? "on" : "off"} / ${prefs.advanced.debugUi ? "on" : "off"}`,
           },
           {
-            label: "Models (start / turn-end / organize)",
+            label: "Workstreams analysis models (start / turn-end / organize)",
             value: `${prefs.analysis.newThreadModel.model} / ${prefs.analysis.turnEndModel.model} / ${prefs.organize.suggestionModel.model}`,
           },
         ];

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { useComposer } from "@get-bb/plugin-sdk/app";
+import {
+  experimental_useSidebarThreads,
+  useComposer,
+} from "@get-bb/plugin-sdk/app";
 import { cleanup, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -391,6 +394,78 @@ describe("question interaction adapter", () => {
     await Promise.resolve();
     expect(recover).not.toHaveBeenCalled();
     expect(answer).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  it("refreshes a PR approval card into recoverable mode when BB drops the native interaction", async () => {
+    sessionStorage.clear();
+    let recoverable = false;
+    const prPayload = {
+      kind: "pull-request-approval" as const,
+      pullRequests: [
+        {
+          id: "pr0",
+          action: "update" as const,
+          repository: "acme/app",
+          head: "fix/status-comment",
+          base: "main",
+          number: 42,
+          title: "Update PR description",
+          body: "Updated body.",
+          draft: false,
+        },
+      ],
+    };
+    const questionPending = vi.fn(() => ({
+      id: "pr-reload-1",
+      recoverable,
+      hidden: false,
+      payload: prPayload,
+    }));
+    let currentThreads = [
+      sidebarThread("thr_test", { hasPendingInteraction: true }),
+    ];
+    function AnchorWithSidebar() {
+      experimental_useSidebarThreads().threads = currentThreads;
+      return <QuestionAnchor />;
+    }
+    const slot = renderSlot(
+      { component: AnchorWithSidebar },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "thr_test",
+          },
+        },
+        sidebarThreads: { threads: currentThreads },
+        rpc: {
+          question_pending: questionPending,
+          question_recover: vi.fn(async () => ({ ok: true })),
+        },
+      },
+    );
+    await vi.waitFor(() => expect(questionPending).toHaveBeenCalledTimes(1));
+    expect(
+      slot.queryByRole("region", { name: "Pull request needs your approval" }),
+    ).toBeNull();
+
+    // Simulate plugin reload: BB clears the native pending interaction and the
+    // new plugin generation reports the durable card as recoverable.
+    recoverable = true;
+    currentThreads = [
+      sidebarThread("thr_test", { hasPendingInteraction: false }),
+    ];
+    slot.rerender(<AnchorWithSidebar />);
+    expect(
+      await slot.findByRole("region", {
+        name: "Pull request needs your approval",
+      }),
+    ).toBeTruthy();
+    expect(questionPending.mock.calls.length).toBeGreaterThanOrEqual(2);
     sessionStorage.clear();
   });
 
