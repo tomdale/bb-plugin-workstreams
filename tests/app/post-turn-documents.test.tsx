@@ -1110,4 +1110,66 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     fireEvent.error(imgs[1]!);
     expect(target.querySelectorAll("[data-doc-image-fallback]").length).toBe(1);
   });
+
+  it("applies the Turn Brief typography roles without 700 bold or subtle-foreground text", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "review", headline: "Light display brief title" },
+      lead: "Standfirst context using the reading lead role.",
+      modules: [
+        {
+          type: "findings",
+          title: "What worked",
+          items: [
+            {
+              kind: "win",
+              summary: "Stacked finding lead-in",
+              glance: "Muted detail glance line",
+              detail: ["Uses ", { code: "ws-t-code" }, " inline."],
+            },
+          ],
+        },
+        {
+          type: "excerpt",
+          format: "diff",
+          label: "Compact diff",
+          language: "ts",
+          before: "const a = 1;",
+          after: "const a = 2;",
+        },
+        {
+          type: "discussion",
+          paragraphs: ["Comfortable reading body prose."],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+
+    const briefEl = target.querySelector("[data-ws-brief]")!;
+    expect(briefEl.className).toContain("ws-t-body");
+    expect(briefEl.querySelector("[data-doc-verdict]")?.className).toContain(
+      "ws-t-label",
+    );
+    expect(briefEl.querySelector("[data-doc-headline]")?.className).toContain(
+      "ws-t-h1",
+    );
+    expect(briefEl.querySelector("[data-doc-lead]")?.className).toContain(
+      "ws-t-lead",
+    );
+    expect(
+      briefEl.querySelector("[data-doc-discussion] summary")?.className,
+    ).toContain("ws-t-h2");
+    expect(briefEl.querySelector("[data-doc-diff]")?.className).toContain(
+      "ws-t-code-dense",
+    );
+    expect(briefEl.querySelector(".ws-t-micro")).not.toBeNull();
+    // Enforce 400/500/600 weight discipline and WCAG AA ink tokens (no bold/700 or subtle-foreground text).
+    expect(briefEl.innerHTML).not.toContain("font-bold");
+    expect(briefEl.innerHTML).not.toContain("subtle-foreground");
+  });
 });

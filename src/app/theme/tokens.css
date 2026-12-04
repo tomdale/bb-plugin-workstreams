@@ -160,6 +160,49 @@
   --ws-syn-attr: oklch(0.46 0.13 245);
   --ws-syn-tag: oklch(0.44 0.12 155);
   --ws-syn-comment: oklch(0.52 0 0);
+
+  /* Turn Brief typography scale — Light Display (400) + Reading Comfort (14/22),
+     anchored to RecapCard's unchanged 11 / 12 / 13 / 17px baseline. */
+  --ws-t-h1-size: 1.75rem;
+  --ws-t-h1-lh: 2.125rem;
+  --ws-t-h1-track: -0.024em;
+
+  --ws-t-h2-size: 1.375rem;
+  --ws-t-h2-lh: 1.75rem;
+  --ws-t-h2-track: -0.018em;
+
+  --ws-t-h3-size: 1.0625rem;
+  --ws-t-h3-lh: 1.4375rem;
+  --ws-t-h3-track: -0.012em;
+
+  --ws-t-lead-size: 0.96875rem;
+  --ws-t-lead-lh: 1.5rem;
+  --ws-t-lead-track: -0.006em;
+
+  --ws-t-body-size: 0.875rem;
+  --ws-t-body-lh: 1.375rem;
+
+  --ws-t-detail-size: 0.8125rem;
+  --ws-t-detail-lh: 1.25rem;
+
+  --ws-t-control-size: 0.75rem;
+  --ws-t-control-lh: 1rem;
+
+  --ws-t-code-size: 0.75rem;
+  --ws-t-code-lh: 1.1875rem;
+
+  --ws-t-label-size: 0.6875rem;
+  --ws-t-label-lh: 1rem;
+
+  --ws-t-code-dense-size: 0.6875rem;
+  --ws-t-code-dense-lh: 1rem;
+
+  --ws-t-micro-size: 0.625rem; /* slop-ok: 3 Matches BB host --text-2xs (10px) chrome-only diff line gutters */
+  --ws-t-micro-lh: 0.875rem; /* slop-ok: 3 Matches BB host --text-2xs--line-height */
+
+  --ws-w-display: 400;
+  --ws-w-medium: 500;
+  --ws-w-semibold: 600;
 }
 :where(
   .dark,
