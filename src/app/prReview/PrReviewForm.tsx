@@ -44,7 +44,11 @@ import type {
 import { Hint } from "../Hint.tsx";
 import type { CommentView } from "./CommentEditor.tsx";
 import { patchShowsRange, type CodeView } from "./FindingCode.tsx";
-import { FindingList, FindingRail } from "./FindingRail.tsx";
+import {
+  FindingList,
+  FindingRail,
+  InlineFindingIndex,
+} from "./FindingRail.tsx";
 import { FindingStep, type Peek } from "./FindingStep.tsx";
 import { SubmitStep, type SummaryView } from "./SubmitStep.tsx";
 import {
@@ -88,6 +92,8 @@ export interface SaveDraftInput {
   envelope?: PrReviewEnvelopeDraft;
 }
 
+export type PrReviewFormLayout = "inline" | "docked";
+
 export interface PrReviewFormProps {
   session: PrReviewSession;
   /** Findings are still arriving; submission waits for the last one. */
@@ -101,6 +107,10 @@ export interface PrReviewFormProps {
   busy: boolean;
   error?: string | null;
   environmentId?: string | null;
+  /** Inline flows naturally inside the timeline; docked caps height for fallback shells. */
+  layout?: PrReviewFormLayout;
+  /** Called after navigating to another step in inline mode so clipped headers can scroll back into view. */
+  onStepChange?: () => void;
 }
 
 type CodeEntry = { code: PrReviewCode | null; error: boolean };
@@ -251,8 +261,11 @@ export function PrReviewForm({
   busy,
   error,
   environmentId = null,
+  layout = "inline",
+  onStepChange,
 }: PrReviewFormProps) {
   const storageKey = `ws-pr-review:${session.session}`;
+  const indexId = `ws-pr-review-index-${session.session}`;
   const reducedMotion = usePrefersReducedMotion();
   const navigate = useBbNavigate();
 
@@ -269,6 +282,7 @@ export function PrReviewForm({
   const [expanded, setExpandedState] = useState(
     () => readStorage(`${storageKey}:expanded`) === "1",
   );
+  const [indexOpen, setIndexOpen] = useState(false);
   const [queuedSend, setQueuedSendState] = useState(
     () => readStorage(`${storageKey}:queued`) === "1",
   );
@@ -313,6 +327,10 @@ export function PrReviewForm({
   eventEditRef.current = eventEdit;
   const summaryEditRef = useRef(summaryEdit);
   summaryEditRef.current = summaryEdit;
+  const onStepChangeRef = useRef(onStepChange);
+  onStepChangeRef.current = onStepChange;
+  const inlineRef = useRef(layout === "inline" && !expanded);
+  inlineRef.current = layout === "inline" && !expanded;
 
   const codes = useCodeCache(loadCode, session.currentHeadSha ?? "");
 
@@ -472,9 +490,11 @@ export function PrReviewForm({
     }
     setAdvancing(false);
     setPeekState(null);
+    setIndexOpen(false);
     waitingForNext.current = false;
     setStep(next);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    else if (inlineRef.current) onStepChangeRef.current?.();
   }, []);
 
   // A finding id that vanished (a revised session) falls back to the first.
@@ -959,13 +979,18 @@ export function PrReviewForm({
       ? approveBlockedReason(currentDraft, freshCode)
       : null;
 
-  const renderFooter = (inDialog: boolean) => (
+  const renderFooter = (inDialog: boolean, inline: boolean) => (
     <div
       className={cn(
-        "mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) px-4 py-1.5",
-        inDialog
-          ? "-mx-4 -mb-4 rounded-b-lg"
-          : "-mx-4 -mb-3 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)]",
+        "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4",
+        inline
+          ? "-mx-4 -mb-3 mt-4 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/80 bg-[color-mix(in_oklab,var(--ws-needs-input)_4%,transparent)] py-2"
+          : cn(
+              "mt-2 border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) py-1.5",
+              inDialog
+                ? "-mx-4 -mb-4 rounded-b-lg"
+                : "-mx-4 -mb-3 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)]",
+            ),
       )}
     >
       <Button
@@ -1133,7 +1158,7 @@ export function PrReviewForm({
     </div>
   );
 
-  const renderStep = (inDialog: boolean) => {
+  const renderStep = (inDialog: boolean, inline: boolean) => {
     if (step.kind === "submit") {
       return (
         <SubmitStep
@@ -1154,6 +1179,7 @@ export function PrReviewForm({
           onCancelQueued={() => setQueuedSend(false)}
           disabled={disabled}
           tall={inDialog}
+          inline={inline}
         />
       );
     }
@@ -1217,77 +1243,162 @@ export function PrReviewForm({
         environmentId={environmentId}
         disabled={disabled}
         tall={inDialog}
+        inline={inline}
       />
     );
   };
 
-  const renderSurface = (inDialog: boolean) => (
-    <div
-      data-ws-pr-review-form=""
-      data-advancing={advancing ? "" : undefined}
-      tabIndex={-1}
-      onKeyDown={handleKeyDown}
-      className={cn(
-        "flex min-h-0 flex-col text-foreground outline-none",
-        inDialog
-          ? "h-full flex-1"
-          : "max-h-[min(40rem,max(18rem,calc(100dvh-19rem)))]",
-      )}
-    >
-      <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
-          {heading}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setExpanded(!inDialog)}
-          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-        >
-          {inDialog ? "Collapse" : "Expand"}
-        </Button>
-      </div>
-      <div className={cn(inDialog && "min-[1100px]:hidden")}>
-        <FindingRail
-          session={session}
-          drafts={drafts}
-          step={step}
-          streaming={streaming}
-          onSelect={select}
-        />
-      </div>
-      <div className="flex min-h-0 flex-1 gap-4">
-        {inDialog ? (
-          <div className="hidden min-h-0 min-[1100px]:flex">
-            <FindingList
+  const renderSurface = (inDialog: boolean) => {
+    const inline = !inDialog && layout === "inline";
+    const showIndex = !inDialog && indexOpen && findings.length > 1;
+    const indexToggle = !inDialog
+      ? {
+          open: showIndex,
+          onToggle: () => setIndexOpen((open) => !open),
+          controlsId: indexId,
+        }
+      : undefined;
+    return (
+      <div
+        data-ws-pr-review-form=""
+        data-ws-pr-review-layout={inDialog ? "dialog" : layout}
+        data-advancing={advancing ? "" : undefined}
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        className={cn(
+          "flex flex-col text-foreground outline-none",
+          inDialog
+            ? "h-full min-h-0 flex-1"
+            : inline
+              ? "min-w-0"
+              : "min-h-0 max-h-[min(40rem,max(18rem,calc(100dvh-19rem)))]",
+        )}
+      >
+        {inline ? (
+          <div
+            className={cn(
+              "-mx-4 -mt-3 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-[color-mix(in_oklab,var(--ws-needs-input)_5%,transparent)] px-4 pb-1.5 pt-2.5",
+              showIndex ? "mb-0" : "mb-3",
+            )}
+          >
+            <div className="flex min-w-0 items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
+                  {heading}
+                </span>
+                {session.pullRequest.title ? (
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    {session.pullRequest.title}
+                  </span>
+                ) : null}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setExpanded(true)}
+                className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Expand
+              </Button>
+            </div>
+            <FindingRail
               session={session}
               drafts={drafts}
               step={step}
               streaming={streaming}
               onSelect={select}
+              borderless
+              indexToggle={indexToggle}
             />
           </div>
+        ) : (
+          <>
+            <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
+                {heading}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setExpanded(!inDialog)}
+                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                {inDialog ? "Collapse" : "Expand"}
+              </Button>
+            </div>
+            <div className={cn(inDialog && "min-[1100px]:hidden")}>
+              <FindingRail
+                session={session}
+                drafts={drafts}
+                step={step}
+                streaming={streaming}
+                onSelect={select}
+                indexToggle={indexToggle}
+              />
+            </div>
+          </>
+        )}
+        {showIndex ? (
+          <InlineFindingIndex
+            id={indexId}
+            session={session}
+            drafts={drafts}
+            step={step}
+            streaming={streaming}
+            onSelect={select}
+          />
         ) : null}
-        <div
-          ref={scrollRef}
-          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-1 pt-0.5"
-          onKeyDown={(event) => {
-            // Enter and Escape inside a field stay with that field.
-            if (
-              event.target !== event.currentTarget &&
-              isTypingTarget(event.target) &&
-              event.key === "Escape"
-            )
-              event.stopPropagation();
-          }}
-        >
-          {renderStep(inDialog)}
-        </div>
+        {inline ? (
+          <div
+            className="@container/question min-w-0 pb-1 pt-0.5"
+            onKeyDown={(event) => {
+              // Enter and Escape inside a field stay with that field.
+              if (
+                event.target !== event.currentTarget &&
+                isTypingTarget(event.target) &&
+                event.key === "Escape"
+              )
+                event.stopPropagation();
+            }}
+          >
+            {renderStep(false, true)}
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 gap-4">
+            {inDialog ? (
+              <div className="hidden min-h-0 min-[1100px]:flex">
+                <FindingList
+                  session={session}
+                  drafts={drafts}
+                  step={step}
+                  streaming={streaming}
+                  onSelect={select}
+                />
+              </div>
+            ) : null}
+            <div
+              ref={scrollRef}
+              className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-1 pt-0.5"
+              onKeyDown={(event) => {
+                // Enter and Escape inside a field stay with that field.
+                if (
+                  event.target !== event.currentTarget &&
+                  isTypingTarget(event.target) &&
+                  event.key === "Escape"
+                )
+                  event.stopPropagation();
+              }}
+            >
+              {renderStep(inDialog, false)}
+            </div>
+          </div>
+        )}
+        {renderFooter(inDialog, inline)}
       </div>
-      {renderFooter(inDialog)}
-    </div>
-  );
+    );
+  };
 
   return (
     <>

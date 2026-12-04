@@ -1261,15 +1261,23 @@ into Workstreams with `AddPullRequestReviewFinding` and finalize the review with
 `RequestPullRequestReviewApproval`. Workstreams registers both tools for every
 non-worker, non-side-chat thread across all providers.
 
-The card opens above the composer as soon as the first finding arrives, so you
-can read, inspect code, edit comment text, and record decisions while later
-findings stream into the rail:
+The card opens inline at the end of the thread timeline as soon as the first
+finding arrives, so it scrolls naturally below the agent's response without
+blocking earlier messages while later findings stream into the rail:
 
+- Scroll up freely to read the agent's response or earlier turns. When the card
+  scrolls out of view, Workstreams shows a **Jump to PR review** button at the
+  bottom edge of the thread; **Dismiss** hides the card from the timeline and
+  replaces it with **Show PR review**.
 - Each finding displays orientation (file and GitHub blob links), a numbered
   trace of what happens, an assessment (disposition, origin, verification
-  evidence, and fix), and the draft GitHub comment. At `44rem` and wider, the
-  card splits into two columns with sticky code on the left and explanation and
-  comment on the right; narrower panes stack them.
+  evidence, and fix), and the draft GitHub comment at full height without an
+  outer scrollbar. At `44rem` and wider, the card splits into two columns with
+  sticky code on the left and explanation and comment on the right; narrower
+  panes stack them.
+- Hovering a dot on the progress rail previews its title, and **All findings**
+  toggles an inline list grouped by disposition so you can scan and jump to any
+  finding without leaving the timeline.
 - Workstreams loads the diff hunk, bounded file contents, commentable diff
   lines, and moved-head shifts from the thread's checkout. Existing GitHub
   review comments on the same file appear below the code viewer so you do not

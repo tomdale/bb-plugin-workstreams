@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
+import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
 import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
 import { PrReviewHistoryCard } from "../../src/app/prReview/PrReviewHistory";
-import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 import type {
   PrReviewCode,
   PrReviewSession,
@@ -265,11 +265,12 @@ function Card({
   onResult: (text: string) => void;
 }) {
   return (
-    <div className={QUESTION_CARD_CLASS}>
+    <div className={INLINE_REVIEW_CARD_CLASS}>
       <PrReviewForm
         session={session}
         streaming={streaming}
         submittable={!streaming}
+        layout="inline"
         {...io(moved)}
         onSubmit={(response) =>
           onResult(
@@ -311,6 +312,18 @@ function StreamingDemo({ onResult }: { onResult: (text: string) => void }) {
           Stream findings
         </Button>
       </GalleryControls>
+      <div className="mx-auto w-full max-w-4xl space-y-2 text-[14px] leading-relaxed text-foreground">
+        <p className="m-0">
+          Reviewed <code>kestrel-dev/flag-router#214</code> against the checkout
+          at <code>9b41d07</code>. One blocking bug stands out: shortening the
+          LRU key drops <code>context.tenantId</code>, allowing cached flag
+          values to cross tenant boundaries.
+        </p>
+        <p className="m-0 text-muted-foreground">
+          I also noted two non-blocking follow-ups and one question on cache
+          expiry below.
+        </p>
+      </div>
       <Card
         session={{
           ...baseSession,

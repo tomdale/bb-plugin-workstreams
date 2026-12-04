@@ -174,6 +174,8 @@ export function QuestionAnchor() {
         <PrReviewSurface
           threadId={threadId}
           pending={prReview}
+          anchor={anchor}
+          expectAnchor
           native={native}
         />
       ) : null}

@@ -103,6 +103,7 @@ export interface SubmitStepProps {
   onCancelQueued: () => void;
   disabled: boolean;
   tall: boolean;
+  inline?: boolean;
 }
 
 export function SubmitStep({
@@ -123,6 +124,7 @@ export function SubmitStep({
   onCancelQueued,
   disabled,
   tall,
+  inline = false,
 }: SubmitStepProps) {
   const posted = session.findings.filter((finding) => {
     const draft = drafts[finding.id]!;
@@ -317,7 +319,11 @@ export function SubmitStep({
             <div
               className={cn(
                 "mt-1.5 min-w-0 overflow-y-auto rounded-md border border-border bg-background/60",
-                tall ? "max-h-[min(40dvh,24rem)]" : "max-h-48",
+                tall
+                  ? "max-h-[min(40dvh,24rem)]"
+                  : inline
+                    ? "max-h-[min(24rem,45dvh)]"
+                    : "max-h-48",
               )}
             >
               {summaryView === "markdown" ? (
@@ -336,7 +342,7 @@ export function SubmitStep({
                     event.currentTarget.blur();
                     onSummaryView("preview");
                   }}
-                  className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content"
+                  className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content" // slop-ok: 2 Matches the PR approval card's Markdown body editor
                 />
               ) : envelope.summary.trim() ? (
                 <div className="px-3 py-2.5">
@@ -355,9 +361,7 @@ export function SubmitStep({
 
           <section aria-labelledby="ws-pr-review-posted">
             <SectionHeading id="ws-pr-review-posted">
-              {posted.length > 0
-                ? `${plural(posted.length, "comment")} to post`
-                : "No comments to post"}
+              {posted.length > 0 ? "Comments to post" : "No comments to post"}
             </SectionHeading>
             {posted.length > 0 ? (
               <ul className="m-0 mt-1 list-none space-y-1 p-0">

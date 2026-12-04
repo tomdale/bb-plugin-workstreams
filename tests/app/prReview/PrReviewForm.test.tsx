@@ -589,3 +589,63 @@ describe("PrReviewForm submission hold", () => {
     expect(view.getByRole("dialog")).toBeTruthy();
   });
 });
+
+describe("PrReviewForm inline layout and findings index", () => {
+  it("defaults to inline layout with no height cap and shows the PR title", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session(
+          [finding("a"), finding("b", { disposition: "non_blocking" })],
+          {
+            pullRequest: {
+              repository: "kestrel-dev/flag-router",
+              number: 42,
+              headSha: "abc1234",
+              title: "Shorten flag cache keys",
+            },
+          },
+        ),
+      }),
+    );
+    const form = formOf(view);
+    expect(form.getAttribute("data-ws-pr-review-layout")).toBe("inline");
+    expect(form.className).not.toContain("max-h-");
+    expect(view.getByText("Shorten flag cache keys")).toBeTruthy();
+  });
+
+  it("toggles the grouped All findings index inline and jumps to a selected finding", () => {
+    const onStepChange = vi.fn();
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({ onStepChange }),
+    );
+    const toggle = view.getByRole("button", { name: "All findings" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const index = view.getByRole("navigation", { name: "All findings" });
+    expect(within(index).getByText("Blocking")).toBeTruthy();
+    expect(within(index).getByText("Non-blocking")).toBeTruthy();
+    fireEvent.click(
+      within(index).getByRole("button", {
+        name: /Cache key omits the tenant \(b\)/,
+      }),
+    );
+    expect(view.queryByRole("navigation", { name: "All findings" })).toBeNull();
+    expect(
+      view.getByRole("heading", { name: "Cache key omits the tenant (b)" }),
+    ).toBeTruthy();
+    expect(onStepChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies the bounded max-height only in docked fallback layout", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({ layout: "docked" }),
+    );
+    const form = formOf(view);
+    expect(form.getAttribute("data-ws-pr-review-layout")).toBe("docked");
+    expect(form.className).toContain("max-h-");
+  });
+});

@@ -261,6 +261,7 @@ export interface FindingStepProps {
   environmentId: string | null;
   disabled: boolean;
   tall: boolean;
+  inline?: boolean;
 }
 
 export function FindingStep({
@@ -286,6 +287,7 @@ export function FindingStep({
   environmentId,
   disabled,
   tall,
+  inline = false,
 }: FindingStepProps) {
   const { orientation, assessment, explanation } = finding;
   const verification = assessment.verification;
@@ -391,7 +393,14 @@ export function FindingStep({
       </div>
 
       <div className="mt-3 grid min-w-0 grid-cols-1 gap-x-5 gap-y-4 @min-[44rem]/finding:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:top-0 @min-[44rem]/finding:self-start">
+        <div
+          className={cn(
+            "min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:self-start",
+            inline && !tall
+              ? "@min-[44rem]/finding:top-[var(--ws-pr-review-sticky-top,0.75rem)]"
+              : "@min-[44rem]/finding:top-0",
+          )}
+        >
           <div className="mb-1.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
               {fileLink}
@@ -423,6 +432,7 @@ export function FindingStep({
             highlight={highlight}
             peek={peek ? { ...peek, code: peekCode } : null}
             tall={tall}
+            inline={inline}
             onRetry={onRetryCode}
           />
           {displayCode ? (
@@ -545,6 +555,7 @@ export function FindingStep({
                 onRecheck={onRecheck}
                 textareaRef={commentRef}
                 tall={tall}
+                inline={inline}
               />
               {note.open ? <NoteDrawer {...note} disabled={disabled} /> : null}
             </section>

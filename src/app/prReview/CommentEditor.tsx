@@ -339,6 +339,7 @@ export interface CommentEditorProps {
   onRecheck: (note: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   tall: boolean;
+  inline?: boolean;
 }
 
 export function CommentEditor({
@@ -354,6 +355,7 @@ export function CommentEditor({
   onRecheck,
   textareaRef,
   tall,
+  inline = false,
 }: CommentEditorProps) {
   const comment = draft.comment;
   const target = comment.target;
@@ -551,7 +553,11 @@ export function CommentEditor({
         <div
           className={cn(
             "min-w-0 overflow-y-auto",
-            tall ? "max-h-[min(50dvh,32rem)]" : "max-h-[min(22rem,40dvh)]",
+            tall
+              ? "max-h-[min(50dvh,32rem)]"
+              : inline
+                ? "max-h-[min(32rem,55dvh)]"
+                : "max-h-[min(22rem,40dvh)]",
           )}
         >
           {activeView === "markdown" ? (

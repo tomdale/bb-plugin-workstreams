@@ -331,6 +331,8 @@ export interface FindingCodeProps {
   /** A trace step being hovered or focused: the File view shows its line. */
   peek: { path: string; line: number; code: PrReviewCode | null } | null;
   tall: boolean;
+  /** Rendered inline in the timeline with natural card height. */
+  inline?: boolean;
   /** Loads the code again after a failed load. */
   onRetry?: () => void;
 }
@@ -345,6 +347,7 @@ export function FindingCode({
   highlight,
   peek,
   tall,
+  inline = false,
   onRetry,
 }: FindingCodeProps) {
   const peeking = peek !== null;
@@ -357,7 +360,9 @@ export function FindingCode({
     : highlight;
   const heightClass = tall
     ? "max-h-[min(60dvh,40rem)]"
-    : "max-h-[min(18rem,32dvh)]";
+    : inline
+      ? "max-h-[min(32rem,55dvh)]"
+      : "max-h-[min(18rem,32dvh)]";
   const hasPatch = Boolean(code?.patch);
   const content = shownCode ? fileContent(shownCode, side) : null;
 

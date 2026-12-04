@@ -1,16 +1,21 @@
 /**
  * Where the pull request review card lives and how it talks to the server.
  *
- * The composer's question banner (`QuestionAnchor`) draws the card from the
- * first streamed finding on and keeps that one instance mounted while the
- * review moves from streaming to awaiting review to recoverable. When the
- * agent finalizes, BB mounts `PrReviewInteraction` in its pending-interaction
- * shell; it registers BB's `submit` and `cancel` with the bridge in
- * `active.ts` and leaves only the marker that hides the shell. A composer
- * without the banner gets the card inside the shell instead, and the Queue
- * draws it with `PrReviewQueueCard`.
+ * Inside a BB thread, `QuestionAnchor` owns one `PrReviewSurface` from the
+ * first streamed finding on and portals it inline into the end of BB's
+ * timeline column (`timelineHost.ts`), so the review scrolls naturally below
+ * the agent's response instead of floating over thread content above the
+ * composer. When the reader scrolls away from the inline review, a
+ * zero-height jump button floats at the bottom edge of the thread.
+ *
+ * When the agent finalizes, BB mounts `PrReviewInteraction` in its
+ * pending-interaction shell; it registers BB's `submit` and `cancel` with
+ * the bridge in `active.ts` and leaves only the marker that hides the shell.
+ * A surface without a thread timeline falls back to rendering docked in
+ * place, and the Queue draws it with `PrReviewQueueCard`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   experimental_useThread,
   useRpc,
@@ -36,12 +41,22 @@ import {
 } from "./active.ts";
 import { PrReviewForm, type SaveDraftInput } from "./PrReviewForm.tsx";
 import { usePrReviewSession, usePublishPrReviewSession } from "./store.ts";
+import { useTimelineReviewHost } from "./timelineHost.ts";
 import { hostProvides } from "./ui.tsx";
 
 type Pending = NonNullable<ReturnType<typeof usePendingQuestion>>;
 export type PrReviewPending = Pending & { payload: PrReviewPayload };
 
 const CARD_LABEL = "Pull request review needs your decisions";
+
+/**
+ * Inline timeline container for an active pull request review. Uses
+ * `overflow-x-clip` rather than `overflow-hidden` so sticky code columns
+ * still stick against BB's thread scroller, and pairs a neutral timeline
+ * card surface with a quiet active-review border.
+ */
+export const INLINE_REVIEW_CARD_CLASS =
+  "@container/question relative mx-auto my-3 w-full min-w-0 max-w-4xl overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_34%,var(--border))] bg-card/60 px-4 py-3 text-foreground";
 
 /** The thread's environment, for opening files at the reviewed commit. */
 function useEnvironmentId(threadId: string): string | null {
@@ -85,12 +100,14 @@ function useSessionIo(threadId: string, session: string | null) {
   return { rpc, loadCode, saveDraft };
 }
 
-function ShowButton({
-  onShow,
+function FloatingReviewButton({
+  label,
+  onClick,
   error,
 }: {
-  onShow: () => void;
-  error: string | null;
+  label: string;
+  onClick: () => void;
+  error?: string | null;
 }) {
   return (
     <div className="relative mx-auto h-0 w-full max-w-4xl">
@@ -99,13 +116,13 @@ function ShowButton({
         variant="outline"
         size="sm"
         className="absolute bottom-3 right-1 h-8 gap-2 rounded-full border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-md hover:bg-accent max-md:pointer-coarse:h-10" // slop-ok: 2 Matches QuestionCard and RecapCard restore pill
-        onClick={onShow}
+        onClick={onClick}
       >
         <span
           aria-hidden="true"
           className="size-1.5 rounded-full bg-current text-(--ws-needs-input-text)"
         />
-        Show PR review
+        {label}
       </Button>
       {error ? (
         <p role="alert" className="sr-only">
@@ -120,6 +137,10 @@ export interface PrReviewSurfaceProps {
   threadId: string;
   /** The durable pending review, when the agent has finalized it. */
   pending: PrReviewPending | null;
+  /** The composer banner element, used to resolve this pane's timeline column. */
+  anchor?: HTMLElement | null;
+  /** Wait for `anchor` to attach on mount before mounting the form, avoiding portal remounts. */
+  expectAnchor?: boolean;
   /** BB's interaction callbacks when this mount received them itself. */
   directLive?: LiveReview | null;
   /** BB holds a native waiter for this thread (recovery is not available). */
@@ -128,12 +149,15 @@ export interface PrReviewSurfaceProps {
 
 /**
  * The review card for a thread: the active streaming or awaiting session,
- * or the pending review's session. Rendered by the composer banner, or by
- * the interaction shell when the composer has no banner.
+ * or the pending review's session. Portaled inline into the thread's
+ * timeline column when available, with a docked fallback when mounted
+ * outside a thread timeline scroller.
  */
 export function PrReviewSurface({
   threadId,
   pending,
+  anchor = null,
+  expectAnchor = false,
   directLive = null,
   native = false,
 }: PrReviewSurfaceProps) {
@@ -160,9 +184,25 @@ export function PrReviewSurface({
   const environmentId = useEnvironmentId(threadId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scrollOnShowRef = useRef(false);
 
   // A new interaction (or none) after a send means the agent took it.
   useEffect(() => setBusy(false), [live?.interactionId, pending?.id]);
+
+  const hasOpenSession = Boolean(
+    session &&
+    (session.status === "streaming" ||
+      session.status === "awaiting_review" ||
+      pending),
+  );
+  const isHidden = Boolean(session?.hidden || pending?.hidden);
+  const timeline = useTimelineReviewHost(anchor, hasOpenSession && !isHidden);
+
+  useEffect(() => {
+    if (!timeline.target || !scrollOnShowRef.current) return;
+    scrollOnShowRef.current = false;
+    timeline.scrollToReview("smooth");
+  }, [timeline]);
 
   const onSubmit = (response: PrReviewResponse) => {
     setBusy(true);
@@ -197,43 +237,90 @@ export function PrReviewSurface({
 
   const setHidden = (hidden: boolean) => {
     setError(null);
+    if (!hidden) scrollOnShowRef.current = true;
     const calls: Promise<unknown>[] = [saveDraft({ hidden })];
     if (pending)
       calls.push(
         rpc.call("question_hide", { threadId, id: pending.id, hidden }),
       );
-    void Promise.all(calls).catch(() =>
+    void Promise.all(calls).catch(() => {
+      scrollOnShowRef.current = false;
       setError(
         hidden
           ? "Couldn't dismiss the pull request review."
           : "Couldn't show the pull request review.",
-      ),
-    );
+      );
+    });
   };
 
-  if (!session) return null;
-  if (
-    session.status !== "streaming" &&
-    session.status !== "awaiting_review" &&
-    !pending
-  )
-    return null;
-  if (session.hidden || pending?.hidden)
-    return <ShowButton onShow={() => setHidden(false)} error={error} />;
+  if (!session || !hasOpenSession) return null;
+  if (isHidden) {
+    return (
+      <FloatingReviewButton
+        label="Show PR review"
+        onClick={() => setHidden(false)}
+        error={error}
+      />
+    );
+  }
+  if (expectAnchor && !timeline.resolved) return null;
+
   const streaming = session.status === "streaming" && !live && !recoverable;
+  const submittable = Boolean(live) || recoverable;
+
+  if (timeline.target) {
+    return (
+      <>
+        {createPortal(
+          <div
+            className={INLINE_REVIEW_CARD_CLASS}
+            role="region"
+            aria-label={CARD_LABEL}
+            data-ws-pr-review-card=""
+            data-ws-pr-review-placement="timeline"
+          >
+            <PrReviewForm
+              key={session.session}
+              session={session}
+              streaming={streaming}
+              submittable={submittable}
+              loadCode={loadCode}
+              saveDraft={saveDraft}
+              onSubmit={onSubmit}
+              onDismiss={() => setHidden(true)}
+              busy={busy}
+              error={error}
+              environmentId={environmentId}
+              layout="inline"
+              onStepChange={timeline.revealTopIfClipped}
+            />
+          </div>,
+          timeline.target,
+        )}
+        {!timeline.inView ? (
+          <FloatingReviewButton
+            label="Jump to PR review"
+            onClick={() => timeline.scrollToReview()}
+          />
+        ) : null}
+      </>
+    );
+  }
+
   return (
     <div
       className={cn(QUESTION_CARD_CLASS, "overflow-hidden")}
       role="region"
       aria-label={CARD_LABEL}
       data-ws-pr-review-card=""
+      data-ws-pr-review-placement="docked"
       style={{ order: -1 }}
     >
       <PrReviewForm
         key={session.session}
         session={session}
         streaming={streaming}
-        submittable={Boolean(live) || recoverable}
+        submittable={submittable}
         loadCode={loadCode}
         saveDraft={saveDraft}
         onSubmit={onSubmit}
@@ -241,6 +328,7 @@ export function PrReviewSurface({
         busy={busy}
         error={error}
         environmentId={environmentId}
+        layout="docked"
       />
     </div>
   );
@@ -397,6 +485,7 @@ export function PrReviewQueueCard({
           busy={busy}
           error={error}
           environmentId={environmentId}
+          layout="docked"
         />
       ) : (
         <p className="m-0 text-[13px] text-muted-foreground">

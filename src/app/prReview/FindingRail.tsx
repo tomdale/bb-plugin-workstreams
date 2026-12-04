@@ -84,15 +84,25 @@ export interface FindingRailProps {
   step: ReviewStep;
   streaming: boolean;
   onSelect: (step: ReviewStep) => void;
+  /** Omits the bottom hairline when the parent header band draws its own. */
+  borderless?: boolean;
+  /** Optional toggle for the inline grouped findings index. */
+  indexToggle?: {
+    open: boolean;
+    onToggle: () => void;
+    controlsId: string;
+  };
 }
 
-/** The docked card's rail. */
+/** The card's compact progress rail. */
 export function FindingRail({
   session,
   drafts,
   step,
   streaming,
   onSelect,
+  borderless = false,
+  indexToggle,
 }: FindingRailProps) {
   const findings = session.findings;
   const expected = Math.max(
@@ -110,7 +120,12 @@ export function FindingRail({
       ? "Submit review"
       : `${index + 1} of ${findings.length}`;
   return (
-    <div className="mb-1.5 flex min-w-0 shrink-0 items-center gap-2.5 border-b border-border pb-1">
+    <div
+      className={cn(
+        "flex min-w-0 shrink-0 items-center gap-2.5",
+        borderless ? "pt-0.5" : "mb-1.5 border-b border-border pb-1",
+      )}
+    >
       <div
         role="group"
         aria-label="Findings"
@@ -122,24 +137,25 @@ export function FindingRail({
           const mark = markFor(finding, draft);
           const active = isActive(step, finding.id);
           return (
-            <button
-              key={finding.id}
-              type="button"
-              data-ws-pr-review-step=""
-              data-mark={mark}
-              aria-current={active ? "step" : undefined}
-              aria-label={`Finding ${position + 1} of ${expected}: ${finding.title}, ${MARK_LABEL[mark]}`}
-              onClick={() => onSelect({ kind: "finding", id: finding.id })}
-              className="group flex cursor-pointer items-center px-[3px] py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-[16px]"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "block h-[7px] rounded-full transition-all duration-150 motion-reduce:transition-none",
-                  dotClass(mark, active),
-                )}
-              />
-            </button>
+            <Hint key={finding.id} label={finding.title}>
+              <button
+                type="button"
+                data-ws-pr-review-step=""
+                data-mark={mark}
+                aria-current={active ? "step" : undefined}
+                aria-label={`Finding ${position + 1} of ${expected}: ${finding.title}, ${MARK_LABEL[mark]}`}
+                onClick={() => onSelect({ kind: "finding", id: finding.id })}
+                className="group flex cursor-pointer items-center px-[3px] py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-[16px]"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "block h-[7px] rounded-full transition-all duration-150 motion-reduce:transition-none",
+                    dotClass(mark, active),
+                  )}
+                />
+              </button>
+            </Hint>
           );
         })}
         {Array.from({ length: Math.max(0, pending) }, (_, slot) => (
@@ -180,13 +196,148 @@ export function FindingRail({
           </button>
         </Hint>
       </div>
-      <span
-        aria-live="polite"
-        className="ml-auto shrink-0 text-xs font-medium tabular-nums text-muted-foreground"
-      >
-        {progress}
-      </span>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        {indexToggle && findings.length > 1 ? (
+          <button
+            type="button"
+            aria-expanded={indexToggle.open}
+            aria-controls={indexToggle.controlsId}
+            onClick={indexToggle.onToggle}
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+          >
+            <Icon
+              name={indexToggle.open ? "ChevronDown" : "ChevronRight"}
+              className="size-3 shrink-0"
+              aria-hidden
+            />
+            All findings
+          </button>
+        ) : null}
+        <span
+          aria-live="polite"
+          className="text-xs font-medium tabular-nums text-muted-foreground"
+        >
+          {progress}
+        </span>
+      </div>
     </div>
+  );
+}
+
+const SHORT_DECISION: Partial<Record<Mark, string>> = {
+  post: "Approved",
+  skip: "Skipped",
+  discuss: "Discussing",
+};
+
+/** Collapsible inline findings index inside the timeline card. */
+export function InlineFindingIndex({
+  id,
+  session,
+  drafts,
+  step,
+  streaming,
+  onSelect,
+}: FindingRailProps & { id: string }) {
+  const groups = groupFindings(session.findings);
+  const expected = Math.max(
+    session.expectedCount ?? session.findings.length,
+    session.findings.length,
+  );
+  const pending = streaming ? expected - session.findings.length : 0;
+  return (
+    <nav
+      id={id}
+      aria-label="All findings"
+      data-ws-pr-review-index=""
+      onKeyDown={moveFocus}
+      className="-mx-4 mb-3 border-b border-border/70 bg-background/40 px-4 py-2.5"
+    >
+      <div className="space-y-2.5">
+        {groups.map((group) => (
+          <div key={group.disposition}>
+            <h4 className="m-0 mb-1 px-2 text-xs font-semibold text-muted-foreground">
+              {group.heading}
+            </h4>
+            <ul className="m-0 list-none space-y-0.5 p-0">
+              {group.findings.map((finding) => {
+                const draft = drafts[finding.id]!;
+                const mark = markFor(finding, draft);
+                const active = isActive(step, finding.id);
+                const decision = SHORT_DECISION[mark];
+                return (
+                  <li key={finding.id}>
+                    <button
+                      type="button"
+                      data-ws-pr-review-step=""
+                      aria-current={active ? "step" : undefined}
+                      aria-label={`${finding.title}, ${MARK_LABEL[mark]}`}
+                      onClick={() =>
+                        onSelect({ kind: "finding", id: finding.id })
+                      }
+                      className={cn(
+                        "flex w-full cursor-pointer items-baseline gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] leading-[1.4] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                        active
+                          ? "bg-accent text-foreground"
+                          : "text-foreground/90 hover:bg-state-hover hover:text-foreground",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-[5px] block h-[7px] shrink-0 self-start rounded-full",
+                          dotClass(mark, false),
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        {finding.title}
+                      </span>
+                      {decision ? (
+                        <span
+                          className={cn(
+                            "shrink-0 text-xs font-medium",
+                            mark === "post"
+                              ? "text-(--ws-complete-text)"
+                              : mark === "discuss"
+                                ? "text-(--ws-needs-input-text)"
+                                : "text-muted-foreground",
+                          )}
+                        >
+                          {decision}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {pending > 0 ? (
+          <p className="m-0 flex items-center gap-2 px-2 text-xs text-muted-foreground">
+            <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+            {plural(pending, "more finding")} on the way
+          </p>
+        ) : null}
+        <div className="border-t border-border/60 pt-2">
+          <button
+            type="button"
+            data-ws-pr-review-step=""
+            aria-current={step.kind === "submit" ? "step" : undefined}
+            onClick={() => onSelect({ kind: "submit" })}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+              step.kind === "submit"
+                ? "bg-accent text-foreground"
+                : "text-foreground hover:bg-state-hover",
+            )}
+          >
+            <Icon name="Check" className="size-3.5 shrink-0" aria-hidden />
+            Submit review
+          </button>
+        </div>
+      </div>
+    </nav>
   );
 }
 
