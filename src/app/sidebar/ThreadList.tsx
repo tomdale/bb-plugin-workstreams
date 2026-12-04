@@ -124,12 +124,11 @@ import { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { ActiveThreadProvider } from "./activeThread.tsx";
 import { SidebarThreadRow } from "./SidebarThreadRow.tsx";
 import type { PullRequestPlacement } from "./PullRequestList.tsx";
-import { placePullRequests } from "./pullRequestGroups.ts";
 import {
-  pullRequestSubPath,
-  workstreamIdsWithPullRequests,
-} from "../pullRequests/model.ts";
-import { usePullRequestSelector } from "../pullRequests/store.ts";
+  pullRequestScopes as scopePullRequests,
+  type PullRequestScopes,
+} from "./pullRequestGroups.ts";
+import { pullRequestSubPath } from "../pullRequests/model.ts";
 import { shareJson } from "../structuralSharing.ts";
 import {
   Band,
@@ -212,37 +211,19 @@ function ThreadList({
     previousArrangement.current = shared;
     return shared;
   }, [projection, groupSort, ws.workstreams]);
-  // A workstream holding a tracked pull request keeps its header while it has
-  // no thread. Only the set of such workstreams matters here: a poll that
-  // changes a pull request's status leaves this, and so the list, alone.
-  const pullRequestWorkstreams = usePullRequestSelector(
-    (state) =>
-      ws.showPullRequests ? workstreamIdsWithPullRequests(state.items) : [],
-    String(ws.showPullRequests),
-  );
-  const placed = useMemo(
+  // Each group lists the pull requests its threads link. Only which threads a
+  // group lists matters here: a poll that changes a pull request's status
+  // leaves this, and so the list, alone.
+  const arrangement = arrangedGroups;
+  const placedScopes = useMemo<PullRequestScopes>(
     () =>
-      placePullRequests({
-        arrangement: arrangedGroups,
-        workstreamIds:
-          ws.server.loaded && ws.showPullRequests ? pullRequestWorkstreams : [],
-        all: projection.all,
-        tree: ws.workstreams,
-        sort: groupSort,
-      }),
-    [
-      arrangedGroups,
-      pullRequestWorkstreams,
-      ws.server.loaded,
-      ws.showPullRequests,
-      projection.all,
-      ws.workstreams,
-      groupSort,
-    ],
+      ws.server.loaded && ws.showPullRequests
+        ? scopePullRequests(arrangedGroups)
+        : {},
+    [arrangedGroups, ws.server.loaded, ws.showPullRequests],
   );
-  const arrangement = placed.arrangement;
-  const previousScopes = useRef(placed.scopes);
-  const pullRequestScopes = shareJson(previousScopes.current, placed.scopes);
+  const previousScopes = useRef(placedScopes);
+  const pullRequestScopes = shareJson(previousScopes.current, placedScopes);
   previousScopes.current = pullRequestScopes;
   const {
     focused: focusedGroups,
@@ -880,7 +861,7 @@ function ThreadList({
       populatedGroups.length +
       dormantGroups.length +
       projection.other.total >
-      0 || placed.otherHasPullRequests;
+    0;
   const workstreamsCollapsed = isCollapsed(WORKSTREAMS_FOLD, false);
   /**
    * The heading over the workstreams, holding the organizing suggestions'
@@ -930,7 +911,7 @@ function ThreadList({
         >
           {renderGroupList(populatedGroups, "populated")}
         </SortableContext>
-        {other.total > 0 || placed.otherHasPullRequests
+        {other.total > 0
           ? listedGroup(
               other,
               "other",

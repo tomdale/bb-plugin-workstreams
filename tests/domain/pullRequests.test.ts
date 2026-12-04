@@ -5,7 +5,12 @@ import {
   PULL_REQUEST_RETRY_MAX_MS,
   PULL_REQUEST_TERMINAL_TTL_MS,
   derivePullRequestStatus,
+  hasMergeConflicts,
+  needsReReview,
   parsePullRequestUrl,
+  pullRequestSnapshotSchema,
+  pullRequestsForThread,
+  pullRequestsForThreads,
   pullRequestPollDelayMs,
   pullRequestReadSchema,
   pullRequestRetryDelayMs,
@@ -14,10 +19,14 @@ import {
   terminalExpiry,
   trackedFromRead,
   trackedPullRequestSchema,
+  viewerRole,
   type PullRequestCheck,
   type PullRequestRead,
   type PullRequestStatus,
+  type PullRequestThreadLink,
+  type TrackedPullRequest,
 } from "../../src/domain/pullRequests.ts";
+import { READ_DETAILS } from "./pull-request-read.ts";
 
 const check = (
   name: string,
@@ -48,6 +57,7 @@ const read = (overrides: Partial<PullRequestRead> = {}): PullRequestRead => ({
   mergeStateStatus: "CLEAN",
   mergeable: "MERGEABLE",
   reviewDecision: null,
+  ...READ_DETAILS,
   checks: [],
   ...overrides,
 });
@@ -279,9 +289,8 @@ describe("rows", () => {
     hostname: "github.com",
     repository: "acme/shelves",
     number: 7,
-    workstreamId: "ws_1",
-    threadId: "t_1",
     hostId: "host_1",
+    links: [],
   };
 
   it("builds a row that matches the shared schema", () => {
@@ -316,5 +325,304 @@ describe("rows", () => {
     const b = trackedFromRead(identity, read(), 9000);
     expect(sameTrackedContent(a, b)).toBe(true);
     expect(sameTrackedContent(a, { ...b, error: "offline" })).toBe(false);
+  });
+});
+
+describe("snapshots from before the detail fields", () => {
+  it("decode with every new field at its default", () => {
+    const legacy = {
+      ...trackedFromRead(
+        {
+          id: "pr_1",
+          url: "https://github.com/acme/shelves/pull/7",
+          hostname: "github.com",
+          repository: "acme/shelves",
+          number: 7,
+          hostId: "host_1",
+          links: [],
+        },
+        read(),
+        1000,
+      ),
+      workstreamId: "ws_old",
+      threadId: "t_old",
+    } as Record<string, unknown>;
+    for (const key of [
+      "author",
+      "viewerLogin",
+      "updatedAt",
+      "headRefOid",
+      "mergeable",
+      "mergeStateStatus",
+      "reviewDecision",
+      "autoMerge",
+      "commitsCount",
+      "latestCommitAt",
+      "reviews",
+      "reviewRequests",
+      "reviewThreadsTotal",
+      "unresolvedReviewThreads",
+      "reviewThreads",
+      "commentsTotal",
+      "comments",
+      "links",
+    ])
+      delete legacy[key];
+    const parsed = pullRequestSnapshotSchema.parse(legacy);
+    expect(parsed).toMatchObject({
+      author: null,
+      viewerLogin: null,
+      headRefOid: "",
+      mergeable: null,
+      autoMerge: null,
+      commitsCount: 0,
+      reviews: [],
+      reviewRequests: [],
+      reviewThreads: [],
+      unresolvedReviewThreads: 0,
+      comments: [],
+      commentsTotal: 0,
+    });
+    expect(parsed).not.toHaveProperty("workstreamId");
+    expect(parsed).not.toHaveProperty("threadId");
+  });
+});
+
+const link = (
+  threadId: string,
+  overrides: Partial<PullRequestThreadLink> = {},
+): PullRequestThreadLink => ({
+  threadId,
+  source: "explicit",
+  role: null,
+  position: 0,
+  createdAt: 0,
+  ...overrides,
+});
+
+const tracked = (
+  overrides: Partial<TrackedPullRequest> = {},
+): TrackedPullRequest => ({
+  ...trackedFromRead(
+    {
+      id: `pr_${overrides.number ?? 7}`,
+      url: `https://github.com/acme/shelves/pull/${overrides.number ?? 7}`,
+      hostname: "github.com",
+      repository: "acme/shelves",
+      number: overrides.number ?? 7,
+      hostId: "host_1",
+      links: [link("t1")],
+    },
+    read(),
+    1000,
+  ),
+  ...overrides,
+});
+
+const review = (
+  author: string,
+  state: string,
+  commitOid: string,
+  submittedAt = "2026-03-01T10:00:00Z",
+) => ({
+  id: `r-${author}-${submittedAt}`,
+  author,
+  state,
+  submittedAt,
+  commitOid,
+});
+
+describe("the viewer", () => {
+  it("is the author when GitHub says the login wrote it", () => {
+    expect(viewerRole(tracked({ author: "Octo", viewerLogin: "octo" }))).toBe(
+      "author",
+    );
+  });
+
+  it("is asked to review when GitHub has a request for the login", () => {
+    expect(
+      viewerRole(
+        tracked({
+          author: "someone",
+          viewerLogin: "octo",
+          reviewRequests: ["octo", "team:infra"],
+          reviews: [review("octo", "COMMENTED", "abc123")],
+        }),
+      ),
+    ).toBe("review-requested");
+  });
+
+  it("is a reviewer once the login has reviewed", () => {
+    expect(
+      viewerRole(
+        tracked({
+          author: "someone",
+          viewerLogin: "octo",
+          reviews: [review("octo", "APPROVED", "abc123")],
+        }),
+      ),
+    ).toBe("reviewer");
+  });
+
+  it("falls back to the role a thread gave its link", () => {
+    expect(
+      viewerRole(tracked({ links: [link("t1", { role: "author" })] })),
+    ).toBe("author");
+    expect(
+      viewerRole(
+        tracked({
+          author: "someone",
+          viewerLogin: "octo",
+          links: [link("t1", { role: "review" })],
+        }),
+      ),
+    ).toBe("review-requested");
+    // GitHub's author outranks a thread that says it wrote it.
+    expect(
+      viewerRole(
+        tracked({
+          author: "someone",
+          viewerLogin: "octo",
+          links: [link("t1", { role: "author" })],
+        }),
+      ),
+    ).toBe("other");
+    expect(
+      viewerRole(tracked({ author: "someone", viewerLogin: "octo" })),
+    ).toBe("other");
+  });
+});
+
+describe("needsReReview", () => {
+  const base = { author: "someone", viewerLogin: "octo", headRefOid: "new" };
+
+  it("asks again when the viewer requested changes on an older head", () => {
+    expect(
+      needsReReview(
+        tracked({
+          ...base,
+          reviews: [review("octo", "CHANGES_REQUESTED", "old")],
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not ask while the head is the commit the changes were requested on", () => {
+    expect(
+      needsReReview(
+        tracked({
+          ...base,
+          reviews: [review("octo", "CHANGES_REQUESTED", "new")],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("goes by the viewer's latest verdict", () => {
+    expect(
+      needsReReview(
+        tracked({
+          ...base,
+          reviews: [
+            review("octo", "CHANGES_REQUESTED", "old", "2026-03-01T10:00:00Z"),
+            review("octo", "APPROVED", "older", "2026-03-02T10:00:00Z"),
+          ],
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      needsReReview(
+        tracked({
+          ...base,
+          reviews: [review("other", "CHANGES_REQUESTED", "old")],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("asks when GitHub has a pending request for the viewer", () => {
+    expect(needsReReview(tracked({ ...base, reviewRequests: ["OCTO"] }))).toBe(
+      true,
+    );
+  });
+
+  it("asks nothing without a viewer, or once the pull request ended", () => {
+    expect(
+      needsReReview(
+        tracked({ ...base, viewerLogin: null, reviewRequests: ["octo"] }),
+      ),
+    ).toBe(false);
+    expect(
+      needsReReview(
+        tracked({ ...base, status: "merged", reviewRequests: ["octo"] }),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("hasMergeConflicts", () => {
+  it("is true for CONFLICTING or DIRTY", () => {
+    expect(
+      hasMergeConflicts({ mergeable: "CONFLICTING", mergeStateStatus: null }),
+    ).toBe(true);
+    expect(
+      hasMergeConflicts({ mergeable: "UNKNOWN", mergeStateStatus: "DIRTY" }),
+    ).toBe(true);
+    expect(
+      hasMergeConflicts({ mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" }),
+    ).toBe(false);
+    expect(hasMergeConflicts({ mergeable: null, mergeStateStatus: null })).toBe(
+      false,
+    );
+  });
+});
+
+describe("pull requests by thread", () => {
+  const first = tracked({
+    number: 1,
+    status: "draft",
+    links: [link("t1", { position: 1, createdAt: 20 }), link("t2")],
+  });
+  const second = tracked({
+    number: 2,
+    status: "ready",
+    links: [link("t1", { position: 0, createdAt: 30 })],
+  });
+  const third = tracked({
+    number: 3,
+    status: "merged",
+    expiresAt: 5_000,
+    links: [link("t1", { position: 1, createdAt: 10 }), link("t3")],
+  });
+
+  it("lists one thread's pull requests by link position, then link time", () => {
+    expect(
+      pullRequestsForThread([first, second, third], "t1").map((p) => p.number),
+    ).toEqual([2, 3, 1]);
+    expect(
+      pullRequestsForThread([first, second, third], "t2").map((p) => p.number),
+    ).toEqual([1]);
+    expect(pullRequestsForThread([first], "nobody")).toEqual([]);
+  });
+
+  it("lists the pull requests of several threads once each, ready first", () => {
+    expect(
+      pullRequestsForThreads(
+        [first, second, third],
+        ["t1", "t2", "t3"],
+        1_000,
+      ).map((p) => p.number),
+    ).toEqual([2, 1, 3]);
+  });
+
+  it("leaves out a settled pull request whose hour is up", () => {
+    expect(
+      pullRequestsForThreads(
+        [first, second, third],
+        new Set(["t1"]),
+        5_000,
+      ).map((p) => p.number),
+    ).toEqual([2, 1]);
+    expect(pullRequestsForThreads([first], [], 0)).toEqual([]);
   });
 });

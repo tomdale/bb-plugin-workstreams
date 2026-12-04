@@ -17,6 +17,14 @@ type FakePr = {
   nodes: Node[];
   /** Changes the head commit after this many reads of its checks. */
   headChangesAfter?: number;
+  /** More first-page fields, as GitHub would send them. */
+  extra?: Record<string, unknown>;
+  /** The commits connection's count and the head's commit time. */
+  commits?: { totalCount: number; committedDate: string };
+  /** An error GitHub reports at this path below the pull request. */
+  errorAt?: string[];
+  /** A continuation page with no checks connection. */
+  dropRollupOnPages?: boolean;
 };
 
 const url = (n: number) => `https://github.com/acme/shelves/pull/${n}`;
@@ -65,7 +73,10 @@ const status = (context: string, state: string): Node => ({
  * A GitHub that serves the fake pull requests keyed by URL, a hundred checks a
  * page, and records every document it was sent.
  */
-function github(prs: Record<string, FakePr | "missing" | "forbidden">) {
+function github(
+  prs: Record<string, FakePr | "missing" | "forbidden">,
+  root: { viewer?: string | null; noData?: boolean } = {},
+) {
   const documents: string[] = [];
   const reads = new Map<string, number>();
   const runner: GhRunner = async (_args, stdin) => {
@@ -73,6 +84,23 @@ function github(prs: Record<string, FakePr | "missing" | "forbidden">) {
     documents.push(query);
     const data: Record<string, unknown> = {};
     const errors: Node[] = [];
+    if (query.includes("viewer { login }") && root.viewer !== undefined)
+      data.viewer = root.viewer === null ? null : { login: root.viewer };
+    if (root.noData)
+      return {
+        code: 1,
+        stdout: JSON.stringify({
+          data: null,
+          errors: [
+            {
+              type: "FORBIDDEN",
+              path: ["viewer"],
+              message: "Resource not accessible by integration",
+            },
+          ],
+        }),
+        stderr: "",
+      };
     for (const [, alias, target, rest] of query.matchAll(
       /(\w+): resource\(url: "([^"]+)"\) \{ \.\.\. on PullRequest \{ (.*)\} \}/g,
     )) {
@@ -124,26 +152,40 @@ function github(prs: Record<string, FakePr | "missing" | "forbidden">) {
               mergeStateStatus: pr.mergeStateStatus ?? "CLEAN",
               mergeable: "MERGEABLE",
               reviewDecision: null,
+              ...pr.extra,
             }),
         commits: {
+          ...(pr.commits ? { totalCount: pr.commits.totalCount } : {}),
           nodes: [
             {
               commit: {
                 oid,
-                statusCheckRollup: {
-                  contexts: {
-                    nodes: pr.nodes.slice(start, end),
-                    pageInfo: {
-                      hasNextPage: end < pr.nodes.length,
-                      endCursor: String(end),
-                    },
-                  },
-                },
+                ...(pr.commits
+                  ? { committedDate: pr.commits.committedDate }
+                  : {}),
+                statusCheckRollup:
+                  cursor && pr.dropRollupOnPages
+                    ? null
+                    : {
+                        contexts: {
+                          nodes: pr.nodes.slice(start, end),
+                          pageInfo: {
+                            hasNextPage: end < pr.nodes.length,
+                            endCursor: String(end),
+                          },
+                        },
+                      },
               },
             },
           ],
         },
       };
+      if (pr.errorAt && !cursor)
+        errors.push({
+          type: "INSUFFICIENT_SCOPES",
+          path: [alias, ...pr.errorAt],
+          message: "Your token has not been granted the required scopes.",
+        });
     }
     const body = JSON.stringify({ data, ...(errors.length ? { errors } : {}) });
     // gh exits non-zero when GraphQL returned errors, with the data on stdout.
@@ -634,5 +676,225 @@ describe("running gh", () => {
       await expect(running).rejects.toThrow("The read was canceled.");
       expect(Date.now() - aborted).toBeLessThan(2000);
     });
+  });
+});
+
+describe("reading reviews, conversation, and the viewer", () => {
+  const comment = (id: string, body: string, login: string | null = "rev") => ({
+    id,
+    author: login === null ? null : { login },
+    createdAt: "2026-03-01T11:00:00Z",
+    updatedAt: "2026-03-01T11:05:00Z",
+    body,
+  });
+  const rich: FakePr = {
+    nodes: [run("test", "SUCCESS")],
+    commits: { totalCount: 7, committedDate: "2026-03-01T09:00:00Z" },
+    extra: {
+      author: { login: "octo" },
+      updatedAt: "2026-03-01T12:00:00Z",
+      autoMergeRequest: {
+        enabledAt: "2026-03-01T12:30:00Z",
+        mergeMethod: "SQUASH",
+      },
+      latestOpinionatedReviews: {
+        nodes: [
+          {
+            id: "rv1",
+            author: { login: "rev" },
+            state: "CHANGES_REQUESTED",
+            submittedAt: "2026-03-01T10:00:00Z",
+            commit: { oid: "old1" },
+          },
+          { id: null, state: "APPROVED" },
+        ],
+      },
+      reviewRequests: {
+        nodes: [
+          { requestedReviewer: { __typename: "User", login: "octo" } },
+          { requestedReviewer: { __typename: "Team", slug: "infra" } },
+          { requestedReviewer: { __typename: "User", login: "octo" } },
+          { requestedReviewer: null },
+        ],
+      },
+      reviewThreads: {
+        totalCount: 40,
+        nodes: [
+          {
+            id: "th1",
+            isResolved: false,
+            isOutdated: false,
+            path: "src/a.ts",
+            line: 12,
+            comments: {
+              totalCount: 5,
+              nodes: [
+                comment("c1", "Please rename\nthis"),
+                comment("c2", "Done", null),
+              ],
+            },
+          },
+          {
+            id: "th2",
+            isResolved: true,
+            isOutdated: true,
+            path: null,
+            line: null,
+            comments: { totalCount: 1, nodes: [] },
+          },
+        ],
+      },
+      comments: {
+        totalCount: 11,
+        nodes: [
+          comment("k1", "x".repeat(2000)),
+          comment("k2", "\u001b[31mred\u001b[0m"),
+        ],
+      },
+    },
+  };
+
+  it("reads the viewer once per document and every detail field", async () => {
+    const { runner, documents } = github(
+      { [url(1)]: rich, [url(2)]: { nodes: [] } },
+      { viewer: "octo" },
+    );
+    const [one, two] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1), url(2)],
+    });
+    expect(documents[0]!.match(/viewer \{ login \}/g)).toHaveLength(1);
+    const pr = found(one);
+    expect(pr).toMatchObject({
+      viewerLogin: "octo",
+      author: "octo",
+      updatedAt: "2026-03-01T12:00:00Z",
+      autoMerge: { enabledAt: "2026-03-01T12:30:00Z", mergeMethod: "SQUASH" },
+      commitsCount: 7,
+      latestCommitAt: "2026-03-01T09:00:00Z",
+      reviews: [
+        {
+          id: "rv1",
+          author: "rev",
+          state: "CHANGES_REQUESTED",
+          submittedAt: "2026-03-01T10:00:00Z",
+          commitOid: "old1",
+        },
+      ],
+      reviewRequests: ["octo", "team:infra"],
+      reviewThreadsTotal: 40,
+      unresolvedReviewThreads: 1,
+      commentsTotal: 11,
+    });
+    expect(pr.reviewThreads).toEqual([
+      {
+        id: "th1",
+        isResolved: false,
+        isOutdated: false,
+        path: "src/a.ts",
+        line: 12,
+        commentsCount: 5,
+        comments: [
+          {
+            id: "c1",
+            author: "rev",
+            createdAt: "2026-03-01T11:00:00Z",
+            updatedAt: "2026-03-01T11:05:00Z",
+            body: "Please rename this",
+          },
+          expect.objectContaining({ id: "c2", author: null, body: "Done" }),
+        ],
+      },
+      expect.objectContaining({
+        id: "th2",
+        isResolved: true,
+        commentsCount: 1,
+      }),
+    ]);
+    expect(pr.comments[0]!.body).toHaveLength(600);
+    expect(pr.comments[0]!.body.endsWith("…")).toBe(true);
+    expect(pr.comments[1]!.body).toBe("red");
+    // A pull request GitHub says little about reads with empty details.
+    expect(found(two)).toMatchObject({
+      viewerLogin: "octo",
+      author: null,
+      autoMerge: null,
+      reviews: [],
+      reviewRequests: [],
+      reviewThreads: [],
+      comments: [],
+    });
+  });
+
+  it("asks GitHub for every detail field", () => {
+    const query = buildQuery([{ alias: "p0", url: url(1), cursor: null }]);
+    for (const field of [
+      "viewer { login }",
+      "author { login }",
+      "updatedAt",
+      "autoMergeRequest { enabledAt mergeMethod }",
+      "commits(last: 1) { totalCount",
+      "committedDate",
+      "latestOpinionatedReviews(last: 20)",
+      "reviewRequests(first: 20)",
+      "... on Team { slug }",
+      "reviewThreads(last: 30) { totalCount",
+      "comments(last: 2)",
+      "comments(last: 10) { totalCount",
+    ])
+      expect(query).toContain(field);
+    expect(
+      buildQuery([{ alias: "n0", url: url(1), cursor: "100" }]),
+    ).not.toContain("viewer");
+  });
+
+  it("leaves a detail field empty when GitHub errors inside it", async () => {
+    const { runner } = github({
+      [url(1)]: {
+        ...rich,
+        errorAt: ["reviewRequests", "nodes", "1", "requestedReviewer", "slug"],
+      },
+    });
+    const [lookup] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1)],
+    });
+    expect(found(lookup).title).toBe("Shelf labels");
+  });
+
+  it("still fails a pull request for an error in a field it needs", async () => {
+    const { runner } = github({
+      [url(1)]: { ...rich, errorAt: ["commits"] },
+    });
+    const [lookup] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1)],
+    });
+    expect(lookup).toMatchObject({ outcome: "failed", failure: "auth" });
+  });
+
+  it("reports a document with no data as GitHub's error, not a missing pull request", async () => {
+    const { runner } = github({ [url(1)]: rich }, { noData: true });
+    const lookups = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1), url(2)],
+    });
+    for (const lookup of lookups)
+      expect(lookup).toMatchObject({ outcome: "failed", failure: "auth" });
+  });
+
+  it("fails rather than stop early when a later page has no checks", async () => {
+    const nodes = Array.from({ length: 150 }, (_, i) =>
+      run(`job-${i}`, "SUCCESS"),
+    );
+    const { runner } = github({
+      [url(1)]: { nodes, dropRollupOnPages: true },
+    });
+    const [lookup] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1)],
+    });
+    expect(lookup).toMatchObject({ outcome: "failed", failure: "unavailable" });
+    expect((lookup as { message: string }).message).toMatch(/page of checks/);
   });
 });

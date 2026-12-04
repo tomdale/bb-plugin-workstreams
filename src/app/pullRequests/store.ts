@@ -62,7 +62,7 @@ class PullRequestStore {
       do {
         this.again = false;
         try {
-          const { items } = await this.rpc.call("trackedPullRequests", {});
+          const { items } = await this.rpc.call("pullRequests", {});
           this.publish({ status: "ready", items });
         } catch {
           // Keep the last list: a failed read says nothing about the pull requests.
@@ -81,7 +81,7 @@ class PullRequestStore {
     const running = this.refreshing.get(id);
     if (running) return running;
     const request = this.rpc
-      .call("refreshTrackedPullRequest", { id })
+      .call("pullRequestRefresh", { id })
       .then(({ item }) => {
         // One item is no list before the first full read succeeds, and a full
         // read still in flight may return older data than this item: read the

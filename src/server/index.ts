@@ -58,7 +58,7 @@ import { archiveChannel, type StateSlice } from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
 import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
-import { registerPrApprovalTool } from "./prApproval/tool.ts";
+import { existingPrUrl, registerPrApprovalTool } from "./prApproval/tool.ts";
 import { PR_APPROVAL_RENDERER_ID } from "./prApproval/contracts.ts";
 import {
   loadRecapPrefs,
@@ -82,6 +82,8 @@ import type { UsageStatus } from "../domain/usage.ts";
 import { runWorker as completeWithWorker } from "./inference/worker.ts";
 import { registerQueueLab } from "./queueLab.ts";
 import { PullRequestStore } from "./pullRequests/store.ts";
+import { extractGitHubUrls } from "../domain/githubContext.ts";
+import { parsePullRequestUrl } from "../domain/pullRequests.ts";
 import {
   PullRequestError,
   PullRequestTracker,
@@ -605,6 +607,58 @@ export default async function plugin(bb: BbPluginApi) {
   const questions = new QuestionStore(db, bb);
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
+  /**
+   * What the server learned about threads that link pull requests: false once
+   * archived, true once unarchived. A thread it knows nothing about counts as
+   * active, so pull requests are read until it learns otherwise.
+   */
+  const threadActivity = new Map<string, boolean>();
+  /** The machine a thread's environment runs on, or null when it has none. */
+  const threadHostId = async (threadId: string): Promise<string | null> => {
+    const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
+    if (!thread) return null;
+    threadActivity.set(threadId, thread.archivedAt === null);
+    if (!thread.environmentId) return null;
+    const environment = await bb.sdk.environments
+      .get({ environmentId: thread.environmentId })
+      .catch(() => null);
+    return environment?.hostId ?? null;
+  };
+  /**
+   * Links the pull requests a person's prompt or an update card names to the
+   * thread, best effort: it never delays or fails what named them, a pull
+   * request the thread already links is not read again, and one its machine
+   * cannot read is skipped quietly.
+   */
+  const linkNamedPullRequests = (
+    threadId: string,
+    urls: readonly string[],
+    source: "prompt" | "approval",
+    knownHostId?: string | null,
+  ): void => {
+    const tracker = pullRequests;
+    if (!tracker || urls.length === 0) return;
+    const linked = new Set(tracker.forThread(threadId).map((pr) => pr.url));
+    const targets = urls.flatMap((url) => {
+      const parsed = parsePullRequestUrl(url);
+      return parsed.ok && !linked.has(parsed.target.url) ? [parsed.target] : [];
+    });
+    if (targets.length === 0) return;
+    void (async () => {
+      const hostId = knownHostId ?? (await threadHostId(threadId));
+      if (!hostId) return;
+      for (const target of targets)
+        await tracker
+          .track({
+            target,
+            threadId,
+            hostId,
+            source,
+            allowCachedFallback: false,
+          })
+          .catch(() => undefined);
+    })().catch(() => undefined);
+  };
   const waitingWatchdog = new WaitingWatchdog({
     sdk: () => bb.sdk,
     inference,
@@ -701,12 +755,7 @@ export default async function plugin(bb: BbPluginApi) {
     questions,
     async (pr, threadId, signal) => {
       const repoLower = pr.repository.toLowerCase();
-      const targetUrl =
-        pr.url ??
-        (pr.number !== undefined &&
-        /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(pr.repository)
-          ? `https://github.com/${pr.repository}/pull/${pr.number}`
-          : null);
+      const targetUrl = existingPrUrl(pr);
       // 1. Fast path: already tracked in Workstreams' local PR store.
       const cached = pullRequestStore
         .all()
@@ -785,6 +834,7 @@ export default async function plugin(bb: BbPluginApi) {
       );
       return response.evidence;
     },
+    (threadId, urls) => linkNamedPullRequests(threadId, urls, "approval"),
   );
   const presentations = new PresentationStore(db);
   let presentationEnabled = loadPresentationPrefs(db).enabled;
@@ -1226,6 +1276,16 @@ export default async function plugin(bb: BbPluginApi) {
   // the one the start call picks from its first request. The hook itself
   // always proceeds.
   bb.experimental_hooks.on("message.dispatch", async (ctx) => {
+    // A pull request a person names in a prompt is linked to the thread.
+    if (ctx.initiator === "user" && ctx.senderThreadId === null)
+      linkNamedPullRequests(
+        ctx.thread.id,
+        extractGitHubUrls(ctx.input.text)
+          .filter((target) => target.kind === "pull-request")
+          .map((target) => target.url),
+        "prompt",
+        ctx.environment?.hostId ?? ctx.host?.id ?? null,
+      );
     const reminder = await recaps.onDispatch(ctx);
     if (reminder) return reminder;
     await questions.onDispatch(ctx);
@@ -1632,9 +1692,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     read: (hostId, request, signal) =>
       readPullRequestsOnHost(hostId, request, 90_000, signal),
-    canHold: (workstreamId) =>
-      workstreamStore.getById(workstreamId) !== null &&
-      workstreamStore.workstreams(workstreamId) === 0,
+    isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
     changed: () => {
       bb.realtime.publish("pull-requests-changed", {});
       recaps.onPullRequestsChanged();
@@ -1642,15 +1700,75 @@ export default async function plugin(bb: BbPluginApi) {
     log: (message) => bb.log.warn(message),
   });
   const tracker = pullRequests;
-  workstreamStore.onPullRequestsMoved = () => tracker.rowsChanged();
   bb.onDispose(() => tracker.dispose());
-  tracker.start();
-  const workstreamLabel = (workstreamId: string) => {
+  // Archiving a thread pauses reading the pull requests only archived threads
+  // link; unarchiving reads them at once. A deleted thread's links go. These
+  // listen before the startup lookups below, whose older answers never
+  // replace what an event said.
+  const heardFrom = new Set<string>();
+  bb.events.on("thread.archived", ({ thread }) => {
+    heardFrom.add(thread.id);
+    threadActivity.set(thread.id, false);
+    tracker.onThreadActivityChanged(thread.id);
+  });
+  bb.events.on("thread.unarchived", ({ thread }) => {
+    heardFrom.add(thread.id);
+    threadActivity.set(thread.id, true);
+    tracker.onThreadActivityChanged(thread.id);
+  });
+  bb.events.on("thread.deleted", ({ thread }) => {
+    heardFrom.add(thread.id);
+    threadActivity.delete(thread.id);
+    tracker.forgetThread(thread.id);
+  });
+  // Every linked thread, ended pull requests' included, is looked up once:
+  // archived ones pause their pull requests and ones deleted while the plugin
+  // was off lose their links. A lookup that fails for another reason leaves
+  // the thread counted as active. The first poll waits for this.
+  const reconciled = (async () => {
+    const ids = tracker.linkedThreadIds();
+    for (let i = 0; i < ids.length; i += 10)
+      await Promise.all(
+        ids.slice(i, i + 10).map(async (threadId) => {
+          try {
+            const thread = await bb.sdk.threads.get({ threadId });
+            if (!heardFrom.has(threadId))
+              threadActivity.set(threadId, thread.archivedAt === null);
+          } catch (error) {
+            if (
+              !heardFrom.has(threadId) &&
+              (error as { status?: unknown } | null)?.status === 404
+            )
+              tracker.forgetThread(threadId);
+          }
+        }),
+      );
+  })().catch((error: unknown) =>
+    bb.log.warn(`Reading linked threads failed: ${String(error)}`),
+  );
+  tracker.start(reconciled);
+  /** A tracker failure as an error the app shows as written. */
+  const trackerFacing = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
-      return workstreamPath(workstreamId, workstreamStore.list());
-    } catch {
-      return workstreamId;
+      return await work();
+    } catch (error) {
+      if (error instanceof PullRequestError) throw new Error(error.message);
+      throw error;
     }
+  };
+  /** The machine that reads a thread's pull requests, or why there is none. */
+  const hostOf = async (threadId: string): Promise<string> => {
+    const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
+    if (!thread)
+      throw new PullRequestError(`Unknown thread: ${threadId}`, "no_thread");
+    const hostId = await threadHostId(threadId);
+    if (!hostId)
+      throw new PullRequestError(
+        "This thread has no machine to read GitHub from.",
+        "no_machine",
+        "Run it from a thread with an environment, or pass --thread for one that has one.",
+      );
+    return hostId;
   };
 
   bb.rpc.register(rpcContract, {
@@ -2248,10 +2366,24 @@ export default async function plugin(bb: BbPluginApi) {
     traceReplay: ({ id }) =>
       userFacing(async () => ({ trace: await inference.replay(id) })),
     traceClear: async () => ({ removed: traces.clear() }),
-    trackedPullRequests: async () => ({ items: tracker.list() }),
-    refreshTrackedPullRequest: async ({ id }) => ({
+    pullRequests: async () => ({ items: tracker.list() }),
+    pullRequestRefresh: async ({ id }) => ({
       item: await tracker.refresh(id),
     }),
+    pullRequestTrack: ({ url, threadId, role }) =>
+      trackerFacing(async () => {
+        const parsed = parsePullRequestUrl(url);
+        if (!parsed.ok) throw new Error(parsed.message);
+        return tracker.track({
+          target: parsed.target,
+          threadId,
+          hostId: await hostOf(threadId),
+          source: "explicit",
+          role: role ?? null,
+        });
+      }),
+    pullRequestUnlink: async ({ id, threadId }) => tracker.unlink(id, threadId),
+    pullRequestUntrack: async ({ id }) => ({ removed: tracker.untrack(id) }),
     /**
      * Starts the thread a debug brief was written for. It runs in Workstreams'
      * own project, where its agent can read the prompts and code the brief is
@@ -2322,9 +2454,14 @@ export default async function plugin(bb: BbPluginApi) {
   registerCli(bb, {
     pullRequests: {
       tracker,
-      label: workstreamLabel,
-      workstreamOf: (threadId) =>
-        workstreamStore.assignment(threadId).workstreamId,
+      hostOf,
+      inWorkstream: (threadId, workstreamId) => {
+        const assignment = workstreamStore.assignment(threadId);
+        return (
+          assignment.workstreamId === workstreamId ||
+          assignment.ancestorIds.includes(workstreamId)
+        );
+      },
       resolveWorkstream: (arg) => {
         const list = workstreamStore.list();
         const lowered = arg.trim().toLowerCase();
@@ -2338,34 +2475,6 @@ export default async function plugin(bb: BbPluginApi) {
             hint: "Run `bb workstreams tree` to see workstream names.",
           });
         return found.id;
-      },
-      link: async (threadId) => {
-        const thread = await bb.sdk.threads.get({ threadId }).catch(() => null);
-        if (!thread)
-          throw new PullRequestError(
-            `Unknown thread: ${threadId}`,
-            "no_thread",
-          );
-        const { workstreamId } = workstreamStore.assignment(threadId);
-        // A group holds workstreams, never pull requests.
-        if (!workstreamId || workstreamStore.workstreams(workstreamId) > 0)
-          throw new PullRequestError(
-            "This thread has no workstream yet, so the pull request has nowhere to go.",
-            "no_workstream",
-            "Move it with `bb workstreams thread move <thread> <workstream>`, then track again.",
-          );
-        const environment = thread.environmentId
-          ? await bb.sdk.environments
-              .get({ environmentId: thread.environmentId })
-              .catch(() => null)
-          : null;
-        if (!environment)
-          throw new PullRequestError(
-            "This thread has no machine to read GitHub from.",
-            "no_machine",
-            "Run it from a thread with an environment, or pass --thread for one that has one.",
-          );
-        return { workstreamId, hostId: environment.hostId };
       },
     },
     workstreamMigration,

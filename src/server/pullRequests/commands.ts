@@ -1,8 +1,8 @@
 /**
- * `bb workstreams pr …`: agents link a pull request to the workstream of the
- * thread they run in, list what is tracked, and stop tracking. Nothing here
- * writes to GitHub. Output is bounded: lists are capped, titles clipped, and
- * a pull request's checks are summarized rather than listed.
+ * `bb workstreams pr …`: agents link a pull request to the thread they run
+ * in, list what is tracked, and unlink or stop tracking. Nothing here writes
+ * to GitHub. Output is bounded: lists are capped, titles clipped, and a pull
+ * request's checks and reviews are summarized rather than listed.
  */
 import {
   PluginCliError,
@@ -10,7 +10,11 @@ import {
   type PluginCliCommand,
 } from "@get-bb/plugin-sdk";
 import {
+  PULL_REQUEST_LINK_ROLES,
+  hasMergeConflicts,
+  needsReReview,
   parsePullRequestUrl,
+  viewerRole,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { plainText } from "./plainText.ts";
@@ -20,6 +24,7 @@ const LIST_DEFAULT = 30;
 const LIST_MAX = 100;
 const FAILING_SHOWN = 10;
 const TITLE_MAX = 80;
+const THREADS_SHOWN = 3;
 
 const line = (text: string, max = TITLE_MAX) => {
   const clean = plainText(text);
@@ -29,23 +34,19 @@ const line = (text: string, max = TITLE_MAX) => {
 export type PullRequestCommandDeps = {
   tracker: PullRequestTracker;
   /**
-   * Where a thread's pull requests belong: its workstream and the machine its
-   * environment runs on. Throws a `PullRequestError` that says what is missing.
+   * The machine a thread's environment runs on. Throws a `PullRequestError`
+   * that says what is missing.
    */
-  link(threadId: string): Promise<{
-    workstreamId: string;
-    hostId: string;
-  }>;
-  /** A thread's workstream, or null. */
-  workstreamOf(threadId: string): string | null;
+  hostOf(threadId: string): Promise<string>;
+  /** Whether a thread is in this workstream or in a workstream under it. */
+  inWorkstream(threadId: string, workstreamId: string): boolean;
   /** A workstream named by ID, name, or alias. */
   resolveWorkstream(arg: string): string;
-  /** A workstream's path, for people. */
-  label(workstreamId: string): string;
+  now?(): number;
 };
 
-/** One tracked pull request for a script: no body, checks counted. */
-function summary(item: TrackedPullRequest, label: string) {
+/** One tracked pull request for a script: no body or comments, counts instead. */
+function summary(item: TrackedPullRequest) {
   const count = (state: string) =>
     item.checks.filter((c) => c.state === state).length;
   return {
@@ -56,9 +57,18 @@ function summary(item: TrackedPullRequest, label: string) {
     title: line(item.title, 200),
     status: item.status,
     reason: plainText(item.reason),
-    workstreamId: item.workstreamId,
-    workstream: label,
-    threadId: item.threadId,
+    author: item.author,
+    viewerRole: viewerRole(item),
+    needsReReview: needsReReview(item),
+    mergeConflicts: hasMergeConflicts(item),
+    reviewDecision: item.reviewDecision,
+    autoMerge: item.autoMerge !== null,
+    unresolvedReviewThreads: item.unresolvedReviewThreads,
+    links: item.links.map((link) => ({
+      threadId: link.threadId,
+      source: link.source,
+      role: link.role,
+    })),
     hostId: item.hostId,
     headRefName: item.headRefName,
     baseRefName: item.baseRefName,
@@ -85,8 +95,22 @@ function summary(item: TrackedPullRequest, label: string) {
   };
 }
 
-const describeRow = (item: TrackedPullRequest) =>
-  `${item.repository}#${item.number} "${line(item.title)}" is ${item.status} (${plainText(item.reason)})`;
+const name = (item: TrackedPullRequest) =>
+  `${item.repository}#${item.number} "${line(item.title)}"`;
+const state = (item: TrackedPullRequest) =>
+  `${item.status} (${plainText(item.reason)})`;
+const threads = (item: TrackedPullRequest) => {
+  const shown = item.links
+    .slice(0, THREADS_SHOWN)
+    .map((link) => `@thread:${link.threadId}`);
+  const rest = item.links.length - shown.length;
+  return rest > 0 ? `${shown.join(", ")} +${rest}` : shown.join(", ");
+};
+
+const json = (value: unknown) => ({
+  exitCode: 0,
+  stdout: JSON.stringify(value, null, 2),
+});
 
 /** Turns a failure the tracker names into the CLI's own error. */
 async function cliFailure<T>(work: Promise<T>): Promise<T> {
@@ -112,18 +136,65 @@ const threadArg = (arg: string | undefined, ctxThread: string | undefined) => {
   return id;
 };
 
+const TARGET = {
+  name: "target",
+  description: "The pull request URL, or a tracked pull request's ID",
+  required: true,
+} as const;
+
 export function pullRequestCommands(
   deps: PullRequestCommandDeps,
 ): Record<string, PluginCliCommand> {
   const { tracker } = deps;
-  // A workstream's name is text a person or a model wrote; print it as plain text.
-  const labelOf = (workstreamId: string) => plainText(deps.label(workstreamId));
+  const now = () => deps.now?.() ?? Date.now();
+
+  /** The tracked pull request a URL or `pr_` ID names, or null. */
+  const find = (target: string): TrackedPullRequest | null => {
+    if (target.startsWith("pr_")) return tracker.get(target);
+    const parsed = parsePullRequestUrl(target);
+    if (!parsed.ok)
+      throw new PluginCliError(parsed.message, { code: "invalid_url" });
+    return tracker.forUrl(parsed.target.url);
+  };
+
+  const notTracked = (asJson: boolean | undefined) =>
+    asJson
+      ? json({ unlinked: false, removed: false })
+      : { exitCode: 0, stdout: "That pull request is not tracked." };
+
+  /** Removes one thread's link, the default for both `unlink` and `untrack`. */
+  const unlinkFrom = (
+    item: TrackedPullRequest,
+    threadId: string,
+    asJson: boolean | undefined,
+  ) => {
+    const { unlinked, removed } = tracker.unlink(item.id, threadId);
+    if (asJson) {
+      // What is tracked now: null once no thread links it.
+      const after = removed ? null : tracker.get(item.id);
+      return json({
+        unlinked,
+        removed,
+        pullRequest: after ? summary(after) : null,
+      });
+    }
+    if (!unlinked)
+      return {
+        exitCode: 0,
+        stdout: `@thread:${threadId} does not link ${item.repository}#${item.number}.`,
+      };
+    return {
+      exitCode: 0,
+      stdout: `Unlinked ${item.repository}#${item.number} from @thread:${threadId}.${removed ? " No thread links it now, so it is no longer tracked." : ""}`,
+    };
+  };
+
   return {
     "pr track": cliCommand({
       summary:
-        "Track a GitHub pull request in this thread's workstream. Read-only: nothing is written to GitHub",
+        "Link a GitHub pull request to this thread and track it. Read-only: nothing is written to GitHub",
       description:
-        "Reads the pull request with the gh login on this thread's machine, shows it in the workstream's list with live checks and status, and keeps it current until it merges or closes. Tracking a pull request the workstream already tracks keeps one row and records this thread and machine.",
+        "Reads the pull request with the gh login on this thread's machine, links it to the thread, and keeps it current until it merges or closes. Any thread can link it: one pull request is tracked once however many threads link it, and its workstream lists show it under each of those threads' workstreams. A merged or closed pull request is linked too.",
       positionals: [
         {
           name: "url",
@@ -136,7 +207,13 @@ export function pullRequestCommands(
         thread: {
           type: "string",
           description:
-            "Thread whose workstream and machine to use; defaults to the thread running this command",
+            "Thread to link it to, whose machine reads it; defaults to the thread running this command",
+        },
+        role: {
+          type: "enum",
+          values: PULL_REQUEST_LINK_ROLES,
+          description:
+            "What the thread does with it: author, review, or related",
         },
         json: { type: "boolean", description: "Print JSON" },
       },
@@ -146,68 +223,55 @@ export function pullRequestCommands(
           throw new PluginCliError(parsed.message, { code: "invalid_url" });
         const threadId = threadArg(options.thread, ctx.threadId);
         const result = await cliFailure(
-          (async () => {
-            const link = await deps.link(threadId);
-            return tracker.track({
+          (async () =>
+            tracker.track({
               target: parsed.target,
               threadId,
-              ...link,
-            });
-          })(),
+              hostId: await deps.hostOf(threadId),
+              source: "explicit",
+              role: options.role ?? null,
+            }))(),
         );
-        if (result.outcome === "expired") {
-          const text = `${result.repository}#${result.number} ended at ${result.endedAt}, over an hour ago, so it is not tracked.`;
-          return {
-            exitCode: 0,
-            stdout: options.json
-              ? JSON.stringify(
-                  {
-                    outcome: "expired",
-                    repository: result.repository,
-                    number: result.number,
-                    endedAt: result.endedAt,
-                    message: text,
-                  },
-                  null,
-                  2,
-                )
-              : text,
-          };
-        }
-        const label = labelOf(result.item.workstreamId);
         if (options.json)
-          return {
-            exitCode: 0,
-            stdout: JSON.stringify(
-              {
-                outcome: result.outcome,
-                pullRequest: summary(result.item, label),
-              },
-              null,
-              2,
-            ),
-          };
-        const verb = {
-          tracked: "Tracking",
-          updated: "Already tracked; updated its thread and machine for",
-          unchanged: "Already tracked:",
+          return json({
+            outcome: result.outcome,
+            readError: result.readError,
+            pullRequest: summary(result.item),
+          });
+        const item = result.item;
+        const head = {
+          tracked: `Tracking ${name(item)} for @thread:${threadId}`,
+          linked: `Linked ${name(item)} to @thread:${threadId}; it was already tracked for ${threads({ ...item, links: item.links.filter((l) => l.threadId !== threadId) })}`,
+          updated: `Already linked; updated ${name(item)} for @thread:${threadId}`,
+          unchanged: `Already tracking ${name(item)} for @thread:${threadId}`,
         }[result.outcome];
+        const stale = result.readError
+          ? ` This thread's machine could not read it (${line(result.readError, 200)}); showing the last read.`
+          : "";
         return {
           exitCode: 0,
-          stdout: `${verb} ${describeRow(result.item)} in ${label}.`,
+          stdout: `${head}: ${state(item)}.${stale}`,
         };
       },
     }),
     "pr list": cliCommand({
       summary: "List tracked pull requests, ready first",
+      description:
+        "Lists open pull requests and ones that merged or closed within the hour, like the sidebar. --thread lists one thread's pull requests in the order it linked them.",
       options: {
-        workstream: {
-          type: "string",
-          description: "Only this workstream (ID, name, or alias)",
-        },
         thread: {
           type: "string",
-          description: "Only the workstream this thread is in",
+          description: "Only pull requests this thread links",
+        },
+        workstream: {
+          type: "string",
+          description:
+            "Only pull requests linked from threads in this workstream or group (ID, name, or alias)",
+        },
+        "include-ended": {
+          type: "boolean",
+          description:
+            "Also list pull requests that merged or closed more than an hour ago",
         },
         limit: {
           type: "integer",
@@ -219,128 +283,109 @@ export function pullRequestCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ options }) {
-        let workstreamId: string | null = null;
-        if (options.workstream)
-          workstreamId = deps.resolveWorkstream(options.workstream);
-        else if (options.thread) {
-          const id = threadArg(options.thread, undefined);
-          workstreamId = deps.workstreamOf(id);
-          if (!workstreamId)
-            throw new PluginCliError(
-              `@thread:${id} is not in a workstream yet.`,
-              { code: "no_workstream" },
-            );
-        }
-        const all = tracker
-          .list()
-          .filter(
-            (i) => workstreamId === null || i.workstreamId === workstreamId,
-          );
+        const workstreamId = options.workstream
+          ? deps.resolveWorkstream(options.workstream)
+          : null;
+        const at = now();
+        const all = (
+          options.thread
+            ? tracker.forThread(threadArg(options.thread, undefined))
+            : tracker.list()
+        ).filter(
+          (item) =>
+            (options["include-ended"] ||
+              item.expiresAt === null ||
+              item.expiresAt > at) &&
+            (workstreamId === null ||
+              item.links.some((link) =>
+                deps.inWorkstream(link.threadId, workstreamId),
+              )),
+        );
         const shown = all.slice(0, options.limit);
-        const rows = shown.map((i) => summary(i, labelOf(i.workstreamId)));
+        const rows = shown.map(summary);
         if (options.json)
-          return {
-            exitCode: 0,
-            stdout: JSON.stringify(
-              {
-                total: all.length,
-                shown: rows.length,
-                truncated: all.length > rows.length,
-                pullRequests: rows,
-              },
-              null,
-              2,
-            ),
-          };
+          return json({
+            total: all.length,
+            shown: rows.length,
+            truncated: all.length > rows.length,
+            pullRequests: rows,
+          });
         if (all.length === 0)
           return { exitCode: 0, stdout: "No tracked pull requests." };
-        const lines = rows.map(
-          (r) =>
-            `${r.status.padEnd(8)} ${r.repository}#${r.number}  ${line(r.title)}  [${r.workstream}]  ${r.reason}${r.error ? `  (stale: ${line(r.error, 100)})` : ""}`,
+        const lines = shown.map(
+          (item) =>
+            `${item.status.padEnd(8)} ${item.repository}#${item.number}  ${line(item.title)}  ${plainText(item.reason)}  [${threads(item)}]${item.error ? `  (stale: ${line(item.error, 100)})` : ""}`,
         );
         if (all.length > rows.length)
           lines.push(
-            `…and ${all.length - rows.length} more. Raise --limit (up to ${LIST_MAX}) or filter with --workstream.`,
+            `…and ${all.length - rows.length} more. Raise --limit (up to ${LIST_MAX}) or filter with --thread or --workstream.`,
           );
         return { exitCode: 0, stdout: lines.join("\n") };
       },
     }),
-    "pr untrack": cliCommand({
+    "pr unlink": cliCommand({
       summary:
-        "Stop tracking a pull request. Read-only: nothing is changed on GitHub",
-      positionals: [
-        {
-          name: "target",
-          description: "The pull request URL, or a tracked row's ID",
-          required: true,
-        },
-      ],
+        "Unlink a pull request from this thread. One no thread links is no longer tracked",
+      positionals: [TARGET],
       options: {
-        workstream: {
-          type: "string",
-          description:
-            "The workstream to stop tracking it in (ID, name, or alias)",
-        },
         thread: {
           type: "string",
           description:
-            "Use this thread's workstream when several track the URL; defaults to the thread running this command",
+            "Thread to unlink it from; defaults to the thread running this command",
         },
         json: { type: "boolean", description: "Print JSON" },
       },
       run({ positionals, options }, ctx) {
-        let rows: TrackedPullRequest[];
-        if (positionals.target.startsWith("pr_")) {
-          const row = tracker.get(positionals.target);
-          rows = row ? [row] : [];
-        } else {
-          const parsed = parsePullRequestUrl(positionals.target);
-          if (!parsed.ok)
-            throw new PluginCliError(parsed.message, { code: "invalid_url" });
-          rows = tracker.forUrl(parsed.target.url);
-        }
-        if (options.workstream) {
-          const id = deps.resolveWorkstream(options.workstream);
-          rows = rows.filter((r) => r.workstreamId === id);
-        }
-        if (rows.length > 1) {
-          const threadId = (options.thread ?? ctx.threadId)?.replace(
-            /^@thread:/,
-            "",
+        const item = find(positionals.target);
+        if (!item) return notTracked(options.json);
+        return unlinkFrom(
+          item,
+          threadArg(options.thread, ctx.threadId),
+          options.json,
+        );
+      },
+    }),
+    "pr untrack": cliCommand({
+      summary:
+        "Stop tracking a pull request for this thread, or with --all for every thread. Nothing is changed on GitHub",
+      positionals: [TARGET],
+      options: {
+        thread: {
+          type: "string",
+          description:
+            "Thread to unlink it from; defaults to the thread running this command",
+        },
+        all: {
+          type: "boolean",
+          description: "Stop tracking it for every thread that links it",
+        },
+        json: { type: "boolean", description: "Print JSON" },
+      },
+      run({ positionals, options }, ctx) {
+        const item = find(positionals.target);
+        if (!item) return notTracked(options.json);
+        if (!options.all) {
+          if (!options.thread && !ctx.threadId)
+            throw new PluginCliError("No thread to unlink it from.", {
+              code: "no_thread",
+              hint: "Pass --thread <thread id>, or --all to stop tracking it for every thread.",
+            });
+          return unlinkFrom(
+            item,
+            threadArg(options.thread, ctx.threadId),
+            options.json,
           );
-          const home = threadId ? deps.workstreamOf(threadId) : null;
-          const own = rows.filter((r) => r.workstreamId === home);
-          if (own.length === 1) rows = own;
         }
-        if (rows.length > 1)
-          throw new PluginCliError(
-            `${rows.length} workstreams track this pull request: ${rows
-              .map((r) => labelOf(r.workstreamId))
-              .join("; ")}.`,
-            {
-              code: "ambiguous",
-              hint: "Pass --workstream <name> to choose one.",
-            },
-          );
-        const row = rows[0];
-        if (!row)
-          return {
-            exitCode: 0,
-            stdout: options.json
-              ? JSON.stringify({ removed: false }, null, 2)
-              : "That pull request is not tracked.",
-          };
-        tracker.untrack(row.id);
-        const label = labelOf(row.workstreamId);
+        const removed = tracker.untrack(item.id);
+        if (options.json)
+          return json({
+            unlinked: removed,
+            removed,
+            pullRequest: summary(item),
+          });
         return {
           exitCode: 0,
-          stdout: options.json
-            ? JSON.stringify(
-                { removed: true, pullRequest: summary(row, label) },
-                null,
-                2,
-              )
-            : `Stopped tracking ${row.repository}#${row.number} in ${label}.`,
+          stdout: `Stopped tracking ${item.repository}#${item.number} for ${item.links.length === 1 ? "its thread" : `all ${item.links.length} threads`}.`,
         };
       },
     }),

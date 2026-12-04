@@ -663,19 +663,30 @@ Hover over the row to see its thread actions in place of the badge.
 
 Agents are instructed to track every PR they open or work on while it is open.
 Track a pull request from an agent thread with `bb workstreams pr track <url>`.
-The command uses the thread’s workstream and machine; pass `--thread <id>` to
-choose another thread. The machine needs `gh` installed and logged in. Tracking
-the same URL again in the same workstream keeps one row and updates its thread
-and machine.
+The command links the pull request to the thread and reads it with the thread’s
+machine. Pass `--thread <id>` to link another thread. Pass `--role author`,
+`--role review`, or `--role related` to record what the thread does with it. The
+machine needs `gh` installed and logged in. Any thread can link a pull request,
+whatever its workstream, and one thread can link several.
 
-The sidebar lists the pull requests a workstream tracks above its threads, in a
-nested workstream too. A row follows GitHub's own list: a branch glyph (open,
-draft, merged, or closed), the number and title, then the repository and a
-status word on the second line. The list sits a little apart from the threads,
-and a workstream with none adds no space. Turn off **Pull requests** in
-**Settings → Workstreams → Sidebar** to hide tracked pull requests from the
-sidebar, including workstreams that hold only pull requests; tracking, polling,
-CLI commands, and direct pull request links continue to run.
+Workstreams also links a pull request to a thread when you paste its URL into a
+prompt you send, and when the agent asks you to approve an update to it with
+`RequestPullRequestApproval`. These links are best effort: they never delay the
+message, and a pull request the thread’s machine can’t read is skipped.
+
+One pull request is tracked once, however many threads link it. Tracking a
+linked URL from another thread adds that thread’s link and leaves the others in
+place. Unlinking the last thread stops tracking the pull request.
+
+The sidebar lists, above a workstream’s threads, the pull requests its threads
+link, in a nested workstream too. A pull request linked from threads in two
+workstreams appears in both. A row follows GitHub's own list: a branch glyph
+(open, draft, merged, or closed), the number and title, then the repository and
+a status word on the second line. The list sits a little apart from the threads,
+and a workstream whose threads link none adds no space. Turn off **Pull
+requests** in **Settings → Workstreams → Sidebar** to hide tracked pull requests
+from the sidebar; tracking, polling, CLI commands, and direct pull request links
+continue to run.
 
 In the sidebar, rows sort by status: **Ready**, then failing (**2 failing**),
 **Running**, **Waiting**, **Draft**, and last the settled ones (**Merged 14m
@@ -684,37 +695,43 @@ settled rows put the most recent first. A pull request whose last read failed
 shows **Can't refresh** where the status was, and its view keeps the last status
 GitHub gave.
 
-A pull request belongs to the workstream it was tracked in. Moving the thread
-that linked it never moves the pull request, and a workstream that holds a pull
-request but no thread keeps its header, under its group when it is nested. A
-pull request whose workstream no longer exists lists under Other.
-
 Press a row to open its view on the Workstreams page. The view is read-only. It
 shows the title, repository, and number, the status and the reason for it, the
 description, the branch, and the size of the change. Every check appears with
 its result and duration, and a check's name links to its provider's page. The
-view also links to the thread that tracked the pull request and says when it was
-last checked. **Open on GitHub** opens the pull request in BB's browser. A
-merged or closed pull request says when it leaves the sidebar. When a read
-fails, a banner names the machine that reads the pull request and gives the
+view also links to every thread that links the pull request and says when it was
+last checked. **Open on GitHub** opens the pull request in BB's browser. For a
+merged or closed pull request, the view shows when it leaves the sidebar. When a
+read fails, a banner shows the machine that reads the pull request and the
 reason.
 
 A connected, active machine reads running checks or unknown mergeability every
 30 seconds and other open pull requests every 5 minutes. Reads run only on the
-captured machine. **Ready** means GitHub reports `CLEAN`, after failing and
-running checks are ruled out; a repository with no checks can be ready.
+captured machine, and only while at least one linked thread is not archived; a
+snoozed thread counts. When every linked thread is archived, Workstreams stops
+reading the pull request; unarchiving one starts a read at once. **Ready** means
+GitHub reports `CLEAN`, after failing and running checks are ruled out; a
+repository with no checks can be ready. Each read also records the author,
+reviews and review requests, the latest review threads and comments, auto-merge,
+and mergeability.
 
 Merged and closed pull requests stop polling and leave the sidebar one hour
-after GitHub’s merge or close time. To notice a closed pull request reopened
-during that hour, open its view or track it again. Untrack a workstream’s pull
-requests before converting it to a group or applying a migration that removes
-it.
+after GitHub’s merge or close time. Workstreams does not delete their last read
+or their thread links, so `bb workstreams pr list --include-ended` and the view
+still show them. To notice a closed pull request reopened, open its view or
+track it again. Deleting a thread removes its links.
 
 ```sh
-bb workstreams pr track <url> [--thread <id>] [--json]
-bb workstreams pr list [--workstream <name-or-id>] [--thread <id>] [--limit 1..100] [--json]
-bb workstreams pr untrack <url-or-id> [--workstream <name-or-id>] [--thread <id>] [--json]
+bb workstreams pr track <url> [--thread <id>] [--role author|review|related] [--json]
+bb workstreams pr list [--thread <id>] [--workstream <name-or-id>] [--include-ended] [--limit 1..100] [--json]
+bb workstreams pr unlink <url-or-id> [--thread <id>] [--json]
+bb workstreams pr untrack <url-or-id> [--thread <id>] [--all] [--json]
 ```
+
+`pr list --thread` lists one thread’s pull requests in the order it linked them;
+`--workstream` lists those linked from threads in a workstream or group.
+`pr untrack` unlinks the pull request from the thread, like `pr unlink`; `--all`
+stops tracking it for every thread.
 
 ### Phone Home screen
 

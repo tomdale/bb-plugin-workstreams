@@ -31,7 +31,7 @@ const moveJson = (
  * Applied entries must stay unchanged, even when later entries remove their
  * tables, so installed databases advance through the same history.
  */
-const MIGRATIONS = [
+export const MIGRATIONS = [
   "CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS banners (key TEXT PRIMARY KEY, name TEXT NOT NULL, motif TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL, cost REAL NOT NULL, at INTEGER NOT NULL)",
   `CREATE TABLE ws_workstream (
@@ -766,7 +766,8 @@ const MIGRATIONS = [
   "CREATE INDEX ws_usage_thread ON ws_usage(thread_id, at)",
   "CREATE INDEX ws_usage_prompt ON ws_usage(prompt_hash, at) WHERE prompt_hash IS NOT NULL",
   // A pull request tracked in one workstream: the latest snapshot as the app
-  // reads it, plus the polling state the server keeps beside it.
+  // reads it, plus the polling state the server keeps beside it. Rebuilt
+  // below as one row per URL with thread links.
   `CREATE TABLE ws_pull_request (
     id TEXT PRIMARY KEY,
     workstream_id TEXT NOT NULL,
@@ -864,6 +865,75 @@ const MIGRATIONS = [
      AND json_extract(value, '$.model.model') = 'anthropic/claude-sonnet-5.5'
      AND json_type(value, '$.model.reasoningLevel') IS NULL
      AND json_type(value, '$.model.serviceTier') IS NULL`,
+  // A pull request is tracked once per URL, and threads link to it many to
+  // many (src/server/pullRequests/store.ts). Rows that tracked one URL in
+  // several workstreams become one: a snapshot that decodes before one that
+  // doesn't, then the one GitHub answered for last, then the newest. Every old
+  // row's thread becomes a link, whichever row is kept, and the kept snapshot
+  // drops the workstream and thread it used to carry.
+  `CREATE TABLE ws_pull_request_canonical (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    host_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    next_poll_at INTEGER,
+    failures INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER,
+    created_at INTEGER NOT NULL
+  )`,
+  `INSERT INTO ws_pull_request_canonical
+     (id, url, host_id, data, next_poll_at, failures, expires_at, created_at)
+   SELECT id, url, host_id,
+     CASE WHEN json_valid(data)
+       THEN json_remove(data, '$.workstreamId', '$.threadId') ELSE data END,
+     next_poll_at, failures, expires_at, created_at
+   FROM (
+     SELECT *, ROW_NUMBER() OVER (
+       PARTITION BY url
+       ORDER BY
+         valid DESC,
+         CASE WHEN valid THEN json_extract(data, '$.lastSuccessAt') ELSE 0 END DESC,
+         created_at DESC,
+         id
+     ) AS pick
+     FROM (
+       SELECT *,
+         CASE WHEN json_valid(data) THEN
+           json_type(data, '$.id') IS 'text'
+           AND json_type(data, '$.number') IS 'integer'
+           AND json_type(data, '$.status') IS 'text'
+           AND json_type(data, '$.lastSuccessAt') IN ('integer', 'real')
+         ELSE 0 END AS valid
+       FROM ws_pull_request
+     )
+   )
+   WHERE pick = 1`,
+  `CREATE TABLE ws_pull_request_legacy_link AS
+   SELECT json_extract(data, '$.threadId') AS thread_id, url, created_at
+   FROM ws_pull_request
+   WHERE CASE WHEN json_valid(data) THEN
+       json_type(data, '$.threadId') IS 'text'
+       AND json_extract(data, '$.threadId') != ''
+     ELSE 0 END`,
+  "DROP TABLE ws_pull_request",
+  "ALTER TABLE ws_pull_request_canonical RENAME TO ws_pull_request",
+  `CREATE TABLE ws_thread_pull_request (
+    thread_id TEXT NOT NULL,
+    pr_id TEXT NOT NULL REFERENCES ws_pull_request(id) ON DELETE CASCADE,
+    source TEXT NOT NULL DEFAULT 'explicit',
+    role TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (thread_id, pr_id)
+  )`,
+  "CREATE INDEX ws_thread_pr_pr ON ws_thread_pull_request(pr_id)",
+  `INSERT OR IGNORE INTO ws_thread_pull_request
+     (thread_id, pr_id, source, role, position, created_at)
+   SELECT l.thread_id, p.id, 'explicit', NULL, 0, l.created_at
+   FROM ws_pull_request_legacy_link l
+   JOIN ws_pull_request p ON p.url = l.url
+   ORDER BY l.created_at`,
+  "DROP TABLE ws_pull_request_legacy_link",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

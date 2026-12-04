@@ -21,6 +21,7 @@ import { emptyState, sidebarThread } from "./fixtures.ts";
 import {
   NOW,
   check,
+  link,
   minutesAgo,
   trackedPullRequest as pr,
 } from "./pull-request-fixtures.ts";
@@ -87,6 +88,7 @@ function mount(target: TrackedPullRequest | string, handlers: Handlers = {}) {
         status: "ready",
         threads: [
           sidebarThread("thread_author", { title: "Add the harbor lights" }),
+          sidebarThread("thread_review", { title: "Review the harbor lights" }),
         ],
         sections: [],
         projects: [],
@@ -99,11 +101,11 @@ function mount(target: TrackedPullRequest | string, handlers: Handlers = {}) {
             { id: "host_one", name: "Dock Mini" },
           ],
         }),
-        trackedPullRequests: () => {
+        pullRequests: () => {
           if (handlers.trackedFails) throw new Error("server down");
           return { items: items() };
         },
-        refreshTrackedPullRequest: (input: unknown) => ({
+        pullRequestRefresh: (input: unknown) => ({
           item:
             handlers.refresh?.((input as { id: string }).id) ??
             items().find((p) => p.id === (input as { id: string }).id) ??
@@ -245,7 +247,7 @@ describe("the pull request view", () => {
     expect(slot.getByText("No description.")).toBeTruthy();
   });
 
-  it("gives the branch, the changes, the tracking thread, and when it was checked", async () => {
+  it("gives the branch, the changes, the linked thread, and when it was checked", async () => {
     const { slot } = mount(open);
     const view = await slot.findByRole("article");
     expect(within(view).getByText("feature/dial")).toBeTruthy();
@@ -260,10 +262,35 @@ describe("the pull request view", () => {
     });
   });
 
-  it("says so when the tracking thread is gone", async () => {
-    const { slot } = mount(pr({ threadId: "thread_missing" }));
+  it("lists every thread that links it, oldest link first", async () => {
+    const { slot } = mount(
+      pr({
+        links: [
+          link("thread_author", { createdAt: NOW - 120_000 }),
+          link("thread_review", { createdAt: NOW - 60_000 }),
+          link("thread_missing", { createdAt: NOW - 30_000 }),
+        ],
+      }),
+    );
     const view = await slot.findByRole("article");
-    expect(view.textContent).toContain("A thread that’s no longer listed");
+    const threads = within(view).getByRole("list", { name: "Linked threads" });
+    expect(
+      within(threads)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Add the harbor lights",
+      "Review the harbor lights",
+      "A thread that’s no longer listed",
+    ]);
+    expect(view.textContent).toContain("Threads");
+    fireEvent.click(
+      within(view).getByRole("button", { name: "Review the harbor lights" }),
+    );
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "toThread",
+      threadId: "thread_review",
+    });
   });
 
   it("marks the pull request open for the sidebar and clears it on leaving", async () => {
@@ -303,7 +330,7 @@ describe("the pull request view", () => {
     await waitFor(() =>
       expect(slot.inspection.rpcCalls).toContainEqual(
         expect.objectContaining({
-          method: "refreshTrackedPullRequest",
+          method: "pullRequestRefresh",
           input: { id: open.id },
         }),
       ),
@@ -401,7 +428,7 @@ describe("a pull request the view can't show", () => {
       expect(el.textContent).toContain("no longer tracked");
       return el;
     });
-    expect(status.textContent).toContain("after an hour");
+    expect(status.textContent).toContain("no thread links it");
     expect(slot.getByRole("button", { name: "Back" })).toBeTruthy();
   });
 
@@ -423,7 +450,7 @@ describe("a pull request the view can't show", () => {
     expect(slot.queryByRole("article")).toBeNull();
   });
 
-  it("keeps showing a pull request that expires while it is open, then says it is gone", async () => {
+  it("keeps showing a pull request until it stops being tracked, then says it is gone", async () => {
     let items = [open];
     const { slot } = mount(open, { items: () => items });
     await slot.findByRole("article");

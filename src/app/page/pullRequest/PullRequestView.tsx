@@ -99,7 +99,7 @@ export function PullRequestView({
         ? "Loading pull request…"
         : status === "error"
           ? "Couldn’t load pull requests."
-          : "This pull request is no longer tracked. A merged or closed one leaves the sidebar after an hour.";
+          : "This pull request is no longer tracked. It stops being tracked when no thread links it.";
     return (
       <Frame onBack={onBack}>
         <p
@@ -209,8 +209,8 @@ function PullRequestDetail({ pr }: { pr: TrackedPullRequest }) {
           {files}, <span className="tabular-nums">+{pr.additions}</span>{" "}
           <span className="tabular-nums">−{pr.deletions}</span>
         </Fact>
-        <Fact label="Tracked from">
-          <TrackingThread threadId={pr.threadId} />
+        <Fact label={pr.links.length === 1 ? "Thread" : "Threads"}>
+          <LinkedThreads pr={pr} />
         </Fact>
         {stale || settled ? null : (
           <Fact label="Checked">
@@ -246,8 +246,23 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The thread that linked the pull request, as a link that opens it. */
-function TrackingThread({ threadId }: { threadId: string }) {
+/** Every thread that links the pull request, oldest link first. */
+function LinkedThreads({ pr }: { pr: TrackedPullRequest }) {
+  if (pr.links.length === 0)
+    return <span className="text-muted-foreground">None</span>;
+  return (
+    <ul aria-label="Linked threads" className="m-0 grid list-none gap-0.5 p-0">
+      {pr.links.map((link) => (
+        <li key={link.threadId}>
+          <LinkedThread threadId={link.threadId} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One thread that links the pull request, as a link that opens it. */
+function LinkedThread({ threadId }: { threadId: string }) {
   const navigate = useBbNavigate();
   const thread = useSidebarThread(threadId);
   if (!thread)

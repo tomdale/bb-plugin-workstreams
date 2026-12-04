@@ -1,16 +1,21 @@
 /**
- * Keeps tracked pull requests current. Tracking is an explicit, durable
- * intent: a tracked row is read on its own schedule whether or not anyone has
- * the sidebar open, and survives restarts.
+ * Keeps tracked pull requests current. Tracking is a durable link between a
+ * thread and a pull request: an open pull request is read on its own schedule
+ * whether or not anyone has the sidebar open, and survives restarts. A pull
+ * request is read only while at least one thread that links it is active (not
+ * archived or deleted; a snoozed thread is active), and is read again as soon
+ * as one becomes active. A merged or closed one stops being read and keeps its
+ * snapshot and links.
  *
- * Each row names one machine, the one whose thread linked it, and is read only
- * through that machine's `gh` login. A machine that is not connected and
- * active is never asked, and never woken: the row keeps its last snapshot
- * with the reason it is stale. A failed read changes only `error`; a pull
- * request counts as ended only when GitHub says it is merged or closed.
+ * Each row names one machine, the one whose thread last read it successfully,
+ * and is read only through that machine's `gh` login. A machine that is not
+ * connected and active is never asked, and never woken: the row keeps its last
+ * snapshot with the reason it is stale. A failed read changes only `error`; a
+ * pull request counts as ended only when GitHub says it is merged or closed.
  */
 import {
   PULL_REQUEST_BATCH_SIZE,
+  pullRequestsForThread,
   PULL_REQUEST_FAST_POLL_MS,
   PULL_REQUEST_OFFLINE_RECHECK_MS,
   isTerminalStatus,
@@ -19,6 +24,8 @@ import {
   sameTrackedContent,
   sortTrackedPullRequests,
   trackedFromRead,
+  type PullRequestLinkRole,
+  type PullRequestLinkSource,
   type PullRequestLookup,
   type PullRequestTarget,
   type TrackedPullRequest,
@@ -51,22 +58,32 @@ export type TrackerDeps = {
     signal: AbortSignal,
   ): Promise<PullRequestLookup[]>;
   /**
-   * Whether a workstream still exists and can hold a pull request (it is not
-   * a group). Asked again when a read finishes, since either can change while
-   * GitHub is being read.
+   * Whether a thread is active: neither archived nor deleted. A thread the
+   * caller knows nothing about counts as active. Call
+   * `onThreadActivityChanged` when an answer changes.
    */
-  canHold(workstreamId: string): boolean;
+  isThreadActive(threadId: string): boolean;
   /** The set of tracked pull requests changed. */
   changed(): void;
   log(message: string): void;
 };
 
-export type TrackOutcome =
-  | { outcome: "tracked" | "updated" | "unchanged"; item: TrackedPullRequest }
-  | { outcome: "expired"; repository: string; number: number; endedAt: string };
+/**
+ * What `track` did: started tracking the URL, linked a pull request already
+ * tracked for another thread, changed this thread's link or the machine that
+ * reads it, or nothing. `readError` says why this thread's machine could not
+ * read a pull request that was linked from its last snapshot anyway.
+ */
+export type TrackOutcome = {
+  outcome: "tracked" | "linked" | "updated" | "unchanged";
+  item: TrackedPullRequest;
+  readError: string | null;
+};
 
 /** Waits before the first poll after a restart, so machines can reconnect. */
 const STARTUP_GRACE_MS = 3_000;
+/** The longest the first poll waits for the caller to learn which threads are active. */
+const STARTUP_READY_TIMEOUT_MS = 30_000;
 /** The longest a timer is set for; setTimeout cannot hold much more. */
 const MAX_TIMER_MS = 24 * 60 * 60_000;
 
@@ -90,20 +107,35 @@ export class PullRequestTracker {
   private ticking: Promise<void> | null = null;
   private disposed = false;
   private notBefore = 0;
+  /** Until the caller says which linked threads are active, nothing is polled. */
+  private starting = false;
+  /**
+   * Threads deleted since the tracker started. A `track` that was reading
+   * GitHub when its thread was deleted writes nothing; BB never reuses an id.
+   */
+  private readonly deleted = new Set<string>();
   private readonly controller = new AbortController();
   /** Reads under way, so a second asker joins the first. */
   private readonly inFlight = new Map<string, Promise<PullRequestLookup>>();
 
   constructor(private readonly deps: TrackerDeps) {}
 
-  /** Drops what ended while the plugin was off, then starts the schedule. */
-  start(): void {
-    const now = this.deps.now();
-    this.notBefore = now + STARTUP_GRACE_MS;
-    const pruned =
-      this.deps.store.pruneOrphans() + this.deps.store.pruneExpired(now);
-    if (pruned > 0) this.deps.changed();
-    this.schedule();
+  /** Drops rows no thread links, then starts the schedule. */
+  start(ready?: Promise<unknown>, timeoutMs = STARTUP_READY_TIMEOUT_MS): void {
+    this.notBefore = this.deps.now() + STARTUP_GRACE_MS;
+    if (this.deps.store.pruneUnlinked() > 0) this.deps.changed();
+    if (!ready) return this.schedule();
+    this.starting = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+      timer.unref?.();
+    });
+    void Promise.race([ready.catch(() => undefined), timeout]).then(() => {
+      clearTimeout(timer);
+      this.starting = false;
+      this.schedule();
+    });
   }
 
   dispose(): void {
@@ -114,19 +146,33 @@ export class PullRequestTracker {
   }
 
   /**
-   * Rows moved or removed outside the tracker (a workstream merge): tells
-   * readers and re-arms the timer, since an expiry may have gone with them.
+   * A thread became active or inactive (archived, unarchived, deleted).
+   * Pull requests waiting on an active thread are read now; the timer is
+   * re-armed either way, since what counts as due changed.
    */
-  rowsChanged(): void {
-    this.deps.changed();
+  onThreadActivityChanged(threadId?: string): void {
+    if (this.disposed) return;
+    if (threadId !== undefined && this.deps.isThreadActive(threadId)) {
+      const now = this.deps.now();
+      for (const id of this.deps.store.idsForThread(threadId)) {
+        const stored = this.deps.store.get(id);
+        if (stored && stored.nextPollAt !== null && stored.nextPollAt > now)
+          this.deps.store.put({ ...stored, nextPollAt: now }, now);
+      }
+    }
     this.schedule();
   }
 
+  /** Every thread that links a pull request, ended ones included. */
+  linkedThreadIds(): string[] {
+    const ids = new Set<string>();
+    for (const { item } of this.deps.store.all())
+      for (const link of item.links) ids.add(link.threadId);
+    return [...ids];
+  }
+
+  /** Every tracked pull request, ended ones included, ready first. */
   list(): TrackedPullRequest[] {
-    if (this.deps.store.pruneExpired(this.deps.now()) > 0) {
-      this.deps.changed();
-      this.schedule();
-    }
     return sortTrackedPullRequests(this.deps.store.all().map((s) => s.item));
   }
 
@@ -134,94 +180,141 @@ export class PullRequestTracker {
     return this.deps.store.get(id)?.item ?? null;
   }
 
-  /** The rows tracking this URL, in any workstream. */
-  forUrl(url: string): TrackedPullRequest[] {
-    return this.list().filter((item) => item.url === url);
+  /** The pull request tracked at this URL, if any. */
+  forUrl(url: string): TrackedPullRequest | null {
+    return this.deps.store.findByUrl(url)?.item ?? null;
+  }
+
+  /** The pull requests a thread links, in the order it linked them. */
+  forThread(threadId: string): TrackedPullRequest[] {
+    return pullRequestsForThread(
+      this.deps.store.all().map((s) => s.item),
+      threadId,
+    );
   }
 
   // --- Commands --------------------------------------------------------------
 
   /**
-   * Links a pull request to a workstream and reads it now. The same URL in the
-   * same workstream is one row: tracking it again keeps the row and records
-   * the new thread and machine. A pull request that ended more than an hour
-   * ago leaves no row.
+   * Links a pull request to a thread and reads it now through the thread's
+   * machine. One URL is one row whichever threads link it: linking it again
+   * keeps the row and every other thread's link. A merged or closed pull
+   * request is linked too, and is not read again on a schedule. When the
+   * machine cannot read a pull request that is already tracked, the thread is
+   * linked to the last snapshot and the machine that read it keeps reading it.
    */
   async track(input: {
     target: PullRequestTarget;
-    workstreamId: string;
     threadId: string;
     hostId: string;
+    source?: PullRequestLinkSource;
+    role?: PullRequestLinkRole | null;
+    /**
+     * Whether a pull request already tracked is linked from its last snapshot
+     * when this machine cannot read it. Only for explicit tracking by
+     * default: an automatic link must be read by the thread's own machine.
+     */
+    allowCachedFallback?: boolean;
   }): Promise<TrackOutcome> {
-    const { target, workstreamId, threadId, hostId } = input;
-    await this.requireMachine(hostId);
-    const [lookup] = await this.fetchMany(hostId, target.hostname, [
-      target.url,
-    ]);
-    if (lookup?.outcome !== "found")
-      throw this.failureError(lookup, target, hostId);
-    // Nothing awaits between here and the write, so a second tracker of the
-    // same pull request finds this row rather than adding another, and the
-    // workstream checked here is the one written to.
+    const { target, threadId, hostId } = input;
+    const source = input.source ?? "explicit";
+    const allowCachedFallback =
+      input.allowCachedFallback ?? source === "explicit";
+    this.assertThreadKept(threadId);
+    const machine = await this.deps
+      .machine(hostId)
+      .catch((error: unknown): MachineState => ({
+        ok: false,
+        message: error instanceof Error ? error.message : String(error),
+      }));
+    const lookup = machine.ok
+      ? (await this.fetchMany(hostId, target.hostname, [target.url]))[0]
+      : undefined;
+    // Nothing awaits between here and the writes, so a second tracker of the
+    // same pull request finds this row rather than adding another.
     if (this.disposed)
       throw new PullRequestError(
         "Pull request tracking has stopped.",
         "unavailable",
       );
-    if (!this.deps.canHold(workstreamId))
-      throw new PullRequestError(
-        "That workstream no longer exists or has become a group, so the pull request has nowhere to go.",
-        "no_workstream",
-        "Track it again from a thread in a workstream.",
-      );
+    // The thread may have been deleted while GitHub was read.
+    this.assertThreadKept(threadId);
     const now = this.deps.now();
-    const existing = this.deps.store.find(workstreamId, target.url);
-    const identity = {
-      id: existing?.item.id ?? this.deps.store.newId(),
-      url: target.url,
-      hostname: target.hostname,
-      repository: target.repository,
-      number: target.number,
-      workstreamId,
-      threadId,
-      hostId,
-    };
-    const item = trackedFromRead(identity, lookup.pullRequest, now);
-    if (item.expiresAt !== null && item.expiresAt <= now) {
-      if (existing && this.deps.store.remove(existing.item.id)) {
-        this.deps.changed();
-        this.schedule();
-      }
-      return {
-        outcome: "expired",
-        repository: target.repository,
-        number: target.number,
-        endedAt:
-          (item.status === "merged" ? item.mergedAt : null) ??
-          item.closedAt ??
-          new Date(item.expiresAt).toISOString(),
-      };
+    const existing = this.deps.store.findByUrl(target.url);
+    let id: string;
+    let readError: string | null = null;
+    let contentChanged = false;
+    let hostChanged = false;
+    if (lookup?.outcome === "found") {
+      id = existing?.item.id ?? this.deps.store.newId();
+      const item = trackedFromRead(
+        {
+          id,
+          url: target.url,
+          hostname: target.hostname,
+          repository: target.repository,
+          number: target.number,
+          hostId,
+          links: existing?.item.links ?? [],
+        },
+        lookup.pullRequest,
+        now,
+      );
+      this.deps.store.put(
+        {
+          item,
+          nextPollAt: this.nextPoll(lookup.pullRequest, now),
+          failures: 0,
+        },
+        now,
+      );
+      contentChanged = !existing || !sameTrackedContent(existing.item, item);
+      hostChanged = existing !== null && existing.item.hostId !== hostId;
+    } else if (existing && allowCachedFallback) {
+      id = existing.item.id;
+      readError = machine.ok
+        ? (lookup?.message ?? "The machine returned no answer.")
+        : machine.message;
+    } else if (!machine.ok) {
+      throw new PullRequestError(machine.message, "machine_unavailable");
+    } else {
+      throw this.failureError(lookup, target, hostId);
     }
-    this.deps.store.put(
-      {
-        item,
-        nextPollAt: this.nextPoll(lookup.pullRequest, now),
-        failures: 0,
-      },
+    const link = this.deps.store.link(
+      id,
+      { threadId, source, role: input.role ?? null },
       now,
     );
+    if (contentChanged || link !== "unchanged") this.deps.changed();
+    this.schedule();
     const outcome = !existing
       ? "tracked"
-      : existing.item.threadId !== threadId || existing.item.hostId !== hostId
-        ? "updated"
-        : "unchanged";
-    if (!existing || !sameTrackedContent(existing.item, item))
-      this.deps.changed();
-    this.schedule();
-    return { outcome, item };
+      : link === "added"
+        ? "linked"
+        : link === "updated" || hostChanged
+          ? "updated"
+          : "unchanged";
+    return { outcome, item: this.deps.store.get(id)!.item, readError };
   }
 
-  /** Stops tracking one row. */
+  /**
+   * Removes one thread's link. A pull request no thread links any more is no
+   * longer tracked.
+   */
+  unlink(
+    prId: string,
+    threadId: string,
+  ): { unlinked: boolean; removed: boolean } {
+    const unlinked = this.deps.store.unlink(prId, threadId);
+    const removed = unlinked && this.deps.store.removeIfUnlinked(prId);
+    if (unlinked) {
+      this.deps.changed();
+      this.schedule();
+    }
+    return { unlinked, removed };
+  }
+
+  /** Stops tracking a pull request for every thread. */
   untrack(id: string): boolean {
     const removed = this.deps.store.remove(id);
     if (removed) {
@@ -231,9 +324,25 @@ export class PullRequestTracker {
     return removed;
   }
 
-  /** Reads one row now, for a person who asked. */
+  /**
+   * A deleted thread's links go, and with them pull requests only it linked.
+   * A `track` for it still reading GitHub writes nothing.
+   */
+  forgetThread(threadId: string): void {
+    this.deleted.add(threadId);
+    let changed = false;
+    for (const id of this.deps.store.idsForThread(threadId)) {
+      changed = this.deps.store.unlink(id, threadId) || changed;
+      this.deps.store.removeIfUnlinked(id);
+    }
+    if (changed) {
+      this.deps.changed();
+      this.schedule();
+    }
+  }
+
+  /** Reads one row now, for a person who asked, whatever its threads' state. */
   async refresh(id: string): Promise<TrackedPullRequest | null> {
-    if (this.deps.store.pruneExpired(this.deps.now()) > 0) this.deps.changed();
     const stored = this.deps.store.get(id);
     if (!stored) return null;
     if (await this.readRows([stored])) this.deps.changed();
@@ -243,15 +352,27 @@ export class PullRequestTracker {
 
   // --- Schedule ---------------------------------------------------------------
 
-  /** Arms one timer for the soonest read or expiry. */
+  /**
+   * Whether a row is read on the schedule: it is open, and a thread that
+   * links it is active. A row that waits keeps its due time, so it is read as
+   * soon as one of its threads is active again.
+   */
+  private polled(stored: StoredPullRequest): boolean {
+    return (
+      stored.nextPollAt !== null &&
+      stored.item.links.some((link) => this.deps.isThreadActive(link.threadId))
+    );
+  }
+
+  /** Arms one timer for the soonest read. */
   private schedule(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.starting) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
-    let at: number | null = this.deps.store.nextExpiry();
-    for (const { nextPollAt } of this.deps.store.all())
-      if (nextPollAt !== null && (at === null || nextPollAt < at))
-        at = nextPollAt;
+    let at: number | null = null;
+    for (const stored of this.deps.store.all())
+      if (this.polled(stored) && (at === null || stored.nextPollAt! < at))
+        at = stored.nextPollAt;
     if (at === null) return;
     const delay = Math.min(
       Math.max(at, this.notBefore) - this.deps.now(),
@@ -261,7 +382,7 @@ export class PullRequestTracker {
     this.timer.unref?.();
   }
 
-  /** One pass: drop what expired, read what is due. */
+  /** One pass: read what is due. */
   tick(): Promise<void> {
     this.ticking ??= this.pass().finally(() => {
       this.ticking = null;
@@ -273,11 +394,9 @@ export class PullRequestTracker {
   private async pass(): Promise<void> {
     if (this.disposed) return;
     const now = this.deps.now();
-    const pruned =
-      this.deps.store.pruneExpired(now) + this.deps.store.pruneOrphans();
     const due = this.deps.store
       .all()
-      .filter((s) => s.nextPollAt !== null && s.nextPollAt <= now);
+      .filter((s) => this.polled(s) && s.nextPollAt! <= now);
     let changed = false;
     try {
       changed = await this.readRows(due);
@@ -296,7 +415,7 @@ export class PullRequestTracker {
           );
       }
     }
-    if (pruned > 0 || changed) this.deps.changed();
+    if (changed) this.deps.changed();
   }
 
   // --- Reading ----------------------------------------------------------------
@@ -378,11 +497,6 @@ export class PullRequestTracker {
       };
       if (lookup.outcome === "found") {
         const item = trackedFromRead(current.item, lookup.pullRequest, now);
-        if (item.expiresAt !== null && item.expiresAt <= now) {
-          this.deps.store.remove(item.id);
-          changed = true;
-          continue;
-        }
         this.deps.store.put(
           {
             item,
@@ -466,18 +580,20 @@ export class PullRequestTracker {
     return Promise.all(urls.map((url) => waits.get(url)!));
   }
 
+  private assertThreadKept(threadId: string): void {
+    if (this.deleted.has(threadId))
+      throw new PullRequestError(
+        "That thread was deleted, so nothing was linked.",
+        "no_thread",
+      );
+  }
+
   private nextPoll(
     read: Parameters<typeof pullRequestPollDelayMs>[0],
     now: number,
   ): number | null {
     const delay = pullRequestPollDelayMs(read);
     return delay === null ? null : now + delay;
-  }
-
-  private async requireMachine(hostId: string): Promise<void> {
-    const machine = await this.deps.machine(hostId);
-    if (!machine.ok)
-      throw new PullRequestError(machine.message, "machine_unavailable");
   }
 
   private failureError(

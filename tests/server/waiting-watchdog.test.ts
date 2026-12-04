@@ -10,6 +10,7 @@ import { openDatabase } from "../../src/server/db.ts";
 import plugin from "../../src/server/index.ts";
 import { PullRequestStore } from "../../src/server/pullRequests/store.ts";
 import { fakeWorld, type FakeCompletion } from "./fake-bb.ts";
+import { READ_DETAILS, TRACKED_DETAILS } from "../domain/pull-request-read.ts";
 
 type World = Awaited<ReturnType<typeof fakeWorld>>;
 const worlds: World[] = [];
@@ -366,6 +367,7 @@ describe("server-side waiting watchdog", () => {
       mergeStateStatus: "BLOCKED",
       mergeable: "MERGEABLE",
       reviewDecision: "APPROVED",
+      ...READ_DETAILS,
       checks: [
         {
           id: "c1",
@@ -400,8 +402,8 @@ describe("server-side waiting watchdog", () => {
           number: 42,
           title: "Fix queue retry",
           body: "",
-          workstreamId: "ws_1",
-          threadId: "t1",
+          ...TRACKED_DETAILS,
+          links: [],
           hostId: "host_1",
           status: "running",
           reason: "1 check running",
@@ -420,6 +422,11 @@ describe("server-side waiting watchdog", () => {
         nextPollAt: Date.now() + 30_000,
         failures: 0,
       },
+      Date.now(),
+    );
+    store.link(
+      "pr_42",
+      { threadId: "t1", source: "explicit", role: null },
       Date.now(),
     );
     s.w.harness.sdk.stub("hosts.get", async () => ({
@@ -454,7 +461,7 @@ describe("server-side waiting watchdog", () => {
         },
       ],
     };
-    await s.w.harness.behavior.callRpc("refreshTrackedPullRequest", {
+    await s.w.harness.behavior.callRpc("pullRequestRefresh", {
       id: "pr_42",
     });
     await vi.advanceTimersByTimeAsync(0);

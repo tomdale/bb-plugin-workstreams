@@ -5,9 +5,11 @@
  *
  * One document reads up to `PULL_REQUEST_BATCH_SIZE` pull requests, each as an
  * aliased `resource(url:)` selection so one failure stays that pull request's
- * own. A pull request's checks are every context of its latest commit: pages
- * of 100 are followed until GitHub says there are no more, and a read that
- * cannot finish that is a failure rather than a short list.
+ * own, and the login it reads them as (`viewer`) once. A pull request's
+ * checks are every context of its latest commit: pages of 100 are followed
+ * until GitHub says there are no more, and a read that cannot finish that is a
+ * failure rather than a short list. Reviews, review requests, review threads,
+ * and comments are the latest few of each, their bodies clipped.
  */
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -17,9 +19,12 @@ import {
   PULL_REQUEST_MAX_CHECKS,
   pullRequestReadSchema,
   type PullRequestCheck,
+  type PullRequestComment,
   type PullRequestFailure,
   type PullRequestLookup,
   type PullRequestRead,
+  type PullRequestReview,
+  type PullRequestReviewThread,
 } from "../../domain/pullRequests.ts";
 import { plainText } from "./plainText.ts";
 
@@ -27,6 +32,7 @@ const CONTEXTS_PAGE = 100;
 /** Pages of checks read per pull request; the schema's check ceiling binds first. */
 const MAX_CONTEXT_PAGES = Math.ceil(PULL_REQUEST_MAX_CHECKS / CONTEXTS_PAGE);
 const BODY_MAX = 20_000;
+const COMMENT_MAX = 600;
 const TITLE_MAX = 500;
 const GH_TIMEOUT_MS = 60_000;
 const GH_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -156,22 +162,36 @@ const CONTEXT_NODES = oneLine(`nodes {
 pageInfo { hasNextPage endCursor }`);
 
 const contexts = (cursor: string | null) =>
-  `commits(last: 1) { nodes { commit { oid statusCheckRollup { contexts(first: ${CONTEXTS_PAGE}${cursor === null ? "" : `, after: ${JSON.stringify(cursor)}`}) { ${CONTEXT_NODES} } } } } }`;
+  `commits(last: 1) { totalCount nodes { commit { oid committedDate statusCheckRollup { contexts(first: ${CONTEXTS_PAGE}${cursor === null ? "" : `, after: ${JSON.stringify(cursor)}`}) { ${CONTEXT_NODES} } } } } }`;
+
+const COMMENT = "id author { login } createdAt updatedAt body";
 
 const FIELDS =
   oneLine(`number title body state isDraft baseRefName headRefName headRefOid
   additions deletions changedFiles mergedAt closedAt mergeStateStatus mergeable
-  reviewDecision`);
+  reviewDecision author { login } updatedAt
+  autoMergeRequest { enabledAt mergeMethod }
+  latestOpinionatedReviews(last: 20) { nodes { id author { login } state submittedAt commit { oid } } }
+  reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
+  reviewThreads(last: 30) { totalCount nodes { id isResolved isOutdated path line
+    comments(last: 2) { totalCount nodes { ${COMMENT} } } } }
+  comments(last: 10) { totalCount nodes { ${COMMENT} } }`);
 
 type Target = { alias: string; url: string; cursor: string | null };
 
-/** One document; a target with a cursor asks only for the next page of checks. */
+/**
+ * One document; a target with a cursor asks only for the next page of checks.
+ * The first page also asks who the login is.
+ */
 export function buildQuery(targets: readonly Target[]): string {
   const selections = targets.map(
     ({ alias, url, cursor }) =>
       `${alias}: resource(url: ${JSON.stringify(url)}) { ... on PullRequest { ${cursor === null ? `${FIELDS} ` : "headRefOid "}${contexts(cursor)} } }`,
   );
-  return `query { ${selections.join("\n")} }`;
+  const viewer = targets.some((t) => t.cursor === null)
+    ? "viewer { login }\n"
+    : "";
+  return `query { ${viewer}${selections.join("\n")} }`;
 }
 
 // --- Checks -----------------------------------------------------------------
@@ -423,6 +443,24 @@ function errorsOf(
   return errors.filter((e) => !Array.isArray(e.path));
 }
 
+/**
+ * Fields a read can go without: an error inside one (a token without
+ * `read:org` asking for a team reviewer, say) leaves that field empty rather
+ * than failing the pull request.
+ */
+const DETAIL_PATHS = new Set([
+  "author",
+  "autoMergeRequest",
+  "latestOpinionatedReviews",
+  "reviewRequests",
+  "reviewThreads",
+  "comments",
+]);
+const inDetail = (error: Json) =>
+  Array.isArray(error.path) &&
+  typeof error.path[1] === "string" &&
+  DETAIL_PATHS.has(error.path[1]);
+
 function errorFailure(
   url: string,
   hostname: string,
@@ -467,15 +505,108 @@ type Pending = {
   cursor: string | null;
 };
 
-function commitOf(pr: Json): { oid: string | null; rollup: Json | null } {
-  const nodes = asObject(pr.commits)?.nodes;
+function commitOf(pr: Json): {
+  oid: string | null;
+  committedAt: string | null;
+  total: number | null;
+  rollup: Json | null;
+} {
+  const commits = asObject(pr.commits);
+  const nodes = commits?.nodes;
   const commit = asObject(
     asObject(Array.isArray(nodes) ? nodes[0] : null)?.commit,
   );
   return {
     oid: str(commit, "oid"),
+    committedAt: dateTime(commit, "committedDate"),
+    total: num(commits, "totalCount"),
     rollup: asObject(asObject(commit?.statusCheckRollup)?.contexts),
   };
+}
+
+/** The objects in a connection's `nodes`, skipping anything else. */
+const nodesOf = (connection: unknown): Json[] => {
+  const nodes = asObject(connection)?.nodes;
+  return Array.isArray(nodes)
+    ? nodes.flatMap((node): Json[] => {
+        const object = asObject(node);
+        return object ? [object] : [];
+      })
+    : [];
+};
+
+const loginOf = (actor: unknown): string | null => {
+  const login = str(asObject(actor), "login");
+  return login ? plainText(login) : null;
+};
+
+/** Untrusted Markdown as one printable line, clipped. */
+const clipped = (text: string) => {
+  const clean = plainText(text);
+  return clean.length <= COMMENT_MAX
+    ? clean
+    : `${clean.slice(0, COMMENT_MAX - 1)}…`;
+};
+
+function decodeComment(node: Json): PullRequestComment | null {
+  const id = str(node, "id");
+  if (!id) return null;
+  return {
+    id,
+    author: loginOf(node.author),
+    createdAt: dateTime(node, "createdAt"),
+    updatedAt: dateTime(node, "updatedAt"),
+    body: clipped(str(node, "body") ?? ""),
+  };
+}
+
+const commentsOf = (connection: unknown): PullRequestComment[] =>
+  nodesOf(connection).flatMap((node) => decodeComment(node) ?? []);
+
+function decodeReview(node: Json): PullRequestReview | null {
+  const id = str(node, "id");
+  const state = str(node, "state");
+  if (!id || !state) return null;
+  return {
+    id,
+    author: loginOf(node.author),
+    state,
+    submittedAt: dateTime(node, "submittedAt"),
+    commitOid: str(asObject(node.commit), "oid"),
+  };
+}
+
+/** A requested reviewer: a user's login, or a team as `team:<slug>`. */
+function decodeReviewRequest(node: Json): string | null {
+  const reviewer = asObject(node.requestedReviewer);
+  if (reviewer?.__typename === "Team") {
+    const slug = str(reviewer, "slug");
+    return slug ? `team:${plainText(slug)}` : null;
+  }
+  return loginOf(reviewer);
+}
+
+function decodeReviewThread(node: Json): PullRequestReviewThread | null {
+  const id = str(node, "id");
+  if (!id) return null;
+  const path = str(node, "path");
+  return {
+    id,
+    isResolved: node.isResolved === true,
+    isOutdated: node.isOutdated === true,
+    path: path ? plainText(path) : null,
+    line: num(node, "line"),
+    commentsCount: num(asObject(node.comments), "totalCount") ?? 0,
+    comments: commentsOf(node.comments),
+  };
+}
+
+function autoMergeOf(pr: Json): PullRequestRead["autoMerge"] {
+  const request = asObject(pr.autoMergeRequest);
+  const enabledAt = dateTime(request, "enabledAt");
+  return enabledAt
+    ? { enabledAt, mergeMethod: str(request, "mergeMethod") }
+    : null;
 }
 
 /** Takes one page of contexts; the cursor of the next page, or null at the end. */
@@ -495,8 +626,12 @@ function takePage(
   return { cursor, bad: cursor === null };
 }
 
-function decodeFirstPage(url: string, pr: Json): Pending | PullRequestLookup {
-  const { oid, rollup } = commitOf(pr);
+function decodeFirstPage(
+  url: string,
+  pr: Json,
+  viewerLogin: string | null,
+): Pending | PullRequestLookup {
+  const { oid, committedAt, total, rollup } = commitOf(pr);
   const contexts: Context[] = [];
   const page = takePage(contexts, rollup);
   if (page.bad)
@@ -505,7 +640,10 @@ function decodeFirstPage(url: string, pr: Json): Pending | PullRequestLookup {
       "unavailable",
       "GitHub returned an invalid checks cursor.",
     );
-  const read = {
+  const reviewThreads = nodesOf(pr.reviewThreads).flatMap(
+    (node) => decodeReviewThread(node) ?? [],
+  );
+  const read: Pending["read"] = {
     number: num(pr, "number") ?? 0,
     title: (str(pr, "title") ?? "").slice(0, TITLE_MAX),
     body: (str(pr, "body") ?? "").slice(0, BODY_MAX),
@@ -522,6 +660,27 @@ function decodeFirstPage(url: string, pr: Json): Pending | PullRequestLookup {
     mergeStateStatus: str(pr, "mergeStateStatus"),
     mergeable: str(pr, "mergeable"),
     reviewDecision: str(pr, "reviewDecision"),
+    author: loginOf(pr.author),
+    viewerLogin,
+    updatedAt: dateTime(pr, "updatedAt"),
+    autoMerge: autoMergeOf(pr),
+    commitsCount: total ?? 0,
+    latestCommitAt: committedAt,
+    reviews: nodesOf(pr.latestOpinionatedReviews).flatMap(
+      (node) => decodeReview(node) ?? [],
+    ),
+    reviewRequests: [
+      ...new Set(
+        nodesOf(pr.reviewRequests).flatMap(
+          (node) => decodeReviewRequest(node) ?? [],
+        ),
+      ),
+    ],
+    reviewThreadsTotal: num(asObject(pr.reviewThreads), "totalCount") ?? 0,
+    unresolvedReviewThreads: reviewThreads.filter((t) => !t.isResolved).length,
+    reviewThreads,
+    commentsTotal: num(asObject(pr.comments), "totalCount") ?? 0,
+    comments: commentsOf(pr.comments),
   };
   return {
     url,
@@ -592,11 +751,26 @@ export async function readPullRequests(
     return urls.map((url) => results.get(url)!);
   }
 
+  // No data at all is a failure of the whole document (an error on the root
+  // `viewer`, say), not a missing pull request.
+  if (first.data === null) {
+    for (const url of urls)
+      results.set(
+        url,
+        first.errors.length > 0
+          ? errorFailure(url, hostname, first.errors)
+          : failure(url, "unavailable", "GitHub returned no data."),
+      );
+    return urls.map((url) => results.get(url)!);
+  }
+  const viewerLogin = loginOf(first.data.viewer);
   const pending: Pending[] = [];
   urls.forEach((url, index) => {
     const alias = `p${index}`;
     const pr = asObject(first.data?.[alias]);
-    const own = errorsOf(first.errors, alias, pr !== null);
+    const own = errorsOf(first.errors, alias, pr !== null).filter(
+      (error) => pr === null || !inDetail(error),
+    );
     if (own.length > 0)
       return void results.set(url, errorFailure(url, hostname, own));
     if (!pr || pr.number === undefined)
@@ -613,7 +787,7 @@ export async function readPullRequests(
           "GitHub returned an unrecognized pull request.",
         ),
       );
-    const decoded = decodeFirstPage(url, pr);
+    const decoded = decodeFirstPage(url, pr, viewerLogin);
     if ("outcome" in decoded) return void results.set(url, decoded);
     pending.push({ ...decoded, alias });
   });
@@ -666,6 +840,20 @@ export async function readPullRequests(
       if (own.length > 0 || pr === null)
         return void results.set(p.url, errorFailure(p.url, hostname, own));
       const { oid, rollup } = commitOf(pr);
+      // A later page without its connection is not the end of the checks.
+      if (
+        !rollup ||
+        !Array.isArray(rollup.nodes) ||
+        asObject(rollup.pageInfo) === null
+      )
+        return void results.set(
+          p.url,
+          failure(
+            p.url,
+            "unavailable",
+            "GitHub returned no page of checks where one was expected.",
+          ),
+        );
       if (oid !== p.oid)
         return void results.set(
           p.url,

@@ -1,8 +1,9 @@
 /**
- * A workstream's tracked pull requests, above its threads. Each row reads like
+ * The pull requests a workstream group's threads link, above its threads. Each row reads like
  * GitHub's own list: the branch glyph, the number and title, then the
- * repository and an explicit status word on the line below. A workstream with
- * none draws nothing, so its threads sit where they always did.
+ * repository and an explicit status word on the line below. A group whose
+ * threads link none draws nothing, so its threads sit where they always did.
+ * A merged or closed pull request leaves the list an hour after it ended.
  *
  * The list selects its own pull requests from the shared store, so a poll that
  * changes one pull request renders that row and no other part of the sidebar.
@@ -26,7 +27,7 @@ import { usePullRequestSelector } from "../pullRequests/store.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import type { PullRequestScopes } from "./pullRequestGroups.ts";
 
-/** What the sidebar tells its pull request lists: who draws what, and how to open one. */
+/** What the sidebar tells its pull request lists: whose threads each draws, and how to open one. */
 export type PullRequestPlacement = {
   readonly scopes: PullRequestScopes;
   readonly open: (id: string) => void;
@@ -40,10 +41,13 @@ export function PullRequestList({
   placement: PullRequestPlacement;
 }) {
   const scope = placement.scopes[groupId];
-  const key = scope?.join("\n") ?? "";
+  // Settled pull requests leave on the minute, so the selection is redone as
+  // each minute passes.
+  const minute = useClock((now) => now - (now % 60_000));
+  const key = `${minute}\n${scope?.join("\n") ?? ""}`;
   const items = usePullRequestSelector(
     (state) =>
-      scope?.length ? pullRequestsOf(state.items, new Set(scope)) : [],
+      scope?.length ? pullRequestsOf(state.items, scope, minute) : [],
     key,
   );
   if (items.length === 0) return null;

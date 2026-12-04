@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { excerpt, redact, stripFence } from "./analysis.ts";
 import {
+  isTerminalStatus,
   parsePullRequestUrl,
   type TrackedPullRequest,
 } from "./pullRequests.ts";
@@ -260,7 +261,8 @@ const PR_HEADLINE_HINT =
 /**
  * Matches tracked pull requests that a non-agent waiting recap is monitoring.
  * Explicit URLs or `#number` mentions in the headline narrow the match first;
- * otherwise, a PR/CI headline matches tracked PRs linked from the same thread.
+ * otherwise, a PR/CI headline matches open tracked PRs linked from the same
+ * thread.
  */
 export function matchWaitingPullRequests(
   headline: string,
@@ -283,15 +285,22 @@ export function matchWaitingPullRequests(
     numbers.add(Number(match[1]));
   if (numbers.size > 0) {
     const sameThread = tracked.filter(
-      (pr) => pr.threadId === threadId && numbers.has(pr.number),
+      (pr) => linkedFrom(pr, threadId) && numbers.has(pr.number),
     );
     if (sameThread.length > 0) return sameThread;
     return tracked.filter((pr) => numbers.has(pr.number));
   }
 
+  // A thread keeps the pull requests it linked after they end; without a URL
+  // or number to say otherwise, a PR/CI wait is about one still open.
   if (!PR_HEADLINE_HINT.test(headline)) return [];
-  return tracked.filter((pr) => pr.threadId === threadId);
+  return tracked.filter(
+    (pr) => linkedFrom(pr, threadId) && !isTerminalStatus(pr.status),
+  );
 }
+
+const linkedFrom = (pr: TrackedPullRequest, threadId: string) =>
+  pr.links.some((link) => link.threadId === threadId);
 
 /**
  * Evaluates tracked pull requests watched by a waiting recap. Keeps the parent

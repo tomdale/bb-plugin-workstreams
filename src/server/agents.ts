@@ -48,7 +48,7 @@ export function registerAgentInstructions(
       instructions: [
         questions.instructions,
         !sideChat
-          ? "Always track PRs you open or work on while open: bb workstreams pr track <url>. PRs appear in this thread’s workstream; GitHub reads use its machine. Retracking updates the machine. Inspect: bb workstreams pr list --json. Untrack: bb workstreams pr untrack <url>."
+          ? "Always track PRs you open or work on while open: bb workstreams pr track <url> [--role author|review|related]. This links the PR to this thread (several threads can link one PR); GitHub reads use the last machine that successfully read it. Inspect: bb workstreams pr list --json. Unlink from this thread: bb workstreams pr unlink <url>."
           : null,
         presenting ? RESPONSE_INSTRUCTIONS : mode.replyInstructions,
       ]

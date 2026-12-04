@@ -1,10 +1,13 @@
 /**
  * Tracked pull requests: the wire shapes the server and app share, URL
  * validation, and the rules that turn GitHub's facts into one status, a poll
- * cadence, and an expiry. Everything here is pure.
+ * cadence, an expiry, and the viewer's relationship to the pull request.
+ * Everything here is pure.
  *
- * A pull request is tracked once per workstream. Its row keeps the workstream
- * it was linked in, whatever happens to the thread that linked it.
+ * A pull request is tracked once per URL. Threads link to it, many to many:
+ * one thread can link several pull requests, and one pull request can be
+ * linked from several threads. A workstream shows the pull requests its
+ * threads link; no pull request belongs to a workstream.
  */
 import { z } from "zod";
 
@@ -30,7 +33,102 @@ export const pullRequestCheckSchema = z.object({
 });
 export type PullRequestCheck = z.infer<typeof pullRequestCheckSchema>;
 
-export const trackedPullRequestSchema = z.object({
+/**
+ * How a thread came to link a pull request: a `pr track` call, a URL in a
+ * person's prompt, or a `RequestPullRequestApproval` update card.
+ */
+export const PULL_REQUEST_LINK_SOURCES = [
+  "explicit",
+  "prompt",
+  "approval",
+] as const;
+export type PullRequestLinkSource = (typeof PULL_REQUEST_LINK_SOURCES)[number];
+/** What the thread does with the pull request, when someone said. */
+export const PULL_REQUEST_LINK_ROLES = ["author", "review", "related"] as const;
+export type PullRequestLinkRole = (typeof PULL_REQUEST_LINK_ROLES)[number];
+
+export const pullRequestThreadLinkSchema = z.object({
+  threadId: z.string(),
+  source: z.enum(PULL_REQUEST_LINK_SOURCES),
+  role: z.enum(PULL_REQUEST_LINK_ROLES).nullable(),
+  /** Order among the thread's own pull requests, oldest link first. */
+  position: z.number(),
+  createdAt: z.number(),
+});
+export type PullRequestThreadLink = z.infer<typeof pullRequestThreadLinkSchema>;
+
+/** A review's latest verdict from one reviewer. */
+export const pullRequestReviewSchema = z.object({
+  id: z.string(),
+  author: z.string().nullable(),
+  /** GitHub's review state: `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, … */
+  state: z.string(),
+  submittedAt: z.string().nullable(),
+  /** The head commit the review was submitted against. */
+  commitOid: z.string().nullable(),
+});
+export type PullRequestReview = z.infer<typeof pullRequestReviewSchema>;
+
+/** A conversation or review-thread comment, its body clipped. */
+export const pullRequestCommentSchema = z.object({
+  id: z.string(),
+  author: z.string().nullable(),
+  createdAt: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+  body: z.string(),
+});
+export type PullRequestComment = z.infer<typeof pullRequestCommentSchema>;
+
+export const pullRequestReviewThreadSchema = z.object({
+  id: z.string(),
+  isResolved: z.boolean(),
+  isOutdated: z.boolean(),
+  path: z.string().nullable(),
+  line: z.number().nullable(),
+  /** Every comment in the thread; `comments` holds only the latest few. */
+  commentsCount: z.number(),
+  comments: z.array(pullRequestCommentSchema),
+});
+export type PullRequestReviewThread = z.infer<
+  typeof pullRequestReviewThreadSchema
+>;
+
+export const pullRequestAutoMergeSchema = z.object({
+  enabledAt: z.string(),
+  mergeMethod: z.string().nullable(),
+});
+
+/**
+ * The review, merge, and conversation facts GitHub gives beside the status.
+ * Each has a default, so a snapshot or a machine's read from before a field
+ * existed still decodes.
+ */
+const pullRequestDetailFields = {
+  author: z.string().nullable().default(null),
+  /** The login of the `gh` account that read the pull request. */
+  viewerLogin: z.string().nullable().default(null),
+  updatedAt: z.string().nullable().default(null),
+  headRefOid: z.string().default(""),
+  mergeable: z.string().nullable().default(null),
+  mergeStateStatus: z.string().nullable().default(null),
+  reviewDecision: z.string().nullable().default(null),
+  autoMerge: pullRequestAutoMergeSchema.nullable().default(null),
+  commitsCount: z.number().default(0),
+  latestCommitAt: z.string().nullable().default(null),
+  reviews: z.array(pullRequestReviewSchema).default([]),
+  /** Requested reviewers: user logins, and teams as `team:<slug>`. */
+  reviewRequests: z.array(z.string()).default([]),
+  reviewThreadsTotal: z.number().default(0),
+  /** Unresolved threads among the latest `reviewThreads` read. */
+  unresolvedReviewThreads: z.number().default(0),
+  reviewThreads: z.array(pullRequestReviewThreadSchema).default([]),
+  commentsTotal: z.number().default(0),
+  /** The latest conversation comments, oldest first. */
+  comments: z.array(pullRequestCommentSchema).default([]),
+};
+
+/** What the database stores for a pull request; its links live beside it. */
+export const pullRequestSnapshotSchema = z.object({
   id: z.string(),
   url: z.string(),
   hostname: z.string(),
@@ -39,9 +137,6 @@ export const trackedPullRequestSchema = z.object({
   number: z.number(),
   title: z.string(),
   body: z.string(),
-  workstreamId: z.string(),
-  /** The thread that linked it, most recently. */
-  threadId: z.string(),
   /** The machine whose `gh` login reads it. */
   hostId: z.string(),
   status: pullRequestStatusSchema,
@@ -57,16 +152,27 @@ export const trackedPullRequestSchema = z.object({
   lastSuccessAt: z.number(),
   /** Why the latest read failed; the rest of the row is from `lastSuccessAt`. */
   error: z.string().nullable(),
-  /** Epoch ms after which a merged or closed row is dropped. */
+  /**
+   * Epoch ms an hour after a merged or closed pull request ended, when it
+   * leaves the sidebar; null while open. The row and its links stay.
+   */
   expiresAt: z.number().nullable(),
   closedAt: z.string().nullable(),
   mergedAt: z.string().nullable(),
+  ...pullRequestDetailFields,
+});
+export type PullRequestSnapshot = z.infer<typeof pullRequestSnapshotSchema>;
+
+export const trackedPullRequestSchema = pullRequestSnapshotSchema.extend({
+  /** The threads that link it, oldest link first. */
+  links: z.array(pullRequestThreadLinkSchema),
 });
 export type TrackedPullRequest = z.infer<typeof trackedPullRequestSchema>;
 
 /** What the machine reads from GitHub for one pull request, before it is a row. */
 export const PULL_REQUEST_MAX_CHECKS = 5000;
 export const pullRequestReadSchema = z.object({
+  ...pullRequestDetailFields,
   number: z.number(),
   title: z.string(),
   body: z.string(),
@@ -115,11 +221,14 @@ export const pullRequestLookupSchema = z.discriminatedUnion("outcome", [
 export type PullRequestLookup = z.infer<typeof pullRequestLookupSchema>;
 
 /** Most pull requests one GraphQL document reads. */
-export const PULL_REQUEST_BATCH_SIZE = 25;
+export const PULL_REQUEST_BATCH_SIZE = 15;
 export const PULL_REQUEST_FAST_POLL_MS = 30_000;
 export const PULL_REQUEST_QUIET_POLL_MS = 5 * 60_000;
 export const PULL_REQUEST_RETRY_MAX_MS = 10 * 60_000;
-/** How long a merged or closed pull request stays after GitHub says it ended. */
+/**
+ * How long a merged or closed pull request stays in the sidebar after GitHub
+ * says it ended. Its row and thread links stay after that.
+ */
 export const PULL_REQUEST_TERMINAL_TTL_MS = 60 * 60_000;
 /** A machine that is not connected is asked about again this often. */
 export const PULL_REQUEST_OFFLINE_RECHECK_MS = 60_000;
@@ -336,14 +445,7 @@ export function pullRequestRetryDelayMs(
 export function trackedFromRead(
   identity: Pick<
     TrackedPullRequest,
-    | "id"
-    | "url"
-    | "hostname"
-    | "repository"
-    | "number"
-    | "workstreamId"
-    | "threadId"
-    | "hostId"
+    "id" | "url" | "hostname" | "repository" | "number" | "hostId" | "links"
   >,
   read: PullRequestRead,
   now: number,
@@ -366,7 +468,140 @@ export function trackedFromRead(
     expiresAt: terminalExpiry(read, now),
     closedAt: read.closedAt,
     mergedAt: read.mergedAt,
+    author: read.author,
+    viewerLogin: read.viewerLogin,
+    updatedAt: read.updatedAt,
+    headRefOid: read.headRefOid,
+    mergeable: read.mergeable,
+    mergeStateStatus: read.mergeStateStatus,
+    reviewDecision: read.reviewDecision,
+    autoMerge: read.autoMerge,
+    commitsCount: read.commitsCount,
+    latestCommitAt: read.latestCommitAt,
+    reviews: read.reviews,
+    reviewRequests: read.reviewRequests,
+    reviewThreadsTotal: read.reviewThreadsTotal,
+    unresolvedReviewThreads: read.unresolvedReviewThreads,
+    reviewThreads: read.reviewThreads,
+    commentsTotal: read.commentsTotal,
+    comments: read.comments,
   };
+}
+
+// --- The viewer -------------------------------------------------------------
+
+/**
+ * Where the `gh` account that reads a pull request stands on it.
+ * `review-requested` outranks `reviewer`: a pending request is the newer ask.
+ */
+export type PullRequestViewerRole =
+  "author" | "review-requested" | "reviewer" | "other";
+
+const sameLogin = (a: string | null, b: string | null) =>
+  a !== null && b !== null && a.toLowerCase() === b.toLowerCase();
+
+type ViewerFacts = Pick<
+  TrackedPullRequest,
+  "viewerLogin" | "author" | "reviews" | "reviewRequests" | "links"
+>;
+
+/**
+ * The viewer's role from GitHub's facts. When GitHub does not name the viewer
+ * in any of them, the role a thread gave its link stands in: `author` for
+ * author, and `review` as a review the viewer means to give.
+ */
+export function viewerRole(pr: ViewerFacts): PullRequestViewerRole {
+  const viewer = pr.viewerLogin;
+  if (sameLogin(viewer, pr.author)) return "author";
+  if (pr.reviewRequests.some((login) => sameLogin(viewer, login)))
+    return "review-requested";
+  if (pr.reviews.some((review) => sameLogin(viewer, review.author)))
+    return "reviewer";
+  if (viewer === null || pr.author === null) {
+    if (pr.links.some((link) => link.role === "author")) return "author";
+  }
+  if (pr.links.some((link) => link.role === "review"))
+    return "review-requested";
+  return "other";
+}
+
+/**
+ * Whether the viewer is asked to review again: GitHub has a pending review
+ * request for them, or their latest verdict requested changes on a commit
+ * that is no longer the head. A merged or closed pull request needs nothing.
+ */
+export function needsReReview(
+  pr: Pick<
+    TrackedPullRequest,
+    "viewerLogin" | "reviews" | "reviewRequests" | "headRefOid" | "status"
+  >,
+): boolean {
+  const viewer = pr.viewerLogin;
+  if (viewer === null || isTerminalStatus(pr.status)) return false;
+  if (pr.reviewRequests.some((login) => sameLogin(viewer, login))) return true;
+  const latest = pr.reviews
+    .filter((review) => sameLogin(viewer, review.author))
+    .sort(
+      (a, b) =>
+        (Date.parse(b.submittedAt ?? "") || 0) -
+        (Date.parse(a.submittedAt ?? "") || 0),
+    )[0];
+  return (
+    latest?.state === "CHANGES_REQUESTED" &&
+    latest.commitOid !== null &&
+    pr.headRefOid !== "" &&
+    latest.commitOid !== pr.headRefOid
+  );
+}
+
+/** Whether GitHub says the branch conflicts with its base. */
+export const hasMergeConflicts = (
+  pr: Pick<TrackedPullRequest, "mergeable" | "mergeStateStatus">,
+): boolean => pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY";
+
+// --- Threads ----------------------------------------------------------------
+
+/** The pull requests a thread links, in the order it linked them. */
+export function pullRequestsForThread<T extends TrackedPullRequest>(
+  items: readonly T[],
+  threadId: string,
+): T[] {
+  const linked: { pr: T; link: PullRequestThreadLink }[] = [];
+  for (const pr of items) {
+    const link = pr.links.find((l) => l.threadId === threadId);
+    if (link) linked.push({ pr, link });
+  }
+  return linked
+    .sort(
+      (a, b) =>
+        a.link.position - b.link.position ||
+        a.link.createdAt - b.link.createdAt ||
+        a.pr.id.localeCompare(b.pr.id),
+    )
+    .map(({ pr }) => pr);
+}
+
+/**
+ * The pull requests any of `threadIds` link, once each, ready first. A merged
+ * or closed one is left out once its hour in the sidebar is up.
+ */
+export function pullRequestsForThreads<T extends TrackedPullRequest>(
+  items: readonly T[],
+  threadIds: Iterable<string>,
+  now: number,
+): T[] {
+  const wanted = new Set(threadIds);
+  if (wanted.size === 0) return [];
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const pr of items) {
+    if (seen.has(pr.id)) continue;
+    if (pr.expiresAt !== null && pr.expiresAt <= now) continue;
+    if (!pr.links.some((link) => wanted.has(link.threadId))) continue;
+    seen.add(pr.id);
+    out.push(pr);
+  }
+  return sortTrackedPullRequests(out);
 }
 
 // --- Order ------------------------------------------------------------------

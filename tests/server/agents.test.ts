@@ -119,7 +119,7 @@ describe("configure", () => {
     );
     expect(task.instructions).toContain("bb workstreams pr track <url>");
     expect(task.instructions).toContain("bb workstreams pr list --json");
-    expect(task.instructions).toContain("bb workstreams pr untrack <url>");
+    expect(task.instructions).toContain("bb workstreams pr unlink <url>");
     expect(task.tools.map((tool) => tool.name)).toEqual([
       "WorkstreamsRecap",
       "AskUserQuestion",

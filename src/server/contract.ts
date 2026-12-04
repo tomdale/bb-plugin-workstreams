@@ -44,7 +44,10 @@ import {
   usageReportSchema,
 } from "../domain/usage.ts";
 import { entrySchema } from "./journal.ts";
-import { trackedPullRequestSchema } from "../domain/pullRequests.ts";
+import {
+  PULL_REQUEST_LINK_ROLES,
+  trackedPullRequestSchema,
+} from "../domain/pullRequests.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
 
@@ -1070,21 +1073,48 @@ export const rpcContract = defineRpcContract({
     output: z.object({ state: spendStateSchema }),
   },
   /**
-   * Every tracked pull request, ordered ready, failing, running, waiting,
-   * draft, then merged and closed. The server publishes
-   * `pull-requests-changed` when the answer changes.
+   * Every tracked pull request with the threads that link it, ended ones
+   * included, ordered ready, failing, running, waiting, draft, then merged
+   * and closed. The server publishes `pull-requests-changed` when the answer
+   * changes.
    */
-  trackedPullRequests: {
+  pullRequests: {
     input: z.object({}),
     output: z.object({ items: z.array(trackedPullRequestSchema) }),
   },
   /**
    * Reads one tracked pull request now and answers with its row, or null when
-   * it is not tracked (an ended one leaves an hour after it ended).
+   * it is not tracked.
    */
-  refreshTrackedPullRequest: {
+  pullRequestRefresh: {
     input: z.object({ id: z.string() }),
     output: z.object({ item: trackedPullRequestSchema.nullable() }),
+  },
+  /**
+   * Links a pull request to a thread and reads it through the thread's
+   * machine, as `bb workstreams pr track` does.
+   */
+  pullRequestTrack: {
+    input: z.object({
+      url: z.string().min(1).max(2048),
+      threadId: z.string().min(1),
+      role: z.enum(PULL_REQUEST_LINK_ROLES).nullable().optional(),
+    }),
+    output: z.object({
+      outcome: z.enum(["tracked", "linked", "updated", "unchanged"]),
+      item: trackedPullRequestSchema,
+      readError: z.string().nullable(),
+    }),
+  },
+  /** Removes one thread's link; a pull request no thread links is untracked. */
+  pullRequestUnlink: {
+    input: z.object({ id: z.string(), threadId: z.string() }),
+    output: z.object({ unlinked: z.boolean(), removed: z.boolean() }),
+  },
+  /** Stops tracking a pull request for every thread that links it. */
+  pullRequestUntrack: {
+    input: z.object({ id: z.string() }),
+    output: z.object({ removed: z.boolean() }),
   },
   /**
    * Reads commit metadata (subject, body, author, date, parents, and GitHub

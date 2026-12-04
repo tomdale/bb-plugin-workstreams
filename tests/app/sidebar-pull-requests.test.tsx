@@ -8,10 +8,15 @@ import { mount } from "./sidebar-fixture.tsx";
 import {
   NOW,
   check,
+  link,
   minutesAgo,
-  trackedPullRequest as pr,
+  trackedPullRequest,
   workstream,
 } from "./pull-request-fixtures.ts";
+
+/** A pull request linked from `t1`, a Harbor thread, unless it says otherwise. */
+const pr = (overrides: Partial<TrackedPullRequest> = {}) =>
+  trackedPullRequest({ links: [link("t1")], ...overrides });
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -49,7 +54,7 @@ async function mountWith(
     realtime: true,
     settings: { showRecent: false, showUpNext: false },
     ...options,
-    rpc: { trackedPullRequests: () => ({ items }), ...options.rpc },
+    rpc: { pullRequests: () => ({ items }), ...options.rpc },
   });
   return slot;
 }
@@ -64,7 +69,7 @@ const labels = (list: HTMLElement) =>
     .map((button) => button.getAttribute("aria-label"));
 
 describe("pull request rows in the sidebar", () => {
-  it("lists a workstream's pull requests above its threads, in status order", async () => {
+  it("lists the pull requests a workstream's threads link above its threads, in status order", async () => {
     const slot = await mountWith([
       pr({ number: 5, title: "Waiting one", status: "waiting" }),
       pr({
@@ -168,25 +173,50 @@ describe("pull request rows in the sidebar", () => {
     expect(within(quay).queryAllByRole("list", { name: /pull/i })).toEqual([]);
   });
 
-  it("keeps a workstream with pull requests and no thread on the list", async () => {
-    const slot = await mountWith([
-      pr({
-        number: 4,
-        title: "Dockside fix",
-        workstreamId: "ws_quay",
-        status: "failing",
-        checks: [check("test", "failed")],
-      }),
-    ]);
+  it("lists a pull request under every workstream whose threads link it, once each", async () => {
+    const slot = await mountWith(
+      [
+        pr({
+          number: 4,
+          title: "Dockside fix",
+          links: [link("t1"), link("t2"), link("q1")],
+          status: "failing",
+          checks: [check("test", "failed")],
+        }),
+        pr({ number: 5, title: "Unlisted", links: [link("t_archived")] }),
+      ],
+      {},
+      [
+        ...threads(),
+        sidebarThread("q1", { sectionId: "sec_quay", title: "Quay work" }),
+      ],
+    );
+    const expected = ["Pull request 4, Dockside fix, harbor, 1 failing"];
+    const harbor = await region(slot, "Harbor");
+    expect(labels(await waitFor(() => listOf(harbor)!))).toEqual(expected);
     const quay = await region(slot, "Quay");
-    const list = await waitFor(() => listOf(quay)!);
-    expect(labels(list)).toEqual([
-      "Pull request 4, Dockside fix, harbor, 1 failing",
-    ]);
-    expect(within(quay).queryAllByRole("link")).toEqual([]);
+    expect(labels(await waitFor(() => listOf(quay)!))).toEqual(expected);
+    expect(slot.queryByText("Unlisted")).toBeNull();
   });
 
-  it("draws pull requests above the threads inside a group's workstreams, and a thread-less nested workstream's under its group", async () => {
+  it("drops a settled pull request an hour after it ended", async () => {
+    const slot = await mountWith([
+      pr({ number: 6, title: "Fresh", status: "ready" }),
+      pr({
+        number: 7,
+        title: "Long merged",
+        status: "merged",
+        mergedAt: minutesAgo(90),
+        expiresAt: NOW - 30 * 60_000,
+      }),
+    ]);
+    const list = await waitFor(async () =>
+      listOf(await region(slot, "Harbor"))!,
+    );
+    expect(labels(list)).toEqual(["Pull request 6, Fresh, harbor, Ready"]);
+  });
+
+  it("draws pull requests above the threads inside a group's workstreams", async () => {
     const groupTree = {
       workstreams: [
         workstream("ws_dock", "Dock", null),
@@ -234,15 +264,7 @@ describe("pull request rows in the sidebar", () => {
       }),
     ]);
     const slot = await mountWith(
-      [
-        pr({ number: 20, title: "Crane PR", workstreamId: "ws_crane" }),
-        pr({
-          number: 21,
-          title: "Pier PR",
-          workstreamId: "ws_pier",
-          status: "ready",
-        }),
-      ],
+      [pr({ number: 20, title: "Crane PR", links: [link("crane_b")] })],
       {
         sections: [
           section("sec_crane", "Crane"),
@@ -256,7 +278,7 @@ describe("pull request rows in the sidebar", () => {
     await waitFor(() =>
       expect(
         within(top).getAllByRole("list", { name: "Pull requests" }),
-      ).toHaveLength(2),
+      ).toHaveLength(1),
     );
     const crane = within(top).getByRole("region", { name: "Crane" });
     expect(labels(listOf(crane)!)[0]).toContain("Crane PR");
@@ -266,16 +288,13 @@ describe("pull request rows in the sidebar", () => {
     expect(
       listOf(within(top).getByRole("region", { name: "Hoist" })),
     ).toBeNull();
-    // Pier has no thread, yet draws inside Dock with its pull request, and not
-    // as a header of its own beside Dock.
-    const pier = within(top).getByRole("region", { name: "Pier" });
-    expect(labels(listOf(pier)!)[0]).toContain("Pier PR");
-    expect(slot.getAllByRole("region", { name: "Pier" })).toHaveLength(1);
+    // Pier has no thread, so it has no header.
+    expect(slot.queryByRole("region", { name: "Pier" })).toBeNull();
   });
 
-  it("does not move a pull request when its thread moves to another workstream", async () => {
+  it("moves a pull request with its thread to another workstream", async () => {
     const slot = await mountWith([
-      pr({ number: 30, title: "Stays in Harbor", threadId: "t1" }),
+      pr({ number: 30, title: "Follows t1", links: [link("t1")] }),
     ]);
     const harbor = await region(slot, "Harbor");
     await waitFor(() => listOf(harbor));
@@ -287,8 +306,10 @@ describe("pull request rows in the sidebar", () => {
         ),
       ).toBeTruthy(),
     );
-    expect(listOf(slot.getByRole("region", { name: "Harbor" }))).toBeTruthy();
-    expect(listOf(slot.getByRole("region", { name: "Quay" }))).toBeNull();
+    await waitFor(() =>
+      expect(listOf(slot.getByRole("region", { name: "Quay" }))).toBeTruthy(),
+    );
+    expect(listOf(slot.getByRole("region", { name: "Harbor" }))).toBeNull();
   });
 
   it("shows a pull request that can't refresh with its own words, keeping its last status in the name", async () => {
@@ -318,7 +339,7 @@ describe("pull request rows in the sidebar", () => {
     let renders = 0;
     const slot = await mountWith(items, {
       onRender: () => renders++,
-      rpc: { trackedPullRequests: () => ({ items }) },
+      rpc: { pullRequests: () => ({ items }) },
     });
     const list = await waitFor(async () =>
       listOf(await region(slot, "Harbor"))!,
@@ -347,7 +368,7 @@ describe("pull request rows in the sidebar", () => {
   it("draws no list at all before the server answers or when it fails", async () => {
     const slot = await mountWith([], {
       rpc: {
-        trackedPullRequests: () => {
+        pullRequests: () => {
           throw new Error("down");
         },
       },
@@ -356,53 +377,63 @@ describe("pull request rows in the sidebar", () => {
     expect(listOf(harbor)).toBeNull();
   });
 
-  it("hides pull requests and pull-request-only workstreams when the setting is off", async () => {
+  it("hides pull requests when the setting is off", async () => {
     let renders = 0;
     let items = [
       pr({ number: 60, title: "Harbor PR", status: "ready" }),
       pr({
         number: 61,
         title: "Quay PR",
-        workstreamId: "ws_quay",
+        links: [link("q1")],
         status: "failing",
         checks: [check("test", "failed")],
       }),
       pr({
         number: 62,
-        title: "Orphan PR",
-        workstreamId: "ws_removed",
+        title: "Loose PR",
+        links: [link("loose")],
         status: "waiting",
       }),
     ];
-    const slot = await mountWith(items, {
-      onRender: () => renders++,
-      settings: {
-        showRecent: false,
-        showUpNext: false,
-        showPullRequests: false,
+    const slot = await mountWith(
+      items,
+      {
+        onRender: () => renders++,
+        settings: {
+          showRecent: false,
+          showUpNext: false,
+          showPullRequests: false,
+        },
+        rpc: { pullRequests: () => ({ items }) },
       },
-      rpc: { trackedPullRequests: () => ({ items }) },
-    });
+      [
+        ...threads(),
+        sidebarThread("q1", { sectionId: "sec_quay", title: "Quay work" }),
+        sidebarThread("loose", { title: "Loose work" }),
+      ],
+    );
     const harbor = await region(slot, "Harbor");
+    const quay = await region(slot, "Quay");
+    const other = await region(slot, "Other");
     await waitFor(() =>
       expect(
         slot.inspection.rpcCalls.some((call) => call.method === "prefs"),
       ).toBe(true),
     );
     expect(listOf(harbor)).toBeNull();
-    expect(slot.queryByRole("region", { name: "Quay" })).toBeNull();
-    expect(slot.queryByRole("region", { name: "Other" })).toBeNull();
+    expect(listOf(quay)).toBeNull();
+    expect(listOf(other)).toBeNull();
 
     // Background PR updates do not rerender the sidebar while hidden.
     const before = renders;
     items = [
       ...items,
-      pr({ number: 63, title: "Another PR", workstreamId: "ws_new" }),
+      pr({ number: 63, title: "Another PR", links: [link("loose")] }),
     ];
     await slot.emitRealtime("pull-requests-changed", {});
     expect(renders).toBe(before);
 
-    // Turning the setting back on restores the lists and PR-only workstreams.
+    // Turning the setting back on restores the lists.
     await slot.behavior.emitRealtime("prefs", {
       prefs: {
         sidebar: {
@@ -416,14 +447,12 @@ describe("pull request rows in the sidebar", () => {
     expect(labels(harborList)).toEqual([
       "Pull request 60, Harbor PR, harbor, Ready",
     ]);
-    const quay = await region(slot, "Quay");
     expect(labels(listOf(quay)!)).toEqual([
       "Pull request 61, Quay PR, harbor, 1 failing",
     ]);
-    const other = await region(slot, "Other");
     expect(labels(listOf(other)!)).toEqual([
       "Pull request 63, Another PR, harbor, Waiting",
-      "Pull request 62, Orphan PR, harbor, Waiting",
+      "Pull request 62, Loose PR, harbor, Waiting",
     ]);
 
     // Turning it off again removes them cleanly.
@@ -437,7 +466,7 @@ describe("pull request rows in the sidebar", () => {
       },
     });
     await waitFor(() => expect(listOf(harbor)).toBeNull());
-    expect(slot.queryByRole("region", { name: "Quay" })).toBeNull();
-    expect(slot.queryByRole("region", { name: "Other" })).toBeNull();
+    expect(listOf(quay)).toBeNull();
+    expect(listOf(other)).toBeNull();
   });
 });

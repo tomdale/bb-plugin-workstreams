@@ -3,10 +3,11 @@
  * request: the sort order, the status words, durations, and which links are
  * safe to open. Pure, so a test reads every word without mounting anything.
  */
-import type {
-  PullRequestCheck,
-  PullRequestStatus,
-  TrackedPullRequest,
+import {
+  pullRequestsForThreads,
+  type PullRequestCheck,
+  type PullRequestStatus,
+  type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { relativeAge, relativeAgeLabel } from "../../domain/presentation.ts";
 
@@ -237,27 +238,29 @@ export function checkSummary(checks: readonly PullRequestCheck[]): string {
   return `${passed} of ${checks.length} ${checks.length === 1 ? "check" : "checks"} passed`;
 }
 
-/** When a settled pull request leaves the sidebar: "Leaves the sidebar in 46 minutes." */
+/**
+ * When a settled pull request leaves the sidebar: "Leaves the sidebar in 46
+ * minutes." Null once it has left, though its view still opens.
+ */
 export function removalNote(
   pr: TrackedPullRequest,
   now: number,
 ): string | null {
-  if (!isSettled(pr) || pr.expiresAt === null) return null;
+  if (!isSettled(pr) || pr.expiresAt === null || pr.expiresAt <= now)
+    return null;
   const minutes = Math.ceil((pr.expiresAt - now) / 60_000);
-  if (minutes <= 0) return "Leaves the sidebar shortly.";
   if (minutes < 60)
     return `Leaves the sidebar in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
   const hours = Math.round(minutes / 60);
   return `Leaves the sidebar in ${hours} ${hours === 1 ? "hour" : "hours"}.`;
 }
 
-/** The workstream ids that hold at least one pull request, sorted. */
-export const workstreamIdsWithPullRequests = (
-  items: readonly Pick<TrackedPullRequest, "workstreamId">[],
-): string[] => [...new Set(items.map((pr) => pr.workstreamId))].sort();
-
-/** The pull requests of these workstreams, sorted for a list. */
+/**
+ * The pull requests a group's threads link, once each, sorted for a list. A
+ * settled one leaves an hour after it merged or closed.
+ */
 export const pullRequestsOf = (
   items: readonly TrackedPullRequest[],
-  workstreamIds: ReadonlySet<string>,
-) => sortPullRequests(items.filter((pr) => workstreamIds.has(pr.workstreamId)));
+  threadIds: Iterable<string>,
+  now: number,
+) => sortPullRequests(pullRequestsForThreads(items, threadIds, now));

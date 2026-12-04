@@ -15,11 +15,11 @@ import {
   statusDetail,
   statusHeading,
   statusWord,
-  workstreamIdsWithPullRequests,
 } from "../../src/app/pullRequests/model.ts";
 import {
   NOW,
   check,
+  link,
   minutesAgo,
   trackedPullRequest as pr,
 } from "./pull-request-fixtures.ts";
@@ -160,9 +160,9 @@ describe("removal time", () => {
     expect(removalNote(closed(NOW + 90 * 60_000), NOW)).toBe(
       "Leaves the sidebar in 2 hours.",
     );
-    expect(removalNote(closed(NOW - 1000), NOW)).toBe(
-      "Leaves the sidebar shortly.",
-    );
+    // One that has already left keeps its view, which says nothing about it.
+    expect(removalNote(closed(NOW - 1000), NOW)).toBeNull();
+    expect(removalNote(closed(NOW), NOW)).toBeNull();
   });
 
   it("says nothing for an open pull request or an unset time", () => {
@@ -259,25 +259,36 @@ describe("checks", () => {
 });
 
 describe("grouping", () => {
-  it("names each workstream holding a pull request once, sorted", () => {
-    expect(
-      workstreamIdsWithPullRequests([
-        pr({ workstreamId: "b" }),
-        pr({ workstreamId: "a" }),
-        pr({ workstreamId: "b" }),
-      ]),
-    ).toEqual(["a", "b"]);
+  it("selects the pull requests a group's threads link, once each, sorted", () => {
+    const items = [
+      pr({ number: 1, links: [link("a")], status: "draft" }),
+      pr({ number: 2, links: [link("b")], status: "ready" }),
+      pr({ number: 3, links: [link("a"), link("c")], status: "ready" }),
+    ];
+    expect(pullRequestsOf(items, ["a", "c"], NOW).map((p) => p.number)).toEqual(
+      [3, 1],
+    );
+    expect(pullRequestsOf(items, [], NOW)).toEqual([]);
   });
 
-  it("selects and sorts the pull requests of some workstreams", () => {
+  it("leaves out a settled pull request once its hour is up", () => {
     const items = [
-      pr({ number: 1, workstreamId: "a", status: "draft" }),
-      pr({ number: 2, workstreamId: "b", status: "ready" }),
-      pr({ number: 3, workstreamId: "a", status: "ready" }),
+      pr({
+        number: 1,
+        status: "merged",
+        mergedAt: minutesAgo(30),
+        expiresAt: NOW + 30 * 60_000,
+      }),
+      pr({
+        number: 2,
+        status: "merged",
+        mergedAt: minutesAgo(90),
+        expiresAt: NOW - 30 * 60_000,
+      }),
     ];
-    expect(pullRequestsOf(items, new Set(["a"])).map((p) => p.number)).toEqual([
-      3, 1,
-    ]);
+    expect(
+      pullRequestsOf(items, ["thread_author"], NOW).map((p) => p.number),
+    ).toEqual([1]);
   });
 
   it("names a repository without its owner", () => {

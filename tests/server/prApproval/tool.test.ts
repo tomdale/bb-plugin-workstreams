@@ -410,3 +410,46 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     await call;
   });
 });
+
+describe("RequestPullRequestApproval update links", () => {
+  it("tells the server which existing pull requests an update card names", async () => {
+    host = createTestPluginHost({ pluginId: "workstreams" });
+    const notices: [string, string[]][] = [];
+    registerPrApprovalTool(
+      host.bb,
+      new QuestionStore(openDatabase(host.bb), host.bb),
+      undefined,
+      undefined,
+      (threadId, urls) => notices.push([threadId, urls]),
+    );
+    const update = (extra: Record<string, unknown>) => ({
+      ...sampleInput.pullRequests[0]!,
+      action: "update",
+      ...extra,
+    });
+    void host.harness.behavior.callAgentTool(
+      PR_APPROVAL_TOOL_NAME,
+      {
+        pullRequests: [
+          update({
+            number: 12,
+            url: "https://github.com/tomdale/bb-plugin-workstreams/pull/12",
+          }),
+          update({ number: 13, head: "tomdale/next" }),
+          { ...sampleInput.pullRequests[0]!, head: "tomdale/new" },
+        ],
+      },
+      { threadId: "thr_pr" },
+    );
+    await waitForInteraction(host);
+    expect(notices).toEqual([
+      [
+        "thr_pr",
+        [
+          "https://github.com/tomdale/bb-plugin-workstreams/pull/12",
+          "https://github.com/tomdale/bb-plugin-workstreams/pull/13",
+        ],
+      ],
+    ]);
+  });
+});

@@ -11,6 +11,7 @@ import {
   waitingWatchdogSchema,
   type WatchdogAgentSnapshot,
 } from "../../src/domain/waitingWatchdog.ts";
+import { TRACKED_DETAILS, linkFrom } from "./pull-request-read.ts";
 
 const baseAgent = (
   overrides: Partial<WatchdogAgentSnapshot> = {},
@@ -45,8 +46,8 @@ const basePr = (
   number: 42,
   title: "Fix queue retry",
   body: "",
-  workstreamId: "ws_1",
-  threadId: "t1",
+  ...TRACKED_DETAILS,
+  links: [linkFrom("t1")],
   hostId: "host_1",
   status: "running",
   reason: "3 checks running",
@@ -237,13 +238,43 @@ describe("waitingWatchdogPrompt and parseWaitingWatchdog", () => {
 });
 
 describe("tracked pull request waiting checks", () => {
+  it("matches only open pull requests implicitly, and any status explicitly", () => {
+    const merged = basePr({
+      id: "pr_old",
+      url: "https://github.com/acme/web/pull/7",
+      number: 7,
+      status: "merged",
+      reason: "Merged",
+    });
+    const running = basePr({ id: "pr_42", number: 42 });
+    expect(
+      matchWaitingPullRequests("Waiting on CI checks", "t1", [
+        merged,
+        running,
+      ]).map((pr) => pr.id),
+    ).toEqual(["pr_42"]);
+    expect(
+      matchWaitingPullRequests("Waiting on PR #7 to deploy", "t1", [
+        merged,
+        running,
+      ]).map((pr) => pr.id),
+    ).toEqual(["pr_old"]);
+    expect(
+      matchWaitingPullRequests(
+        "Waiting on https://github.com/acme/web/pull/7",
+        "t1",
+        [merged, running],
+      ).map((pr) => pr.id),
+    ).toEqual(["pr_old"]);
+  });
+
   it("matches explicit URLs, #numbers, and PR/CI headlines without false positives", () => {
-    const pr42 = basePr({ id: "pr_42", number: 42, threadId: "t1" });
+    const pr42 = basePr({ id: "pr_42", number: 42, links: [linkFrom("t1")] });
     const pr99 = basePr({
       id: "pr_99",
       url: "https://github.com/acme/web/pull/99",
       number: 99,
-      threadId: "t2",
+      links: [linkFrom("t2")],
     });
 
     expect(

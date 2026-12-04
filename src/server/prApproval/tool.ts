@@ -46,6 +46,20 @@ export type BranchEvidenceLookup = (
   signal?: AbortSignal,
 ) => Promise<PrApprovalCodeEvidence | null> | PrApprovalCodeEvidence | null;
 
+/**
+ * An update draft's pull request: its URL, or the github.com URL its
+ * repository and number give.
+ */
+export function existingPrUrl(
+  pr: Pick<PrApprovalDraft, "repository" | "number" | "url">,
+): string | null {
+  if (pr.url) return pr.url;
+  return pr.number !== undefined &&
+    /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(pr.repository)
+    ? `https://github.com/${pr.repository}/pull/${pr.number}`
+    : null;
+}
+
 function payloadByteLength(payload: PrApprovalPayload): number {
   return new TextEncoder().encode(JSON.stringify(payload)).length;
 }
@@ -137,11 +151,18 @@ async function enrichPayload(
   return payload;
 }
 
+/**
+ * Told the URLs of the existing pull requests an update card names, so the
+ * thread can link them. It must return at once; the card does not wait.
+ */
+export type UpdatedPrNotice = (threadId: string, urls: string[]) => void;
+
 export function registerPrApprovalTool(
   bb: BbPluginApi,
   store?: QuestionStore,
   lookupExisting?: ExistingPrLookup,
   lookupEvidence?: BranchEvidenceLookup,
+  onUpdate?: UpdatedPrNotice,
 ): void {
   bb.agents.registerTool({
     name: PR_APPROVAL_TOOL_NAME,
@@ -165,6 +186,17 @@ export function registerPrApprovalTool(
           error instanceof Error ? error.message : String(error),
         );
       }
+      const updated = basePayload.pullRequests.flatMap((pr) => {
+        if (pr.action !== "update") return [];
+        const url = existingPrUrl(pr);
+        return url ? [url] : [];
+      });
+      if (updated.length > 0)
+        try {
+          onUpdate?.(ctx.threadId, updated);
+        } catch {
+          /* Linking is best effort and never holds the card. */
+        }
       const payload = await enrichPayload(
         basePayload,
         lookupExisting,

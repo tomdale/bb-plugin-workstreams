@@ -1,5 +1,6 @@
 import type {
   PullRequestCheck,
+  PullRequestThreadLink,
   TrackedPullRequest,
 } from "../../src/domain/pullRequests.ts";
 
@@ -24,8 +25,7 @@ export function trackedPullRequest(
     number,
     title: `Change number ${number}`,
     body: "",
-    workstreamId: "ws_harbor",
-    threadId: "thread_author",
+    links: [link("thread_author")],
     hostId: "host_one",
     status: "waiting",
     reason: "Waiting for a review",
@@ -40,9 +40,39 @@ export function trackedPullRequest(
     expiresAt: null,
     closedAt: null,
     mergedAt: null,
+    author: "octo",
+    viewerLogin: "octo",
+    updatedAt: null,
+    headRefOid: "head1",
+    mergeable: "MERGEABLE",
+    mergeStateStatus: "BLOCKED",
+    reviewDecision: null,
+    autoMerge: null,
+    commitsCount: 1,
+    latestCommitAt: null,
+    reviews: [],
+    reviewRequests: [],
+    reviewThreadsTotal: 0,
+    unresolvedReviewThreads: 0,
+    reviewThreads: [],
+    commentsTotal: 0,
+    comments: [],
     ...overrides,
   };
 }
+
+/** A thread's link to a pull request. */
+export const link = (
+  threadId: string,
+  overrides: Partial<PullRequestThreadLink> = {},
+): PullRequestThreadLink => ({
+  threadId,
+  source: "explicit",
+  role: null,
+  position: 0,
+  createdAt: NOW - 60_000,
+  ...overrides,
+});
 
 export const check = (
   name: string,
