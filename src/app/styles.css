@@ -1355,20 +1355,18 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   background-color: var(--ws-crown-bg, var(--background));
 }
 /* Upward scroll fade above the crown appears only while timeline content sits
-   beneath it and vanishes when scrolled flush to the bottom. */
-[data-scroll-footer]:has([data-ws-composer-crown="false"])
-  [data-overflow-fade="above"] {
-  opacity: 0;
-}
+   beneath it and vanishes when scrolled flush to the bottom. Offset by 1px
+   outside the crown's padding box so the gradient never covers the top border. */
 [data-scroll-footer]:has([data-ws-composer-crown])
   [data-overflow-fade="above"] {
+  opacity: 0;
   transition: opacity 160ms ease;
 }
 .ws-composer-crown::before {
   content: "";
   position: absolute;
   right: -1px;
-  bottom: 100%;
+  bottom: calc(100% + 1px);
   left: -1px;
   height: 32px;
   pointer-events: none;

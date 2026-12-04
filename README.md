@@ -1012,25 +1012,27 @@ it is on:
   450 characters with no links, paths, commits, mentions, code, lists, tables,
   or questions, and responses over 24,000 characters.
 - Workstreams replaces the assistant message column in place with the Turn
-  Brief, drawn directly on BB's thread background without an outer box. An
-  **Original** toggle beside **Copy** switches back to BB's original Markdown
-  and collapses the brief to a single bar while showing the original. If a brief
-  arrives after a message has already been visible for more than two seconds,
-  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
-  mid-read.
+  Brief. The brief opens with an inline header styled like the recap card (state
+  accent border and tint, state label such as **Complete** or **Ready for
+  review**, declarative headline, plain-English context sentence, and quiet
+  **Original** and **Copy** controls), followed by borderless structured
+  sections directly on BB's thread background. **Original** switches back to
+  BB's original Markdown and collapses the brief to a single bar while showing
+  the original. If a brief arrives after a message has already been visible for
+  more than two seconds, Workstreams shows a **Turn brief ready · Show brief**
+  bar so text never shifts mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
-  gap. The crown shows the turn's state word (**Ready for review**,
-  **Complete**, or **Blocked**), document-style artifact links from
-  `recap.links`, **Next actions** buttons (click to send, `Shift+Click` to edit
-  in the composer), **Archive**, and dismiss (`×`). A soft upward gradient fade
+  gap. The crown shows actionable controls only: document-style artifact links
+  from `recap.links`, **Next actions** buttons (click to send, `Shift+Click` to
+  edit in the composer), **Archive**, and dismiss (`×`), hiding altogether when
+  the turn has no links, actions, or Archive offer. A soft upward gradient fade
   appears above the crown only while scrolled content sits beneath it and
   vanishes when scrolled flush to the bottom. Once the crown is dismissed or a
-  newer turn starts, the state word moves to the top of the Turn Brief and
-  artifact links appear at its bottom for scrollback history. Turns without a
-  brief, **Waiting** turns, and late-arriving briefs waiting on **Show brief**
-  render the full recap card.
+  newer turn starts, artifact links appear at the bottom of the Turn Brief for
+  scrollback history. Workstreams shows the full recap card on turns without a
+  brief, **Waiting** turns, and late-arriving briefs waiting on **Show brief**.
 - Interactive elements match the recap card: `@thread:<id>` mentions (including
   code-wrapped ones) draw as clickable thread chips, lowercase commit hashes
   open BB's Commit side-panel tab (or copy the hash without a Git workspace),

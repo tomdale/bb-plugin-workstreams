@@ -762,11 +762,20 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Borderless Canvas brief has no outer card box wrapper.
+    // Borderless Canvas brief has no outer card box wrapper, and opens with an inline recap-styled header.
     expect(briefEl.querySelector("[data-doc-body]")).toBeNull();
-    // Headline always shows at top.
-    expect(briefEl.querySelector("[data-doc-headline]")?.textContent).toBe(
+    const header = briefEl.querySelector("[data-doc-brief-header]")!;
+    expect(header).not.toBeNull();
+    expect(header.className).toContain("ws-review-border");
+    expect(header.className).toContain("ws-review-surface");
+    expect(header.querySelector("[data-doc-verdict]")?.textContent).toBe(
+      "Ready for review",
+    );
+    expect(header.querySelector("[data-doc-headline]")?.textContent).toBe(
       "Reconnect clears stale cache entries before resolving",
+    );
+    expect(header.querySelector("[data-doc-lead]")?.textContent).toContain(
+      "The agent moved cache clearing",
     );
     // Unboxed Before / After renders both columns.
     expect(

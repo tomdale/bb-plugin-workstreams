@@ -1641,9 +1641,10 @@ function CrownLinks({
 }
 
 /**
- * Slim integrated dock fused onto BB's composer when the active turn has a
- * Canvas brief in the timeline: state word, document-style artifact link(s),
- * Next action buttons, Archive, and dismiss.
+ * Slim integrated action dock fused onto BB's composer when the active turn
+ * has a Canvas brief in the timeline: document-style artifact link(s), Next
+ * action buttons, Archive, and dismiss. The turn's state word lives in the
+ * brief's inline recap-styled header rather than here.
  */
 const CrownBody = memo(function CrownBody({
   recap,
@@ -1662,17 +1663,7 @@ const CrownBody = memo(function CrownBody({
   onCompose?: (message: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-1.5 py-1.5 pl-3.5 pr-2 @max-[32rem]/crown:flex-wrap @max-[32rem]/crown:gap-y-1.5">
-      <span
-        data-ws-crown-state=""
-        className={cn(
-          "mr-1.5 shrink-0 whitespace-nowrap text-[12px] font-semibold leading-[18px]",
-          PHONE_SECONDARY,
-          ACCENT[recap.state].text,
-        )}
-      >
-        {RECAP_STATE_LABEL[recap.state]}
-      </span>
+    <div className="flex min-w-0 items-center gap-1.5 py-1.5 pl-2.5 pr-2 @max-[32rem]/crown:flex-wrap @max-[32rem]/crown:gap-y-1.5">
       {recap.links.length > 0 ? (
         <CrownLinks links={recap.links} files={files} />
       ) : null}
@@ -2003,8 +1994,17 @@ export function RecapCard() {
   // The live question card owns the turn's ending until it is resolved.
   const available =
     threadId !== null && !sending && !inlineEditor && !hasPendingInteraction;
+  // Because the state word lives inside the brief's inline header, skip
+  // rendering an empty crown when there are no links, next actions, or Archive.
+  const crownHasContent = Boolean(
+    visibleRecap &&
+    (visibleRecap.links.length > 0 ||
+      visibleRecap.next.length > 0 ||
+      archive.visible ||
+      archive.error),
+  );
   const frame: CardProps | null =
-    available && visibleRecap
+    available && visibleRecap && (!isCrown || crownHasContent)
       ? {
           recap: visibleRecap,
           threadId,

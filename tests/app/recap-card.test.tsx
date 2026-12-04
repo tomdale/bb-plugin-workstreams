@@ -1823,9 +1823,9 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   });
   const region = await slot.findByRole("region", { name: "Latest recap" });
   expect(region.hasAttribute("data-ws-composer-crown")).toBe(true);
-  // Slim crown shows state word, document-style link, Next actions, Archive, and dismiss —
-  // never duplicating the brief's headline or latest bullets.
-  expect(region.textContent).toContain("Ready for review");
+  // Slim crown shows actionable items only (links, Next actions, Archive, dismiss) —
+  // state word, headline, and latest bullets live inside the brief's inline header.
+  expect(region.textContent).not.toContain("Ready for review");
   expect(region.textContent).toContain("Full probe report");
   expect(region.textContent).not.toContain("Fast classifier reliably picks");
   expect(region.textContent).not.toContain("Ran 70 calls with zero errors");
@@ -1894,6 +1894,7 @@ it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting
       state: "complete",
       headline: "Finished indexing files",
       latest: ["Indexed 12 modules"],
+      next: ["Run full checks"],
     },
   });
   const lateRegion = await lateSlot.findByRole("region", {
@@ -1911,5 +1912,24 @@ it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting
         .getByRole("region", { name: "Latest recap" })
         .hasAttribute("data-ws-composer-crown"),
     ).toBe(true),
+  );
+  lateSlot.unmount();
+
+  // A live brief with no links, next actions, or Archive offer hides the empty crown.
+  const emptyCrownSlot = await mount({
+    hasBrief: true,
+    archivable: false,
+    recap: {
+      state: "complete",
+      headline: "Done",
+      latest: ["All set"],
+      links: [],
+      next: [],
+    },
+  });
+  await waitFor(() =>
+    expect(
+      emptyCrownSlot.queryByRole("region", { name: "Latest recap" }),
+    ).toBeNull(),
   );
 });

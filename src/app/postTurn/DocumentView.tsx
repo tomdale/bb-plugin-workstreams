@@ -819,14 +819,26 @@ function resolveFindingKind(item: FindingItem): FindingKind {
   }
 }
 
-const VERDICT_STATE_TEXT: Record<
+const BRIEF_HEADER_ACCENT: Record<
   NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
-  string
+  { card: string; text: string }
 > = {
-  complete: "text-(--ws-complete-text)",
-  review: "text-(--ws-review-text)",
-  waiting: "text-(--ws-waiting-text)",
-  blocked: "text-(--ws-needs-input-text)",
+  complete: {
+    card: "border-(--ws-complete-border) bg-(--ws-complete-surface)",
+    text: "text-(--ws-complete-text)",
+  },
+  review: {
+    card: "border-(--ws-review-border) bg-(--ws-review-surface)",
+    text: "text-(--ws-review-text)",
+  },
+  waiting: {
+    card: "border-(--ws-waiting-border) bg-(--ws-waiting-surface)",
+    text: "text-(--ws-waiting-text)",
+  },
+  blocked: {
+    card: "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)",
+    text: "text-(--ws-needs-input-text)",
+  },
 };
 
 export type DocumentAction = {
@@ -1487,12 +1499,10 @@ function BriefView({
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
   const state = document.verdict?.state;
+  const accent = state ? BRIEF_HEADER_ACCENT[state] : null;
   const stateWord = state ? RECAP_STATE_LABEL[state] : null;
-  const toneClass = state
-    ? VERDICT_STATE_TEXT[state]
-    : "text-(--ws-review-text)";
+  const toneClass = accent ? accent.text : "text-(--ws-review-text)";
   const headline = document.verdict?.headline ?? null;
-  const showStateTop = showVerdict && stateWord !== null;
   const tools = (
     <div className="flex shrink-0 items-center gap-0.5">
       {original ? <HeaderAction action={original} /> : null}
@@ -1512,54 +1522,47 @@ function BriefView({
       style={style}
       className="@container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
     >
-      {showStateTop ? (
-        <>
-          <div
-            data-doc-verdict=""
-            className="mb-1 flex min-w-0 items-center justify-between gap-3"
-          >
+      <header
+        data-doc-brief-header=""
+        className={`rounded-lg border px-4 py-3 ${
+          accent ? accent.card : "border-border bg-surface-raised"
+        }`} /* slop-ok: 1 user asked for the recap card style as the inline brief header */
+      >
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          {stateWord ? (
             <span
-              className={`text-[12px] font-semibold leading-[18px] whitespace-nowrap ${toneClass}`}
+              data-doc-verdict=""
+              className={`text-[11px] font-medium leading-[1.6] whitespace-nowrap ${toneClass}`}
             >
               {stateWord}
             </span>
-            {tools}
-          </div>
-          {headline ? (
-            <h3
-              data-doc-headline=""
-              className="m-0 mb-1.5 text-[16px] font-semibold leading-[23px] tracking-[-0.015em] text-foreground [text-wrap:balance]"
-            >
-              {headline}
-            </h3>
-          ) : null}
-        </>
-      ) : (
-        <div className="mb-1.5 flex min-w-0 items-start justify-between gap-4">
-          {headline ? (
-            <h3
-              data-doc-headline=""
-              className="m-0 min-w-0 flex-1 text-[16px] font-semibold leading-[23px] tracking-[-0.015em] text-foreground [text-wrap:balance]"
-            >
-              {headline}
-            </h3>
-          ) : (
+          ) : workstream?.name ? (
             <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
-              {workstream?.name}
+              {workstream.name}
             </span>
+          ) : (
+            <span />
           )}
-          <div className="mt-px shrink-0">{tools}</div>
+          {tools}
         </div>
-      )}
-      {document.lead ? (
-        <p
-          {...{ [PATH]: "lead" }}
-          data-doc-lead=""
-          className="m-0 max-w-[640px] text-[13px] leading-[20px] text-foreground/85 [text-wrap:pretty]"
-        >
-          <Rich text={document.lead} />
-        </p>
-      ) : null}
+        {headline ? (
+          <h3
+            data-doc-headline=""
+            className="m-0 mt-0.5 text-[16px] font-medium leading-[1.4] tracking-[-0.006em] text-foreground [text-wrap:balance]"
+          >
+            {headline}
+          </h3>
+        ) : null}
+        {document.lead ? (
+          <p
+            {...{ [PATH]: "lead" }}
+            data-doc-lead=""
+            className="m-0 mt-1.5 max-w-[640px] text-[13px] leading-[1.5] text-foreground/85 [text-wrap:pretty]"
+          >
+            <Rich text={document.lead} />
+          </p>
+        ) : null}
+      </header>
       <BriefModules modules={document.modules} toneClass={toneClass} />
       {showVerdict && document.artifacts?.length ? (
         <BriefArtifactLinks artifacts={document.artifacts} />
