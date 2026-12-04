@@ -12,6 +12,7 @@ import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { Hint } from "../Hint.tsx";
 import {
   debugThreadMessage,
   debugThreadTitle,
@@ -84,34 +85,35 @@ export function DebugThreadButton({
     }
   };
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-busy={busy || undefined}
-      disabled={busy}
-      data-workstreams-discuss=""
-      // Rows and blocks around it navigate, drag, or focus on these.
-      onPointerDown={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void start();
-      }}
-      className={cn(
-        "inline-flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-inherit opacity-55 hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default disabled:opacity-100",
-        className,
-      )}
-    >
-      <Icon
-        name="Beaker"
-        aria-hidden
+    <Hint label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-busy={busy || undefined}
+        disabled={busy}
+        data-workstreams-discuss=""
+        // Rows and blocks around it navigate, drag, or focus on these.
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void start();
+        }}
         className={cn(
-          "size-3.5",
-          busy && "animate-pulse motion-reduce:animate-none",
+          "inline-flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-inherit opacity-55 hover:bg-current/10 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:cursor-default disabled:opacity-100",
+          className,
         )}
-      />
-    </button>
+      >
+        <Icon
+          name="Beaker"
+          aria-hidden
+          className={cn(
+            "size-3.5",
+            busy && "animate-pulse motion-reduce:animate-none",
+          )}
+        />
+      </button>
+    </Hint>
   );
 }

@@ -18,6 +18,9 @@ import type { InspectTarget } from "./debug.ts";
 import { DebugThreadButton } from "./DebugThreadButton.tsx";
 import { TraceInspector } from "./Inspector.tsx";
 
+/** Rows shown initially when Activity is expanded before offering "Show N more". */
+const DEFAULT_LIMIT = 5;
+
 type ActivityResult = {
   entries: JournalEntry[];
   traces: TraceSummary[];
@@ -83,18 +86,15 @@ function itemsOf(result: ActivityResult | null): ActivityItem[] {
 }
 
 /*
- * The thread-scoped activity list sits below Workstreams' accumulated metadata.
- * It reuses the trace inspector rather than duplicating prompt and response
- * rendering in the narrower Info tab and context card.
+ * The thread-scoped activity list sits below Workstreams' accumulated metadata,
+ * collapsed by default behind a single disclosure row. It reuses the trace
+ * inspector rather than duplicating prompt and response rendering in the
+ * narrower Info tab and context card.
  */
-export function ThreadActivity({
-  threadId,
-  surface,
-}: {
-  threadId: string;
-  surface: "card" | "info";
-}) {
+export function ThreadActivity({ threadId }: { threadId: string }) {
   const rpc = useRpc<RpcContract>();
+  const [expanded, setExpanded] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [result, setResult] = useState<ActivityResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ActivityItem | null>(null);
@@ -102,7 +102,7 @@ export function ThreadActivity({
   const generation = useRef(0);
   const active = useRef<Promise<void> | null>(null);
   const trailing = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
 
   const load = useCallback((): Promise<void> => {
@@ -136,6 +136,8 @@ export function ThreadActivity({
   useEffect(() => {
     setResult(null);
     setError(null);
+    setExpanded(false);
+    setShowAll(false);
     void load();
     return () => {
       generation.current++;
@@ -152,92 +154,132 @@ export function ThreadActivity({
   );
 
   const items = useMemo(() => itemsOf(result), [result]);
+  const visible = showAll ? items : items.slice(0, DEFAULT_LIMIT);
+  const hiddenCount = items.length - visible.length;
   const now = Date.now();
+  const showCount = result !== null && (!expanded || hiddenCount > 0);
 
   return (
     <div
-      className={cn("mt-4", surface === "card" && "px-2")}
-      data-ws-thread-activity
+      className="flex min-w-0 flex-col border-t border-border/60 pt-2"
+      data-ws-thread-activity=""
     >
-      <h4
-        ref={heading}
-        tabIndex={-1}
-        className="mb-1 px-1 text-xs font-medium text-muted-foreground"
+      <button
+        ref={toggle}
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((isOpen) => !isOpen)}
+        className="-mx-1.5 flex cursor-pointer items-center justify-between gap-2 self-stretch rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        Activity
-      </h4>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Icon
+            name="ChevronRight"
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+              expanded && "rotate-90",
+            )}
+          />
+          <span>Activity</span>
+        </span>
+        {showCount ? (
+          <span className="shrink-0 text-[11px] font-normal tabular-nums text-subtle-foreground">
+            {items.length}
+          </span>
+        ) : null}
+      </button>
+
       {error ? (
-        <p role="alert" className="px-1 py-1 text-xs text-destructive">
+        <p role="alert" className="mt-1 text-xs text-destructive-text">
           {error}
         </p>
       ) : null}
-      {!result && !error ? (
-        <p className="px-1 py-1 text-xs text-muted-foreground">
-          Loading activity…
-        </p>
-      ) : null}
-      {result && items.length === 0 && !error ? (
-        <p className="px-1 py-1 text-xs text-muted-foreground">
-          No activity recorded for this thread.
-        </p>
-      ) : null}
-      <ul
-        aria-label="Thread activity"
-        className="mt-1 divide-y divide-border/60"
-      >
-        {items.map((item) => {
-          const date = new Date(item.at);
-          return (
-            <li
-              key={item.key}
-              className="flex items-center gap-1 rounded-sm pr-1 hover:bg-state-hover"
+
+      {expanded ? (
+        <>
+          {!result && !error ? (
+            <p className="mt-1 pl-5 text-xs text-muted-foreground">
+              Loading activity…
+            </p>
+          ) : null}
+          {result && items.length === 0 && !error ? (
+            <p className="mt-1 pl-5 text-xs text-muted-foreground">
+              No activity recorded for this thread.
+            </p>
+          ) : null}
+          {visible.length > 0 ? (
+            <ul
+              aria-label="Thread activity"
+              className="mt-1 flex flex-col divide-y divide-border/50"
             >
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={open && selected?.key === item.key}
-                onClick={(event) => {
-                  returnFocus.current = event.currentTarget;
-                  setSelected(item);
-                  setOpen(true);
-                }}
-                className="group/activity flex w-full min-w-0 cursor-pointer items-start justify-between gap-x-3 rounded-sm py-2 pl-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-medium">
-                    {item.label}
-                  </span>
-                  <span
-                    className={cn(
-                      "mt-0.5 block break-words text-xs text-muted-foreground",
-                      item.failed && "text-destructive",
-                    )}
+              {visible.map((item) => {
+                const date = new Date(item.at);
+                return (
+                  <li
+                    key={item.key}
+                    className="group/row -mx-1.5 flex items-start rounded-md transition-colors hover:bg-state-hover"
                   >
-                    {item.detail}
-                  </span>
-                </span>
-                <span className="relative min-w-7 pt-0.5 text-right">
-                  <time
-                    dateTime={date.toISOString()}
-                    aria-label={date.toLocaleString()}
-                    className="block text-[11px] tabular-nums text-muted-foreground group-hover/activity:invisible group-focus-visible/activity:invisible"
-                  >
-                    {relativeAge(item.at, now)}
-                  </time>
-                  <span
-                    aria-hidden
-                    data-activity-chevron
-                    className="absolute right-0 top-0 hidden size-3.5 text-muted-foreground group-hover/activity:block group-focus-visible/activity:block"
-                  >
-                    <Icon name="ChevronRight" className="size-3.5" />
-                  </span>
-                </span>
-              </button>
-              <DebugThreadButton subject={item.subject} />
-            </li>
-          );
-        })}
-      </ul>
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      aria-expanded={open && selected?.key === item.key}
+                      onClick={(event) => {
+                        returnFocus.current = event.currentTarget;
+                        setSelected(item);
+                        setOpen(true);
+                      }}
+                      className="group/activity flex min-w-0 flex-1 cursor-pointer items-start justify-between gap-x-2 rounded-md py-1.5 pl-1.5 pr-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-medium leading-4">
+                          {item.label}
+                        </span>
+                        <span
+                          className={cn(
+                            "mt-0.5 line-clamp-2 block break-words text-[11px] leading-4 text-muted-foreground",
+                            item.failed && "text-destructive-text",
+                          )}
+                        >
+                          {item.detail}
+                        </span>
+                      </span>
+                      <span className="relative min-w-6 shrink-0 pt-0.5 text-right">
+                        <time
+                          dateTime={date.toISOString()}
+                          aria-label={date.toLocaleString()}
+                          className="block text-[11px] leading-4 tabular-nums text-muted-foreground group-hover/activity:invisible group-focus-visible/activity:invisible"
+                        >
+                          {relativeAge(item.at, now)}
+                        </time>
+                        <span
+                          aria-hidden
+                          data-activity-chevron=""
+                          className="absolute right-0 top-0.5 hidden size-3.5 text-muted-foreground group-hover/activity:block group-focus-visible/activity:block"
+                        >
+                          <Icon name="ChevronRight" className="size-3.5" />
+                        </span>
+                      </span>
+                    </button>
+                    <span className="flex w-0 shrink-0 items-center overflow-hidden pt-1 opacity-0 transition-opacity group-hover/row:w-auto group-hover/row:pr-1 group-hover/row:opacity-100 group-focus-within/row:w-auto group-focus-within/row:pr-1 group-focus-within/row:opacity-100">
+                      <DebugThreadButton subject={item.subject} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+          {hiddenCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="-mx-1.5 mt-1 self-start cursor-pointer rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              Show {hiddenCount} more
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
       {selected ? (
         <TraceInspector
           open={open}
@@ -247,7 +289,7 @@ export function ThreadActivity({
           returnFocus={() => {
             const button = returnFocus.current;
             if (button?.isConnected) button.focus();
-            else heading.current?.focus();
+            else toggle.current?.focus();
           }}
         />
       ) : null}

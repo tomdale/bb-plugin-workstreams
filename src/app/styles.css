@@ -2551,6 +2551,62 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     max-width: var(--ws-width-card);
   }
 
+  /* Workstreams debug section (thread context card + Info tab). Uses a tighter
+     label track in the narrow context card and widens to match BB's Info tab
+     details column at >= 24rem. */
+  .ws-debug-facts {
+    margin: 0;
+    display: grid;
+    grid-template-columns: var(--ws-track-label) minmax(0, 1fr);
+    column-gap: var(--ws-space-3);
+    row-gap: var(--ws-space-1-5);
+    align-items: baseline;
+    min-width: 0;
+  }
+  .ws-debug-label {
+    margin: 0;
+    font-size: var(--ws-t-label-size);
+    line-height: 1.0625rem;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+  .ws-debug-value {
+    margin: 0;
+    min-width: 0;
+    font-size: var(--ws-t-label-size);
+    line-height: 1.0625rem;
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
+  .ws-debug-sub {
+    display: block;
+    margin-top: var(--ws-space-0-5);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    color: var(--muted-foreground);
+    overflow-wrap: anywhere;
+  }
+  .ws-debug-prose {
+    margin: 0;
+    font-size: var(--ws-t-label-size);
+    line-height: 1.125rem;
+    color: var(--foreground);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .ws-debug-status[data-state="complete"] {
+    color: var(--ws-complete-text);
+  }
+  .ws-debug-status[data-state="needs-input"] {
+    color: var(--ws-needs-input-text);
+  }
+  .ws-debug-status[data-state="waiting"] {
+    color: var(--ws-waiting-text);
+  }
+  .ws-debug-status[data-state="blocked"] {
+    color: var(--ws-blocked-text);
+  }
+
   @container (max-width: 24rem) {
     .ws-kv,
     .ws-kv[data-label-width="compact"],
@@ -2581,6 +2637,22 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 
   @container (min-width: 24rem) {
+    .ws-debug-facts {
+      grid-template-columns: var(--ws-track-label-wide) minmax(0, 1fr);
+      column-gap: var(--ws-space-4);
+      row-gap: var(--ws-space-2);
+    }
+    .ws-debug-sub[data-inline="true"] {
+      display: inline;
+      margin-top: 0;
+      margin-left: var(--ws-space-2);
+      font-size: var(--ws-t-label-size);
+    }
+    .ws-debug-prose {
+      font-size: var(--ws-t-body-size);
+      line-height: var(--ws-t-body-lh);
+      max-width: var(--ws-measure-prose);
+    }
     .ws-split[data-stack="medium"] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }

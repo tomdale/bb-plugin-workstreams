@@ -1,55 +1,272 @@
 /**
  * The thread Info tab and thread context card's "Workstreams debug" section:
- * the metadata Workstreams generated and accumulated for the thread — the
- * settled goal, the context digest, the thread's workstream and its provenance,
- * and the latest analysis run's status, model, and age. Related journal events
- * and analysis calls appear below, with the model-call inspector one click
- * away. Shown with the debug UI only; the slots are feature-detected, so bb
+ * classification facts (status, workstream and provenance, settled title,
+ * latest analysis run), full-width goal and context digest prose (clamped to
+ * two lines with click-to-expand in the narrow context card, expanded in full
+ * in the wider Info tab), and a collapsed-by-default Activity disclosure below.
+ * Header trailing actions open the latest analysis trace or start a debug
+ * thread. Shown with the debug UI only; the slots are feature-detected, so bb
  * builds without them skip the registrations.
  */
-import type { ReactNode } from "react";
+import { useState, type CSSProperties } from "react";
 import {
-  experimental_DetailRow as DetailRow,
   experimental_InfoSection as InfoSection,
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
+import { cn } from "@/lib/utils";
+import type { StoredAnalysis } from "../../domain/analysis.ts";
 import { relativeAge, workStateLabel } from "../../domain/presentation.ts";
+import {
+  colorForWorkstream,
+  workstreamColorStyle,
+} from "../../domain/workstreamColor.ts";
+import type {
+  WorkstreamAssignment,
+  WorkstreamState,
+} from "../../domain/workstreams.ts";
 import {
   useSharedServerStateSelector,
   useThreadRecordSelector,
 } from "../serverState.ts";
+import { WorkstreamName } from "../WorkstreamName.tsx";
 import { useDebugMode } from "./debug.ts";
 import { analysisSubject } from "./subjects.ts";
 import { DebugThreadButton } from "./DebugThreadButton.tsx";
+import { InspectButton } from "./InspectButton.tsx";
 import { ThreadActivity } from "./ThreadActivity.tsx";
 
-function Entry({
+const PROVENANCE_TITLE: Record<string, string> = {
+  manual: "Moved by you",
+  inherited: "Inherited",
+  automatic: "Chosen automatically",
+  composer: "From earlier draft",
+};
+
+function ProseField({
   label,
-  icon,
-  children,
+  text,
+  collapsible,
 }: {
   label: string;
-  icon: string;
-  children: ReactNode;
+  text: string;
+  collapsible: boolean;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!collapsible) {
+    return (
+      <div
+        className="flex min-w-0 flex-col gap-0.5"
+        data-ws-context-debug-entry={label}
+      >
+        <span className="text-xs font-medium leading-4 text-muted-foreground">
+          {label}
+        </span>
+        <p className="ws-debug-prose">{text}</p>
+      </div>
+    );
+  }
   return (
-    <DetailRow label={label} icon={icon} align="start">
-      <span className="block break-words" data-ws-context-debug-entry={label}>
-        {children}
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={() => setExpanded((open) => !open)}
+      data-ws-context-debug-entry={label}
+      className="-mx-1.5 flex min-w-0 cursor-pointer flex-col gap-0.5 self-stretch rounded-md px-1.5 py-1 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <span className="text-xs font-medium leading-4 text-muted-foreground">
+        {label}
       </span>
-    </DetailRow>
+      <span className={cn("ws-debug-prose block", !expanded && "line-clamp-2")}>
+        {text}
+      </span>
+    </button>
   );
 }
 
-const PROVENANCE_TITLE: Record<string, string> = {
-  manual: "moved there by you",
-  inherited: "inherited",
-  automatic: "chosen automatically from its requests",
-  composer: "shown by the composer for an earlier draft",
-};
+function DebugBody({
+  threadId,
+  surface,
+  analysis,
+  assignment,
+  tree,
+}: {
+  threadId: string;
+  surface: "card" | "info";
+  analysis: StoredAnalysis | undefined;
+  assignment: WorkstreamAssignment | undefined;
+  tree: WorkstreamState | undefined;
+}) {
+  const workstreamId = assignment?.workstreamId ?? null;
+  const workstream = workstreamId
+    ? tree?.workstreams.find(({ id }) => id === workstreamId)
+    : undefined;
+  const hasWorkstream =
+    assignment !== undefined &&
+    assignment.status !== "none" &&
+    Boolean(assignment.label);
+  const workstreamStyle =
+    hasWorkstream && workstreamId && tree
+      ? (workstreamColorStyle(
+          colorForWorkstream(workstreamId, tree, workstreamId),
+        ) as CSSProperties)
+      : undefined;
+  const prefixColor =
+    workstream?.parentId && tree
+      ? colorForWorkstream(workstream.parentId, tree, workstream.parentId)
+      : undefined;
 
-function DebugEntries({
+  const hasFacts = Boolean(analysis || assignment);
+  const hasProse = Boolean(analysis?.goal || analysis?.digest);
+
+  return (
+    <div
+      className={cn(
+        "ws-layout-container flex min-w-0 flex-col gap-3 pt-0.5 pb-1",
+        surface === "card" && "px-2",
+      )}
+      data-ws-context-debug=""
+      data-surface={surface}
+    >
+      {!hasFacts ? (
+        <p className="m-0 text-xs leading-4 text-muted-foreground">
+          No analysis recorded for this thread.
+        </p>
+      ) : (
+        <>
+          {analysis?.workstreamError ? (
+            <div
+              role="alert"
+              className="border-b border-border/60 pb-2.5 text-xs leading-4 text-destructive-text"
+              data-ws-context-debug-entry="Workstream error"
+            >
+              <p className="m-0 mb-0.5 font-medium">Workstream error</p>
+              <p className="m-0 break-words">{analysis.workstreamError}</p>
+            </div>
+          ) : null}
+
+          <dl className="ws-debug-facts">
+            {analysis ? (
+              <>
+                <dt className="ws-debug-label">Status</dt>
+                <dd
+                  className="ws-debug-value"
+                  data-ws-context-debug-entry="Status"
+                >
+                  <span
+                    className="ws-debug-status font-medium"
+                    data-state={analysis.state}
+                  >
+                    {workStateLabel(analysis.state)}
+                  </span>
+                  <span className="ws-debug-sub" data-inline="true">
+                    {analysis.reported ? "Reported by agent" : "Inferred"}
+                  </span>
+                  {analysis.ask ? (
+                    <span className="ws-debug-sub">{analysis.ask}</span>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
+
+            {assignment ? (
+              <>
+                <dt className="ws-debug-label">Workstream</dt>
+                <dd
+                  className="ws-debug-value"
+                  data-ws-context-debug-entry="Workstream"
+                >
+                  {hasWorkstream && assignment.label ? (
+                    workstreamStyle ? (
+                      <span
+                        className="inline-block max-w-full align-baseline"
+                        style={workstreamStyle}
+                      >
+                        <WorkstreamName
+                          name={assignment.label}
+                          accent
+                          prefixColor={prefixColor}
+                          className="font-medium leading-4"
+                        />
+                      </span>
+                    ) : (
+                      <span className="font-medium">{assignment.label}</span>
+                    )
+                  ) : (
+                    <span>No workstream</span>
+                  )}
+                  {assignment.provenance ? (
+                    <span className="ws-debug-sub" data-inline="true">
+                      {PROVENANCE_TITLE[assignment.provenance] ??
+                        assignment.provenance}
+                    </span>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
+
+            {analysis?.title ? (
+              <>
+                <dt className="ws-debug-label">Title</dt>
+                <dd
+                  className="ws-debug-value"
+                  data-ws-context-debug-entry="Title"
+                >
+                  {analysis.title}
+                </dd>
+              </>
+            ) : null}
+
+            {analysis ? (
+              <>
+                <dt className="ws-debug-label">Analyzed</dt>
+                <dd
+                  className="ws-debug-value"
+                  data-ws-context-debug-entry="Analyzed"
+                >
+                  <div className="flex min-w-0 items-baseline justify-between gap-2">
+                    <span className="min-w-0 break-words">
+                      {analysis.model}
+                    </span>
+                    <time
+                      dateTime={new Date(analysis.at).toISOString()}
+                      className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground"
+                    >
+                      {relativeAge(analysis.at, Date.now())}
+                    </time>
+                  </div>
+                </dd>
+              </>
+            ) : null}
+          </dl>
+
+          {hasProse ? (
+            <div className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5">
+              {analysis?.goal ? (
+                <ProseField
+                  label="Goal"
+                  text={analysis.goal}
+                  collapsible={surface === "card"}
+                />
+              ) : null}
+              {analysis?.digest ? (
+                <ProseField
+                  label="Digest"
+                  text={analysis.digest}
+                  collapsible={surface === "card"}
+                />
+              ) : null}
+            </div>
+          ) : null}
+        </>
+      )}
+
+      <ThreadActivity key={threadId} threadId={threadId} />
+    </div>
+  );
+}
+
+function WorkstreamsDebugContent({
   threadId,
   surface,
 }: {
@@ -59,77 +276,38 @@ function DebugEntries({
   const analysis = useSharedServerStateSelector(
     (server) => server.analysis[threadId],
   );
+  const tree = useSharedServerStateSelector((server) => server.tree);
   const assignment = useThreadRecordSelector(
     threadId,
     (record) => record.assignment,
   );
-  const className = `flex min-w-0 flex-col gap-1.5${
-    surface === "card" ? " px-2" : ""
-  }`;
-  const discuss = analysis ? (
-    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span>Debug this classification</span>
+
+  const trailing = analysis ? (
+    <div className="flex items-center gap-0.5">
+      {analysis.traceId ? (
+        <InspectButton
+          target={{ traceIds: [analysis.traceId] }}
+          title={`Analysis for ${analysis.title ?? "thread"}`}
+          label="Inspect latest analysis trace"
+        />
+      ) : null}
       <DebugThreadButton
         subject={analysisSubject({ threadId, analysis, assignment })}
       />
     </div>
-  ) : null;
-  // The Info tab's DetailCard supplies the dl; the context card does not.
-  const Container = surface === "card" ? "dl" : "div";
-  if (!analysis && !assignment)
-    return (
-      <Container className={className} data-ws-context-debug>
-        <Entry label="Analysis" icon="Info">
-          No analysis recorded for this thread.
-        </Entry>
-      </Container>
-    );
+  ) : undefined;
+
   return (
-    <Container className={className} data-ws-context-debug>
-      {analysis?.goal ? (
-        <Entry label="Goal" icon="Target">
-          {analysis.goal}
-        </Entry>
-      ) : null}
-      {analysis?.digest ? (
-        <Entry label="Digest" icon="FileText">
-          {analysis.digest}
-        </Entry>
-      ) : null}
-      {assignment ? (
-        <Entry label="Workstream" icon="Folder">
-          {assignment.status === "none"
-            ? "No workstream"
-            : (assignment.label ?? "No workstream")}
-          {assignment.provenance
-            ? ` (${PROVENANCE_TITLE[assignment.provenance] ?? assignment.provenance})`
-            : ""}
-        </Entry>
-      ) : null}
-      {analysis?.title ? (
-        <Entry label="Settled title" icon="Edit">
-          {analysis.title}
-        </Entry>
-      ) : null}
-      {analysis ? (
-        <Entry label="Status" icon="ChartColumn">
-          {workStateLabel(analysis.state)}
-          {analysis.ask ? `: ${analysis.ask}` : ""} (
-          {analysis.reported ? "reported by the agent" : "inferred"})
-        </Entry>
-      ) : null}
-      {analysis ? (
-        <Entry label="Analyzed" icon="Clock">
-          {relativeAge(analysis.at, Date.now())} by {analysis.model}
-        </Entry>
-      ) : null}
-      {analysis?.workstreamError ? (
-        <Entry label="Workstream error" icon="AlertTriangle">
-          {analysis.workstreamError}
-        </Entry>
-      ) : null}
-      {discuss}
-    </Container>
+    <InfoSection label="Workstreams debug" trailing={trailing}>
+      <DebugBody
+        key={threadId}
+        threadId={threadId}
+        surface={surface}
+        analysis={analysis}
+        assignment={assignment}
+        tree={tree}
+      />
+    </InfoSection>
   );
 }
 
@@ -142,12 +320,7 @@ function WorkstreamsDebugSection({
 }) {
   const debug = useDebugMode("threadInfo");
   if (!debug) return null;
-  return (
-    <InfoSection label="Workstreams debug">
-      <DebugEntries threadId={threadId} surface={surface} />
-      <ThreadActivity key={threadId} threadId={threadId} surface={surface} />
-    </InfoSection>
-  );
+  return <WorkstreamsDebugContent threadId={threadId} surface={surface} />;
 }
 
 export function ThreadContextDebugSection({

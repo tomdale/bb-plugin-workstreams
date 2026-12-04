@@ -1907,16 +1907,19 @@ What the UI shows:
   Replays use the recorded output schema when available; a trace without one
   replays without a schema. The current parser interprets the reply, so a
   comparison can also differ when the output contract has changed.
-- **Thread Info and context card:** Each thread's Info tab and context card gain
-  a **Workstreams debug** section listing the metadata Workstreams accumulated
-  for the thread: the settled goal, the context digest, its workstream and where
-  that came from, the settled title, and the latest analysis run's status,
-  model, and age. The activity list below the metadata combines related Activity
-  events with the thread's new-thread, turn-end, and workstream-choice calls.
-  Turn end rows label their historical assessment as **Work status** so it is
-  distinct from the call's completion. Hovering or focusing a row reveals a
-  chevron. Click an event to open every recorded model call behind it, including
-  the exact prompt, reasoning, raw response, and parsed result.
+- **Thread Info and context card:** Each thread's Info tab and context card
+  shows a **Workstreams debug** section with the thread's status, workstream and
+  provenance, title, and latest analysis model and age, plus full-width **Goal**
+  and **Digest** blocks below. In the context card, **Goal** and **Digest**
+  clamp to two lines and expand when clicked; the wider Info tab shows both in
+  full. Header buttons inspect the latest analysis trace or start a debug
+  thread. **Activity** starts collapsed below the metadata, shows five items at
+  a time with a button to reveal more, and combines related Activity events with
+  the thread's new-thread, turn-end, and workstream-choice calls. Turn end rows
+  label their historical assessment as **Work status**, distinct from whether
+  the call succeeded. Hovering or focusing a row reveals a chevron and the
+  debug-thread button. Click an event to open every recorded model call behind
+  it, including the exact prompt, reasoning, raw response, and parsed result.
 - **Show model traces:** Check **Show model traces** in **Activity**, or choose
   the **Model traces** action, to list recorded calls among the entries. Filter
   them by kind (**New thread** `start`, **Turn end** `turn-end`, **Workstream
