@@ -110,7 +110,6 @@ import {
 } from "./internalDispatch.ts";
 import { PrWatchService } from "./prWatch/service.ts";
 import { PullRequestStore } from "./pullRequests/store.ts";
-import { extractGitHubUrls } from "../domain/githubContext.ts";
 import { parsePullRequestUrl } from "../domain/pullRequests.ts";
 import {
   PullRequestError,
@@ -737,6 +736,10 @@ export default async function plugin(bb: BbPluginApi) {
     },
     workstreamChoice,
     listing: listingOf,
+    linkedPullRequests: (threadId) =>
+      new Set((pullRequests?.forThread(threadId) ?? []).map((pr) => pr.url)),
+    trackPullRequests: (threadId, urls) =>
+      linkNamedPullRequests(threadId, urls, "prompt"),
     onChange: (threadId) => {
       notify({ slices: ["analysis"], threadIds: [threadId] });
       archives.onCompletionChange(threadId);
@@ -785,6 +788,10 @@ export default async function plugin(bb: BbPluginApi) {
         signal,
       });
     },
+    linkedPullRequests: (threadId) =>
+      new Set((pullRequests?.forThread(threadId) ?? []).map((pr) => pr.url)),
+    trackPullRequests: (threadId, urls) =>
+      linkNamedPullRequests(threadId, urls, "prompt"),
     log: (message) => bb.log.warn(message),
   });
   bb.onDispose(() => starts.dispose());
@@ -1684,14 +1691,6 @@ export default async function plugin(bb: BbPluginApi) {
       !privateInput
     ) {
       watches.cancelForThread(ctx.thread.id);
-      linkNamedPullRequests(
-        ctx.thread.id,
-        extractGitHubUrls(ctx.input.text)
-          .filter((target) => target.kind === "pull-request")
-          .map((target) => target.url),
-        "prompt",
-        ctx.environment?.hostId ?? ctx.host?.id ?? null,
-      );
     }
     const reminder = await recaps.onDispatch(ctx);
     if (reminder) return reminder;

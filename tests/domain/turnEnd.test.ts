@@ -99,4 +99,54 @@ describe("turn-end call", () => {
     expect(output.status?.recap).toBe("Added a theme picker.");
     expect(output.goal).toBe("Let readers pick a viewer theme.");
   });
+
+  it("asks for relevant pull requests only when candidates are supplied", () => {
+    expect(turnEndPrompt(input)).not.toContain("<pull_request_candidates>");
+    expect(turnEndSchema(input).properties).not.toHaveProperty(
+      "trackPullRequests",
+    );
+    const withCandidates: TurnEndInput = {
+      ...input,
+      pullRequests: [
+        {
+          url: "https://github.com/acme/monorepo/pull/77",
+          repository: "acme/monorepo",
+          number: 77,
+        },
+        {
+          url: "https://github.com/acme/monorepo/pull/12",
+          repository: "acme/monorepo",
+          number: 12,
+        },
+      ],
+    };
+    const prompt = turnEndPrompt(withCandidates);
+    expect(prompt).toContain("<pull_request_candidates>");
+    expect(prompt).toContain(
+      "- [pr1] acme/monorepo#77 (https://github.com/acme/monorepo/pull/77)",
+    );
+    expect(prompt).toContain("- trackPullRequests:");
+    const schema = turnEndSchema(withCandidates) as {
+      properties: {
+        trackPullRequests: { items: { enum: string[] } };
+      };
+    };
+    expect(schema.properties.trackPullRequests.items.enum).toEqual([
+      "pr1",
+      "pr2",
+    ]);
+    expect(
+      parseTurnEnd(
+        answer({ trackPullRequests: ["pr1", "unknown"] }),
+        withCandidates,
+      ).trackPullRequests,
+    ).toEqual(["https://github.com/acme/monorepo/pull/77"]);
+    // Malformed trackPullRequests falls back to [] without breaking analysis.
+    const malformed = parseTurnEnd(
+      answer({ trackPullRequests: "not-an-array" }),
+      withCandidates,
+    );
+    expect(malformed.trackPullRequests).toEqual([]);
+    expect(malformed.goal).toBe("Let readers pick a viewer theme.");
+  });
 });

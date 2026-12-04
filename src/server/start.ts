@@ -24,6 +24,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { clip, type ThreadListing } from "../domain/analysis.ts";
 import type { GitHubItemContext } from "../domain/githubContext.ts";
+import { pullRequestCandidatesFromText } from "../domain/promptPullRequests.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { InventoryThread } from "./inventory.ts";
@@ -135,6 +136,10 @@ export class ThreadStart {
         thread: OpeningThread,
         signal?: AbortSignal,
       ) => Promise<GitHubItemContext[]>;
+      /** Pull request URLs already linked to the thread, skipped as candidates. */
+      linkedPullRequests?: (threadId: string) => ReadonlySet<string>;
+      /** Links pull requests that start judged relevant to the thread's task. */
+      trackPullRequests?: (threadId: string, urls: readonly string[]) => void;
       log: (message: string) => void;
     },
   ) {}
@@ -174,6 +179,7 @@ export class ThreadStart {
       await this.start(thread, ctx.input.text.trim(), {
         title: true,
         workstream: true,
+        pullRequests: true,
       });
     } catch (error) {
       this.deps.log(`Starting ${ctx.thread.id} failed: ${String(error)}`);
@@ -199,7 +205,11 @@ export class ThreadStart {
       this.sweeping++;
       try {
         const request = await openingRequest(this.deps.sdk(), thread.id);
-        if (request) await this.start(thread, request, { title: true });
+        if (request)
+          await this.start(thread, request, {
+            title: true,
+            pullRequests: true,
+          });
       } finally {
         this.sweeping--;
       }
@@ -269,7 +279,7 @@ export class ThreadStart {
   private async start(
     thread: OpeningThread,
     request: string,
-    want: { title: boolean; workstream?: boolean },
+    want: { title: boolean; workstream?: boolean; pullRequests?: boolean },
   ): Promise<void> {
     if (!isUserRequest(request)) return;
     let title = want.title && this.titleWanted(thread);
@@ -283,6 +293,7 @@ export class ThreadStart {
     const evidence = threadEvidence({ ...thread, status: undefined });
     const workstreamWanted = () =>
       choosing && !controller.signal.aborted && this.deps.unsettled(thread.id);
+    let trackedPullRequests = false;
     try {
       for (let attempt = 0; ; attempt++) {
         try {
@@ -305,6 +316,15 @@ export class ThreadStart {
             ? await this.deps.githubContext(request, thread, controller.signal)
             : [];
           if (this.disposed || controller.signal.aborted) return;
+          const pullRequests =
+            want.pullRequests &&
+            !trackedPullRequests &&
+            this.deps.trackPullRequests
+              ? pullRequestCandidatesFromText([request], {
+                  linked: this.deps.linkedPullRequests?.(thread.id),
+                  githubContext,
+                })
+              : [];
           const { value, traceId } = await this.deps.inference.run(
             "start",
             {
@@ -315,6 +335,7 @@ export class ThreadStart {
                 : null,
               listing: asking ? null : this.deps.listing(thread),
               ...(githubContext.length > 0 ? { githubContext } : {}),
+              ...(pullRequests.length > 0 ? { pullRequests } : {}),
             },
             {
               model: await this.deps.model(),
@@ -326,6 +347,11 @@ export class ThreadStart {
             },
           );
           if (this.disposed || controller.signal.aborted) return;
+          if (pullRequests.length > 0) {
+            trackedPullRequests = true;
+            if (value.trackPullRequests && value.trackPullRequests.length > 0)
+              this.deps.trackPullRequests?.(thread.id, value.trackPullRequests);
+          }
           if (title) {
             await this.applyTitle(
               thread,

@@ -201,6 +201,9 @@ export function summarize(
         s.workstream
           ? `${workstreamOf(s.workstream, (input as StartInput).choice?.workstreams) ?? "no workstream"}`
           : null,
+        s.trackPullRequests?.length
+          ? `${s.trackPullRequests.length} ${s.trackPullRequests.length === 1 ? "PR" : "PRs"} linked`
+          : null,
       ]
         .filter(Boolean)
         .join(" · ");
@@ -241,6 +244,9 @@ export function summarize(
           : a.workstream
             ? `${workstreamOf(a.workstream, (input as TurnEndInput).choice?.workstreams) ?? "no workstream"}${a.workstream.scopeShift ? " (scope shift)" : ""}`
             : null,
+        a.trackPullRequests?.length
+          ? `${a.trackPullRequests.length} ${a.trackPullRequests.length === 1 ? "PR" : "PRs"} linked`
+          : null,
       ]
         .filter(Boolean)
         .join(" · ");

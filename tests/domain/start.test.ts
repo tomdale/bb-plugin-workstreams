@@ -143,4 +143,74 @@ describe("start call", () => {
     );
     expect(prompt).not.toContain("The project it runs in:");
   });
+
+  it("asks for relevant pull requests only when candidates are supplied", () => {
+    expect(startPrompt(root)).not.toContain("<pull_request_candidates>");
+    expect(startSchema(root).properties).not.toHaveProperty(
+      "trackPullRequests",
+    );
+    const withCandidates: StartInput = {
+      ...root,
+      request:
+        "Review https://github.com/acme/monorepo/pull/42 (modeled on https://github.com/acme/monorepo/pull/10)",
+      pullRequests: [
+        {
+          url: "https://github.com/acme/monorepo/pull/42",
+          repository: "acme/monorepo",
+          number: 42,
+          title: "Fix billing retry",
+          state: "OPEN",
+        },
+        {
+          url: "https://github.com/acme/monorepo/pull/10",
+          repository: "acme/monorepo",
+          number: 10,
+          title: "Old retry helper",
+          state: "MERGED",
+        },
+      ],
+    };
+    const prompt = startPrompt(withCandidates);
+    expect(prompt).toContain("<pull_request_candidates>");
+    expect(prompt).toContain(
+      "- [pr1] acme/monorepo#42 (open) — Fix billing retry (https://github.com/acme/monorepo/pull/42)",
+    );
+    expect(prompt).toContain(
+      "- [pr2] acme/monorepo#10 (merged) — Old retry helper (https://github.com/acme/monorepo/pull/10)",
+    );
+    expect(prompt).toContain("- trackPullRequests:");
+    const schema = startSchema(withCandidates) as {
+      properties: {
+        trackPullRequests: { items: { enum: string[] } };
+      };
+    };
+    expect(schema.properties.trackPullRequests.items.enum).toEqual([
+      "pr1",
+      "pr2",
+    ]);
+    expect(
+      parseStart(
+        JSON.stringify({
+          title: { verb: "Reviewing", subject: "billing retry PR" },
+          workstream: "billing",
+          propose: null,
+          scopeShift: false,
+          trackPullRequests: ["pr1", "[pr1]", "pr99"],
+        }),
+        withCandidates,
+      ).trackPullRequests,
+    ).toEqual(["https://github.com/acme/monorepo/pull/42"]);
+    expect(
+      parseStart(
+        JSON.stringify({
+          title: { verb: "Reviewing", subject: "billing retry PR" },
+          workstream: "billing",
+          propose: null,
+          scopeShift: false,
+          trackPullRequests: [],
+        }),
+        withCandidates,
+      ).trackPullRequests,
+    ).toEqual([]);
+  });
 });

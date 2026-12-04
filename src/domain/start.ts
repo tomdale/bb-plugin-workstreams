@@ -29,6 +29,14 @@ import {
   type GitHubItemContext,
 } from "./githubContext.ts";
 import {
+  parseTrackedPullRequests,
+  pullRequestCandidateProperties,
+  pullRequestCandidateSection,
+  TRACK_PULL_REQUESTS_FIELD,
+  TRACK_PULL_REQUESTS_KEY,
+  type PullRequestCandidate,
+} from "./promptPullRequests.ts";
+import {
   parseChoiceFields,
   chosenPath,
   choiceFields,
@@ -59,6 +67,11 @@ export type StartInput = {
    * request, when `gh` was available on a connected machine.
    */
   readonly githubContext?: readonly GitHubItemContext[];
+  /**
+   * Unlinked GitHub pull request URLs mentioned in the opening request, for
+   * deciding which ones belong to this thread's task.
+   */
+  readonly pullRequests?: readonly PullRequestCandidate[];
 };
 
 export type StartOutput = {
@@ -71,6 +84,8 @@ export type StartOutput = {
   readonly workstream: WorkstreamChoiceOutput | null;
   /** Why the answer's workstream was refused, when it was. */
   readonly workstreamError?: string;
+  /** Pull request URLs from `input.pullRequests` relevant to this thread's task. */
+  readonly trackPullRequests?: readonly string[];
 };
 
 const choiceOf = (input: StartInput): WorkstreamChoiceInput | null =>
@@ -95,9 +110,11 @@ export function startPrompt(input: StartInput): string {
           )
           .join("\n")}`
       : "";
+  const pullRequestCandidates = input.pullRequests ?? [];
   const sections = [
     tagged("opening_request", excerpt(redact(input.request), REQUEST_CHARS)),
     githubSection,
+    pullRequestCandidateSection(pullRequestCandidates),
     ...(choice
       ? choiceSections(choice, { title: false, requests: false })
       : project
@@ -108,6 +125,7 @@ export function startPrompt(input: StartInput): string {
   const keys = [
     '"title": {"verb": string, "subject": string}|null',
     ...(choice ? choiceKeys(choice) : []),
+    ...(pullRequestCandidates.length > 0 ? [TRACK_PULL_REQUESTS_KEY] : []),
   ];
   return `${HEADER}
 
@@ -116,7 +134,11 @@ ${choice ? `\n${choiceRules(choice)}\n` : ""}
 ${sections.join("\n\n")}
 
 Return {${keys.join(", ")}}:
-${[title, ...(choice ? choiceFields(choice) : [])].join("\n")}`;
+${[
+  title,
+  ...(choice ? choiceFields(choice) : []),
+  ...(pullRequestCandidates.length > 0 ? [TRACK_PULL_REQUESTS_FIELD] : []),
+].join("\n")}`;
 }
 
 /** JSON Schema constrains workstream IDs at generation as well as at parsing. */
@@ -125,6 +147,7 @@ export function startSchema(input: StartInput): Record<string, unknown> {
   const properties: Record<string, unknown> = {
     title: titleFieldSchema,
     ...(choice ? choiceProperties(choice) : {}),
+    ...pullRequestCandidateProperties(input.pullRequests),
   };
   return {
     type: "object",
@@ -161,9 +184,13 @@ export function parseStart(text: string, input: StartInput): StartOutput {
         parent: null,
       }
     : input.listing;
+  const hasCandidates = (input.pullRequests?.length ?? 0) > 0;
   return {
     title: composeTitle(outputSchema.parse(raw).title, listing),
     workstream,
     ...(workstreamError ? { workstreamError } : {}),
+    ...(hasCandidates
+      ? { trackPullRequests: parseTrackedPullRequests(raw, input.pullRequests) }
+      : {}),
   };
 }

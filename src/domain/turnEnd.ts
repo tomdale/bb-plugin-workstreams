@@ -20,6 +20,14 @@ import {
   type DescriptionOutput,
 } from "./analysis.ts";
 import {
+  parseTrackedPullRequests,
+  pullRequestCandidateProperties,
+  pullRequestCandidateSection,
+  TRACK_PULL_REQUESTS_FIELD,
+  TRACK_PULL_REQUESTS_KEY,
+  type PullRequestCandidate,
+} from "./promptPullRequests.ts";
+import {
   parseChoiceFields,
   chosenPath,
   choiceFields,
@@ -39,6 +47,11 @@ export type TurnEndInput = DescriptionInput & {
    * the prompt.
    */
   readonly choice: WorkstreamChoiceInput | null;
+  /**
+   * Unlinked GitHub pull request URLs mentioned in the thread's new request(s),
+   * for deciding which ones belong to this thread's task.
+   */
+  readonly pullRequests?: readonly PullRequestCandidate[];
 };
 
 export type TurnEndOutput = DescriptionOutput & {
@@ -46,11 +59,15 @@ export type TurnEndOutput = DescriptionOutput & {
   readonly workstream: WorkstreamChoiceOutput | null;
   /** Why the answer's workstream was refused, when it was. */
   readonly workstreamError?: string;
+  /** Pull request URLs from `input.pullRequests` relevant to this thread's task. */
+  readonly trackPullRequests?: readonly string[];
 };
 
 export function turnEndPrompt(input: TurnEndInput): string {
   const { sections, keys, fields } = descriptionParts(input);
   const choice = input.choice;
+  const pullRequestCandidates = input.pullRequests ?? [];
+  const pullRequestSection = pullRequestCandidateSection(pullRequestCandidates);
   return `${HEADER}
 
 You describe one agent thread for someone who switches between dozens of them${choice ? ", and decide which workstream it belongs in now" : ""}.
@@ -63,6 +80,7 @@ ${choiceRules(choice)} The thread usually still belongs in its current workstrea
 }
 ${[
   ...sections,
+  ...(pullRequestSection ? [pullRequestSection] : []),
   ...(choice
     ? choiceSections(choice, {
         title: false,
@@ -72,8 +90,16 @@ ${[
     : []),
 ].join("\n\n")}
 
-Return {${[...keys, ...(choice ? choiceKeys(choice) : [])].join(", ")}}:
-${[...fields, ...(choice ? choiceFields(choice) : [])].join("\n")}`;
+Return {${[
+    ...keys,
+    ...(choice ? choiceKeys(choice) : []),
+    ...(pullRequestCandidates.length > 0 ? [TRACK_PULL_REQUESTS_KEY] : []),
+  ].join(", ")}}:
+${[
+  ...fields,
+  ...(choice ? choiceFields(choice) : []),
+  ...(pullRequestCandidates.length > 0 ? [TRACK_PULL_REQUESTS_FIELD] : []),
+].join("\n")}`;
 }
 
 export function turnEndSchema(input: TurnEndInput): Record<string, unknown> {
@@ -83,6 +109,7 @@ export function turnEndSchema(input: TurnEndInput): Record<string, unknown> {
   const properties = {
     ...base.properties,
     ...(input.choice ? choiceProperties(input.choice) : {}),
+    ...pullRequestCandidateProperties(input.pullRequests),
   };
   return {
     type: "object",
@@ -113,9 +140,13 @@ export function parseTurnEnd(text: string, input: TurnEndInput): TurnEndOutput {
   const listing = group
     ? { workstream: group, parent: input.listing?.parent ?? null }
     : input.listing;
+  const hasCandidates = (input.pullRequests?.length ?? 0) > 0;
   return {
     ...parseDescriptionFields(raw, { ...input, listing }),
     workstream,
     ...(workstreamError ? { workstreamError } : {}),
+    ...(hasCandidates
+      ? { trackPullRequests: parseTrackedPullRequests(raw, input.pullRequests) }
+      : {}),
   };
 }

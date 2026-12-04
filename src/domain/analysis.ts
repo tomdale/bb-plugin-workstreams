@@ -280,6 +280,7 @@ export const HEADER =
 const PROMPT_TAGS = [
   "opening_request",
   "github_context",
+  "pull_request_candidates",
   "user_request",
   "last_assistant_message",
   "conversation",

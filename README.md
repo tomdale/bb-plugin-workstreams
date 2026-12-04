@@ -680,10 +680,13 @@ machine. Pass `--thread <id>` to link another thread. Pass `--role author`,
 machine needs `gh` installed and logged in. Any thread can link a pull request,
 whatever its workstream, and one thread can link several.
 
-Workstreams also links a pull request to a thread when you paste its URL into a
-prompt you send, and when the agent asks you to approve an update to it with
-`RequestPullRequestApproval`. These links are best effort: they never delay the
-message, and a pull request the thread’s machine can’t read is skipped.
+When a prompt mentions pull request URLs, the thread's start and turn-end
+analysis link only the pull requests the thread is directly working on, skipping
+background references, examples, prior merged work, and pasted logs or traces.
+Workstreams also links a pull request when the agent asks you to approve an
+update to it with `RequestPullRequestApproval`. These links are best effort:
+they never delay the message, and a pull request the thread’s machine can’t read
+is skipped.
 
 One pull request is tracked once, however many threads link it. Tracking a
 linked URL from another thread adds that thread’s link and leaves the others in

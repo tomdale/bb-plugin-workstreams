@@ -38,6 +38,7 @@ import type {
 } from "../domain/analysis.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
 import type { TurnEndInput } from "../domain/turnEnd.ts";
+import { pullRequestCandidatesFromText } from "../domain/promptPullRequests.ts";
 import type { ChoiceQuestion, ChoiceThread } from "./workstreamChoice.ts";
 import type { Workstream } from "../domain/classify.ts";
 import type { WorkstreamAssignment } from "../domain/workstreams.ts";
@@ -149,6 +150,10 @@ export class Analyzer {
           options: { label: string },
         ): Promise<{ answer: WorkstreamChoiceOutput; traceId: string | null }>;
       };
+      /** Pull request URLs already linked to the thread, skipped as candidates. */
+      linkedPullRequests?: (threadId: string) => ReadonlySet<string>;
+      /** Links pull requests that turn-end judged relevant to the thread's task. */
+      trackPullRequests?: (threadId: string, urls: readonly string[]) => void;
       /** A thread's stored analysis changed. */
       onChange: (threadId: string) => void;
       /** A new result was stored for the thread's current turn. */
@@ -527,6 +532,7 @@ export class Analyzer {
       let invalidWorkstream: string | undefined;
       let workstreamAnswer: WorkstreamChoiceOutput | null = null;
       let workstreamTraceId: string | null = null;
+      let trackedPullRequests: readonly string[] = [];
       if (!describe && workstreamOnly && previous) {
         // Only the workstream was missing; the turn's goal and status stand.
         result = { ...previous };
@@ -542,6 +548,18 @@ export class Analyzer {
         };
       } else {
         const titledBy = this.titledBy(thread);
+        const candidateTexts =
+          full && !settled && context.requests.length > 0
+            ? previous === undefined
+              ? context.requests.map((r) => r.text)
+              : [context.requests.at(-1)!.text]
+            : [];
+        const pullRequests =
+          candidateTexts.length > 0 && this.deps.trackPullRequests
+            ? pullRequestCandidatesFromText(candidateTexts, {
+                linked: this.deps.linkedPullRequests?.(threadId),
+              })
+            : [];
         const input: TurnEndInput = {
           title: displayTitle(thread),
           titledBy,
@@ -564,6 +582,7 @@ export class Analyzer {
           report: reported?.report ?? null,
           mode: full ? "full" : "status",
           choice: joint?.input ?? null,
+          ...(pullRequests.length > 0 ? { pullRequests } : {}),
         };
         const model = await this.deps.model();
         const asked = this.now();
@@ -613,6 +632,8 @@ export class Analyzer {
           workstreamAnswer = output.workstream;
           workstreamTraceId = traceId;
         }
+        if (output.trackPullRequests && output.trackPullRequests.length > 0)
+          trackedPullRequests = output.trackPullRequests;
       }
       const workstreamChoice = await placed;
       // A refused choice is no failed one: the whole run waits for the lift.
@@ -689,6 +710,8 @@ export class Analyzer {
           placing.basis,
           workstreamTraceId,
         );
+      if (stored.changes > 0 && trackedPullRequests.length > 0)
+        this.deps.trackPullRequests?.(threadId, trackedPullRequests);
       if (result.workstreamError) {
         const failed = this.failures.get(threadId);
         const count = failed?.revision === revision ? failed.count + 1 : 1;
