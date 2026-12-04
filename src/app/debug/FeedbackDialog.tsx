@@ -386,7 +386,7 @@ export function FeedbackDialog({
         <DialogContent
           data-ws-feedback-capture-ignore="true"
           data-ws-feedback-dialog=""
-          className="max-w-lg gap-3"
+          className="max-h-[90vh] max-w-lg gap-3 overflow-y-auto"
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             textareaRef.current?.focus();
@@ -481,7 +481,7 @@ export function FeedbackDialog({
                           onClick={() => removeScreenshot(shot.id)}
                           className="absolute top-1 right-1 inline-flex size-5 cursor-pointer items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm ring-1 ring-border hover:bg-background"
                         >
-                          <Icon name="Close" className="size-3" aria-hidden />
+                          <Icon name="X" className="size-3" aria-hidden />
                         </button>
                         {shot.width && shot.height ? (
                           <span className="pointer-events-none absolute bottom-0.5 left-1 rounded bg-background/85 px-1 text-[10px] tabular-nums text-muted-foreground">
@@ -496,7 +496,7 @@ export function FeedbackDialog({
                       <img
                         src={previewItem.previewUrl}
                         alt={previewItem.file.name}
-                        className="max-h-56 w-full rounded object-contain"
+                        className="max-h-44 w-full rounded object-contain"
                       />
                     </div>
                   ) : null}

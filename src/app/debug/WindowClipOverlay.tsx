@@ -34,6 +34,7 @@ export function WindowClipOverlay({
   const portalScope = usePortalScopeProps();
   const [start, setStart] = useState<Point | null>(null);
   const [current, setCurrent] = useState<Point | null>(null);
+  const startRef = useRef<Point | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -64,17 +65,20 @@ export function WindowClipOverlay({
         event.preventDefault();
         event.currentTarget.setPointerCapture?.(event.pointerId);
         const point = { x: event.clientX, y: event.clientY };
+        startRef.current = point;
         setStart(point);
         setCurrent(point);
       }}
       onPointerMove={(event) => {
-        if (!start) return;
+        if (!startRef.current) return;
         setCurrent({ x: event.clientX, y: event.clientY });
       }}
       onPointerUp={(event) => {
-        if (!start) return;
+        const origin = startRef.current;
+        if (!origin) return;
         const end = { x: event.clientX, y: event.clientY };
-        const finalRect = normalizeRect(start, end);
+        const finalRect = normalizeRect(origin, end);
+        startRef.current = null;
         setStart(null);
         setCurrent(null);
         if (
@@ -93,7 +97,7 @@ export function WindowClipOverlay({
       {rect ? (
         <div
           data-ws-clip-selection=""
-          className="pointer-events-none fixed rounded-[2px] border border-ring shadow-[0_0_0_9999px_color-mix(in_oklab,var(--foreground)_22%,transparent)] dark:shadow-[0_0_0_9999px_color-mix(in_oklab,var(--background)_65%,transparent)] ring-1 ring-background/70"
+          className="pointer-events-none fixed rounded-[2px] border-2 border-foreground/85 bg-foreground/[0.05] shadow-[0_0_0_9999px_color-mix(in_oklab,var(--foreground)_22%,transparent)] dark:shadow-[0_0_0_9999px_color-mix(in_oklab,var(--background)_70%,transparent)]"
           style={{
             left: rect.x,
             top: rect.y,
@@ -133,7 +137,7 @@ export function WindowClipOverlay({
           aria-label="Cancel window clip"
           onClick={() => onCancel()}
         >
-          <Icon name="Close" className="size-3.5" aria-hidden />
+          <Icon name="X" className="size-3.5" aria-hidden />
           <span>Cancel</span>
         </Button>
       </div>
