@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from "react";
+import { useMemo, type CSSProperties, type MouseEvent } from "react";
 import {
   ThreadTitle,
   experimental_ThreadRowMetadata as ThreadRowMetadata,
@@ -25,6 +25,16 @@ import { toggleThreadPin } from "../thread/pinAction.ts";
 import { HoverAction, RowActions, RowPressButton } from "./HoverActions.tsx";
 import { SnoozeAction, type SnoozeActionSpec } from "./SnoozeAction.tsx";
 import { MAX_INDENT, rowGeometry } from "./rowGeometry.ts";
+import {
+  hasLeftSidebar,
+  threadPullRequestBadge,
+  type ThreadPullRequestBadge,
+} from "../pullRequests/model.ts";
+import {
+  linkedPullRequests,
+  usePullRequestSelector,
+} from "../pullRequests/store.ts";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { FULL_SLOT_PX, childIndent } from "./statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import {
@@ -112,6 +122,27 @@ export function Row({
   // weight alone.
   const inlineDot =
     thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
+  // Sidebar → Pull requests hides tracked pull requests here too, and BB's
+  // row metadata keeps its own pull request badge.
+  const showPullRequests = usePrefsSelector(
+    (prefs) => prefs?.sidebar.showPullRequests ?? true,
+  );
+  const linked = usePullRequestSelector(
+    (state) => linkedPullRequests(state, showPullRequests ? thread.id : null),
+    `${showPullRequests}\n${thread.id}`,
+  );
+  // A merged or closed one leaves the badge with the sidebar's lists, an hour
+  // after it ended; the shared clock re-checks on the minute.
+  const left = useClock((now) =>
+    linked
+      .filter((pr) => hasLeftSidebar(pr, now))
+      .map((pr) => pr.id)
+      .join("\n"),
+  );
+  const pullRequest = useMemo(() => {
+    const gone = new Set(left ? left.split("\n") : []);
+    return threadPullRequestBadge(linked.filter((pr) => !gone.has(pr.id)));
+  }, [linked, left]);
   const navigate = useBbNavigate();
   const sdk = useSdk();
   const threadRequests = experimental_useThreadRequests();
@@ -316,7 +347,13 @@ export function Row({
                 ✎
               </span>
             ) : null}
-            <ThreadRowMetadata thread={thread} />
+            {/* A thread with a tracked pull request shows it here, in place of
+                BB's row metadata, whose own pull request badge would repeat it. */}
+            {pullRequest ? (
+              <PullRequestBadge badge={pullRequest} />
+            ) : (
+              <ThreadRowMetadata thread={thread} />
+            )}
           </span>
           {/* Pin, snooze (its menu opens on hover), then archive at the trailing
               end, matching the thread title bar. */}
@@ -375,5 +412,23 @@ export function Row({
         ) : null}
       </span>
     </div>
+  );
+}
+
+/** The thread's most urgent linked pull request: its glyph, number, and how many more. */
+function PullRequestBadge({ badge }: { badge: ThreadPullRequestBadge }) {
+  return (
+    <span
+      role="img"
+      aria-label={badge.label}
+      data-tone={badge.tone}
+      className="ws-row-pr ws-pr-toned"
+    >
+      <span className="ws-row-pr-icon" aria-hidden>
+        <Icon name={PULL_REQUEST_ICON[badge.shape]} className="size-3" />
+      </span>
+      <span aria-hidden>#{badge.number}</span>
+      {badge.more > 0 ? <span aria-hidden>+{badge.more}</span> : null}
+    </span>
   );
 }

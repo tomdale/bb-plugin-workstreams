@@ -4,8 +4,11 @@
  * safe to open. Pure, so a test reads every word without mounting anything.
  */
 import {
+  hasMergeConflicts,
+  needsReReview,
   pullRequestsForThreads,
   type PullRequestCheck,
+  type PullRequestReview,
   type PullRequestStatus,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
@@ -264,3 +267,200 @@ export const pullRequestsOf = (
   threadIds: Iterable<string>,
   now: number,
 ) => sortPullRequests(pullRequestsForThreads(items, threadIds, now));
+
+/**
+ * The color a pull request's glyph and cue take: what can merge, what fails,
+ * what runs, what merged, what asks the viewer to act, and the rest muted.
+ */
+export type PullRequestTone =
+  "ready" | "failing" | "running" | "merged" | "attention" | "muted";
+
+/** The tone of the status alone, as the view's status glyph draws it. */
+export function statusTone(status: PullRequestStatus): PullRequestTone {
+  switch (status) {
+    case "ready":
+    case "failing":
+    case "running":
+    case "merged":
+      return status;
+    default:
+      return "muted";
+  }
+}
+
+/** The status tone, or attention while the viewer owes a re-review. */
+export const pullRequestTone = (pr: TrackedPullRequest): PullRequestTone =>
+  needsReReview(pr) ? "attention" : statusTone(pr.status);
+
+/** The status tone's text class, for a glyph or a word drawn in it. */
+export const STATUS_TONE_CLASS: Readonly<Record<PullRequestTone, string>> = {
+  ready: "text-[color:var(--ws-complete-text)]",
+  failing: "text-[color:var(--ws-failed-text)]",
+  running: "text-warning-text",
+  merged: "text-[color:var(--ws-pr-merged)]",
+  attention: "text-warning-text",
+  muted: "text-muted-foreground",
+};
+
+/**
+ * The short word a thread's pull request chip ends with, when the pull
+ * request asks for something or has settled: a re-review the viewer owes,
+ * conflicts, a failed read, or the status. Null for a draft or one waiting
+ * on others, where the glyph says enough.
+ */
+export function pullRequestCue(
+  pr: TrackedPullRequest,
+): { text: string; tone: PullRequestTone } | null {
+  if (needsReReview(pr)) return { text: "Re-review", tone: "attention" };
+  if (!isSettled(pr) && hasMergeConflicts(pr))
+    return { text: "Conflicts", tone: "attention" };
+  if (isStale(pr)) return { text: "Can’t refresh", tone: "attention" };
+  switch (pr.status) {
+    case "ready":
+      return { text: "Ready", tone: "ready" };
+    case "failing": {
+      const failing = failingChecks(pr);
+      return {
+        text: failing > 0 ? `${failing} failing` : "Failing",
+        tone: "failing",
+      };
+    }
+    case "running":
+      return { text: "Running", tone: "running" };
+    case "merged":
+      return { text: "Merged", tone: "merged" };
+    case "closed":
+      return { text: "Closed", tone: "muted" };
+    default:
+      return null;
+  }
+}
+
+/** Why the viewer is asked to review again, as the view and hints say it. */
+export function reReviewReason(pr: TrackedPullRequest): string | null {
+  if (!needsReReview(pr)) return null;
+  const viewer = pr.viewerLogin?.toLowerCase();
+  return pr.reviewRequests.some((login) => login.toLowerCase() === viewer)
+    ? "Your review was requested"
+    : "Updated since your review";
+}
+
+/** GitHub's review decision in words; null when GitHub gives none. */
+export function reviewDecisionLabel(decision: string | null): string | null {
+  switch (decision) {
+    case "APPROVED":
+      return "Approved";
+    case "CHANGES_REQUESTED":
+      return "Changes requested";
+    case "REVIEW_REQUIRED":
+      return "Review required";
+    default:
+      return null;
+  }
+}
+
+/** A review's state in words: `Approved`, `Changes requested`, … */
+export function reviewStateLabel(state: string): string {
+  switch (state) {
+    case "APPROVED":
+      return "Approved";
+    case "CHANGES_REQUESTED":
+      return "Changes requested";
+    case "COMMENTED":
+      return "Commented";
+    case "DISMISSED":
+      return "Dismissed";
+    case "PENDING":
+      return "Pending";
+    default:
+      return state.charAt(0) + state.slice(1).toLowerCase().replace(/_/g, " ");
+  }
+}
+
+/** Whether a review was given on a commit that is no longer the head. */
+export const reviewedOlderCommit = (
+  review: Pick<PullRequestReview, "commitOid">,
+  pr: Pick<TrackedPullRequest, "headRefOid">,
+) =>
+  Boolean(
+    review.commitOid && pr.headRefOid && review.commitOid !== pr.headRefOid,
+  );
+
+/** A requested reviewer as the view names it: a login, or `core team`. */
+export const reviewerName = (login: string) =>
+  login.startsWith("team:") ? `${login.slice(5)} team` : login;
+
+/** `3 unresolved review threads`, or null for none. */
+export function unresolvedThreadsNote(
+  pr: Pick<TrackedPullRequest, "unresolvedReviewThreads">,
+): string | null {
+  const count = pr.unresolvedReviewThreads;
+  if (count <= 0) return null;
+  return `${count} unresolved review ${count === 1 ? "thread" : "threads"}`;
+}
+
+/**
+ * The thread's pull request a compact badge stands for: the one most worth
+ * attention. A re-review the viewer owes comes first, then status order.
+ */
+export function primaryPullRequest<T extends TrackedPullRequest>(
+  items: readonly T[],
+): T | null {
+  let best: T | null = null;
+  for (const pr of items) {
+    if (!best) {
+      best = pr;
+      continue;
+    }
+    const a = needsReReview(pr) ? 0 : 1;
+    const b = needsReReview(best) ? 0 : 1;
+    if (a < b || (a === b && comparePullRequests(pr, best) < 0)) best = pr;
+  }
+  return best;
+}
+
+/** What a sidebar thread row's pull request badge draws. */
+export type ThreadPullRequestBadge = {
+  readonly number: number;
+  readonly shape: PullRequestShape;
+  readonly tone: PullRequestTone;
+  /** How many more pull requests the thread links. */
+  readonly more: number;
+  /** The badge in words: `Pull request 46, Ready, and 2 more`. */
+  readonly label: string;
+};
+
+/**
+ * Whether a merged or closed pull request's hour in the sidebar is up. The
+ * sidebar's lists and row badges leave it out from then on; a thread's own
+ * strip, side panel, and Info row still show it.
+ */
+export const hasLeftSidebar = (
+  pr: Pick<TrackedPullRequest, "status" | "expiresAt">,
+  now: number,
+) => isSettled(pr) && pr.expiresAt !== null && pr.expiresAt <= now;
+
+/**
+ * The badge for a thread's linked pull requests (`linked`, in link order):
+ * the one most worth attention, by its glyph and number, and how many more
+ * there are. Null when there are none.
+ */
+export function threadPullRequestBadge(
+  linked: readonly TrackedPullRequest[],
+): ThreadPullRequestBadge | null {
+  const primary = primaryPullRequest(linked);
+  if (!primary) return null;
+  const more = linked.length - 1;
+  const cue = pullRequestCue(primary);
+  return {
+    number: primary.number,
+    shape: pullRequestShape(primary.status),
+    tone: pullRequestTone(primary),
+    more,
+    label: [
+      `Pull request ${primary.number}`,
+      cue?.text ?? STATUS_HEADING[primary.status],
+      ...(more > 0 ? [`and ${more} more`] : []),
+    ].join(", "),
+  };
+}

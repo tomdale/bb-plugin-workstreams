@@ -6,13 +6,6 @@ open bug list. Paths below are relative to this package.
 
 ## Open limitations
 
-### Pull request descriptions
-
-**Evidence:** `src/app/page/pullRequest/PullRequestView.tsx`.
-
-PR descriptions display as plain text. Markdown links, images, and formatting
-appear literally. Check names and **Open on GitHub** provide the external links.
-
 ### Provider-worker generation controls and telemetry
 
 **Evidence:** `src/server/inference/worker.ts`, `src/server/index.ts`, and the

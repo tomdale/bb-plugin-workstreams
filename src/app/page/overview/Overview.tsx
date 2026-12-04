@@ -58,6 +58,16 @@ import {
 } from "../../primitives/menu.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
 import { isPrApprovalPayload } from "../../../server/questions/pending-contracts.ts";
+import {
+  pullRequestCue,
+  pullRequestShape,
+  pullRequestTone,
+} from "../../pullRequests/model.ts";
+import {
+  linkedPullRequests,
+  usePullRequestSelector,
+} from "../../pullRequests/store.ts";
+import { PULL_REQUEST_ICON } from "../../workstream-icon.ts";
 import { HoverAction, RowActions } from "../../sidebar/HoverActions.tsx";
 import { SnoozeAction } from "../../sidebar/SnoozeAction.tsx";
 import { StatusMark } from "../../sidebar/StatusMark.tsx";
@@ -125,11 +135,14 @@ export function Overview({
   ws,
   id,
   onBack,
+  onOpenPullRequest,
 }: {
   ws: Workstreams;
   /** A sidebar group's id, or `other` for Other. */
   id: string;
   onBack: () => void;
+  /** Opens a linked pull request's view, which comes back to this Overview. */
+  onOpenPullRequest: (id: string) => void;
 }) {
   const navigate = useBbNavigate();
   const actions = useQueueActions();
@@ -313,6 +326,7 @@ export function Overview({
               onArchive={() => archive(row.thread)}
               onSnooze={(when) => snooze({ threads: [row.thread] }, when)}
               onCustomSnooze={() => setCustomSnooze({ threads: [row.thread] })}
+              onOpenPullRequest={onOpenPullRequest}
             />
           ))}
         </div>
@@ -497,6 +511,7 @@ function OverviewTableRow({
   onArchive,
   onSnooze,
   onCustomSnooze,
+  onOpenPullRequest,
 }: {
   row: Row;
   now: number;
@@ -506,6 +521,7 @@ function OverviewTableRow({
   onArchive: () => void;
   onSnooze: (when: SnoozeWhen) => void;
   onCustomSnooze: () => void;
+  onOpenPullRequest: (id: string) => void;
 }) {
   const { thread, next } = row;
   const sdk = useSdk();
@@ -560,6 +576,10 @@ function OverviewTableRow({
             >
               {thread.displayTitle}
             </button>
+            <ThreadPullRequestLinks
+              threadId={thread.id}
+              onOpen={onOpenPullRequest}
+            />
           </span>
           <span role="cell" className="ws-overview-summary">
             {row.summary ? (
@@ -682,6 +702,57 @@ function OverviewTableRow({
         </span>
       </div>
     </ThreadActionsContextMenu>
+  );
+}
+
+/**
+ * The pull requests a thread links, by number under its title, each opening
+ * its view. A thread that links none adds nothing, so its row stays one line.
+ */
+function ThreadPullRequestLinks({
+  threadId,
+  onOpen,
+}: {
+  threadId: string;
+  onOpen: (id: string) => void;
+}) {
+  const items = usePullRequestSelector(
+    (state) => linkedPullRequests(state, threadId),
+    threadId,
+  );
+  if (items.length === 0) return null;
+  return (
+    // Spans, as the table cell around them is one.
+    <span
+      role="list"
+      aria-label="Linked pull requests"
+      className="ws-overview-prs"
+    >
+      {items.map((pr) => {
+        const cue = pullRequestCue(pr);
+        return (
+          <span role="listitem" key={pr.id}>
+            <Hint label={pr.title}>
+              <button
+                type="button"
+                data-tone={pullRequestTone(pr)}
+                aria-label={`Pull request ${pr.number}: ${pr.title}${cue ? `, ${cue.text}` : ""}`}
+                onClick={() => onOpen(pr.id)}
+                className="ws-overview-pr ws-pr-toned"
+              >
+                <span className="ws-overview-pr-icon" aria-hidden>
+                  <Icon
+                    name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
+                    className="size-3"
+                  />
+                </span>
+                <span aria-hidden>#{pr.number}</span>
+              </button>
+            </Hint>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 

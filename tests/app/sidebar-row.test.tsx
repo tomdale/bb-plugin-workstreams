@@ -8,7 +8,9 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
+import { check, link, trackedPullRequest } from "./pull-request-fixtures.ts";
 import { usePrefs } from "../../src/app/prefs.ts";
 import { Row } from "../../src/app/sidebar/Row.tsx";
 import { sidebarThread } from "./fixtures.ts";
@@ -187,4 +189,148 @@ it("uses the default working indicator and follows live spinner preferences", as
   });
   expect(mark().className).toContain("ws-spin-dots");
   expect(mark().style.getPropertyValue("--ws-spin-primary")).toBe("#ff0000");
+});
+
+describe("a row's tracked pull request", () => {
+  async function mountLinked(
+    items: TrackedPullRequest[],
+    sidebar: Record<string, unknown> = {},
+  ) {
+    const thread = sidebarThread("t1", { title: "Harbor work" });
+    const slot = renderSlot(
+      { component: LiveRow },
+      { thread, active: false, depth: 0, onNavigate: vi.fn() },
+      {
+        sidebarThreads: {
+          status: "ready",
+          threads: [thread],
+          sections: [],
+          projects: [],
+        },
+        rpc: {
+          prefs: () => ({
+            prefs: {
+              sidebar: { timestamps: "hide", ...sidebar },
+              threads: {},
+              newWork: {},
+              organize: {},
+              advanced: {},
+            },
+          }),
+          spinner: () => ({
+            spinner: { shape: "spokes", primary: "subtle", secondary: "auto" },
+          }),
+          pullRequests: () => ({ items }),
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls.map(({ method }) => method)).toEqual(
+        expect.arrayContaining(["prefs", "pullRequests"]),
+      ),
+    );
+    return slot;
+  }
+  const linked = (overrides: Partial<TrackedPullRequest>) =>
+    trackedPullRequest({ links: [link("t1")], ...overrides });
+
+  it("shows the pull request's glyph and number in place of BB's row metadata", async () => {
+    const slot = await mountLinked([linked({ number: 46, status: "ready" })]);
+    const badge = await slot.findByRole("img", {
+      name: "Pull request 46, Ready",
+    });
+    expect(badge.textContent).toBe("#46");
+    expect(badge.dataset.tone).toBe("ready");
+    expect(
+      slot.container.querySelector("[data-thread-row-metadata]"),
+    ).toBeNull();
+  });
+
+  it("shows the most urgent of several and how many more", async () => {
+    const slot = await mountLinked([
+      linked({ number: 40, status: "waiting" }),
+      linked({
+        number: 41,
+        status: "failing",
+        checks: [check("test", "failed")],
+      }),
+      linked({ number: 42, status: "merged" }),
+    ]);
+    const badge = await slot.findByRole("img", {
+      name: "Pull request 41, 1 failing, and 2 more",
+    });
+    expect(badge.textContent).toBe("#41+2");
+    expect(badge.dataset.tone).toBe("failing");
+  });
+
+  it("puts a re-review the viewer owes first, in the attention tone", async () => {
+    const slot = await mountLinked([
+      linked({ number: 50, status: "ready" }),
+      linked({
+        number: 51,
+        viewerLogin: "reviewer",
+        author: "octo",
+        reviewRequests: ["reviewer"],
+      }),
+    ]);
+    const badge = await slot.findByRole("img", {
+      name: "Pull request 51, Re-review, and 1 more",
+    });
+    expect(badge.dataset.tone).toBe("attention");
+  });
+
+  it("drops a merged pull request from the badge an hour after it ended", async () => {
+    const slot = await mountLinked([
+      linked({
+        number: 70,
+        status: "merged",
+        expiresAt: Date.now() - 60_000,
+        links: [link("t1", { position: 0 })],
+      }),
+      linked({
+        number: 71,
+        status: "closed",
+        expiresAt: Date.now() + 30 * 60_000,
+        links: [link("t1", { position: 1 })],
+      }),
+    ]);
+    const badge = await slot.findByRole("img", {
+      name: "Pull request 71, Closed",
+    });
+    expect(badge.textContent).toBe("#71");
+  });
+
+  it("falls back to BB's row metadata once every pull request has left", async () => {
+    const slot = await mountLinked([
+      linked({ number: 72, status: "merged", expiresAt: Date.now() - 1 }),
+    ]);
+    await waitFor(() =>
+      expect(
+        slot.container.querySelector("[data-thread-row-metadata]"),
+      ).not.toBeNull(),
+    );
+    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+  });
+
+  it("keeps BB's row metadata for a thread without one", async () => {
+    const slot = await mountLinked([
+      trackedPullRequest({ number: 60, links: [link("other")] }),
+    ]);
+    expect(
+      slot.container.querySelector("[data-thread-row-metadata]"),
+    ).not.toBeNull();
+    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+  });
+
+  it("keeps BB's row metadata while Sidebar hides pull requests", async () => {
+    const slot = await mountLinked([linked({ number: 46, status: "ready" })], {
+      showPullRequests: false,
+    });
+    await waitFor(() =>
+      expect(
+        slot.container.querySelector("[data-thread-row-metadata]"),
+      ).not.toBeNull(),
+    );
+    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+  });
 });

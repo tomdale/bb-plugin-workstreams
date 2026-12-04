@@ -657,9 +657,14 @@ or workstream leaves the scroll position alone. Unread titles use medium weight.
 
 #### Pull requests
 
-Threads with a pull request show the GitHub PR Status badge at the end of the
-row. The badge shows the pull request number and flags failed or pending checks.
-Hover over the row to see its thread actions in place of the badge.
+A thread row with a tracked pull request shows it at the end of the row: the
+branch glyph in its status color and the number, such as `#46`, with `+2` when
+the thread links two more. The badge stands for the thread's most urgent pull
+request: one whose review you owe comes first, in amber, then ready, failing,
+running, waiting, draft, merged, and closed. A thread with no tracked pull
+request shows the GitHub PR Status badge there instead, with the pull request
+number and failed or pending checks. Hover over the row to see its thread
+actions in place of either badge.
 
 Agents are instructed to track every PR they open or work on while it is open.
 Track a pull request from an agent thread with `bb workstreams pr track <url>`.
@@ -685,8 +690,9 @@ workstreams appears in both. A row follows GitHub's own list: a branch glyph
 a status word on the second line. The list sits a little apart from the threads,
 and a workstream whose threads link none adds no space. Turn off **Pull
 requests** in **Settings → Workstreams → Sidebar** to hide tracked pull requests
-from the sidebar; tracking, polling, CLI commands, and direct pull request links
-continue to run.
+from the sidebar, both these lists and the thread rows' badges; tracking,
+polling, CLI commands, the thread's chips and side panel, and direct pull
+request links continue to run.
 
 In the sidebar, rows sort by status: **Ready**, then failing (**2 failing**),
 **Running**, **Waiting**, **Draft**, and last the settled ones (**Merged 14m
@@ -695,15 +701,49 @@ settled rows put the most recent first. A pull request whose last read failed
 shows **Can't refresh** where the status was, and its view keeps the last status
 GitHub gave.
 
-Press a row to open its view on the Workstreams page. The view is read-only. It
-shows the title, repository, and number, the status and the reason for it, the
-description, the branch, and the size of the change. Every check appears with
-its result and duration, and a check's name links to its provider's page. The
-view also links to every thread that links the pull request and says when it was
-last checked. **Open on GitHub** opens the pull request in BB's browser. For a
-merged or closed pull request, the view shows when it leaves the sidebar. When a
-read fails, a banner shows the machine that reads the pull request and the
-reason.
+Press a row to open its view on the Workstreams page. The view shows the title,
+repository, and number, the status and the reason for it, and under the status
+**Your review was requested** or **Updated since your review** when GitHub asks
+you to review again, and a line when the branch has merge conflicts. Every check
+appears with its result and duration, and a check's name links to its provider's
+page. **Reviews** lists each reviewer's latest verdict (**Approved**, **Changes
+requested**, **Commented**, **Dismissed**) and its age, notes a review given on
+an older commit, and lists who is still asked to review. **Review threads**
+lists the unresolved ones with their file, line, whether they are outdated, and
+the latest comment, and counts the resolved ones. **Comments** shows the latest
+conversation comments. The description renders as Markdown with BB's message
+renderer, so its links and images appear as they do in a chat message.
+**Details** gives the author, branch, size of the change, GitHub's review
+decision, auto-merge when it is on, every thread that links the pull request,
+and when it was last checked.
+
+The view has four buttons. **Open on GitHub** opens the pull request in BB's
+browser. **Refresh** reads it now and shows an error toast when the server can't
+be asked. **Copy URL** copies its address, and **Untrack** stops tracking it for
+every thread. Nothing in the view merges, closes, or reviews. For a merged or
+closed pull request, the view shows when it leaves the sidebar. When a read
+fails, a banner shows the machine that reads the pull request and the reason.
+
+Inside a thread, the pull requests it links appear as a row of chips above the
+composer, and a thread that links none has no row. A chip shows the branch
+glyph, the number, the title, and a word when the pull request needs something
+or has settled: **Re-review**, **Conflicts**, **Ready**, **2 failing**,
+**Running**, **Merged**, **Closed**, or **Can't refresh**. Hover over a chip to
+see the repository, title, reason, checks, review decision, and unresolved
+review threads. Press a chip to open its pull request in the thread's side
+panel, in a **Pull request** tab with the same view as the Workstreams page.
+When the thread links several, the buttons along the top of the tab switch
+between them. **Link pull request** takes a pull request URL and links it to the
+thread, as `pr track` does, and shows why when the URL isn't a pull request or
+the machine can't read it. In the side panel, **Unlink** removes only this
+thread's link.
+
+A thread's Info tab lists its pull requests under **Pull requests**. Press one
+to open it in the side panel, or press **Link pull request** to link another. A
+thread that links none has no row there.
+
+A workstream's Overview lists each thread's pull requests by number under its
+title, each in its status color. Press a number to open the pull request's view.
 
 A connected, active machine polls pull requests with running checks or unknown
 mergeability every 30 seconds, open pull requests with an active
@@ -819,12 +859,13 @@ Stream Deck plugin gets that token from the `bb` CLI.
   you follow the newest message, the view stays attached to it as the heading
   loads. The minimized title uses the available title-bar width and truncates
   only when its text exceeds that space.
-- **Info tab:** The **Info** tab shows the **Workstream** and, when recorded,
-  the **Goal**. Select the workstream name to open its **Overview**. The row
-  also shows the thread's category when it has one. Use the chevron next to the
-  workstream (or select **No workstream** when unplaced) to choose a workstream
-  or switch back to **Automatic**. Child threads follow their parent and cannot
-  be moved on their own.
+- **Info tab:** The **Info** tab shows the **Workstream**, the **Goal** when
+  recorded, and the thread's **Pull requests** when it links any (see
+  [Pull requests](#pull-requests)). Select the workstream name to open its
+  **Overview**. The row also shows the thread's category when it has one. Use
+  the chevron next to the workstream (or select **No workstream** when unplaced)
+  to choose a workstream or switch back to **Automatic**. Child threads follow
+  their parent and cannot be moved on their own.
 - **Thread header actions** (each on by default under **Settings → Workstreams →
   Threads → Action buttons**):
   - **Pin:** Icon button that pins or unpins the current thread in BB, using a

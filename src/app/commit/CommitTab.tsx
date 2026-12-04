@@ -9,7 +9,6 @@ import {
   UrlLink,
   experimental_Diff as Diff,
   experimental_FileLink as FileLink,
-  experimental_copyToClipboard as copyToClipboard,
   experimental_useAppPanel,
   experimental_useRpcQuery,
   experimental_useTabVisible,
@@ -31,6 +30,7 @@ import {
 } from "../../domain/commit.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { Hint } from "../Hint.tsx";
+import { writeClipboard } from "../clipboard.ts";
 import { gitCommitContract, type GitCommitFile } from "./gitContract.ts";
 import { HOME_COMMIT_TAB, THREAD_COMMIT_TAB, openCommitTab } from "./panel.ts";
 
@@ -75,22 +75,6 @@ function isCommitMissingError(message: string): boolean {
   return /unknown revision|bad object|ambiguous argument|not a valid object/i.test(
     message,
   );
-}
-
-async function writeClipboard(text: string): Promise<boolean> {
-  if (typeof copyToClipboard === "function") {
-    try {
-      return await copyToClipboard({ text });
-    } catch {
-      // Fall through to browser clipboard API.
-    }
-  }
-  try {
-    await navigator.clipboard?.writeText(text);
-    return Boolean(navigator.clipboard?.writeText);
-  } catch {
-    return false;
-  }
 }
 
 function CopyShaButton({ sha }: { sha: string }) {

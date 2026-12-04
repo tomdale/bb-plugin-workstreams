@@ -7,18 +7,26 @@ import {
   fireEvent,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   WorkstreamAssignment,
   WorkstreamState,
 } from "../../src/domain/workstreams.ts";
 import {
   ThreadGoalRow,
+  ThreadPullRequestsRow,
   ThreadWorkstreamRow,
 } from "../../src/app/thread/ThreadInfoRows.tsx";
-import { WORKSTREAM_ICON } from "../../src/app/workstream-icon.ts";
+import { pullRequestSubPath } from "../../src/app/pullRequests/model.ts";
+import {
+  PULL_REQUEST_ICON,
+  WORKSTREAM_ICON,
+} from "../../src/app/workstream-icon.ts";
+import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
 import { emptyState } from "./fixtures.ts";
+import { link, trackedPullRequest } from "./pull-request-fixtures.ts";
 
 vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@get-bb/plugin-sdk/app")>()),
@@ -255,4 +263,118 @@ it("shows a top-aligned Goal only when the pane's thread has a recorded goal", a
     ),
   );
   expect(absent.container.innerHTML).toBe("");
+});
+
+describe("the Pull requests row", () => {
+  const harbor = trackedPullRequest({
+    number: 46,
+    title: "Serve the dial",
+    status: "ready",
+    links: [link("t1", { position: 0 })],
+  });
+  const quay = trackedPullRequest({
+    number: 47,
+    title: "Retire the old dial",
+    status: "merged",
+    links: [link("t1", { position: 1 }), link("t2")],
+  });
+  const mountRow = (
+    threadId: string,
+    items: TrackedPullRequest[],
+    options: { openTab?: () => boolean; track?: () => unknown } = {},
+  ) =>
+    renderSlot({ component: ThreadPullRequestsRow }, props(threadId), {
+      experimental_panel: { openTab: options.openTab ?? (() => true) },
+      rpc: {
+        pullRequests: () => ({ items }),
+        pullRequestTrack: options.track ?? (() => undefined),
+      } as never,
+    });
+
+  it("lists the thread's pull requests in link order, each opening in the side panel", async () => {
+    const slot = mountRow("t1", [quay, harbor]);
+    const list = await slot.findByRole("list", {
+      name: "Linked pull requests",
+    });
+    expect(slot.getByText("Pull requests").parentElement?.dataset.icon).toBe(
+      PULL_REQUEST_ICON.open,
+    );
+    const buttons = within(list).getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "#46Serve the dial",
+      "#47Retire the old dial",
+    ]);
+    expect(buttons.map((button) => button.dataset.tone)).toEqual([
+      "ready",
+      "merged",
+    ]);
+    fireEvent.click(buttons[1]!);
+    expect(slot.inspection.experimental_panelCalls).toEqual([
+      {
+        method: "openTab",
+        options: {
+          tab: {
+            id: "pull-request",
+            context: { kind: "thread" },
+            availability: "action",
+          },
+          params: { id: quay.id },
+          title: "#47",
+        },
+      },
+    ]);
+  });
+
+  it("names one pull request in the singular", async () => {
+    const slot = mountRow("t2", [quay, harbor]);
+    await slot.findByRole("list", { name: "Linked pull requests" });
+    expect(slot.getByText("Pull request")).toBeTruthy();
+  });
+
+  it("opens the Workstreams page's view without a side panel", async () => {
+    const slot = mountRow("t1", [harbor], { openTab: () => false });
+    fireEvent.click(
+      await slot.findByRole("button", { name: /Serve the dial/ }),
+    );
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "toPluginPanel",
+      path: "home",
+      options: { subPath: pullRequestSubPath(harbor.id) },
+    });
+  });
+
+  it("links another pull request from the row", async () => {
+    const track = vi.fn(() => ({
+      outcome: "linked",
+      item: quay,
+      readError: null,
+    }));
+    const slot = mountRow("t1", [harbor], { track });
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Link pull request" }),
+    );
+    const form = slot.getByRole("form", { name: "Link pull request" });
+    fireEvent.change(within(form).getByRole("textbox"), {
+      target: { value: quay.url },
+    });
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(track).toHaveBeenCalledWith({ url: quay.url, threadId: "t1" }),
+    );
+    await waitFor(() =>
+      expect(
+        slot.queryByRole("form", { name: "Link pull request" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("shows no row for a thread that links none", async () => {
+    const slot = mountRow("t3", [harbor, quay]);
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls.map(({ method }) => method)).toContain(
+        "pullRequests",
+      ),
+    );
+    expect(slot.container.innerHTML).toBe("");
+  });
 });

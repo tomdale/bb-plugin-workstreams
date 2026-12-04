@@ -11,7 +11,10 @@ import {
   useRealtime,
   useRealtimeConnectionState,
 } from "@get-bb/plugin-sdk/app";
-import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import type {
+  PullRequestThreadLink,
+  TrackedPullRequest,
+} from "../../domain/pullRequests.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { useSharedRpc } from "../serverState.ts";
 
@@ -24,6 +27,63 @@ export type PullRequestsState = {
 };
 
 const INITIAL: PullRequestsState = { status: "loading", items: [] };
+
+const NONE: readonly TrackedPullRequest[] = Object.freeze([]);
+
+/**
+ * Each thread's linked pull requests in link order, built once per `items`
+ * snapshot. A snapshot keeps its array while nothing changed, so every row,
+ * strip, and Info row that reads one thread looks it up instead of scanning
+ * every pull request on each update.
+ */
+const indexes = new WeakMap<
+  readonly TrackedPullRequest[],
+  ReadonlyMap<string, readonly TrackedPullRequest[]>
+>();
+
+export function byThread(
+  items: readonly TrackedPullRequest[],
+): ReadonlyMap<string, readonly TrackedPullRequest[]> {
+  let index = indexes.get(items);
+  if (index) return index;
+  // Grouped in one pass, then each thread ordered as `pullRequestsForThread`
+  // orders one: by link position, link time, then id.
+  const grouped = new Map<
+    string,
+    { pr: TrackedPullRequest; link: PullRequestThreadLink }[]
+  >();
+  for (const pr of items)
+    for (const link of pr.links) {
+      const entries = grouped.get(link.threadId);
+      if (entries) {
+        if (!entries.some((entry) => entry.pr.id === pr.id))
+          entries.push({ pr, link });
+      } else grouped.set(link.threadId, [{ pr, link }]);
+    }
+  const built = new Map<string, readonly TrackedPullRequest[]>();
+  for (const [threadId, entries] of grouped)
+    built.set(
+      threadId,
+      entries
+        .sort(
+          (a, b) =>
+            a.link.position - b.link.position ||
+            a.link.createdAt - b.link.createdAt ||
+            a.pr.id.localeCompare(b.pr.id),
+        )
+        .map(({ pr }) => pr),
+    );
+  index = built;
+  indexes.set(items, index);
+  return index;
+}
+
+/** The pull requests one thread links, in the order it linked them. */
+export const linkedPullRequests = (
+  state: PullRequestsState,
+  threadId: string | null,
+): readonly TrackedPullRequest[] =>
+  threadId ? (byThread(state.items).get(threadId) ?? NONE) : NONE;
 
 class PullRequestStore {
   private value: PullRequestsState = INITIAL;
@@ -76,7 +136,11 @@ class PullRequestStore {
     return this.pending;
   };
 
-  /** Asks the server to read one pull request now; its broadcast updates the list. */
+  /**
+   * Asks the server to read one pull request now; its broadcast updates the
+   * list. Rejects when the server could not be asked, so a person who pressed
+   * Refresh hears about it.
+   */
   refreshOne = (id: string): Promise<void> => {
     const running = this.refreshing.get(id);
     if (running) return running;
@@ -98,7 +162,6 @@ class PullRequestStore {
             : [...this.value.items, item],
         });
       })
-      .catch(() => undefined)
       .finally(() => {
         this.refreshing.delete(id);
       });
@@ -154,9 +217,32 @@ export function usePullRequestSelector<T>(
 export const usePullRequest = (id: string) =>
   usePullRequestSelector((state) => state.items.find((pr) => pr.id === id), id);
 
-/** The actions a reader may take: ask the server to re-read one pull request. */
+/**
+ * Asks the server to re-read one pull request. The promise rejects when the
+ * server could not be asked.
+ */
 export function usePullRequestRefresh(): (id: string) => Promise<void> {
   return useStore().refreshOne;
+}
+
+/**
+ * Reads the whole list again, after a change made here (a link, an unlink)
+ * whose broadcast may arrive later than its answer.
+ */
+export function usePullRequestsReload(): () => Promise<void> {
+  return useStore().refresh;
+}
+
+/**
+ * Opening a pull request asks the server to read it now, so a view starts
+ * from the freshest status rather than the last poll's. A failed ask leaves
+ * the last read on screen.
+ */
+export function useReadOnOpen(id: string | null): void {
+  const refresh = usePullRequestRefresh();
+  useEffect(() => {
+    if (id) refresh(id).catch(() => undefined);
+  }, [id, refresh]);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import { experimental_copyToClipboard as copyToClipboard } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Hint } from "../Hint.tsx";
+import { writeClipboard } from "../clipboard.ts";
 import { INLINE_LINK_CLASS } from "./marks.tsx";
 
 /**
@@ -11,22 +11,6 @@ import { INLINE_LINK_CLASS } from "./marks.tsx";
 export type CommitOpener = (sha: string) => boolean;
 
 export const CommitOpenerContext = createContext<CommitOpener | null>(null);
-
-async function copySha(sha: string): Promise<boolean> {
-  if (typeof copyToClipboard === "function") {
-    try {
-      return await copyToClipboard({ text: sha });
-    } catch {
-      // Fall back to the browser clipboard outside a live BB host.
-    }
-  }
-  try {
-    await navigator.clipboard?.writeText(sha);
-    return Boolean(navigator.clipboard?.writeText);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * A commit hash, shortened to 7 characters. When a workspace is available,
@@ -44,7 +28,7 @@ export function Sha({ sha }: { sha: string }) {
   }, [copied]);
 
   const copy = () => {
-    void copySha(sha).then((ok) => {
+    void writeClipboard(sha).then((ok) => {
       if (ok) setCopied(true);
     });
   };

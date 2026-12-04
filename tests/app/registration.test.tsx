@@ -70,6 +70,24 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   expect(
     recap?.banners?.find((entry) => entry.id === "question")?.component,
   ).toBe(QuestionAnchor);
+  const { ThreadPullRequests } =
+    await import("../../src/app/pullRequests/ThreadPullRequests.tsx");
+  expect(recap?.banners?.find((entry) => entry.id === "pull-requests")).toEqual(
+    {
+      id: "pull-requests",
+      chrome: "bare",
+      component: ThreadPullRequests,
+    },
+  );
+  const pullRequestTab = app.tabs.find(
+    (entry) => entry.id === "pull-request" && entry.context.kind === "thread",
+  );
+  expect(pullRequestTab).toMatchObject({
+    title: "Pull request",
+    icon: "workstreams/pr-open",
+    availability: "action",
+    layout: "flush",
+  });
   expect(app.pendingInteractions[0]?.component).toBe(QuestionInteraction);
   expect(
     app.pendingInteractions.find(
@@ -133,7 +151,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
 
 it("registers Info rows and a foldable debug context item on hosts with those slots", async () => {
   const { default: app } = await import("../../src/app/index.tsx");
-  const { ThreadGoalRow, ThreadWorkstreamRow } =
+  const { ThreadGoalRow, ThreadPullRequestsRow, ThreadWorkstreamRow } =
     await import("../../src/app/thread/ThreadInfoRows.tsx");
   const { ThreadContextDebugSection, ThreadInfoDebugSection } =
     await import("../../src/app/debug/ThreadContextDebug.tsx");
@@ -163,6 +181,14 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
       },
     ],
     [{ id: "goal", group: "1_thread", order: 40, component: ThreadGoalRow }],
+    [
+      {
+        id: "pull-requests",
+        group: "1_thread",
+        order: 45,
+        component: ThreadPullRequestsRow,
+      },
+    ],
   ]);
   expect(slots.experimental_threadInfoSection.mock.calls).toEqual([
     [

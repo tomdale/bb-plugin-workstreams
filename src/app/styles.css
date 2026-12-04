@@ -865,6 +865,149 @@ body:has([data-ws-suggestions])
   color: var(--warning-text);
 }
 
+/* A pull request's tone (`data-tone`), shared by the thread's chips and their
+   words, the sidebar row's badge, and the Overview's links: what can merge,
+   what fails, what runs, what merged, and what the viewer owes a re-review. */
+.ws-pr-toned {
+  --ws-pr-tone: var(--muted-foreground);
+}
+.ws-pr-toned[data-tone="ready"] {
+  --ws-pr-tone: var(--ws-complete-text);
+}
+.ws-pr-toned[data-tone="failing"] {
+  --ws-pr-tone: var(--ws-failed-text);
+}
+.ws-pr-toned:is([data-tone="running"], [data-tone="attention"]) {
+  --ws-pr-tone: var(--warning-text);
+}
+.ws-pr-toned[data-tone="merged"] {
+  --ws-pr-tone: var(--ws-pr-merged);
+}
+
+/* The thread's linked pull requests above its composer, in the composer's
+   pull request chips' grammar (route-picker.css): glyph, number, clipped
+   title, then a word when the pull request asks for something. */
+.ws-thread-prs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px 8px;
+  list-style: none;
+}
+.ws-thread-pr-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.ws-thread-prs[data-multiple] .ws-thread-pr-item {
+  max-width: min(100%, 22rem);
+}
+.ws-thread-pr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px 0 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--border) 85%, transparent);
+  background: color-mix(in oklab, var(--muted) 45%, transparent);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.ws-thread-pr-chip:hover {
+  background: color-mix(in oklab, var(--muted) 80%, transparent);
+  border-color: var(--border);
+}
+.ws-thread-pr-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ws-thread-pr-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--ws-pr-tone);
+}
+.ws-thread-pr-id {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.ws-thread-pr-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: color-mix(in oklab, var(--foreground) 90%, transparent);
+}
+.ws-thread-pr-cue {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--ws-pr-tone);
+}
+@media (pointer: coarse) {
+  .ws-thread-pr-chip {
+    height: 30px;
+    padding: 0 10px 0 8px;
+    font-size: 12.5px;
+  }
+}
+
+/* A sidebar thread row's linked pull request: the most urgent one's glyph and
+   number, and how many more the thread links. */
+.ws-row-pr {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-row-pr-icon {
+  display: inline-flex;
+  color: var(--ws-pr-tone);
+}
+
+/* A thread's linked pull requests under its title in a workstream's Overview. */
+.ws-overview-prs {
+  display: flex;
+  width: fit-content;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 16px;
+}
+.ws-overview-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.ws-overview-pr:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ws-overview-pr:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
+}
+.ws-overview-pr-icon {
+  display: inline-flex;
+  color: var(--ws-pr-tone);
+}
+
 /* A zero-height anchor reserves the heading's space in the message column.
    The plate, fades, and text share a layer in BB's sliding app surface, so
    they stay together as the timeline scrolls or a phone's pane slides aside.

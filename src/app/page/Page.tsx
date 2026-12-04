@@ -6,7 +6,13 @@
  * with the debug UI on, the Gallery (a specimen of every reply-block part)
  * and the model traces. Each opens as a full view.
  */
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   useBbNavigate,
@@ -32,7 +38,8 @@ import { Usage } from "./Usage.tsx";
 import { UsageMark } from "../usage/UsageMark.tsx";
 import { useUsageIndicator } from "../usage/useUsage.ts";
 import { BackButton, Overview } from "./overview/Overview.tsx";
-import { setOpenOverview } from "./overview/route.ts";
+import { overviewSubPath, setOpenOverview } from "./overview/route.ts";
+import { pullRequestSubPath } from "../pullRequests/model.ts";
 import { PullRequestView } from "./pullRequest/PullRequestView.tsx";
 
 type View =
@@ -76,7 +83,20 @@ export function WorkstreamsPage({
   const ws = useWorkstreams();
   const navigate = useBbNavigate();
   const [view, setView] = useState<View>(() => viewOf(subPath));
-  useLayoutEffect(() => setView(viewOf(subPath)), [subPath]);
+  // The Overview a pull request's view was opened from, which its Back
+  // returns to; any other way into the view goes back to the queue.
+  const returnTo = useRef<{ overview: string; pullRequest: string } | null>(
+    null,
+  );
+  useLayoutEffect(() => {
+    const next = viewOf(subPath);
+    if (
+      next.kind !== "pull-request" ||
+      returnTo.current?.pullRequest !== next.id
+    )
+      returnTo.current = null;
+    setView(next);
+  }, [subPath]);
   const { projection } = ws;
   // The sidebar marks the workstream whose Overview is open.
   const overviewId = view.kind === "overview" ? view.id : null;
@@ -102,6 +122,10 @@ export function WorkstreamsPage({
         ws={ws}
         id={view.id}
         onBack={() => setView({ kind: "queue" })}
+        onOpenPullRequest={(id) => {
+          returnTo.current = { overview: view.id, pullRequest: id };
+          navigate.toPluginPanel("home", { subPath: pullRequestSubPath(id) });
+        }}
       />
     );
   if (view.kind === "pull-request")
@@ -111,6 +135,15 @@ export function WorkstreamsPage({
         // Back leaves the pull request's route too, so pressing its sidebar
         // row again navigates to a route that differs from the current one.
         onBack={() => {
+          const from = returnTo.current;
+          returnTo.current = null;
+          if (from) {
+            setView({ kind: "overview", id: from.overview });
+            navigate.toPluginPanel("home", {
+              subPath: overviewSubPath(from.overview),
+            });
+            return;
+          }
           setView({ kind: "queue" });
           navigate.toPluginPanel("home");
         }}

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasLeftSidebar,
+  primaryPullRequest,
+  pullRequestCue,
+  reReviewReason,
+  reviewDecisionLabel,
+  reviewStateLabel,
+  reviewedOlderCommit,
+  reviewerName,
+  threadPullRequestBadge,
+  unresolvedThreadsNote,
   checkDuration,
   checkSummary,
   formatDuration,
@@ -16,6 +26,11 @@ import {
   statusHeading,
   statusWord,
 } from "../../src/app/pullRequests/model.ts";
+import { parsePullRequestTabParams } from "../../src/app/pullRequests/panel.ts";
+import {
+  byThread,
+  linkedPullRequests,
+} from "../../src/app/pullRequests/store.ts";
 import {
   NOW,
   check,
@@ -294,5 +309,221 @@ describe("grouping", () => {
   it("names a repository without its owner", () => {
     expect(repositoryName("tidewater/harbor")).toBe("harbor");
     expect(repositoryName("solo")).toBe("solo");
+  });
+});
+
+const owed = {
+  viewerLogin: "reviewer",
+  author: "octo",
+  reviewRequests: ["Reviewer"],
+};
+
+describe("a thread chip's word", () => {
+  it("puts a re-review the viewer owes ahead of everything", () => {
+    expect(
+      pullRequestCue(
+        pr({ ...owed, status: "failing", mergeStateStatus: "DIRTY" }),
+      ),
+    ).toEqual({ text: "Re-review", tone: "attention" });
+  });
+
+  it("names conflicts on an open pull request, but not a settled one", () => {
+    expect(pullRequestCue(pr({ mergeable: "CONFLICTING" }))).toEqual({
+      text: "Conflicts",
+      tone: "attention",
+    });
+    expect(
+      pullRequestCue(pr({ status: "closed", mergeable: "CONFLICTING" })),
+    ).toEqual({ text: "Closed", tone: "muted" });
+  });
+
+  it("says a failed read before the status", () => {
+    expect(pullRequestCue(pr({ status: "ready", error: "offline" }))).toEqual({
+      text: "Can’t refresh",
+      tone: "attention",
+    });
+  });
+
+  it("gives each status its word, and none to a draft or a waiting one", () => {
+    const words = (
+      [
+        "ready",
+        "failing",
+        "running",
+        "merged",
+        "closed",
+        "draft",
+        "waiting",
+      ] as const
+    ).map(
+      (status) =>
+        pullRequestCue(
+          pr({
+            status,
+            checks: status === "failing" ? [check("a", "failed")] : [],
+          }),
+        )?.text ?? null,
+    );
+    expect(words).toEqual([
+      "Ready",
+      "1 failing",
+      "Running",
+      "Merged",
+      "Closed",
+      null,
+      null,
+    ]);
+  });
+});
+
+describe("what the viewer owes", () => {
+  it("says a requested review or a branch that moved on", () => {
+    expect(reReviewReason(pr(owed))).toBe("Your review was requested");
+    expect(
+      reReviewReason(
+        pr({
+          viewerLogin: "reviewer",
+          author: "octo",
+          headRefOid: "head2",
+          reviews: [
+            {
+              id: "r",
+              author: "reviewer",
+              state: "CHANGES_REQUESTED",
+              submittedAt: minutesAgo(9),
+              commitOid: "head1",
+            },
+          ],
+        }),
+      ),
+    ).toBe("Updated since your review");
+    expect(reReviewReason(pr())).toBeNull();
+  });
+});
+
+describe("review words", () => {
+  it("names GitHub's decisions and review states", () => {
+    expect(
+      ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(
+        reviewDecisionLabel,
+      ),
+    ).toEqual(["Approved", "Changes requested", "Review required", null]);
+    expect(
+      [
+        "APPROVED",
+        "CHANGES_REQUESTED",
+        "COMMENTED",
+        "DISMISSED",
+        "NEW_STATE",
+      ].map(reviewStateLabel),
+    ).toEqual([
+      "Approved",
+      "Changes requested",
+      "Commented",
+      "Dismissed",
+      "New state",
+    ]);
+  });
+
+  it("notes a review on a commit that is no longer the head", () => {
+    const head = { headRefOid: "head2" };
+    expect(reviewedOlderCommit({ commitOid: "head1" }, head)).toBe(true);
+    expect(reviewedOlderCommit({ commitOid: "head2" }, head)).toBe(false);
+    expect(reviewedOlderCommit({ commitOid: null }, head)).toBe(false);
+    expect(
+      reviewedOlderCommit({ commitOid: "head1" }, { headRefOid: "" }),
+    ).toBe(false);
+  });
+
+  it("names teams and counts unresolved threads", () => {
+    expect(reviewerName("team:harbor-core")).toBe("harbor-core team");
+    expect(reviewerName("marina")).toBe("marina");
+    expect(unresolvedThreadsNote({ unresolvedReviewThreads: 0 })).toBeNull();
+    expect(unresolvedThreadsNote({ unresolvedReviewThreads: 1 })).toBe(
+      "1 unresolved review thread",
+    );
+  });
+});
+
+describe("a sidebar row's pull request badge", () => {
+  it("stands for the most urgent of the thread's pull requests", () => {
+    const items = [
+      pr({ number: 1, status: "draft", links: [link("t1")] }),
+      pr({ number: 2, status: "ready", links: [link("t1")] }),
+      pr({ number: 3, status: "ready", links: [link("t2")] }),
+    ];
+    expect(primaryPullRequest(items.slice(0, 2))?.number).toBe(2);
+    expect(threadPullRequestBadge(byThread(items).get("t1")!)).toEqual({
+      number: 2,
+      shape: "open",
+      tone: "ready",
+      more: 1,
+      label: "Pull request 2, Ready, and 1 more",
+    });
+  });
+
+  it("puts a re-review first and is null for a thread with none", () => {
+    const items = [
+      pr({ number: 1, status: "ready", links: [link("t1")] }),
+      pr({ number: 2, status: "draft", links: [link("t1")], ...owed }),
+    ];
+    expect(threadPullRequestBadge(byThread(items).get("t1")!)).toMatchObject({
+      number: 2,
+      shape: "draft",
+      tone: "attention",
+    });
+    expect(threadPullRequestBadge([])).toBeNull();
+    expect(primaryPullRequest([])).toBeNull();
+  });
+});
+
+describe("when a settled pull request leaves the sidebar", () => {
+  it("leaves once its hour is up, and an open one never does", () => {
+    expect(hasLeftSidebar({ status: "merged", expiresAt: NOW - 1 }, NOW)).toBe(
+      true,
+    );
+    expect(hasLeftSidebar({ status: "closed", expiresAt: NOW }, NOW)).toBe(
+      true,
+    );
+    expect(
+      hasLeftSidebar({ status: "merged", expiresAt: NOW + 60_000 }, NOW),
+    ).toBe(false);
+    expect(hasLeftSidebar({ status: "merged", expiresAt: null }, NOW)).toBe(
+      false,
+    );
+    expect(hasLeftSidebar({ status: "ready", expiresAt: NOW - 1 }, NOW)).toBe(
+      false,
+    );
+  });
+});
+
+describe("the store's thread index", () => {
+  it("lists each thread's pull requests in link order, once per snapshot", () => {
+    const a = pr({
+      number: 1,
+      links: [link("t1", { position: 1 }), link("t2")],
+    });
+    const b = pr({ number: 2, links: [link("t1", { position: 0 })] });
+    const items = [a, b];
+    const index = byThread(items);
+    expect(index.get("t1")!.map((p) => p.number)).toEqual([2, 1]);
+    expect(index.get("t2")!.map((p) => p.number)).toEqual([1]);
+    expect(index.get("t3")).toBeUndefined();
+    // The same snapshot reuses its index; a new one builds its own.
+    expect(byThread(items)).toBe(index);
+    expect(byThread([...items])).not.toBe(index);
+    expect(linkedPullRequests({ status: "ready", items }, "t9")).toEqual([]);
+    expect(linkedPullRequests({ status: "ready", items }, null)).toEqual([]);
+  });
+});
+
+describe("the Pull request tab's params", () => {
+  it("reads a pull request id and refuses anything else", () => {
+    expect(parsePullRequestTabParams({ id: "github.com/a/b#1" })).toEqual({
+      id: "github.com/a/b#1",
+    });
+    expect(parsePullRequestTabParams({ id: "" })).toBeNull();
+    expect(parsePullRequestTabParams(["x"])).toBeNull();
+    expect(parsePullRequestTabParams(null)).toBeNull();
   });
 });
