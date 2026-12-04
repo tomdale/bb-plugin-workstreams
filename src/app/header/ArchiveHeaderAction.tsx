@@ -4,6 +4,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { Hint } from "../Hint.tsx";
+import { requestArchive } from "../archive/actions.ts";
 import { useRegisterThreadPanel } from "../commit/panel.ts";
 import { usePrefs } from "../prefs.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -37,7 +38,7 @@ export function ArchiveHeaderAction({
         type="button"
         className={buttonClass}
         aria-label="Archive"
-        onClick={() => void threadRequests.requestArchive([threadId])}
+        onClick={() => void requestArchive(threadRequests, [threadId])}
       >
         <Icon name="Archive" className="size-4" />
       </button>

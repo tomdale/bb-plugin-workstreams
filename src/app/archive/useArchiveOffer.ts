@@ -7,6 +7,7 @@ import { archiveChannel } from "../../domain/changes.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { useSharedServerActions } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
+import { clearRecapArchive, markRecapArchive } from "./actions.ts";
 
 /**
  * Recaps whose Archive the user passed up by continuing the thread. Clearing
@@ -110,9 +111,11 @@ export function useArchiveOffer(
     try {
       // Where the user goes next is `AdvanceAfterLeaving`'s, as it is for an
       // archive from anywhere else.
+      markRecapArchive(threadId);
       await rpc.call("archive", { threadId, recapId });
       await refresh();
     } catch (cause) {
+      clearRecapArchive(threadId);
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);

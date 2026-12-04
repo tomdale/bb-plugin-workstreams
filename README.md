@@ -471,12 +471,13 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    row. When Up Next has no other thread, archiving a child thread leaves you on
    its parent, and archiving a thread with no parent opens the next thread in
    its workstream, then the most recently active thread, so you land on the
-   composer only when no other thread is open. A toast names the thread that
-   left and the one that opened, since a script or another device may have
-   archived or snoozed it. Its **Undo** unarchives or wakes the thread and opens
-   it again; a snooze you made in this app shows its own toast with **Undo**
-   instead. Child threads do not appear as separate Up Next entries; find them
-   under their parent in your workstream.
+   composer only when no other thread is open. When a recap-card archive, a
+   script, or another device puts the thread away, Workstreams shows a toast
+   with the thread that left, the thread that opened, and **Undo** to unarchive
+   or wake it and reopen it. Archives you start through BB and snoozes you start
+   in this app use their own toast with **Undo**, so only one toast appears.
+   Child threads do not appear as separate Up Next entries; find them under
+   their parent in your workstream.
    - **Focus:** While a focused workstream has a thread that needs your answer
      or review, Up Next applies these rules to focused workstreams' threads only
      and marks its header with the focus icon.

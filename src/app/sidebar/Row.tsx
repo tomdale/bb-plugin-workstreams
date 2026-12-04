@@ -25,6 +25,7 @@ import { WorkstreamName } from "../WorkstreamName.tsx";
 import { MentionText } from "./MentionText.tsx";
 import { StatusMark } from "./StatusMark.tsx";
 import { usePrefsSelector } from "../prefs.ts";
+import { requestArchive } from "../archive/actions.ts";
 import { toggleThreadPin } from "../thread/pinAction.ts";
 import { HoverAction, RowActions, RowPressButton } from "./HoverActions.tsx";
 import { SnoozeAction, type SnoozeActionSpec } from "./SnoozeAction.tsx";
@@ -313,7 +314,7 @@ export function Row({
         <HoverAction
           compact={compactActions}
           label="Archive"
-          onClick={() => void threadRequests.requestArchive([thread.id])}
+          onClick={() => void requestArchive(threadRequests, [thread.id])}
         >
           <Icon name="Archive" className="size-3" />
         </HoverAction>
