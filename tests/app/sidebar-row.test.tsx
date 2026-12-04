@@ -242,6 +242,7 @@ describe("a row's tracked pull request", () => {
         title: "Add graceful drain timeout",
         repository: "acme/runtime-api",
         status: "ready",
+        reason: "Ready to merge",
         checks: [check("build", "passed")],
         reviewDecision: "APPROVED",
       }),
@@ -262,6 +263,7 @@ describe("a row's tracked pull request", () => {
     expect(popover.textContent).toContain("runtime-api");
     expect(popover.textContent).toContain("#46");
     expect(popover.textContent).toContain("Ready to merge");
+    expect(popover.textContent?.match(/Ready to merge/g)).toHaveLength(1);
     expect(popover.textContent).toContain("1 of 1 check passed");
     expect(popover.textContent).toContain("Approved");
     fireEvent.blur(badge);

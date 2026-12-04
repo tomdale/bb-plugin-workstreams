@@ -141,8 +141,13 @@ function PullRequestPopoverBody({
   const heading = useClock((now) => statusHeading(pr, now));
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const statusLine = reReviewReason(pr) ?? heading;
+  const reason = pr.reason?.trim() || null;
+  const redundantReason =
+    reason !== null &&
+    reason.replace(/\.$/, "").toLowerCase() ===
+      statusLine.replace(/\.$/, "").toLowerCase();
   const details = [
-    pr.reason?.trim() || null,
+    redundantReason ? null : reason,
     pr.checks.length > 0 ? checkSummary(pr.checks) : null,
     reviewDecisionLabel(pr.reviewDecision),
     unresolvedThreadsNote(pr),
