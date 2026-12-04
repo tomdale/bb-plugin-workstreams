@@ -1214,7 +1214,7 @@ describe("checkBriefCompleteness", () => {
     expect(
       validateDocument({
         ...brief,
-        leadPoints: ["x".repeat(200)],
+        leadPoints: ["x".repeat(230)],
       }).ok,
     ).toBe(false);
   });

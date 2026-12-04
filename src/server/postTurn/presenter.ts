@@ -408,6 +408,14 @@ export class PostTurnPresenter {
       .map((pr) => ({
         ...pr,
         title: pr.title.slice(0, PRESENTATION_LIMITS.pullRequestTitleChars),
+        ...(pr.summary
+          ? {
+              summary: pr.summary.slice(
+                0,
+                PRESENTATION_LIMITS.pullRequestSummaryChars,
+              ),
+            }
+          : {}),
       }));
     const result: ComposeResult =
       injected !== undefined

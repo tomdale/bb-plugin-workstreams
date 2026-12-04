@@ -15,6 +15,7 @@ import {
 import type { Recap } from "../../../src/domain/recap.ts";
 import {
   assistantMessageId,
+  pullRequestSummary,
   type PresentationPullRequest,
 } from "../../../src/domain/postTurn/message.ts";
 import {
@@ -694,6 +695,10 @@ describe("PostTurnPresenter", () => {
           url: "https://github.com/acme/api/pull/88",
           ref: "acme/api#88",
           title: "Add feature request endpoint",
+          summary: pullRequestSummary(
+            "<!-- template -->\n## Why\nTeams need one endpoint to request add-ons.",
+            500,
+          ),
           status: "draft",
           draft: true,
           role: "review",
@@ -764,6 +769,7 @@ describe("PostTurnPresenter", () => {
           expect.objectContaining({
             ref: "acme/api#88",
             title: "Add feature request endpoint",
+            summary: "## Why\nTeams need one endpoint to request add-ons.",
             draft: true,
           }),
         ],

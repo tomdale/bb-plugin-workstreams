@@ -27,6 +27,7 @@ export const PRESENTATION_LIMITS = {
   /** Tracked pull requests linked to the thread. */
   pullRequests: 6,
   pullRequestTitleChars: 160,
+  pullRequestSummaryChars: 500,
   titleChars: 300,
 } as const;
 

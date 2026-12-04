@@ -109,6 +109,11 @@ import {
 } from "./inference/presentation/prompt.ts";
 import { PROVIDER, THINKING } from "./inference/gateway.ts";
 import { isBriefDocument } from "../domain/postTurn/document.ts";
+import { pullRequestSummary } from "../domain/postTurn/message.ts";
+import {
+  PRESENTATION_HOST_TIMEOUT_MS,
+  PRESENTATION_LIMITS,
+} from "../domain/postTurn/limits.ts";
 import { PresentationStore } from "./postTurn/store.ts";
 import { registerBriefImageRoute } from "./postTurn/images.ts";
 import { PlanOutcomes } from "./postTurn/planOutcomes.ts";
@@ -126,7 +131,6 @@ import {
   loadPresentationPrefs,
   savePresentationPrefs,
 } from "./postTurn/prefs.ts";
-import { PRESENTATION_HOST_TIMEOUT_MS } from "../domain/postTurn/limits.ts";
 
 export { rpcContract } from "./contract.ts";
 
@@ -1167,10 +1171,15 @@ export default async function plugin(bb: BbPluginApi) {
     pullRequests: (threadId) =>
       (pullRequests?.forThread(threadId) ?? []).map((pr) => {
         const link = pr.links.find((l) => l.threadId === threadId);
+        const summary = pullRequestSummary(
+          pr.body,
+          PRESENTATION_LIMITS.pullRequestSummaryChars,
+        );
         return {
           url: pr.url,
           ref: `${pr.repository}#${pr.number}`,
           title: pr.title,
+          ...(summary ? { summary } : {}),
           status: pr.status,
           ...(pr.isDraft !== undefined ? { draft: pr.isDraft } : {}),
           ...(link?.role ? { role: link.role } : {}),

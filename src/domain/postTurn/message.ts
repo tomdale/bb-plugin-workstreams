@@ -87,12 +87,13 @@ export type PresentationPriorBrief = z.infer<
   typeof presentationPriorBriefSchema
 >;
 
-/** One tracked pull request linked to this thread, so briefs name real PR titles. */
+/** One tracked pull request linked to this thread, so briefs name real PR titles and why they exist. */
 export const presentationPullRequestSchema = z
   .object({
     url: z.string().min(1).max(2_048),
     ref: z.string().min(1).max(160),
     title: z.string().min(1).max(200),
+    summary: z.string().max(600).optional(),
     status: z.string().max(40).optional(),
     draft: z.boolean().optional(),
     role: z.string().max(40).nullable().optional(),
@@ -101,6 +102,21 @@ export const presentationPullRequestSchema = z
 export type PresentationPullRequest = z.infer<
   typeof presentationPullRequestSchema
 >;
+
+/** Extracts a bounded plain excerpt from a PR body for brief orientation. */
+export function pullRequestSummary(body: string, maxChars: number): string {
+  const cleaned = body
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (!cleaned || cleaned.length <= maxChars) return cleaned;
+  const cut = cleaned.slice(0, maxChars - 1);
+  const breakAt = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(" "));
+  return `${(breakAt > maxChars * 0.6 ? cut.slice(0, breakAt) : cut).trimEnd()}…`;
+}
 
 /** Projects a stored `Recap` into the compact context passed to composition. */
 export function toPresentationRecap(recap: Recap): PresentationRecap {

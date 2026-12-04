@@ -70,7 +70,7 @@ export const BRIEF_LIMITS = {
   lead: 340,
   /** Optional concise orientation bullets under `lead` instead of compound prose. */
   leadPoints: 4,
-  leadPointText: 180,
+  leadPointText: 220,
   rowItems: 12,
   rowLabel: 40,
   rowText: 340,
