@@ -1922,8 +1922,10 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   ).not.toBeNull();
   expect(slot.queryByRole("button", { name: "Show 1 more link" })).toBeNull();
 
-  // Archive is visible and wired before drafting.
+  // Archive is icon-only with accessible label and wired before drafting.
   const archiveBtn = await slot.findByRole("button", { name: "Archive" });
+  expect(archiveBtn.textContent).toBe("");
+  expect(archiveBtn.querySelector('[data-icon="Archive"]')).not.toBeNull();
   fireEvent.click(archiveBtn);
   await waitFor(() => expect(archive).toHaveBeenCalledTimes(1));
 

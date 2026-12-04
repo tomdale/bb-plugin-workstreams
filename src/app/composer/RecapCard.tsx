@@ -1670,17 +1670,24 @@ const CrownBody = memo(function CrownBody({
           </p>
         ) : null}
         {showArchive ? (
-          <button
-            type="button"
-            disabled={archiveBusy}
-            onClick={onArchive}
-            className={cn(
-              "cursor-pointer rounded-md px-2 py-1 text-[12px] font-medium leading-4 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:h-9",
-              PHONE_SECONDARY,
-            )}
-          >
-            Archive
-          </button>
+          <Hint label="Archive" side="top">
+            <button
+              type="button"
+              aria-label="Archive"
+              disabled={archiveBusy}
+              onClick={onArchive}
+              className={cn(
+                "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:size-9",
+                PHONE_SECONDARY,
+              )}
+            >
+              <Icon
+                name="Archive"
+                aria-hidden
+                className="size-3.5 max-md:pointer-coarse:size-4"
+              />
+            </button>
+          </Hint>
         ) : null}
         <button
           type="button"
