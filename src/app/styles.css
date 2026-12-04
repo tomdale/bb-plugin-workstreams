@@ -871,6 +871,7 @@ body:has([data-ws-suggestions])
   font-size: 12px;
   line-height: 16px;
   color: var(--foreground);
+  text-decoration: none;
   cursor: pointer;
 }
 .ws-thread-pr-chip:hover {
@@ -1058,6 +1059,7 @@ button.ws-brief-pr-chip:focus-visible {
   border-radius: 4px;
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
+  text-decoration: none;
   cursor: pointer;
 }
 .ws-overview-pr:hover {

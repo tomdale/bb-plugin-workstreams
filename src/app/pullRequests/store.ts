@@ -90,7 +90,6 @@ class PullRequestStore {
   private listeners = new Set<() => void>();
   private pending: Promise<void> | null = null;
   private again = false;
-  private refreshing = new Map<string, Promise<void>>();
 
   constructor(private readonly rpc: Rpc) {}
 
@@ -134,39 +133,6 @@ class PullRequestStore {
       this.pending = null;
     });
     return this.pending;
-  };
-
-  /**
-   * Asks the server to read one pull request now; its broadcast updates the
-   * list. Rejects when the server could not be asked, so a person who pressed
-   * Refresh hears about it.
-   */
-  refreshOne = (id: string): Promise<void> => {
-    const running = this.refreshing.get(id);
-    if (running) return running;
-    const request = this.rpc
-      .call("pullRequestRefresh", { id })
-      .then(({ item }) => {
-        // One item is no list before the first full read succeeds, and a full
-        // read still in flight may return older data than this item: read the
-        // whole list again instead of merging.
-        if (!item || this.value.status !== "ready" || this.pending)
-          return this.refresh();
-        const known = this.value.items.some((other) => other.id === item.id);
-        this.publish({
-          status: "ready",
-          items: known
-            ? this.value.items.map((other) =>
-                other.id === item.id ? item : other,
-              )
-            : [...this.value.items, item],
-        });
-      })
-      .finally(() => {
-        this.refreshing.delete(id);
-      });
-    this.refreshing.set(id, request);
-    return request;
   };
 }
 
@@ -213,37 +179,12 @@ export function usePullRequestSelector<T>(
   return useSyncExternalStore(store.subscribe, snapshot, snapshot);
 }
 
-/** One pull request by id, or undefined when none is tracked. */
-export const usePullRequest = (id: string) =>
-  usePullRequestSelector((state) => state.items.find((pr) => pr.id === id), id);
-
-/**
- * Asks the server to re-read one pull request. The promise rejects when the
- * server could not be asked.
- */
-export function usePullRequestRefresh(): (id: string) => Promise<void> {
-  return useStore().refreshOne;
-}
-
 /**
  * Reads the whole list again, after a change made here (a link, an unlink)
  * whose broadcast may arrive later than its answer.
  */
 export function usePullRequestsReload(): () => Promise<void> {
   return useStore().refresh;
-}
-
-/**
- * Opening an open or closed pull request asks the server to read it now, so a
- * view starts from the freshest status rather than the last poll's. Callers
- * pass `null` for merged pull requests, which never re-read automatically. A
- * failed ask leaves the last read on screen.
- */
-export function useReadOnOpen(id: string | null): void {
-  const refresh = usePullRequestRefresh();
-  useEffect(() => {
-    if (id) refresh(id).catch(() => undefined);
-  }, [id, refresh]);
 }
 
 /**

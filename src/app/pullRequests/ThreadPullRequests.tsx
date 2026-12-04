@@ -1,32 +1,22 @@
 /**
  * The pull requests a thread links, as a quiet row of chips just above its
- * composer: each chip's status-colored glyph, number, and title, with full
- * status details on hover. A chip opens its pull request in the thread's side
- * panel. A thread that links none draws nothing, so the composer keeps its
- * place.
+ * composer: each chip's status-colored glyph, number, and title, with the
+ * shared lightweight PR popover on hover or focus. Clicking opens the pull
+ * request's GitHub URL in the browser. A thread that links none draws nothing,
+ * so the composer keeps its place.
  */
 import { memo } from "react";
-import {
-  experimental_useAppPanel,
-  useBbNavigate,
-  useComposer,
-} from "@get-bb/plugin-sdk/app";
+import { UrlLink, useComposer } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
-import { Hint } from "../Hint.tsx";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
+import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import {
-  checkSummary,
-  isStale,
   pullRequestCue,
   pullRequestShape,
-  pullRequestSubPath,
   pullRequestTone,
-  reReviewReason,
-  reviewDecisionLabel,
-  unresolvedThreadsNote,
+  safeExternalUrl,
 } from "./model.ts";
-import { openPullRequestTab } from "./panel.ts";
 import { linkedPullRequests, usePullRequestSelector } from "./store.ts";
 
 /**
@@ -65,69 +55,69 @@ const PullRequestChip = memo(function PullRequestChip({
 }: {
   pr: TrackedPullRequest;
 }) {
-  const panel = experimental_useAppPanel();
-  const navigate = useBbNavigate();
   const cue = pullRequestCue(pr);
   const title = pr.title.trim() || `Pull request ${pr.number}`;
+  const url = safeExternalUrl(pr.url);
+  const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`;
+  const tone = pullRequestTone(pr);
+  const shape = pullRequestShape(pr.status);
+  const content = (
+    <>
+      <span className="ws-thread-pr-icon" aria-hidden>
+        <Icon
+          name={PULL_REQUEST_ICON[shape]}
+          aria-hidden
+          className="size-3.5"
+        />
+      </span>
+      <span className="ws-thread-pr-id" aria-hidden>
+        #{pr.number}
+      </span>
+      <span className="ws-thread-pr-title" aria-hidden>
+        {title}
+      </span>
+    </>
+  );
   return (
-    <Hint side="top" label={<PullRequestHint pr={pr} title={title} />}>
-      <button
-        type="button"
-        data-status={pr.status}
-        data-tone={pullRequestTone(pr)}
-        aria-label={`Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`}
-        className="ws-thread-pr-chip ws-pr-toned"
-        onClick={() => {
-          // Without a side panel, the pull request opens on the Workstreams page.
-          if (!openPullRequestTab(panel, pr))
-            navigate.toPluginPanel("home", {
-              subPath: pullRequestSubPath(pr.id),
-            });
-        }}
-      >
-        <span className="ws-thread-pr-icon" aria-hidden>
-          <Icon
-            name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
-            aria-hidden
-            className="size-3.5"
-          />
+    <PullRequestPopover
+      pr={pr}
+      shape={shape}
+      tone={tone}
+      side="top"
+      align="start"
+    >
+      {(trigger) => (
+        <span className="inline-flex max-w-full min-w-0">
+          {url ? (
+            <UrlLink
+              href={url}
+              data-status={pr.status}
+              data-tone={tone}
+              aria-label={label}
+              className="ws-thread-pr-chip ws-pr-toned"
+              onClick={trigger.close}
+              onPointerEnter={trigger.onPointerEnter}
+              onPointerLeave={trigger.onPointerLeave}
+              onFocus={trigger.onFocus}
+              onBlur={trigger.onBlur}
+              onKeyDown={trigger.onKeyDown}
+            >
+              {content}
+            </UrlLink>
+          ) : (
+            <span
+              data-status={pr.status}
+              data-tone={tone}
+              aria-label={label}
+              className="ws-thread-pr-chip ws-pr-toned"
+              onPointerEnter={trigger.onPointerEnter}
+              onPointerLeave={trigger.onPointerLeave}
+            >
+              {content}
+            </span>
+          )}
         </span>
-        <span className="ws-thread-pr-id" aria-hidden>
-          #{pr.number}
-        </span>
-        <span className="ws-thread-pr-title" aria-hidden>
-          {title}
-        </span>
-      </button>
-    </Hint>
+      )}
+    </PullRequestPopover>
   );
 });
-
-/** What a chip's hover says, one fact to a line. */
-export function PullRequestHint({
-  pr,
-  title,
-}: {
-  pr: TrackedPullRequest;
-  title: string;
-}) {
-  const lines = [
-    reReviewReason(pr),
-    pr.reason,
-    checkSummary(pr.checks),
-    reviewDecisionLabel(pr.reviewDecision),
-    unresolvedThreadsNote(pr),
-    isStale(pr) ? `Can’t refresh: ${pr.error}` : null,
-  ].filter((line): line is string => Boolean(line?.trim()));
-  return (
-    <span className="flex flex-col gap-0.5">
-      <span className="text-muted-foreground tabular-nums">
-        {pr.repository}#{pr.number}
-      </span>
-      <span className="font-medium">{title}</span>
-      {lines.map((line, index) => (
-        <span key={index}>{line}</span>
-      ))}
-    </span>
-  );
-}

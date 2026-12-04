@@ -666,11 +666,11 @@ status-colored branch glyph and muted pull request number (such as `#46`, plus
 urgent pull request: one whose review you owe comes first, in amber, then ready,
 failing, running, waiting, draft, merged, and closed. Hovering or focusing the
 badge opens a floating popover with the pull request's title, repository,
-number, status, and check and review summary; clicking opens the pull request
-view. On multi-line rows (Up Next and Full rows), hovering the row places the
-action buttons on the top line, so you can still click the pull request badge. A
-thread with no tracked pull request shows the GitHub PR Status badge there
-instead, with the pull request number and failed or pending checks.
+number, status, and check and review summary; clicking opens the pull request on
+GitHub in the browser. On multi-line rows (Up Next and Full rows), hovering the
+row places the action buttons on the top line, so you can still click the pull
+request badge. A thread with no tracked pull request shows the GitHub PR Status
+badge there instead, with the pull request number and failed or pending checks.
 
 Agents are instructed to track every PR they open or work on while it is open.
 Track a pull request from an agent thread with `bb workstreams pr track <url>`.
@@ -695,49 +695,23 @@ last thread stops tracking the pull request.
 
 Turn off **Pull requests** in **Settings → Workstreams → Sidebar** to hide
 tracked pull request badges from sidebar thread rows; tracking, polling, CLI
-commands, the thread's chips and side panel, and direct pull request links
-continue to run.
+commands, the thread's chips, and the Info row continue to run.
 
-Select a thread's pull request badge to open its view on the Workstreams page.
-The view shows the title, repository, and number, the status and the reason for
-it, and under the status **Your review was requested** or **Updated since your
-review** when GitHub asks you to review again, and a line when the branch has
-merge conflicts. Every check appears with its result and duration, and a check's
-name links to its provider's page. **Reviews** lists each reviewer's latest
-verdict (**Approved**, **Changes requested**, **Commented**, **Dismissed**) and
-its age, notes a review given on an older commit, and lists who is still asked
-to review. **Review threads** lists the unresolved ones with their file, line,
-whether they are outdated, and the latest comment, and counts the resolved ones.
-**Comments** shows the latest conversation comments. The description renders as
-Markdown with BB's message renderer, so its links and images appear as they do
-in a chat message. **Details** gives the author, branch, size of the change,
-GitHub's review decision, auto-merge when it is on, every thread that links the
-pull request, and when it was last checked.
+Inside a thread, linked pull requests appear as a row of chips above the
+composer, while threads with none omit the row. Each chip shows the
+status-colored branch glyph, the number, and the title. Hovering or focusing a
+chip opens the same lightweight popover as the sidebar badge, showing the title,
+repository, number, status, checks, review decision, and unresolved review
+threads; clicking opens the pull request on GitHub in the browser.
 
-The view has four buttons. **Open on GitHub** opens the pull request in BB's
-browser. **Refresh** reads it now and shows an error toast when the server can't
-be asked. **Copy URL** copies its address, and **Untrack** stops tracking it for
-every thread. Nothing in the view merges, closes, or reviews. For a merged or
-closed pull request, the view shows when it leaves the sidebar. When a read
-fails, a banner shows the machine that reads the pull request and the reason.
-
-Inside a thread, the pull requests it links appear as a row of chips above the
-composer, and a thread that links none has no row. Each chip shows the
-status-colored branch glyph, the number, and the title. Hover over a chip to see
-the repository, title, reason, checks, review decision, and unresolved review
-threads. Press a chip to open its pull request in the thread's side panel, in a
-**Pull request** tab with the same view as the Workstreams page. When the thread
-links several, the buttons along the top of the tab switch between them. **Link
-pull request** takes a pull request URL and links it to the thread, as
-`pr track` does, and shows why when the URL isn't a pull request or the machine
-can't read it. In the side panel, **Unlink** removes only this thread's link.
-
-A thread's Info tab lists its pull requests under **Pull requests**. Press one
-to open it in the side panel, or press **Link pull request** to link another. A
-thread that links none has no row there.
+A thread's Info tab lists its linked pull requests under **Pull requests**.
+Hovering or focusing one shows the same popover, clicking opens it on GitHub in
+the browser, and **Link pull request** links another pull request URL to the
+thread. Threads with no linked pull requests omit the row.
 
 A workstream's Overview lists each thread's pull requests by number under its
-title, each in its status color. Press a number to open the pull request's view.
+title in their status color. Hovering or focusing a number shows the same
+popover, and clicking opens it on GitHub in the browser.
 
 A connected, active machine polls pull requests with running checks or unknown
 mergeability every 30 seconds, open pull requests with an active
@@ -753,11 +727,10 @@ mergeability.
 
 Merged and closed pull requests stop polling and leave the sidebar one hour
 after GitHub’s merge or close time. Workstreams does not delete their last read
-or their thread links, so `bb workstreams pr list --include-ended` and the view
-still show them. Opening a merged pull request's view does not poll GitHub again
-(use **Refresh** to fetch new comments), while opening a closed pull request's
-view or tracking it again checks whether it reopened. Deleting a thread removes
-its links.
+or thread links, so `bb workstreams pr list --include-ended`, the thread's
+composer chips, and the Info row still show them. Tracking a closed pull request
+again with `bb workstreams pr track` checks whether it reopened. Deleting a
+thread removes its links.
 
 ```sh
 bb workstreams pr track <url> [--thread <id>] [--role author|review|related] [--json]
@@ -987,9 +960,9 @@ it is on:
   optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
   Copy button. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
-  output and draw as clickable pull request chips throughout the brief, showing
-  status-colored icons and hover details for tracked pull requests and opening
-  the thread's Pull request side panel (or GitHub when untracked). BB's stored
+  output and render as clickable pull request chips throughout the brief.
+  Tracked chips show status-colored icons and the shared hover popover, and
+  clicking any chip opens the pull request on GitHub in the browser. BB's stored
   messages, the CLI, exports, notifications, forks, and the agent's own context
   keep the original.
 - Composition runs one structured-output completion on the analysis machine
@@ -1499,8 +1472,7 @@ The **⋯** menu in the corner opens:
 
 Each opens as its own view with **Back**. Deep links open them directly:
 `/plugins/workstreams/home/activity`, `/organize`, `/usage`, `/debug` (model
-traces), `/overview/<workstream>`, and `/pull-request/<id>` (a tracked pull
-request's id, percent-encoded).
+traces), and `/overview/<workstream>`.
 
 #### Overview
 

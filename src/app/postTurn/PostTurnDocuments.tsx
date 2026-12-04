@@ -32,7 +32,6 @@ import {
   experimental_FileLink as FileLink,
   experimental_Icon as Icon,
   experimental_useAppPanel,
-  useBbNavigate,
   useRealtime,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
@@ -67,18 +66,17 @@ import { evidenceFilePath } from "./status.tsx";
 import { Hint } from "../Hint.tsx";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
+import { PullRequestPopover } from "../pullRequests/PullRequestPopover.tsx";
 import {
   pullRequestCue,
   pullRequestShape,
-  pullRequestSubPath,
   pullRequestTone,
+  safeExternalUrl,
 } from "../pullRequests/model.ts";
-import { openPullRequestTab } from "../pullRequests/panel.ts";
 import {
   linkedPullRequests,
   usePullRequestSelector,
 } from "../pullRequests/store.ts";
-import { PullRequestHint } from "../pullRequests/ThreadPullRequests.tsx";
 import { CHIP_CLASS } from "../recap/marks.tsx";
 import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
@@ -214,15 +212,13 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   label,
   threadId,
 }: DocumentPullRequestProps & { threadId: string | null }) {
-  const panel = experimental_useAppPanel();
-  const navigate = useBbNavigate();
   const tracked = usePullRequestSelector(
     (state) => findTrackedPullRequest(state.items, pr),
     `${pr.url}\n${pr.ref}`,
   );
   const shape = tracked ? pullRequestShape(tracked.status) : "open";
   const tone = tracked ? pullRequestTone(tracked) : "muted";
-  const href = tracked?.url ?? pr.url;
+  const href = safeExternalUrl(tracked?.url ?? pr.url);
   const repository = tracked?.repository ?? pr.repository;
   const number = tracked?.number ?? pr.number;
   const canonicalRef = formatPullRequestRef(repository, number);
@@ -231,9 +227,75 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   const ariaLabel = tracked
     ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue.text}` : ""}`
     : `Pull request ${canonicalRef}${label ? `: ${label}` : ""}`;
-  const hint = tracked ? (
-    <PullRequestHint pr={tracked} title={title} />
-  ) : (
+  const content = (
+    <>
+      <span className="ws-brief-pr-icon" aria-hidden="true">
+        <Icon
+          name={PULL_REQUEST_ICON[shape]}
+          aria-hidden
+          className="size-[0.95em]"
+        />
+      </span>
+      <span className="min-w-0 truncate">
+        <span className="ws-brief-pr-repo">{repository}</span>
+        <span className="ws-brief-pr-num">#{number}</span>
+      </span>
+      {label ? <span className="ws-brief-pr-label">{label}</span> : null}
+    </>
+  );
+  if (tracked) {
+    return (
+      <PullRequestPopover
+        pr={tracked}
+        shape={shape}
+        tone={tone}
+        side="top"
+        align="start"
+      >
+        {(trigger) => (
+          <span className="inline-flex max-w-full min-w-0 align-baseline">
+            {href ? (
+              <UrlLink
+                href={href}
+                data-doc-pr={canonicalRef}
+                data-status={tracked.status}
+                data-tone={tone}
+                aria-label={ariaLabel}
+                className="ws-brief-pr-chip ws-pr-toned"
+                onClick={(event) => {
+                  trigger.close();
+                  if (!isPlainPrimaryClick(event)) return;
+                  if (openThreadUrl(threadId, href)) {
+                    event.preventDefault();
+                  }
+                }}
+                onPointerEnter={trigger.onPointerEnter}
+                onPointerLeave={trigger.onPointerLeave}
+                onFocus={trigger.onFocus}
+                onBlur={trigger.onBlur}
+                onKeyDown={trigger.onKeyDown}
+              >
+                {content}
+              </UrlLink>
+            ) : (
+              <span
+                data-doc-pr={canonicalRef}
+                data-status={tracked.status}
+                data-tone={tone}
+                aria-label={ariaLabel}
+                className="ws-brief-pr-chip ws-pr-toned"
+                onPointerEnter={trigger.onPointerEnter}
+                onPointerLeave={trigger.onPointerLeave}
+              >
+                {content}
+              </span>
+            )}
+          </span>
+        )}
+      </PullRequestPopover>
+    );
+  }
+  const hint = (
     <span className="flex flex-col gap-0.5">
       <span className="font-medium tabular-nums">{canonicalRef}</span>
       {label ? <span>{label}</span> : null}
@@ -242,42 +304,32 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   );
   return (
     <Hint side="top" label={hint}>
-      <UrlLink
-        href={href}
-        data-doc-pr={canonicalRef}
-        data-status={tracked?.status}
-        data-tone={tone}
-        aria-label={ariaLabel}
-        className="ws-brief-pr-chip ws-pr-toned"
-        onClick={(event) => {
-          if (!isPlainPrimaryClick(event)) return;
-          if (tracked) {
-            event.preventDefault();
-            if (!openPullRequestTab(panel, tracked)) {
-              navigate.toPluginPanel("home", {
-                subPath: pullRequestSubPath(tracked.id),
-              });
+      {href ? (
+        <UrlLink
+          href={href}
+          data-doc-pr={canonicalRef}
+          data-tone={tone}
+          aria-label={ariaLabel}
+          className="ws-brief-pr-chip ws-pr-toned"
+          onClick={(event) => {
+            if (!isPlainPrimaryClick(event)) return;
+            if (openThreadUrl(threadId, href)) {
+              event.preventDefault();
             }
-            return;
-          }
-          if (openThreadUrl(threadId, href)) {
-            event.preventDefault();
-          }
-        }}
-      >
-        <span className="ws-brief-pr-icon" aria-hidden="true">
-          <Icon
-            name={PULL_REQUEST_ICON[shape]}
-            aria-hidden
-            className="size-[0.95em]"
-          />
+          }}
+        >
+          {content}
+        </UrlLink>
+      ) : (
+        <span
+          data-doc-pr={canonicalRef}
+          data-tone={tone}
+          aria-label={ariaLabel}
+          className="ws-brief-pr-chip ws-pr-toned"
+        >
+          {content}
         </span>
-        <span className="min-w-0 truncate">
-          <span className="ws-brief-pr-repo">{repository}</span>
-          <span className="ws-brief-pr-num">#{number}</span>
-        </span>
-        {label ? <span className="ws-brief-pr-label">{label}</span> : null}
-      </UrlLink>
+      )}
     </Hint>
   );
 });

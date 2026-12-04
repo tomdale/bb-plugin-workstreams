@@ -69,23 +69,13 @@ import {
   ThreadWorkstreamRow,
 } from "./thread/ThreadInfoRows.tsx";
 import { ThreadPullRequests } from "./pullRequests/ThreadPullRequests.tsx";
-import {
-  GIT_COMMIT_ICON,
-  PULL_REQUEST_ICON,
-  WORKSTREAM_ICON,
-} from "./workstream-icon.ts";
+import { GIT_COMMIT_ICON, WORKSTREAM_ICON } from "./workstream-icon.ts";
 import "./theme/tokens.css";
 import "./styles.css";
 
 const ThreadCommitTab = experimental_lazy(() =>
   import("./commit/CommitTab.tsx").then((m) => ({
     default: m.ThreadCommitTab,
-  })),
-);
-
-const ThreadPullRequestTab = experimental_lazy(() =>
-  import("./pullRequests/PullRequestTab.tsx").then((m) => ({
-    default: m.ThreadPullRequestTab,
   })),
 );
 
@@ -357,15 +347,6 @@ export default definePluginApp((app) => {
     availability: "action",
     layout: "flush",
     component: ThreadCommitTab,
-  });
-  app.slots.experimental_tab?.({
-    id: "pull-request",
-    title: "Pull request",
-    icon: PULL_REQUEST_ICON.open,
-    context: { kind: "thread" },
-    availability: "action",
-    layout: "flush",
-    component: ThreadPullRequestTab,
   });
   app.slots.experimental_tab?.({
     id: "commit",

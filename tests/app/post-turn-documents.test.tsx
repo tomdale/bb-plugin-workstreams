@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
 import { useRegisterThreadPanel } from "../../src/app/commit/panel.ts";
@@ -1535,7 +1541,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(orderedLabels).toEqual(["Cause"]);
   });
 
-  it("renders PR references as consistent clickable PR chips across briefs and opens tracked PRs in the side panel", async () => {
+  it("renders PR references as consistent clickable PR chips across briefs with hover popovers and GitHub links", async () => {
     const target = row(T1);
     const trackedPr = trackedPullRequest({
       id: "pr_482",
@@ -1623,10 +1629,11 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     }));
     const pullRequests = vi.fn(async () => ({ items: [trackedPr] }));
     const openTab = vi.fn(() => true);
-    renderSlot(
+    const slot = renderSlot(
       { component: PostTurnDocuments },
       {},
       {
+        openUrl: () => true,
         experimental_panel: { openTab },
         rpc: { presentations, pullRequests } as never,
       },
@@ -1670,21 +1677,29 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
     expect(customLinkChip?.textContent).toBe("acme/web#42Companion frontend");
 
-    // Plain click on tracked PR chip opens BB's Pull request side-panel tab.
+    // Focusing a tracked brief PR chip shows the shared lightweight PR popover.
+    fireEvent.focus(headlineChip!);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain(
+      "Add idempotent retries to webhook delivery",
+    );
+    expect(popover.textContent).toContain("Checks running");
+    fireEvent.blur(headlineChip!);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    // Plain click on tracked or untracked PR chips opens GitHub directly, not a side-panel tab.
     fireEvent.click(headlineChip!);
-    expect(openTab).toHaveBeenCalledTimes(1);
-    expect(openTab).toHaveBeenCalledWith({
-      tab: {
-        id: "pull-request",
-        context: { kind: "thread" },
-        availability: "action",
-      },
-      params: { id: "pr_482" },
-      title: "#482",
+    expect(openTab).not.toHaveBeenCalled();
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: trackedPr.url,
     });
 
-    // Untracked PR chip does not open a tracked Pull request side-panel tab.
     fireEvent.click(leadChips[1]!);
-    expect(openTab).toHaveBeenCalledTimes(1);
+    expect(openTab).not.toHaveBeenCalled();
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: "https://github.com/acme/web/pull/42",
+    });
   });
 });

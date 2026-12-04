@@ -4,6 +4,7 @@ import {
   act,
   cleanup,
   fireEvent,
+  screen,
   waitFor,
   within,
 } from "@testing-library/react";
@@ -12,7 +13,6 @@ import { WorkstreamsPage } from "../../src/app/page/Page.tsx";
 import { setOpenOverview } from "../../src/app/page/overview/route.ts";
 import { emptyState, section, sidebarThread } from "./fixtures.ts";
 import { mount as mountSidebar } from "./sidebar-fixture.tsx";
-import { pullRequestSubPath } from "../../src/app/pullRequests/model.ts";
 import { check, link, trackedPullRequest } from "./pull-request-fixtures.ts";
 
 afterEach(() => {
@@ -360,33 +360,24 @@ it("links each thread's pull requests under its title, opening their views", asy
   const list = await within(row).findByRole("list", {
     name: "Linked pull requests",
   });
-  const links = within(list).getAllByRole("button");
-  expect(links.map((button) => button.getAttribute("aria-label"))).toEqual([
+  const links = within(list).getAllByRole("link");
+  expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
     "Pull request 46: Serve the feed, Ready",
     "Pull request 47: Fix the feed, 1 failing",
   ]);
-  expect(links.map((button) => button.textContent)).toEqual(["#46", "#47"]);
-  expect(links.map((button) => button.dataset.tone)).toEqual([
-    "ready",
-    "failing",
-  ]);
+  expect(links.map((a) => a.textContent)).toEqual(["#46", "#47"]);
+  expect(links.map((a) => a.dataset.tone)).toEqual(["ready", "failing"]);
+  fireEvent.focus(links[1]!);
+  const popover = await screen.findByRole("tooltip");
+  expect(popover.textContent).toContain("Fix the feed");
+  expect(popover.textContent).toContain("Checks failing");
+  fireEvent.blur(links[1]!);
+  await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   fireEvent.click(links[1]!);
   expect(slot.inspection.navigateCalls).toContainEqual({
-    method: "toPluginPanel",
-    path: "home",
-    options: { subPath: pullRequestSubPath(failing.id) },
+    method: "openUrl",
+    url: failing.url,
   });
-  // The page follows the navigation to the pull request's view, and its
-  // Back returns to this Overview rather than the queue.
-  slot.rerender(<WorkstreamsPage subPath={pullRequestSubPath(failing.id)} />);
-  await slot.findByRole("article");
-  fireEvent.click(slot.getByRole("button", { name: "Back" }));
-  expect(slot.inspection.navigateCalls.at(-1)).toEqual({
-    method: "toPluginPanel",
-    path: "home",
-    options: { subPath: "overview/sec_a" },
-  });
-  await slot.findByRole("table", { name: "Threads in Alpha" });
   // A thread without pull requests keeps its one-line title cell.
   expect(
     within(rowOf(slot, "Needs a decision")).queryByRole("list", {

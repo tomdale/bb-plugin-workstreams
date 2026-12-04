@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import {
+  UrlLink,
   experimental_DetailRow as DetailRow,
-  experimental_useAppPanel,
   useBbNavigate,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
@@ -17,12 +17,13 @@ import {
 } from "../serverState.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { LinkPullRequestForm } from "../pullRequests/LinkPullRequestForm.tsx";
+import { PullRequestPopover } from "../pullRequests/PullRequestPopover.tsx";
 import {
+  pullRequestCue,
   pullRequestShape,
-  pullRequestSubPath,
-  statusTone,
+  pullRequestTone,
+  safeExternalUrl,
 } from "../pullRequests/model.ts";
-import { openPullRequestTab } from "../pullRequests/panel.ts";
 import {
   linkedPullRequests,
   usePullRequestSelector,
@@ -126,15 +127,14 @@ export function ThreadGoalRow({ threadId }: ExperimentalThreadInfoProps) {
 }
 
 /**
- * The pull requests the thread links, each opening in the side panel's Pull
- * request tab, and a way to link another. A thread that links none shows no
- * row; its side panel tab and `bb workstreams pr track` still link one.
+ * The pull requests the thread links, each showing the lightweight PR popover
+ * on hover and opening on GitHub in the browser on click, plus a way to link
+ * another. A thread that links none shows no row; `bb workstreams pr track`
+ * still links one.
  */
 export function ThreadPullRequestsRow({
   threadId,
 }: ExperimentalThreadInfoProps) {
-  const panel = experimental_useAppPanel();
-  const navigate = useBbNavigate();
   const [linking, setLinking] = useState(false);
   const items = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId),
@@ -152,25 +152,21 @@ export function ThreadPullRequestsRow({
           aria-label="Linked pull requests"
           className="m-0 grid list-none gap-0.5 p-0"
         >
-          {items.map((pr) => (
-            <li key={pr.id} className="min-w-0">
-              <button
-                type="button"
-                data-tone={statusTone(pr.status)}
-                onClick={() => {
-                  if (!openPullRequestTab(panel, pr))
-                    navigate.toPluginPanel("home", {
-                      subPath: pullRequestSubPath(pr.id),
-                    });
-                }}
-                className="ws-pr-toned flex min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-              >
+          {items.map((pr) => {
+            const url = safeExternalUrl(pr.url);
+            const shape = pullRequestShape(pr.status);
+            const tone = pullRequestTone(pr);
+            const cue = pullRequestCue(pr);
+            const title = pr.title.trim() || `Pull request ${pr.number}`;
+            const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`;
+            const content = (
+              <>
                 <span
                   aria-hidden
                   className="inline-flex shrink-0 text-[color:var(--ws-pr-tone)]"
                 >
                   <Icon
-                    name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
+                    name={PULL_REQUEST_ICON[shape]}
                     aria-hidden
                     className="size-3.5"
                   />
@@ -178,10 +174,52 @@ export function ThreadPullRequestsRow({
                 <span className="shrink-0 tabular-nums text-muted-foreground">
                   #{pr.number}
                 </span>
-                <span className="min-w-0 truncate">{pr.title}</span>
-              </button>
-            </li>
-          ))}
+                <span className="min-w-0 truncate">{title}</span>
+              </>
+            );
+            return (
+              <li key={pr.id} className="min-w-0">
+                <PullRequestPopover
+                  pr={pr}
+                  shape={shape}
+                  tone={tone}
+                  side="left"
+                  align="start"
+                >
+                  {(trigger) => (
+                    <span className="inline-flex max-w-full min-w-0">
+                      {url ? (
+                        <UrlLink
+                          href={url}
+                          data-tone={tone}
+                          aria-label={label}
+                          onClick={trigger.close}
+                          onPointerEnter={trigger.onPointerEnter}
+                          onPointerLeave={trigger.onPointerLeave}
+                          onFocus={trigger.onFocus}
+                          onBlur={trigger.onBlur}
+                          onKeyDown={trigger.onKeyDown}
+                          className="ws-pr-toned flex min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-foreground no-underline hover:underline hover:underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          {content}
+                        </UrlLink>
+                      ) : (
+                        <span
+                          data-tone={tone}
+                          aria-label={label}
+                          onPointerEnter={trigger.onPointerEnter}
+                          onPointerLeave={trigger.onPointerLeave}
+                          className="ws-pr-toned flex min-w-0 items-center gap-1.5 rounded-sm text-left"
+                        >
+                          {content}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </PullRequestPopover>
+              </li>
+            );
+          })}
         </ul>
         {linking ? (
           <LinkPullRequestForm

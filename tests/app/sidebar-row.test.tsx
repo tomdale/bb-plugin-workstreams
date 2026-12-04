@@ -269,13 +269,12 @@ describe("a row's tracked pull request", () => {
     fireEvent.blur(badge);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 
-    // Clicking the PR badge opens the PR view without navigating to the thread.
+    // Clicking the PR badge opens the GitHub URL without navigating to the thread.
     fireEvent.click(badge);
     expect(slot.inspection.navigateCalls).toEqual([
       {
-        method: "toPluginPanel",
-        path: "home",
-        options: { subPath: "pull-request/pr_46" },
+        method: "openUrl",
+        url: "https://github.example/acme/runtime-api/pull/46",
       },
     ]);
   });

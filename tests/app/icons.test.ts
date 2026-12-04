@@ -3,8 +3,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  CHECK_FAILED_ICON,
-  CHECK_PASSED_ICON,
   CROP_ICON,
   GIT_COMMIT_ICON,
   PULL_REQUEST_ICON,
@@ -31,8 +29,6 @@ describe("the plugin's declared icons", () => {
     ["pr-draft", PULL_REQUEST_ICON.draft],
     ["pr-merged", PULL_REQUEST_ICON.merged],
     ["pr-closed", PULL_REQUEST_ICON.closed],
-    ["check-passed", CHECK_PASSED_ICON],
-    ["check-failed", CHECK_FAILED_ICON],
     ["git-commit", GIT_COMMIT_ICON],
     ["crop", CROP_ICON],
   ])("declares %s under the name the UI uses", (key, name) => {

@@ -80,15 +80,11 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
       component: ThreadPullRequests,
     },
   );
-  const pullRequestTab = app.tabs.find(
-    (entry) => entry.id === "pull-request" && entry.context.kind === "thread",
-  );
-  expect(pullRequestTab).toMatchObject({
-    title: "Pull request",
-    icon: "workstreams/pr-open",
-    availability: "action",
-    layout: "flush",
-  });
+  expect(
+    app.tabs.find(
+      (entry) => entry.id === "pull-request" && entry.context.kind === "thread",
+    ),
+  ).toBeUndefined();
   expect(app.pendingInteractions[0]?.component).toBe(QuestionInteraction);
   expect(
     app.pendingInteractions.find(

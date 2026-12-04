@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadPullRequests } from "../../src/app/pullRequests/ThreadPullRequests.tsx";
 import { PullRequestsRealtime } from "../../src/app/pullRequests/store.ts";
-import { pullRequestSubPath } from "../../src/app/pullRequests/model.ts";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
 import {
   NOW,
@@ -27,9 +32,10 @@ const pr = (overrides: Partial<TrackedPullRequest> = {}) =>
 
 function mount(
   items: TrackedPullRequest[],
-  options: { openTab?: () => boolean; threadId?: string } = {},
+  options: { threadId?: string; openUrl?: (url: string) => boolean } = {},
 ) {
-  return renderSlot(
+  const openUrl = vi.fn(options.openUrl ?? (() => true));
+  const slot = renderSlot(
     {
       component: () => (
         <>
@@ -40,6 +46,7 @@ function mount(
     },
     {},
     {
+      openUrl,
       composer: {
         scope: {
           kind: "thread",
@@ -48,34 +55,33 @@ function mount(
           threadId: options.threadId ?? "t1",
         },
       },
-      experimental_panel: { openTab: options.openTab ?? (() => true) },
       rpc: { pullRequests: () => ({ items }) } as never,
     },
   );
+  return { slot, openUrl };
 }
 
-const strip = (slot: ReturnType<typeof mount>) =>
+const strip = (slot: ReturnType<typeof mount>["slot"]) =>
   slot.findByRole("list", { name: "Linked pull requests" });
 
 describe("the thread's pull request strip", () => {
   it("draws nothing for a thread that links no pull request", async () => {
-    const slot = mount([pr({ number: 7, links: [link("someone_else")] })]);
+    const { slot } = mount([pr({ number: 7, links: [link("someone_else")] })]);
     await waitFor(() =>
       expect(slot.inspection.rpcCalls).toContainEqual(
         expect.objectContaining({ method: "pullRequests" }),
       ),
     );
-    // The read settles with nothing for this thread.
     await Promise.resolve();
     expect(slot.container.innerHTML).toBe("");
   });
 
   it("shows one chip with its glyph, number, and title without a literal status label", async () => {
-    const slot = mount([
-      pr({ number: 46, title: "Serve the dial", status: "ready" }),
-    ]);
+    const target = pr({ number: 46, title: "Serve the dial", status: "ready" });
+    const { slot } = mount([target]);
     const list = await strip(slot);
-    const chip = within(list).getByRole("button");
+    const chip = within(list).getByRole("link");
+    expect(chip.getAttribute("href")).toBe(target.url);
     expect(chip.getAttribute("aria-label")).toBe(
       "Pull request 46: Serve the dial, Ready",
     );
@@ -85,7 +91,7 @@ describe("the thread's pull request strip", () => {
   });
 
   it("orders several chips as the thread linked them, conveys tone via icon color, and omits literal status labels", async () => {
-    const slot = mount([
+    const { slot } = mount([
       pr({
         number: 50,
         title: "Fix the gangway",
@@ -123,7 +129,7 @@ describe("the thread's pull request strip", () => {
     ]);
     const list = await strip(slot);
     expect(list.hasAttribute("data-multiple")).toBe(true);
-    const chips = within(list).getAllByRole("button");
+    const chips = within(list).getAllByRole("link");
     expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
       "Pull request 48: Paint the buoys, Re-review",
       "Pull request 49: Dredge the channel, Conflicts",
@@ -147,8 +153,8 @@ describe("the thread's pull request strip", () => {
     ]);
   });
 
-  it("keeps refresh error details in aria-label and tooltip without showing a status label on the chip", async () => {
-    const slot = mount([
+  it("keeps refresh error details in aria-label and popover without showing a status label on the chip", async () => {
+    const { slot } = mount([
       pr({
         number: 60,
         title: "Check the beacon",
@@ -156,75 +162,52 @@ describe("the thread's pull request strip", () => {
         error: "gh isn’t signed in",
       }),
     ]);
-    const chip = within(await strip(slot)).getByRole("button");
+    const chip = within(await strip(slot)).getByRole("link");
     expect(chip.textContent).toBe("#60Check the beacon");
     expect(chip.getAttribute("aria-label")).toContain("Can’t refresh");
   });
 
-  it("opens a chip's pull request in the thread's side panel", async () => {
+  it("opens the GitHub URL in the browser on click without opening a side panel", async () => {
     const target = pr({ number: 46, title: "Serve the dial" });
-    const slot = mount([target]);
-    fireEvent.click(within(await strip(slot)).getByRole("button"));
-    expect(slot.inspection.experimental_panelCalls).toEqual([
-      {
-        method: "openTab",
-        options: {
-          tab: {
-            id: "pull-request",
-            context: { kind: "thread" },
-            availability: "action",
-          },
-          params: { id: target.id },
-          title: "#46",
-        },
-      },
-    ]);
-    expect(slot.inspection.navigateCalls).toEqual([]);
+    const { slot, openUrl } = mount([target]);
+    fireEvent.click(within(await strip(slot)).getByRole("link"));
+    expect(openUrl).toHaveBeenCalledWith(target.url);
+    expect(slot.inspection.experimental_panelCalls).toEqual([]);
   });
 
-  it("opens the Workstreams page's view when there is no side panel", async () => {
-    const target = pr({ number: 46 });
-    const slot = mount([target], { openTab: () => false });
-    fireEvent.click(within(await strip(slot)).getByRole("button"));
-    expect(slot.inspection.navigateCalls).toContainEqual(
-      expect.objectContaining({
-        method: "toPluginPanel",
-        path: "home",
-        options: { subPath: pullRequestSubPath(target.id) },
-      }),
-    );
+  it("refuses unsafe URLs instead of rendering a link", async () => {
+    const target = pr({ number: 46, url: "javascript:alert(1)" });
+    const { slot } = mount([target]);
+    const list = await strip(slot);
+    expect(within(list).queryByRole("link")).toBeNull();
+    expect(list.textContent).toContain("#46");
   });
 
-  it("describes a chip on hover, one fact to a line", async () => {
-    const slot = mount([
+  it("shows the shared lightweight PR popover on focus and closes on blur", async () => {
+    const { slot } = mount([
       pr({
         number: 46,
         title: "Serve the dial",
+        status: "waiting",
         reason: "Review required",
         reviewDecision: "CHANGES_REQUESTED",
         checks: [check("build", "passed"), check("test", "running")],
         unresolvedReviewThreads: 2,
       }),
     ]);
-    const chip = within(await strip(slot)).getByRole("button");
-    fireEvent.pointerMove(chip);
-    fireEvent.pointerEnter(chip);
-    const tooltip = await waitFor(() => {
-      const el = document.querySelector('[role="tooltip"]');
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    const lines = [
-      ...tooltip.parentElement!.querySelectorAll(".flex-col > span"),
-    ].map((line) => line.textContent);
-    expect(lines).toEqual([
-      "tidewater/harbor#46",
-      "Serve the dial",
-      "Review required",
-      "1 of 2 checks passed",
-      "Changes requested",
-      "2 unresolved review threads",
-    ]);
-    expect(tooltip.parentElement!.textContent).not.toContain("·");
+    const chip = within(await strip(slot)).getByRole("link");
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Serve the dial");
+    expect(popover.textContent).toContain("harbor");
+    expect(popover.textContent).toContain("#46");
+    expect(popover.textContent).toContain("Waiting");
+    expect(popover.textContent).toContain("Review required");
+    expect(popover.textContent).toContain("1 of 2 checks passed");
+    expect(popover.textContent).toContain("Changes requested");
+    expect(popover.textContent).toContain("2 unresolved review threads");
+    expect(popover.textContent).not.toContain("·");
+    fireEvent.blur(chip);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });
 });

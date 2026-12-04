@@ -33,7 +33,7 @@ import { MAX_INDENT, rowGeometry } from "./rowGeometry.ts";
 import {
   hasLeftSidebar,
   primaryPullRequest,
-  pullRequestSubPath,
+  safeExternalUrl,
   threadPullRequestBadge,
 } from "../pullRequests/model.ts";
 import {
@@ -181,9 +181,9 @@ export function Row({
     navigate.toThread(thread.id, { split: event.metaKey || event.ctrlKey });
     onNavigate();
   };
-  const openPullRequest = (id: string) => {
-    navigate.toPluginPanel("home", { subPath: pullRequestSubPath(id) });
-    onNavigate();
+  const openPullRequest = (url: string) => {
+    const safe = safeExternalUrl(url);
+    if (safe) navigate.openUrl(safe);
   };
   const { splitProps } = experimental_useSidebarThreadSplit(thread.id);
   const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);

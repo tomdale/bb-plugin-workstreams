@@ -1,14 +1,13 @@
 /**
- * What the sidebar thread row badges, thread chips, and the read-only view say
- * about a tracked pull request: urgency order, status words, durations, and
- * which links are safe to open. Pure, so a test reads every word without
- * mounting anything.
+ * What sidebar thread row badges, thread chips, Info rows, Overview links, and
+ * their shared hover popover say about a tracked pull request: urgency order,
+ * status words, and which links are safe to open. Pure, so a test reads every
+ * word without mounting anything.
  */
 import {
   hasMergeConflicts,
   needsReReview,
   type PullRequestCheck,
-  type PullRequestReview,
   type PullRequestStatus,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
@@ -39,7 +38,7 @@ export const pullRequestShape = (
     ? status
     : "open";
 
-/** The status as the view's heading says it. */
+/** The status as the popover's status line says it. */
 export const STATUS_HEADING: Readonly<Record<PullRequestStatus, string>> = {
   ready: "Ready to merge",
   failing: "Checks failing",
@@ -85,18 +84,13 @@ export const failingChecks = (pr: Pick<TrackedPullRequest, "checks">) =>
 export const repositoryName = (repository: string) =>
   repository.split("/").at(-1) ?? repository;
 
-/** The view's heading: the status, or for a settled one when it settled. */
+/** The popover's status line: the status, or for a settled one when it settled. */
 export function statusHeading(pr: TrackedPullRequest, now: number): string {
   const at = isSettled(pr) ? settledAt(pr) : null;
   return at === null
     ? STATUS_HEADING[pr.status]
     : `${STATUS_HEADING[pr.status]} ${relativeAgeLabel(at, now)}`;
 }
-
-const sentence = (text: string) => {
-  const trimmed = text.trim();
-  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-};
 
 const normalizeLabel = (text: string) =>
   text.trim().replace(/\.$/, "").toLowerCase();
@@ -125,30 +119,13 @@ export function statusReason(
   return reason;
 }
 
-/**
- * The line under the heading: why the status is what it is (when not already
- * stated by the heading), how many checks passed, and for a settled pull
- * request when it leaves the sidebar.
- */
-export function statusDetail(pr: TrackedPullRequest, now: number): string {
-  return [
-    statusReason(pr, statusHeading(pr, now)),
-    checkSummary(pr.checks),
-    removalNote(pr, now),
-  ]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .map(sentence)
-    .join(" ");
-}
-
 /** Whether the last read failed, so the status shown is the last one known. */
 export const isStale = (pr: Pick<TrackedPullRequest, "error">) =>
   pr.error !== null;
 
 /**
- * An `http` or `https` address without embedded credentials, or null. The
- * view opens nothing else: a pull request's own fields and a check's link come
- * from GitHub and the checks' providers.
+ * An `http` or `https` address without embedded credentials, or null. Clicks
+ * open nothing else: a pull request's URL comes from GitHub.
  */
 export function safeExternalUrl(
   value: string | null | undefined,
@@ -165,86 +142,11 @@ export function safeExternalUrl(
   return url.href;
 }
 
-/** The Workstreams page's sub-path for a pull request's view. */
-export const pullRequestSubPath = (id: string) =>
-  `pull-request/${encodeURIComponent(id)}`;
-
-/** `1m 08s`, `43s`, `2h 03m`: a duration in whole seconds, as a check list shows it. */
-export function formatDuration(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  const rest = String(seconds % 60).padStart(2, "0");
-  if (minutes < 60) return `${minutes}m ${rest}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
-}
-
-/**
- * How long a check took, or has been running; null when its times are
- * unknown. A running check counts up to `now`.
- */
-export function checkDuration(
-  check: PullRequestCheck,
-  now: number,
-): string | null {
-  if (!check.startedAt) return null;
-  const started = Date.parse(check.startedAt);
-  if (Number.isNaN(started)) return null;
-  const ended = check.completedAt ? Date.parse(check.completedAt) : NaN;
-  if (!Number.isNaN(ended)) return formatDuration(ended - started);
-  return check.state === "running" ? formatDuration(now - started) : null;
-}
-
-const CHECK_ORDER: Readonly<Record<PullRequestCheck["state"], number>> = {
-  failed: 0,
-  running: 1,
-  unknown: 2,
-  passed: 3,
-};
-
-/** Failed checks first, then running, unknown, and passed; each in the order given. */
-export const sortChecks = (checks: readonly PullRequestCheck[]) =>
-  [...checks]
-    .map((check, index) => ({ check, index }))
-    .sort(
-      (a, b) =>
-        CHECK_ORDER[a.check.state] - CHECK_ORDER[b.check.state] ||
-        a.index - b.index,
-    )
-    .map(({ check }) => check);
-
-export const CHECK_STATE_LABEL: Readonly<
-  Record<PullRequestCheck["state"], string>
-> = {
-  passed: "Passed",
-  failed: "Failed",
-  running: "Running",
-  unknown: "No result",
-};
-
 /** `3 of 5 checks passed`, or `No checks` for a pull request without any. */
 export function checkSummary(checks: readonly PullRequestCheck[]): string {
   if (checks.length === 0) return "No checks";
   const passed = checks.filter((check) => check.state === "passed").length;
   return `${passed} of ${checks.length} ${checks.length === 1 ? "check" : "checks"} passed`;
-}
-
-/**
- * When a settled pull request leaves the sidebar: "Leaves the sidebar in 46
- * minutes." Null once it has left, though its view still opens.
- */
-export function removalNote(
-  pr: TrackedPullRequest,
-  now: number,
-): string | null {
-  if (!isSettled(pr) || pr.expiresAt === null || pr.expiresAt <= now)
-    return null;
-  const minutes = Math.ceil((pr.expiresAt - now) / 60_000);
-  if (minutes < 60)
-    return `Leaves the sidebar in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
-  const hours = Math.round(minutes / 60);
-  return `Leaves the sidebar in ${hours} ${hours === 1 ? "hour" : "hours"}.`;
 }
 
 /**
@@ -254,7 +156,7 @@ export function removalNote(
 export type PullRequestTone =
   "ready" | "failing" | "running" | "merged" | "attention" | "muted";
 
-/** The tone of the status alone, as the view's status glyph draws it. */
+/** The tone of the status alone. */
 export function statusTone(status: PullRequestStatus): PullRequestTone {
   switch (status) {
     case "ready":
@@ -271,21 +173,11 @@ export function statusTone(status: PullRequestStatus): PullRequestTone {
 export const pullRequestTone = (pr: TrackedPullRequest): PullRequestTone =>
   needsReReview(pr) ? "attention" : statusTone(pr.status);
 
-/** The status tone's text class, for a glyph or a word drawn in it. */
-export const STATUS_TONE_CLASS: Readonly<Record<PullRequestTone, string>> = {
-  ready: "text-[color:var(--ws-complete-text)]",
-  failing: "text-[color:var(--ws-failed-text)]",
-  running: "text-warning-text",
-  merged: "text-[color:var(--ws-pr-merged)]",
-  attention: "text-warning-text",
-  muted: "text-muted-foreground",
-};
-
 /**
  * Short status label for accessible names on compact pull request badges,
- * thread chips, and overview links when the pull request asks for something or
- * has settled: a re-review the viewer owes, conflicts, a failed read, or the
- * status. Null for a draft or one waiting on others.
+ * thread chips, Info rows, and Overview links when the pull request asks for
+ * something or has settled: a re-review the viewer owes, conflicts, a failed
+ * read, or the status. Null for a draft or one waiting on others.
  */
 export function pullRequestCue(
   pr: TrackedPullRequest,
@@ -315,7 +207,7 @@ export function pullRequestCue(
   }
 }
 
-/** Why the viewer is asked to review again, as the view and hints say it. */
+/** Why the viewer is asked to review again, as the popover says it. */
 export function reReviewReason(pr: TrackedPullRequest): string | null {
   if (!needsReReview(pr)) return null;
   const viewer = pr.viewerLogin?.toLowerCase();
@@ -337,37 +229,6 @@ export function reviewDecisionLabel(decision: string | null): string | null {
       return null;
   }
 }
-
-/** A review's state in words: `Approved`, `Changes requested`, … */
-export function reviewStateLabel(state: string): string {
-  switch (state) {
-    case "APPROVED":
-      return "Approved";
-    case "CHANGES_REQUESTED":
-      return "Changes requested";
-    case "COMMENTED":
-      return "Commented";
-    case "DISMISSED":
-      return "Dismissed";
-    case "PENDING":
-      return "Pending";
-    default:
-      return state.charAt(0) + state.slice(1).toLowerCase().replace(/_/g, " ");
-  }
-}
-
-/** Whether a review was given on a commit that is no longer the head. */
-export const reviewedOlderCommit = (
-  review: Pick<PullRequestReview, "commitOid">,
-  pr: Pick<TrackedPullRequest, "headRefOid">,
-) =>
-  Boolean(
-    review.commitOid && pr.headRefOid && review.commitOid !== pr.headRefOid,
-  );
-
-/** A requested reviewer as the view names it: a login, or `core team`. */
-export const reviewerName = (login: string) =>
-  login.startsWith("team:") ? `${login.slice(5)} team` : login;
 
 /** `3 unresolved review threads`, or null for none. */
 export function unresolvedThreadsNote(
@@ -411,8 +272,8 @@ export type ThreadPullRequestBadge = {
 
 /**
  * Whether a merged or closed pull request's hour in the sidebar is up. Thread
- * row badges leave it out from then on; a thread's own strip, side panel, and
- * Info row still show it.
+ * row badges leave it out from then on; a thread's own strip and Info row
+ * still show it.
  */
 export const hasLeftSidebar = (
   pr: Pick<TrackedPullRequest, "status" | "expiresAt">,

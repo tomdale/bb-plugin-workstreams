@@ -1,30 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkSummary,
   comparePullRequests,
   hasLeftSidebar,
   primaryPullRequest,
   pullRequestCue,
-  reReviewReason,
-  reviewDecisionLabel,
-  reviewStateLabel,
-  reviewedOlderCommit,
-  reviewerName,
-  threadPullRequestBadge,
-  unresolvedThreadsNote,
-  checkDuration,
-  checkSummary,
-  formatDuration,
   pullRequestShape,
-  pullRequestSubPath,
-  removalNote,
+  reReviewReason,
   repositoryName,
+  reviewDecisionLabel,
   safeExternalUrl,
-  sortChecks,
-  statusDetail,
   statusHeading,
   statusReason,
+  threadPullRequestBadge,
+  unresolvedThreadsNote,
 } from "../../src/app/pullRequests/model.ts";
-import { parsePullRequestTabParams } from "../../src/app/pullRequests/panel.ts";
 import {
   byThread,
   linkedPullRequests,
@@ -71,18 +61,14 @@ describe("pull request order", () => {
 });
 
 describe("status text and shapes", () => {
-  it("reads the view heading and detail as sentences", () => {
+  it("formats the status heading with settlement age when known", () => {
     const merged = pr({
       status: "merged",
       mergedAt: minutesAgo(14),
       reason: "Merged by a maintainer",
       checks: [check("build", "passed")],
-      expiresAt: NOW + 46 * 60_000,
     });
     expect(statusHeading(merged, NOW)).toBe("Merged 14 minutes ago");
-    expect(statusDetail(merged, NOW)).toBe(
-      "Merged by a maintainer. 1 of 1 check passed. Leaves the sidebar in 46 minutes.",
-    );
     expect(statusHeading(pr({ status: "failing" }), NOW)).toBe(
       "Checks failing",
     );
@@ -90,48 +76,32 @@ describe("status text and shapes", () => {
 
   it("omits a reason that repeats the status heading while keeping distinct details", () => {
     expect(
-      statusDetail(
-        pr({
-          status: "merged",
-          mergedAt: minutesAgo(14),
-          reason: "Merged",
-          checks: [check("build", "passed")],
-          expiresAt: NOW + 46 * 60_000,
-        }),
-        NOW,
+      statusReason(
+        { status: "merged", reason: "Merged" },
+        "Merged 14 minutes ago",
       ),
-    ).toBe("1 of 1 check passed. Leaves the sidebar in 46 minutes.");
+    ).toBeNull();
     expect(
-      statusDetail(
-        pr({
-          status: "ready",
-          reason: "Ready to merge",
-          checks: [check("build", "passed")],
-        }),
-        NOW,
+      statusReason(
+        { status: "merged", reason: "Merged by a maintainer" },
+        "Merged 14 minutes ago",
       ),
-    ).toBe("1 of 1 check passed.");
+    ).toBe("Merged by a maintainer");
     expect(
-      statusDetail(
-        pr({
-          status: "draft",
-          reason: "Draft",
-          checks: [],
-        }),
-        NOW,
+      statusReason(
+        { status: "ready", reason: "Ready to merge" },
+        "Ready to merge",
       ),
-    ).toBe("No checks.");
+    ).toBeNull();
     expect(
-      statusDetail(
-        pr({
-          status: "closed",
-          closedAt: minutesAgo(5),
-          reason: "Closed without merging",
-          checks: [],
-        }),
-        NOW,
+      statusReason({ status: "draft", reason: "Draft" }, "Draft"),
+    ).toBeNull();
+    expect(
+      statusReason(
+        { status: "closed", reason: "Closed without merging" },
+        "Closed 5 minutes ago",
       ),
-    ).toBe("Closed without merging. No checks.");
+    ).toBe("Closed without merging");
     expect(
       statusReason(
         { status: "ready", reason: "Ready to merge" },
@@ -149,31 +119,6 @@ describe("status text and shapes", () => {
     expect(pullRequestShape("draft")).toBe("draft");
     expect(pullRequestShape("merged")).toBe("merged");
     expect(pullRequestShape("closed")).toBe("closed");
-  });
-});
-
-describe("removal time", () => {
-  const closed = (expiresAt: number | null) =>
-    pr({ status: "closed", closedAt: minutesAgo(5), expiresAt });
-
-  it("says when a terminal pull request leaves the sidebar", () => {
-    expect(removalNote(closed(NOW + 46 * 60_000), NOW)).toBe(
-      "Leaves the sidebar in 46 minutes.",
-    );
-    expect(removalNote(closed(NOW + 60_000), NOW)).toBe(
-      "Leaves the sidebar in 1 minute.",
-    );
-    expect(removalNote(closed(NOW + 90 * 60_000), NOW)).toBe(
-      "Leaves the sidebar in 2 hours.",
-    );
-    // One that has already left keeps its view, which says nothing about it.
-    expect(removalNote(closed(NOW - 1000), NOW)).toBeNull();
-    expect(removalNote(closed(NOW), NOW)).toBeNull();
-  });
-
-  it("says nothing for an open pull request or an unset time", () => {
-    expect(removalNote(pr({ expiresAt: NOW + 60_000 }), NOW)).toBeNull();
-    expect(removalNote(closed(null), NOW)).toBeNull();
   });
 });
 
@@ -207,55 +152,7 @@ describe("external addresses", () => {
   });
 });
 
-describe("routes", () => {
-  it("encodes a pull request's id into the page's sub-path", () => {
-    expect(pullRequestSubPath("github.example/tidewater/harbor#7")).toBe(
-      "pull-request/github.example%2Ftidewater%2Fharbor%237",
-    );
-  });
-});
-
 describe("checks", () => {
-  it("formats durations in seconds, minutes, and hours", () => {
-    expect(formatDuration(43_000)).toBe("43s");
-    expect(formatDuration(68_000)).toBe("1m 08s");
-    expect(formatDuration(3_780_000)).toBe("1h 03m");
-    expect(formatDuration(-5)).toBe("0s");
-  });
-
-  it("times a finished check, counts up a running one, and leaves others blank", () => {
-    expect(
-      checkDuration(
-        check("test", "passed", {
-          startedAt: minutesAgo(10),
-          completedAt: new Date(NOW - 10 * 60_000 + 68_000).toISOString(),
-        }),
-        NOW,
-      ),
-    ).toBe("1m 08s");
-    expect(
-      checkDuration(
-        check("test", "running", { startedAt: minutesAgo(2) }),
-        NOW,
-      ),
-    ).toBe("2m 00s");
-    expect(checkDuration(check("test", "unknown"), NOW)).toBeNull();
-    expect(
-      checkDuration(check("test", "passed", { startedAt: "soon" }), NOW),
-    ).toBeNull();
-  });
-
-  it("lists failed checks first, then running, no result, and passed", () => {
-    const sorted = sortChecks([
-      check("a", "passed"),
-      check("b", "unknown"),
-      check("c", "running"),
-      check("d", "failed"),
-      check("e", "failed"),
-    ]);
-    expect(sorted.map((c) => c.name)).toEqual(["d", "e", "c", "b", "a"]);
-  });
-
   it("summarizes how many passed", () => {
     expect(checkSummary([])).toBe("No checks");
     expect(checkSummary([check("a", "passed"), check("b", "running")])).toBe(
@@ -277,7 +174,7 @@ const owed = {
   reviewRequests: ["Reviewer"],
 };
 
-describe("a thread chip's word", () => {
+describe("pull request accessible cue", () => {
   it("puts a re-review the viewer owes ahead of everything", () => {
     expect(
       pullRequestCue(
@@ -361,42 +258,12 @@ describe("what the viewer owes", () => {
 });
 
 describe("review words", () => {
-  it("names GitHub's decisions and review states", () => {
+  it("names GitHub's decisions and counts unresolved threads", () => {
     expect(
       ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(
         reviewDecisionLabel,
       ),
     ).toEqual(["Approved", "Changes requested", "Review required", null]);
-    expect(
-      [
-        "APPROVED",
-        "CHANGES_REQUESTED",
-        "COMMENTED",
-        "DISMISSED",
-        "NEW_STATE",
-      ].map(reviewStateLabel),
-    ).toEqual([
-      "Approved",
-      "Changes requested",
-      "Commented",
-      "Dismissed",
-      "New state",
-    ]);
-  });
-
-  it("notes a review on a commit that is no longer the head", () => {
-    const head = { headRefOid: "head2" };
-    expect(reviewedOlderCommit({ commitOid: "head1" }, head)).toBe(true);
-    expect(reviewedOlderCommit({ commitOid: "head2" }, head)).toBe(false);
-    expect(reviewedOlderCommit({ commitOid: null }, head)).toBe(false);
-    expect(
-      reviewedOlderCommit({ commitOid: "head1" }, { headRefOid: "" }),
-    ).toBe(false);
-  });
-
-  it("names teams and counts unresolved threads", () => {
-    expect(reviewerName("team:harbor-core")).toBe("harbor-core team");
-    expect(reviewerName("marina")).toBe("marina");
     expect(unresolvedThreadsNote({ unresolvedReviewThreads: 0 })).toBeNull();
     expect(unresolvedThreadsNote({ unresolvedReviewThreads: 1 })).toBe(
       "1 unresolved review thread",
@@ -473,16 +340,5 @@ describe("the store's thread index", () => {
     expect(byThread([...items])).not.toBe(index);
     expect(linkedPullRequests({ status: "ready", items }, "t9")).toEqual([]);
     expect(linkedPullRequests({ status: "ready", items }, null)).toEqual([]);
-  });
-});
-
-describe("the Pull request tab's params", () => {
-  it("reads a pull request id and refuses anything else", () => {
-    expect(parsePullRequestTabParams({ id: "github.com/a/b#1" })).toEqual({
-      id: "github.com/a/b#1",
-    });
-    expect(parsePullRequestTabParams({ id: "" })).toBeNull();
-    expect(parsePullRequestTabParams(["x"])).toBeNull();
-    expect(parsePullRequestTabParams(null)).toBeNull();
   });
 });

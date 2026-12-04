@@ -131,16 +131,13 @@ describe("thread-attached pull requests in the sidebar", () => {
       within(quay).queryByRole("list", { name: "Pull requests" }),
     ).toBeNull();
 
-    // Clicking any linked thread's badge opens the pull request view.
+    // Clicking any linked thread's badge opens the pull request on GitHub.
     fireEvent.click(badgeOf(quay, "q1")!);
     expect(slot.inspection.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "home",
-      options: {
-        subPath: "pull-request/github.example%2Ftidewater%2Fharbor%234",
-      },
+      method: "openUrl",
+      url: shared.url,
     });
-    expect(onNavigate).toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 
   it("moves a pull request badge with its thread when the thread changes workstream", async () => {

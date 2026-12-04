@@ -19,7 +19,6 @@ import {
   ThreadPullRequestsRow,
   ThreadWorkstreamRow,
 } from "../../src/app/thread/ThreadInfoRows.tsx";
-import { pullRequestSubPath } from "../../src/app/pullRequests/model.ts";
 import {
   PULL_REQUEST_ICON,
   WORKSTREAM_ICON,
@@ -281,66 +280,52 @@ describe("the Pull requests row", () => {
   const mountRow = (
     threadId: string,
     items: TrackedPullRequest[],
-    options: { openTab?: () => boolean; track?: () => unknown } = {},
-  ) =>
-    renderSlot({ component: ThreadPullRequestsRow }, props(threadId), {
-      experimental_panel: { openTab: options.openTab ?? (() => true) },
-      rpc: {
-        pullRequests: () => ({ items }),
-        pullRequestTrack: options.track ?? (() => undefined),
-      } as never,
-    });
+    options: { openUrl?: (url: string) => boolean; track?: () => unknown } = {},
+  ) => {
+    const openUrl = vi.fn(options.openUrl ?? (() => true));
+    const slot = renderSlot(
+      { component: ThreadPullRequestsRow },
+      props(threadId),
+      {
+        openUrl,
+        rpc: {
+          pullRequests: () => ({ items }),
+          pullRequestTrack: options.track ?? (() => undefined),
+        } as never,
+      },
+    );
+    return { slot, openUrl };
+  };
 
-  it("lists the thread's pull requests in link order, each opening in the side panel", async () => {
-    const slot = mountRow("t1", [quay, harbor]);
+  it("lists the thread's pull requests in link order, showing a popover on focus and opening GitHub on click", async () => {
+    const { slot, openUrl } = mountRow("t1", [quay, harbor]);
     const list = await slot.findByRole("list", {
       name: "Linked pull requests",
     });
     expect(slot.getByText("Pull requests").parentElement?.dataset.icon).toBe(
       PULL_REQUEST_ICON.open,
     );
-    const buttons = within(list).getAllByRole("button");
-    expect(buttons.map((button) => button.textContent)).toEqual([
+    const links = within(list).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual([
       "#46Serve the dial",
       "#47Retire the old dial",
     ]);
-    expect(buttons.map((button) => button.dataset.tone)).toEqual([
-      "ready",
-      "merged",
-    ]);
-    fireEvent.click(buttons[1]!);
-    expect(slot.inspection.experimental_panelCalls).toEqual([
-      {
-        method: "openTab",
-        options: {
-          tab: {
-            id: "pull-request",
-            context: { kind: "thread" },
-            availability: "action",
-          },
-          params: { id: quay.id },
-          title: "#47",
-        },
-      },
-    ]);
+    expect(links.map((a) => a.dataset.tone)).toEqual(["ready", "merged"]);
+    fireEvent.focus(links[0]!);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Serve the dial");
+    expect(popover.textContent).toContain("Ready to merge");
+    fireEvent.blur(links[0]!);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    fireEvent.click(links[1]!);
+    expect(openUrl).toHaveBeenCalledWith(quay.url);
+    expect(slot.inspection.experimental_panelCalls).toEqual([]);
   });
 
   it("names one pull request in the singular", async () => {
-    const slot = mountRow("t2", [quay, harbor]);
+    const { slot } = mountRow("t2", [quay, harbor]);
     await slot.findByRole("list", { name: "Linked pull requests" });
     expect(slot.getByText("Pull request")).toBeTruthy();
-  });
-
-  it("opens the Workstreams page's view without a side panel", async () => {
-    const slot = mountRow("t1", [harbor], { openTab: () => false });
-    fireEvent.click(
-      await slot.findByRole("button", { name: /Serve the dial/ }),
-    );
-    expect(slot.inspection.navigateCalls).toContainEqual({
-      method: "toPluginPanel",
-      path: "home",
-      options: { subPath: pullRequestSubPath(harbor.id) },
-    });
   });
 
   it("links another pull request from the row", async () => {
@@ -349,7 +334,7 @@ describe("the Pull requests row", () => {
       item: quay,
       readError: null,
     }));
-    const slot = mountRow("t1", [harbor], { track });
+    const { slot } = mountRow("t1", [harbor], { track });
     fireEvent.click(
       await slot.findByRole("button", { name: "Link pull request" }),
     );
@@ -369,7 +354,7 @@ describe("the Pull requests row", () => {
   });
 
   it("shows no row for a thread that links none", async () => {
-    const slot = mountRow("t3", [harbor, quay]);
+    const { slot } = mountRow("t3", [harbor, quay]);
     await waitFor(() =>
       expect(slot.inspection.rpcCalls.map(({ method }) => method)).toContain(
         "pullRequests",

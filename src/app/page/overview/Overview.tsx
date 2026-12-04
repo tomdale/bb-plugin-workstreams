@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { toast } from "sonner";
 import {
+  UrlLink,
   experimental_ThreadActionsContextMenu as ThreadActionsContextMenu,
   useBbNavigate,
   useSdk,
@@ -62,10 +63,12 @@ import {
   isPrApprovalPayload,
   isPrReviewPayload,
 } from "../../../server/questions/pending-contracts.ts";
+import { PullRequestPopover } from "../../pullRequests/PullRequestPopover.tsx";
 import {
   pullRequestCue,
   pullRequestShape,
   pullRequestTone,
+  safeExternalUrl,
 } from "../../pullRequests/model.ts";
 import {
   linkedPullRequests,
@@ -139,14 +142,11 @@ export function Overview({
   ws,
   id,
   onBack,
-  onOpenPullRequest,
 }: {
   ws: Workstreams;
   /** A sidebar group's id, or `other` for Other. */
   id: string;
   onBack: () => void;
-  /** Opens a linked pull request's view, which comes back to this Overview. */
-  onOpenPullRequest: (id: string) => void;
 }) {
   const navigate = useBbNavigate();
   const actions = useQueueActions();
@@ -330,7 +330,6 @@ export function Overview({
               onArchive={() => archive(row.thread)}
               onSnooze={(when) => snooze({ threads: [row.thread] }, when)}
               onCustomSnooze={() => setCustomSnooze({ threads: [row.thread] })}
-              onOpenPullRequest={onOpenPullRequest}
             />
           ))}
         </div>
@@ -515,7 +514,6 @@ function OverviewTableRow({
   onArchive,
   onSnooze,
   onCustomSnooze,
-  onOpenPullRequest,
 }: {
   row: Row;
   now: number;
@@ -525,7 +523,6 @@ function OverviewTableRow({
   onArchive: () => void;
   onSnooze: (when: SnoozeWhen) => void;
   onCustomSnooze: () => void;
-  onOpenPullRequest: (id: string) => void;
 }) {
   const { thread, next } = row;
   const sdk = useSdk();
@@ -580,10 +577,7 @@ function OverviewTableRow({
             >
               {thread.displayTitle}
             </button>
-            <ThreadPullRequestLinks
-              threadId={thread.id}
-              onOpen={onOpenPullRequest}
-            />
+            <ThreadPullRequestLinks threadId={thread.id} />
           </span>
           <span role="cell" className="ws-overview-summary">
             {row.summary ? (
@@ -717,13 +711,7 @@ function OverviewTableRow({
  * The pull requests a thread links, by number under its title, each opening
  * its view. A thread that links none adds nothing, so its row stays one line.
  */
-function ThreadPullRequestLinks({
-  threadId,
-  onOpen,
-}: {
-  threadId: string;
-  onOpen: (id: string) => void;
-}) {
+function ThreadPullRequestLinks({ threadId }: { threadId: string }) {
   const items = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId),
     threadId,
@@ -738,25 +726,58 @@ function ThreadPullRequestLinks({
     >
       {items.map((pr) => {
         const cue = pullRequestCue(pr);
+        const url = safeExternalUrl(pr.url);
+        const shape = pullRequestShape(pr.status);
+        const tone = pullRequestTone(pr);
+        const label = `Pull request ${pr.number}: ${pr.title}${cue ? `, ${cue.text}` : ""}`;
+        const content = (
+          <>
+            <span className="ws-overview-pr-icon" aria-hidden>
+              <Icon name={PULL_REQUEST_ICON[shape]} className="size-3" />
+            </span>
+            <span aria-hidden>#{pr.number}</span>
+          </>
+        );
         return (
           <span role="listitem" key={pr.id}>
-            <Hint label={pr.title}>
-              <button
-                type="button"
-                data-tone={pullRequestTone(pr)}
-                aria-label={`Pull request ${pr.number}: ${pr.title}${cue ? `, ${cue.text}` : ""}`}
-                onClick={() => onOpen(pr.id)}
-                className="ws-overview-pr ws-pr-toned"
-              >
-                <span className="ws-overview-pr-icon" aria-hidden>
-                  <Icon
-                    name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
-                    className="size-3"
-                  />
+            <PullRequestPopover
+              pr={pr}
+              shape={shape}
+              tone={tone}
+              side="top"
+              align="start"
+            >
+              {(trigger) => (
+                <span className="inline-flex">
+                  {url ? (
+                    <UrlLink
+                      href={url}
+                      data-tone={tone}
+                      aria-label={label}
+                      onClick={trigger.close}
+                      onPointerEnter={trigger.onPointerEnter}
+                      onPointerLeave={trigger.onPointerLeave}
+                      onFocus={trigger.onFocus}
+                      onBlur={trigger.onBlur}
+                      onKeyDown={trigger.onKeyDown}
+                      className="ws-overview-pr ws-pr-toned"
+                    >
+                      {content}
+                    </UrlLink>
+                  ) : (
+                    <span
+                      data-tone={tone}
+                      aria-label={label}
+                      onPointerEnter={trigger.onPointerEnter}
+                      onPointerLeave={trigger.onPointerLeave}
+                      className="ws-overview-pr ws-pr-toned"
+                    >
+                      {content}
+                    </span>
+                  )}
                 </span>
-                <span aria-hidden>#{pr.number}</span>
-              </button>
-            </Hint>
+              )}
+            </PullRequestPopover>
           </span>
         );
       })}
