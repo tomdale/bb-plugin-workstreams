@@ -22,6 +22,7 @@ import {
   sortChecks,
   statusDetail,
   statusHeading,
+  statusReason,
 } from "../../src/app/pullRequests/model.ts";
 import { parsePullRequestTabParams } from "../../src/app/pullRequests/panel.ts";
 import {
@@ -85,6 +86,58 @@ describe("status text and shapes", () => {
     expect(statusHeading(pr({ status: "failing" }), NOW)).toBe(
       "Checks failing",
     );
+  });
+
+  it("omits a reason that repeats the status heading while keeping distinct details", () => {
+    expect(
+      statusDetail(
+        pr({
+          status: "merged",
+          mergedAt: minutesAgo(14),
+          reason: "Merged",
+          checks: [check("build", "passed")],
+          expiresAt: NOW + 46 * 60_000,
+        }),
+        NOW,
+      ),
+    ).toBe("1 of 1 check passed. Leaves the sidebar in 46 minutes.");
+    expect(
+      statusDetail(
+        pr({
+          status: "ready",
+          reason: "Ready to merge",
+          checks: [check("build", "passed")],
+        }),
+        NOW,
+      ),
+    ).toBe("1 of 1 check passed.");
+    expect(
+      statusDetail(
+        pr({
+          status: "draft",
+          reason: "Draft",
+          checks: [],
+        }),
+        NOW,
+      ),
+    ).toBe("No checks.");
+    expect(
+      statusDetail(
+        pr({
+          status: "closed",
+          closedAt: minutesAgo(5),
+          reason: "Closed without merging",
+          checks: [],
+        }),
+        NOW,
+      ),
+    ).toBe("Closed without merging. No checks.");
+    expect(
+      statusReason(
+        { status: "ready", reason: "Ready to merge" },
+        "Your review was requested",
+      ),
+    ).toBe("Ready to merge");
   });
 
   it("maps statuses to GitHub's four shapes", () => {

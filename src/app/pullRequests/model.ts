@@ -98,12 +98,44 @@ const sentence = (text: string) => {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 };
 
+const normalizeLabel = (text: string) =>
+  text.trim().replace(/\.$/, "").toLowerCase();
+
 /**
- * The line under the heading: why the status is what it is, how many checks
- * passed, and for a settled pull request when it leaves the sidebar.
+ * `pr.reason` when it adds information beyond `heading`, or null when it is
+ * empty or repeats the status heading (such as `"Merged"` under `"Merged 14
+ * minutes ago"`, `"Ready to merge"`, or `"Draft"`).
+ */
+export function statusReason(
+  pr: Pick<TrackedPullRequest, "status" | "reason">,
+  heading: string,
+): string | null {
+  const reason = pr.reason?.trim() || null;
+  if (!reason) return null;
+  const normalized = normalizeLabel(reason);
+  const normalizedHeading = normalizeLabel(heading);
+  const baseHeading = normalizeLabel(STATUS_HEADING[pr.status]);
+  if (
+    normalized === normalizedHeading ||
+    (normalized === baseHeading &&
+      (normalizedHeading === baseHeading ||
+        normalizedHeading.startsWith(`${baseHeading} `)))
+  )
+    return null;
+  return reason;
+}
+
+/**
+ * The line under the heading: why the status is what it is (when not already
+ * stated by the heading), how many checks passed, and for a settled pull
+ * request when it leaves the sidebar.
  */
 export function statusDetail(pr: TrackedPullRequest, now: number): string {
-  return [pr.reason, checkSummary(pr.checks), removalNote(pr, now)]
+  return [
+    statusReason(pr, statusHeading(pr, now)),
+    checkSummary(pr.checks),
+    removalNote(pr, now),
+  ]
     .filter((part): part is string => Boolean(part?.trim()))
     .map(sentence)
     .join(" ");

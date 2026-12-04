@@ -352,18 +352,21 @@ describe("a pull request that can't refresh", () => {
 });
 
 describe("a merged or closed pull request", () => {
-  it("says when it settled and when it leaves the sidebar, without auto-refreshing a merged pull request", async () => {
+  it("says when it settled and when it leaves the sidebar, omitting a redundant Merged reason without auto-refreshing", async () => {
     const merged = pr({
       status: "merged",
       mergedAt: minutesAgo(14),
       expiresAt: NOW + 46 * 60_000,
-      reason: "Merged by a maintainer",
+      reason: "Merged",
       checks: [check("build", "passed")],
     });
     const { slot } = mount(merged);
     const view = await slot.findByRole("article");
     expect(view.textContent).toContain("Merged 14 minutes ago");
-    expect(view.textContent).toContain("Leaves the sidebar in 46 minutes.");
+    expect(view.textContent).toContain(
+      "1 of 1 check passed. Leaves the sidebar in 46 minutes.",
+    );
+    expect(view.textContent).not.toContain("Merged.");
     expect(within(view).queryByText("Checked")).toBeNull();
     expect(
       slot.inspection.rpcCalls.filter(
