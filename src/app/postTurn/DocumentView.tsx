@@ -972,46 +972,6 @@ function FindingsModule({
   );
 }
 
-function BeforeAfterModule({
-  mod,
-  path,
-}: {
-  mod: Extract<BriefModule, { type: "beforeAfter" }>;
-  path: string;
-}) {
-  return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-before-after=""
-      className="mt-3.5 mb-0.5 min-w-0"
-    >
-      {mod.title ? (
-        <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-muted-foreground">
-          <Rich text={mod.title} />
-        </p>
-      ) : null}
-      <div className="grid grid-cols-2 gap-6 @max-[28rem]/doc:grid-cols-1 @max-[28rem]/doc:gap-3.5">
-        <div className="border-t border-border pt-2">
-          <p className="m-0 mb-1 text-[12px] font-semibold text-muted-foreground">
-            {mod.beforeLabel ? <Rich text={mod.beforeLabel} /> : "Before"}
-          </p>
-          <p className="m-0 text-[12.5px] leading-[18px] text-foreground/85 [text-wrap:pretty]">
-            <Rich text={mod.before} />
-          </p>
-        </div>
-        <div className="border-t border-(--ws-complete)/55 pt-2">
-          <p className="m-0 mb-1 text-[12px] font-semibold text-(--ws-complete-text)">
-            {mod.afterLabel ? <Rich text={mod.afterLabel} /> : "After"}
-          </p>
-          <p className="m-0 text-[12.5px] leading-[18px] text-foreground/85 [text-wrap:pretty]">
-            <Rich text={mod.after} />
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function BriefChecksModule({
   mod,
   path,
@@ -1379,8 +1339,6 @@ function BriefModules({
             );
           case "findings":
             return <FindingsModule key={i} mod={mod} path={at} />;
-          case "beforeAfter":
-            return <BeforeAfterModule key={i} mod={mod} path={at} />;
           case "checks":
             return <BriefChecksModule key={i} mod={mod} path={at} />;
           case "comparison":

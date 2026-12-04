@@ -1097,17 +1097,17 @@ A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
 and declarative headline), an optional plain-English context sentence, optional
 `artifacts` links, and 1–8 composable modules: grouped single-column `findings`
 with typed marks (`win`, `risk`, `bug`, `note`), plain-English glance lines, and
-expandable technical detail and sources; unboxed `beforeAfter` contrasts;
-`comparison` tables with an optional recommended row; `checks` folded when
-passing and expanded on failure with reported test totals; numbered `review` or
-unblock steps; `discussion` paragraphs collapsed by default behind a disclosure;
-labelled `rows`; copyable code `excerpt` blocks with optional source links;
-`caveat` notices; and extra `links` strips. The renderer also supports existing
-`version: 1` block documents and approval `plan` documents. The validator
-rejects unknown fields, unsafe URL schemes, directory paths, HTML in text,
-oversized fields, and Turn Briefs over 14,000 characters or 8 modules, pointing
-to the field at fault. The composing model must be an AI Gateway model (a Pi
-`vercel-ai-gateway/…` pick) that supports structured JSON Schema outputs.
+expandable technical detail and sources; `comparison` tables with an optional
+recommended row; `checks` folded when passing and expanded on failure with
+reported test totals; numbered `review` or unblock steps; `discussion`
+paragraphs collapsed by default behind a disclosure; labelled `rows`; copyable
+code `excerpt` blocks with optional source links; `caveat` notices; and extra
+`links` strips. The renderer also supports existing `version: 1` block documents
+and approval `plan` documents. The validator rejects unknown fields, unsafe URL
+schemes, directory paths, HTML in text, oversized fields, and Turn Briefs over
+14,000 characters or 8 modules, pointing to the field at fault. The composing
+model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick) that
+supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

@@ -732,7 +732,7 @@ describe("BriefDocument (version 2)", () => {
     expect(paths).toContain("modules[5].items[0].url");
   });
 
-  it("validates Canvas brief modules (grouped typed findings, beforeAfter, review, discussion, artifacts)", () => {
+  it("validates Canvas brief modules (grouped typed findings, comparison, review, discussion, artifacts)", () => {
     const canvasBrief: BriefDocument = {
       version: 2,
       kind: "brief",
@@ -752,13 +752,6 @@ describe("BriefDocument (version 2)", () => {
             },
             { cells: ["In-memory poller", "None", "Single-node only"] },
           ],
-        },
-        {
-          type: "beforeAfter",
-          before:
-            "Two replicas could run the same scheduled sweep simultaneously.",
-          after:
-            "Postgres lease rows ensure one replica claims each scheduled sweep.",
         },
         {
           type: "findings",
@@ -824,8 +817,6 @@ describe("BriefDocument (version 2)", () => {
     expect(text).toContain(
       "Queue worker recovers pending jobs without duplicates",
     );
-    expect(text).toContain("- Before: Two replicas could run");
-    expect(text).toContain("- After: Postgres lease rows ensure");
     expect(text).toContain(
       "- [win] Lease claims commit in the same transaction",
     );
@@ -867,5 +858,18 @@ describe("BriefDocument (version 2)", () => {
       ],
     });
     expect(withSeverityAndLocation.ok).toBe(false);
+
+    const withRetiredBeforeAfter = validateDocument({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "beforeAfter",
+          before: "Old behavior",
+          after: "New behavior",
+        },
+      ],
+    });
+    expect(withRetiredBeforeAfter.ok).toBe(false);
   });
 });

@@ -722,11 +722,6 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       lead: "The agent moved cache clearing ahead of reconnect resolution and verified the suite.",
       modules: [
         {
-          type: "beforeAfter",
-          before: "Fast reconnects served cached rows for five seconds.",
-          after: "Every reconnect clears stale entries before resolving.",
-        },
-        {
           type: "checks",
           items: [
             {
@@ -795,14 +790,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       "The agent moved cache clearing",
     );
     expect(briefEl.querySelector("[data-doc-brief-body]")).not.toBeNull();
-    expect(header.querySelector("[data-doc-before-after]")).toBeNull();
-    // Unboxed Before / After renders both columns.
-    expect(
-      briefEl.querySelector("[data-doc-before-after]")?.textContent,
-    ).toContain("Fast reconnects served cached rows");
-    expect(
-      briefEl.querySelector("[data-doc-before-after]")?.textContent,
-    ).toContain("Every reconnect clears stale entries");
+    expect(header.querySelector("[data-doc-checks]")).toBeNull();
     // Failing checks auto-open with neutral outer border (no redundant red border).
     const checks =
       briefEl.querySelector<HTMLDetailsElement>("[data-doc-checks]")!;

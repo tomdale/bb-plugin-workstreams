@@ -54,7 +54,6 @@ Inline formatting in text fields:
 
 Compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened (total JSON <= ${BRIEF_LIMITS.chars.toLocaleString("en-US")} chars):
 - \`comparison\`: compact full-width benchmark or options table (2–${BRIEF_LIMITS.comparisonColumns} columns, 1–${BRIEF_LIMITS.comparisonRows} rows, <= ${BRIEF_LIMITS.comparisonCell} chars/cell). Mark at most one row \`recommended: true\`. Leave \`title\` "" when \`lead\` already introduces the table. Optional \`note\` (<= ${BRIEF_LIMITS.comparisonNote}) states decision boundaries or measurement scope.
-- \`beforeAfter\`: unboxed two-column contrast when system or UI behavior changed clearly from an old state to a new state (\`before\` and \`after\` <= ${BRIEF_LIMITS.beforeAfterText} chars each; leave \`beforeLabel\`/\`afterLabel\` "" for "Before"/"After").
 - \`checks\`: ONLY real executed verification commands, test suites, builds, typechecks, lints, or smoke checks (1–${BRIEF_LIMITS.checks} items). NEVER list "files I read", "code inspection", or "manual review" as checks. Use short human names (never a full shell command), set \`passed\`/\`failed\`/\`skipped\` ONLY when numeric test counts were reported (otherwise -1), short \`detail\` (<= ${BRIEF_LIMITS.checkDetail}), short \`scope\` ("local", "CI"), and leave \`title\` "" so the folded summary derives from results.
 - \`findings\`: single-column stacked rows grouped under meaningful headings (for example, "What worked" and "Prompt constraint", "Root causes" and "Debug UI mismatch", "Shipped", or "Why pg-boss wins" and "Trade-off to watch"). Use separate \`findings\` modules for separate groups (1–${BRIEF_LIMITS.findingItems} items per group):
   - \`kind\`: "win" (worked/shipped), "risk" (constraint/trade-off/watch), "bug" (defect/root cause), or "note" (neutral point).
@@ -128,19 +127,6 @@ const BRIEF_MODULE_VARIANTS = [
           },
         },
       },
-    },
-  },
-  {
-    type: "object",
-    additionalProperties: false,
-    required: ["type", "title", "beforeLabel", "afterLabel", "before", "after"],
-    properties: {
-      type: { type: "string", const: "beforeAfter" },
-      title: { type: "string" },
-      beforeLabel: { type: "string" },
-      afterLabel: { type: "string" },
-      before: { type: "string" },
-      after: { type: "string" },
     },
   },
   {
@@ -539,25 +525,6 @@ function normalizeBriefModule(
         title:
           typeof m.title === "string" ? parseInlineMarkdown(m.title) : m.title,
         items,
-      };
-    }
-    case "beforeAfter": {
-      const title = optString(m.title);
-      const beforeLabel = optString(m.beforeLabel);
-      const afterLabel = optString(m.afterLabel);
-      return {
-        type: "beforeAfter",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
-        ...(beforeLabel
-          ? { beforeLabel: parseInlineMarkdown(beforeLabel) }
-          : {}),
-        ...(afterLabel ? { afterLabel: parseInlineMarkdown(afterLabel) } : {}),
-        before:
-          typeof m.before === "string"
-            ? parseInlineMarkdown(m.before)
-            : m.before,
-        after:
-          typeof m.after === "string" ? parseInlineMarkdown(m.after) : m.after,
       };
     }
     case "checks": {

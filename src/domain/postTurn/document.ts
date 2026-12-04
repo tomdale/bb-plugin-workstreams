@@ -77,8 +77,6 @@ export const BRIEF_LIMITS = {
   findingDetail: 400,
   findingAction: 200,
   findingSources: 6,
-  beforeAfterLabel: 40,
-  beforeAfterText: 320,
   checks: 20,
   checkDetail: 240,
   comparisonColumns: 5,
@@ -321,14 +319,6 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     type: z.literal("findings"),
     title: richText,
     items: z.array(findingItem).min(1),
-  }),
-  z.strictObject({
-    type: z.literal("beforeAfter"),
-    title: richText.optional(),
-    beforeLabel: richText.optional(),
-    afterLabel: richText.optional(),
-    before: richText,
-    after: richText,
   }),
   z.strictObject({
     type: z.literal("checks"),
@@ -899,21 +889,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             );
           });
           break;
-        case "beforeAfter":
-          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          optional(
-            mod.beforeLabel,
-            `${at}.beforeLabel`,
-            BRIEF_LIMITS.beforeAfterLabel,
-          );
-          optional(
-            mod.afterLabel,
-            `${at}.afterLabel`,
-            BRIEF_LIMITS.beforeAfterLabel,
-          );
-          text(mod.before, `${at}.before`, BRIEF_LIMITS.beforeAfterText);
-          text(mod.after, `${at}.after`, BRIEF_LIMITS.beforeAfterText);
-          break;
         case "checks":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           optional(mod.scope, `${at}.scope`, DOCUMENT_LIMITS.title);
@@ -1427,20 +1402,6 @@ function briefText(brief: BriefDocument): string[] {
             }`,
           );
         }
-        out.push(lines.join("\n"));
-        break;
-      }
-      case "beforeAfter": {
-        const lines: string[] = [];
-        if (mod.title) lines.push(richMarkdown(mod.title), "");
-        const beforeLabel = mod.beforeLabel
-          ? richMarkdown(mod.beforeLabel)
-          : "Before";
-        const afterLabel = mod.afterLabel
-          ? richMarkdown(mod.afterLabel)
-          : "After";
-        lines.push(`- ${beforeLabel}: ${richMarkdown(mod.before)}`);
-        lines.push(`- ${afterLabel}: ${richMarkdown(mod.after)}`);
         out.push(lines.join("\n"));
         break;
       }

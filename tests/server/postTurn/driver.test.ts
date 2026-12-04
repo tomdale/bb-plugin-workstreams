@@ -222,15 +222,6 @@ describe("runPresentation", () => {
         lead: "To explain stale reads after fast reconnects, the agent audited the sync client and moved cache clearing ahead of resume.",
         modules: [
           {
-            type: "beforeAfter",
-            title: "",
-            beforeLabel: "",
-            afterLabel: "",
-            before:
-              "Fast reconnects returned stale rows for up to five seconds.",
-            after: "Every reconnect clears stale entries before resolving.",
-          },
-          {
             type: "findings",
             title: "Root causes",
             items: [
@@ -314,18 +305,17 @@ describe("runPresentation", () => {
     if (!isBriefDocument(outcome.document)) throw new Error("expected brief");
     // Missing review steps from recap.review are inserted right before Discussion.
     expect(outcome.document.modules.map((m) => m.type)).toEqual([
-      "beforeAfter",
       "findings",
       "links",
       "review",
       "discussion",
     ]);
-    expect(outcome.document.modules[2]).toEqual({
+    expect(outcome.document.modules[1]).toEqual({
       type: "links",
       title: "Artifacts",
       items: [{ label: "Extra screenshot", file: "/tmp/extra.png" }],
     });
-    expect(outcome.document.modules[3]).toEqual({
+    expect(outcome.document.modules[2]).toEqual({
       type: "review",
       items: ["Confirm reconnect behavior"],
     });
