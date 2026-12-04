@@ -26,6 +26,7 @@ import {
   subscribeThreadSubmitted,
   wasWorkstreamsInteractionDismissed,
 } from "./advanceOnSend.ts";
+import { announceSendAdvance } from "./moveNotice.ts";
 
 /**
  * Brief delay before navigating after a send or submission so click/key events
@@ -52,6 +53,7 @@ const ACTIVE_RUNNING_STATUSES: ReadonlySet<string> = new Set([
 
 type PendingAdvance = {
   readonly fromThreadId: string;
+  readonly fromTitle: string;
   readonly target: string;
 };
 
@@ -131,6 +133,20 @@ function AdvanceOnSendActive(): null {
     return leaving;
   };
 
+  const openTarget = (
+    fromThreadId: string,
+    fromTitle: string,
+    target: string,
+    openedTitle: string,
+  ) => {
+    navigateRef.current.toThread(target);
+    announceSendAdvance({
+      fromTitle,
+      openedTitle,
+      goBack: () => navigateRef.current.toThread(fromThreadId),
+    });
+  };
+
   const scheduleAdvance = (
     fromThreadId: string,
     priorReading?: UpNextReading | null,
@@ -148,7 +164,11 @@ function AdvanceOnSendActive(): null {
     const leaving = collectLeaving(projection, order, fromThreadId, now);
     const target = nextUpNextThread(projection, order, fromThreadId, leaving);
     if (!target) return;
-    const entry: PendingAdvance = { fromThreadId, target };
+    const entry: PendingAdvance = {
+      fromThreadId,
+      fromTitle: titleOf(projection, fromThreadId),
+      target,
+    };
     pendingRef.current = entry;
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
@@ -156,9 +176,17 @@ function AdvanceOnSendActive(): null {
       pendingRef.current = null;
       if (routeRef.current !== entry.fromThreadId) return;
       const current = readUpNextRef.current();
+      const fromTitle =
+        current.projection.rowOf.get(entry.fromThreadId)?.thread.displayTitle ??
+        entry.fromTitle;
       const row = current.projection.rowOf.get(entry.target);
       if (row && !isRunning(row.thread)) {
-        navigateRef.current.toThread(entry.target);
+        openTarget(
+          entry.fromThreadId,
+          fromTitle,
+          entry.target,
+          row.thread.displayTitle,
+        );
         return;
       }
       // Target left or started running during the brief delay; try the next one.
@@ -175,7 +203,14 @@ function AdvanceOnSendActive(): null {
         entry.fromThreadId,
         fallbackLeaving,
       );
-      if (fallback) navigateRef.current.toThread(fallback);
+      if (fallback) {
+        openTarget(
+          entry.fromThreadId,
+          fromTitle,
+          fallback,
+          titleOf(current.projection, fallback),
+        );
+      }
     }, ADVANCE_ON_SEND_DELAY_MS);
   };
 
@@ -233,3 +268,6 @@ function AdvanceOnSendActive(): null {
 
   return null;
 }
+
+const titleOf = (projection: Projection<PluginSidebarThread>, id: string) =>
+  projection.rowOf.get(id)?.thread.displayTitle ?? "Untitled thread";

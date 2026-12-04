@@ -1,14 +1,17 @@
 /**
- * The toast that says why the thread in view changed under the user. Moving on
- * after the open thread leaves (see `AdvanceAfterLeaving`) happens however it
- * left, including a script, another device, or another plugin archiving or
- * snoozing it, so the user is told what left and where they are now, and can
- * undo it: Undo unarchives or wakes the thread and opens it again.
+ * Toasts that explain why the thread in view changed under the user:
+ * - `announceMove`: moving on after the open thread leaves (see
+ *   `AdvanceAfterLeaving`), with Undo to unarchive or wake and reopen it.
+ * - `announceSendAdvance`: moving on after sending a message or submitting a
+ *   card (see `AdvanceOnSend`), with Go back to reopen the thread sent from.
  */
 import { toast } from "sonner";
 
-/** Longest title the toast quotes before cutting it short. */
+/** Longest title a move toast quotes before cutting it short. */
 const TITLE_MAX = 60;
+
+/** Stable toast id so rapid advance-on-send moves replace one toast in place. */
+export const ADVANCE_ON_SEND_TOAST_ID = "workstreams:advance-on-send";
 
 const quote = (title: string) =>
   `“${title.length <= TITLE_MAX ? title : `${title.slice(0, TITLE_MAX - 1)}…`}”`;
@@ -33,6 +36,26 @@ export function announceMove(move: Move): void {
           .catch((cause: unknown) =>
             toast.error(cause instanceof Error ? cause.message : String(cause)),
           );
+      },
+    },
+  });
+}
+
+export type SendAdvance = {
+  readonly fromTitle: string;
+  readonly openedTitle: string;
+  /** Reopens the thread the user sent from. */
+  readonly goBack: () => void;
+};
+
+export function announceSendAdvance(advance: SendAdvance): void {
+  toast(`Opened ${quote(advance.openedTitle)}`, {
+    id: ADVANCE_ON_SEND_TOAST_ID,
+    description: `From ${quote(advance.fromTitle)}`,
+    action: {
+      label: "Go back",
+      onClick: () => {
+        advance.goBack();
       },
     },
   });

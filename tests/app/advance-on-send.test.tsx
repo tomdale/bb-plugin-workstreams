@@ -4,7 +4,9 @@ import { act, cleanup, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
+const toast = vi.hoisted(() => vi.fn());
 const routeState = vi.hoisted(() => ({ threadId: null as string | null }));
+vi.mock("sonner", () => ({ toast }));
 vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@get-bb/plugin-sdk/app")>()),
   useBbContext: () => ({ projectId: null, threadId: routeState.threadId }),
@@ -33,6 +35,7 @@ import {
   resetAdvanceOnSendState,
   trackWorkstreamsInteraction,
 } from "../../src/app/upNext/advanceOnSend.ts";
+import { ADVANCE_ON_SEND_TOAST_ID } from "../../src/app/upNext/moveNotice.ts";
 import { NextUpCommandBridge } from "../../src/app/upNext/NextUpCommand.tsx";
 import { publishSidebarUpNext } from "../../src/app/upNext/sidebarOrder.ts";
 import { parsePrefs } from "../../src/domain/prefs.ts";
@@ -40,6 +43,7 @@ import { emptyState, section, sidebarThread } from "./fixtures.ts";
 
 afterEach(() => {
   cleanup();
+  toast.mockClear();
   routeState.threadId = null;
   publishSidebarUpNext(null);
   resetAdvanceOnSendState();
@@ -637,6 +641,69 @@ it("falls back to the next Up Next thread if the chosen target starts running du
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "other" },
   ]);
+  expect(toast).toHaveBeenCalledWith(
+    "Opened “Title other”",
+    expect.objectContaining({
+      id: ADVANCE_ON_SEND_TOAST_ID,
+      description: "From “Title ask”",
+    }),
+  );
+});
+
+it("shows a toast with Go back that reopens the thread you sent from and replaces prior advance toasts", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({ viewed: "beta" });
+
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+
+  expect(toast).toHaveBeenCalledOnce();
+  const [title, options] = toast.mock.calls[0]!;
+  expect(title).toBe("Opened “Title other”");
+  expect(options.id).toBe(ADVANCE_ON_SEND_TOAST_ID);
+  expect(options.description).toBe("From “Title beta”");
+  expect(options.action.label).toBe("Go back");
+
+  await act(async () => options.action.onClick());
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+    { method: "toThread", threadId: "beta" },
+  ]);
+
+  // Advancing again from another thread reuses the same toast id so toasts do not stack.
+  await act(async () => {
+    routeState.threadId = "other";
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await act(async () => notifyThreadSubmitted("other"));
+  await waitDelay();
+
+  expect(toast).toHaveBeenCalledTimes(2);
+  const [secondTitle, secondOptions] = toast.mock.calls[1]!;
+  expect(secondTitle).toBe("Opened “Title ask”");
+  expect(secondOptions.id).toBe(ADVANCE_ON_SEND_TOAST_ID);
+  expect(secondOptions.description).toBe("From “Title other”");
+});
+
+it("shows no toast when staying put or when the user navigated away during the delay", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const alone = await mount({
+    viewed: "ask",
+    threads: [sidebarThread("ask", waitingOnUser(300))],
+  });
+  await act(async () => publishSidebarUpNext(["ask"]));
+  await act(async () => notifyThreadSubmitted("ask"));
+  await waitDelay();
+  expect(toast).not.toHaveBeenCalled();
+
+  const cancelled = await mount({ viewed: "beta" });
+  await act(async () => notifyThreadSubmitted("beta"));
+  await act(async () => {
+    routeState.threadId = "ask";
+    cancelled.rerender(<Host sidebar={cancelled.sidebar} />);
+  });
+  await waitDelay();
+  expect(toast).not.toHaveBeenCalled();
 });
 
 it("reacts to realtime preference changes without reloading", async () => {

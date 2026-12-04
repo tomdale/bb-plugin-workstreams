@@ -480,9 +480,10 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    With **Advance after sending** enabled in **Settings → Workstreams → Up
    Next**, sending a message, clicking a recap next action, or submitting a
    question, approval, review, or plan card in the active thread also opens the
-   next Up Next thread, keeping the current thread open when Up Next has no
-   other thread. Child threads do not appear as separate Up Next entries; find
-   them under their parent in your workstream.
+   next Up Next thread and shows a toast with **Go back** to reopen the thread
+   you sent from, keeping the current thread open when Up Next has no other
+   thread. Child threads do not appear as separate Up Next entries; find them
+   under their parent in your workstream.
    - **Focus:** While a focused workstream has a thread that needs your answer
      or review, Up Next applies these rules to focused workstreams' threads only
      and marks its header with the focus icon.
