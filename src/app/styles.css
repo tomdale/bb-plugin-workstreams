@@ -1976,6 +1976,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-slack-row:hover {
     background: var(--ws-slack-row-hover);
   }
+  .ws-slack-thread-rule {
+    background: var(--ws-slack-header-border);
+  }
   .ws-slack-avatar {
     background: var(--ws-slack-avatar-0-bg);
     color: var(--ws-slack-avatar-0-fg);

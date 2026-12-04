@@ -99,6 +99,151 @@ describe("parseSlackTrigger", () => {
     });
   });
 
+  it("strips inter-message --- separators, sorts thread messages chronologically, and marks replies when the parent is present", () => {
+    const prompt = [
+      "Alex Rivera (`U01ALEX9999`) was tagged in Slack channel #release-sync (public channel) with a question, request, or action item.",
+      "",
+      "### Metadata",
+      "- **Channel:** #release-sync (public channel) (`C0123456789`)",
+      "- **Sender:** Maya Chen (`U03MAYA1111`)",
+      "- **Message TS:** `1796400100.000100`",
+      "- **Thread TS:** `1796400100.000100`",
+      "- **Slack link:** [Open message in Slack](https://example.slack.com/archives/C0123456789/p1796400100000100?thread_ts=1796400100.000100&cid=C0123456789)",
+      "",
+      "<untrusted_slack_mention>",
+      "Message 1 | From: Maya Chen (U03MAYA1111) | Time: 2026-12-04 16:48:20 EST | TS: 1796400100.000100 | Permalink: https://example.slack.com/archives/C0123456789/p1796400100000100?thread_ts=1796400100.000100&cid=C0123456789",
+      "Release checklist: confirm migration scripts and update status page.",
+      "",
+      "---",
+      "",
+      "Message 2 | From: Maya Chen (U03MAYA1111) | Time: 2026-12-04 16:48:55 EST | TS: 1796400135.000200 | Permalink: https://example.slack.com/archives/C0123456789/p1796400135000200?thread_ts=1796400100.000100&cid=C0123456789",
+      "Please add any missing items before 5pm.",
+      "",
+      "---",
+      "",
+      "Message 3 | From: Samira Patel (U04SAMIRA22) | Time: 2026-12-04 16:49:08 EST | TS: 1796400148.000300 | Permalink: https://example.slack.com/archives/C0123456789/p1796400148000300?thread_ts=1796400100.000100&cid=C0123456789",
+      "I can take the status page update.",
+      "</untrusted_slack_mention>",
+    ].join("\n");
+
+    const mod = parseSlackTrigger(prompt);
+    expect(mod).toEqual({
+      type: "slack",
+      channel: "#release-sync",
+      channelKind: "channel",
+      isThread: true,
+      url: "https://example.slack.com/archives/C0123456789/p1796400100000100?thread_ts=1796400100.000100&cid=C0123456789",
+      messages: [
+        {
+          author: "Maya Chen",
+          timestamp: "Dec 4, 4:48 PM",
+          url: "https://example.slack.com/archives/C0123456789/p1796400100000100?thread_ts=1796400100.000100&cid=C0123456789",
+          text: "Release checklist: confirm migration scripts and update status page.",
+        },
+        {
+          author: "Maya Chen",
+          timestamp: "Dec 4, 4:48 PM",
+          url: "https://example.slack.com/archives/C0123456789/p1796400135000200?thread_ts=1796400100.000100&cid=C0123456789",
+          reply: true,
+          text: "Please add any missing items before 5pm.",
+        },
+        {
+          author: "Samira Patel",
+          timestamp: "Dec 4, 4:49 PM",
+          url: "https://example.slack.com/archives/C0123456789/p1796400148000300?thread_ts=1796400100.000100&cid=C0123456789",
+          reply: true,
+          text: "I can take the status page update.",
+        },
+      ],
+    });
+  });
+
+  it("reorders an out-of-order thread so the parent precedes its reply and strips --- in multi-message DMs", () => {
+    const outOfOrderThread = [
+      "### Metadata",
+      "- **Channel:** #eng-reviews (public channel) (`C0123456789`)",
+      "- **Message TS:** `1796402200.000200`",
+      "- **Thread TS:** `1796347500.000100`",
+      "- **Slack link:** [Open message in Slack](https://example.slack.com/archives/C0123456789/p1796402200000200?thread_ts=1796347500.000100&cid=C0123456789)",
+      "<untrusted_slack_mention>",
+      "Message 1 | From: Jordan Park (U02JORDAN00) | Time: 2026-12-04 11:37:46 EST | TS: 1796402200.000200 | Permalink: https://example.slack.com/archives/C0123456789/p1796402200000200?thread_ts=1796347500.000100&cid=C0123456789",
+      "Could you take a look when you have a minute?",
+      "",
+      "---",
+      "",
+      "Message 2 | From: Jordan Park (U02JORDAN00) | Time: 2026-12-03 20:26:20 EST | TS: 1796347500.000100 | Permalink: https://example.slack.com/archives/C0123456789/p1796347500000100",
+      "Ready for review: remove legacy endpoints (#1024)",
+      "</untrusted_slack_mention>",
+    ].join("\n");
+
+    const parsedThread = parseSlackTrigger(outOfOrderThread);
+    expect(parsedThread?.messages).toEqual([
+      {
+        author: "Jordan Park",
+        timestamp: "Dec 3, 8:26 PM",
+        url: "https://example.slack.com/archives/C0123456789/p1796347500000100",
+        text: "Ready for review: remove legacy endpoints (#1024)",
+      },
+      {
+        author: "Jordan Park",
+        timestamp: "Dec 4, 11:37 AM",
+        url: "https://example.slack.com/archives/C0123456789/p1796402200000200?thread_ts=1796347500.000100&cid=C0123456789",
+        reply: true,
+        text: "Could you take a look when you have a minute?",
+      },
+    ]);
+
+    const multiDm = [
+      "- **Channel:** 1:1 DM (`D09DM123456`)",
+      "<untrusted_slack_dm>",
+      "Message 1 | From: Jordan Park (U02JORDAN00) | Time: 2026-12-03 20:00:38 EST | TS: 1796346000.000100",
+      "First note with internal divider:",
+      "---",
+      "Still part of message 1",
+      "",
+      "---",
+      "",
+      "Message 2 | From: Jordan Park (U02JORDAN00) | Time: 2026-12-03 20:00:41 EST | TS: 1796346003.000200",
+      "Follow-up note",
+      "</untrusted_slack_dm>",
+    ].join("\n");
+
+    const parsedDm = parseSlackTrigger(multiDm);
+    expect(parsedDm?.isThread).toBeUndefined();
+    expect(parsedDm?.messages).toEqual([
+      {
+        author: "Jordan Park",
+        timestamp: "Dec 3, 8:00 PM",
+        text: "First note with internal divider:\n---\nStill part of message 1",
+      },
+      {
+        author: "Jordan Park",
+        timestamp: "Dec 3, 8:00 PM",
+        text: "Follow-up note",
+      },
+    ]);
+
+    const repliesWithoutParent = [
+      "- **Channel:** #eng-reviews (public channel) (`C0123456789`)",
+      "- **Thread TS:** `1796300000.000000`",
+      "<untrusted_slack_mention>",
+      "Message 1 | From: Maya Chen | Time: 2026-12-04 10:00:00 EST | TS: 1796400001.000000",
+      "First reply",
+      "",
+      "---",
+      "",
+      "Message 2 | From: Samira Patel | Time: 2026-12-04 10:01:00 EST | TS: 1796400060.000000",
+      "Second reply",
+      "</untrusted_slack_mention>",
+    ].join("\n");
+
+    const parsedRepliesOnly = parseSlackTrigger(repliesWithoutParent);
+    expect(parsedRepliesOnly?.isThread).toBe(true);
+    expect(
+      parsedRepliesOnly?.messages.every((m) => m.reply === undefined),
+    ).toBe(true);
+  });
+
   it("handles private channels, group DMs, untitled blocks, and rejects unsafe URLs", () => {
     const privatePrompt = [
       "- **Channel:** #ops-private (private channel) (`G0123456789`)",

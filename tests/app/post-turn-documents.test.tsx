@@ -1308,6 +1308,82 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
   });
 
+  it("renders a Slack thread reply divider and keeps the first reply ungrouped from the parent", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Drafted checklist additions for the release sync thread",
+      },
+      lead: "A reply adding missing release checklist items is ready for review.",
+      modules: [
+        {
+          type: "slack",
+          channel: "#release-sync",
+          channelKind: "channel",
+          isThread: true,
+          url: "https://example.slack.com/archives/C01/p1796400100000100?thread_ts=1796400100.000100",
+          messages: [
+            {
+              author: "Maya Chen",
+              timestamp: "Dec 4, 4:48 PM",
+              text: "Release checklist: confirm migration scripts and update status page.",
+            },
+            {
+              author: "Maya Chen",
+              timestamp: "Dec 4, 4:48 PM",
+              reply: true,
+              text: "Please add any missing items before 5pm.",
+            },
+            {
+              author: "Maya Chen",
+              timestamp: "Dec 4, 4:49 PM",
+              reply: true,
+              text: "Also ping if dates need to shift.",
+            },
+            {
+              author: "Samira Patel",
+              timestamp: "Dec 4, 4:50 PM",
+              reply: true,
+              text: "I can take the status page update.",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-slack]")).not.toBeNull(),
+    );
+    const slack = target.querySelector("[data-doc-slack]")!;
+    const divider = slack.querySelector("[data-slack-thread-divider]");
+    expect(divider?.textContent).toContain("3 replies");
+
+    const rows = slack.querySelectorAll("[data-slack-message]");
+    expect(rows).toHaveLength(4);
+    // Parent message
+    expect(rows[0]?.hasAttribute("data-slack-reply")).toBe(false);
+    expect(rows[0]?.hasAttribute("data-slack-grouped")).toBe(false);
+    // First reply is by the same author as the parent, yet stays ungrouped below the divider.
+    expect(rows[1]?.hasAttribute("data-slack-reply")).toBe(true);
+    expect(rows[1]?.hasAttribute("data-slack-grouped")).toBe(false);
+    expect(rows[1]?.querySelector("[data-slack-author]")?.textContent).toBe(
+      "Maya Chen",
+    );
+    // Second consecutive reply by the same author on the same day groups cleanly.
+    expect(rows[2]?.hasAttribute("data-slack-reply")).toBe(true);
+    expect(rows[2]?.hasAttribute("data-slack-grouped")).toBe(true);
+    expect(rows[2]?.querySelector("[data-slack-author]")).toBeNull();
+    // Third reply by a different author starts a new ungrouped row.
+    expect(rows[3]?.hasAttribute("data-slack-reply")).toBe(true);
+    expect(rows[3]?.hasAttribute("data-slack-grouped")).toBe(false);
+    expect(rows[3]?.querySelector("[data-slack-author]")?.textContent).toBe(
+      "Samira Patel",
+    );
+  });
+
   it("inherits the workstream accent color across brief title and headings without dimming the subtitle", async () => {
     const target = row(T1);
     const brief = {

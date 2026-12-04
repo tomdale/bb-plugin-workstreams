@@ -1365,6 +1365,13 @@ describe("checkBriefCompleteness", () => {
               url: "https://example.slack.com/archives/C01/p1796409616000100",
               text: "CI green; assigned @alex on <details>",
             },
+            {
+              author: "Release Bot",
+              bot: true,
+              timestamp: "Dec 4, 1:41 PM",
+              reply: true,
+              text: "Follow-up reply in thread",
+            },
           ],
         },
       ],
@@ -1378,6 +1385,8 @@ describe("checkBriefCompleteness", () => {
       "**Release Bot** (APP) [Dec 4, 1:40 PM](https://example.slack.com/archives/C01/p1796409616000100)",
     );
     expect(text).toContain("> CI green; assigned @alex on <details>");
+    expect(text).toContain("\n\n1 reply\n\n");
+    expect(text).toContain("> Follow-up reply in thread");
 
     expect(
       validateDocument({

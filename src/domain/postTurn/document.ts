@@ -405,6 +405,7 @@ const slackMessageItem = z.strictObject({
   bot: z.boolean().optional(),
   timestamp: z.string().min(1).optional(),
   url: z.string().min(1).optional(),
+  reply: z.boolean().optional(),
   text: z.string().min(1),
 });
 export type SlackMessageItem = z.infer<typeof slackMessageItem>;
@@ -1953,7 +1954,15 @@ function briefText(brief: BriefDocument): string[] {
           ? `${location} ([Open in Slack](${mod.url}))`
           : location;
         const blocks: string[] = [header];
-        for (const msg of mod.messages) {
+        const firstReplyIdx = mod.messages.findIndex(
+          (msg) => msg.reply === true,
+        );
+        const replyCount =
+          firstReplyIdx > 0 ? mod.messages.length - firstReplyIdx : 0;
+        mod.messages.forEach((msg, idx) => {
+          if (firstReplyIdx > 0 && idx === firstReplyIdx) {
+            blocks.push(replyCount === 1 ? "1 reply" : `${replyCount} replies`);
+          }
           const meta = [
             msg.bot ? `**${msg.author}** (APP)` : `**${msg.author}**`,
             msg.timestamp
@@ -1969,7 +1978,7 @@ function briefText(brief: BriefDocument): string[] {
             .map((line) => (line ? `> ${line}` : ">"))
             .join("\n");
           blocks.push(`${meta}\n${quoted}`);
-        }
+        });
         out.push(blocks.join("\n\n"));
         break;
       }

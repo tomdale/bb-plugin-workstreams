@@ -136,7 +136,7 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
 - \`review\`: numbered review steps on \`review\` turns (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
-- \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
+- \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change; \`summary\` says in one sentence why it is worth doing.
@@ -455,12 +455,13 @@ const BRIEF_MODULE_VARIANTS = [
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["author", "bot", "timestamp", "url", "text"],
+          required: ["author", "bot", "timestamp", "url", "reply", "text"],
           properties: {
             author: { type: "string" },
             bot: { type: "boolean" },
             timestamp: { type: "string" },
             url: { type: "string" },
+            reply: { type: "boolean" },
             text: { type: "string" },
           },
         },
@@ -1197,6 +1198,7 @@ function normalizeBriefModule(
             ...(entry.bot === true ? { bot: true } : {}),
             ...(timestamp ? { timestamp } : {}),
             ...(msgUrl ? { url: msgUrl } : {}),
+            ...(entry.reply === true ? { reply: true } : {}),
             text,
           };
         })

@@ -19,6 +19,41 @@ const UNTRUSTED_SLACK_TAG =
 
 const MESSAGE_HEADER = /^Message\s+\d+\s*\|(.*)$/i;
 
+const MESSAGE_SEPARATOR = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+
+function cleanSlackTs(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw.trim().replace(/^`|`$/g, "");
+  return /^\d+(?:\.\d+)?$/.test(cleaned) ? cleaned : undefined;
+}
+
+function extractThreadTsFromUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return cleanSlackTs(
+      new URL(url).searchParams.get("thread_ts") ?? undefined,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+function joinMessageBody(
+  bodyLines: readonly string[],
+  stripTrailingSeparator: boolean,
+): string {
+  const lines = [...bodyLines];
+  while (lines.length > 0 && lines.at(-1)!.trim() === "") lines.pop();
+  if (
+    stripTrailingSeparator &&
+    lines.length > 0 &&
+    MESSAGE_SEPARATOR.test(lines.at(-1)!)
+  ) {
+    lines.pop();
+  }
+  return lines.join("\n").trim();
+}
+
 const MONTHS = [
   "Jan",
   "Feb",
@@ -263,14 +298,8 @@ export function parseSlackTrigger(
     tagBlocks.map((b) => b.kind),
   );
 
-  const metaMessageTs = metadataField(userPrompt, "Message TS")?.replace(
-    /^`|`$/g,
-    "",
-  );
-  const metaThreadTs = metadataField(userPrompt, "Thread TS")?.replace(
-    /^`|`$/g,
-    "",
-  );
+  const metaMessageTs = cleanSlackTs(metadataField(userPrompt, "Message TS"));
+  const metaThreadTs = cleanSlackTs(metadataField(userPrompt, "Thread TS"));
   const metaLinkRaw = metadataField(userPrompt, "Slack link");
   const metaLinkMatch = metaLinkRaw
     ? /\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/.exec(metaLinkRaw)
@@ -282,6 +311,7 @@ export function parseSlackTrigger(
     author: string;
     bot: boolean;
     timestamp?: string;
+    ts?: string;
     url?: string;
     body: string;
   }[] = [];
@@ -293,19 +323,21 @@ export function parseSlackTrigger(
       author: string;
       bot: boolean;
       timestamp?: string;
+      ts?: string;
       url?: string;
       bodyLines: string[];
     } | null = null;
     const untitledLines: string[] = [];
 
-    const flush = () => {
+    const flush = (beforeNextHeader: boolean) => {
       if (!current) return;
-      const body = current.bodyLines.join("\n").trim();
+      const body = joinMessageBody(current.bodyLines, beforeNextHeader);
       if (body) {
         rawEntries.push({
           author: current.author,
           bot: current.bot,
           timestamp: current.timestamp,
+          ts: current.ts,
           url: current.url,
           body,
         });
@@ -316,7 +348,7 @@ export function parseSlackTrigger(
     for (const line of lines) {
       const headerMatch = MESSAGE_HEADER.exec(line.trim());
       if (headerMatch) {
-        flush();
+        flush(true);
         const fields = parsePipeHeader(headerMatch[1]!);
         const parsedAuthor = fields.from
           ? parseAuthorField(fields.from)
@@ -330,6 +362,7 @@ export function parseSlackTrigger(
           timestamp: fields.time
             ? formatSlackTimestamp(fields.time)
             : undefined,
+          ts: cleanSlackTs(fields.ts),
           url: validHttpUrl(fields.permalink),
           bodyLines: [],
         };
@@ -338,7 +371,7 @@ export function parseSlackTrigger(
       if (current) current.bodyLines.push(line);
       else untitledLines.push(line);
     }
-    flush();
+    flush(false);
 
     if (rawEntries.length === blockStartCount) {
       const fallbackBody = untitledLines.join("\n").trim();
@@ -355,8 +388,28 @@ export function parseSlackTrigger(
 
   if (rawEntries.length === 0) return null;
 
-  const messages: SlackMessageItem[] = rawEntries
-    .slice(0, BRIEF_LIMITS.slackMessages)
+  const orderedEntries =
+    rawEntries.length > 1 && rawEntries.every((entry) => entry.ts !== undefined)
+      ? [...rawEntries].sort((a, b) => Number(a.ts) - Number(b.ts))
+      : rawEntries;
+
+  const cappedEntries = orderedEntries.slice(0, BRIEF_LIMITS.slackMessages);
+  const threadTs =
+    metaThreadTs ??
+    extractThreadTsFromUrl(metaUrl) ??
+    cappedEntries
+      .map((entry) => extractThreadTsFromUrl(entry.url))
+      .find(Boolean);
+
+  const hasThreadParent = Boolean(
+    threadTs && cappedEntries.some((entry) => entry.ts === threadTs),
+  );
+  const hasThreadReply = Boolean(
+    threadTs &&
+    cappedEntries.some((entry) => entry.ts && entry.ts !== threadTs),
+  );
+
+  const messages: SlackMessageItem[] = cappedEntries
     .map((entry) => {
       const text = normalizeSlackBody(
         entry.body,
@@ -364,11 +417,17 @@ export function parseSlackTrigger(
         recipient.userId,
         selfHandles,
       );
+      const isReply =
+        hasThreadParent &&
+        hasThreadReply &&
+        entry.ts !== undefined &&
+        entry.ts !== threadTs;
       return {
         author: entry.author,
         ...(entry.bot ? { bot: true } : {}),
         ...(entry.timestamp ? { timestamp: entry.timestamp } : {}),
         ...(entry.url ? { url: entry.url } : {}),
+        ...(isReply ? { reply: true } : {}),
         text,
       };
     })
@@ -378,9 +437,11 @@ export function parseSlackTrigger(
 
   const primaryUrl = metaUrl ?? messages[0]?.url;
   const isThread =
+    hasThreadReply ||
     Boolean(
       metaThreadTs && (!metaMessageTs || metaThreadTs !== metaMessageTs),
-    ) || Boolean(primaryUrl && /[?&]thread_ts=/.test(primaryUrl));
+    ) ||
+    Boolean(primaryUrl && /[?&]thread_ts=/.test(primaryUrl));
 
   const cleanSelfHandles = [...selfHandles]
     .map((h) => clip(h, BRIEF_LIMITS.slackHandle))

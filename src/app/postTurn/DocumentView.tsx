@@ -12,6 +12,7 @@
  * HTTP(S) URLs, so a document's content can never become markup.
  */
 import {
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -2275,6 +2276,17 @@ function SlackMark({ className }: { className?: string }) {
   );
 }
 
+function sameSlackCalendarDay(
+  a: string | undefined,
+  b: string | undefined,
+): boolean {
+  if (!a || !b) return true;
+  const dayA = /^([A-Za-z]{3}\s+\d{1,2})\b/.exec(a.trim())?.[1];
+  const dayB = /^([A-Za-z]{3}\s+\d{1,2})\b/.exec(b.trim())?.[1];
+  if (!dayA || !dayB) return true;
+  return dayA === dayB;
+}
+
 function SlackModule({
   mod,
   path,
@@ -2305,6 +2317,10 @@ function SlackModule({
         : channelWithHash;
   }
 
+  const firstReplyIdx = mod.messages.findIndex((msg) => msg.reply === true);
+  const replyCount =
+    firstReplyIdx > 0 ? mod.messages.length - firstReplyIdx : 0;
+
   return (
     <section
       {...{ [PATH]: path }}
@@ -2329,77 +2345,103 @@ function SlackModule({
       <ol className="m-0 flex list-none flex-col py-2">
         {mod.messages.map((msg, i) => {
           const prev = i > 0 ? mod.messages[i - 1] : null;
+          const startsReplies = firstReplyIdx > 0 && i === firstReplyIdx;
           const grouped = Boolean(
             prev &&
+            !startsReplies &&
             prev.author === msg.author &&
-            Boolean(prev.bot) === Boolean(msg.bot),
+            Boolean(prev.bot) === Boolean(msg.bot) &&
+            sameSlackCalendarDay(prev.timestamp, msg.timestamp),
           );
           const tone = slackAuthorTone(msg.author);
           const initials = slackAuthorInitials(msg.author);
           const where = `${path}.messages[${i}]`;
           return (
-            <li
-              key={i}
-              {...{ [PATH]: where }}
-              data-slack-message=""
-              data-slack-grouped={grouped ? "" : undefined}
-              className={`ws-slack-row group/slack-msg flex min-w-0 items-start gap-2.5 px-3.5 ${
-                grouped ? "py-0.5" : i > 0 ? "mt-1.5 py-1" : "py-1"
-              }`}
-            >
-              {grouped ? (
-                <span
-                  aria-hidden={!msg.timestamp}
-                  className="ws-t-micro flex w-9 shrink-0 select-none justify-end pt-1 text-muted-foreground opacity-0 transition-opacity group-hover/slack-msg:opacity-100"
+            <Fragment key={i}>
+              {startsReplies ? (
+                <li
+                  data-slack-thread-divider=""
+                  className="my-1.5 flex items-center gap-2.5 px-3.5"
                 >
-                  {msg.timestamp ? slackCompactTime(msg.timestamp) : null}
-                </span>
-              ) : (
-                <span
-                  aria-hidden="true"
-                  data-avatar-tone={String(tone)}
-                  className="ws-slack-avatar ws-t-detail mt-0.5 flex size-9 shrink-0 select-none items-center justify-center rounded-md font-semibold" /* slop-ok: 3 Reproduces Slack's rounded-square user avatar */
-                >
-                  {initials}
-                </span>
-              )}
-              <div className="min-w-0 flex-1">
-                {!grouped ? (
-                  <div className="mb-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                    <span
-                      data-slack-author=""
-                      className="ws-t-body font-semibold text-foreground"
-                    >
-                      {msg.author}
-                    </span>
-                    {msg.bot ? (
+                  <span className="ws-t-label shrink-0 font-medium text-muted-foreground">
+                    {replyCount === 1 ? "1 reply" : `${replyCount} replies`}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="ws-slack-thread-rule h-px flex-1"
+                  />
+                </li>
+              ) : null}
+              <li
+                {...{ [PATH]: where }}
+                data-slack-message=""
+                data-slack-reply={msg.reply ? "" : undefined}
+                data-slack-grouped={grouped ? "" : undefined}
+                className={`ws-slack-row group/slack-msg flex min-w-0 items-start gap-2.5 px-3.5 ${
+                  grouped
+                    ? "py-0.5"
+                    : i > 0 && !startsReplies
+                      ? "mt-1.5 py-1"
+                      : "py-1"
+                }`}
+              >
+                {grouped ? (
+                  <span
+                    aria-hidden={!msg.timestamp}
+                    className="ws-t-micro flex w-9 shrink-0 select-none justify-end pt-1 text-muted-foreground opacity-0 transition-opacity group-hover/slack-msg:opacity-100"
+                  >
+                    {msg.timestamp ? slackCompactTime(msg.timestamp) : null}
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    data-avatar-tone={String(tone)}
+                    className="ws-slack-avatar ws-t-detail mt-0.5 flex size-9 shrink-0 select-none items-center justify-center rounded-md font-semibold" /* slop-ok: 3 Reproduces Slack's rounded-square user avatar */
+                  >
+                    {initials}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  {!grouped ? (
+                    <div className="mb-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
                       <span
-                        data-slack-app-badge=""
-                        className="ws-t-micro rounded-sm border border-border/70 bg-surface-recessed px-1 font-sans font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
+                        data-slack-author=""
+                        className="ws-t-body font-semibold text-foreground"
                       >
-                        APP
+                        {msg.author}
                       </span>
-                    ) : null}
-                    {msg.timestamp ? (
-                      <span
-                        data-slack-timestamp=""
-                        className="ws-slack-ts ws-t-label font-normal text-muted-foreground"
-                      >
-                        {msg.url ? (
-                          <InlineUrlLink url={msg.url} label={msg.timestamp} />
-                        ) : (
-                          msg.timestamp
-                        )}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
-                <SlackMessageBody
-                  text={msg.text}
-                  selfHandles={mod.selfHandles}
-                />
-              </div>
-            </li>
+                      {msg.bot ? (
+                        <span
+                          data-slack-app-badge=""
+                          className="ws-t-micro rounded-sm border border-border/70 bg-surface-recessed px-1 font-sans font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
+                        >
+                          APP
+                        </span>
+                      ) : null}
+                      {msg.timestamp ? (
+                        <span
+                          data-slack-timestamp=""
+                          className="ws-slack-ts ws-t-label font-normal text-muted-foreground"
+                        >
+                          {msg.url ? (
+                            <InlineUrlLink
+                              url={msg.url}
+                              label={msg.timestamp}
+                            />
+                          ) : (
+                            msg.timestamp
+                          )}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <SlackMessageBody
+                    text={msg.text}
+                    selfHandles={mod.selfHandles}
+                  />
+                </div>
+              </li>
+            </Fragment>
           );
         })}
       </ol>
