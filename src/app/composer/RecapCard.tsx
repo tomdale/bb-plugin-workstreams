@@ -1306,7 +1306,10 @@ const NextActions = memo(function NextActions({
   return (
     <div
       ref={rootRef}
-      className="relative flex min-w-0 flex-1 basis-0 items-center gap-2"
+      className={cn(
+        "relative flex items-center gap-2",
+        crown && menu ? "min-w-fit flex-1" : "min-w-0 flex-1 basis-0",
+      )}
     >
       <ul
         data-next-actions-measure
@@ -1541,7 +1544,48 @@ export const CardBody = memo(function CardBody({
 });
 
 const CROWN_LINK_CLASS =
-  "inline-flex min-w-0 max-w-[14rem] shrink items-center gap-1.5 rounded-[5px] px-1 py-0.5 mr-1 text-[12px] font-medium leading-[18px] text-foreground underline decoration-border underline-offset-[3px] hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+  "inline-flex min-w-0 max-w-[12rem] shrink items-center gap-1.5 rounded-[5px] px-1 py-0.5 text-[12px] font-medium leading-[18px] text-foreground underline decoration-border underline-offset-[3px] hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+function CrownLinkItem({
+  link,
+  files,
+  className = CROWN_LINK_CLASS,
+}: {
+  link: RecapLink;
+  files: RecapFiles | null;
+  className?: string;
+}) {
+  const web = link.location.startsWith("https://");
+  const target = web ? null : fileTarget(link.location, files);
+  const label = (
+    <>
+      <Glyph
+        path={web ? LINK : FILE}
+        className="size-[13px] shrink-0 text-muted-foreground"
+      />
+      <span className="truncate">{link.title}</span>
+    </>
+  );
+  if (web) {
+    return (
+      <UrlLink href={link.location} className={className}>
+        {label}
+      </UrlLink>
+    );
+  }
+  if (target) {
+    return (
+      <FileLink target={target} title={link.location} className={className}>
+        {label}
+      </FileLink>
+    );
+  }
+  return (
+    <span title={link.location} className={className}>
+      {label}
+    </span>
+  );
+}
 
 function CrownLinks({
   links,
@@ -1550,50 +1594,49 @@ function CrownLinks({
   links: RecapLink[];
   files: RecapFiles | null;
 }) {
+  const portalScope = usePortalScopeProps();
+  if (links.length === 0) return null;
+  const primary = links[0]!;
+  const extra = links.slice(1);
   return (
-    <>
-      {links.map((link, index) => {
-        const web = link.location.startsWith("https://");
-        const target = web ? null : fileTarget(link.location, files);
-        const label = (
-          <>
-            <Glyph
-              path={web ? LINK : FILE}
-              className="size-[13px] shrink-0 text-muted-foreground"
-            />
-            <span className="truncate">{link.title}</span>
-          </>
-        );
-        if (web) {
-          return (
-            <UrlLink
-              key={index}
-              href={link.location}
-              className={CROWN_LINK_CLASS}
+    <div className="mr-1 flex min-w-0 shrink items-center gap-0.5">
+      <CrownLinkItem link={primary} files={files} />
+      {extra.length > 0 ? (
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`Show ${extra.length} more ${extra.length === 1 ? "link" : "links"}`}
+              className="inline-flex h-5 shrink-0 cursor-pointer items-center rounded px-1 text-[11.5px] font-medium tabular-nums text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
-              {label}
-            </UrlLink>
-          );
-        }
-        if (target) {
-          return (
-            <FileLink
-              key={index}
-              target={target}
-              title={link.location}
-              className={CROWN_LINK_CLASS}
+              +{extra.length}
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              {...portalScope}
+              align="start"
+              sideOffset={4}
+              className={menuSurfaceClass("60")}
             >
-              {label}
-            </FileLink>
-          );
-        }
-        return (
-          <span key={index} title={link.location} className={CROWN_LINK_CLASS}>
-            {label}
-          </span>
-        );
-      })}
-    </>
+              {links.map((link, index) => (
+                <DropdownMenu.Item
+                  key={index}
+                  asChild
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground outline-none data-[highlighted]:bg-accent"
+                >
+                  <CrownLinkItem
+                    link={link}
+                    files={files}
+                    className="flex w-full min-w-0 items-center gap-2 text-xs text-foreground no-underline"
+                  />
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      ) : null}
+    </div>
   );
 }
 
@@ -1976,6 +2019,34 @@ export function RecapCard() {
       : null;
   const crownStuck = useScrollBelow(slotRef, Boolean(frame?.crown));
 
+  // Match the sibling BB composer's computed background color (for themes like
+  // Vercel Theme that tint `[data-promptbox]` separately from `--background`).
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!frame?.crown || !card) return;
+    const shell = card.closest("[data-app-composer]");
+    const promptbox = shell?.querySelector<HTMLElement>("[data-promptbox]");
+    if (!promptbox) return;
+    const sync = () => {
+      const bg = getComputedStyle(promptbox).backgroundColor;
+      if (bg && bg !== "transparent" && !bg.endsWith(", 0)")) {
+        card.style.setProperty("--ws-crown-bg", bg);
+      } else {
+        card.style.removeProperty("--ws-crown-bg");
+      }
+    };
+    sync();
+    const observer =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(sync);
+    observer?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
+    return () => observer?.disconnect();
+  }, [frame?.crown]);
+
   // Hide and return transitions are derived during render, so the card's DOM
   // is never removed in a commit that doesn't also add its held slot; any
   // layout in between would clamp the thread's scroll position.
@@ -2074,7 +2145,7 @@ export function RecapCard() {
               <div
                 ref={cardRef}
                 data-ws-composer-crown={crownStuck ? "true" : "false"}
-                className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground shadow-lift"
+                className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift"
                 role="region"
                 aria-label="Latest recap"
               >

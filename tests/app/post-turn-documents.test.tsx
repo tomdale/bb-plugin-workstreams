@@ -743,7 +743,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         },
         {
           type: "review",
-          items: ["Verify reconnect traces in staging"],
+          items: ["1. Verify reconnect traces in staging"],
         },
         {
           type: "discussion",
@@ -792,10 +792,10 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(findingDetails.querySelector("summary")?.textContent).toContain(
       "Fast reconnects returned before clearing stored state",
     );
-    // Review steps render cleanly.
-    expect(briefEl.querySelector("[data-doc-review]")?.textContent).toContain(
-      "Verify reconnect traces in staging",
-    );
+    // Review steps render cleanly without double numbering.
+    const reviewText = briefEl.querySelector("[data-doc-review]")?.textContent;
+    expect(reviewText).toContain("Verify reconnect traces in staging");
+    expect(reviewText).not.toContain("1. Verify");
     // Discussion MUST be collapsed by default.
     const discussion = briefEl.querySelector<HTMLDetailsElement>(
       "[data-doc-discussion]",

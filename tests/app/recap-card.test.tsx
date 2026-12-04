@@ -1810,6 +1810,7 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
       review: ["Check the 8 surfaced items"],
       links: [
         { title: "Full probe report", location: "https://example.com/report" },
+        { title: "PR #42", location: "https://example.com/pr/42" },
       ],
       next: [
         {
@@ -1831,6 +1832,10 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   expect(
     region.querySelector('a[href="https://example.com/report"]'),
   ).not.toBeNull();
+  // Additional links collapse into a +N overflow menu so Next actions keep their room.
+  expect(
+    slot.getByRole("button", { name: "Show 1 more link" }).textContent,
+  ).toBe("+1");
 
   // Archive is visible and wired before drafting.
   const archiveBtn = await slot.findByRole("button", { name: "Archive" });

@@ -1338,6 +1338,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 
 /* Composer crown: fuses onto the top of BB's follow-up composer with one
    shared outline, zero gap, and a single internal hairline. */
+[data-app-composer]:has([data-ws-composer-crown]) > :not(:last-child) {
+  margin-bottom: 0;
+}
 [data-app-composer]:has([data-ws-composer-crown])
   > [data-follow-up-composer-anchor] {
   margin-top: 0;
@@ -1347,6 +1350,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   border-top-right-radius: 0;
   border-top-color: color-mix(in oklab, var(--border) 65%, transparent);
   box-shadow: none;
+}
+.ws-composer-crown {
+  background-color: var(--ws-crown-bg, var(--background));
 }
 /* Upward scroll fade above the crown appears only while timeline content sits
    beneath it and vanishes when scrolled flush to the bottom. */

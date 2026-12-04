@@ -63,7 +63,7 @@ Compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened (tot
   - \`detail\`: technical detail shown when the reader clicks the row (<= ${BRIEF_LIMITS.findingDetail} chars; code spans and exact metrics belong here).
   - \`action\`: optional concrete fix or next step shown inside the expanded row (<= ${BRIEF_LIMITS.findingAction} chars).
   - \`sources\`: clickable file+line/endLine or URL links shown inside the expanded row (up to ${BRIEF_LIMITS.findingSources}).
-- \`review\`: numbered review steps on \`review\` turns (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each.
+- \`review\`: numbered review steps on \`review\` turns (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, or rationale. BB collapses this section by default so the brief stays scannable.
 - \`rows\`: simple key/value specs when \`findings\` does not fit (1–${BRIEF_LIMITS.rowItems} items; 1–3 word \`label\`, concise \`text\`, optional 1-line \`detail\`).
 - \`excerpt\`: exact CLI output, error stack, diff, or quote when exact wording matters (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, \`code\` <= ${BRIEF_LIMITS.excerptCode}, optional \`source\`).
@@ -625,7 +625,9 @@ function normalizeBriefModule(
         ? m.items
             .filter((item) => typeof item !== "string" || item.trim() !== "")
             .map((item) =>
-              typeof item === "string" ? parseInlineMarkdown(item) : item,
+              typeof item === "string"
+                ? parseInlineMarkdown(item.replace(/^\s*\d+[.)]\s+/, ""))
+                : item,
             )
         : m.items;
       if (Array.isArray(items) && items.length === 0) return null;
@@ -924,7 +926,7 @@ export function normalizePresentationOutput(
             ? recap.unblock
             : [];
       const cleanSteps = steps
-        .map((s) => s.trim())
+        .map((s) => s.trim().replace(/^\d+[.)]\s+/, ""))
         .filter(Boolean)
         .slice(0, BRIEF_LIMITS.reviewItems)
         .map((s) =>

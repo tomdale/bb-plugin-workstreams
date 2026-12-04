@@ -1209,6 +1209,15 @@ function ComparisonModule({
   );
 }
 
+function stripLeadingNumber(text: RichText): RichText {
+  if (typeof text === "string") return text.replace(/^\s*\d+[.)]\s+/, "");
+  if (text.length > 0 && typeof text[0] === "string") {
+    const cleaned = text[0].replace(/^\s*\d+[.)]\s+/, "");
+    return cleaned === text[0] ? text : [cleaned, ...text.slice(1)];
+  }
+  return text;
+}
+
 function ReviewModule({
   mod,
   path,
@@ -1234,7 +1243,7 @@ function ReviewModule({
             {...{ [PATH]: `${path}.items[${i}]` }}
             className="[text-wrap:pretty]"
           >
-            <Rich text={step} />
+            <Rich text={stripLeadingNumber(step)} />
           </li>
         ))}
       </ol>
