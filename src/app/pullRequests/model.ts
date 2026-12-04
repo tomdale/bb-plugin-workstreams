@@ -80,10 +80,6 @@ export function comparePullRequests(
 export const failingChecks = (pr: Pick<TrackedPullRequest, "checks">) =>
   pr.checks.filter((check) => check.state === "failed").length;
 
-/** `owner/repo` without its owner, for compact pull request summaries. */
-export const repositoryName = (repository: string) =>
-  repository.split("/").at(-1) ?? repository;
-
 /** The popover's status line: the status, or for a settled one when it settled. */
 export function statusHeading(pr: TrackedPullRequest, now: number): string {
   const at = isSettled(pr) ? settledAt(pr) : null;
@@ -140,6 +136,71 @@ export function safeExternalUrl(
   if (url.protocol !== "https:" && url.protocol !== "http:") return null;
   if (url.username || url.password) return null;
   return url.href;
+}
+
+/** Names of failing checks, capped for compact display, plus any overflow count. */
+export function failingCheckNames(
+  checks: readonly PullRequestCheck[],
+  limit = 2,
+): { names: string[]; more: number } {
+  const failed = checks.filter((check) => check.state === "failed");
+  return {
+    names: failed.slice(0, limit).map((check) => check.name),
+    more: Math.max(0, failed.length - limit),
+  };
+}
+
+/** Short label for GitHub auto-merge settings, or null when off. */
+export function autoMergeLabel(
+  autoMerge: TrackedPullRequest["autoMerge"],
+): string | null {
+  if (!autoMerge) return null;
+  switch (autoMerge.mergeMethod) {
+    case "SQUASH":
+      return "Squash when ready";
+    case "REBASE":
+      return "Rebase when ready";
+    case "MERGE":
+      return "Merge when ready";
+    default:
+      return "Enabled";
+  }
+}
+
+/**
+ * `pr.reason` when it adds information beyond `heading` and the structured
+ * Checks, Review, and Conflicts rows shown beside it.
+ */
+export function popoverReason(
+  pr: Pick<
+    TrackedPullRequest,
+    | "status"
+    | "reason"
+    | "checks"
+    | "reviewDecision"
+    | "mergeable"
+    | "mergeStateStatus"
+  >,
+  heading: string,
+): string | null {
+  const reason = statusReason(pr, heading);
+  if (!reason) return null;
+  const normalized = normalizeLabel(reason);
+  const review = reviewDecisionLabel(pr.reviewDecision);
+  if (review && normalized === normalizeLabel(review)) return null;
+  if (
+    !isSettled(pr) &&
+    hasMergeConflicts(pr) &&
+    normalized === "merge conflicts"
+  )
+    return null;
+  if (
+    pr.status === "failing" &&
+    pr.checks.some((check) => check.state === "failed") &&
+    normalized.endsWith("failing")
+  )
+    return null;
+  return reason;
 }
 
 /** `3 of 5 checks passed`, or `No checks` for a pull request without any. */
@@ -228,15 +289,6 @@ export function reviewDecisionLabel(decision: string | null): string | null {
     default:
       return null;
   }
-}
-
-/** `3 unresolved review threads`, or null for none. */
-export function unresolvedThreadsNote(
-  pr: Pick<TrackedPullRequest, "unresolvedReviewThreads">,
-): string | null {
-  const count = pr.unresolvedReviewThreads;
-  if (count <= 0) return null;
-  return `${count} unresolved review ${count === 1 ? "thread" : "threads"}`;
 }
 
 /**

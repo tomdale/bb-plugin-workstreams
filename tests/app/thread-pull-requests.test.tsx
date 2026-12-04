@@ -197,22 +197,66 @@ describe("the thread's pull request strip", () => {
         reviewDecision: "CHANGES_REQUESTED",
         checks: [check("build", "passed"), check("test", "running")],
         unresolvedReviewThreads: 2,
+        author: "octo",
+        additions: 120,
+        deletions: 14,
+        changedFiles: 5,
       }),
     ]);
     const chip = within(await strip(slot)).getByRole("link");
     fireEvent.focus(chip);
     const popover = await screen.findByRole("tooltip");
     expect(popover.textContent).toContain("Serve the dial");
-    expect(popover.textContent).toContain("harbor");
+    expect(popover.textContent).toContain("tidewater/harbor");
     expect(popover.textContent).toContain("#46");
+    expect(popover.textContent).toContain("octo");
+    expect(popover.textContent).toContain("5 files");
+    expect(popover.textContent).toContain("+120");
+    expect(popover.textContent).toContain("−14");
     expect(popover.textContent).toContain("Waiting");
     expect(popover.textContent).toContain("Review required");
     expect(popover.textContent).toContain("1 of 2 checks passed");
     expect(popover.textContent).toContain("Changes requested");
-    expect(popover.textContent).toContain("2 unresolved review threads");
+    expect(popover.textContent).toContain("Review threads");
+    expect(popover.textContent).toContain("2 unresolved");
     expect(popover.textContent).not.toContain("·");
     fireEvent.blur(chip);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("lists failing check names and conflicts inside the popover", async () => {
+    const { slot } = mount([
+      pr({
+        number: 58,
+        title: "Tighten webhook signature check",
+        status: "failing",
+        reason: "3 checks failing",
+        checks: [
+          check("build", "passed"),
+          check("Run Evo evals", "failed"),
+          check("Vercel CI", "failed"),
+          check("Typecheck", "failed"),
+        ],
+        mergeable: "CONFLICTING",
+        mergeStateStatus: "DIRTY",
+        baseRefName: "main",
+        autoMerge: {
+          enabledAt: new Date(NOW).toISOString(),
+          mergeMethod: "SQUASH",
+        },
+      }),
+    ]);
+    const chip = within(await strip(slot)).getByRole("link");
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Checks failing");
+    expect(popover.textContent).toContain("1 of 4 checks passed");
+    expect(popover.textContent).toContain("Run Evo evals");
+    expect(popover.textContent).toContain("Vercel CI");
+    expect(popover.textContent).toContain("+1 more failing");
+    expect(popover.textContent).not.toContain("3 checks failing");
+    expect(popover.textContent).toContain("Conflicts with main");
+    expect(popover.textContent).toContain("Squash when ready");
   });
 
   it("hides above the composer while this pane's inline thread context card is visible and returns when unpinned or removed", async () => {

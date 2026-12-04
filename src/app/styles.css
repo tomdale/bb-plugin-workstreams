@@ -1036,17 +1036,39 @@ button.ws-brief-pr-chip:focus-visible {
 }
 .ws-pr-popover {
   z-index: 50;
-  width: 264px;
-  padding: 10px 12px;
-  border-radius: 8px;
+  width: min(20.5rem, calc(100vw - 1.5rem));
+  overflow: hidden;
+  border-radius: var(--ws-radius-surface, 8px);
   border: 1px solid var(--border);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 8px 24px color-mix(in oklab, black 22%, transparent);
+  box-shadow:
+    0 12px 28px -6px color-mix(in oklab, black 26%, transparent),
+    0 2px 6px color-mix(in oklab, black 12%, transparent);
   outline: none;
+  animation: ws-pr-popover-in 110ms ease-out;
+}
+.ws-pr-popover-band {
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  background: color-mix(in oklab, var(--muted) 28%, transparent);
 }
 .ws-pr-pop-status {
   color: var(--ws-pr-tone);
+}
+@keyframes ws-pr-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-pr-popover {
+    animation: none;
+  }
 }
 
 /* A thread's linked pull requests under its title in a workstream's Overview. */

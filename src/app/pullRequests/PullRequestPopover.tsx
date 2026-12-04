@@ -1,6 +1,7 @@
 /**
- * Shared hover / focus popover for tracked pull requests across the sidebar
- * thread row badges, thread composer chips, Info tab row, and Overview links.
+ * Shared hover / focus popover for tracked pull requests across sidebar thread
+ * row badges, thread composer chips, brief PR chips, the Info tab row, and
+ * Overview links.
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored
  * element opens the pull request's GitHub URL directly without toggling the
@@ -19,20 +20,24 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
-import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import {
+  hasMergeConflicts,
+  type TrackedPullRequest,
+} from "../../domain/pullRequests.ts";
 import { useClock } from "../clock.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import {
+  autoMergeLabel,
   checkSummary,
+  failingCheckNames,
+  isSettled,
   isStale,
+  popoverReason,
   pullRequestShape,
   pullRequestTone,
   reReviewReason,
-  repositoryName,
   reviewDecisionLabel,
   statusHeading,
-  statusReason,
-  unresolvedThreadsNote,
   type PullRequestShape,
   type PullRequestTone,
 } from "./model.ts";
@@ -42,6 +47,8 @@ const CLOSE_DELAY_MS = 140;
 
 const isMouse = (event: { pointerType: string }) =>
   event.pointerType === "mouse";
+
+const formatCount = (value: number) => value.toLocaleString("en-US");
 
 export type PullRequestPopoverTrigger = {
   readonly open: boolean;
@@ -151,6 +158,12 @@ export function PullRequestPopover({
   );
 }
 
+const REVIEW_VALUE_CLASS: Readonly<Record<string, string>> = {
+  APPROVED: "font-medium text-[color:var(--ws-complete-text)]",
+  CHANGES_REQUESTED: "font-medium text-[color:var(--ws-failed-text)]",
+  REVIEW_REQUIRED: "text-foreground",
+};
+
 /** Mounted only while the popover is open so closed triggers do not subscribe to the clock. */
 function PullRequestPopoverBody({
   pr,
@@ -166,43 +179,174 @@ function PullRequestPopoverBody({
   const heading = useClock((now) => statusHeading(pr, now));
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const statusLine = reReviewReason(pr) ?? heading;
-  const details = [
-    statusReason(pr, statusLine),
-    pr.checks.length > 0 ? checkSummary(pr.checks) : null,
-    reviewDecisionLabel(pr.reviewDecision),
-    unresolvedThreadsNote(pr),
-    isStale(pr) ? `Can’t refresh: ${pr.error}` : null,
-  ].filter((line): line is string => Boolean(line));
+  const reason = popoverReason(pr, statusLine);
+  const failed = failingCheckNames(pr.checks, 2);
+  const reviewLabel = reviewDecisionLabel(pr.reviewDecision);
+  const conflicts = !isSettled(pr) && hasMergeConflicts(pr);
+  const autoMerge = !isSettled(pr) ? autoMergeLabel(pr.autoMerge) : null;
+  const hasDiff = pr.changedFiles > 0 || pr.additions > 0 || pr.deletions > 0;
+  const hasMeta = Boolean(pr.author) || hasDiff;
+  const hasGridRows =
+    pr.checks.length > 0 ||
+    Boolean(reviewLabel) ||
+    conflicts ||
+    pr.unresolvedReviewThreads > 0 ||
+    Boolean(autoMerge);
+  const hasReadiness = Boolean(reason) || hasGridRows;
 
   return (
-    <div className="ws-pr-toned flex flex-col gap-1.5" data-tone={tone}>
-      <div className="flex items-start gap-1.5">
-        <span className="ws-row-pr-icon mt-[3px] shrink-0" aria-hidden>
-          <Icon name={PULL_REQUEST_ICON[shape]} className="size-3" />
-        </span>
-        <span className="text-[13px] font-semibold leading-[17px] text-foreground">
+    <div className="ws-pr-toned" data-tone={tone}>
+      <div className="px-3.5 pb-2.5 pt-3">
+        <div className="flex items-center justify-between gap-3 text-[12px] leading-[16px]">
+          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            <span className="ws-row-pr-icon shrink-0" aria-hidden>
+              <Icon name={PULL_REQUEST_ICON[shape]} className="size-3.5" />
+            </span>
+            <span className="min-w-0 truncate">{pr.repository}</span>
+            <span className="shrink-0 tabular-nums">#{pr.number}</span>
+          </div>
+          <span className="ws-pr-pop-status shrink-0 font-medium tabular-nums">
+            {statusLine}
+          </span>
+        </div>
+
+        <p className="m-0 mt-1.5 line-clamp-3 text-[13px] font-semibold leading-[18px] text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
           {title}
-        </span>
+        </p>
+
+        {hasMeta ? (
+          <div className="mt-2 flex items-center justify-between gap-3 text-[12px] leading-[16px] text-muted-foreground">
+            <span className="min-w-0 truncate">{pr.author ?? ""}</span>
+            {hasDiff ? (
+              <span className="flex shrink-0 items-center gap-2 tabular-nums">
+                {pr.changedFiles > 0 ? (
+                  <span>
+                    {formatCount(pr.changedFiles)}{" "}
+                    {pr.changedFiles === 1 ? "file" : "files"}
+                  </span>
+                ) : null}
+                <span className="flex items-center gap-1 font-medium">
+                  <span className="text-[color:var(--ws-complete-text)]">
+                    +{formatCount(pr.additions)}
+                  </span>
+                  <span className="text-[color:var(--ws-failed-text)]">
+                    −{formatCount(pr.deletions)}
+                  </span>
+                </span>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
-      <div className="flex items-baseline justify-between gap-2 text-[11px] leading-[14px] tabular-nums text-muted-foreground">
-        <span className="min-w-0 truncate">
-          {repositoryName(pr.repository)}
-        </span>
-        <span className="shrink-0">#{pr.number}</span>
-      </div>
-      <div className="ws-pr-pop-status text-[12px] font-medium leading-[16px]">
-        {statusLine}
-      </div>
-      {details.length > 0 ? (
-        <div className="flex flex-col gap-0.5 text-[12px] leading-[16px] text-muted-foreground">
-          {details.map((line, index) => (
-            <div key={index}>{line}</div>
-          ))}
+
+      {hasReadiness ? (
+        <div className="ws-pr-popover-band px-3.5 py-2.5 text-[12px] leading-[16px]">
+          {reason ? (
+            <p
+              className={`m-0 text-muted-foreground${hasGridRows ? " mb-1.5" : ""}`}
+            >
+              {reason}
+            </p>
+          ) : null}
+          {hasGridRows ? (
+            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+              {pr.checks.length > 0 ? (
+                <>
+                  <dt className="text-muted-foreground">Checks</dt>
+                  <dd
+                    className={
+                      failed.names.length > 0
+                        ? "m-0 text-right font-medium tabular-nums text-[color:var(--ws-failed-text)]"
+                        : "m-0 text-right tabular-nums text-foreground"
+                    }
+                  >
+                    {checkSummary(pr.checks)}
+                  </dd>
+                  {failed.names.length > 0 ? (
+                    <dd className="col-span-2 m-0 flex flex-col gap-0.5 pl-3 text-[color:var(--ws-failed-text)]">
+                      {failed.names.map((name, index) => (
+                        <span key={index} className="truncate">
+                          {name}
+                        </span>
+                      ))}
+                      {failed.more > 0 ? (
+                        <span className="tabular-nums text-muted-foreground">
+                          +{failed.more} more failing
+                        </span>
+                      ) : null}
+                    </dd>
+                  ) : null}
+                </>
+              ) : null}
+
+              {reviewLabel ? (
+                <>
+                  <dt className="text-muted-foreground">Review</dt>
+                  <dd
+                    className={`m-0 text-right ${REVIEW_VALUE_CLASS[pr.reviewDecision ?? ""] ?? "text-foreground"}`}
+                  >
+                    {reviewLabel}
+                  </dd>
+                </>
+              ) : null}
+
+              {conflicts ? (
+                <>
+                  <dt className="text-muted-foreground">Conflicts</dt>
+                  <dd className="m-0 truncate text-right font-medium text-warning-text">
+                    Conflicts with {pr.baseRefName || "base"}
+                  </dd>
+                </>
+              ) : null}
+
+              {pr.unresolvedReviewThreads > 0 ? (
+                <>
+                  <dt className="text-muted-foreground">Review threads</dt>
+                  <dd className="m-0 text-right tabular-nums text-foreground">
+                    {pr.unresolvedReviewThreads} unresolved
+                  </dd>
+                </>
+              ) : null}
+
+              {autoMerge ? (
+                <>
+                  <dt className="text-muted-foreground">Auto-merge</dt>
+                  <dd className="m-0 text-right text-foreground">
+                    {autoMerge}
+                  </dd>
+                </>
+              ) : null}
+            </dl>
+          ) : null}
         </div>
       ) : null}
+
+      {isStale(pr) ? (
+        <div className="border-t border-border/70 px-3.5 py-2 text-[12px] leading-[16px] text-warning-text">
+          <p className="m-0 line-clamp-2 [overflow-wrap:anywhere]">
+            Can’t refresh: {pr.error}
+          </p>
+        </div>
+      ) : null}
+
       {others.length > 0 ? (
-        <div className="border-t border-border pt-1.5 text-[11px] leading-[14px] tabular-nums text-muted-foreground">
-          Also linked: {others.map((item) => `#${item.number}`).join(", ")}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/70 px-3.5 py-2 text-[12px] leading-[16px] text-muted-foreground">
+          <span>Also linked</span>
+          {others.map((item) => (
+            <span
+              key={item.id}
+              data-tone={pullRequestTone(item)}
+              className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
+            >
+              <span className="ws-row-pr-icon" aria-hidden>
+                <Icon
+                  name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
+                  className="size-3"
+                />
+              </span>
+              <span>#{item.number}</span>
+            </span>
+          ))}
         </div>
       ) : null}
     </div>

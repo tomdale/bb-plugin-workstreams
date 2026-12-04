@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoMergeLabel,
   checkSummary,
   comparePullRequests,
+  failingCheckNames,
   hasLeftSidebar,
+  popoverReason,
   primaryPullRequest,
   pullRequestCue,
   pullRequestShape,
   reReviewReason,
-  repositoryName,
   reviewDecisionLabel,
   safeExternalUrl,
   statusHeading,
   statusReason,
   threadPullRequestBadge,
-  unresolvedThreadsNote,
 } from "../../src/app/pullRequests/model.ts";
 import {
   byThread,
@@ -152,19 +153,79 @@ describe("external addresses", () => {
   });
 });
 
-describe("checks", () => {
-  it("summarizes how many passed", () => {
+describe("checks and popover summaries", () => {
+  it("summarizes how many passed and caps failing check names", () => {
     expect(checkSummary([])).toBe("No checks");
     expect(checkSummary([check("a", "passed"), check("b", "running")])).toBe(
       "1 of 2 checks passed",
     );
+    expect(
+      failingCheckNames([
+        check("build", "passed"),
+        check("unit", "failed"),
+        check("lint", "failed"),
+        check("e2e", "failed"),
+      ]),
+    ).toEqual({ names: ["unit", "lint"], more: 1 });
   });
-});
 
-describe("repository names", () => {
-  it("names a repository without its owner", () => {
-    expect(repositoryName("tidewater/harbor")).toBe("harbor");
-    expect(repositoryName("solo")).toBe("solo");
+  it("formats auto-merge methods", () => {
+    expect(autoMergeLabel(null)).toBeNull();
+    expect(
+      autoMergeLabel({ enabledAt: minutesAgo(1), mergeMethod: "SQUASH" }),
+    ).toBe("Squash when ready");
+    expect(
+      autoMergeLabel({ enabledAt: minutesAgo(1), mergeMethod: "REBASE" }),
+    ).toBe("Rebase when ready");
+    expect(
+      autoMergeLabel({ enabledAt: minutesAgo(1), mergeMethod: "MERGE" }),
+    ).toBe("Merge when ready");
+    expect(
+      autoMergeLabel({ enabledAt: minutesAgo(1), mergeMethod: null }),
+    ).toBe("Enabled");
+  });
+
+  it("omits reasons already stated by structured Checks, Review, or Conflicts rows", () => {
+    expect(
+      popoverReason(
+        pr({
+          status: "waiting",
+          reason: "Review required",
+          reviewDecision: "REVIEW_REQUIRED",
+        }),
+        "Waiting",
+      ),
+    ).toBeNull();
+    expect(
+      popoverReason(
+        pr({
+          status: "waiting",
+          reason: "Merge conflicts",
+          mergeable: "CONFLICTING",
+        }),
+        "Waiting",
+      ),
+    ).toBeNull();
+    expect(
+      popoverReason(
+        pr({
+          status: "failing",
+          reason: "2 checks failing",
+          checks: [check("a", "failed"), check("b", "failed")],
+        }),
+        "Checks failing",
+      ),
+    ).toBeNull();
+    expect(
+      popoverReason(
+        pr({
+          status: "waiting",
+          reason: "Behind the base branch",
+          reviewDecision: null,
+        }),
+        "Waiting",
+      ),
+    ).toBe("Behind the base branch");
   });
 });
 
@@ -258,16 +319,12 @@ describe("what the viewer owes", () => {
 });
 
 describe("review words", () => {
-  it("names GitHub's decisions and counts unresolved threads", () => {
+  it("names GitHub's review decisions", () => {
     expect(
       ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(
         reviewDecisionLabel,
       ),
     ).toEqual(["Approved", "Changes requested", "Review required", null]);
-    expect(unresolvedThreadsNote({ unresolvedReviewThreads: 0 })).toBeNull();
-    expect(unresolvedThreadsNote({ unresolvedReviewThreads: 1 })).toBe(
-      "1 unresolved review thread",
-    );
   });
 });
 

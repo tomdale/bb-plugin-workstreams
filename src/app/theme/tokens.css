@@ -22,6 +22,7 @@
 ) {
   --ws-text-min-l: 0.78;
   --ws-text-max-l: 1;
+  --ws-pr-merged: #b580ea;
 }
 
 :where(
