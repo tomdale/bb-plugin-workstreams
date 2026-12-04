@@ -44,6 +44,8 @@ import {
   workstreamChoiceSchema,
   type WorkstreamChoiceInput,
 } from "../domain/workstreamChoice.ts";
+import { proposalPath, workstreamPath } from "../domain/workstream-path.ts";
+import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
 import {
   parseWaitingWatchdog,
   waitingWatchdogPrompt,
@@ -166,16 +168,19 @@ export function summarize(
   const workstreamOf = (
     workstream: {
       workstreamId: string | null;
-      proposed: { name: string } | null;
+      proposed: DraftWorkstreamProposal | null;
     } | null,
-    workstreams: readonly { id: string; name: string }[] | undefined,
+    workstreams:
+      | readonly { id: string; name: string; parentId: string | null }[]
+      | undefined,
   ) =>
     workstream
       ? workstream.workstreamId
-        ? (workstreams?.find((e) => e.id === workstream.workstreamId)?.name ??
-          workstream.workstreamId)
+        ? workstreams?.some((e) => e.id === workstream.workstreamId)
+          ? workstreamPath(workstream.workstreamId, workstreams)
+          : workstream.workstreamId
         : workstream.proposed
-          ? `new workstream ${workstream.proposed.name}`
+          ? `new workstream ${proposalPath(workstream.proposed, workstreams ?? [])}`
           : "no workstream"
       : null;
   switch (kind) {

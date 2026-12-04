@@ -868,4 +868,47 @@ describe("WorkstreamStore", () => {
     workstreamStore.forget("t");
     expect(workstreamStore.prune().map((t) => t.name)).toEqual(["Used"]);
   });
+
+  it("places a composer child proposal in its thread-holding parent without queuing a split request", () => {
+    const { workstreamStore } = store();
+    const guide = workstreamStore.create("Harbor Guide", "Documentation book");
+    workstreamStore.assign("existing", guide.id, { provenance: "automatic" });
+
+    const proposal = {
+      workstreamId: null,
+      proposed: {
+        name: "Read Aloud",
+        description: "Audio reading controls for the guide.",
+        parentId: guide.id,
+      },
+      scopeShift: false,
+    };
+
+    expect(
+      workstreamStore.applyAnalysis("draft-thread", proposal, "composer", null),
+    ).toBe(true);
+    expect(workstreamStore.assignment("draft-thread")).toMatchObject({
+      workstreamId: guide.id,
+      provenance: "composer",
+    });
+    expect(workstreamStore.workstreams(guide.id)).toBe(0);
+    expect(workstreamStore.divisionRequests()).toEqual({});
+
+    expect(
+      workstreamStore.applyAnalysis(
+        "draft-thread",
+        proposal,
+        "automatic",
+        "start-basis",
+      ),
+    ).toBe(true);
+    expect(workstreamStore.assignment("draft-thread")).toMatchObject({
+      workstreamId: guide.id,
+      provenance: "automatic",
+    });
+    expect(workstreamStore.divisionRequests()[guide.id]).toEqual({
+      name: "Read Aloud",
+      description: "Audio reading controls for the guide.",
+    });
+  });
 });

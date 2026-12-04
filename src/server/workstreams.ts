@@ -546,7 +546,10 @@ export class WorkstreamStore {
    * the proposal was classified. A proposal that names an existing workstream
    * returns it unchanged.
    */
-  rememberProposal(draft: DraftWorkstreamProposal): Workstream {
+  rememberProposal(
+    draft: DraftWorkstreamProposal,
+    options: { recordSplitRequest?: boolean } = {},
+  ): Workstream {
     return this.db.transaction(() => {
       if (draft.parentId && !this.getById(draft.parentId))
         throw new Error(`Unknown group: ${draft.parentId}`);
@@ -558,15 +561,17 @@ export class WorkstreamStore {
       let parent = proposal.parentId ?? null;
       // Adding the first child needs a reviewed plan for the whole collection.
       if (parent !== null && this.heldThreads(parent) > 0) {
-        const requests = this.divisionRequests();
-        const scope = {
-          name: proposal.name,
-          description: proposal.description,
-        };
-        if (JSON.stringify(requests[parent]) !== JSON.stringify(scope)) {
-          requests[parent] = scope;
-          setMeta(this.db, "split_requests", JSON.stringify(requests));
-          this.bumpRevision();
+        if (options.recordSplitRequest !== false) {
+          const requests = this.divisionRequests();
+          const scope = {
+            name: proposal.name,
+            description: proposal.description,
+          };
+          if (JSON.stringify(requests[parent]) !== JSON.stringify(scope)) {
+            requests[parent] = scope;
+            setMeta(this.db, "split_requests", JSON.stringify(requests));
+            this.bumpRevision();
+          }
         }
         return this.getById(parent)!;
       }
@@ -862,7 +867,9 @@ export class WorkstreamStore {
       const workstream = answer.workstreamId
         ? this.getById(answer.workstreamId)
         : answer.proposed
-          ? this.rememberProposal(answer.proposed)
+          ? this.rememberProposal(answer.proposed, {
+              recordSplitRequest: kind === "automatic",
+            })
           : null;
       // A workstream that is unavailable or can't hold threads preserves the
       // current one. Retain the request basis so unrelated turns do not repeat

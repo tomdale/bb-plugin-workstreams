@@ -13,8 +13,11 @@ import {
   type PreviewPullRequest,
 } from "../domain/githubContext.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
-import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
-import { workstreamPath } from "../domain/workstream-path.ts";
+import {
+  takesThreads,
+  type DraftWorkstreamProposal,
+} from "../domain/workstreams.ts";
+import { proposalPath, workstreamPath } from "../domain/workstream-path.ts";
 import { NO_PROJECT } from "../domain/workstreamProject.ts";
 import type { GitHubContextFetcher } from "./githubContext/fetcher.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
@@ -107,16 +110,32 @@ export class ComposerPreview {
       },
     );
     const workstream = value.workstream;
-    const label = workstream?.workstreamId
-      ? workstreamPath(
-          workstream.workstreamId,
-          this.deps.workstreamStore.list(),
-        )
-      : (workstream?.proposed?.name ?? null);
+    const workstreams = this.deps.workstreamStore.list();
+    const proposed = workstream?.proposed ?? null;
+    // A top-level workstream that already holds threads cannot take child
+    // workstreams without a reviewed split, so submitting such a proposal
+    // routes the thread to that parent instead of creating the child.
+    const heldParentId =
+      !workstream?.workstreamId &&
+      proposed?.parentId &&
+      workstreams.some((entry) => entry.id === proposed.parentId) &&
+      takesThreads(proposed.parentId, workstreams) &&
+      this.deps.workstreamStore.heldThreads(proposed.parentId) > 0
+        ? proposed.parentId
+        : null;
+    const workstreamId = workstream?.workstreamId ?? heldParentId;
+    const proposal = heldParentId ? null : proposed;
+    const label = workstreamId
+      ? workstreamPath(workstreamId, workstreams)
+      : proposal
+        ? proposalPath(proposal, workstreams)
+        : null;
     explain(
-      label
-        ? `The start call chose the workstream "${label}".`
-        : "The start call found no clear workstream.",
+      heldParentId && proposed && label
+        ? `The start call proposed "${proposalPath(proposed, workstreams)}", whose parent holds threads, so the draft routes to "${label}".`
+        : label
+          ? `The start call chose the workstream "${label}".`
+          : "The start call found no clear workstream.",
     );
     const pullRequests = previewPullRequestsFromContext(githubContext);
     return {
@@ -126,8 +145,8 @@ export class ComposerPreview {
         ? "Suggested from the draft."
         : "No workstream is supported by this draft.",
       subject: label,
-      workstreamId: workstream?.workstreamId ?? null,
-      proposal: workstream?.proposed ?? null,
+      workstreamId,
+      proposal,
       title: value.title,
       ...(pullRequests.length > 0 ? { pullRequests } : {}),
       traceId,

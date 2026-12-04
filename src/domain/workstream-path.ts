@@ -1,5 +1,7 @@
 import { compareGroupNames } from "./group-name-order.ts";
-import type { Workstream } from "./workstreams.ts";
+import type { DraftWorkstreamProposal, Workstream } from "./workstreams.ts";
+
+type PathWorkstream = Pick<Workstream, "id" | "name" | "parentId">;
 
 /**
  * Joins a workstream path in plain text: "bb › Workstreams Plugin". Names may
@@ -18,7 +20,7 @@ export const pathNames = (path: string): string[] =>
 /** Full ancestry distinguishes same-named workstreams in different groups. */
 export function workstreamPath(
   id: string,
-  workstreams: readonly Workstream[],
+  workstreams: readonly PathWorkstream[],
 ): string {
   const parts: string[] = [];
   const seen = new Set<string>();
@@ -31,6 +33,25 @@ export function workstreamPath(
     parts.unshift(workstream.name);
     current = workstream.parentId;
   }
+  return parts.join(PATH_SEPARATOR);
+}
+
+/**
+ * Full path a proposal names, anchored at its existing parent when present:
+ * "bb › Read Aloud" or "Read Aloud".
+ */
+export function proposalPath(
+  proposal: Pick<DraftWorkstreamProposal, "name" | "parentId" | "ancestors">,
+  workstreams: readonly PathWorkstream[],
+): string {
+  const parts: string[] = [];
+  if (
+    proposal.parentId &&
+    workstreams.some((workstream) => workstream.id === proposal.parentId)
+  )
+    parts.push(workstreamPath(proposal.parentId, workstreams));
+  for (const ancestor of proposal.ancestors ?? []) parts.push(ancestor.name);
+  parts.push(proposal.name);
   return parts.join(PATH_SEPARATOR);
 }
 

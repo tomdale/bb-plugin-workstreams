@@ -5,7 +5,7 @@ import type { Analyzer } from "./analyzer.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
 import { getMeta, setMeta, type Database } from "./db.ts";
 import { assignmentEvidence, threadEvidence } from "./evidence.ts";
-import { PATH_SEPARATOR, workstreamPath } from "../domain/workstream-path.ts";
+import { proposalPath, workstreamPath } from "../domain/workstream-path.ts";
 import { SpendCapError } from "./spendGuard.ts";
 const KEY = "repair_preview";
 const LIFETIME = 30 * 60_000;
@@ -57,13 +57,7 @@ export class Repair {
         const to = row.answer.workstreamId
           ? workstreamPath(row.answer.workstreamId, workstreams)
           : proposal
-            ? [
-                ...(proposal.parentId
-                  ? [workstreamPath(proposal.parentId, workstreams)]
-                  : []),
-                ...(proposal.ancestors ?? []).map((a) => a.name),
-                proposal.name,
-              ].join(PATH_SEPARATOR)
+            ? proposalPath(proposal, workstreams)
             : null;
         plan.rows.push({ ...row, to, error: null });
       } catch (error) {
