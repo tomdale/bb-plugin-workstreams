@@ -182,7 +182,7 @@ export function PrApprovalHistoryCard({
 
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    {/* slop-ok: 2 matches PullRequestView and PullRequestList PR icon and tone */}
+                    {/* slop-ok: 2 matches PullRequestView and RowPullRequestBadge PR icon and tone */}
                     <span
                       aria-hidden="true"
                       className={cn(

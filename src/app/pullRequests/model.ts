@@ -1,22 +1,23 @@
 /**
- * What the sidebar rows and the read-only view say about a tracked pull
- * request: the sort order, the status words, durations, and which links are
- * safe to open. Pure, so a test reads every word without mounting anything.
+ * What the sidebar thread row badges, thread chips, and the read-only view say
+ * about a tracked pull request: urgency order, status words, durations, and
+ * which links are safe to open. Pure, so a test reads every word without
+ * mounting anything.
  */
 import {
   hasMergeConflicts,
   needsReReview,
-  pullRequestsForThreads,
   type PullRequestCheck,
   type PullRequestReview,
   type PullRequestStatus,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
-import { relativeAge, relativeAgeLabel } from "../../domain/presentation.ts";
+import { relativeAgeLabel } from "../../domain/presentation.ts";
 
 /**
- * Where a status sorts in a workstream's list: what can merge first, then what
- * needs a fix, then what is still moving, and the settled ones last.
+ * Urgency order for picking a thread's primary pull request badge: what can
+ * merge first, then what needs a fix, then what is still moving, and the
+ * settled ones last.
  */
 export const PULL_REQUEST_RANK: Readonly<Record<PullRequestStatus, number>> = {
   ready: 0,
@@ -77,44 +78,12 @@ export function comparePullRequests(
   );
 }
 
-export const sortPullRequests = (items: readonly TrackedPullRequest[]) =>
-  [...items].sort(comparePullRequests);
-
 export const failingChecks = (pr: Pick<TrackedPullRequest, "checks">) =>
   pr.checks.filter((check) => check.state === "failed").length;
 
-/** `owner/repo` without its owner: the repository name a row's second line shows. */
+/** `owner/repo` without its owner, for compact pull request summaries. */
 export const repositoryName = (repository: string) =>
   repository.split("/").at(-1) ?? repository;
-
-/**
- * The status word on a row's second line: what the pull request needs, or
- * when a settled one merged or closed.
- */
-export function statusWord(pr: TrackedPullRequest, now: number): string {
-  switch (pr.status) {
-    case "ready":
-      return "Ready";
-    case "failing": {
-      const failing = failingChecks(pr);
-      return failing > 0 ? `${failing} failing` : "Failing";
-    }
-    case "running":
-      return "Running";
-    case "waiting":
-      return "Waiting";
-    case "draft":
-      return "Draft";
-    case "merged":
-    case "closed": {
-      const verb = pr.status === "merged" ? "Merged" : "Closed";
-      const at = settledAt(pr);
-      if (at === null) return verb;
-      const age = relativeAge(at, now);
-      return age === "now" ? `${verb} just now` : `${verb} ${age} ago`;
-    }
-  }
-}
 
 /** The view's heading: the status, or for a settled one when it settled. */
 export function statusHeading(pr: TrackedPullRequest, now: number): string {
@@ -143,18 +112,6 @@ export function statusDetail(pr: TrackedPullRequest, now: number): string {
 /** Whether the last read failed, so the status shown is the last one known. */
 export const isStale = (pr: Pick<TrackedPullRequest, "error">) =>
   pr.error !== null;
-
-/** A row's accessible name: the number, title, repository, and status in words. */
-export function rowLabel(pr: TrackedPullRequest, now: number): string {
-  const parts = [
-    `Pull request ${pr.number}`,
-    pr.title,
-    repositoryName(pr.repository),
-    statusWord(pr, now),
-  ];
-  if (isStale(pr)) parts.push("can’t refresh");
-  return parts.join(", ");
-}
 
 /**
  * An `http` or `https` address without embedded credentials, or null. The
@@ -257,16 +214,6 @@ export function removalNote(
   const hours = Math.round(minutes / 60);
   return `Leaves the sidebar in ${hours} ${hours === 1 ? "hour" : "hours"}.`;
 }
-
-/**
- * The pull requests a group's threads link, once each, sorted for a list. A
- * settled one leaves an hour after it merged or closed.
- */
-export const pullRequestsOf = (
-  items: readonly TrackedPullRequest[],
-  threadIds: Iterable<string>,
-  now: number,
-) => sortPullRequests(pullRequestsForThreads(items, threadIds, now));
 
 /**
  * The color a pull request's glyph and cue take: what can merge, what fails,
@@ -431,9 +378,9 @@ export type ThreadPullRequestBadge = {
 };
 
 /**
- * Whether a merged or closed pull request's hour in the sidebar is up. The
- * sidebar's lists and row badges leave it out from then on; a thread's own
- * strip, side panel, and Info row still show it.
+ * Whether a merged or closed pull request's hour in the sidebar is up. Thread
+ * row badges leave it out from then on; a thread's own strip, side panel, and
+ * Info row still show it.
  */
 export const hasLeftSidebar = (
   pr: Pick<TrackedPullRequest, "status" | "expiresAt">,

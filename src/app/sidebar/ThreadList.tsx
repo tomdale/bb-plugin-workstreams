@@ -124,13 +124,6 @@ import { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { ActiveThreadProvider } from "./activeThread.tsx";
 import { type RowWorkstream } from "./Row.tsx";
 import { SidebarThreadRow } from "./SidebarThreadRow.tsx";
-import type { PullRequestPlacement } from "./PullRequestList.tsx";
-import {
-  pullRequestScopes as scopePullRequests,
-  type PullRequestScopes,
-} from "./pullRequestGroups.ts";
-import { pullRequestSubPath } from "../pullRequests/model.ts";
-import { shareJson } from "../structuralSharing.ts";
 import {
   Band,
   BandOptionsMenu,
@@ -206,26 +199,12 @@ function ThreadList({
   const previousArrangement = useRef<
     GroupArrangement<PluginSidebarThread> | undefined
   >(undefined);
-  const arrangedGroups = useMemo(() => {
+  const arrangement = useMemo(() => {
     const next = arrangeGroups(projection, groupSort, ws.workstreams);
     const shared = shareArrangement(previousArrangement.current, next);
     previousArrangement.current = shared;
     return shared;
   }, [projection, groupSort, ws.workstreams]);
-  // Each group lists the pull requests its threads link. Only which threads a
-  // group lists matters here: a poll that changes a pull request's status
-  // leaves this, and so the list, alone.
-  const arrangement = arrangedGroups;
-  const placedScopes = useMemo<PullRequestScopes>(
-    () =>
-      ws.server.loaded && ws.showPullRequests
-        ? scopePullRequests(arrangedGroups)
-        : {},
-    [arrangedGroups, ws.server.loaded, ws.showPullRequests],
-  );
-  const previousScopes = useRef(placedScopes);
-  const pullRequestScopes = shareJson(previousScopes.current, placedScopes);
-  previousScopes.current = pullRequestScopes;
   const {
     focused: focusedGroups,
     populated: populatedGroups,
@@ -672,18 +651,6 @@ function ThreadList({
     },
     [navigate, onNavigate],
   );
-  /** Opens a tracked pull request's view on the Workstreams page. */
-  const openPullRequest = useCallback(
-    (id: string) => {
-      navigate.toPluginPanel("home", { subPath: pullRequestSubPath(id) });
-      onNavigate();
-    },
-    [navigate, onNavigate],
-  );
-  const pullRequests = useMemo<PullRequestPlacement>(
-    () => ({ scopes: pullRequestScopes, open: openPullRequest }),
-    [pullRequestScopes, openPullRequest],
-  );
   const colorOf = useCallback(
     (group: ThreadNode) =>
       colorForWorkstream(
@@ -744,7 +711,6 @@ function ThreadList({
       toggleFocus={toggleFocus}
       toggleGroup={toggleGroup}
       renderRow={renderRow}
-      pullRequests={pullRequests}
       choosingWorkstream={choosingWorkstream}
       colorOf={colorOf}
       newThreadIn={newThreadIn}

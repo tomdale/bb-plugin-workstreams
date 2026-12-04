@@ -57,7 +57,6 @@ export const ListedWorkstream = memo(function ListedWorkstream({
   toggleFocus,
   toggleGroup,
   renderRow,
-  pullRequests,
   choosingWorkstream,
   colorOf,
   newThreadIn,
@@ -130,7 +129,6 @@ export const ListedWorkstream = memo(function ListedWorkstream({
           group={group}
           collapsed={collapsed}
           renderRow={renderRow}
-          pullRequests={pullRequests}
           choosingWorkstream={choosingWorkstream}
           colorOf={colorOf}
           newThreadIn={newThreadIn}
@@ -156,7 +154,6 @@ export const ListedWorkstream = memo(function ListedWorkstream({
       snooze,
       marginTop,
       renderRow,
-      pullRequests,
       choosingWorkstream,
       colorOf,
       newThreadIn,

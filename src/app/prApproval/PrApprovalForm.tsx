@@ -731,7 +731,7 @@ export function PrApprovalForm({
 
         <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] leading-[1.4]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {/* slop-ok: 2 matches PullRequestView and PullRequestList PR icon and tone */}
+            {/* slop-ok: 2 matches PullRequestView and RowPullRequestBadge PR icon and tone */}
             <span
               aria-hidden="true"
               className={cn(

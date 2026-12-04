@@ -684,41 +684,29 @@ message, and a pull request the thread’s machine can’t read is skipped.
 
 One pull request is tracked once, however many threads link it. Tracking a
 linked URL from another thread adds that thread’s link and leaves the others in
-place. Unlinking the last thread stops tracking the pull request.
+place. Every tracked pull request belongs to one or more threads; unlinking the
+last thread stops tracking the pull request.
 
-The sidebar lists, above a workstream’s threads, the pull requests its threads
-link, in a nested workstream too. A pull request linked from threads in two
-workstreams appears in both. A row follows GitHub's own list: a branch glyph
-(open, draft, merged, or closed), the number and title, then the repository and
-a status word on the second line. The list sits a little apart from the threads,
-and a workstream whose threads link none adds no space. Turn off **Pull
-requests** in **Settings → Workstreams → Sidebar** to hide tracked pull requests
-from the sidebar, both these lists and the thread rows' badges; tracking,
-polling, CLI commands, the thread's chips and side panel, and direct pull
-request links continue to run.
+Turn off **Pull requests** in **Settings → Workstreams → Sidebar** to hide
+tracked pull request badges from sidebar thread rows; tracking, polling, CLI
+commands, the thread's chips and side panel, and direct pull request links
+continue to run.
 
-In the sidebar, rows sort by status: **Ready**, then failing (**2 failing**),
-**Running**, **Waiting**, **Draft**, and last the settled ones (**Merged 14m
-ago**, **Closed 41m ago**). Within a status the higher number comes first;
-settled rows put the most recent first. A pull request whose last read failed
-shows **Can't refresh** where the status was, and its view keeps the last status
-GitHub gave.
-
-Press a row to open its view on the Workstreams page. The view shows the title,
-repository, and number, the status and the reason for it, and under the status
-**Your review was requested** or **Updated since your review** when GitHub asks
-you to review again, and a line when the branch has merge conflicts. Every check
-appears with its result and duration, and a check's name links to its provider's
-page. **Reviews** lists each reviewer's latest verdict (**Approved**, **Changes
-requested**, **Commented**, **Dismissed**) and its age, notes a review given on
-an older commit, and lists who is still asked to review. **Review threads**
-lists the unresolved ones with their file, line, whether they are outdated, and
-the latest comment, and counts the resolved ones. **Comments** shows the latest
-conversation comments. The description renders as Markdown with BB's message
-renderer, so its links and images appear as they do in a chat message.
-**Details** gives the author, branch, size of the change, GitHub's review
-decision, auto-merge when it is on, every thread that links the pull request,
-and when it was last checked.
+Select a thread's pull request badge to open its view on the Workstreams page.
+The view shows the title, repository, and number, the status and the reason for
+it, and under the status **Your review was requested** or **Updated since your
+review** when GitHub asks you to review again, and a line when the branch has
+merge conflicts. Every check appears with its result and duration, and a check's
+name links to its provider's page. **Reviews** lists each reviewer's latest
+verdict (**Approved**, **Changes requested**, **Commented**, **Dismissed**) and
+its age, notes a review given on an older commit, and lists who is still asked
+to review. **Review threads** lists the unresolved ones with their file, line,
+whether they are outdated, and the latest comment, and counts the resolved ones.
+**Comments** shows the latest conversation comments. The description renders as
+Markdown with BB's message renderer, so its links and images appear as they do
+in a chat message. **Details** gives the author, branch, size of the change,
+GitHub's review decision, auto-merge when it is on, every thread that links the
+pull request, and when it was last checked.
 
 The view has four buttons. **Open on GitHub** opens the pull request in BB's
 browser. **Refresh** reads it now and shows an error toast when the server can't
@@ -1745,7 +1733,7 @@ Open **Settings → Workstreams** to configure:
 
 | Section               | Setting                                                                                                          | Default                                           | Details                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sidebar**           | **Up Next**, **Recents**, **Snoozed**, **Archived**, **Pull requests**                                           | All `On`                                          | Under **Sections**: show or hide each band in the Workstreams sidebar, and tracked pull requests inside workstreams.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Sidebar**           | **Up Next**, **Recents**, **Snoozed**, **Archived**, **Pull requests**                                           | All `On`                                          | Under **Sections**: show or hide each band in the Workstreams sidebar, and tracked pull request badges on thread rows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Sidebar**           | Recents' count (**recent threads shown**)                                                                        | `5` (`1–20`)                                      | The stepper beside **Recents**, shown while Recents is on: how many threads Recents shows at first and adds with each **Show N more**.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Sidebar**           | **Up Next and workstreams on phones**                                                                            | `On`                                              | Under **Home screen**: replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Sidebar**           | **Rows**                                                                                                         | `Compact`                                         | Under **Details**: `Compact` gives each thread one uniform-height line in workstreams and bands, while Up Next rows show the full workstream eyebrow, title, and wrapped description. `Full` adds the workstream eyebrow on overlay rows (Up Next, Pinned, Recents, Snoozed) and a description line under every title: what the thread asks while it needs input or is blocked, the turn's result once it is ready for review, waiting, or complete, and the thread's goal while it is working. Up Next descriptions wrap up to three lines; other Full rows truncate to one line and keep a uniform height even when detail is empty. |

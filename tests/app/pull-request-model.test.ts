@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  comparePullRequests,
   hasLeftSidebar,
   primaryPullRequest,
   pullRequestCue,
@@ -15,16 +16,12 @@ import {
   formatDuration,
   pullRequestShape,
   pullRequestSubPath,
-  pullRequestsOf,
   removalNote,
   repositoryName,
-  rowLabel,
   safeExternalUrl,
   sortChecks,
-  sortPullRequests,
   statusDetail,
   statusHeading,
-  statusWord,
 } from "../../src/app/pullRequests/model.ts";
 import { parsePullRequestTabParams } from "../../src/app/pullRequests/panel.ts";
 import {
@@ -40,8 +37,8 @@ import {
 } from "./pull-request-fixtures.ts";
 
 describe("pull request order", () => {
-  it("lists ready, failing, running, waiting, draft, then merged and closed", () => {
-    const sorted = sortPullRequests([
+  it("orders ready, failing, running, waiting, draft, then merged and closed", () => {
+    const sorted = [
       pr({ number: 1, status: "closed", closedAt: minutesAgo(5) }),
       pr({ number: 2, status: "draft" }),
       pr({ number: 3, status: "merged", mergedAt: minutesAgo(30) }),
@@ -49,7 +46,7 @@ describe("pull request order", () => {
       pr({ number: 5, status: "running" }),
       pr({ number: 6, status: "failing" }),
       pr({ number: 7, status: "ready" }),
-    ]);
+    ].sort(comparePullRequests);
     expect(sorted.map((p) => p.status)).toEqual([
       "ready",
       "failing",
@@ -62,76 +59,17 @@ describe("pull request order", () => {
   });
 
   it("puts the higher number first within a status, and the latest settled first", () => {
-    const sorted = sortPullRequests([
+    const sorted = [
       pr({ number: 10, status: "waiting" }),
       pr({ number: 12, status: "waiting" }),
       pr({ number: 3, status: "merged", mergedAt: minutesAgo(50) }),
       pr({ number: 4, status: "closed", closedAt: minutesAgo(10) }),
-    ]);
+    ].sort(comparePullRequests);
     expect(sorted.map((p) => p.number)).toEqual([12, 10, 4, 3]);
-  });
-
-  it("does not reorder its input", () => {
-    const input = [pr({ status: "draft" }), pr({ status: "ready" })];
-    sortPullRequests(input);
-    expect(input.map((p) => p.status)).toEqual(["draft", "ready"]);
   });
 });
 
-describe("status words", () => {
-  it("names what each open pull request needs", () => {
-    const word = (p: ReturnType<typeof pr>) => statusWord(p, NOW);
-    expect(word(pr({ status: "ready" }))).toBe("Ready");
-    expect(word(pr({ status: "running" }))).toBe("Running");
-    expect(word(pr({ status: "waiting" }))).toBe("Waiting");
-    expect(word(pr({ status: "draft" }))).toBe("Draft");
-  });
-
-  it("counts failing checks, and still says Failing without a failed check", () => {
-    const failing = pr({
-      status: "failing",
-      checks: [
-        check("test", "failed"),
-        check("lint", "failed"),
-        check("build", "passed"),
-      ],
-    });
-    expect(statusWord(failing, NOW)).toBe("2 failing");
-    expect(statusWord(pr({ status: "failing", checks: [] }), NOW)).toBe(
-      "Failing",
-    );
-  });
-
-  it("says when a settled pull request merged or closed", () => {
-    expect(
-      statusWord(pr({ status: "merged", mergedAt: minutesAgo(14) }), NOW),
-    ).toBe("Merged 14m ago");
-    expect(
-      statusWord(pr({ status: "closed", closedAt: minutesAgo(41) }), NOW),
-    ).toBe("Closed 41m ago");
-    expect(
-      statusWord(pr({ status: "merged", mergedAt: minutesAgo(0) }), NOW),
-    ).toBe("Merged just now");
-    expect(statusWord(pr({ status: "merged", mergedAt: null }), NOW)).toBe(
-      "Merged",
-    );
-  });
-
-  it("gives a row an accessible name with number, title, repository, and status", () => {
-    const row = pr({
-      number: 46,
-      title: "Serve the dial",
-      repository: "tidewater/harbor",
-      status: "ready",
-    });
-    expect(rowLabel(row, NOW)).toBe(
-      "Pull request 46, Serve the dial, harbor, Ready",
-    );
-    expect(rowLabel({ ...row, error: "gh is not signed in" }, NOW)).toBe(
-      "Pull request 46, Serve the dial, harbor, Ready, can’t refresh",
-    );
-  });
-
+describe("status text and shapes", () => {
   it("reads the view heading and detail as sentences", () => {
     const merged = pr({
       status: "merged",
@@ -273,39 +211,7 @@ describe("checks", () => {
   });
 });
 
-describe("grouping", () => {
-  it("selects the pull requests a group's threads link, once each, sorted", () => {
-    const items = [
-      pr({ number: 1, links: [link("a")], status: "draft" }),
-      pr({ number: 2, links: [link("b")], status: "ready" }),
-      pr({ number: 3, links: [link("a"), link("c")], status: "ready" }),
-    ];
-    expect(pullRequestsOf(items, ["a", "c"], NOW).map((p) => p.number)).toEqual(
-      [3, 1],
-    );
-    expect(pullRequestsOf(items, [], NOW)).toEqual([]);
-  });
-
-  it("leaves out a settled pull request once its hour is up", () => {
-    const items = [
-      pr({
-        number: 1,
-        status: "merged",
-        mergedAt: minutesAgo(30),
-        expiresAt: NOW + 30 * 60_000,
-      }),
-      pr({
-        number: 2,
-        status: "merged",
-        mergedAt: minutesAgo(90),
-        expiresAt: NOW - 30 * 60_000,
-      }),
-    ];
-    expect(
-      pullRequestsOf(items, ["thread_author"], NOW).map((p) => p.number),
-    ).toEqual([1]);
-  });
-
+describe("repository names", () => {
   it("names a repository without its owner", () => {
     expect(repositoryName("tidewater/harbor")).toBe("harbor");
     expect(repositoryName("solo")).toBe("solo");

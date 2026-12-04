@@ -132,8 +132,8 @@ export function WorkstreamsPage({
     return (
       <PullRequestView
         id={view.id}
-        // Back leaves the pull request's route too, so pressing its sidebar
-        // row again navigates to a route that differs from the current one.
+        // Back leaves the pull request's route too, so pressing a pull request
+        // badge or link again navigates to a route that differs from the current one.
         onBack={() => {
           const from = returnTo.current;
           returnTo.current = null;

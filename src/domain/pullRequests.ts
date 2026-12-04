@@ -6,8 +6,8 @@
  *
  * A pull request is tracked once per URL. Threads link to it, many to many:
  * one thread can link several pull requests, and one pull request can be
- * linked from several threads. A workstream shows the pull requests its
- * threads link; no pull request belongs to a workstream.
+ * linked from several threads. No pull request belongs to a workstream; every
+ * tracked pull request is linked to at least one thread.
  */
 import { z } from "zod";
 
@@ -581,29 +581,6 @@ export function pullRequestsForThread<T extends TrackedPullRequest>(
         a.pr.id.localeCompare(b.pr.id),
     )
     .map(({ pr }) => pr);
-}
-
-/**
- * The pull requests any of `threadIds` link, once each, ready first. A merged
- * or closed one is left out once its hour in the sidebar is up.
- */
-export function pullRequestsForThreads<T extends TrackedPullRequest>(
-  items: readonly T[],
-  threadIds: Iterable<string>,
-  now: number,
-): T[] {
-  const wanted = new Set(threadIds);
-  if (wanted.size === 0) return [];
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const pr of items) {
-    if (seen.has(pr.id)) continue;
-    if (pr.expiresAt !== null && pr.expiresAt <= now) continue;
-    if (!pr.links.some((link) => wanted.has(link.threadId))) continue;
-    seen.add(pr.id);
-    out.push(pr);
-  }
-  return sortTrackedPullRequests(out);
 }
 
 // --- Order ------------------------------------------------------------------

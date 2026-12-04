@@ -4,14 +4,13 @@
  * lets go of a pull request by untracking it for every thread; beside a
  * thread it unlinks only that thread.
  */
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { PullRequestDetail } from "../../pullRequests/PullRequestDetail.tsx";
 import {
   usePullRequest,
   usePullRequestSelector,
   useReadOnOpen,
 } from "../../pullRequests/store.ts";
-import { setOpenPullRequest } from "../../pullRequests/route.ts";
 import { BackButton } from "../overview/Overview.tsx";
 
 /** The page around a pull request: the back control, then what `children` say. */
@@ -36,17 +35,12 @@ export function PullRequestView({
   id,
   onBack,
 }: {
-  /** A tracked pull request's id, as the sidebar row opens it. */
+  /** A tracked pull request's id, as a thread's pull request badge or link opens it. */
   id: string;
   onBack: () => void;
 }) {
   const pr = usePullRequest(id);
   const status = usePullRequestSelector((state) => state.status);
-  // The sidebar marks the pull request whose view is open.
-  useEffect(() => {
-    setOpenPullRequest(id);
-    return () => setOpenPullRequest(null);
-  }, [id]);
   useReadOnOpen(id);
 
   if (!pr) {

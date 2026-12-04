@@ -143,7 +143,7 @@ export function Row({
   // weight alone.
   const inlineDot =
     thread.isUnread && slotMark !== null && !dotMark(slotMark.kind);
-  // Sidebar → Pull requests hides tracked pull requests here too, and BB's
+  // Sidebar → Pull requests hides tracked pull request badges here, and BB's
   // row metadata keeps its own pull request badge.
   const showPullRequests = usePrefsSelector(
     (prefs) => prefs?.sidebar.showPullRequests ?? true,
@@ -152,8 +152,8 @@ export function Row({
     (state) => linkedPullRequests(state, showPullRequests ? thread.id : null),
     `${showPullRequests}\n${thread.id}`,
   );
-  // A merged or closed one leaves the badge with the sidebar's lists, an hour
-  // after it ended; the shared clock re-checks on the minute.
+  // A merged or closed pull request leaves the thread row badge an hour after
+  // it ended; the shared clock re-checks on the minute.
   const left = useClock((now) =>
     linked
       .filter((pr) => hasLeftSidebar(pr, now))

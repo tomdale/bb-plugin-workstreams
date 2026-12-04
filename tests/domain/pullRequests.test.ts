@@ -10,7 +10,6 @@ import {
   parsePullRequestUrl,
   pullRequestSnapshotSchema,
   pullRequestsForThread,
-  pullRequestsForThreads,
   pullRequestPollDelayMs,
   pullRequestReadSchema,
   pullRequestRetryDelayMs,
@@ -603,26 +602,5 @@ describe("pull requests by thread", () => {
       pullRequestsForThread([first, second, third], "t2").map((p) => p.number),
     ).toEqual([1]);
     expect(pullRequestsForThread([first], "nobody")).toEqual([]);
-  });
-
-  it("lists the pull requests of several threads once each, ready first", () => {
-    expect(
-      pullRequestsForThreads(
-        [first, second, third],
-        ["t1", "t2", "t3"],
-        1_000,
-      ).map((p) => p.number),
-    ).toEqual([2, 1, 3]);
-  });
-
-  it("leaves out a settled pull request whose hour is up", () => {
-    expect(
-      pullRequestsForThreads(
-        [first, second, third],
-        new Set(["t1"]),
-        5_000,
-      ).map((p) => p.number),
-    ).toEqual([2, 1]);
-    expect(pullRequestsForThreads([first], [], 0)).toEqual([]);
   });
 });

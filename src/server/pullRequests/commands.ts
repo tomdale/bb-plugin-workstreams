@@ -309,7 +309,7 @@ export function pullRequestCommands(
       summary:
         "Link a GitHub pull request to this thread and track it. Read-only: nothing is written to GitHub",
       description:
-        "Reads the pull request with the gh login on this thread's machine, links it to the thread, and keeps it current until it merges or closes. Any thread can link it: one pull request is tracked once however many threads link it, and its workstream lists show it under each of those threads' workstreams. A merged or closed pull request is linked too.",
+        "Reads the pull request with the gh login on this thread's machine, links it to the thread, and keeps it current until it merges or closes. Any thread can link it: one pull request is tracked once however many threads link it. A merged or closed pull request is linked too.",
       positionals: [
         {
           name: "url",

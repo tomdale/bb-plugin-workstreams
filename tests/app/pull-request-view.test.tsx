@@ -12,10 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkstreamsPage } from "../../src/app/page/Page.tsx";
 import { pullRequestSubPath } from "../../src/app/pullRequests/model.ts";
 import { PullRequestsRealtime } from "../../src/app/pullRequests/store.ts";
-import {
-  setOpenPullRequest,
-  useOpenPullRequest,
-} from "../../src/app/pullRequests/route.ts";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
 import { emptyState, sidebarThread } from "./fixtures.ts";
 import {
@@ -27,13 +23,11 @@ import {
 } from "./pull-request-fixtures.ts";
 
 beforeEach(() => {
-  opened.length = 0;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 });
 afterEach(() => {
   cleanup();
-  setOpenPullRequest(null);
   vi.useRealTimers();
 });
 
@@ -47,13 +41,6 @@ type Handlers = {
   /** Draws a button that moves the page to this pull request's view. */
   switchTo?: TrackedPullRequest;
 };
-
-/** What `useOpenPullRequest` reports for the open pull request, as the sidebar reads it. */
-const opened: boolean[] = [];
-function OpenProbe() {
-  opened.push(useOpenPullRequest(open.id));
-  return null;
-}
 
 function mount(target: TrackedPullRequest | string, handlers: Handlers = {}) {
   const id = typeof target === "string" ? target : target.id;
@@ -76,7 +63,6 @@ function mount(target: TrackedPullRequest | string, handlers: Handlers = {}) {
               </button>
             ) : null}
             <WorkstreamsPage subPath={subPath} />
-            <OpenProbe />
             <PullRequestsRealtime />
           </>
         );
@@ -290,15 +276,6 @@ describe("the pull request view", () => {
       method: "toThread",
       threadId: "thread_review",
     });
-  });
-
-  it("marks the pull request open for the sidebar and clears it on leaving", async () => {
-    const { slot } = mount(open);
-    await slot.findByRole("article");
-    expect(opened.at(-1)).toBe(true);
-    // Back to the queue: the page no longer shows the pull request.
-    fireEvent.click(slot.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(opened.at(-1)).toBe(false));
   });
 
   it("goes back through BB's navigation, so the same pull request can be opened again", async () => {
