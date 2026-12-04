@@ -1264,6 +1264,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       expect(target.querySelector("[data-doc-slack]")).not.toBeNull(),
     );
     const slack = target.querySelector("[data-doc-slack]")!;
+    expect(slack.querySelector("[data-slack-mark]")).not.toBeNull();
     expect(slack.textContent).toContain("Thread in #security-triage");
     expect(slack.textContent).toContain("Open in Slack");
     expect(slack.querySelector("[data-slack-app-badge]")?.textContent).toBe(

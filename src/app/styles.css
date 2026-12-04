@@ -1507,8 +1507,19 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   border-left: 2px solid var(--border);
   padding-left: 12px;
 }
-/* Slack timestamps are muted at rest and underline on hover, matching Slack's
-   permalink timestamps; unlayered so they override INLINE_LINK_CLASS utilities. */
+/* Slack links use Slack's sky-blue accent; timestamps stay muted at rest and
+   underline on hover, matching Slack's permalink timestamps. Unlayered so
+   they override INLINE_LINK_CLASS utilities. */
+.ws-slack-card :is(a, button, [data-doc-url]) {
+  color: var(--ws-slack-link);
+}
+.ws-slack-header-link :is(a, button, [data-doc-url]) {
+  text-decoration: none;
+}
+.ws-slack-header-link :is(a, button, [data-doc-url]):hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .ws-slack-ts :is(a, button, [data-doc-url]) {
   color: var(--muted-foreground);
   text-decoration: none;
@@ -1862,8 +1873,21 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 
   /* Triggering Slack message(s) rendered in Turn Briefs using Slack UI
-     conventions: rounded-square avatar, APP badge, tinted @mentions, inline
-     code chips, and vertical quote bar. */
+     conventions: aubergine-tinted header bar, 4-color Slack mark, crisp
+     message canvas, 36px rounded-square avatars, APP badge, tinted @mentions,
+     Slack-rose inline code chips, and vertical quote bar. */
+  .ws-slack-card {
+    border: 1px solid var(--ws-slack-border);
+    background: var(--ws-slack-surface);
+  }
+  .ws-slack-header {
+    border-bottom: 1px solid var(--ws-slack-header-border);
+    background: var(--ws-slack-header-bg);
+    color: var(--ws-slack-header-fg);
+  }
+  .ws-slack-row:hover {
+    background: var(--ws-slack-row-hover);
+  }
   .ws-slack-avatar {
     background: var(--ws-slack-avatar-0-bg);
     color: var(--ws-slack-avatar-0-fg);

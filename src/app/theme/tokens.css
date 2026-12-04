@@ -162,29 +162,57 @@
   --ws-syn-comment: oklch(0.52 0 0);
 
   /* Slack message representation tokens (light theme). */
-  --ws-slack-avatar-0-bg: oklch(0.91 0.045 255);
-  --ws-slack-avatar-0-fg: oklch(0.34 0.11 255);
-  --ws-slack-avatar-1-bg: oklch(0.91 0.045 155);
-  --ws-slack-avatar-1-fg: oklch(0.34 0.1 155);
-  --ws-slack-avatar-2-bg: oklch(0.91 0.045 310);
-  --ws-slack-avatar-2-fg: oklch(0.34 0.11 310);
-  --ws-slack-avatar-3-bg: oklch(0.91 0.05 55);
-  --ws-slack-avatar-3-fg: oklch(0.35 0.11 55);
-  --ws-slack-avatar-4-bg: oklch(0.91 0.045 195);
-  --ws-slack-avatar-4-fg: oklch(0.34 0.1 195);
-  --ws-slack-avatar-5-bg: oklch(0.91 0.045 15);
-  --ws-slack-avatar-5-fg: oklch(0.35 0.11 15);
-  --ws-slack-mention-bg: color-mix(in oklab, var(--ws-review) 13%, transparent);
-  --ws-slack-mention-fg: var(--ws-review-text);
-  --ws-slack-self-bg: color-mix(
+  --ws-slack-brand-blue: #36c5f0;
+  --ws-slack-brand-green: #2eb67d;
+  --ws-slack-brand-yellow: #ecb22e;
+  --ws-slack-brand-red: #e01e5a;
+  --ws-slack-aubergine: #4a154b;
+  --ws-slack-surface: var(--background);
+  --ws-slack-border: color-mix(
     in oklab,
-    var(--ws-needs-input) 18%,
+    var(--ws-slack-aubergine) 22%,
+    var(--border)
+  );
+  --ws-slack-header-bg: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 7%,
+    var(--background)
+  );
+  --ws-slack-header-border: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 16%,
+    var(--border)
+  );
+  --ws-slack-header-fg: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 72%,
+    var(--foreground)
+  );
+  --ws-slack-row-hover: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 3.5%,
     transparent
   );
-  --ws-slack-self-fg: var(--ws-needs-input-text);
-  --ws-slack-code-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
-  --ws-slack-code-border: color-mix(in oklab, var(--border) 90%, transparent);
-  --ws-slack-code-fg: var(--ws-syn-kw);
+  --ws-slack-link: #1264a3;
+  --ws-slack-avatar-0-bg: oklch(0.89 0.075 230);
+  --ws-slack-avatar-0-fg: oklch(0.32 0.12 235);
+  --ws-slack-avatar-1-bg: oklch(0.9 0.075 160);
+  --ws-slack-avatar-1-fg: oklch(0.31 0.11 160);
+  --ws-slack-avatar-2-bg: oklch(0.9 0.065 330);
+  --ws-slack-avatar-2-fg: oklch(0.33 0.12 330);
+  --ws-slack-avatar-3-bg: oklch(0.92 0.08 82);
+  --ws-slack-avatar-3-fg: oklch(0.35 0.11 65);
+  --ws-slack-avatar-4-bg: oklch(0.9 0.07 195);
+  --ws-slack-avatar-4-fg: oklch(0.32 0.11 200);
+  --ws-slack-avatar-5-bg: oklch(0.9 0.075 3);
+  --ws-slack-avatar-5-fg: oklch(0.35 0.14 5);
+  --ws-slack-mention-bg: color-mix(in oklab, #1d9bd1 14%, transparent);
+  --ws-slack-mention-fg: #1264a3;
+  --ws-slack-self-bg: color-mix(in oklab, #ecb22e 26%, transparent);
+  --ws-slack-self-fg: #7a4f00;
+  --ws-slack-code-bg: color-mix(in oklab, var(--foreground) 4.5%, transparent);
+  --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
+  --ws-slack-code-fg: #c6174f;
 
   /* Turn Brief typography scale — Light Display (400) + Reading Comfort (14/22),
      anchored to RecapCard's unchanged 11 / 12 / 13 / 17px baseline. */
@@ -308,16 +336,54 @@
   --ws-syn-comment: oklch(0.62 0 0);
 
   /* Slack message representation tokens (dark theme). */
-  --ws-slack-avatar-0-bg: oklch(0.32 0.065 255);
-  --ws-slack-avatar-0-fg: oklch(0.89 0.075 255);
-  --ws-slack-avatar-1-bg: oklch(0.32 0.06 155);
-  --ws-slack-avatar-1-fg: oklch(0.89 0.07 155);
-  --ws-slack-avatar-2-bg: oklch(0.32 0.065 310);
-  --ws-slack-avatar-2-fg: oklch(0.89 0.075 310);
-  --ws-slack-avatar-3-bg: oklch(0.33 0.065 55);
-  --ws-slack-avatar-3-fg: oklch(0.89 0.08 55);
-  --ws-slack-avatar-4-bg: oklch(0.32 0.06 195);
-  --ws-slack-avatar-4-fg: oklch(0.89 0.07 195);
-  --ws-slack-avatar-5-bg: oklch(0.32 0.065 15);
-  --ws-slack-avatar-5-fg: oklch(0.89 0.075 15);
+  --ws-slack-surface: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 4%,
+    var(--background)
+  );
+  --ws-slack-border: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 48%,
+    var(--border)
+  );
+  --ws-slack-header-bg: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 34%,
+    var(--background)
+  );
+  --ws-slack-header-border: color-mix(
+    in oklab,
+    var(--ws-slack-aubergine) 46%,
+    var(--border)
+  );
+  --ws-slack-header-fg: color-mix(
+    in oklab,
+    var(--foreground) 94%,
+    var(--ws-slack-brand-yellow)
+  );
+  --ws-slack-row-hover: color-mix(
+    in oklab,
+    var(--foreground) 3.5%,
+    transparent
+  );
+  --ws-slack-link: #36c5f0;
+  --ws-slack-avatar-0-bg: oklch(0.34 0.08 230);
+  --ws-slack-avatar-0-fg: oklch(0.9 0.08 225);
+  --ws-slack-avatar-1-bg: oklch(0.33 0.075 160);
+  --ws-slack-avatar-1-fg: oklch(0.9 0.08 160);
+  --ws-slack-avatar-2-bg: oklch(0.33 0.09 330);
+  --ws-slack-avatar-2-fg: oklch(0.91 0.08 330);
+  --ws-slack-avatar-3-bg: oklch(0.35 0.08 75);
+  --ws-slack-avatar-3-fg: oklch(0.91 0.09 82);
+  --ws-slack-avatar-4-bg: oklch(0.33 0.075 195);
+  --ws-slack-avatar-4-fg: oklch(0.9 0.075 195);
+  --ws-slack-avatar-5-bg: oklch(0.34 0.09 5);
+  --ws-slack-avatar-5-fg: oklch(0.91 0.08 8);
+  --ws-slack-mention-bg: color-mix(in oklab, #1d9bd1 20%, transparent);
+  --ws-slack-mention-fg: #5ecbf0;
+  --ws-slack-self-bg: color-mix(in oklab, #ecb22e 22%, transparent);
+  --ws-slack-self-fg: #f4c856;
+  --ws-slack-code-bg: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
+  --ws-slack-code-fg: #f2749a;
 }

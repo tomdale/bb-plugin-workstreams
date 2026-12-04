@@ -94,11 +94,8 @@ const INFO =
   "M8 2.75a5.25 5.25 0 1 0 0 10.5 5.25 5.25 0 1 0 0-10.5Z M8 7.25v3.5 M8 5.25v.01";
 const USER =
   "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M3.25 13.5a4.75 4.75 0 0 1 9.5 0";
-const SLACK_HASH = "M6 2.5 4.75 13.5 M11.25 2.5 10 13.5 M3 6h10.5 M2.5 10H13";
 const SLACK_LOCK =
   "M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7 M4 7h8a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z";
-const SLACK_CHAT =
-  "M3.5 3.5h9a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H7.5L4.5 13.5V11h-1a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z";
 
 export { INLINE_LINK_CLASS };
 
@@ -1989,6 +1986,34 @@ function SlackMessageBody({
   );
 }
 
+function SlackMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 122.8 122.8"
+      aria-hidden="true"
+      data-slack-mark=""
+      className={className}
+    >
+      <path
+        fill="var(--ws-slack-brand-red)"
+        d="M25.8 77.6c0 7.1-5.8 12.9-12.9 12.9S0 84.7 0 77.6s5.8-12.9 12.9-12.9h12.9v12.9zm6.5 0c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9v32.3c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V77.6z"
+      />
+      <path
+        fill="var(--ws-slack-brand-blue)"
+        d="M45.2 25.8c-7.1 0-12.9-5.8-12.9-12.9S38.1 0 45.2 0s12.9 5.8 12.9 12.9v12.9H45.2zm0 6.5c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H12.9C5.8 58.1 0 52.3 0 45.2s5.8-12.9 12.9-12.9h32.3z"
+      />
+      <path
+        fill="var(--ws-slack-brand-green)"
+        d="M97 45.2c0-7.1 5.8-12.9 12.9-12.9s12.9 5.8 12.9 12.9-5.8 12.9-12.9 12.9H97V45.2zm-6.5 0c0 7.1-5.8 12.9-12.9 12.9s-12.9-5.8-12.9-12.9V12.9C64.7 5.8 70.5 0 77.6 0s12.9 5.8 12.9 12.9v32.3z"
+      />
+      <path
+        fill="var(--ws-slack-brand-yellow)"
+        d="M77.6 97c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9-12.9-5.8-12.9-12.9V97h12.9zm0-6.5c-7.1 0-12.9-5.8-12.9-12.9s5.8-12.9 12.9-12.9h32.3c7.1 0 12.9 5.8 12.9 12.9s-5.8 12.9-12.9 12.9H77.6z"
+      />
+    </svg>
+  );
+}
+
 function SlackModule({
   mod,
   path,
@@ -2002,23 +2027,21 @@ function SlackModule({
   const bareChannel = rawChannel?.replace(/^#/, "");
   const channelWithHash = bareChannel ? `#${bareChannel}` : undefined;
 
-  let headerIcon = SLACK_CHAT;
   let headerLabel = "Slack";
+  let showLock = false;
   if (isDm) {
-    headerIcon = SLACK_CHAT;
     headerLabel =
       rawChannel ??
       (mod.channelKind === "group_dm"
         ? "Group direct message"
         : "Direct message");
   } else if (channelWithHash) {
-    if (mod.isThread) {
-      headerIcon = isPrivate ? SLACK_LOCK : SLACK_CHAT;
-      headerLabel = `Thread in ${channelWithHash}`;
-    } else {
-      headerIcon = isPrivate ? SLACK_LOCK : SLACK_HASH;
-      headerLabel = bareChannel!;
-    }
+    showLock = isPrivate;
+    headerLabel = mod.isThread
+      ? `Thread in ${channelWithHash}`
+      : isPrivate
+        ? bareChannel!
+        : channelWithHash;
   }
 
   return (
@@ -2026,23 +2049,23 @@ function SlackModule({
       {...{ [PATH]: path }}
       data-doc-slack=""
       aria-label={headerLabel}
-      className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border bg-surface-recessed"
+      className="ws-slack-card mt-4 min-w-0 overflow-hidden rounded-lg"
     >
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
-        <span className="ws-t-control flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
-          <Glyph
-            path={headerIcon}
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
+      <div className="ws-slack-header flex min-w-0 items-center justify-between gap-2 px-3.5 py-2">
+        <span className="ws-t-control flex min-w-0 items-center gap-2 font-semibold">
+          <SlackMark className="size-3.5 shrink-0" />
+          {showLock ? (
+            <Glyph path={SLACK_LOCK} className="size-3 shrink-0 opacity-75" />
+          ) : null}
           <span className="truncate">{headerLabel}</span>
         </span>
         {mod.url ? (
-          <span className="ws-t-label shrink-0">
+          <span className="ws-slack-header-link ws-t-label shrink-0">
             <InlineUrlLink url={mod.url} label="Open in Slack" />
           </span>
         ) : null}
       </div>
-      <ol className="m-0 flex list-none flex-col px-3 py-2.5">
+      <ol className="m-0 flex list-none flex-col py-2">
         {mod.messages.map((msg, i) => {
           const prev = i > 0 ? mod.messages[i - 1] : null;
           const grouped = Boolean(
@@ -2059,14 +2082,14 @@ function SlackModule({
               {...{ [PATH]: where }}
               data-slack-message=""
               data-slack-grouped={grouped ? "" : undefined}
-              className={`group/slack-msg flex min-w-0 items-start gap-2.5 ${
-                grouped ? "mt-1" : i > 0 ? "mt-3" : ""
+              className={`ws-slack-row group/slack-msg flex min-w-0 items-start gap-2.5 px-3.5 ${
+                grouped ? "py-0.5" : i > 0 ? "mt-1.5 py-1" : "py-1"
               }`}
             >
               {grouped ? (
                 <span
                   aria-hidden={!msg.timestamp}
-                  className="ws-t-micro flex w-8 shrink-0 select-none justify-end pt-1 text-muted-foreground opacity-0 transition-opacity group-hover/slack-msg:opacity-100"
+                  className="ws-t-micro flex w-9 shrink-0 select-none justify-end pt-1 text-muted-foreground opacity-0 transition-opacity group-hover/slack-msg:opacity-100"
                 >
                   {msg.timestamp ? slackCompactTime(msg.timestamp) : null}
                 </span>
@@ -2074,7 +2097,7 @@ function SlackModule({
                 <span
                   aria-hidden="true"
                   data-avatar-tone={String(tone)}
-                  className="ws-slack-avatar ws-t-control mt-0.5 flex size-8 shrink-0 select-none items-center justify-center rounded-md font-semibold" /* slop-ok: 3 Reproduces Slack's rounded-square user avatar */
+                  className="ws-slack-avatar ws-t-detail mt-0.5 flex size-9 shrink-0 select-none items-center justify-center rounded-md font-semibold" /* slop-ok: 3 Reproduces Slack's rounded-square user avatar */
                 >
                   {initials}
                 </span>
@@ -2091,7 +2114,7 @@ function SlackModule({
                     {msg.bot ? (
                       <span
                         data-slack-app-badge=""
-                        className="ws-t-label rounded-sm border border-border/70 bg-surface-raised px-1 font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
+                        className="ws-t-label rounded-sm border border-border/70 bg-surface-recessed px-1 font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
                       >
                         APP
                       </span>
