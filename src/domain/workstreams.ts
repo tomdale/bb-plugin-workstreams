@@ -64,6 +64,14 @@ export type DraftWorkstreamProposal = {
 };
 
 /**
+ * Formats a model-proposed workstream or group name, replacing standalone
+ * "and" / "And" conjunctions between words with "&".
+ */
+export function formatWorkstreamName(name: string): string {
+  return name.trim().replace(/(?<=\S)\s+\band\b\s+(?=\S)/gi, " & ");
+}
+
+/**
  * Whether a workstream can hold threads: a group holds workstreams and never
  * threads, so only a workstream that isn't a group can be chosen.
  */

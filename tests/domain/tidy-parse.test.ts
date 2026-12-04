@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseSplit,
   parseTidy,
   splitPrompt,
   tidyPrompt,
   tidySchema,
+  type SplitInput,
   type TidyInput,
 } from "../../src/domain/tidy.ts";
+import { formatWorkstreamName } from "../../src/domain/workstreams.ts";
 
 const workstream = (
   id: string,
@@ -193,6 +196,189 @@ describe("parseTidy", () => {
       "It's part of Beacon.",
     );
   });
+
+  it('normalizes standalone "and"/"And" to "&" on new and renamed workstreams without inventing renames', () => {
+    const withAnd: TidyInput = {
+      ...input,
+      workstreams: [
+        ...input.workstreams,
+        workstream("legal", "Legal and Compliance"),
+      ],
+    };
+    expect(
+      parseTidy(
+        JSON.stringify({
+          edits: [
+            edit({
+              op: "rename",
+              workstream: "automations",
+              name: "Triggers And Runs",
+            }),
+            edit({
+              op: "move-workstream",
+              workstream: "legal-and-compliance",
+              parent: "beacon",
+              name: "Legal and Compliance",
+            }),
+            edit({
+              op: "move-workstream",
+              workstream: "beacon-code-review",
+              parent: "beacon",
+              name: "Review Queue and Activity",
+            }),
+            edit({
+              op: "group",
+              name: "Books and Editorial",
+              description: "Editorial work",
+              parent: null,
+              children: ["automations"],
+            }),
+            edit({
+              op: "move-workstream",
+              workstream: "beacon-code-review",
+              parent: "new:Books and Editorial",
+              name: null,
+            }),
+          ],
+        }),
+        withAnd,
+      ).map((entry) => entry.edit),
+    ).toEqual([
+      { op: "rename", workstream: "auto", name: "Triggers & Runs" },
+      { op: "move-workstream", workstream: "legal", parent: "beacon" },
+      {
+        op: "move-workstream",
+        workstream: "review",
+        parent: "beacon",
+        name: "Review Queue & Activity",
+      },
+      {
+        op: "group",
+        name: "Books & Editorial",
+        description: "Editorial work",
+        parent: null,
+        children: ["auto"],
+      },
+      {
+        op: "move-workstream",
+        workstream: "review",
+        parent: "new:Books & Editorial",
+      },
+    ]);
+  });
+});
+
+describe("formatWorkstreamName and parseSplit", () => {
+  it('replaces standalone "and"/"And" between words with "&" while preserving words containing "and"', () => {
+    expect(formatWorkstreamName("Review Queue And Activity")).toBe(
+      "Review Queue & Activity",
+    );
+    expect(formatWorkstreamName("Books and Editorial")).toBe(
+      "Books & Editorial",
+    );
+    expect(formatWorkstreamName("Design and Build AND Ship")).toBe(
+      "Design & Build & Ship",
+    );
+    expect(formatWorkstreamName("Sandbox and Handoff")).toBe(
+      "Sandbox & Handoff",
+    );
+    expect(formatWorkstreamName("Standard Landing")).toBe("Standard Landing");
+    expect(formatWorkstreamName("Review Queue & Activity")).toBe(
+      "Review Queue & Activity",
+    );
+  });
+
+  it('normalizes new split workstream names to "&" while keeping existing repair workstreams intact', () => {
+    const freshInput: SplitInput = {
+      workstreams: [workstream("gh", "GitHub")],
+      held: { gh: 2 },
+      workstreamId: "gh",
+      threads: [
+        { id: "t1", title: "Review PR", checkout: null, workstreamId: "gh" },
+        { id: "t2", title: "Triage queue", checkout: null, workstreamId: "gh" },
+      ],
+      decisions: [],
+    };
+    expect(splitPrompt(freshInput)).toContain('using "&" instead of "and"');
+    expect(
+      parseSplit(
+        JSON.stringify({
+          reason: "Separates reviews from queue tracking.",
+          workstreams: [
+            { name: "Pull Request Reviews", description: "PR reviews." },
+            { name: "Review Queue And Activity", description: "Queue work." },
+          ],
+          threads: [
+            { id: "r1", workstream: "Pull Request Reviews" },
+            { id: "r2", workstream: "Review Queue And Activity" },
+          ],
+        }),
+        freshInput,
+      ).split.workstreams,
+    ).toEqual([
+      {
+        name: "Pull Request Reviews",
+        description: "PR reviews.",
+        threadIds: ["t1"],
+      },
+      {
+        name: "Review Queue & Activity",
+        description: "Queue work.",
+        threadIds: ["t2"],
+      },
+    ]);
+
+    const repairInput: SplitInput = {
+      workstreams: [
+        workstream("beacon", "Beacon"),
+        workstream("legal", "Legal and Compliance", "beacon"),
+      ],
+      held: { beacon: 2, legal: 1 },
+      workstreamId: "beacon",
+      threads: [
+        {
+          id: "t1",
+          title: "Privacy review",
+          checkout: null,
+          workstreamId: "beacon",
+        },
+        {
+          id: "t2",
+          title: "Audit risk",
+          checkout: null,
+          workstreamId: "beacon",
+        },
+      ],
+      decisions: [],
+    };
+    expect(
+      parseSplit(
+        JSON.stringify({
+          reason: "Moves direct threads into workstreams.",
+          workstreams: [
+            { name: "Legal and Compliance", description: "Existing legal." },
+            { name: "Audit and Risk", description: "New audit area." },
+          ],
+          threads: [
+            { id: "r1", workstream: "Legal and Compliance" },
+            { id: "r2", workstream: "Audit and Risk" },
+          ],
+        }),
+        repairInput,
+      ).split.workstreams,
+    ).toEqual([
+      {
+        name: "Legal and Compliance",
+        description: "Existing legal.",
+        threadIds: ["t1"],
+      },
+      {
+        name: "Audit & Risk",
+        description: "New audit area.",
+        threadIds: ["t2"],
+      },
+    ]);
+  });
 });
 
 describe("tidyPrompt", () => {
@@ -239,6 +425,7 @@ describe("tidyPrompt", () => {
   it("asks for concise names in context while preserving identity and scope", () => {
     const prompt = tidyPrompt(input);
     expect(prompt).toContain("Prefer concise, meaningful names in context");
+    expect(prompt).toContain('using "&" instead of "and"');
     expect(prompt).toContain(
       "Preserve established names of products and tools",
     );

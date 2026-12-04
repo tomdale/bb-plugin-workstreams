@@ -8,7 +8,11 @@
 import { z } from "zod";
 import { HEADER, redact, stripFence, tagged } from "./analysis.ts";
 import { promptIds } from "./workstreamChoice.ts";
-import { takesThreads, workstreamAncestors } from "./workstreams.ts";
+import {
+  formatWorkstreamName,
+  takesThreads,
+  workstreamAncestors,
+} from "./workstreams.ts";
 import { PATH_MARK } from "./workstream-path.ts";
 
 const TIDY_EDITS_MAX = 8;
@@ -159,7 +163,7 @@ export type SplitInput = {
   readonly decisions: readonly string[];
 };
 
-const SPLIT_RULES = `The workstreams of a group identify lasting products, capabilities, or maintained areas within a broad product. Each scope must be supported by the requests and independently assignable to a future thread without comparing it with other threads. A single-purpose tool covers its fixes, refactors, and reviews without separate workstreams for those stages. Thread volume and recurring categories do not establish lasting scope. Name each workstream for its supported scope, rather than General or Other, so future threads follow the area instead of leftover membership. Give every listed thread one supported workstream and leave the split unapplied if no complete supported split is available. Workstreams go at most two levels deep: these workstreams sit inside the group and hold threads. Name them in Title Case, preserving product spelling, without repeating the group's name.`;
+const SPLIT_RULES = `The workstreams of a group identify lasting products, capabilities, or maintained areas within a broad product. Each scope must be supported by the requests and independently assignable to a future thread without comparing it with other threads. A single-purpose tool covers its fixes, refactors, and reviews without separate workstreams for those stages. Thread volume and recurring categories do not establish lasting scope. Name each workstream for its supported scope, rather than General or Other, so future threads follow the area instead of leftover membership. Give every listed thread one supported workstream and leave the split unapplied if no complete supported split is available. Workstreams go at most two levels deep: these workstreams sit inside the group and hold threads. Name them in Title Case, preserving product spelling, using "&" instead of "and", without repeating the group's name.`;
 
 /**
  * The group's workstream records that can hold threads: those that aren't
@@ -301,22 +305,35 @@ export function parseSplit(text: string, input: SplitInput): SplitOutput {
     [...threadIds(input.threads)].map(([id, short]) => [short, id]),
   );
   const existing = fileable(input).map((t) => t.name);
+  const existingByKey = new Map(
+    existing.map((name) => [name.toLowerCase(), name]),
+  );
   const names = new Map<string, { name: string; description: string }>();
+  const aliasKey = new Map<string, string>();
   for (const proposed of parsed.workstreams) {
-    if (!validName(proposed.name) || /^(general|other)$/i.test(proposed.name))
+    const existingName = existingByKey.get(proposed.name.toLowerCase());
+    const name = existingName ?? formatWorkstreamName(proposed.name);
+    if (!validName(name) || /^(general|other)$/i.test(name))
       throw new Error(`Unsupported workstream name: ${proposed.name}`);
-    const key = proposed.name.toLowerCase();
-    if (!names.has(key)) names.set(key, proposed);
+    const key = name.toLowerCase();
+    if (!names.has(key))
+      names.set(key, { name, description: proposed.description });
+    aliasKey.set(proposed.name.toLowerCase(), key);
+    aliasKey.set(key, key);
   }
-  for (const name of existing)
-    if (!names.has(name.toLowerCase()))
-      names.set(name.toLowerCase(), { name, description: "" });
+  for (const name of existing) {
+    const key = name.toLowerCase();
+    if (!names.has(key)) names.set(key, { name, description: "" });
+    aliasKey.set(key, key);
+  }
   const members = new Map<string, string[]>();
   const seen = new Set<string>();
   for (const { id, workstream } of parsed.threads) {
     const threadId = byShort.get(id);
-    const key = workstream.toLowerCase();
-    if (!threadId || seen.has(threadId) || !names.has(key))
+    const key =
+      aliasKey.get(workstream.toLowerCase()) ??
+      aliasKey.get(formatWorkstreamName(workstream).toLowerCase());
+    if (!threadId || seen.has(threadId) || !key || !names.has(key))
       throw new Error(
         "The split must put each thread in one named workstream.",
       );
@@ -359,7 +376,7 @@ export type TidyInput = {
 
 const TIDY_RULES = `You maintain the workstreams and groups that organize someone's agent threads in a sidebar. A workstream holds threads; a group holds workstreams. Propose at most ${TIDY_EDITS_MAX} edits that make them a clean, stable map of their work, or none when they are already clean. Prefer returning {"edits": []} over speculative or low-value changes: each edit is shown to the user with your reason, so make each one clearly worth a click.
 
-Good organization: a group holds either a product's features or a category's products (a category is an employer, a personal toolbox, or personal life); create one once there is clear evidence for at least two workstreams in it and loose top-level entries genuinely need grouping. A workstream needs no group. Groups don't nest, so a capability of a product that is itself a workstream sits beside that product in its group, never below it. Names are areas, never tasks, questions, pull requests, or bugs. One workstream per area: merge true duplicates and near-duplicates, but never merge two distinct products, repositories, or tools merely because each has one or two threads, shares an employer or ecosystem, or has a vaguely similar description—read each workstream's threads (including [archived] context samples) before proposing a merge. A workstream that belongs to a larger product goes into it, unless its description or the group's description explicitly keeps it separate. Respect explicit scope boundaries in workstream descriptions and treat user-created workstreams conservatively: do not move or merge them unless they are clear duplicates or contradict their own stated scope. Workstreams side by side that are parts of one larger product or area can get a new group: create it, listing them as its children. Move threads only when the thread's work summary clearly proves it sits under the wrong product; never move a thread from a bare title or shared checkout alone. Lines marked [archived] are read-only context and cannot be moved. A repository or workspace used to route or coordinate work is not a product. Name workstreams and groups in Title Case, keeping product names' own spelling.
+Good organization: a group holds either a product's features or a category's products (a category is an employer, a personal toolbox, or personal life); create one once there is clear evidence for at least two workstreams in it and loose top-level entries genuinely need grouping. A workstream needs no group. Groups don't nest, so a capability of a product that is itself a workstream sits beside that product in its group, never below it. Names are areas, never tasks, questions, pull requests, or bugs. One workstream per area: merge true duplicates and near-duplicates, but never merge two distinct products, repositories, or tools merely because each has one or two threads, shares an employer or ecosystem, or has a vaguely similar description—read each workstream's threads (including [archived] context samples) before proposing a merge. A workstream that belongs to a larger product goes into it, unless its description or the group's description explicitly keeps it separate. Respect explicit scope boundaries in workstream descriptions and treat user-created workstreams conservatively: do not move or merge them unless they are clear duplicates or contradict their own stated scope. Workstreams side by side that are parts of one larger product or area can get a new group: create it, listing them as its children. Move threads only when the thread's work summary clearly proves it sits under the wrong product; never move a thread from a bare title or shared checkout alone. Lines marked [archived] are read-only context and cannot be moved. A repository or workspace used to route or coordinate work is not a product. Name workstreams and groups in Title Case, keeping product names' own spelling, using "&" instead of "and".
 
 Prefer concise, meaningful names in context: avoid repeating information already conveyed by the group an entry is in. Preserve established names of products and tools even when they repeat context, and retain distinctions between workstreams. Suggest renames when they improve clarity without changing an entry's scope or group. When sibling workstreams are distinct products or variants that share a base name (such as a bare name for a specific variant beside a qualified sibling, like "Atlas" for a hosted web app next to "Atlas Plugin"), rename the ambiguous one with a short distinguishing qualifier from its description or threads (such as "Hosted Atlas") without merging them. Leave groups and bare names that cover the broader platform alone.
 
@@ -556,14 +573,17 @@ export function parseTidy(text: string, input: TidyInput): ProposedEdit[] {
       .filter(([id]) => shown.has(id))
       .map(([id, short]) => [short, id]),
   );
-  const created = new Set<string>();
+  const created = new Map<string, string>();
   /** A workstream: a short ID, or a workstream created earlier in this answer. */
   const ref = (value: string | null | undefined): string | null | undefined => {
     if (value === null || value === undefined) return value;
-    if (isNew(value))
-      return created.has(value.slice(4).trim().toLowerCase())
-        ? `new:${value.slice(4).trim()}`
-        : undefined;
+    if (isNew(value)) {
+      const raw = value.slice(4).trim();
+      const name =
+        created.get(raw.toLowerCase()) ??
+        created.get(formatWorkstreamName(raw).toLowerCase());
+      return name ? `new:${name}` : undefined;
+    }
     return resolveTidyId(value, workstreamOf);
   };
   const out: ProposedEdit[] = [];
@@ -582,11 +602,14 @@ export function parseTidy(text: string, input: TidyInput): ProposedEdit[] {
         e.parent === null || e.parent === undefined ? null : ref(e.parent);
       // A rename to the name it has is no rename.
       const current = input.workstreams.find((t) => t.id === workstream)?.name;
+      const formatted = e.name ? formatWorkstreamName(e.name) : undefined;
       const name =
         e.name &&
-        validName(e.name) &&
-        e.name.toLowerCase() !== current?.toLowerCase()
-          ? e.name
+        formatted &&
+        validName(formatted) &&
+        e.name.toLowerCase() !== current?.toLowerCase() &&
+        formatted.toLowerCase() !== current?.toLowerCase()
+          ? formatted
           : undefined;
       const stays =
         input.workstreams.find((t) => t.id === workstream)?.parentId === parent;
@@ -602,22 +625,26 @@ export function parseTidy(text: string, input: TidyInput): ProposedEdit[] {
         };
     } else if (e.op === "rename") {
       const workstream = ref(e.workstream);
-      if (workstream && e.name && validName(e.name))
-        edit = { op: "rename", workstream, name: e.name };
+      const name = e.name ? formatWorkstreamName(e.name) : undefined;
+      if (workstream && name && validName(name))
+        edit = { op: "rename", workstream, name };
     } else if (e.op === "group") {
       const parent =
         e.parent === null || e.parent === undefined ? null : ref(e.parent);
       const children = (e.children ?? []).map(ref);
+      const name = e.name ? formatWorkstreamName(e.name) : undefined;
       if (
         e.name &&
-        validName(e.name) &&
+        name &&
+        validName(name) &&
         parent !== undefined &&
         children.every((child): child is string => typeof child === "string")
       ) {
-        created.add(e.name.toLowerCase());
+        created.set(e.name.toLowerCase(), name);
+        created.set(name.toLowerCase(), name);
         edit = {
           op: "group",
-          name: e.name,
+          name,
           description: e.description ?? "",
           parent,
           children: children as string[],

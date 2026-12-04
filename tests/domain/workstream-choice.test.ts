@@ -72,6 +72,9 @@ describe("workstreamChoicePrompt", () => {
     expect(prompt).toContain(
       "or null when no single product or area owns the work (unknown owner, using a tool or threads only as a method, or unrelated multi-item triage).",
     );
+    expect(prompt).toContain(
+      'Name new workstreams in Title Case, keeping product names\' own spelling, using "&" instead of "and".',
+    );
     expect(prompt).not.toContain("current_workstream");
     expect(prompt).not.toContain("thread_digest");
   });
@@ -223,6 +226,75 @@ describe("parseWorkstreamChoice", () => {
   it("reads both fields null as no workstream", () => {
     expect(parse({ workstream: null, propose: null })).toEqual({
       workstreamId: null,
+      proposed: null,
+      scopeShift: false,
+    });
+  });
+
+  it('normalizes standalone "and"/"And" to "&" on new proposals while matching existing workstreams', () => {
+    expect(
+      parse({
+        workstream: null,
+        propose: {
+          name: "Review Queue And Activity",
+          description: "Pending PR queue and metrics",
+          parent: null,
+        },
+      }),
+    ).toEqual({
+      workstreamId: null,
+      proposed: {
+        name: "Review Queue & Activity",
+        description: "Pending PR queue and metrics",
+        parentId: null,
+      },
+      scopeShift: false,
+    });
+    const withAmpersand: WorkstreamChoiceInput = {
+      ...input,
+      workstreams: [
+        ...workstreams,
+        workstream("legal-amp", "Legal & Compliance", "vercel"),
+      ],
+    };
+    expect(
+      parseWorkstreamChoice(
+        JSON.stringify({
+          workstream: null,
+          propose: {
+            name: "Legal and Compliance",
+            description: "Legal reviews",
+            parent: "vercel",
+          },
+        }),
+        withAmpersand,
+      ),
+    ).toEqual({
+      workstreamId: "legal-amp",
+      proposed: null,
+      scopeShift: false,
+    });
+    const withAnd: WorkstreamChoiceInput = {
+      ...input,
+      workstreams: [
+        ...workstreams,
+        workstream("legal-and", "Legal and Compliance", "vercel"),
+      ],
+    };
+    expect(
+      parseWorkstreamChoice(
+        JSON.stringify({
+          workstream: null,
+          propose: {
+            name: "Legal and Compliance",
+            description: "Legal reviews",
+            parent: "vercel",
+          },
+        }),
+        withAnd,
+      ),
+    ).toEqual({
+      workstreamId: "legal-and",
       proposed: null,
       scopeShift: false,
     });

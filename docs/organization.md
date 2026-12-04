@@ -11,9 +11,10 @@ go wherever their parent goes.
 A workstream holds threads and a group holds workstreams. Groups don't nest, so
 a path has at most two levels: `Vertex`, `Vercel Agent › Code Review`,
 `bb › Workstreams Plugin`, or `Toolbelt › Skills`. The two levels can represent
-a product and feature or a category and product. A workstream that holds
-threads, including archived ones, becomes a group only through a reviewed split
-that says where each of its threads goes.
+a product and feature or a category and product. Generated workstream and group
+names use Title Case and join scopes with "&" instead of "and". A workstream
+that holds threads, including archived ones, becomes a group only through a
+reviewed split that says where each of its threads goes.
 
 The organizer makes no model calls itself. After relevant facts change, it:
 

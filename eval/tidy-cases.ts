@@ -813,7 +813,7 @@ export const cases: TidyCase[] = [
         ],
         [
           "b-legal",
-          "Legal and Compliance",
+          "Legal & Compliance",
           "beacon",
           "Privacy disclosures and launch legal reviews for Beacon.",
           "discovered",

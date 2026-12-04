@@ -270,10 +270,12 @@ answer stands.
   a possible user request.
 - **Closed choice:** only workstreams can be chosen, never groups. When none
   fits, the answer may propose one new workstream named for a lasting area of
-  work, never for a task, pull request, or bug. A proposed workstream inside a
-  workstream that holds threads keeps the thread where it is and asks for a
-  reviewed split. It does not create workstreams around existing threads. A
-  workstream in a group covers finer areas without adding a third level.
+  work, never for a task, pull request, or bug. Proposed workstream and group
+  names use Title Case and join scopes with `&` instead of `and`. A proposed
+  workstream inside a workstream that holds threads keeps the thread where it is
+  and asks for a reviewed split. It does not create workstreams around existing
+  threads. A workstream in a group covers finer areas without adding a third
+  level.
 - **Hints, not rules:** the workstream of the thread it continues (a fork's
   source or an explicit `Continue from @thread:…` request); the workstream or
   thread it was started from when that is a group; and the workstream most

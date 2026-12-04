@@ -26,6 +26,7 @@ import {
 import type { WorkstreamAnswer } from "./classify.ts";
 import {
   assertProposalLevels,
+  formatWorkstreamName,
   resolveProposal,
   takesThreads,
   workstreamAncestors,
@@ -163,7 +164,7 @@ function treeBlock(
 
 const CHOICE_RULES = `Choose the workstream this thread's work belongs to: the most specific listed workstream whose scope genuinely covers it. Entries marked "group" hold workstreams, never threads, so they can't be chosen: choose one of their workstreams, or propose a new workstream of the same kind inside the group. A top-level workstream that is not marked "group" covers its product, project, or tool as a whole, including individual features, UI additions, fixes, refactors, and reviews, without separate child workstreams for those tasks. Propose a child workstream inside a non-group top-level workstream only when that parent is a broad multi-area product or platform and the requests establish a major, lasting product area within it rather than a single feature. If no workstream covers the work, propose one new workstream: the product, area, or capability that later threads would also belong to, named for that area ("Billing", "Mobile app"), never for this thread's task, question, pull request, or bug, and never for a repository or workspace used to route or coordinate work. Workstreams go at most two levels deep: a top-level entry, then the workstreams inside it. Give a new workstream a parent only when that parent is top-level. Choose an existing second-level workstream for work on its finer areas. Use meaningful lasting areas rather than General or Other. Thread volume does not establish workstreams inside another.
 
-A workstream about a different product is never a fit, however close: when the requests name the product, platform, or tool the work belongs to, a workstream beneath a different owner doesn't fit however closely its description matches; choose an existing workstream for the named owner, or propose a new workstream under it when none fits. A workstream is only for work that builds, changes, fixes, or asks about that product, tool, or plugin itself—never for merely using it as a method (such as checking its threads, listing follow-ups, or running a review through it). A bare URL or reference supports at most a product the requests name. When a request spans unrelated priorities or personal triage across separate items with no single owning product, or when no supported owner is named, return null for both workstream and propose. When proposing a new top-level workstream, use the owner's recognizable product name, not that name joined to a capability or an implementation layer. In this call, propose supplies one new workstream; parent names an existing top-level entry or is null. When the product is absent, establish its recognizable product name at the top level first. Work on a product's SDK establishes that product first too, rather than a top-level workstream named for the product plus SDK. An independently named tool product keeps its whole name. Name new workstreams in Title Case, keeping product names' own spelling. Project, checkout, and hints are evidence, not rules: when the requests name a different product, plugin, or tool, follow the named owner rather than the project.`;
+A workstream about a different product is never a fit, however close: when the requests name the product, platform, or tool the work belongs to, a workstream beneath a different owner doesn't fit however closely its description matches; choose an existing workstream for the named owner, or propose a new workstream under it when none fits. A workstream is only for work that builds, changes, fixes, or asks about that product, tool, or plugin itself—never for merely using it as a method (such as checking its threads, listing follow-ups, or running a review through it). A bare URL or reference supports at most a product the requests name. When a request spans unrelated priorities or personal triage across separate items with no single owning product, or when no supported owner is named, return null for both workstream and propose. When proposing a new top-level workstream, use the owner's recognizable product name, not that name joined to a capability or an implementation layer. In this call, propose supplies one new workstream; parent names an existing top-level entry or is null. When the product is absent, establish its recognizable product name at the top level first. Work on a product's SDK establishes that product first too, rather than a top-level workstream named for the product plus SDK. An independently named tool product keeps its whole name. Name new workstreams in Title Case, keeping product names' own spelling, using "&" instead of "and". Project, checkout, and hints are evidence, not rules: when the requests name a different product, plugin, or tool, follow the named owner rather than the project.`;
 
 /**
  * Where an answer moves the thread, as its listing names it: the chosen
@@ -431,10 +432,18 @@ export function parseChoiceFields(
   const parentId = parent ? byShort.get(parent) : null;
   if (parentId === undefined || name.includes(PATH_MARK))
     throw new Error("The model proposed an unsupported workstream.");
-  const resolved = resolveProposal(
+  const rawResolved = resolveProposal(
     { name, description, parentId },
     input.workstreams,
   );
+  const formattedName = formatWorkstreamName(name);
+  const resolved =
+    rawResolved.workstreamId !== null || formattedName === name
+      ? rawResolved
+      : resolveProposal(
+          { name: formattedName, description, parentId },
+          input.workstreams,
+        );
   // A proposal that names an existing workstream is that workstream. A group
   // can't hold the thread; applying it keeps the thread's workstream.
   if (resolved.workstreamId !== null) {
