@@ -294,9 +294,10 @@ describe("theme fallbacks", () => {
       declarations(colorTokenCss({ ...DEFAULT_COLORS, vivid: false })),
     );
   });
-  it("keeps merged-PR default independent of vivid colors", () => {
+  it("keeps merged-PR defaults independent of vivid colors", () => {
+    expect(css).toMatch(/--ws-pr-merged:\s*#8e4ec6;/);
     expect(declarations(css)).toMatchObject({
-      "--ws-pr-merged": "#8e4ec6",
+      "--ws-pr-merged": "#b580ea",
     });
     expect(declarations(css)).not.toHaveProperty("--ws-hash-digits");
     expect(declarations(css)).not.toHaveProperty("--ws-hash-letters");

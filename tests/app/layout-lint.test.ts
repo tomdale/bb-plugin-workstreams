@@ -81,11 +81,6 @@ const SIDEBAR_GEOMETRY_EXEMPT: readonly Exemption[] = [
     reason: "sidebar row uses SIDEBAR_GEOMETRY spring heights",
   },
   {
-    file: "src/app/pullRequests/PullRequestPopover.tsx",
-    tokens: ["mt-[3px]"],
-    reason: "pull request popover optical icon alignment",
-  },
-  {
     file: "src/app/sidebar/SuggestionMiniatures.tsx",
     tokens: ["mt-[34px]"],
     reason: "sidebar suggestion miniature alignment",
@@ -111,6 +106,11 @@ const DATA_MATRIX_EXEMPT: readonly Exemption[] = [
       "grid-cols-[minmax(0,1fr)_9.5rem_13.5rem]",
     ],
     reason: "Organize suggestion ledger column tracks",
+  },
+  {
+    file: "src/app/pullRequests/PullRequestPopover.tsx",
+    tokens: ["grid-cols-[auto_minmax(0,1fr)]"],
+    reason: "pull request popover readiness key-value matrix",
   },
   {
     file: "src/app/settings/FeatureSettings.tsx",
