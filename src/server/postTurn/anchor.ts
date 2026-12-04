@@ -28,6 +28,8 @@ export type FinalMessage = AssistantMessageRef & {
   recentRequests?: readonly string[];
   /** Root-level tool names completed during this turn. */
   turnTools?: readonly string[];
+  /** True when this turn is the thread's first root turn. */
+  isFirstTurn?: boolean;
 };
 
 const TOOL_CALLBACK_PREFIX =
@@ -191,6 +193,8 @@ export async function findFinalMessage(
   const startedIdx = roots.indexOf(started);
   const previousRootSeq =
     startedIdx >= 0 ? (roots[startedIdx + 1]?.seq ?? -1) : -1;
+  const isFirstTurn =
+    startedIdx === roots.length - 1 && starts.length < Number(TURN_WINDOW);
   const matchedRequest = requests.find(
     (event) =>
       event.type === "client/turn/requested" &&
@@ -233,6 +237,7 @@ export async function findFinalMessage(
       ...(userPrompt !== null ? { userPrompt } : {}),
       ...(recentRequests.length > 0 ? { recentRequests } : {}),
       ...(turnTools.length > 0 ? { turnTools } : {}),
+      ...(isFirstTurn ? { isFirstTurn: true } : {}),
     },
   };
 }

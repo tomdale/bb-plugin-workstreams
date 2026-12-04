@@ -1507,6 +1507,17 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   border-left: 2px solid var(--border);
   padding-left: 12px;
 }
+/* Slack timestamps are muted at rest and underline on hover, matching Slack's
+   permalink timestamps; unlayered so they override INLINE_LINK_CLASS utilities. */
+.ws-slack-ts :is(a, button, [data-doc-url]) {
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.ws-slack-ts :is(a, button, [data-doc-url]):hover {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 
 /* Composer crown: fuses onto the top of BB's follow-up composer with one
    shared outline, zero gap, and a single internal hairline. Relevant links
@@ -1848,6 +1859,60 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     font-size: var(--ws-t-micro-size);
     line-height: var(--ws-t-micro-lh);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Triggering Slack message(s) rendered in Turn Briefs using Slack UI
+     conventions: rounded-square avatar, APP badge, tinted @mentions, inline
+     code chips, and vertical quote bar. */
+  .ws-slack-avatar {
+    background: var(--ws-slack-avatar-0-bg);
+    color: var(--ws-slack-avatar-0-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="1"] {
+    background: var(--ws-slack-avatar-1-bg);
+    color: var(--ws-slack-avatar-1-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="2"] {
+    background: var(--ws-slack-avatar-2-bg);
+    color: var(--ws-slack-avatar-2-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="3"] {
+    background: var(--ws-slack-avatar-3-bg);
+    color: var(--ws-slack-avatar-3-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="4"] {
+    background: var(--ws-slack-avatar-4-bg);
+    color: var(--ws-slack-avatar-4-fg);
+  }
+  .ws-slack-avatar[data-avatar-tone="5"] {
+    background: var(--ws-slack-avatar-5-bg);
+    color: var(--ws-slack-avatar-5-fg);
+  }
+  .ws-slack-mention {
+    border-radius: var(--ws-radius-inline);
+    padding: 0 3px;
+    background: var(--ws-slack-mention-bg);
+    color: var(--ws-slack-mention-fg);
+    font-weight: var(--ws-w-medium);
+  }
+  .ws-slack-mention-self {
+    background: var(--ws-slack-self-bg);
+    color: var(--ws-slack-self-fg);
+  }
+  .ws-slack-code {
+    border-radius: var(--ws-radius-inline);
+    border: 1px solid var(--ws-slack-code-border);
+    padding: 1px 4px;
+    background: var(--ws-slack-code-bg);
+    color: var(--ws-slack-code-fg);
+    overflow-wrap: anywhere;
+  }
+  .ws-slack-quote {
+    margin: 0;
+    border-left: 3px solid
+      color-mix(in oklab, var(--muted-foreground) 45%, transparent); /* slop-ok: 3 Reproduces Slack's native blockquote bar */
+    padding-left: var(--ws-space-2-5);
+    color: var(--muted-foreground);
   }
 
   /* Layout, spacing, and grid primitives (src/app/layout/*).

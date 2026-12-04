@@ -1218,4 +1218,73 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates slack brief modules and formats them in documentText", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Webhook relay PR misses a shared proxy route",
+      },
+      modules: [
+        {
+          type: "slack",
+          channel: "#security-triage",
+          channelKind: "channel",
+          isThread: true,
+          url: "https://example.slack.com/archives/C01/p1796409616000100",
+          selfHandles: ["alex"],
+          messages: [
+            {
+              author: "Release Bot",
+              bot: true,
+              timestamp: "Dec 4, 1:40 PM",
+              url: "https://example.slack.com/archives/C01/p1796409616000100",
+              text: "CI green; assigned @alex on <details>",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain(
+      "Thread in #security-triage ([Open in Slack](https://example.slack.com/archives/C01/p1796409616000100))",
+    );
+    expect(text).toContain(
+      "**Release Bot** (APP) [Dec 4, 1:40 PM](https://example.slack.com/archives/C01/p1796409616000100)",
+    );
+    expect(text).toContain("> CI green; assigned @alex on <details>");
+
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [{ type: "slack", messages: [] }],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "slack",
+            url: "javascript:alert(1)",
+            messages: [{ author: "Alex", text: "Hi" }],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "slack",
+            messages: [{ author: "Alex", text: "   " }],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
 });

@@ -104,6 +104,13 @@ export const BRIEF_LIMITS = {
   images: 6,
   imageCaption: 60,
   imageAlt: 160,
+  slackChannel: 120,
+  slackAuthor: 80,
+  slackTimestamp: 48,
+  slackMessages: 12,
+  slackMessageText: 2_000,
+  slackSelfHandles: 4,
+  slackHandle: 60,
   artifacts: 6,
   linkLabel: 80,
 } as const;
@@ -370,6 +377,23 @@ const imageItem = z.strictObject({
 });
 export type ImageItem = z.infer<typeof imageItem>;
 
+export const SLACK_CHANNEL_KINDS = [
+  "channel",
+  "private_channel",
+  "dm",
+  "group_dm",
+] as const;
+export type SlackChannelKind = (typeof SLACK_CHANNEL_KINDS)[number];
+
+const slackMessageItem = z.strictObject({
+  author: z.string().min(1),
+  bot: z.boolean().optional(),
+  timestamp: z.string().min(1).optional(),
+  url: z.string().min(1).optional(),
+  text: z.string().min(1),
+});
+export type SlackMessageItem = z.infer<typeof slackMessageItem>;
+
 const briefModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("rows"),
@@ -433,8 +457,18 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     title: richText.optional(),
     items: z.array(imageItem).min(1),
   }),
+  z.strictObject({
+    type: z.literal("slack"),
+    channel: z.string().min(1).optional(),
+    channelKind: z.enum(SLACK_CHANNEL_KINDS).optional(),
+    isThread: z.boolean().optional(),
+    url: z.string().min(1).optional(),
+    selfHandles: z.array(z.string().min(1)).min(1).optional(),
+    messages: z.array(slackMessageItem).min(1),
+  }),
 ]);
 export type BriefModule = z.infer<typeof briefModuleSchema>;
+export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
 
 const briefVerdictSchema = z.strictObject({
   state: z.enum(RECAP_STATES).optional(),
@@ -1257,6 +1291,60 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             }
           });
           break;
+        case "slack":
+          if (mod.channel !== undefined)
+            checkPlainLabel(
+              mod.channel,
+              `${at}.channel`,
+              BRIEF_LIMITS.slackChannel,
+            );
+          if (mod.url !== undefined) checkUrlTarget(mod.url, at);
+          if (mod.selfHandles) {
+            bounded(
+              mod.selfHandles.length,
+              BRIEF_LIMITS.slackSelfHandles,
+              `${at}.selfHandles`,
+              "self handles",
+            );
+            mod.selfHandles.forEach((handle, j) =>
+              checkPlainLabel(
+                handle,
+                `${at}.selfHandles[${j}]`,
+                BRIEF_LIMITS.slackHandle,
+              ),
+            );
+          }
+          bounded(
+            mod.messages.length,
+            BRIEF_LIMITS.slackMessages,
+            `${at}.messages`,
+            "Slack messages",
+          );
+          mod.messages.forEach((msg, j) => {
+            const where = `${at}.messages[${j}]`;
+            checkPlainLabel(
+              msg.author,
+              `${where}.author`,
+              BRIEF_LIMITS.slackAuthor,
+            );
+            if (msg.timestamp !== undefined)
+              checkPlainLabel(
+                msg.timestamp,
+                `${where}.timestamp`,
+                BRIEF_LIMITS.slackTimestamp,
+              );
+            if (msg.url !== undefined) checkUrlTarget(msg.url, where);
+            if (!msg.text.trim())
+              add(`${where}.text`, "Message text is empty.");
+            if (msg.text.length > BRIEF_LIMITS.slackMessageText)
+              add(
+                `${where}.text`,
+                `Message is ${msg.text.length} characters; the limit is ${BRIEF_LIMITS.slackMessageText}.`,
+              );
+            if (CONTROL.test(msg.text))
+              add(`${where}.text`, "Message contains control characters.");
+          });
+          break;
       }
     });
     bounded(caveats, BRIEF_LIMITS.caveats, "modules", "caveats");
@@ -1780,6 +1868,44 @@ function briefText(brief: BriefDocument): string[] {
         out.push(lines.join("\n"));
         break;
       }
+      case "slack": {
+        const channelName =
+          mod.channel ??
+          (mod.channelKind === "dm"
+            ? "Direct message"
+            : mod.channelKind === "group_dm"
+              ? "Group direct message"
+              : "Slack");
+        const location =
+          mod.isThread &&
+          mod.channelKind !== "dm" &&
+          mod.channelKind !== "group_dm"
+            ? `Thread in ${channelName}`
+            : channelName;
+        const header = mod.url
+          ? `${location} ([Open in Slack](${mod.url}))`
+          : location;
+        const blocks: string[] = [header];
+        for (const msg of mod.messages) {
+          const meta = [
+            msg.bot ? `**${msg.author}** (APP)` : `**${msg.author}**`,
+            msg.timestamp
+              ? msg.url
+                ? `[${msg.timestamp}](${msg.url})`
+                : msg.timestamp
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" ");
+          const quoted = msg.text
+            .split("\n")
+            .map((line) => (line ? `> ${line}` : ">"))
+            .join("\n");
+          blocks.push(`${meta}\n${quoted}`);
+        }
+        out.push(blocks.join("\n\n"));
+        break;
+      }
     }
   }
   if (brief.artifacts?.length) {
@@ -1848,6 +1974,9 @@ function briefItemCount(document: BriefDocument): number {
         break;
       case "discussion":
         count += mod.paragraphs.length;
+        break;
+      case "slack":
+        count += mod.messages.length;
         break;
       case "excerpt":
       case "caveat":

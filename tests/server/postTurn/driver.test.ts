@@ -830,4 +830,75 @@ describe("runPresentation", () => {
       ["Two should-fix items remain in ", { code: "src/handler.ts" }, "."],
     ]);
   });
+
+  it("includes first-turn Slack flags in presentationRequest and normalizes model-emitted slack modules", async () => {
+    const promptText = presentationRequest({
+      ...input,
+      isFirstTurn: true,
+      hasSlackTrigger: true,
+    });
+    const parsedPrompt = JSON.parse(
+      promptText.slice(promptText.indexOf("{")),
+    ) as Record<string, unknown>;
+    expect(parsedPrompt.isFirstTurn).toBe(true);
+    expect(parsedPrompt.slackTriggerIncluded).toBe(true);
+
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Confirmed why staging mentions routed to support",
+        lead: "The alias table maps the handle to the support bot first.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "slack",
+            channel: "#eng-tools",
+            channelKind: "channel",
+            isThread: true,
+            url: "https://example.slack.com/archives/C1/p100",
+            selfHandles: ["@alex", "  "],
+            messages: [
+              {
+                author: "Jordan Park",
+                bot: false,
+                timestamp: "Dec 4, 1:29 PM",
+                url: "https://example.slack.com/archives/C1/p100",
+                text: "Hey @alex, why is @bot routing to support?",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input: { ...input, isFirstTurn: true },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules).toEqual([
+      {
+        type: "slack",
+        channel: "#eng-tools",
+        channelKind: "channel",
+        isThread: true,
+        url: "https://example.slack.com/archives/C1/p100",
+        selfHandles: ["alex"],
+        messages: [
+          {
+            author: "Jordan Park",
+            timestamp: "Dec 4, 1:29 PM",
+            url: "https://example.slack.com/archives/C1/p100",
+            text: "Hey @alex, why is @bot routing to support?",
+          },
+        ],
+      },
+    ]);
+  });
 });

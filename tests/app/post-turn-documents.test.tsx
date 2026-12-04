@@ -1222,4 +1222,71 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(items[0]?.textContent).toContain("Approved acme/web#41");
     expect(items[1]?.textContent).toContain("src/handler.ts");
   });
+
+  it("renders a Slack brief module with avatars, APP badge, grouped messages, mentions, and quotes", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Webhook relay PR misses the shared proxy route",
+      },
+      lead: "The patch strips cookies on one route and leaves the shared helper exposed.",
+      modules: [
+        {
+          type: "slack",
+          channel: "#security-triage",
+          channelKind: "channel",
+          isThread: true,
+          url: "https://example.slack.com/archives/C01/p1796409616000100",
+          selfHandles: ["alex"],
+          messages: [
+            {
+              author: "Release Bot",
+              bot: true,
+              timestamp: "Dec 4, 1:40 PM",
+              url: "https://example.slack.com/archives/C01/p1796409616000100",
+              text: "CI green on PR #482; assigned @alex and @jordan in #security-triage",
+            },
+            {
+              author: "Release Bot",
+              bot: true,
+              timestamp: "Dec 4, 1:41 PM",
+              text: "> Check `forwardRequest` in [diff](https://example.com/diff)",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-slack]")).not.toBeNull(),
+    );
+    const slack = target.querySelector("[data-doc-slack]")!;
+    expect(slack.textContent).toContain("Thread in #security-triage");
+    expect(slack.textContent).toContain("Open in Slack");
+    expect(slack.querySelector("[data-slack-app-badge]")?.textContent).toBe(
+      "APP",
+    );
+    expect(slack.querySelector("[data-avatar-tone]")?.textContent).toBe("RB");
+    expect(
+      slack.querySelector('[data-slack-mention="self"]')?.textContent,
+    ).toBe("@alex");
+    expect(
+      slack.querySelector('[data-slack-mention="other"]')?.textContent,
+    ).toBe("@jordan");
+    expect(slack.querySelector("[data-slack-channel]")?.textContent).toBe(
+      "#security-triage",
+    );
+    const rows = slack.querySelectorAll("[data-slack-message]");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.hasAttribute("data-slack-grouped")).toBe(false);
+    expect(rows[1]?.hasAttribute("data-slack-grouped")).toBe(true);
+    // Grouped message omits duplicate author header and avatar.
+    expect(rows[1]?.querySelector("[data-slack-author]")).toBeNull();
+    expect(rows[1]?.querySelector("blockquote")?.textContent).toContain(
+      "forwardRequest",
+    );
+  });
 });

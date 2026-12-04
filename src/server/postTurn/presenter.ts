@@ -21,6 +21,10 @@ import {
   summarizeIssues,
   validateDocument,
 } from "../../domain/postTurn/document.ts";
+import {
+  parseSlackTrigger,
+  prependSlackTrigger,
+} from "../../domain/postTurn/slackTrigger.ts";
 import { isReplyBlock } from "../../domain/postTurn/instructions.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
@@ -163,6 +167,10 @@ export type ComposeRequest = {
   workspaceRoot?: string | null;
   /** The user prompt that started this turn, when available. */
   userPrompt?: string | null;
+  /** True when this turn is the thread's first root turn. */
+  isFirstTurn?: boolean;
+  /** True when the triggering Slack message(s) will be prepended automatically. */
+  hasSlackTrigger?: boolean;
   /** This turn's recap card, when the agent reported one for the same turn. */
   recap?: PresentationRecap | null;
   prefs: PresentationPrefs;
@@ -338,7 +346,15 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: "The response is a single fenced code block.",
       };
-    if (injected === undefined && isTrivialShortResponse(message.text))
+    const slackTrigger =
+      injected === undefined && message.isFirstTurn
+        ? parseSlackTrigger(message.userPrompt)
+        : null;
+    if (
+      injected === undefined &&
+      !slackTrigger &&
+      isTrivialShortResponse(message.text)
+    )
       return {
         kind: "skipped",
         reason: "The response is a short plain reply.",
@@ -434,6 +450,8 @@ export class PostTurnPresenter {
             workstream,
             workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
             userPrompt,
+            ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
+            ...(slackTrigger ? { hasSlackTrigger: true } : {}),
             recap: turnRecap,
             prefs: this.deps.prefs(),
             signal: AbortSignal.any([this.controller.signal, cancel.signal]),
@@ -449,10 +467,17 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
       };
+    let finalDocument = valid.document;
+    if (slackTrigger && isBriefDocument(finalDocument)) {
+      const withSlack = validateDocument(
+        prependSlackTrigger(finalDocument, slackTrigger),
+      );
+      if (withSlack.ok) finalDocument = withSlack.document;
+    }
     if (injected === undefined) {
       const completenessIssue = checkBriefCompleteness(
         message.text,
-        valid.document,
+        finalDocument,
       );
       if (completenessIssue !== null)
         return { kind: "skipped", reason: completenessIssue };
@@ -462,7 +487,7 @@ export class PostTurnPresenter {
       threadId: message.threadId,
       turnId: message.turnId,
       workstream,
-      document: valid.document,
+      document: finalDocument,
       createdAt: Date.now(),
     };
     if (cancel.signal.aborted)

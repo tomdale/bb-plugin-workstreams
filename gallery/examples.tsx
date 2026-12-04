@@ -10,6 +10,7 @@ import {
 } from "../components/ui/select";
 import { GalleryNotes, LiveExample, Variant, Variants } from "./ExampleFrame";
 import { colorsExample } from "./examples/colors";
+import { briefExample } from "./examples/briefs";
 import { layoutExample } from "./examples/layout";
 import { prApprovalExample } from "./examples/prApproval";
 import { prReviewExample } from "./examples/prReview";
@@ -558,6 +559,7 @@ export const examples: GalleryExample[] = [
   overlaysExample,
   suggestionsExample,
   recapExample,
+  briefExample,
   prApprovalExample,
   prReviewExample,
   questionExample,

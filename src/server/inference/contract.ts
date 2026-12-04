@@ -179,6 +179,8 @@ export const hostContract = defineRpcContract({
           .max(PRESENTATION_LIMITS.userPromptChars)
           .nullable()
           .optional(),
+        isFirstTurn: z.boolean().optional(),
+        hasSlackTrigger: z.boolean().optional(),
         recap: presentationRecapSchema.nullable().optional(),
       })
       .strict(),

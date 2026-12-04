@@ -53,6 +53,8 @@ export type PresentationInput = {
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
   userPrompt?: string | null;
+  isFirstTurn?: boolean;
+  hasSlackTrigger?: boolean;
   recap?: PresentationRecap | null;
 };
 

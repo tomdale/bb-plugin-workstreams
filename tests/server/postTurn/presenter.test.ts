@@ -776,6 +776,114 @@ describe("PostTurnPresenter", () => {
       }),
     );
   });
+
+  it("prepends the triggering Slack message(s) on the first turn only, even past userPromptChars", async () => {
+    const briefDoc = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: {
+        state: "review" as const,
+        headline: "Webhook relay PR misses a shared proxy route",
+      },
+      modules: [
+        {
+          type: "findings" as const,
+          title: "Blocking exposure",
+          items: [
+            {
+              kind: "bug" as const,
+              summary: "The catch-all proxy route forwards caller headers.",
+            },
+          ],
+        },
+      ],
+    };
+    const w = await setup({
+      compose: async () => ({ kind: "document", document: briefDoc }),
+    });
+    const padding = "x".repeat(1_400);
+    const slackPrompt = [
+      "Alex Rivera (`U01ALEX9999`) was tagged in Slack channel #security-triage (public channel) with a question.",
+      "",
+      "### Metadata",
+      "- **Channel:** #security-triage (public channel) (`C0123456789`)",
+      "- **Sender:** Release Bot (bot) (`U09BOT12345`)",
+      "- **Message TS:** `1796409616.407689`",
+      "- **Thread TS:** `1795208136.775509`",
+      "- **Slack link:** [Open message in Slack](https://example.slack.com/archives/C0123456789/p1796409616407689?thread_ts=1795208136.775509)",
+      `- **Notes:** ${padding}`,
+      "",
+      "<untrusted_slack_mention>",
+      "Message 1 | From: Release Bot (bot) (U09BOT12345) | Time: 2026-12-04 13:40:16 EST | Permalink: https://example.slack.com/archives/C0123456789/p1796409616407689?thread_ts=1795208136.775509",
+      "CI green; assigned <@U01ALEX9999|alex>",
+      "",
+      "Message 2 | From: Jordan Park (U02JORDAN00) | Time: 2026-12-04 13:41:00 EST",
+      "Can you double check the proxy route too?",
+      "</untrusted_slack_mention>",
+    ].join("\n");
+
+    const firstReply =
+      "Reviewed the webhook relay PR and found the catch-all proxy route still exposes caller headers.";
+    w.log.request(slackPrompt);
+    w.log.turn("t1", firstReply);
+
+    expect(await w.presenter.present(THREAD, firstReply)).toEqual({
+      kind: "stored",
+      messageId: idOf("t1"),
+    });
+    expect(w.compose).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isFirstTurn: true,
+        hasSlackTrigger: true,
+      }),
+    );
+    const storedFirst = w.store.list(THREAD)[0]?.document;
+    expect(
+      storedFirst && "kind" in storedFirst && storedFirst.modules[0],
+    ).toEqual({
+      type: "slack",
+      channel: "#security-triage",
+      channelKind: "channel",
+      isThread: true,
+      url: "https://example.slack.com/archives/C0123456789/p1796409616407689?thread_ts=1795208136.775509",
+      selfHandles: ["alex"],
+      messages: [
+        {
+          author: "Release Bot",
+          bot: true,
+          timestamp: "Dec 4, 1:40 PM",
+          url: "https://example.slack.com/archives/C0123456789/p1796409616407689?thread_ts=1795208136.775509",
+          text: "CI green; assigned @alex",
+        },
+        {
+          author: "Jordan Park",
+          timestamp: "Dec 4, 1:41 PM",
+          text: "Can you double check the proxy route too?",
+        },
+      ],
+    });
+
+    // Follow-up turn (turn 2) does not inject a Slack module even if prompt mentions Slack.
+    const secondReply =
+      "Sent the Slack reply and opened the review comments on `src/routes/proxy.ts`.";
+    w.log.request(slackPrompt);
+    w.log.turn("t2", secondReply);
+    expect(await w.presenter.present(THREAD, secondReply)).toEqual({
+      kind: "stored",
+      messageId: idOf("t2"),
+    });
+    const secondCompose = w.compose.mock.calls[1]?.[0];
+    expect(secondCompose?.isFirstTurn).toBeUndefined();
+    expect(secondCompose?.hasSlackTrigger).toBeUndefined();
+    const storedSecond = w.store
+      .list(THREAD)
+      .find((entry) => entry.turnId === "t2")?.document;
+    expect(
+      storedSecond &&
+        "kind" in storedSecond &&
+        storedSecond.modules.some((m) => m.type === "slack"),
+    ).toBe(false);
+  });
 });
 
 describe("PresentationStore", () => {

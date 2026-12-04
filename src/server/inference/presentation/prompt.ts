@@ -81,6 +81,7 @@ Compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened (tot
 - \`caveat\`: urgent risk or untested boundary that must stay visible on the surface (\`tone\`: "warning"|"info", optional \`title\`, \`text\` <= ${BRIEF_LIMITS.caveatText}; at most ${BRIEF_LIMITS.caveats}).
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 - \`images\`: inline verification screenshot or diagram thumbnail strip for real PNG, JPEG, WebP, or GIF file paths explicitly present in \`response\` (1–${BRIEF_LIMITS.images} items; short plain \`caption\` <= ${BRIEF_LIMITS.imageCaption} chars such as "Dark desktop", "Light desktop", or "Mobile 375px"; optional \`alt\` <= ${BRIEF_LIMITS.imageAlt} chars). Prefer \`images\` over \`links\` for screenshots and diagrams.
+- \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change; \`summary\` says in one sentence why it is worth doing.
@@ -342,6 +343,45 @@ const BRIEF_MODULE_VARIANTS = [
             file: { type: "string" },
             caption: { type: "string" },
             alt: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "type",
+      "channel",
+      "channelKind",
+      "isThread",
+      "url",
+      "selfHandles",
+      "messages",
+    ],
+    properties: {
+      type: { type: "string", const: "slack" },
+      channel: { type: "string" },
+      channelKind: {
+        type: "string",
+        enum: ["", "channel", "private_channel", "dm", "group_dm"],
+      },
+      isThread: { type: "boolean" },
+      url: { type: "string" },
+      selfHandles: { type: "array", items: { type: "string" } },
+      messages: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["author", "bot", "timestamp", "url", "text"],
+          properties: {
+            author: { type: "string" },
+            bot: { type: "boolean" },
+            timestamp: { type: "string" },
+            url: { type: "string" },
+            text: { type: "string" },
           },
         },
       },
@@ -825,6 +865,54 @@ function normalizeBriefModule(
         items,
       };
     }
+    case "slack": {
+      const channel = optString(m.channel);
+      const channelKind =
+        m.channelKind === "channel" ||
+        m.channelKind === "private_channel" ||
+        m.channelKind === "dm" ||
+        m.channelKind === "group_dm"
+          ? m.channelKind
+          : undefined;
+      const url = optString(m.url);
+      const selfHandles = Array.isArray(m.selfHandles)
+        ? m.selfHandles
+            .filter((h): h is string => typeof h === "string")
+            .map((h) => h.trim().replace(/^@/, ""))
+            .filter(Boolean)
+        : [];
+      const rawMessages = Array.isArray(m.messages) ? m.messages : [];
+      const messages = rawMessages
+        .filter(
+          (entry): entry is Record<string, unknown> =>
+            Boolean(entry) && typeof entry === "object",
+        )
+        .map((entry) => {
+          const author = optString(entry.author);
+          const text = optString(entry.text);
+          if (!author || !text) return null;
+          const timestamp = optString(entry.timestamp);
+          const msgUrl = optString(entry.url);
+          return {
+            author,
+            ...(entry.bot === true ? { bot: true } : {}),
+            ...(timestamp ? { timestamp } : {}),
+            ...(msgUrl ? { url: msgUrl } : {}),
+            text,
+          };
+        })
+        .filter((entry) => entry !== null);
+      if (messages.length === 0) return null;
+      return {
+        type: "slack",
+        ...(channel ? { channel } : {}),
+        ...(channelKind ? { channelKind } : {}),
+        ...(m.isThread === true ? { isThread: true } : {}),
+        ...(url ? { url } : {}),
+        ...(selfHandles.length > 0 ? { selfHandles } : {}),
+        messages,
+      };
+    }
     default:
       return raw;
   }
@@ -1241,6 +1329,8 @@ export function presentationRequest(input: {
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
   userPrompt?: string | null;
+  isFirstTurn?: boolean;
+  hasSlackTrigger?: boolean;
   recap?: PresentationRecap | null;
 }): string {
   return `The finished turn as JSON data:\n${JSON.stringify(
@@ -1257,6 +1347,8 @@ export function presentationRequest(input: {
         ? { recentUserRequests: input.recentRequests }
         : {}),
       ...(input.priorBriefs?.length ? { priorBriefs: input.priorBriefs } : {}),
+      ...(input.isFirstTurn ? { isFirstTurn: true } : {}),
+      ...(input.hasSlackTrigger ? { slackTriggerIncluded: true } : {}),
       ...(input.userPrompt ? { userPrompt: input.userPrompt } : {}),
       recap: input.recap ?? null,
       response: input.response,

@@ -52,6 +52,13 @@ import {
   type HighlightFamily,
   type SyntaxTokenKind,
 } from "./codeHighlight.ts";
+import {
+  parseSlackMrkdwn,
+  slackAuthorInitials,
+  slackAuthorTone,
+  slackCompactTime,
+  type SlackInline,
+} from "../../domain/postTurn/slackMrkdwn.ts";
 import { RECAP_STATE_LABEL } from "../../domain/recap.ts";
 import {
   exactThreadMention,
@@ -87,6 +94,11 @@ const INFO =
   "M8 2.75a5.25 5.25 0 1 0 0 10.5 5.25 5.25 0 1 0 0-10.5Z M8 7.25v3.5 M8 5.25v.01";
 const USER =
   "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M3.25 13.5a4.75 4.75 0 0 1 9.5 0";
+const SLACK_HASH = "M6 2.5 4.75 13.5 M11.25 2.5 10 13.5 M3 6h10.5 M2.5 10H13";
+const SLACK_LOCK =
+  "M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7 M4 7h8a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z";
+const SLACK_CHAT =
+  "M3.5 3.5h9a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H7.5L4.5 13.5V11h-1a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z";
 
 export { INLINE_LINK_CLASS };
 
@@ -1844,6 +1856,273 @@ function ImagesModule({
   );
 }
 
+function SlackInlineNodes({ nodes }: { nodes: readonly SlackInline[] }) {
+  return (
+    <>
+      {nodes.map((node, i) => {
+        switch (node.type) {
+          case "text":
+            return <span key={i}>{node.text}</span>;
+          case "code":
+            return (
+              <code key={i} className="ws-slack-code ws-t-code">
+                {node.code}
+              </code>
+            );
+          case "link":
+            return <InlineUrlLink key={i} url={node.url} label={node.label} />;
+          case "mention":
+            return (
+              <span
+                key={i}
+                data-slack-mention={node.self ? "self" : "other"}
+                className={
+                  node.self
+                    ? "ws-slack-mention ws-slack-mention-self"
+                    : "ws-slack-mention"
+                } /* slop-ok: 3 Reproduces Slack's native @mention highlight */
+              >
+                @{node.handle}
+              </span>
+            );
+          case "channel":
+            return (
+              <span
+                key={i}
+                data-slack-channel=""
+                className="ws-slack-mention" /* slop-ok: 3 Reproduces Slack's native #channel highlight */
+              >
+                #{node.name}
+              </span>
+            );
+          case "bold":
+            return (
+              <strong key={i} className="font-semibold">
+                <SlackInlineNodes nodes={node.children} />
+              </strong>
+            );
+          case "italic":
+            return (
+              <em key={i}>
+                <SlackInlineNodes nodes={node.children} />
+              </em>
+            );
+          case "strike":
+            return (
+              <del key={i} className="opacity-75">
+                <SlackInlineNodes nodes={node.children} />
+              </del>
+            );
+          case "emoji":
+            return node.unicode ? (
+              <span key={i} role="img" aria-label={node.shortcode}>
+                {node.unicode}
+              </span>
+            ) : (
+              <span
+                key={i}
+                data-slack-emoji={node.shortcode}
+                className="ws-t-detail text-muted-foreground"
+              >
+                :{node.shortcode}:
+              </span>
+            );
+        }
+      })}
+    </>
+  );
+}
+
+function SlackLines({ lines }: { lines: readonly SlackInline[][] }) {
+  return (
+    <>
+      {lines.map((line, i) => (
+        <span key={i}>
+          {i > 0 ? <br /> : null}
+          <SlackInlineNodes nodes={line} />
+        </span>
+      ))}
+    </>
+  );
+}
+
+function SlackMessageBody({
+  text,
+  selfHandles,
+}: {
+  text: string;
+  selfHandles?: readonly string[];
+}) {
+  const blocks = parseSlackMrkdwn(text, selfHandles);
+  return (
+    <div
+      data-slack-body=""
+      className="ws-t-body flex min-w-0 flex-col gap-1.5 text-foreground [text-wrap:pretty]"
+    >
+      {blocks.map((block, i) => {
+        if (block.type === "code_block") {
+          return (
+            <pre
+              key={i}
+              data-doc-scroll=""
+              tabIndex={0}
+              className="ws-t-code m-0 overflow-x-auto rounded-sm border border-border/60 bg-background/60 px-2.5 py-2 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <code>{block.code}</code>
+            </pre>
+          );
+        }
+        if (block.type === "quote") {
+          return (
+            <blockquote key={i} className="ws-slack-quote">
+              <SlackLines lines={block.lines} />
+            </blockquote>
+          );
+        }
+        return (
+          <p key={i} className="m-0">
+            <SlackLines lines={block.lines} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function SlackModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "slack" }>;
+  path: string;
+}) {
+  const isDm = mod.channelKind === "dm" || mod.channelKind === "group_dm";
+  const isPrivate = mod.channelKind === "private_channel";
+  const rawChannel = mod.channel?.trim();
+  const bareChannel = rawChannel?.replace(/^#/, "");
+  const channelWithHash = bareChannel ? `#${bareChannel}` : undefined;
+
+  let headerIcon = SLACK_CHAT;
+  let headerLabel = "Slack";
+  if (isDm) {
+    headerIcon = SLACK_CHAT;
+    headerLabel =
+      rawChannel ??
+      (mod.channelKind === "group_dm"
+        ? "Group direct message"
+        : "Direct message");
+  } else if (channelWithHash) {
+    if (mod.isThread) {
+      headerIcon = isPrivate ? SLACK_LOCK : SLACK_CHAT;
+      headerLabel = `Thread in ${channelWithHash}`;
+    } else {
+      headerIcon = isPrivate ? SLACK_LOCK : SLACK_HASH;
+      headerLabel = bareChannel!;
+    }
+  }
+
+  return (
+    <section
+      {...{ [PATH]: path }}
+      data-doc-slack=""
+      aria-label={headerLabel}
+      className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border bg-surface-recessed"
+    >
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+        <span className="ws-t-control flex min-w-0 items-center gap-1.5 font-semibold text-foreground">
+          <Glyph
+            path={headerIcon}
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+          <span className="truncate">{headerLabel}</span>
+        </span>
+        {mod.url ? (
+          <span className="ws-t-label shrink-0">
+            <InlineUrlLink url={mod.url} label="Open in Slack" />
+          </span>
+        ) : null}
+      </div>
+      <ol className="m-0 flex list-none flex-col px-3 py-2.5">
+        {mod.messages.map((msg, i) => {
+          const prev = i > 0 ? mod.messages[i - 1] : null;
+          const grouped = Boolean(
+            prev &&
+            prev.author === msg.author &&
+            Boolean(prev.bot) === Boolean(msg.bot),
+          );
+          const tone = slackAuthorTone(msg.author);
+          const initials = slackAuthorInitials(msg.author);
+          const where = `${path}.messages[${i}]`;
+          return (
+            <li
+              key={i}
+              {...{ [PATH]: where }}
+              data-slack-message=""
+              data-slack-grouped={grouped ? "" : undefined}
+              className={`group/slack-msg flex min-w-0 items-start gap-2.5 ${
+                grouped ? "mt-1" : i > 0 ? "mt-3" : ""
+              }`}
+            >
+              {grouped ? (
+                <span
+                  aria-hidden={!msg.timestamp}
+                  className="ws-t-micro flex w-8 shrink-0 select-none justify-end pt-1 text-muted-foreground opacity-0 transition-opacity group-hover/slack-msg:opacity-100"
+                >
+                  {msg.timestamp ? slackCompactTime(msg.timestamp) : null}
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  data-avatar-tone={String(tone)}
+                  className="ws-slack-avatar ws-t-control mt-0.5 flex size-8 shrink-0 select-none items-center justify-center rounded-md font-semibold" /* slop-ok: 3 Reproduces Slack's rounded-square user avatar */
+                >
+                  {initials}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                {!grouped ? (
+                  <div className="mb-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span
+                      data-slack-author=""
+                      className="ws-t-body font-semibold text-foreground"
+                    >
+                      {msg.author}
+                    </span>
+                    {msg.bot ? (
+                      <span
+                        data-slack-app-badge=""
+                        className="ws-t-label rounded-sm border border-border/70 bg-surface-raised px-1 font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
+                      >
+                        APP
+                      </span>
+                    ) : null}
+                    {msg.timestamp ? (
+                      <span
+                        data-slack-timestamp=""
+                        className="ws-slack-ts ws-t-label font-normal text-muted-foreground"
+                      >
+                        {msg.url ? (
+                          <InlineUrlLink url={msg.url} label={msg.timestamp} />
+                        ) : (
+                          msg.timestamp
+                        )}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <SlackMessageBody
+                  text={msg.text}
+                  selfHandles={mod.selfHandles}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function BriefModules({
   modules,
   toneClass,
@@ -1886,6 +2165,8 @@ function BriefModules({
             );
           case "images":
             return <ImagesModule key={i} mod={mod} path={at} />;
+          case "slack":
+            return <SlackModule key={i} mod={mod} path={at} />;
         }
       })}
     </>
