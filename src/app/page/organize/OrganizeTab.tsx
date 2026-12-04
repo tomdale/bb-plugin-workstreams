@@ -281,7 +281,7 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
         <div
           className={cn(
             GRID,
-            "px-2 pb-1 pl-[19px] text-[11px] text-muted-foreground/70 max-[560px]:hidden",
+            "px-2 pb-1 pl-5 text-[11px] text-muted-foreground/70 max-[560px]:hidden",
           )}
         >
           <span>{subject}</span>
@@ -422,7 +422,7 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
 /** One grid for every block, so Now and After align down the page. */
 const GRID =
   "grid grid-cols-[minmax(0,1fr)_9.5rem_13.5rem] items-baseline gap-x-4 max-[560px]:grid-cols-[auto_minmax(0,1fr)]";
-const BLOCK = "relative gap-y-[3px] rounded-md px-2 py-2.5 pl-[19px]";
+const BLOCK = "relative gap-y-1 rounded-md px-2 py-2.5 pl-5";
 
 function Block({
   suggestion,
@@ -558,7 +558,7 @@ function DecidedLine({
   return (
     <div
       role="status"
-      className="flex items-center gap-2.5 border-t border-border px-2 py-2.5 pl-[11px] text-muted-foreground/70 first:border-t-0"
+      className="flex items-center gap-2.5 border-t border-border px-2 py-2.5 pl-3 text-muted-foreground/70 first:border-t-0"
     >
       <span className="min-w-0 truncate">
         {decided.decision === "accept"

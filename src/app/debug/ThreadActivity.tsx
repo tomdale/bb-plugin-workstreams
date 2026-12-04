@@ -201,9 +201,9 @@ export function ThreadActivity({
                   setSelected(item);
                   setOpen(true);
                 }}
-                className="group/activity grid w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] gap-x-3 rounded-sm py-2 pl-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="group/activity flex w-full min-w-0 cursor-pointer items-start justify-between gap-x-3 rounded-sm py-2 pl-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-medium">
                     {item.label}
                   </span>

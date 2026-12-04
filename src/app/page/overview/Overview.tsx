@@ -20,6 +20,7 @@ import {
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { MarkRow } from "../../layout/index.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import {
   nextActionParts,
@@ -600,21 +601,25 @@ function OverviewTableRow({
           {next.steps.length ? (
             <ol className="m-0 grid list-none gap-0.5 p-0">
               {next.steps.map((step, index) => (
-                <li key={index} className="grid grid-cols-[14px_1fr] gap-1">
-                  <span className="tabular-nums text-muted-foreground">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <RecapText text={step.text} typeClass={TEXT} />
-                    {step.detail ? (
-                      <RecapText
-                        text={step.detail}
-                        typeClass={TEXT}
-                        className="text-muted-foreground"
-                      />
-                    ) : null}
-                  </span>
-                </li>
+                <MarkRow
+                  as="li"
+                  key={index}
+                  mark={
+                    <span className="tabular-nums text-muted-foreground">
+                      {index + 1}
+                    </span>
+                  }
+                  className="gap-x-1"
+                >
+                  <RecapText text={step.text} typeClass={TEXT} />
+                  {step.detail ? (
+                    <RecapText
+                      text={step.detail}
+                      typeClass={TEXT}
+                      className="text-muted-foreground"
+                    />
+                  ) : null}
+                </MarkRow>
               ))}
             </ol>
           ) : null}

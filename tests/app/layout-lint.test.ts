@@ -43,11 +43,6 @@ const EXEMPT_PREFIX = "src/app/layout/";
  */
 const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
   {
-    file: "src/app/composer/NewWorkDebug.tsx",
-    tokens: ["grid-cols-[max-content_1fr]"],
-    reason: "debug inspector key-value grid",
-  },
-  {
     file: "src/app/composer/RecapCard.tsx",
     tokens: [
       "@max-[20rem]",
@@ -64,57 +59,17 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
     reason: "matches BB native composer picker row padding",
   },
   {
-    file: "src/app/debug/DebugThreadButton.tsx",
-    tokens: ["rounded-[5px]"],
-    reason: "legacy debug toolbar control radius",
-  },
-  {
-    file: "src/app/debug/InspectButton.tsx",
-    tokens: ["rounded-[5px]"],
-    reason: "legacy debug toolbar control radius",
-  },
-  {
-    file: "src/app/debug/ThreadActivity.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_auto]"],
-    reason: "debug activity row layout",
-  },
-  {
     file: "src/app/debug/WindowClipOverlay.tsx",
     tokens: ["rounded-[2px]"],
     reason: "window clip screenshot selection outline",
   },
   {
-    file: "src/app/page/Activity.tsx",
-    tokens: [
-      "grid-cols-[3.5rem_minmax(0,1fr)_auto]",
-      "grid-cols-[auto_minmax(0,1fr)]",
-    ],
-    reason: "legacy Activity log grids awaiting layout migration",
-  },
-  {
-    file: "src/app/page/CallRow.tsx",
-    tokens: [
-      "grid-cols-[3.5rem_minmax(0,1fr)]",
-      "grid-cols-[4.5rem_minmax(0,1fr)]",
-      "grid-cols-[auto_minmax(0,1fr)]",
-    ],
-    reason: "legacy model call row grids awaiting layout migration",
-  },
-  {
     file: "src/app/page/organize/OrganizeTab.tsx",
     tokens: [
-      "gap-y-[3px]",
       "grid-cols-[auto_minmax(0,1fr)]",
       "grid-cols-[minmax(0,1fr)_9.5rem_13.5rem]",
-      "pl-[11px]",
-      "pl-[19px]",
     ],
-    reason: "legacy Organize table awaiting layout migration",
-  },
-  {
-    file: "src/app/page/overview/Overview.tsx",
-    tokens: ["grid-cols-[14px_1fr]"],
-    reason: "legacy Overview mark column awaiting MarkRow migration",
+    reason: "Organize suggestion ledger column tracks",
   },
   {
     file: "src/app/page/queue/QueueItem.tsx",
@@ -129,62 +84,14 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
     reason: "Queue drum card optical geometry",
   },
   {
-    file: "src/app/prApproval/PrApprovalForm.tsx",
-    tokens: ["px-[3px]", "py-[18px]", "rounded-[4px]"],
-    reason: "legacy PR approval card spacing awaiting migration",
-  },
-  {
-    file: "src/app/prReview/FindingCode.tsx",
-    tokens: ["ml-[1.125rem]"],
-    reason: "diff gutter alignment inside PR review code viewer",
-  },
-  {
-    file: "src/app/prReview/FindingRail.tsx",
-    tokens: ["mt-[5px]", "px-[3px]", "py-[16px]"],
-    reason: "PR review finding rail step alignment",
-  },
-  {
-    file: "src/app/prReview/FindingStep.tsx",
-    tokens: [
-      "grid-cols-[auto_minmax(0,1fr)]",
-      "grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]",
-    ],
-    reason: "legacy PR review split awaiting Split migration",
-  },
-  {
-    file: "src/app/prReview/SubmitStep.tsx",
-    tokens: [
-      "grid-cols-[minmax(0,15rem)_minmax(0,1fr)]",
-      "mt-[2.5px]",
-      "py-[11px]",
-    ],
-    reason: "legacy PR review submit step awaiting migration",
-  },
-  {
-    file: "src/app/prReview/ui.tsx",
-    tokens: ["rounded-[4px]"],
-    reason: "PR review inline kbd badge radius",
-  },
-  {
     file: "src/app/primitives/KeyChip.tsx",
     tokens: ["rounded-[3px]", "rounded-[4px]"],
     reason: "keyboard shortcut keycap radii",
   },
   {
-    file: "src/app/pullRequests/PullRequestDetail.tsx",
-    tokens: [
-      "grid-cols-[14px_minmax(0,1fr)_auto]",
-      "grid-cols-[16px_minmax(0,1fr)]",
-      "grid-cols-[7.5rem_minmax(0,1fr)]",
-      "grid-cols-[minmax(0,1fr)_auto]",
-      "grid-cols-[minmax(0,1fr)_auto_2.5rem]",
-    ],
-    reason: "legacy PR detail view awaiting MarkRow and KeyValueList migration",
-  },
-  {
     file: "src/app/question/question-form.tsx",
     tokens: ["px-[3px]", "py-[18px]"],
-    reason: "legacy Question card spacing awaiting migration",
+    reason: "Question card step dots and coarse-pointer hit area",
   },
   {
     file: "src/app/question/question-presentation.tsx",
@@ -293,11 +200,6 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
     file: "src/app/sidebar/ThreadList.tsx",
     tokens: ["gap-[10px]"],
     reason: "sidebar sticky stack gap matched to SpringCollapse math",
-  },
-  {
-    file: "src/app/usage/Flags.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_auto]"],
-    reason: "legacy usage flag row awaiting migration",
   },
   {
     file: "src/app/usage/SpendChart.tsx",

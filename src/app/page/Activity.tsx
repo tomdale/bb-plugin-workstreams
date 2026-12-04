@@ -5,6 +5,7 @@ import {
   type PluginSidebarSection,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
+import { KeyValueList, KeyValueRow } from "../layout/index.ts";
 import {
   TRACE_KINDS,
   TRACE_KIND_TITLE,
@@ -97,21 +98,21 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
   return (
     <li
       className={cn(
-        "group/entry grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-md px-2 py-2 text-[13px] hover:bg-state-hover/50",
+        "group/entry flex items-baseline gap-x-3 rounded-md px-2 py-2 text-[13px] hover:bg-state-hover/50",
         (entry.status === "undone" || entry.status === "declined") &&
           "opacity-60",
         focused && "rounded-md bg-state-hover",
       )}
     >
       <time
-        className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
+        className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
         dateTime={time.iso}
         title={time.localized}
         aria-label={time.localized}
       >
         {time.clock}
       </time>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="break-words">
           <span className="mr-1.5 text-xs text-muted-foreground">
             <ActivityTerm
@@ -153,14 +154,22 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
                   />
                 </div>
               ) : null}
-              <dl className="my-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-                <dt>Source</dt>
-                <dd>{SOURCE_LABEL[entry.source]}</dd>
-                <dt>Event ID</dt>
-                <dd className="break-all" translate="no">
-                  {entry.id}
-                </dd>
-              </dl>
+              <KeyValueList
+                divided={false}
+                labelWidth="compact"
+                className="my-2 text-xs"
+              >
+                <KeyValueRow label="Source" className="py-0.5">
+                  {SOURCE_LABEL[entry.source]}
+                </KeyValueRow>
+                <KeyValueRow
+                  label="Event ID"
+                  className="py-0.5"
+                  valueClassName="break-all"
+                >
+                  <span translate="no">{entry.id}</span>
+                </KeyValueRow>
+              </KeyValueList>
               <details>
                 <summary className="cursor-pointer">Raw event JSON</summary>
                 <pre className="mt-1 max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-state-hover p-2">
@@ -171,7 +180,7 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
           ) : null}
         </div>
       </div>
-      <span className="flex items-center gap-2 text-xs">
+      <span className="flex shrink-0 items-center gap-2 text-xs">
         {entry.status !== "applied" ? (
           <span
             className={cn(

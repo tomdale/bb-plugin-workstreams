@@ -145,7 +145,7 @@ export function FindingRail({
                 aria-current={active ? "step" : undefined}
                 aria-label={`Finding ${position + 1} of ${expected}: ${finding.title}, ${MARK_LABEL[mark]}`}
                 onClick={() => onSelect({ kind: "finding", id: finding.id })}
-                className="group flex cursor-pointer items-center px-[3px] py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-[16px]"
+                className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
               >
                 <span
                   aria-hidden="true"
@@ -163,7 +163,7 @@ export function FindingRail({
             key={`pending-${slot}`}
             data-ws-pr-review-pending=""
             aria-hidden="true"
-            className="flex items-center px-[3px] py-2"
+            className="flex items-center px-1 py-2"
           >
             <span
               className="block size-[7px] animate-pulse rounded-full bg-foreground/25 motion-reduce:animate-none"
@@ -285,7 +285,7 @@ export function InlineFindingIndex({
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "mt-[5px] block h-[7px] shrink-0 self-start rounded-full",
+                          "mt-1.5 block h-[7px] shrink-0 self-start rounded-full",
                           dotClass(mark, false),
                         )}
                       />
@@ -391,7 +391,7 @@ export function FindingList({
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "mt-[5px] block h-[7px] shrink-0 rounded-full",
+                        "mt-1.5 block h-[7px] shrink-0 rounded-full",
                         dotClass(mark, false),
                       )}
                     />

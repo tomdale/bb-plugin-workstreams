@@ -10,6 +10,7 @@ import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { Split } from "../layout/index.ts";
 import {
   MAX_REVIEW_SUMMARY_LENGTH,
   type PrReviewEvent,
@@ -54,7 +55,7 @@ function EventOption({
       tabIndex={checked ? 0 : -1}
       onClick={disabled ? undefined : onSelect}
       className={cn(
-        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 max-md:pointer-coarse:py-[11px]",
+        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 max-md:pointer-coarse:py-3",
         disabled
           ? "cursor-default opacity-55"
           : "cursor-pointer hover:bg-state-hover hover:duration-0",
@@ -62,7 +63,7 @@ function EventOption({
     >
       <span
         className={cn(
-          "mt-[2.5px] flex size-3.5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none",
+          "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 motion-reduce:transition-none",
           checked
             ? "border-(--ws-needs-input-strong) bg-(--ws-needs-input-strong) text-(--ws-needs-input-on-strong)"
             : "border-foreground/55",
@@ -224,7 +225,7 @@ export function SubmitStep({
         ) : null}
       </div>
 
-      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-4 @min-[44rem]/question:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <Split ratio="sidebar" stackAt="wide" gap="module">
         <section aria-labelledby="ws-pr-review-event">
           <SectionHeading id="ws-pr-review-event" className="mb-1">
             Review
@@ -432,7 +433,7 @@ export function SubmitStep({
             </section>
           ) : null}
         </div>
-      </div>
+      </Split>
     </article>
   );
 }

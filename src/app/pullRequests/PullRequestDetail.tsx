@@ -26,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { KeyValueList, KeyValueRow, MarkRow } from "../layout/index.ts";
 import {
   hasMergeConflicts,
   type PullRequestCheck,
@@ -116,23 +117,25 @@ export function PullRequestDetail({
         <Actions pr={pr} url={url} place={place} />
       </header>
 
-      <div
+      <MarkRow
         data-status={pr.status}
-        className="mt-5 grid grid-cols-[16px_minmax(0,1fr)] gap-x-2"
+        mark={
+          /* slop-ok: 1 the requested design pairs the status shape, tone, and word */
+          <span
+            className={cn(
+              "mt-px flex size-4 items-center",
+              STATUS_TONE_CLASS[statusTone(pr.status)],
+            )}
+          >
+            <Icon
+              name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
+              aria-hidden
+              className="size-4"
+            />
+          </span>
+        }
+        className="mt-5"
       >
-        {/* slop-ok: 1 the requested design pairs the status shape, tone, and word */}
-        <span
-          className={cn(
-            "mt-px flex size-4 items-center",
-            STATUS_TONE_CLASS[statusTone(pr.status)],
-          )}
-        >
-          <Icon
-            name={PULL_REQUEST_ICON[pullRequestShape(pr.status)]}
-            aria-hidden
-            className="size-4"
-          />
-        </span>
         <div className={TEXT}>
           <p className="m-0 font-semibold leading-[18px]">
             {statusHeading(pr, now)}
@@ -158,7 +161,7 @@ export function PullRequestDetail({
           ) : null}
           {stale ? <RefreshError pr={pr} /> : null}
         </div>
-      </div>
+      </MarkRow>
 
       <h2 className={HEADING}>Checks</h2>
       <Checks checks={pr.checks} now={now} />
@@ -196,12 +199,7 @@ export function PullRequestDetail({
       )}
 
       <h2 className={HEADING}>Details</h2>
-      <dl
-        className={cn(
-          "m-0 grid grid-cols-1 gap-x-3 gap-y-0 @sm/pr:grid-cols-[7.5rem_minmax(0,1fr)] @sm/pr:gap-y-1.5",
-          TEXT,
-        )}
-      >
+      <KeyValueList divided={false} labelWidth="wide" className={TEXT}>
         {pr.author ? <Fact label="Author">{pr.author}</Fact> : null}
         <Fact label="Branch">
           <code className="font-mono text-[12px]">{pr.headRefName}</code> into{" "}
@@ -228,7 +226,7 @@ export function PullRequestDetail({
               : "Not yet"}
           </Fact>
         )}
-      </dl>
+      </KeyValueList>
     </article>
   );
 }
@@ -392,12 +390,14 @@ function ReleaseButton({
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <>
-      <dt className="mt-2 text-muted-foreground first:mt-0 @sm/pr:mt-0">
-        {label}
-      </dt>
-      <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{children}</dd>
-    </>
+    <KeyValueRow
+      label={label}
+      className="py-1"
+      labelClassName="text-[13px] font-normal leading-[1.45]"
+      valueClassName="[overflow-wrap:anywhere]"
+    >
+      {children}
+    </KeyValueRow>
   );
 }
 
@@ -467,24 +467,25 @@ function ReviewRow({
 }) {
   const older = reviewedOlderCommit(review, pr);
   return (
-    <li
-      data-state={review.state}
-      className={cn(
-        "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-3",
-        TEXT,
-      )}
-    >
-      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
-        {review.author ?? "Someone"}
-      </span>
-      <span className={REVIEW_TONE[review.state] ?? "text-muted-foreground"}>
-        {reviewStateLabel(review.state)}
-      </span>
-      <span className="text-right">
-        <Age iso={review.submittedAt} now={now} />
-      </span>
+    <li data-state={review.state} className={TEXT}>
+      <div className="flex items-baseline gap-x-3">
+        <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+          {review.author ?? "Someone"}
+        </span>
+        <span
+          className={cn(
+            "shrink-0",
+            REVIEW_TONE[review.state] ?? "text-muted-foreground",
+          )}
+        >
+          {reviewStateLabel(review.state)}
+        </span>
+        <span className="w-10 shrink-0 text-right">
+          <Age iso={review.submittedAt} now={now} />
+        </span>
+      </div>
       {older ? (
-        <span className="col-span-3 text-[12px] text-muted-foreground">
+        <span className="block text-[12px] text-muted-foreground">
           On an older commit
         </span>
       ) : null}
@@ -593,11 +594,13 @@ function Comments({
       <ul aria-label="Comments" className="m-0 grid list-none gap-2.5 p-0">
         {comments.map((comment) => (
           <li key={comment.id} className={TEXT}>
-            <p className="m-0 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
-              <span className="font-medium [overflow-wrap:anywhere]">
+            <p className="m-0 flex items-baseline justify-between gap-x-3">
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
                 {comment.author ?? "Someone"}
               </span>
-              <Age iso={comment.createdAt} now={now} />
+              <span className="shrink-0">
+                <Age iso={comment.createdAt} now={now} />
+              </span>
             </p>
             <p className="m-0 mt-0.5 line-clamp-3 max-w-[72ch] text-muted-foreground [overflow-wrap:anywhere]">
               {snippet(comment.body)}
@@ -716,22 +719,27 @@ function CheckRow({ check, now }: { check: PullRequestCheck; now: number }) {
     check.name
   );
   return (
-    <li
+    <MarkRow
+      as="li"
       data-state={check.state}
+      mark={
+        /* slop-ok: 1 a check's result is a shape and a word as well as a tone */
+        <CheckGlyph state={check.state} />
+      }
+      trailing={
+        <span className="text-[12px] tabular-nums">
+          {CHECK_STATE_LABEL[check.state]}
+          {duration ? ` ${duration}` : ""}
+        </span>
+      }
       className={cn(
-        "grid min-h-[26px] grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-x-2",
+        "min-h-[26px] items-center",
         TEXT,
         check.state === "failed" ? "text-foreground" : "text-muted-foreground",
       )}
     >
-      {/* slop-ok: 1 a check's result is a shape and a word as well as a tone */}
-      <CheckGlyph state={check.state} />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-      <span className="text-[12px] tabular-nums">
-        {CHECK_STATE_LABEL[check.state]}
-        {duration ? ` ${duration}` : ""}
-      </span>
-    </li>
+      <span className="block [overflow-wrap:anywhere]">{name}</span>
+    </MarkRow>
   );
 }
 

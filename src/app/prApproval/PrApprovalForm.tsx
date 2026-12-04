@@ -150,7 +150,7 @@ function StackRail({
                 onClick={() => onSelect(index)}
                 aria-current={active ? "step" : undefined}
                 aria-label={ariaLabel}
-                className="group flex cursor-pointer items-center px-[3px] py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-[18px]"
+                className="group flex cursor-pointer items-center px-1 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
               >
                 <span
                   aria-hidden="true"
@@ -832,7 +832,7 @@ export function PrApprovalForm({
                     updateCurrentDraft((draft) => ({ ...draft, draft: false }))
                   }
                   className={cn(
-                    "cursor-pointer rounded-[4px] px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
+                    "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
                     !isDraftState
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -850,7 +850,7 @@ export function PrApprovalForm({
                     updateCurrentDraft((draft) => ({ ...draft, draft: true }))
                   }
                   className={cn(
-                    "cursor-pointer rounded-[4px] px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
+                    "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1.5",
                     isDraftState
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -978,7 +978,7 @@ export function PrApprovalForm({
                     updateCurrentDraft((draft) => ({ ...draft, mode: "diff" }))
                   }
                   className={cn(
-                    "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
                     activeMode === "diff"
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -995,7 +995,7 @@ export function PrApprovalForm({
                   updateCurrentDraft((draft) => ({ ...draft, mode: "preview" }))
                 }
                 className={cn(
-                  "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                  "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
                   activeMode === "preview"
                     ? "bg-accent text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -1009,7 +1009,7 @@ export function PrApprovalForm({
                 disabled={disabled}
                 onClick={openBodyEdit}
                 className={cn(
-                  "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                  "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
                   activeMode === "edit"
                     ? "bg-accent text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -1026,7 +1026,7 @@ export function PrApprovalForm({
                     updateCurrentDraft((draft) => ({ ...draft, mode: "diff" }))
                   }
                   className={cn(
-                    "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
                     activeMode === "diff"
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -1047,7 +1047,7 @@ export function PrApprovalForm({
                     }))
                   }
                   className={cn(
-                    "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
+                    "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1",
                     activeMode === "evidence"
                       ? "bg-accent text-foreground"
                       : "text-muted-foreground hover:text-foreground",
@@ -1136,7 +1136,7 @@ export function PrApprovalForm({
                       }))
                     }
                     className={cn(
-                      "cursor-pointer rounded-[4px] px-2 py-0.5 font-medium transition-colors",
+                      "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
                       formState.feedbackScope === "current"
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:text-foreground",
@@ -1155,7 +1155,7 @@ export function PrApprovalForm({
                       }))
                     }
                     className={cn(
-                      "cursor-pointer rounded-[4px] px-2 py-0.5 font-medium transition-colors",
+                      "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
                       formState.feedbackScope === "stack"
                         ? "bg-accent text-foreground"
                         : "text-muted-foreground hover:text-foreground",

@@ -38,9 +38,9 @@ export const Flags = memo(function Flags({
         return (
           <li
             key={flag.id}
-            className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-md px-2 py-2 text-[13px] focus-within:bg-state-hover/50 hover:bg-state-hover/50"
+            className="-mx-2 flex items-baseline justify-between gap-x-3 rounded-md px-2 py-2 text-[13px] focus-within:bg-state-hover/50 hover:bg-state-hover/50"
           >
-            <div className="min-w-0 break-words">
+            <div className="min-w-0 flex-1 break-words">
               <span className={cn("mr-1.5 text-xs", severity.tone)}>
                 {severity.label}
               </span>

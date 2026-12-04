@@ -11,7 +11,7 @@ export const FOOTER_BUTTON_CLASS =
   "text-[13px] max-sm:px-2.5 max-md:pointer-coarse:h-11";
 
 const SEGMENT_CLASS =
-  "cursor-pointer rounded-[4px] px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1";
+  "cursor-pointer rounded-sm px-2 py-0.5 text-xs font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:px-2.5 max-md:pointer-coarse:py-1";
 
 export interface SegmentOption<T extends string> {
   value: T;

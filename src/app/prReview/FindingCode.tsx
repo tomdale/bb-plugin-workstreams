@@ -300,7 +300,7 @@ export function ExistingThreads({
               </span>
             </button>
             {expanded ? (
-              <div className="ml-[1.125rem] mt-1 min-w-0 text-[13px] text-foreground">
+              <div className="ml-4.5 mt-1 min-w-0 text-[13px] text-foreground">
                 <Markdown content={thread.body} />
                 {url ? (
                   <UrlLink

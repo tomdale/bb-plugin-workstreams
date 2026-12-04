@@ -13,6 +13,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import {
   MAX_DISCUSS_FEEDBACK_LENGTH,
   type PrReviewCode,
@@ -224,14 +225,14 @@ function TraceStep({
 
 function Definition({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <>
-      <dt className="text-[12.5px] font-medium text-muted-foreground">
-        {term}
-      </dt>
-      <dd className="m-0 min-w-0 text-[13px] leading-[1.5] [overflow-wrap:anywhere]">
-        {children}
-      </dd>
-    </>
+    <KeyValueRow
+      label={term}
+      className="py-1"
+      labelClassName="text-[12.5px] font-medium"
+      valueClassName="text-[13px] leading-[1.5] [overflow-wrap:anywhere]"
+    >
+      {children}
+    </KeyValueRow>
   );
 }
 
@@ -392,7 +393,7 @@ export function FindingStep({
         <InlineMarkdown content={orientation.context} />
       </div>
 
-      <div className="mt-3 grid min-w-0 grid-cols-1 gap-x-5 gap-y-4 @min-[44rem]/finding:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <Split ratio="60-40" stackAt="wide" gap="module" className="mt-3">
         <div
           className={cn(
             "min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:self-start",
@@ -467,7 +468,7 @@ export function FindingStep({
             <div className={cn("mt-1", PROSE_CLASS)}>
               <InlineMarkdown content={assessment.impact} />
             </div>
-            <dl className="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+            <KeyValueList divided={false} className="mt-2">
               <Definition term="Evidence">
                 {verification.command ? (
                   <code className="block font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
@@ -503,7 +504,7 @@ export function FindingStep({
                   <InlineMarkdown content={assessment.fix} />
                 </Definition>
               ) : null}
-            </dl>
+            </KeyValueList>
           </section>
 
           {finding.reply ? (
@@ -561,7 +562,7 @@ export function FindingStep({
             </section>
           )}
         </div>
-      </div>
+      </Split>
     </article>
   );
 }

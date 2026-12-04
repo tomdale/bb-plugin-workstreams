@@ -61,20 +61,21 @@ function useTrace(id: string | null) {
   return loaded?.id === id ? loaded : null;
 }
 
+import { KeyValueList, KeyValueRow } from "../layout/index.ts";
+
 function Fields({ children }: { children: ReactNode }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5">
+    <KeyValueList divided={false} labelWidth="compact" className="text-xs">
       {children}
-    </dl>
+    </KeyValueList>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
+    <KeyValueRow label={label} className="py-0.5" valueClassName="break-words">
+      {children}
+    </KeyValueRow>
   );
 }
 
