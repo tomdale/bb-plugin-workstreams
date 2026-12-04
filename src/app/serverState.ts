@@ -30,6 +30,7 @@ function emptyState(): ServerState {
   return {
     analysis: {},
     recaps: {},
+    pullRequestWatches: [],
     dismissedRecaps: [],
     briefRecaps: [],
     order: { workstreams: [], threads: {}, focused: [] },
@@ -47,7 +48,7 @@ function emptyState(): ServerState {
 /** The `state` fields each slice read returns (see domain/changes.ts). */
 const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   analysis: ["analysis"],
-  recaps: ["recaps", "dismissedRecaps", "briefRecaps"],
+  recaps: ["recaps", "dismissedRecaps", "briefRecaps", "pullRequestWatches"],
   order: ["order"],
   snoozes: ["snoozes", "snoozePrefs"],
   tree: ["tree"],

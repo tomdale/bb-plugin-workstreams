@@ -63,6 +63,9 @@ export type TrackerDeps = {
    * `onThreadActivityChanged` when an answer changes.
    */
   isThreadActive(threadId: string): boolean;
+  onSnapshot?(pr: TrackedPullRequest): void;
+  onUnlink?(prId: string, threadId: string): void;
+  pollOverrideMs?(pr: TrackedPullRequest): number | null;
   /** The set of tracked pull requests changed. */
   changed(): void;
   log(message: string): void;
@@ -263,7 +266,7 @@ export class PullRequestTracker {
       this.deps.store.put(
         {
           item,
-          nextPollAt: this.nextPoll(lookup.pullRequest, now),
+          nextPollAt: this.nextPoll(item, now),
           failures: 0,
         },
         now,
@@ -285,6 +288,8 @@ export class PullRequestTracker {
       { threadId, source, role: input.role ?? null },
       now,
     );
+    const item = this.deps.store.get(id)!.item;
+    if (lookup?.outcome === "found") this.deps.onSnapshot?.(item);
     if (contentChanged || link !== "unchanged") this.deps.changed();
     this.schedule();
     const outcome = !existing
@@ -294,7 +299,7 @@ export class PullRequestTracker {
         : link === "updated" || hostChanged
           ? "updated"
           : "unchanged";
-    return { outcome, item: this.deps.store.get(id)!.item, readError };
+    return { outcome, item, readError };
   }
 
   /**
@@ -308,6 +313,7 @@ export class PullRequestTracker {
     const unlinked = this.deps.store.unlink(prId, threadId);
     const removed = unlinked && this.deps.store.removeIfUnlinked(prId);
     if (unlinked) {
+      this.deps.onUnlink?.(prId, threadId);
       this.deps.changed();
       this.schedule();
     }
@@ -316,8 +322,10 @@ export class PullRequestTracker {
 
   /** Stops tracking a pull request for every thread. */
   untrack(id: string): boolean {
+    const links = this.deps.store.linksOf(id);
     const removed = this.deps.store.remove(id);
     if (removed) {
+      for (const { threadId } of links) this.deps.onUnlink?.(id, threadId);
       this.deps.changed();
       this.schedule();
     }
@@ -500,11 +508,12 @@ export class PullRequestTracker {
         this.deps.store.put(
           {
             item,
-            nextPollAt: this.nextPoll(lookup.pullRequest, now),
+            nextPollAt: this.nextPoll(item, now),
             failures: 0,
           },
           now,
         );
+        this.deps.onSnapshot?.(item);
         changed ||= !sameTrackedContent(current.item, item);
         continue;
       }
@@ -588,12 +597,20 @@ export class PullRequestTracker {
       );
   }
 
-  private nextPoll(
-    read: Parameters<typeof pullRequestPollDelayMs>[0],
-    now: number,
-  ): number | null {
-    const delay = pullRequestPollDelayMs(read);
-    return delay === null ? null : now + delay;
+  reschedulePr(prId: string): void {
+    const row = this.deps.store.get(prId);
+    if (!row || row.nextPollAt === null || row.item.error) return;
+    const next = this.nextPoll(row.item, row.item.lastSuccessAt);
+    if (next !== null && next < row.nextPollAt) {
+      this.deps.store.put({ ...row, nextPollAt: next }, this.deps.now());
+      this.schedule();
+    }
+  }
+
+  private nextPoll(pr: TrackedPullRequest, now: number): number | null {
+    if (isTerminalStatus(pr.status)) return null;
+    const delay = pullRequestPollDelayMs({ ...pr, state: "OPEN" })!;
+    return now + Math.min(delay, this.deps.pollOverrideMs?.(pr) ?? delay);
   }
 
   private failureError(

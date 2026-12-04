@@ -124,6 +124,7 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "WatchPullRequest",
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
@@ -162,6 +163,7 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "WatchPullRequest",
     ]);
     expect(delivered(normal)).toContain(RECAP_INSTRUCTIONS);
   });
@@ -236,6 +238,7 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "WatchPullRequest",
     ]);
     // Recap and question guidance are unchanged.
     expect(delivered(root)).toContain(RECAP_INSTRUCTIONS);
@@ -381,6 +384,7 @@ describe("configure", () => {
       const text = contributions.join("\n\n");
       expect(text).toContain(QUESTION_INSTRUCTIONS);
       expect(selected.includes(PR_APPROVAL_TOOL_NAME)).toBe(!options.sideChat);
+      expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
       if (!options.sideChat) expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
       else expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
       const composed = options.replies && !options.sideChat;

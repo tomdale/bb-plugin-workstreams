@@ -2,6 +2,7 @@
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import {
   resetActiveBriefsForTest,
@@ -169,10 +170,20 @@ async function mount(
     archive?: () => { ok: boolean } | Promise<{ ok: boolean }>;
     send?: (input: unknown) => { ok: boolean } | Promise<{ ok: boolean }>;
     agents?: (input: { threadIds: string[] }) => { agents: unknown[] };
+    watchRpc?: Record<string, (input: unknown) => unknown>;
     openTab?: () => boolean;
   } = {},
 ) {
-  const banner = { component: RecapCard };
+  const banner = {
+    component: options.watchRpc
+      ? () => (
+          <>
+            <ServerStateRealtime />
+            <RecapCard />
+          </>
+        )
+      : RecapCard,
+  };
   let recap =
     options.recap === null
       ? null
@@ -215,6 +226,7 @@ async function mount(
           },
         }),
         state: () => emptyState(),
+        ...options.watchRpc,
         archiveStatus:
           options.archiveStatus ??
           (() => ({
@@ -419,7 +431,7 @@ it("shows the Waiting goal as the title and the countdown in the footer", async 
   const goalHeading = slot.getByRole("heading", {
     name: /Workers and tests are running/,
   });
-  const countdown = slot.getByLabelText("Status check countdown");
+  const countdown = await slot.findByLabelText("Status check countdown");
   expect(countdown.textContent).toMatch(/^[01]:\d{2}$/);
   expect(goalHeading.contains(countdown)).toBe(false);
   expect(countdown.parentElement?.textContent).toMatch(
@@ -436,12 +448,123 @@ it("shows the Waiting goal as the title and the countdown in the footer", async 
   expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
+it.each(["full", "minimal"])(
+  "checks and cancels an active PR watch in the %s waiting card",
+  async (layout) => {
+    const watch = {
+      id: "watch-1",
+      url: "https://github.com/example/compiler/pull/17",
+      prId: "pr-1",
+      threadId: "t1",
+      status: "active",
+      events: ["checks_settled", "new_comments"],
+      note: "Read the failing build log",
+    };
+    let items = [watch, { ...watch, id: "other", threadId: "other" }];
+    const check = vi.fn(() => ({ watch }));
+    const cancel = vi.fn(() => {
+      items = [];
+      return { cancelled: true };
+    });
+    const slot = await mount({
+      layout,
+      recap: WORKING,
+      watchRpc: {
+        state: () => ({ ...emptyState(), pullRequestWatches: items }),
+        pullRequestWatchCheckNow: check,
+        pullRequestWatchCancel: cancel,
+      },
+    });
+    const link = await slot.findByRole("link", { name: "example/compiler#17" });
+    expect(link.getAttribute("href")).toBe(watch.url);
+    expect(
+      slot.inspection.rpcCalls.some(
+        (call) => call.method === "pullRequestWatches",
+      ),
+    ).toBe(false);
+    expect(
+      slot.getByText("Watching for completed checks, new comments"),
+    ).toBeTruthy();
+    expect(slot.getByText(watch.note)).toBeTruthy();
+    expect(slot.queryByLabelText("Status check countdown")).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await act(async () => {
+      fireEvent.click(slot.getByRole("button", { name: "Check now" }));
+    });
+    expect(slot.getByText("Still watching")).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(slot.queryByText("Still watching")).toBeNull();
+    vi.useRealTimers();
+    expect(check).toHaveBeenCalledWith({ id: watch.id });
+    await waitFor(() =>
+      expect(
+        slot.getByRole("button", { name: "Cancel" }).hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Cancel" }));
+    await act(async () => slot.behavior.emitRealtime("changed", {}));
+    expect(await slot.findByLabelText("Status check countdown")).toBeTruthy();
+    expect(cancel).toHaveBeenCalledWith({ id: watch.id });
+    expect(
+      slot.queryByRole("list", { name: "Watched pull requests" }),
+    ).toBeNull();
+  },
+);
+
+it("shows the countdown while the shared snapshot loads and if its read fails", async () => {
+  let fail!: (reason: Error) => void;
+  const state = new Promise((_, reject) => {
+    fail = reject;
+  });
+  const slot = await mount({
+    recap: WORKING,
+    watchRpc: { state: () => state },
+  });
+  const countdown = await slot.findByLabelText("Status check countdown");
+  await act(async () => fail(new Error("offline")));
+  expect(slot.getByLabelText("Status check countdown")).toBe(countdown);
+  expect(
+    slot.inspection.rpcCalls.some(
+      (call) => call.method === "pullRequestWatches",
+    ),
+  ).toBe(false);
+});
+
+it("keeps the watch available when a manual check fails", async () => {
+  const slot = await mount({
+    recap: WORKING,
+    watchRpc: {
+      state: () => ({
+        ...emptyState(),
+        pullRequestWatches: [
+          {
+            id: "watch",
+            threadId: "t1",
+            status: "active",
+            events: ["checks_settled"],
+            url: "https://github.com/example/compiler/pull/17",
+          },
+        ],
+      }),
+      pullRequestWatchCheckNow: () => {
+        throw new Error("offline");
+      },
+    },
+  });
+  fireEvent.click(await slot.findByRole("button", { name: "Check now" }));
+  expect(
+    await slot.findByText("Couldn’t check this pull request"),
+  ).toBeTruthy();
+  expect(
+    slot.getByRole("button", { name: "Cancel" }).hasAttribute("disabled"),
+  ).toBe(false);
+});
+
 it("says the check is due once the countdown runs out", async () => {
   const slot = await mount({
     recap: { ...WORKING, at: Date.now() - 120_000 },
   });
-  const region = await slot.findByRole("region", { name: "Latest recap" });
-  expect(region.textContent).toContain("Checking now");
+  expect(await slot.findByText("Checking now")).toBeTruthy();
   expect(slot.queryByLabelText("Status check countdown")).toBeNull();
   expect(slot.queryByTestId("status-check-progress")).toBeNull();
 });
@@ -464,7 +587,7 @@ it("clears the countdown interval on its final Checking now tick", async () => {
   const slot = await mount({
     recap: { ...WORKING, at: Date.now(), timeout: 2 },
   });
-  await slot.findByRole("region", { name: "Latest recap" });
+  await slot.findByLabelText("Status check countdown");
   const countdowns = interval.mock.calls.filter(([, delay]) => delay === 1_000);
   expect(countdowns).toHaveLength(1);
   const countdownIndex = interval.mock.calls.findIndex(
@@ -489,9 +612,9 @@ it.each(["full", "minimal"])(
     expect(
       heading.querySelector("[data-testid='bb-markdown']")?.className,
     ).toContain(layout === "minimal" ? "0.6875rem" : "0.8125rem");
-    expect(slot.getByLabelText("Status check countdown").textContent).toMatch(
-      /^[01]:\d{2}$/,
-    );
+    expect(
+      (await slot.findByLabelText("Status check countdown")).textContent,
+    ).toMatch(/^[01]:\d{2}$/);
   },
 );
 
@@ -561,7 +684,8 @@ it.each([1, 2])(
       expect(slot.queryByRole("link", { name: "Server agent" })).toBeNull();
     }
     expect(
-      slot.getByLabelText("Status check countdown").parentElement?.textContent,
+      (await slot.findByLabelText("Status check countdown")).parentElement
+        ?.textContent,
     ).toMatch(/^Next check in /);
   },
 );
@@ -646,9 +770,9 @@ it("shows the Waiting goal as the title in the compact card", async () => {
     slot.getByRole("heading", { name: /Workers are running/ }),
   ).toBeTruthy();
   expect(slot.queryByRole("heading", { name: "Building the card" })).toBeNull();
-  expect(slot.getByLabelText("Status check countdown").textContent).toMatch(
-    /^[01]:\d{2}$/,
-  );
+  expect(
+    (await slot.findByLabelText("Status check countdown")).textContent,
+  ).toMatch(/^[01]:\d{2}$/);
   expect(region.textContent).not.toContain("Inspect worker results");
   expect(slot.queryByRole("heading", { name: "Tasks" })).toBeNull();
 });

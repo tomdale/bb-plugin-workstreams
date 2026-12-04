@@ -28,6 +28,7 @@ export const USAGE_SOURCES = [
   "debug-thread",
   "recap-reminder",
   "waiting-check",
+  "pr-watch",
 ] as const;
 export type UsageSource = (typeof USAGE_SOURCES)[number];
 
@@ -55,6 +56,7 @@ export const USAGE_SOURCE_TITLE: Record<UsageSource, string> = {
   "debug-thread": "Debug thread",
   "recap-reminder": "Recap reminder",
   "waiting-check": "Waiting check",
+  "pr-watch": "Pull request watch",
 };
 
 export const USAGE_PATH_TITLE: Record<UsagePath, string> = {

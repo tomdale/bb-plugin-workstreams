@@ -219,6 +219,7 @@ function ThreadCardContent({
             />
             {card.recap.state === "waiting" ? (
               <WaitingFooter
+                threadId={threadId}
                 recap={card.recap}
                 compact={false}
                 cancelled={waitingCancelled}

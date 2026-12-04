@@ -18,6 +18,7 @@ const GATED: Record<string, string> = {
   "src/server/model.ts": "every Inference call, gateway and worker paths",
   "src/server/index.ts": "enhanced-response composition and debug threads",
   "src/server/recap.ts": "recap reminders and waiting checks",
+  "src/server/prWatch/service.ts": "matched pull request watches",
 };
 
 /** `file: [occurrences, why each is accounted for]` */
@@ -91,6 +92,10 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
       "src/server/index.ts": [
         1,
         "threadSend: the user's own message from the Workstreams page",
+      ],
+      "src/server/prWatch/service.ts": [
+        1,
+        "one admitted wake per claimed pull request watch",
       ],
       "src/server/questions/store.ts": [
         1,

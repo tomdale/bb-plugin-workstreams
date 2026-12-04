@@ -4,6 +4,11 @@ import { isWorkstreamsWorker } from "../domain/worker.ts";
 import type { AgentRecaps } from "./recap.ts";
 import { questionConfig } from "./questions/tool.ts";
 import { PR_APPROVAL_TOOL_NAME } from "./prApproval/contracts.ts";
+import {
+  registerWatchPullRequest,
+  WATCH_PULL_REQUEST,
+} from "./prWatch/tool.ts";
+import type { PrWatchService } from "./prWatch/service.ts";
 import { registerReplyExamples } from "./replyExamples.ts";
 import { REPLY_EXAMPLES_TOOL } from "../domain/replyInstructions.ts";
 import { RESPONSE_INSTRUCTIONS } from "../domain/postTurn/instructions.ts";
@@ -21,7 +26,9 @@ export function registerAgentInstructions(
   presentation: {
     appliesTo(thread: { parentThreadId: string | null }): boolean;
   },
+  watches: PrWatchService,
 ): void {
+  registerWatchPullRequest(bb, watches);
   registerReplyExamples(bb);
   bb.agents.configure((context) => {
     if (isWorkstreamsWorker(context.pluginMetadata))
@@ -40,7 +47,7 @@ export function registerAgentInstructions(
     return {
       tools: [
         ...questions.tools,
-        ...(!sideChat ? [PR_APPROVAL_TOOL_NAME] : []),
+        ...(!sideChat ? [PR_APPROVAL_TOOL_NAME, WATCH_PULL_REQUEST] : []),
         ...mode.tools,
         ...(mode.structuredReplies && !presenting ? [REPLY_EXAMPLES_TOOL] : []),
       ],

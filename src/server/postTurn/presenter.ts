@@ -31,6 +31,7 @@ import type { Recap } from "../../domain/recap.ts";
 import { splitThreadMentions } from "../../domain/threadMentions.ts";
 import { findFinalMessage, type FinalMessage } from "./anchor.ts";
 import type { PresentationStore } from "./store.ts";
+import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
 import { SpendCapError } from "../spendGuard.ts";
 
 /**
@@ -41,7 +42,6 @@ import { SpendCapError } from "../spendGuard.ts";
 const SHORT_PLAIN_SKIP_CHARS = 450;
 const SHORT_WAITING_SKIP_CHARS = 800;
 
-const INTERNAL_PROMPT = /^\[Workstreams (?:recap|waiting) /;
 const SINGLE_CODE_FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1\s*$/;
 
 const SHORT_RICH_FEATURES = [
@@ -54,12 +54,13 @@ const SHORT_RICH_FEATURES = [
   /(?:^|[\s("'[])(?:\/[\w.-]+(?:\/[\w.-]+)+|[\w.-]+\/[\w./-]+|[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|rs|go|sh|sql|yml|yaml|toml|txt|png|jpg|jpeg|webp|svg|pdf))\b/i,
 ];
 
-/** True for Workstreams' own recap-reminder or waiting-check prompts. */
+/** True for reminders and wake messages sent by Workstreams. */
 export function isInternalTurnPrompt(
   userPrompt: string | null | undefined,
 ): boolean {
   return (
-    typeof userPrompt === "string" && INTERNAL_PROMPT.test(userPrompt.trim())
+    typeof userPrompt === "string" &&
+    WORKSTREAMS_PROMPT_PREFIX.test(userPrompt.trim())
   );
 }
 

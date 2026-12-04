@@ -38,8 +38,7 @@ import { buildPrApprovalToolResult } from "../prApproval/translate.ts";
 import { questionChannel } from "../../domain/changes.ts";
 import { UserError } from "../service.ts";
 
-/** Turn requests sent by Workstreams' own recap reminders and waiting checks. */
-const AUTOMATIC_REQUEST = /^\[Workstreams (?:recap|waiting) /;
+import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
 
 /** Events read back from the newest when checking whether a question's turn has passed. */
 const TURN_LOOKBACK = 100;
@@ -60,7 +59,7 @@ function isPrApprovalToolResult(
 function isNonSupersedingRequest(text: string): boolean {
   const trimmed = text.trimStart();
   return (
-    AUTOMATIC_REQUEST.test(trimmed) ||
+    WORKSTREAMS_PROMPT_PREFIX.test(trimmed) ||
     trimmed.startsWith(DELIVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(RECOVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(DELIVERED_PR_APPROVAL_PREFIX)

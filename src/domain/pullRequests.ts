@@ -140,6 +140,7 @@ export const pullRequestSnapshotSchema = z.object({
   /** The machine whose `gh` login reads it. */
   hostId: z.string(),
   status: pullRequestStatusSchema,
+  isDraft: z.boolean().optional(),
   /** Why the status is what it is, in a few words. */
   reason: z.string(),
   checks: z.array(pullRequestCheckSchema),
@@ -456,6 +457,7 @@ export function trackedFromRead(
     title: read.title,
     body: read.body,
     status,
+    isDraft: read.isDraft,
     reason,
     checks: read.checks,
     headRefName: read.headRefName,

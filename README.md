@@ -705,15 +705,17 @@ merged or closed pull request, the view shows when it leaves the sidebar. When a
 read fails, a banner shows the machine that reads the pull request and the
 reason.
 
-A connected, active machine reads running checks or unknown mergeability every
-30 seconds and other open pull requests every 5 minutes. Reads run only on the
-captured machine, and only while at least one linked thread is not archived; a
-snoozed thread counts. When every linked thread is archived, Workstreams stops
-reading the pull request; unarchiving one starts a read at once. **Ready** means
-GitHub reports `CLEAN`, after failing and running checks are ruled out; a
-repository with no checks can be ready. Each read also records the author,
-reviews and review requests, the latest review threads and comments, auto-merge,
-and mergeability.
+A connected, active machine polls pull requests with running checks or unknown
+mergeability every 30 seconds, open pull requests with an active
+[pull request watch](#pull-request-watches-watchpullrequest) every 60 seconds,
+and other open pull requests every 5 minutes. Reads run only on the captured
+machine, and only while at least one linked thread is not archived; a snoozed
+thread counts. When every linked thread is archived, Workstreams stops reading
+the pull request; unarchiving one starts a read at once. **Ready** means GitHub
+reports `CLEAN`, after failing and running checks are ruled out; a repository
+with no checks can be ready. Each read also records the author, reviews and
+review requests, the latest review threads and comments, auto-merge, and
+mergeability.
 
 Merged and closed pull requests stop polling and leave the sidebar one hour
 after GitHub’s merge or close time. Workstreams does not delete their last read
@@ -731,7 +733,9 @@ bb workstreams pr untrack <url-or-id> [--thread <id>] [--all] [--json]
 `pr list --thread` lists one thread’s pull requests in the order it linked them;
 `--workstream` lists those linked from threads in a workstream or group.
 `pr untrack` unlinks the pull request from the thread, like `pr unlink`; `--all`
-stops tracking it for every thread.
+stops tracking it for every thread. For event watches (`pr watch`, `pr watches`,
+and `pr unwatch`), see
+[Pull request watches](#pull-request-watches-watchpullrequest).
 
 ### Phone Home screen
 
@@ -854,11 +858,15 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   - **Ready for review** (sky): Adds numbered **Review** steps (`1–3`) and up to
     `8` clickable **Links** (HTTPS URLs or absolute workspace/host file paths,
     including paths with spaces).
-  - **Waiting** (violet): Used when the agent is waiting on background subagents
-    or external work. Lists **Awaited agents** with live status dots (polled
-    every `4 s`, including hidden worker threads) and a draining countdown bar
-    (**Next check in M:SS**). When the timer expires, Workstreams automatically
-    prompts the agent once to check status and report back.
+  - **Waiting** (violet): Appears when the agent waits on background subagents,
+    a timer, or a [pull request watch](#pull-request-watches-watchpullrequest).
+    Lists **Awaited agents** with live status dots (polled every `4 s`,
+    including hidden worker threads) and a draining countdown bar (**Next check
+    in M:SS**). When the timer expires, Workstreams prompts the agent once to
+    check status and report back. While the thread has active pull request
+    watches, the card shows those watches with **Check now** and **Cancel**
+    buttons in place of the countdown, and Workstreams pauses the timer so the
+    agent wakes only when a watched event occurs.
   - **Blocked** (amber, the Needs input color): Used when the agent can't
     continue until you do something only you can do. The headline says what
     blocks it, and **To unblock** lists `1–3` steps for you. It can also offer
@@ -881,8 +889,8 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   where a pick sends its message, and holding `Shift` shows an **Edit in
   composer** hint that makes the pick insert it instead.
 - **Dismiss and restore:** Click **Dismiss recap** (`×`) to hide the card (and
-  cancel any pending waiting-recap countdown); click the **Show recap** pill to
-  restore it.
+  cancel any pending waiting-recap countdown or active pull request watches);
+  click the **Show recap** pill to restore it.
 - **Reminders and loop guard:** If an enrolled agent ends a turn without a valid
   recap or a question card, Workstreams sends up to `3` automatic reminders
   (configurable `0–10`), each labeled **Reminder N of M**. Reminders name the
@@ -1213,6 +1221,128 @@ supersession lifecycle as `AskUserQuestion`:
   requested**, **Dismissed**, or **Superseded**), final PR details, original
   title and a **Show edits** diff toggle when edited, and any requested changes.
 
+### Pull request watches (`WatchPullRequest`)
+
+When an agent needs to follow up on an open pull request, it subscribes to
+GitHub events with `WatchPullRequest` and ends its turn with a **Waiting**
+recap. Workstreams registers `WatchPullRequest` on every non-worker,
+non-side-chat thread across all providers, polls GitHub on the server through
+the thread's connected, active machine, and wakes the agent once when a watched
+event matches so the agent does not wake on a timer to poll.
+
+#### Tool and CLI
+
+`WatchPullRequest` accepts `action` (`"watch"` by default, `"list"`, or
+`"cancel"`):
+
+- `watch` takes `events` (at least one event name), optional `urls` (`1–10` open
+  pull request URLs), optional `note` (up to `160` characters describing what to
+  do on wake), and optional `timeoutMinutes` (`5–10080`, default `1440` minutes
+  or `24` hours). Omitting `urls` watches every open pull request already linked
+  to the current thread. Workstreams tracks and links any unlinked URL, always
+  refreshes already-linked pull requests before capturing a baseline after reads
+  finish, and rejects archived threads or merged or closed pull requests.
+- `list` returns the current thread's active watches.
+- `cancel` cancels one active watch on the current thread by `watchId`, or every
+  active watch on that thread when `watchId` is omitted.
+
+The CLI manages watches for the current thread, or for another thread with
+`--thread <id>`:
+
+```sh
+bb workstreams pr watch <url> --on <events> [--note <text>] [--timeout 5..10080] [--thread <id>] [--json]
+bb workstreams pr watches [--check-now <watch-id>] [--thread <id>] [--json]
+bb workstreams pr unwatch <watch-id|all> [--thread <id>] [--json]
+```
+
+`pr watch` takes one pull request URL and comma-separated events in `--on`, with
+the same `--note` and `--timeout` bounds. `pr watches` lists that thread's
+active watches; passing `--check-now <watch-id>` refreshes that watch's pull
+request and evaluates it before listing. `pr unwatch` cancels one watch by ID,
+or `all` active watches on that thread.
+
+Watches belong to one thread. `WatchPullRequest` acts only on its calling
+thread, and `pr watches --check-now` and `pr unwatch` act only on active watches
+for the target thread. Watching several URLs creates one watch per pull request;
+when one watch wakes the thread, the thread's other watches keep running.
+
+#### Events, defaults, and deadline
+
+| Event                | Triggers when                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks_settled`     | GitHub reports at least one check, none running, and either checks were running on the current head commit or a check started and finished between polls.                                               |
+| `checks_failed`      | GitHub reports new failed check runs (keyed by check name and completion time or URL).                                                                                                                  |
+| `checks_passed`      | GitHub reports at least one check and all checks passing after an earlier read on the current head commit showed running or failing checks.                                                             |
+| `merge_conflicts`    | GitHub reports a conflict (`CONFLICTING` or `DIRTY`) after a known non-conflicting merge state; Workstreams ignores `UNKNOWN` and `BEHIND`.                                                             |
+| `conflicts_resolved` | GitHub reports a known non-conflicting merge state after a conflict; Workstreams ignores `UNKNOWN`.                                                                                                     |
+| `new_commits`        | GitHub reports a new head commit SHA or a higher commit count.                                                                                                                                          |
+| `review_submitted`   | A reviewer submits a new review, or an existing review's state, timestamp, or commit changes.                                                                                                           |
+| `review_requested`   | GitHub adds a new requested reviewer.                                                                                                                                                                   |
+| `new_comments`       | New pull request comments or review-thread comments appear.                                                                                                                                             |
+| `re_review_needed`   | GitHub reports new commits or a review request for the machine's signed-in user, another human user comments (ignoring `[bot]` accounts), or Workstreams detects that the pull request needs re-review. |
+| `ready_to_merge`     | The pull request's status changes to `ready`.                                                                                                                                                           |
+| `state_changed`      | The pull request merges, closes, or switches between draft and ready for review.                                                                                                                        |
+| `any_change`         | Any event above occurs.                                                                                                                                                                                 |
+
+Check events (`checks_settled`, `checks_failed`, and `checks_passed`) inspect
+check run data exclusively; Workstreams ignores derived pull request status and
+empty check lists, and resets prior running and failed check tracking whenever
+the head commit SHA changes. For merge conflicts, Workstreams keeps the previous
+known merge state in the baseline across `UNKNOWN` snapshots. Each watch
+compares new GitHub snapshots against its baseline and advances that baseline on
+unmatched snapshots, so only changes after the watch starts trigger a wake. At
+the deadline, Workstreams marks unmatched watches expired. When the last watch
+expires, Workstreams schedules the Waiting recap's next check.
+
+#### Waiting recap and polling
+
+While a thread has active watches, its **Waiting** recap card (above the
+composer in Full or Compact layout, and in the Workstreams page queue) replaces
+the **Next check in M:SS** countdown with the watched pull requests. Each row
+links to the pull request (`owner/repo#N`), lists the events it is watching for
+and any watch note, shows **Waiting for spend cap** when a pause threshold
+defers its wake, and provides **Check now** (refreshes the pull request
+immediately and shows **Still watching** briefly if nothing matched) and
+**Cancel**. Clicking **Cancel** on the thread's last active watch in the UI also
+cancels the current Waiting recap's status check; if the last watch ends through
+expiry, the tool, or the CLI, the card switches back to its countdown.
+
+An active unmatched watch tightens polling on its open pull request from `5`
+minutes to `60` seconds while keeping the `30`-second interval when checks are
+running or mergeability is unknown. While a thread has an active watch, or for
+up to `5` minutes after a watch triggers for the current Waiting recap,
+Workstreams pauses that recap's status-check timer and pull-request watchdog so
+Workstreams does not wake the agent to poll. If the server crashes or restarts
+between marking a watch triggered and delivering the wake, the Waiting recap's
+timer recovers after that `5`-minute window.
+
+#### Cap deferral and lifecycle
+
+When a watch matches, Workstreams checks the usage gate (`pr-watch`, shown as
+**Pull request watch** in **Usage** with no reported cost) before sending an
+agent-only wake message (queued if the thread is active) with the matched event
+details and the watch note. If a spend or request pause threshold is active,
+Workstreams saves the matched wake without marking the watch triggered or
+counting a failed attempt, and stops the `60`-second poll override for that
+watch. When the pause ends, Workstreams sends the original match once, even if
+the deadline passed, the pull request changed again, or the plugin restarted.
+Cancelling the watch discards its pending wake.
+
+Once admitted, Workstreams marks the watch `triggered` before calling BB to send
+the message, preventing duplicate wakes across overlapping polls, manual checks,
+or restarts; if the send fails, Workstreams marks the watch `failed`, logs the
+failure, and records a failed usage entry without replaying it. Workstreams
+cancels active watches automatically when you send a message to the thread
+(plugin reminders, waiting checks, and watch wakes do not cancel watches), when
+you dismiss the Waiting recap or the Waiting turn ends interrupted or failed,
+when you archive or delete the thread, when a command unlinks or untracks the
+pull request from that thread, or when the pull request merges or closes without
+matching the watched events. Cancelling a thread's watches also aborts any watch
+creation still in flight for that thread. Workstreams stores watches in SQLite
+across plugin restarts: on startup, it cancels watches whose thread link is
+gone, evaluates stored snapshots and deferred wakes, and prunes ended watches
+older than `30` days.
+
 ### Workstreams page (`/plugins/workstreams/home`)
 
 Open **Workstreams** in the main navigation panel. The page is a queue that
@@ -1256,10 +1386,13 @@ sends its recovered answer to the thread. Question footers run edge to edge
 inside the card, with **Dismiss** aligned to the question text and **Submit** on
 the opposite side.
 
-Waiting recaps show their status-check countdown. **Dismiss recap** (`D`)
-cancels that check and removes the item from the queue; **Undo** restores the
-recap with its check still cancelled. Review and complete recaps keep their
-links and Next actions, and suggestions offer **Accept** and **Decline**.
+Waiting recaps show their status-check countdown, or their active pull request
+watches with **Check now** and **Cancel** (cancelling the last watch in the UI
+also cancels the waiting check). **Dismiss recap** (`D`) cancels the status
+check and any active pull request watches and removes the item from the queue;
+**Undo** restores the recap with its check and watches still cancelled. Review
+and complete recaps keep their links and Next actions, and suggestions offer
+**Accept** and **Decline**.
 
 Each thread shows its workstream (click it to open **Organize**) and title above
 its latest recap card. Under the card:
@@ -1561,9 +1694,10 @@ Open **Settings → Workstreams** to configure:
 | **Usage** | **Requests per hour**                    | `150` / `500`                    | **Warn at** / **Pause at** for requests in the last 60 minutes, which also counts calls that report no cost.                                                                                                                      |
 | **Usage** | **Flag unusual usage**                   | `On`                             | Flags spikes, loops, and spend with no reported cost on the Usage page.                                                                                                                                                           |
 
-When a pause threshold is reached, Workstreams stops calling models: turn-end
-analysis, new-thread titles and workstream choices, the composer's preview,
-categories, suggestions, enhanced responses, debug threads, and recap reminders.
+When a pause threshold is reached, Workstreams stops calling models and sending
+automated thread wakes: turn-end analysis, new-thread titles and workstream
+choices, the composer's preview, categories, suggestions, enhanced responses,
+debug threads, recap reminders, waiting checks, and pull request watch wakes.
 Calls already running finish, and your agents keep working. Nothing moves or is
 marked failed, and an action you start says that Workstreams is paused. The
 composer makes no new workstream suggestion during a pause; with **Composer

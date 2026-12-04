@@ -1,0 +1,308 @@
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
+import {
+  capturePrWatchBaseline,
+  evaluatePrWatch,
+  prWatchEventSchema,
+  type PrWatch,
+  type PrWatchEvent,
+} from "../../domain/prWatch.ts";
+import {
+  isTerminalStatus,
+  parsePullRequestUrl,
+  type TrackedPullRequest,
+} from "../../domain/pullRequests.ts";
+import type { PullRequestTracker } from "../pullRequests/tracker.ts";
+import { SpendCapError } from "../spendGuard.ts";
+import { threadTurnUsage, type UsageGate } from "../usage.ts";
+import { type PrWatchStore, type PendingWake } from "./store.ts";
+
+const MINUTE = 60_000;
+const request = z.object({
+  threadId: z.string().min(1),
+  urls: z.array(z.string()).min(1).max(10).optional(),
+  events: z.array(prWatchEventSchema).min(1),
+  note: z.string().max(160).optional(),
+  timeoutMinutes: z.number().int().min(5).max(10080).default(1440),
+});
+
+type Deps = {
+  store: PrWatchStore;
+  tracker: Pick<
+    PullRequestTracker,
+    "forThread" | "forUrl" | "get" | "track" | "refresh" | "reschedulePr"
+  >;
+  hostOf: (threadId: string) => Promise<string>;
+  isThreadActive?: (threadId: string) => boolean;
+  bb: Pick<BbPluginApi, "sdk" | "pluginId">;
+  usage: UsageGate;
+  now: () => number;
+  changed: () => void;
+  log: (message: string) => void;
+};
+export class PrWatchService {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
+  private readonly deliveries = new Set<Promise<void>>();
+  private readonly creating = new Map<string, Set<AbortController>>();
+  constructor(private readonly deps: Deps) {}
+  async watch(input: {
+    threadId: string;
+    urls?: string[];
+    events: PrWatchEvent[];
+    note?: string;
+    timeoutMinutes?: number;
+  }): Promise<PrWatch[]> {
+    const { threadId, urls, events, note, timeoutMinutes } =
+      request.parse(input);
+    const { tracker, store, now } = this.deps;
+    const targets = new Map(
+      (
+        urls ??
+        tracker
+          .forThread(threadId)
+          .filter((pr) => !isTerminalStatus(pr.status))
+          .map((pr) => pr.url)
+      ).map((url) => {
+        const parsed = parsePullRequestUrl(url);
+        if (!parsed.ok) throw new Error(parsed.message);
+        return [parsed.target.url, parsed.target] as const;
+      }),
+    );
+    if (!targets.size)
+      throw new Error(
+        "This thread has no linked open pull requests. Pass a pull request URL.",
+      );
+    const controller = new AbortController();
+    const creating = this.creating.get(threadId) ?? new Set<AbortController>();
+    this.creating.set(threadId, creating);
+    creating.add(controller);
+    const check = () => {
+      if (this.deps.isThreadActive?.(threadId) === false)
+        throw new Error("Unarchive the thread before watching a pull request.");
+      if (this.disposed || controller.signal.aborted)
+        throw new Error("Pull request watch creation was cancelled.");
+    };
+    try {
+      let hostId: string | undefined;
+      const ids: string[] = [];
+      for (const target of targets.values()) {
+        check();
+        let pr = tracker.forUrl(target.url);
+        if (!pr?.links.some((link) => link.threadId === threadId)) {
+          hostId ??= await this.deps.hostOf(threadId);
+          check();
+          pr = (
+            await tracker.track({
+              threadId,
+              hostId,
+              target,
+              allowCachedFallback: false,
+            })
+          ).item;
+        } else {
+          pr = await tracker.refresh(pr.id);
+        }
+        if (!pr || pr.error)
+          throw new Error(
+            pr?.error ?? "The pull request is no longer tracked.",
+          );
+        ids.push(pr.id);
+      }
+      check();
+      // Capture all baselines after the last asynchronous read, not before another PR's lookup.
+      const prs = ids.map((id) => {
+        const pr = tracker.get(id);
+        if (
+          !pr ||
+          pr.error ||
+          !pr.links.some((link) => link.threadId === threadId)
+        )
+          throw new Error(
+            pr?.error ?? "The pull request is no longer linked to this thread.",
+          );
+        if (isTerminalStatus(pr.status))
+          throw new Error(`${pr.url} is already ${pr.status}.`);
+        return pr;
+      });
+      const createdAt = now();
+      const rows = prs.map((pr) =>
+        store.create({
+          threadId,
+          prId: pr.id,
+          url: pr.url,
+          baseline: capturePrWatchBaseline(pr),
+          events: [...new Set(events)],
+          note: note ?? null,
+          createdAt,
+          expiresAt: createdAt + timeoutMinutes * MINUTE,
+        }),
+      );
+      for (const pr of prs) tracker.reschedulePr(pr.id);
+      this.changed();
+      return rows;
+    } finally {
+      creating.delete(controller);
+      if (!creating.size) this.creating.delete(threadId);
+    }
+  }
+  list(threadId: string) {
+    this.expire();
+    return this.deps.store.listForThread(threadId);
+  }
+  cancel(id: string) {
+    const changed = this.deps.store.cancel(id);
+    if (changed) this.changed();
+    return changed;
+  }
+  cancelForThread(threadId: string) {
+    for (const c of this.creating.get(threadId) ?? []) c.abort();
+    const changed = this.deps.store.cancelForThread(threadId);
+    if (changed) this.changed();
+    return changed;
+  }
+  pollOverrideMs(pr: TrackedPullRequest) {
+    return !isTerminalStatus(pr.status) &&
+      this.deps.store.isWatched(pr.id, this.deps.now())
+      ? MINUTE
+      : null;
+  }
+  async checkNow(id: string) {
+    this.expire();
+    const w = this.deps.store.get(id);
+    if (!this.disposed && w?.status === "active") {
+      const pr = await this.deps.tracker.refresh(w.prId);
+      if (!pr) this.cancel(id);
+      else if (pr.error) throw new Error(pr.error);
+    }
+    return this.deps.store.get(id);
+  }
+  async onSnapshot(pr: TrackedPullRequest) {
+    if (this.disposed || pr.error) return;
+    this.expire();
+    const { store } = this.deps;
+    const sends: Promise<void>[] = [];
+    for (const w of store.listUnmatchedForPr(pr.id)) {
+      if (pr.lastSuccessAt < w.baseline.capturedAt) continue;
+      const result = evaluatePrWatch(w, pr);
+      if (result.matched) {
+        const wake = {
+          summary: result.summary,
+          wakeMessage: result.wakeMessage,
+        };
+        if (store.remember(w.id, wake))
+          sends.push(this.send(w.id, w.threadId, wake));
+      } else if (isTerminalStatus(pr.status)) this.cancel(w.id);
+      else store.advance(w.id, capturePrWatchBaseline(pr, w.baseline));
+    }
+    await Promise.all(sends);
+  }
+  private send(id: string, threadId: string, wake: PendingWake): Promise<void> {
+    const delivery = this.deliver(id, threadId, wake).finally(() =>
+      this.deliveries.delete(delivery),
+    );
+    this.deliveries.add(delivery);
+    return delivery;
+  }
+  private async deliver(id: string, threadId: string, wake: PendingWake) {
+    const { usage, store, bb, now, log } = this.deps;
+    try {
+      usage.admit("pr-watch");
+    } catch (e) {
+      if (e instanceof SpendCapError) {
+        if (store.markDeferred(id)) this.changed();
+      } else log(`Could not admit pull request watch ${id}: ${String(e)}`);
+      return;
+    }
+    const at = now();
+    if (!store.markTriggered(id, wake.summary, at)) return;
+    this.changed();
+    let status: "ok" | "failed" = "failed";
+    try {
+      await bb.sdk.threads.send({
+        threadId,
+        mode: "queue-if-active",
+        pluginSubmission: { pluginId: bb.pluginId, data: { prWatchId: id } },
+        input: [
+          {
+            type: "text",
+            mentions: [],
+            visibility: "agent-only",
+            text: `[Workstreams PR watch ${id}]\n${wake.wakeMessage}`,
+          },
+        ],
+      });
+      status = "ok";
+    } catch (e) {
+      store.markFailed(id);
+      log(`Sending pull request watch ${id} failed: ${String(e)}`);
+    } finally {
+      usage.record(
+        threadTurnUsage({
+          at,
+          source: "pr-watch",
+          threadId,
+          status,
+          durationMs: now() - at,
+        }),
+      );
+      if (status === "failed" && !this.disposed) this.changed();
+    }
+  }
+  async sendDeferred() {
+    if (this.disposed) return;
+    this.expire();
+    await Promise.all(
+      this.deps.store.pending().map((w) => this.send(w.id, w.threadId, w.wake)),
+    );
+  }
+  async start() {
+    if (this.disposed) return;
+    this.expire();
+    const { store, tracker, now } = this.deps;
+    store.pruneOld(now() - 30 * 1440 * MINUTE);
+    const snapshots = new Map<string, TrackedPullRequest>();
+    for (const w of store.listActive()) {
+      const pr = snapshots.get(w.prId) ?? tracker.get(w.prId);
+      if (!pr?.links.some((link) => link.threadId === w.threadId))
+        this.cancel(w.id);
+      else snapshots.set(pr.id, pr);
+    }
+    const sends = [this.sendDeferred()];
+    for (const pr of snapshots.values()) {
+      sends.push(this.onSnapshot(pr));
+      tracker.reschedulePr(pr.id);
+    }
+    this.scheduleExpiry();
+    await Promise.all(sends);
+  }
+  private expire() {
+    if (this.deps.store.expireDue(this.deps.now())) this.changed();
+  }
+  private changed() {
+    this.scheduleExpiry();
+    this.deps.changed();
+  }
+  private scheduleExpiry() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.disposed) return;
+    const at = this.deps.store.nextExpiry();
+    if (at === null) return;
+    this.timer = setTimeout(
+      () => {
+        this.expire();
+        this.scheduleExpiry();
+      },
+      Math.min(2 ** 31 - 1, Math.max(0, at - this.deps.now())),
+    );
+    this.timer.unref?.();
+  }
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    // Keep the ledger open until every admitted send has reported its usage.
+    await Promise.allSettled(this.deliveries);
+  }
+}

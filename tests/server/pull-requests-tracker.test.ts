@@ -91,6 +91,8 @@ function world() {
   const signals: AbortSignal[] = [];
   let delay: Promise<void> | null = null;
   const events = { changed: 0 };
+  const snapshots = vi.fn();
+  let override: number | null = null;
   const archived = new Set<string>();
   const make = () =>
     new PullRequestTracker({
@@ -120,6 +122,8 @@ function world() {
       },
       isThreadActive: (id) => !archived.has(id),
       changed: () => void events.changed++,
+      onSnapshot: snapshots,
+      pollOverrideMs: () => override,
       log: () => undefined,
     });
   return {
@@ -133,6 +137,10 @@ function world() {
     machines,
     signals,
     events,
+    snapshots,
+    setPollOverride(ms: number) {
+      override = ms;
+    },
     archived,
     make,
     tracker: make(),
@@ -164,6 +172,25 @@ const threadsOf = (item: { links: { threadId: string }[] }) =>
   item.links.map((link) => link.threadId);
 
 describe("tracking", () => {
+  it("tightens an existing poll and reports every successful read, even without content changes", async () => {
+    const w = world();
+    w.github.set(url(1), { read: pr() });
+    const { item } = await track(w, 1);
+    expect(w.store.get(item.id)?.nextPollAt).toBe(T0 + 5 * MINUTE);
+    w.setPollOverride(MINUTE);
+    w.tracker.reschedulePr(item.id);
+    expect(w.store.get(item.id)?.nextPollAt).toBe(T0 + MINUTE);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(w.snapshots).toHaveBeenCalledTimes(2);
+    w.github.set(url(1), { read: pr({ checks: [check("test", "running")] }) });
+    await w.tracker.refresh(item.id);
+    expect(w.snapshots).toHaveBeenCalledTimes(3);
+    expect(w.store.get(item.id)?.nextPollAt).toBe(T0 + MINUTE + 30_000);
+    w.github.set(url(1), { fail: "unavailable" });
+    await w.tracker.refresh(item.id);
+    expect(w.snapshots).toHaveBeenCalledTimes(3);
+    w.tracker.dispose();
+  });
   it("reads the pull request on the thread's machine and links it to the thread", async () => {
     const w = world();
     w.github.set(url(1), { read: pr() });

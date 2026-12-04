@@ -17,6 +17,10 @@ import {
   viewerRole,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
+import { z } from "zod";
+import { PR_WATCH_EVENTS, type PrWatch } from "../../domain/prWatch.ts";
+import { cancelThreadWatch, watchSummary } from "../prWatch/tool.ts";
+import type { PrWatchService } from "../prWatch/service.ts";
 import { plainText } from "./plainText.ts";
 import { PullRequestError, type PullRequestTracker } from "./tracker.ts";
 
@@ -33,6 +37,7 @@ const line = (text: string, max = TITLE_MAX) => {
 
 export type PullRequestCommandDeps = {
   tracker: PullRequestTracker;
+  watches: PrWatchService;
   /**
    * The machine a thread's environment runs on. Throws a `PullRequestError`
    * that says what is missing.
@@ -189,7 +194,117 @@ export function pullRequestCommands(
     };
   };
 
+  const watchOptions = {
+    thread: {
+      type: "string",
+      description: "Thread ID (defaults to the current thread)",
+    },
+    json: { type: "boolean", description: "Print JSON" },
+  } as const;
+  const showWatches = (rows: PrWatch[], asJson?: boolean) =>
+    asJson
+      ? json({ items: rows.map(watchSummary) })
+      : {
+          exitCode: 0,
+          stdout:
+            rows
+              .map(
+                (w) =>
+                  `${w.id}  ${w.url}  ${w.events.join(", ")}${w.note ? `  ${line(w.note, 160)}` : ""}`,
+              )
+              .join("\n") || "No active pull request watches.",
+        };
   return {
+    "pr watch": cliCommand({
+      summary:
+        "Wake a thread when one of the selected pull request events occurs",
+      positionals: [
+        { name: "url", required: true, description: "Pull request URL" },
+      ],
+      options: {
+        ...watchOptions,
+        on: {
+          type: "string",
+          required: true,
+          description: `Comma-separated events: ${PR_WATCH_EVENTS.join(", ")}`,
+        },
+        note: {
+          type: "string",
+          description: "What to do when the thread wakes",
+        },
+        timeout: {
+          type: "integer",
+          min: 5,
+          max: 10080,
+          description: "Watch duration in minutes (default 1440)",
+        },
+      },
+      async run({ positionals, options }, ctx) {
+        const parsed = z
+          .array(z.enum(PR_WATCH_EVENTS))
+          .nonempty()
+          .safeParse(options.on?.split(",").map((s) => s.trim()));
+        if (!parsed.success)
+          throw new PluginCliError(
+            "Pass --on followed by comma-separated PR watch events.",
+            { code: "invalid_events" },
+          );
+        const rows = await cliFailure(
+          deps.watches.watch({
+            threadId: threadArg(options.thread, ctx.threadId),
+            urls: [positionals.url],
+            events: parsed.data,
+            note: options.note,
+            timeoutMinutes: options.timeout,
+          }),
+        );
+        return showWatches(rows, options.json);
+      },
+    }),
+    "pr watches": cliCommand({
+      summary: "List this thread’s active pull request watches",
+      options: {
+        ...watchOptions,
+        "check-now": {
+          type: "string",
+          description:
+            "Refresh this thread’s active watch by ID before listing",
+        },
+      },
+      async run({ options }, ctx) {
+        const threadId = threadArg(options.thread, ctx.threadId);
+        const id = options["check-now"];
+        if (id) {
+          if (!deps.watches.list(threadId).some((w) => w.id === id))
+            throw new PluginCliError(
+              "No active watch with that ID on this thread.",
+              { code: "unknown_watch" },
+            );
+          await cliFailure(deps.watches.checkNow(id));
+        }
+        return showWatches(deps.watches.list(threadId), options.json);
+      },
+    }),
+    "pr unwatch": cliCommand({
+      summary: "Cancel one or all of this thread’s pull request watches",
+      positionals: [
+        { name: "id", description: "Watch ID or all", required: true },
+      ],
+      options: watchOptions,
+      run({ positionals, options }, ctx) {
+        const cancelled = cancelThreadWatch(
+          deps.watches,
+          threadArg(options.thread, ctx.threadId),
+          positionals.id === "all" ? undefined : positionals.id,
+        );
+        return options.json
+          ? json({ cancelled })
+          : {
+              exitCode: 0,
+              stdout: `Cancelled ${cancelled} pull request ${cancelled === 1 ? "watch" : "watches"}.`,
+            };
+      },
+    }),
     "pr track": cliCommand({
       summary:
         "Link a GitHub pull request to this thread and track it. Read-only: nothing is written to GitHub",

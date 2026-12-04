@@ -48,6 +48,7 @@ import {
   PULL_REQUEST_LINK_ROLES,
   trackedPullRequestSchema,
 } from "../domain/pullRequests.ts";
+import { prWatchSchema } from "../domain/prWatch.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
 
@@ -379,11 +380,17 @@ const previewSchema = z.object({
     .object({ notes: z.array(z.string()), durationMs: z.number() })
     .optional(),
 });
+export const prWatchSummarySchema = prWatchSchema
+  .omit({ baseline: true })
+  .extend({ waitingForSpendCap: z.boolean().optional() });
+export type PrWatchSummary = z.infer<typeof prWatchSummarySchema>;
+
 /** The fields of the client snapshot, each slice's own (domain/changes.ts). */
 const stateFields = {
   analysis: z.record(z.string(), analysisSchema),
   /** Agent recaps for each thread's latest turn, dismissed ones included. */
   recaps: z.record(z.string(), recapSchema),
+  pullRequestWatches: z.array(prWatchSummarySchema).optional(),
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps: z.array(z.string()),
   /** Ids of the recaps above whose turn has a stored Canvas brief. */
@@ -1081,6 +1088,18 @@ export const rpcContract = defineRpcContract({
   pullRequests: {
     input: z.object({}),
     output: z.object({ items: z.array(trackedPullRequestSchema) }),
+  },
+  pullRequestWatches: {
+    input: z.object({ threadId: z.string().min(1) }),
+    output: z.object({ items: z.array(prWatchSummarySchema) }),
+  },
+  pullRequestWatchCancel: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ cancelled: z.boolean() }),
+  },
+  pullRequestWatchCheckNow: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ watch: prWatchSummarySchema.nullable() }),
   },
   /**
    * Reads one tracked pull request now and answers with its row, or null when

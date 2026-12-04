@@ -934,6 +934,15 @@ export const MIGRATIONS = [
    JOIN ws_pull_request p ON p.url = l.url
    ORDER BY l.created_at`,
   "DROP TABLE ws_pull_request_legacy_link",
+  `CREATE TABLE ws_pr_watch (
+    id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, pr_id TEXT NOT NULL,
+    url TEXT NOT NULL, events TEXT NOT NULL, note TEXT, baseline TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active', expires_at INTEGER, created_at INTEGER NOT NULL,
+    triggered_at INTEGER, trigger_summary TEXT, pending_wake TEXT
+  )`,
+  "CREATE INDEX ws_pr_watch_thread ON ws_pr_watch(thread_id, status)",
+  "CREATE INDEX ws_pr_watch_pr ON ws_pr_watch(pr_id, status)",
+  "CREATE INDEX ws_pr_watch_expiry ON ws_pr_watch(expires_at) WHERE status = 'active' AND pending_wake IS NULL",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

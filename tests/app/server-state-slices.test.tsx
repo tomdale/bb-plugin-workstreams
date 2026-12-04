@@ -48,6 +48,7 @@ function server() {
     state: {
       analysis: {},
       recaps: {},
+      pullRequestWatches: [],
       dismissedRecaps: [],
       briefRecaps: [],
       pendingSuggestions: 1,

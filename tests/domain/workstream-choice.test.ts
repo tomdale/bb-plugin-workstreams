@@ -298,6 +298,7 @@ describe("workstream choice evidence", () => {
         "Also the CLI",
         "ok",
         "Ship it",
+        "[Workstreams PR watch watch_ab-cd]\nPR watch: new_commits",
       ]),
     ).toEqual(["Fix the cache", "Also the CLI", "Ship it"]);
     expect(choiceRequests(["Only one", "yes"])).toEqual(["Only one"]);

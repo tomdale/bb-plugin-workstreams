@@ -21,6 +21,7 @@ import { workView } from "../domain/status.ts";
 import { upNextOrder } from "../domain/upNextNavigation.ts";
 import type { ManualOrder } from "../domain/order.ts";
 import { RECENT_LIMIT } from "../domain/prefs.ts";
+import type { PrWatchSummary } from "../server/contract.ts";
 import type { StoredAnalysis } from "../server/analyzer.ts";
 import type { WorkstreamState } from "../domain/workstreams.ts";
 import type { WorkstreamTree } from "../domain/groups.ts";
@@ -50,6 +51,7 @@ export type ServerState = {
   analysis: Record<string, StoredAnalysis>;
   /** Agent recaps for each thread's latest turn. */
   recaps: Record<string, Recap>;
+  pullRequestWatches?: PrWatchSummary[];
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps?: string[];
   /** Ids of the recaps above whose turn has a stored Canvas brief. */

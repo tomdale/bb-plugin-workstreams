@@ -4,6 +4,7 @@
  * opening title.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { WORKSTREAMS_PROMPT_PREFIX } from "./internalDispatch.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 
 type Sdk = BbPluginApi["sdk"];
@@ -24,7 +25,9 @@ export function inputText(input: unknown): string {
 
 /** BB's own messages to a parent thread are not requests from the user. */
 export const isUserRequest = (text: string) =>
-  text.length > 0 && !text.startsWith(SYSTEM_PREFIX);
+  text.length > 0 &&
+  !text.startsWith(SYSTEM_PREFIX) &&
+  !WORKSTREAMS_PROMPT_PREFIX.test(text);
 
 /** Control-only replies and bare slash commands advance work without redefining its objective. */
 export const isSubstantiveRequest = (text: string) =>

@@ -5,7 +5,7 @@
  *
  * A plan stays open until a message reaches its thread after the plan's turn:
  * one the user typed, another thread's, or any other turn request, except the
- * recap reminders and waiting checks Workstreams sends on its own. Then the plan is marked superseded, so an old plan's
+ * reminders and wake messages Workstreams sends on its own. Then the plan is marked superseded, so an old plan's
  * Approve never lands on work that has moved on. The outcome is recorded
  * before the message is sent, which keeps two clicks or two windows from both
  * sending, and removed again when the send fails.
@@ -19,10 +19,9 @@ import type { PlanOutcome } from "../../domain/postTurn/message.ts";
 import { UserError } from "../service.ts";
 import type { PresentationStore } from "./store.ts";
 
-type Sdk = BbPluginApi["sdk"];
+import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
 
-/** The turn requests Workstreams' recap reminders and waiting checks send. */
-const AUTOMATIC_REQUEST = /^\[Workstreams (?:recap|waiting) /;
+type Sdk = BbPluginApi["sdk"];
 
 /** Requests read back from the newest when checking whether a plan is current. */
 const LOOKBACK = 100;
@@ -144,7 +143,7 @@ export class PlanOutcomes {
         first && typeof first === "object" && "text" in first
           ? String((first as { text: unknown }).text)
           : "";
-      if (!AUTOMATIC_REQUEST.test(text)) return true;
+      if (!WORKSTREAMS_PROMPT_PREFIX.test(text)) return true;
     }
     return true;
   }

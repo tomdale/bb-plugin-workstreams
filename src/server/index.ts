@@ -81,6 +81,12 @@ import { costText, type Usage } from "../domain/trace.ts";
 import type { UsageStatus } from "../domain/usage.ts";
 import { runWorker as completeWithWorker } from "./inference/worker.ts";
 import { registerQueueLab } from "./queueLab.ts";
+import { PrWatchStore } from "./prWatch/store.ts";
+import {
+  isPrWatchWake,
+  isPrivateWorkstreamsInput,
+} from "./internalDispatch.ts";
+import { PrWatchService } from "./prWatch/service.ts";
 import { PullRequestStore } from "./pullRequests/store.ts";
 import { extractGitHubUrls } from "../domain/githubContext.ts";
 import { parsePullRequestUrl } from "../domain/pullRequests.ts";
@@ -677,6 +683,7 @@ export default async function plugin(bb: BbPluginApi) {
     since: () => recapToolSince(db),
     usage: usageGate,
     watchdog: waitingWatchdog,
+    onWaitingCancelled: (threadId) => watches.cancelForThread(threadId),
     onRecap: (threadId, turnId) => {
       void questions.onRecap(threadId, turnId);
     },
@@ -749,6 +756,8 @@ export default async function plugin(bb: BbPluginApi) {
       })
     ).results;
   const pullRequestStore = new PullRequestStore(db);
+  const prWatchStore = new PrWatchStore(db);
+  let watchSummaries = prWatchStore.activeSummaries();
   registerQuestionTool(bb, questions);
   registerPrApprovalTool(
     bb,
@@ -984,7 +993,7 @@ export default async function plugin(bb: BbPluginApi) {
     enabled: () => loadPresentationPrefs(db).enabled,
     changed: (threadId) => bb.realtime.publish("presentations", { threadId }),
   });
-  registerAgentInstructions(bb, recaps, presenter);
+
   const categories: Categories = new Categories({
     db,
     collections: () => {
@@ -1276,8 +1285,15 @@ export default async function plugin(bb: BbPluginApi) {
   // the one the start call picks from its first request. The hook itself
   // always proceeds.
   bb.experimental_hooks.on("message.dispatch", async (ctx) => {
-    // A pull request a person names in a prompt is linked to the thread.
-    if (ctx.initiator === "user" && ctx.senderThreadId === null)
+    const ours = ctx.experimental_submission?.pluginId === bb.pluginId;
+    const privateInput = isPrivateWorkstreamsInput(ctx);
+    if (
+      ctx.initiator === "user" &&
+      ctx.senderThreadId === null &&
+      !ours &&
+      !privateInput
+    ) {
+      watches.cancelForThread(ctx.thread.id);
       linkNamedPullRequests(
         ctx.thread.id,
         extractGitHubUrls(ctx.input.text)
@@ -1286,8 +1302,11 @@ export default async function plugin(bb: BbPluginApi) {
         "prompt",
         ctx.environment?.hostId ?? ctx.host?.id ?? null,
       );
+    }
     const reminder = await recaps.onDispatch(ctx);
     if (reminder) return reminder;
+    if (privateInput || isPrWatchWake(ctx, bb.pluginId))
+      return { action: "proceed" };
     await questions.onDispatch(ctx);
     // Sending a snoozed thread a message means you're back on it.
     if (
@@ -1315,7 +1334,6 @@ export default async function plugin(bb: BbPluginApi) {
       if (substantive) starts.cancel(ctx.thread.id);
       return { action: "proceed" };
     }
-    const ours = ctx.experimental_submission?.pluginId === bb.pluginId;
     const data = ours
       ? (ctx.experimental_submission!.data as {
           identity?: ComposedIdentity;
@@ -1641,6 +1659,7 @@ export default async function plugin(bb: BbPluginApi) {
       }
       return {
         recaps: visible,
+        pullRequestWatches: watchSummaries,
         dismissedRecaps: recaps.visibleDismissedIds(),
         briefRecaps,
       };
@@ -1670,7 +1689,16 @@ export default async function plugin(bb: BbPluginApi) {
 
   pullRequests = new PullRequestTracker({
     store: pullRequestStore,
-    now: Date.now,
+    now: () => Date.now(),
+    onSnapshot: (pr) => {
+      void watches.onSnapshot(pr).catch(logWatchError);
+    },
+    onUnlink: (prId, threadId) => {
+      for (const watch of watches.list(threadId)) {
+        if (watch.prId === prId) watches.cancel(watch.id);
+      }
+    },
+    pollOverrideMs: (pr): number | null => watches.pollOverrideMs(pr),
     // Reading a machine's `gh` must never start the machine: only a connected,
     // active one is asked.
     machine: async (hostId) => {
@@ -1699,7 +1727,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     log: (message) => bb.log.warn(message),
   });
-  const tracker = pullRequests;
+  const tracker: PullRequestTracker = pullRequests;
   bb.onDispose(() => tracker.dispose());
   // Archiving a thread pauses reading the pull requests only archived threads
   // link; unarchiving reads them at once. A deleted thread's links go. These
@@ -1709,6 +1737,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.events.on("thread.archived", ({ thread }) => {
     heardFrom.add(thread.id);
     threadActivity.set(thread.id, false);
+    watches.cancelForThread(thread.id);
     tracker.onThreadActivityChanged(thread.id);
   });
   bb.events.on("thread.unarchived", ({ thread }) => {
@@ -1719,6 +1748,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.events.on("thread.deleted", ({ thread }) => {
     heardFrom.add(thread.id);
     threadActivity.delete(thread.id);
+    watches.cancelForThread(thread.id);
     tracker.forgetThread(thread.id);
   });
   // Every linked thread, ended pull requests' included, is looked up once:
@@ -1732,21 +1762,25 @@ export default async function plugin(bb: BbPluginApi) {
         ids.slice(i, i + 10).map(async (threadId) => {
           try {
             const thread = await bb.sdk.threads.get({ threadId });
-            if (!heardFrom.has(threadId))
+            if (!heardFrom.has(threadId)) {
               threadActivity.set(threadId, thread.archivedAt === null);
+              if (thread.archivedAt !== null) watches.cancelForThread(threadId);
+            }
           } catch (error) {
             if (
               !heardFrom.has(threadId) &&
               (error as { status?: unknown } | null)?.status === 404
-            )
+            ) {
+              watches.cancelForThread(threadId);
               tracker.forgetThread(threadId);
+            }
           }
         }),
       );
   })().catch((error: unknown) =>
     bb.log.warn(`Reading linked threads failed: ${String(error)}`),
   );
-  tracker.start(reconciled);
+
   /** A tracker failure as an error the app shows as written. */
   const trackerFacing = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
@@ -1770,6 +1804,34 @@ export default async function plugin(bb: BbPluginApi) {
       );
     return hostId;
   };
+
+  const watches: PrWatchService = new PrWatchService({
+    store: prWatchStore,
+    isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
+    tracker,
+    hostOf,
+    bb,
+    usage: usageGate,
+    now: () => Date.now(),
+    changed: () => {
+      watchSummaries = prWatchStore.activeSummaries();
+      recaps.onPrWatchesChanged();
+      notify({ slices: ["recaps"], threadIds: [] });
+      bb.realtime.publish("pull-request-watches-changed", {});
+    },
+    log: (message) => bb.log.warn(message),
+  });
+  const logWatchError = (error: unknown) =>
+    bb.log.warn(`Pull request watch failed: ${String(error)}`);
+  registerAgentInstructions(bb, recaps, presenter, watches);
+  tracker.start(reconciled);
+  void reconciled.then(() => watches.start()).catch(logWatchError);
+  bb.onDispose(
+    spendGuard.onLift(() => {
+      void reconciled.then(() => watches.sendDeferred()).catch(logWatchError);
+    }),
+  );
+  bb.onDispose(() => watches.dispose());
 
   bb.rpc.register(rpcContract, {
     preview: ({ prompt, pickedProjectId, draftKey }) =>
@@ -2366,6 +2428,32 @@ export default async function plugin(bb: BbPluginApi) {
     traceReplay: ({ id }) =>
       userFacing(async () => ({ trace: await inference.replay(id) })),
     traceClear: async () => ({ removed: traces.clear() }),
+    pullRequestWatches: async ({ threadId }) => ({
+      items: prWatchStore.activeSummaries(threadId),
+    }),
+    pullRequestWatchCancel: async ({ id }) => {
+      const watch = watchSummaries.find((w) => w.id === id);
+      const cancelled = watches.cancel(id);
+      if (
+        cancelled &&
+        watch &&
+        !watchSummaries.some((w) => w.threadId === watch.threadId)
+      ) {
+        recaps.cancelCurrentWaiting(watch.threadId);
+      }
+      return { cancelled };
+    },
+    pullRequestWatchCheckNow: async ({ id }) => {
+      const watch = await watches.checkNow(id);
+      if (!watch) return { watch: null };
+      const { baseline: _baseline, ...summary } = watch;
+      return {
+        watch:
+          watchSummaries.find(
+            (w) => w.id === id && watch.status === "active",
+          ) ?? summary,
+      };
+    },
     pullRequests: async () => ({ items: tracker.list() }),
     pullRequestRefresh: async ({ id }) => ({
       item: await tracker.refresh(id),
@@ -2454,6 +2542,7 @@ export default async function plugin(bb: BbPluginApi) {
   registerCli(bb, {
     pullRequests: {
       tracker,
+      watches,
       hostOf,
       inWorkstream: (threadId, workstreamId) => {
         const assignment = workstreamStore.assignment(threadId);

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { cleanup } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, cleanup } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Recap } from "../../../src/domain/recap.ts";
 import {
   cardOf,
@@ -9,7 +9,8 @@ import {
   type QueueCard,
 } from "../../../src/app/page/queue/card.ts";
 import { ThreadCard } from "../../../src/app/page/queue/QueueItem.tsx";
-import { sidebarThread } from "../fixtures.ts";
+import { ServerStateRealtime } from "../../../src/app/serverState.ts";
+import { emptyState, sidebarThread } from "../fixtures.ts";
 
 const recap = (state: Recap["state"]): Recap => ({
   id: `recap-${state}`,
@@ -34,7 +35,7 @@ afterEach(cleanup);
 
 it.each(["complete", "review", "waiting"] as const)(
   "uses the shared %s recap content and actions",
-  (state) => {
+  async (state) => {
     const value = recap(state);
     const card = cardOf(
       sidebarThread("thread"),
@@ -47,6 +48,7 @@ it.each(["complete", "review", "waiting"] as const)(
     const slot = renderSlot(
       { component: ThreadCard },
       { card, threadId: "thread", files: null, age: "now" },
+      { rpc: { state: emptyState } },
     );
     expect(slot.getByText("Updated the card stack")).toBeTruthy();
     if (state === "review") {
@@ -56,12 +58,82 @@ it.each(["complete", "review", "waiting"] as const)(
       ).toBe("https://example.com/review");
     }
     if (state === "waiting") {
-      expect(slot.getByLabelText("Status check countdown")).toBeTruthy();
+      expect(await slot.findByLabelText("Status check countdown")).toBeTruthy();
       expect(nextActionsOf(card)).toEqual([]);
     } else expect(nextActionsOf(card)).toEqual(value.next);
     slot.lifecycle.unmount();
   },
 );
+
+it("replaces the countdown when a watch starts and refreshes the queue card after a reconnect", async () => {
+  let active = false;
+  let revision = 0;
+  const changes = () => ({
+    epoch: "epoch",
+    revisions: {
+      analysis: 0,
+      recaps: revision,
+      order: 0,
+      snoozes: 0,
+      tree: 0,
+      suggestions: 0,
+    },
+  });
+  const summaries = () => ({
+    changes: changes(),
+    pullRequestWatches: active
+      ? [
+          {
+            id: "watch",
+            threadId: "thread",
+            url: "https://github.com/example/compiler/pull/17",
+            events: ["re_review_needed"],
+            status: "active",
+            waitingForSpendCap: true,
+          },
+        ]
+      : [],
+  });
+  const stateSlices = vi.fn(summaries);
+  const slot = renderSlot(
+    {
+      component: () => (
+        <>
+          <ServerStateRealtime />
+          <ThreadCard
+            card={{ kind: "recap", recap: recap("waiting") }}
+            threadId="thread"
+            files={null}
+            age="now"
+          />
+        </>
+      ),
+    },
+    {},
+    {
+      rpc: { state: () => ({ ...emptyState(), ...summaries() }), stateSlices },
+    },
+  );
+  await act(async () => {});
+  expect(slot.getByLabelText("Status check countdown")).toBeTruthy();
+  active = true;
+  revision++;
+  await act(async () => slot.behavior.emitRealtime("changed", changes()));
+  expect(stateSlices).toHaveBeenCalledWith({ slices: ["recaps"] });
+  expect(await slot.findByText("Watching for re-review needed")).toBeTruthy();
+  expect(slot.getByText("Waiting for spend cap")).toBeTruthy();
+  expect(
+    await slot.findByRole("link", { name: "example/compiler#17" }),
+  ).toBeTruthy();
+  expect(slot.queryByLabelText("Status check countdown")).toBeNull();
+  await act(async () =>
+    slot.behavior.setRealtimeConnectionState("reconnecting"),
+  );
+  active = false;
+  revision++;
+  await act(async () => slot.behavior.setRealtimeConnectionState("connected"));
+  expect(await slot.findByLabelText("Status check countdown")).toBeTruthy();
+});
 
 it.each<{ card: QueueCard; label: string; line: string }>([
   {

@@ -57,6 +57,7 @@ import {
   holdSpace,
   observeSlotHeight,
 } from "./recapMotion.ts";
+import { WaitingPullRequestWatches } from "./WaitingPullRequestWatches.tsx";
 import { useContinuing } from "./useContinuing.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
 import {
@@ -484,6 +485,29 @@ function WaitingAgents({ agents }: { agents: readonly WaitingAgent[] }) {
  * cancels the check.
  */
 export function WaitingFooter({
+  threadId,
+  ...props
+}: {
+  threadId?: string | null;
+  recap: Recap;
+  compact: boolean;
+  cancelled: boolean;
+}) {
+  const countdown = <WaitingCountdown {...props} />;
+  return threadId ? (
+    <WaitingPullRequestWatches
+      key={threadId}
+      threadId={threadId}
+      compact={props.compact}
+    >
+      {countdown}
+    </WaitingPullRequestWatches>
+  ) : (
+    countdown
+  );
+}
+
+function WaitingCountdown({
   recap,
   compact,
   cancelled,
@@ -1472,6 +1496,7 @@ export const CardBody = memo(function CardBody({
           actions sit left; Archive and an error keep the right. */}
       {recap.state === "waiting" ? (
         <WaitingFooter
+          threadId={onDismiss ? threadId : null}
           recap={recap}
           compact={compact}
           cancelled={waitingCancelled}
