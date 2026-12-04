@@ -15,6 +15,7 @@ import { Row } from "../../src/app/sidebar/Row.tsx";
 import { afterEach, beforeEach, describe, expect } from "vitest";
 import { SIDEBAR_GEOMETRY } from "../../src/app/sidebar/tokens.ts";
 import { section, sidebarThread } from "./fixtures.ts";
+import { link, trackedPullRequest } from "./pull-request-fixtures.ts";
 import { decisionFor, mountHome } from "./home-mount.tsx";
 import { mountWithBands } from "./sidebar-fixture.tsx";
 
@@ -44,13 +45,16 @@ const utilities = `@layer utilities {
   .flex-1 { flex: 1; }
   .shrink-0 { flex-shrink: 0; }
   .gap-1\\.5 { gap: 0.375rem; }
+  .gap-2 { gap: 0.5rem; }
   .gap-x-1\\.5 { column-gap: 0.375rem; }
   .gap-y-\\[1px\\] { row-gap: 1px; }
   .items-center { align-items: center; }
   .items-start { align-items: flex-start; }
+  .items-end { align-items: flex-end; }
   .items-baseline { align-items: baseline; }
   .min-w-0 { min-width: 0; }
   .min-h-4 { min-height: 1rem; }
+  .h-4 { height: 1rem; }
   .h-5 { height: 1.25rem; }
   .h-6 { height: 1.5rem; }
   .h-7 { height: 1.75rem; }
@@ -59,6 +63,7 @@ const utilities = `@layer utilities {
   .h-\\[21px\\] { height: 21px; }
   .size-5 { width: 1.25rem; height: 1.25rem; }
   .max-w-0 { max-width: 0; }
+  .max-w-\\[45\\%\\] { max-width: 45%; }
   .overflow-hidden { overflow: hidden; }
   .-ml-1\\.5 { margin-left: -0.375rem; }
   .ml-auto { margin-left: auto; }
@@ -565,6 +570,137 @@ describe.skipIf(browserUnavailable)(
           expect(hovered.titleY).toBe(rest.titleY);
           expect(hovered.rowHeight).toBe(rest.rowHeight);
         }
+      },
+    );
+
+    browserTest(
+      "places workstream inline beside the title and keeps PR status stationary beside bottom-right hover actions",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const thread = sidebarThread("up-next-pr", {
+          title: "Fix connection pool leak",
+          isUnread: true,
+          latestAttentionAt: Date.now() - 5 * 60 * 1000,
+        });
+        const pr = trackedPullRequest({
+          id: "pr_46",
+          number: 46,
+          status: "ready",
+          links: [link("up-next-pr")],
+        });
+        const slot = renderSlot(
+          { component: Row },
+          {
+            thread,
+            depth: 0,
+            active: false,
+            placement: "up-next",
+            multiline: true,
+            subtitle:
+              "Approve the 30s drain timeout before tagging 2.4 so active connections finish cleanly",
+            workstream: {
+              name: "Platform › Builds",
+              color: { hue: 48, level: 0 },
+              prefixColor: { hue: 48, level: 0 },
+            },
+            onNavigate: () => undefined,
+          },
+          {
+            sidebarThreads: {
+              status: "ready",
+              threads: [thread],
+              sections: [],
+              projects: [],
+            },
+            rpc: {
+              prefs: () => ({
+                prefs: {
+                  sidebar: { timestamps: "show", showPullRequests: true },
+                },
+              }),
+              pullRequests: () => ({ items: [pr] }),
+            } as never,
+          },
+        );
+        await waitFor(() =>
+          expect(
+            slot.container.querySelector("[data-pr-badge]"),
+          ).not.toBeNull(),
+        );
+        await page.setContent(
+          `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 300px; }</style>${slot.container.innerHTML}`,
+        );
+        slot.lifecycle.unmount();
+
+        const measure = () =>
+          page.evaluate(() => {
+            const row = document.querySelector(".ws-row")!;
+            const title = row
+              .querySelector(".ws-text-thread")!
+              .getBoundingClientRect();
+            const ws = row
+              .querySelector(".ws-row-workstream")!
+              .getBoundingClientRect();
+            const sub = row
+              .querySelector(".ws-row-sub")!
+              .getBoundingClientRect();
+            const prBadge = row
+              .querySelector("[data-pr-badge]")!
+              .getBoundingClientRect();
+            const actions = row
+              .querySelector(".ws-row-actions")!
+              .getBoundingClientRect();
+            const actionsStyle = getComputedStyle(
+              row.querySelector(".ws-row-actions")!,
+            );
+            return {
+              title: {
+                x: title.x,
+                y: title.y,
+                right: title.right,
+                bottom: title.bottom,
+              },
+              ws: { x: ws.x, y: ws.y, right: ws.right, bottom: ws.bottom },
+              sub: { x: sub.x, y: sub.y, width: sub.width, bottom: sub.bottom },
+              prBadge: {
+                x: prBadge.x,
+                y: prBadge.y,
+                right: prBadge.right,
+                bottom: prBadge.bottom,
+              },
+              actions: {
+                x: actions.x,
+                y: actions.y,
+                right: actions.right,
+                bottom: actions.bottom,
+                opacity: actionsStyle.opacity,
+              },
+            };
+          });
+
+        const rest = await measure();
+        // Workstream sits inline to the right of the title on the same line.
+        expect(rest.ws.x).toBeGreaterThan(rest.title.right);
+        expect(
+          Math.abs(rest.ws.bottom - rest.title.bottom),
+        ).toBeLessThanOrEqual(4);
+        // PR badge sits on the bottom row aligned with the bottom of the description.
+        expect(rest.prBadge.y).toBeGreaterThanOrEqual(rest.title.bottom);
+        expect(
+          Math.abs(rest.prBadge.bottom - rest.sub.bottom),
+        ).toBeLessThanOrEqual(2);
+
+        await page.locator(".ws-row").hover();
+        const hovered = await measure();
+        expect(hovered.actions.opacity).toBe("1");
+        // Hover actions sit on the bottom row, immediately left of the stationary PR badge.
+        expect(hovered.actions.right).toBeLessThanOrEqual(hovered.prBadge.x);
+        expect(
+          Math.abs(hovered.actions.bottom - hovered.sub.bottom),
+        ).toBeLessThanOrEqual(3);
+        expect(hovered.prBadge.x).toBe(rest.prBadge.x);
+        expect(hovered.prBadge.y).toBe(rest.prBadge.y);
+        expect(hovered.sub.width).toBe(rest.sub.width);
       },
     );
   },

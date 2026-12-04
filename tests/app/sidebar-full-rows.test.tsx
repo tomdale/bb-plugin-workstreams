@@ -68,8 +68,8 @@ it("adds a description line in Full mode and keeps consistent row height when de
   expect(askingRow.querySelector(".ws-row-title-line")?.className).toMatch(
     /(^|\s)h-\[19px\](\s|$)/,
   );
-  // Workstream group rows omit the redundant workstream eyebrow.
-  expect(askingRow.hasAttribute("data-eyebrow")).toBe(false);
+  // Workstream group rows omit the redundant inline workstream label.
+  expect(askingRow.querySelector(".ws-row-workstream")).toBeNull();
   // Even a fresh thread with no detail stays multi-line in Full mode so rows
   // never collapse and jump when analysis clears.
   const fresh = group

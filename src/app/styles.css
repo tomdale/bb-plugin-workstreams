@@ -94,15 +94,14 @@
 :where(.group\/row):has([data-state="open"]) .ws-row-actions {
   margin-left: 0;
 }
-/* Multi-line rows place hover actions on Line 1 (eyebrow or title) as a
-   floating overlay so revealing them never reflows the row or hides Line 2's
-   clickable pull request badge. */
+/* Multi-line rows place hover actions on the bottom right of the description
+   row as a floating overlay beside the clickable pull request badge, so
+   revealing them never reflows the row or shifts the badge. */
 .ws-row-floating-actions {
   position: absolute;
   right: -2px;
-  top: 50%;
+  bottom: -2px;
   margin-left: 0;
-  transform: translateY(-50%);
   z-index: 3;
   opacity: 0;
   pointer-events: none;
@@ -121,39 +120,44 @@
   opacity: 1;
   pointer-events: auto;
 }
-.ws-row[data-has-actions]:is(
-    :hover,
-    :has(:focus-visible),
-    :has([data-state="open"])
-  )
-  .ws-hide-on-row-hover {
-  opacity: 0;
-}
 @media not (pointer: coarse) {
+  /* Fade only the bottom line's tail behind the floating hover actions so
+     multi-line Up Next descriptions stay fully readable on upper lines. */
   .ws-row[data-has-actions]:is(
       :hover,
       :has(:focus-visible),
       :has([data-state="open"])
     )
     .ws-hover-mask {
-    -webkit-mask-image: linear-gradient(
-      to right,
-      black calc(100% - var(--ws-actions-mask, 64px)),
-      transparent calc(100% - var(--ws-actions-mask-edge, 48px))
-    );
-    mask-image: linear-gradient(
-      to right,
-      black calc(100% - var(--ws-actions-mask, 64px)),
-      transparent calc(100% - var(--ws-actions-mask-edge, 48px))
-    );
+    -webkit-mask-image:
+      linear-gradient(
+        to bottom,
+        black calc(100% - 16.5px),
+        transparent calc(100% - 16px)
+      ),
+      linear-gradient(
+        to right,
+        black calc(100% - var(--ws-actions-mask, 64px)),
+        transparent calc(100% - var(--ws-actions-mask-edge, 48px))
+      );
+    -webkit-mask-composite: source-over;
+    mask-image:
+      linear-gradient(
+        to bottom,
+        black calc(100% - 16.5px),
+        transparent calc(100% - 16px)
+      ),
+      linear-gradient(
+        to right,
+        black calc(100% - var(--ws-actions-mask, 64px)),
+        transparent calc(100% - var(--ws-actions-mask-edge, 48px))
+      );
+    mask-composite: add;
   }
 }
 @media (pointer: coarse) {
   .ws-row-floating-actions {
     display: none;
-  }
-  .ws-row[data-has-actions] .ws-hide-on-row-hover {
-    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

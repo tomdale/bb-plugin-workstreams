@@ -61,7 +61,7 @@ export function WorkstreamName({
   prefixColor?: WorkstreamColor;
   muted?: boolean;
   accent?: boolean;
-  /** Show the `›` separator visibly between owner and area (used in row eyebrows). */
+  /** Show the `›` separator visibly between owner and area (used in inline row workstream labels). */
   showSeparator?: boolean;
 }) {
   const parts = splitWorkstreamName(name);

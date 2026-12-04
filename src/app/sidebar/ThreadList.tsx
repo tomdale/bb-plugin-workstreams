@@ -466,7 +466,7 @@ function ThreadList({
     responseMs: 240,
   });
   const snoozes = ws.server.snoozes;
-  // Colors and eyebrow identities read only the workstream tree's section
+  // Colors and inline workstream identities read only the workstream tree's section
   // bindings and stored colors, so moving a thread leaves the renderers alone.
   const treeWorkstreams = ws.server.tree?.workstreams;
   const colorBindings = ws.server.tree?.groups;

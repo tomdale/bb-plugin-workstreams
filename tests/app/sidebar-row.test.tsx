@@ -369,11 +369,17 @@ describe("a row's tracked pull request", () => {
   });
 });
 
-describe("Micro-Dense Eyebrow row layout", () => {
-  it("renders a two-tone Owner › Area eyebrow on overlay rows and omits it for unfiled rows", async () => {
+describe("Multi-line row layout", () => {
+  it("renders the two-tone Owner › Area workstream inline to the right of the title and places PR status and hover actions on the bottom right row", async () => {
     const thread = sidebarThread("t_over", {
       title: "Fix connection pool leak",
       isUnread: true,
+    });
+    const pr = trackedPullRequest({
+      id: "pr_46",
+      number: 46,
+      status: "ready",
+      links: [link("t_over")],
     });
     const slot = renderSlot(
       { component: LiveRow },
@@ -398,19 +404,45 @@ describe("Micro-Dense Eyebrow row layout", () => {
           sections: [],
           projects: [],
         },
+        rpc: {
+          prefs: () => ({
+            prefs: {
+              sidebar: { timestamps: "show", showPullRequests: true },
+              threads: {},
+              newWork: {},
+              organize: {},
+              advanced: {},
+            },
+          }),
+          spinner: () => ({
+            spinner: { shape: "spokes", primary: "subtle", secondary: "auto" },
+          }),
+          pullRequests: () => ({ items: [pr] }),
+        } as never,
       },
     );
     const row = slot.container.querySelector(".ws-row")!;
-    expect(row.hasAttribute("data-eyebrow")).toBe(true);
-    const eyebrow = row.querySelector(".ws-row-eyebrow")!;
-    expect(eyebrow.textContent).toContain("Platform Runtime ›");
-    expect(eyebrow.textContent).toContain("Builds");
+    const titleLine = row.querySelector(".ws-row-title-line")!;
+    const workstreamLabel = titleLine.querySelector(".ws-row-workstream")!;
+    expect(workstreamLabel).not.toBeNull();
+    expect(workstreamLabel.textContent).toContain("Platform Runtime ›");
+    expect(workstreamLabel.textContent).toContain("Builds");
+    // No separate eyebrow row above the title line.
+    expect(row.querySelector(".ws-row-eyebrow")).toBeNull();
+    // PR badge and floating hover actions both live on the bottom row.
+    const bottomRow = row.querySelector(".ws-row-sub-row")!;
+    await waitFor(() =>
+      expect(bottomRow.querySelector("[data-pr-badge]")).not.toBeNull(),
+    );
+    expect(titleLine.querySelector("[data-pr-badge]")).toBeNull();
+    expect(bottomRow.querySelector(".ws-row-floating-actions")).not.toBeNull();
+    expect(titleLine.querySelector(".ws-row-floating-actions")).toBeNull();
     // Up Next description wraps up to 3 lines.
-    expect(row.querySelector(".ws-row-sub")?.className).toContain(
+    expect(bottomRow.querySelector(".ws-row-sub")?.className).toContain(
       "ws-upnext-clamp",
     );
 
-    // Unfiled overlay thread omits the eyebrow completely (no empty line above title).
+    // Unfiled overlay thread omits the inline workstream label.
     slot.rerender(
       <LiveRow
         thread={thread}
@@ -422,8 +454,7 @@ describe("Micro-Dense Eyebrow row layout", () => {
         onNavigate={vi.fn()}
       />,
     );
-    expect(row.hasAttribute("data-eyebrow")).toBe(false);
-    expect(row.querySelector(".ws-row-eyebrow")).toBeNull();
+    expect(row.querySelector(".ws-row-workstream")).toBeNull();
     // Pinned description truncates to a single line.
     expect(row.querySelector(".ws-row-sub")?.className).toContain("truncate");
     expect(row.querySelector(".ws-row-sub")?.className).not.toContain(

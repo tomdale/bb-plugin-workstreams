@@ -58,7 +58,7 @@ export { MAX_INDENT } from "./rowGeometry.ts";
  */
 export type RowSnoozeAction = SnoozeActionSpec;
 
-/** Workstream eyebrow identity for overlay rows (two-tone `Owner › Area`). */
+/** Workstream identity shown inline beside an overlay row's title (two-tone `Owner › Area`). */
 export type RowWorkstream = {
   readonly name: string;
   readonly color: WorkstreamColor;
@@ -89,8 +89,8 @@ export function Row({
    */
   context?: string;
   /**
-   * Fully qualified workstream identity for an overlay row's Line 1 eyebrow
-   * (omitted for unfiled threads and workstream group rows).
+   * Fully qualified workstream identity shown inline to the right of an
+   * overlay row's title (omitted for unfiled threads and workstream group rows).
    */
   workstream?: RowWorkstream;
   /**
@@ -191,7 +191,6 @@ export function Row({
   const shortcut = useSidebarThreadShortcut(thread.id);
   const explicitSlot = slotWidth !== undefined;
   const isMultiline = Boolean(multiline || subtitle);
-  const hasEyebrow = isMultiline && Boolean(workstream);
   const isUpNext = placement === "up-next";
   const isSnoozed = placement === "snoozed";
 
@@ -326,6 +325,7 @@ export function Row({
     <span
       className={cn(
         "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[45%] shrink-0 items-center gap-1.5 text-[11px] leading-[14px] tabular-nums text-muted-foreground/70 empty:hidden",
+        isMultiline && "h-4",
         !isMultiline && hasActions && "group-hover/row:hidden",
       )}
       onClick={(event) => {
@@ -393,41 +393,24 @@ export function Row({
   // Right-aligned age (or snoozed wake time) for multi-line rows.
   const trailingTimeEl =
     isSnoozed && context ? (
-      <span
-        className={cn(
-          "ml-auto shrink-0 text-[11px] font-normal leading-[14px] tabular-nums text-muted-foreground/70",
-          hasActions && "ws-hide-on-row-hover",
-        )}
-      >
+      <span className="ml-auto shrink-0 text-[11px] font-normal leading-[14px] tabular-nums text-muted-foreground/70">
         {context}
       </span>
     ) : timestamp ? (
       <span
         data-timestamp={timestamp.mode}
-        className={cn(
-          "ml-auto shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70",
-          timestamp.mode === "show" && hasActions && "ws-hide-on-row-hover",
-        )}
-        style={
-          timestamp.mode === "hover" && hasActions
-            ? { marginRight: `${actionCount * 20 + 2}px` }
-            : undefined
-        }
+        className="ml-auto shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
       >
         {timestamp.text}
       </span>
     ) : null;
 
   if (isMultiline) {
-    // Micro-Dense multi-line row:
-    // - Overlay row with workstream: Line 1 eyebrow (Owner › Area + age/actions),
-    //   Line 2 status mark + 12px title + clickable PR badge, Line 3 description.
-    // - Workstream group or unfiled row: Line 1 status mark + 12px title +
-    //   age/floating actions (mask-image fade on title tail), Line 2 description
-    //   + clickable PR badge on the right.
-    const showDescriptionRow =
-      Boolean(subtitle) || Boolean(multiline) || !hasEyebrow;
-
+    // Multi-line row:
+    // - Line 1: status mark + title + inline workstream (on overlay rows) +
+    //   right-aligned age and jump shortcut.
+    // - Line 2: description (1 line truncated, or up to 3 lines in Up Next) +
+    //   bottom-right floating hover actions beside the clickable PR badge.
     return (
       <div
         className={cn(
@@ -437,7 +420,6 @@ export function Row({
         style={rowStyle}
         data-row-location={placement}
         data-multiline=""
-        data-eyebrow={hasEyebrow ? "" : undefined}
         data-has-actions={hasActions ? "" : undefined}
       >
         <a
@@ -458,60 +440,40 @@ export function Row({
           </span>
         ) : null}
 
-        {hasEyebrow && workstream ? (
-          <div className="ws-row-eyebrow ws-row-indent pointer-events-none relative flex h-[15px] min-w-0 items-center gap-1.5 text-[11px] leading-[14px]">
-            <span
-              className="ws-hover-mask flex min-w-0 flex-1 items-center"
-              style={workstreamColorStyle(workstream.color) as CSSProperties}
-            >
-              <WorkstreamName
-                name={workstream.name}
-                prefixColor={workstream.prefixColor}
-                accent
-                showSeparator
-                className="min-w-0 flex-1 text-[11px] font-medium leading-[14px]"
-              />
-            </span>
-            {trailingTimeEl}
-            {hoverActionsEl}
-          </div>
-        ) : null}
-
         <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
           {pinBadgeEl}
           {statusSlotEl}
-          <span
-            className={cn(
-              "flex min-w-0 flex-1 items-center gap-1.5",
-              !hasEyebrow && "ws-hover-mask",
-            )}
-          >
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
             {titleEl}
-            {!hasEyebrow && !isSnoozed && context ? (
+            {workstream ? (
+              <span
+                className="ws-row-workstream flex max-w-[45%] shrink-0 items-center"
+                style={workstreamColorStyle(workstream.color) as CSSProperties}
+              >
+                <WorkstreamName
+                  name={workstream.name}
+                  prefixColor={workstream.prefixColor}
+                  accent
+                  showSeparator
+                  className="min-w-0 text-[11px] font-medium leading-none"
+                />
+              </span>
+            ) : null}
+            {!workstream && !isSnoozed && context ? (
               <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
                 {context}
               </span>
             ) : null}
           </span>
-          {hasEyebrow ? (
-            <>
-              {detailsEl}
-              {shortcutEl}
-            </>
-          ) : (
-            <>
-              {trailingTimeEl}
-              {hoverActionsEl}
-              {shortcutEl}
-            </>
-          )}
+          {trailingTimeEl}
+          {shortcutEl}
         </div>
 
-        {showDescriptionRow ? (
-          hasEyebrow ? (
-            <div
+        <div className="ws-row-sub-row ws-row-indent pointer-events-none relative flex min-w-0 items-end gap-2">
+          <div className="relative flex min-w-0 flex-1 items-end">
+            <span
               className={cn(
-                "ws-row-sub ws-row-indent pointer-events-none relative min-h-4 text-[12px] font-normal leading-4",
+                "ws-row-sub ws-hover-mask min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
                 isUpNext ? "ws-upnext-clamp" : "truncate",
                 bright
                   ? "text-muted-foreground/85"
@@ -519,29 +481,11 @@ export function Row({
               )}
             >
               {subtitle ? <MentionText text={subtitle} /> : null}
-            </div>
-          ) : (
-            <div
-              className={cn(
-                "ws-row-sub-row ws-row-indent pointer-events-none relative flex min-w-0 gap-1.5",
-                isUpNext ? "items-start" : "items-center",
-              )}
-            >
-              <span
-                className={cn(
-                  "ws-row-sub min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
-                  isUpNext ? "ws-upnext-clamp" : "truncate",
-                  bright
-                    ? "text-muted-foreground/85"
-                    : "text-muted-foreground/65",
-                )}
-              >
-                {subtitle ? <MentionText text={subtitle} /> : null}
-              </span>
-              {detailsEl}
-            </div>
-          )
-        ) : null}
+            </span>
+            {hoverActionsEl}
+          </div>
+          {detailsEl}
+        </div>
       </div>
     );
   }
