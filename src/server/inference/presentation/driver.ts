@@ -18,6 +18,8 @@ import {
 import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
+  PresentationPriorBrief,
+  PresentationPullRequest,
   PresentationRecap,
 } from "../../../domain/postTurn/message.ts";
 import type { Usage } from "../../../domain/trace.ts";
@@ -44,6 +46,10 @@ export type PresentationInput = {
   response: string;
   title: string;
   goal?: string | null;
+  digest?: string | null;
+  recentRequests?: readonly string[];
+  priorBriefs?: readonly PresentationPriorBrief[];
+  pullRequests?: readonly PresentationPullRequest[];
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
   userPrompt?: string | null;

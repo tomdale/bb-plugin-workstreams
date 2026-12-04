@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { subagentDelivery } from "../../src/domain/subagentDelivery.ts";
+import {
+  subagentDelivery,
+  subagentEnvelope,
+} from "../../src/domain/subagentDelivery.ts";
 
 const id = "12345678-1234-1234-1234-123456789abc";
 const reply = `:::reply{state="complete"}
@@ -55,4 +58,27 @@ it("rejects malformed envelopes without throwing", () => {
   expect(
     subagentDelivery(wrap(reply).replace("thr_worker", "null")),
   ).toBeNull();
+});
+
+it("parses killed and failed envelopes with a trailing subagent_resume hint", () => {
+  const killedWithBlank = `Subagent "Draft comments" (${id}) killed. Stalled without progress Warning: The worker ended with an empty reply.\n\nFull transcript: @thread:thr_worker\nResume it with subagent_resume({ id: "${id}", message? }) to continue with its context.`;
+  expect(subagentEnvelope(killedWithBlank)).toEqual({
+    title: "Draft comments",
+    runId: id,
+    status: "killed",
+    error:
+      "Stalled without progress Warning: The worker ended with an empty reply.",
+    threadId: "thr_worker",
+    output: "",
+  });
+
+  const killedSingleNewline = `Subagent "Draft comments" (${id}) killed. Timed out.\nFull transcript: @thread:thr_worker\nResume it with subagent_resume({ id: "${id}", message? }) to continue with its context.`;
+  expect(subagentEnvelope(killedSingleNewline)).toEqual({
+    title: "Draft comments",
+    runId: id,
+    status: "killed",
+    error: "Timed out.",
+    threadId: "thr_worker",
+    output: "",
+  });
 });

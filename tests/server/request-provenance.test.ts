@@ -24,12 +24,21 @@ const sdkWith = (callRpc: (...args: never[]) => unknown) =>
 
 describe("request provenance", () => {
   it("excludes verified completion and returned-control reports, including plain output", async () => {
-    const call = vi.fn().mockResolvedValue({ runs: [run] });
+    const killedRun = {
+      ...run,
+      id: "87654321-4321-4321-4321-cba987654321",
+      threadId: "thr_killed",
+      title: "Draft comments",
+      output: "",
+    };
+    const killedDelivery = `Subagent "Draft comments" (${killedRun.id}) killed. Stalled without progress.\n\nFull transcript: @thread:${killedRun.threadId}\nResume it with subagent_resume({ id: "${killedRun.id}", message? }) to continue with its context.`;
+    const call = vi.fn().mockResolvedValue({ runs: [run, killedRun] });
     expect(
       await withoutSubagentDeliveries(sdkWith(call), "owner", [
         "Fix the cache",
         delivery,
         returned,
+        killedDelivery,
         "Ship it",
       ]),
     ).toEqual(["Fix the cache", "Ship it"]);

@@ -75,6 +75,33 @@ export const presentationRecapSchema = z
   .strict();
 export type PresentationRecap = z.infer<typeof presentationRecapSchema>;
 
+/** One earlier Turn Brief in this thread, supplying arc context for cold reentry. */
+export const presentationPriorBriefSchema = z
+  .object({
+    headline: z.string().min(1).max(200),
+    lead: z.string().max(400).optional(),
+    state: z.enum(RECAP_STATES).optional(),
+  })
+  .strict();
+export type PresentationPriorBrief = z.infer<
+  typeof presentationPriorBriefSchema
+>;
+
+/** One tracked pull request linked to this thread, so briefs name real PR titles. */
+export const presentationPullRequestSchema = z
+  .object({
+    url: z.string().min(1).max(2_048),
+    ref: z.string().min(1).max(160),
+    title: z.string().min(1).max(200),
+    status: z.string().max(40).optional(),
+    draft: z.boolean().optional(),
+    role: z.string().max(40).nullable().optional(),
+  })
+  .strict();
+export type PresentationPullRequest = z.infer<
+  typeof presentationPullRequestSchema
+>;
+
 /** Projects a stored `Recap` into the compact context passed to composition. */
 export function toPresentationRecap(recap: Recap): PresentationRecap {
   const formatItem = (item: Recap["latest"][number]) => {

@@ -15,6 +15,18 @@ export const PRESENTATION_LIMITS = {
   userPromptChars: 1_500,
   /** Thread goal supplied as turn context. */
   goalChars: 600,
+  /** Thread digest supplied as turn context. */
+  digestChars: 600,
+  /** Prior substantive user requests supplied for orientation. */
+  recentRequests: 6,
+  recentRequestChars: 400,
+  /** Prior brief headers from earlier turns in the same thread. */
+  priorBriefs: 3,
+  priorBriefHeadlineChars: 160,
+  priorBriefLeadChars: 240,
+  /** Tracked pull requests linked to the thread. */
+  pullRequests: 6,
+  pullRequestTitleChars: 160,
   titleChars: 300,
 } as const;
 

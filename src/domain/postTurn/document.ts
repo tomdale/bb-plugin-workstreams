@@ -68,6 +68,9 @@ export const BRIEF_LIMITS = {
   verdictHeadline: 120,
   /** Optional 1–2 sentence plain-English context framing under the headline. */
   lead: 340,
+  /** Optional concise orientation bullets under `lead` instead of compound prose. */
+  leadPoints: 4,
+  leadPointText: 180,
   rowItems: 12,
   rowLabel: 40,
   rowText: 340,
@@ -444,6 +447,7 @@ const briefDocumentSchema = z.strictObject({
   kind: z.literal("brief"),
   verdict: briefVerdictSchema.optional(),
   lead: richText.optional(),
+  leadPoints: z.array(richText).min(1).optional(),
   modules: z.array(briefModuleSchema).min(1),
   artifacts: z.array(linkItem).min(1).optional(),
 });
@@ -877,6 +881,17 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       );
     }
     optional(document.lead, "lead", BRIEF_LIMITS.lead);
+    if (document.leadPoints) {
+      bounded(
+        document.leadPoints.length,
+        BRIEF_LIMITS.leadPoints,
+        "leadPoints",
+        "lead points",
+      );
+      document.leadPoints.forEach((point, j) => {
+        text(point, `leadPoints[${j}]`, BRIEF_LIMITS.leadPointText);
+      });
+    }
     if (document.artifacts) {
       bounded(
         document.artifacts.length,
@@ -1613,6 +1628,8 @@ function briefText(brief: BriefDocument): string[] {
   const out: string[] = [];
   if (brief.verdict) out.push(brief.verdict.headline);
   if (brief.lead) out.push(richMarkdown(brief.lead));
+  if (brief.leadPoints?.length)
+    out.push(brief.leadPoints.map((p) => `- ${richMarkdown(p)}`).join("\n"));
   for (const mod of brief.modules) {
     switch (mod.type) {
       case "rows": {

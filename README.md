@@ -1064,9 +1064,11 @@ it is on:
   item ids, then composes a Turn Brief for it on the analysis machine.
   Workstreams skips composition for interrupted or failed turns, recap
   reminders, waiting-check turns, empty turns, reply blocks, single fenced code
-  blocks, short waiting replies under 800 characters, short plain replies under
-  450 characters with no links, paths, commits, mentions, code, lists, tables,
-  or questions, and responses over 24,000 characters.
+  blocks, short waiting replies under 800 characters, short directory-switch
+  turns, short interactive card handoffs or plugin-reload card retries under 800
+  characters, short plain replies under 450 characters with no links, paths,
+  commits, mentions, code, lists, tables, or questions, and responses over
+  24,000 characters.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
   A header card tinted by the turn's status (**Complete**, **Ready for review**,
   or **Blocked**) frames the status label, headline, summary, and **Copy**
@@ -1101,17 +1103,18 @@ it is on:
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
   deadline and no headless browser. The model receives the thread's title,
-  thread goal, workstream, checkout root when known, user prompt, the turn's
-  recap card (when reported for the same turn), and the response, and answers
-  with a composable Turn Brief (`version: 2`, `kind: "brief"`), a plan, or
-  `none`. The normalizer preserves `recap.links` as artifact links, strips
-  duplicates from `links` modules, and keeps `recap.review` or `recap.unblock`
-  steps on the brief when omitted by the model. Inline text fields accept only
-  `` `code` `` and `[label](target)` Markdown, which Workstreams parses into
-  typed code, file, and URL spans before running `validateDocument` on both the
-  analysis machine and the server. The renderer draws every string as React
-  text, and the validator checks every link's URL scheme and file path before
-  Workstreams stores the document.
+  thread goal, thread digest, recent substantive user requests, earlier Turn
+  Brief headers, linked pull requests, workstream, checkout root when known,
+  user prompt, the turn's recap card (when reported for the same turn), and the
+  response, and answers with a composable Turn Brief (`version: 2`,
+  `kind: "brief"`), a plan, or `none`. The normalizer preserves `recap.links` as
+  artifact links, strips duplicates from `links` modules, and keeps
+  `recap.review` or `recap.unblock` steps on the brief when omitted by the
+  model. Inline text fields accept only `` `code` `` and `[label](target)`
+  Markdown, which Workstreams parses into typed code, file, and URL spans before
+  running `validateDocument` on both the analysis machine and the server. The
+  renderer draws every string as React text, and the validator checks every
+  link's URL scheme and file path before Workstreams stores the document.
 - One document is stored per assistant message, so a repeated turn end, a second
   pane, a scroll, or a reload reads it without another model call. A document
   composed after a newer turn started still appears under the response it was
@@ -1133,22 +1136,23 @@ it is on:
   reminders and waiting checks leave it open.
 
 A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
-and declarative headline), an optional plain-English context sentence, optional
-`artifacts` links, and 1–8 composable modules: grouped single-column `findings`
-with typed marks (`win`, `risk`, `bug`, `note`), plain-English glance lines, and
-expandable technical detail and sources; `comparison` tables with an optional
-recommended row; `checks` folded when passing and expanded on failure with
-reported test totals; numbered `review` or unblock steps; `discussion`
-paragraphs collapsed by default behind a disclosure; labelled `rows`; copyable
-`excerpt` blocks supporting syntax-highlighted code, inline line annotations,
-diffs, and quoted prose with optional source links; `caveat` notices; inline
-verification `images` strips served from the thread's host for files cited in
-the brief; and extra `links` strips. The renderer also supports existing
-`version: 1` block documents and approval `plan` documents. The validator
-rejects unknown fields, unsafe URL schemes, directory paths, HTML in text,
-oversized fields, and Turn Briefs over 14,000 characters or 8 modules, pointing
-to the field at fault. The composing model must be an AI Gateway model (a Pi
-`vercel-ai-gateway/…` pick) that supports structured JSON Schema outputs.
+and declarative headline), an optional plain-English context sentence with
+optional orientation bullet points (`leadPoints`), optional `artifacts` links,
+and 1–8 composable modules: grouped single-column `findings` with typed marks
+(`win`, `risk`, `bug`, `note`), plain-English glance lines, and expandable
+technical detail and sources; `comparison` tables with an optional recommended
+row; `checks` folded when passing and expanded on failure with reported test
+totals; numbered `review` or unblock steps; `discussion` paragraphs collapsed by
+default behind a disclosure; labelled `rows`; copyable `excerpt` blocks
+supporting syntax-highlighted code, inline line annotations, diffs, and quoted
+prose with optional source links; `caveat` notices; inline verification `images`
+strips served from the thread's host for files cited in the brief; and extra
+`links` strips. The renderer also supports existing `version: 1` block documents
+and approval `plan` documents. The validator rejects unknown fields, unsafe URL
+schemes, directory paths, HTML in text, oversized fields, and Turn Briefs over
+14,000 characters or 8 modules, pointing to the field at fault. The composing
+model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick) that
+supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

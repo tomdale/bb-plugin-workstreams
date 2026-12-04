@@ -8,11 +8,13 @@
  * than guess.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import {
   assistantMessageId,
   type AssistantMessageRef,
 } from "../../domain/postTurn/message.ts";
-import { inputText } from "../requests.ts";
+import { subagentEnvelope } from "../../domain/subagentDelivery.ts";
+import { inputText, isSubstantiveRequest } from "../requests.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -22,7 +24,19 @@ export type FinalMessage = AssistantMessageRef & {
   seq: number;
   /** The `client/turn/requested` prompt that initiated this turn, when found. */
   userPrompt?: string | null;
+  /** Substantive human requests in this thread up to this turn, oldest first. */
+  recentRequests?: readonly string[];
+  /** Root-level tool names completed during this turn. */
+  turnTools?: readonly string[];
 };
+
+const TOOL_CALLBACK_PREFIX =
+  /^Your earlier \S+ tool call (?:has finished|failed)\b/;
+
+const isOrientationRequest = (text: string) =>
+  isSubstantiveRequest(text) &&
+  !TOOL_CALLBACK_PREFIX.test(text.trim()) &&
+  subagentEnvelope(text) === null;
 
 export type FinalMessageLookup =
   { ok: true; message: FinalMessage } | { ok: false; reason: string };
@@ -52,6 +66,7 @@ type LooseEvent = {
       type?: string;
       id?: string;
       text?: string;
+      tool?: string;
       parentToolCallId?: string;
     };
   };
@@ -134,6 +149,7 @@ export async function findFinalMessage(
     typeof event.data.item.text === "string" &&
     event.data.item.text.trim().length > 0;
   let final: LooseEvent | undefined;
+  const turnToolsSet = new Set<string>();
   let before = completed.seq;
   for (let page = 0; page < ITEM_PAGES && !final; page++) {
     const items = await list({
@@ -143,6 +159,18 @@ export async function findFinalMessage(
       order: "desc",
       limit: String(ITEM_PAGE),
     });
+    for (const event of items) {
+      if (
+        event.type === "item/completed" &&
+        turnOf(event) === turnId &&
+        event.data?.item?.type === "toolCall" &&
+        !event.data.item.parentToolCallId &&
+        typeof event.data.item.tool === "string" &&
+        event.data.item.tool.length > 0
+      ) {
+        turnToolsSet.add(event.data.item.tool);
+      }
+    }
     final = items.find(isFinal);
     const oldest = items.at(-1)?.seq;
     if (items.length < ITEM_PAGE || typeof oldest !== "number") break;
@@ -173,6 +201,27 @@ export async function findFinalMessage(
   const userPrompt = matchedRequest
     ? inputText(matchedRequest.data?.input) || null
     : null;
+  const substantive = requests
+    .filter(
+      (event) =>
+        event.type === "client/turn/requested" &&
+        typeof event.seq === "number" &&
+        event.seq < started.seq!,
+    )
+    .reverse()
+    .map((event) => inputText(event.data?.input))
+    .filter(isOrientationRequest);
+  const deduped: string[] = [];
+  for (const req of substantive) {
+    const clipped = req.slice(0, PRESENTATION_LIMITS.recentRequestChars);
+    if (deduped.at(-1) !== clipped) deduped.push(clipped);
+  }
+  const maxRecent = PRESENTATION_LIMITS.recentRequests;
+  const recentRequests =
+    deduped.length <= maxRecent
+      ? deduped
+      : [deduped[0]!, ...deduped.slice(-(maxRecent - 1))];
+  const turnTools = [...turnToolsSet];
   const ref = { threadId, turnId, itemId: item.id };
   return {
     ok: true,
@@ -182,6 +231,8 @@ export async function findFinalMessage(
       text: item.text,
       seq: final.seq,
       ...(userPrompt !== null ? { userPrompt } : {}),
+      ...(recentRequests.length > 0 ? { recentRequests } : {}),
+      ...(turnTools.length > 0 ? { turnTools } : {}),
     },
   };
 }

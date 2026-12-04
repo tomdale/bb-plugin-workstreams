@@ -911,6 +911,10 @@ export default async function plugin(bb: BbPluginApi) {
     response,
     title,
     goal,
+    digest,
+    recentRequests,
+    priorBriefs,
+    pullRequests: threadPullRequests,
     workstream,
     workspaceRoot,
     userPrompt,
@@ -1003,6 +1007,12 @@ export default async function plugin(bb: BbPluginApi) {
               response,
               title,
               goal: goal ?? null,
+              digest: digest ?? null,
+              ...(recentRequests?.length ? { recentRequests } : {}),
+              ...(priorBriefs?.length ? { priorBriefs } : {}),
+              ...(threadPullRequests?.length
+                ? { pullRequests: threadPullRequests }
+                : {}),
               workstream,
               workspaceRoot: workspaceRoot ?? null,
               userPrompt: userPrompt ?? null,
@@ -1011,6 +1021,12 @@ export default async function plugin(bb: BbPluginApi) {
             input: boundedJson({
               title,
               goal: goal ?? null,
+              digest: digest ?? null,
+              ...(recentRequests?.length ? { recentRequests } : {}),
+              ...(priorBriefs?.length ? { priorBriefs } : {}),
+              ...(threadPullRequests?.length
+                ? { pullRequests: threadPullRequests }
+                : {}),
               workstream,
               workspaceRoot: workspaceRoot ?? null,
               userPrompt: userPrompt ?? null,
@@ -1054,6 +1070,14 @@ export default async function plugin(bb: BbPluginApi) {
           response,
           title,
           goal: goal ?? null,
+          digest: digest ?? null,
+          ...(recentRequests?.length
+            ? { recentRequests: [...recentRequests] }
+            : {}),
+          ...(priorBriefs?.length ? { priorBriefs: [...priorBriefs] } : {}),
+          ...(threadPullRequests?.length
+            ? { pullRequests: [...threadPullRequests] }
+            : {}),
           workstream,
           workspaceRoot: workspaceRoot ?? null,
           userPrompt: userPrompt ?? null,
@@ -1139,6 +1163,19 @@ export default async function plugin(bb: BbPluginApi) {
       return thread ? displayTitle(thread) : "";
     },
     goal: (threadId) => analyzer.get(threadId)?.goal ?? null,
+    digest: (threadId) => analyzer.get(threadId)?.digest ?? null,
+    pullRequests: (threadId) =>
+      (pullRequests?.forThread(threadId) ?? []).map((pr) => {
+        const link = pr.links.find((l) => l.threadId === threadId);
+        return {
+          url: pr.url,
+          ref: `${pr.repository}#${pr.number}`,
+          title: pr.title,
+          status: pr.status,
+          ...(pr.isDraft !== undefined ? { draft: pr.isDraft } : {}),
+          ...(link?.role ? { role: link.role } : {}),
+        };
+      }),
     workstream: (threadId) => {
       const { workstreamId } = workstreamStore.assignment(threadId);
       if (!workstreamId) return null;

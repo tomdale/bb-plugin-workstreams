@@ -5,7 +5,10 @@ import {
   runPresentation,
   type PresentationModel,
 } from "../../../src/server/inference/presentation/driver.ts";
-import { presentationOutputSchema } from "../../../src/server/inference/presentation/prompt.ts";
+import {
+  presentationOutputSchema,
+  presentationRequest,
+} from "../../../src/server/inference/presentation/prompt.ts";
 
 const input = {
   response: "Updated `src/app.ts` and ran tests.",
@@ -729,6 +732,102 @@ describe("runPresentation", () => {
         title: "Files",
         items: [{ label: "Preview HTML", file: "/tmp/preview.html" }],
       },
+    ]);
+  });
+
+  it("serializes orientation context in presentationRequest and normalizes leadPoints", async () => {
+    const reqText = presentationRequest({
+      response: "Completed review of acme/api#88.",
+      title: "Reviewing frontend PR",
+      goal: "Check acme/web#41 for merge safety.",
+      digest: "Approved acme/web#41 and moved to companion acme/api#88.",
+      recentRequests: [
+        "Review https://github.com/acme/web/pull/41",
+        "Review https://github.com/acme/api/pull/88",
+      ],
+      priorBriefs: [
+        {
+          headline: "Approved frontend PR acme/web#41",
+          lead: "Submitted eight inline comments.",
+          state: "complete",
+        },
+      ],
+      pullRequests: [
+        {
+          url: "https://github.com/acme/api/pull/88",
+          ref: "acme/api#88",
+          title: "Add feature request endpoint",
+          draft: true,
+          role: "review",
+        },
+      ],
+      workstream: { name: "Platform", color: null },
+      userPrompt: "Walk through the findings",
+    });
+    const parsed = JSON.parse(
+      reqText.replace(/^The finished turn as JSON data:\n/, ""),
+    );
+    expect(parsed.threadDigest).toBe(
+      "Approved acme/web#41 and moved to companion acme/api#88.",
+    );
+    expect(parsed.recentUserRequests).toEqual([
+      "Review https://github.com/acme/web/pull/41",
+      "Review https://github.com/acme/api/pull/88",
+    ]);
+    expect(parsed.priorBriefs).toHaveLength(1);
+    expect(parsed.linkedPullRequests[0]).toMatchObject({
+      ref: "acme/api#88",
+      title: "Add feature request endpoint",
+      draft: true,
+    });
+
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "No blockers found on the feature-request API PR",
+        lead: "Companion backend review for [acme/api#88](https://github.com/acme/api/pull/88).",
+        leadPoints: [
+          "Approved [acme/web#41](https://github.com/acme/web/pull/41) earlier in this thread.",
+          "Two should-fix items remain in `src/handler.ts`.",
+          "   ",
+        ],
+        modules: [
+          {
+            type: "findings",
+            title: "Should-fix items",
+            items: [
+              {
+                kind: "risk",
+                summary: "Add an explicit permission check.",
+                glance: "Blocks restricted API keys from triggering alerts.",
+                detail: "Call `auth.can` right after authentication.",
+                action: "",
+                sources: [],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.leadPoints).toEqual([
+      [
+        "Approved ",
+        { label: "acme/web#41", url: "https://github.com/acme/web/pull/41" },
+        " earlier in this thread.",
+      ],
+      ["Two should-fix items remain in ", { code: "src/handler.ts" }, "."],
     ]);
   });
 });

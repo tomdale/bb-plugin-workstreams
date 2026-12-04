@@ -20,7 +20,8 @@ const completed = new RegExp(
 const returned = new RegExp(
   `^The user returned control of subagent (${title}) \\(${runId}\\)\\.`,
 );
-const footer = /\nFull transcript: @thread:(thr_[a-z0-9]+)$/;
+const footer =
+  /\nFull transcript: @thread:(thr_[a-z0-9]+)(?:\nResume it with subagent_resume\([^\n]*\)[^\n]*)?$/;
 
 export function subagentEnvelope(text: string): SubagentEnvelope | null {
   const completion = completed.exec(text);
@@ -29,7 +30,7 @@ export function subagentEnvelope(text: string): SubagentEnvelope | null {
   if (!header || !transcript || transcript.index < header[0].length)
     return null;
   const separator = text.indexOf("\n", header[0].length);
-  if (separator === -1 || separator >= transcript.index) return null;
+  if (separator === -1 || separator > transcript.index) return null;
   let decodedTitle: unknown;
   try {
     decodedTitle = JSON.parse(header[1]!);
@@ -43,7 +44,10 @@ export function subagentEnvelope(text: string): SubagentEnvelope | null {
     status: header[3] ?? "returned",
     error: completion ? text.slice(header[0].length, separator).trim() : "",
     threadId: transcript[1]!,
-    output: text.slice(separator + 1, transcript.index),
+    output:
+      separator === transcript.index
+        ? ""
+        : text.slice(separator + 1, transcript.index),
   };
 }
 

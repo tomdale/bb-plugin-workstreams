@@ -1165,4 +1165,57 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates and serializes optional leadPoints on Turn Briefs", () => {
+    const brief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: {
+        state: "review" as const,
+        headline: "No blocking issues found on the companion API pull request",
+      },
+      lead: "Reviewing the backend endpoint after approving the frontend PR.",
+      leadPoints: [
+        [
+          "Approved ",
+          { url: "https://github.com/acme/web/pull/41", label: "acme/web#41" },
+          " earlier in this thread.",
+        ],
+        "Zero blockers survived checks; two non-blocking items are ready.",
+      ],
+      modules: [
+        {
+          type: "findings" as const,
+          title: "Should-fix items",
+          items: [
+            {
+              kind: "risk" as const,
+              summary: "Add an explicit read gate on scoped API keys.",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain(
+      "- Approved [acme/web#41](https://github.com/acme/web/pull/41) earlier in this thread.",
+    );
+    expect(text).toContain(
+      "- Zero blockers survived checks; two non-blocking items are ready.",
+    );
+
+    expect(
+      validateDocument({
+        ...brief,
+        leadPoints: ["a", "b", "c", "d", "e"],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        ...brief,
+        leadPoints: ["x".repeat(200)],
+      }).ok,
+    ).toBe(false);
+  });
 });

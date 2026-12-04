@@ -47,6 +47,20 @@ export function eventLog() {
         data: { item: { type: "commandExecution", id: itemId, command: "ls" } },
       });
     },
+    toolCall(turnId: string, itemId: string, tool: string, nested = false) {
+      return add({
+        type: "item/completed",
+        scope: turn(turnId),
+        data: {
+          item: {
+            type: "toolCall",
+            id: itemId,
+            tool,
+            ...(nested ? { parentToolCallId: "call_1" } : {}),
+          },
+        },
+      });
+    },
     /** A turn request: the user's message, another thread's, or a reminder. */
     request(text: string) {
       return add({

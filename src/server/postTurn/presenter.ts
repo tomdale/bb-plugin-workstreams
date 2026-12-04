@@ -16,6 +16,8 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { splitCommitHashes } from "../../domain/commitHash.ts";
 import {
   checkBriefCompleteness,
+  isBriefDocument,
+  plainText,
   summarizeIssues,
   validateDocument,
 } from "../../domain/postTurn/document.ts";
@@ -23,6 +25,8 @@ import { isReplyBlock } from "../../domain/postTurn/instructions.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
+  PresentationPriorBrief,
+  PresentationPullRequest,
   PresentationRecap,
   StoredPresentation,
 } from "../../domain/postTurn/message.ts";
@@ -42,6 +46,49 @@ import { SpendCapError } from "../spendGuard.ts";
  */
 const SHORT_PLAIN_SKIP_CHARS = 450;
 const SHORT_WAITING_SKIP_CHARS = 800;
+const SHORT_HANDOFF_SKIP_CHARS = 800;
+
+const INTERACTIVE_CARD_TOOLS = new Set([
+  "AskUserQuestion",
+  "RequestPullRequestApproval",
+  "RequestPullRequestReviewApproval",
+]);
+const DIRECTORY_SWITCH_TOOL = "update_environment_directory";
+const RECAP_TOOL = "WorkstreamsRecap";
+const CARD_RELOAD_RETRY_PROMPT =
+  /^Your earlier (?:AskUserQuestion|RequestPullRequestApproval|RequestPullRequestReviewApproval) tool call failed:/;
+
+/**
+ * Returns a skip reason when a turn only performed a mechanical handoff
+ * (directory switch, opening/re-opening an interactive card, or retrying a
+ * reloaded card) with a brief acknowledgement, leaving plain text on the
+ * timeline. Substantive responses above the length cap still get a brief.
+ */
+export function mechanicalHandoffSkipReason(input: {
+  text: string;
+  userPrompt?: string | null;
+  turnTools?: readonly string[];
+}): string | null {
+  if (input.text.trim().length >= SHORT_HANDOFF_SKIP_CHARS) return null;
+  const tools = input.turnTools ?? [];
+  if (tools.includes(DIRECTORY_SWITCH_TOOL))
+    return "The turn only switched directories.";
+  const reportedRecap = tools.includes(RECAP_TOOL);
+  if (
+    !reportedRecap &&
+    tools.some((tool) => INTERACTIVE_CARD_TOOLS.has(tool))
+  ) {
+    return "The turn is a short interactive card handoff.";
+  }
+  if (
+    !reportedRecap &&
+    typeof input.userPrompt === "string" &&
+    CARD_RELOAD_RETRY_PROMPT.test(input.userPrompt.trim())
+  ) {
+    return "The turn is a short card retry after a plugin reload.";
+  }
+  return null;
+}
 
 const SINGLE_CODE_FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1\s*$/;
 
@@ -103,6 +150,14 @@ export type ComposeRequest = {
   title: string;
   /** The thread's broad goal from analysis, when available. */
   goal?: string | null;
+  /** The thread's accumulated digest from analysis, when available. */
+  digest?: string | null;
+  /** Substantive human requests in this thread up to this turn, oldest first. */
+  recentRequests?: readonly string[];
+  /** Earlier Turn Brief headers in this thread, oldest first. */
+  priorBriefs?: readonly PresentationPriorBrief[];
+  /** Tracked pull requests linked to this thread. */
+  pullRequests?: readonly PresentationPullRequest[];
   workstream: DocumentWorkstream | null;
   /** Thread checkout root when known, so repo files become relative links. */
   workspaceRoot?: string | null;
@@ -152,6 +207,8 @@ export class PostTurnPresenter {
       compose: Compose;
       title: (threadId: string) => string;
       goal?: (threadId: string) => string | null;
+      digest?: (threadId: string) => string | null;
+      pullRequests?: (threadId: string) => readonly PresentationPullRequest[];
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
       recap?: (threadId: string) => Recap | null;
@@ -268,6 +325,14 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: "The turn is a recap reminder or waiting check.",
       };
+    if (injected === undefined) {
+      const handoffSkip = mechanicalHandoffSkipReason({
+        text: message.text,
+        userPrompt: message.userPrompt,
+        turnTools: message.turnTools,
+      });
+      if (handoffSkip) return { kind: "skipped", reason: handoffSkip };
+    }
     if (injected === undefined && isSingleCodeFenceResponse(message.text))
       return {
         kind: "skipped",
@@ -300,6 +365,50 @@ export class PostTurnPresenter {
     const goal = rawGoal
       ? rawGoal.slice(0, PRESENTATION_LIMITS.goalChars)
       : null;
+    const rawDigest = this.deps.digest?.(message.threadId);
+    const digest = rawDigest
+      ? rawDigest.slice(0, PRESENTATION_LIMITS.digestChars)
+      : null;
+    const recentRequests = message.recentRequests?.slice(
+      0,
+      PRESENTATION_LIMITS.recentRequests,
+    );
+    const priorBriefs: PresentationPriorBrief[] = this.deps.store
+      .list(message.threadId)
+      .filter(
+        (entry) =>
+          entry.turnId !== message.turnId && isBriefDocument(entry.document),
+      )
+      .slice(0, PRESENTATION_LIMITS.priorBriefs)
+      .reverse()
+      .flatMap((entry) => {
+        if (!isBriefDocument(entry.document)) return [];
+        const headline = entry.document.verdict?.headline?.trim();
+        if (!headline) return [];
+        const lead = entry.document.lead
+          ? plainText(entry.document.lead).trim()
+          : "";
+        return [
+          {
+            headline: headline.slice(
+              0,
+              PRESENTATION_LIMITS.priorBriefHeadlineChars,
+            ),
+            ...(lead
+              ? { lead: lead.slice(0, PRESENTATION_LIMITS.priorBriefLeadChars) }
+              : {}),
+            ...(entry.document.verdict?.state
+              ? { state: entry.document.verdict.state }
+              : {}),
+          },
+        ];
+      });
+    const pullRequests = (this.deps.pullRequests?.(message.threadId) ?? [])
+      .slice(0, PRESENTATION_LIMITS.pullRequests)
+      .map((pr) => ({
+        ...pr,
+        title: pr.title.slice(0, PRESENTATION_LIMITS.pullRequestTitleChars),
+      }));
     const result: ComposeResult =
       injected !== undefined
         ? { kind: "document", document: injected }
@@ -310,6 +419,10 @@ export class PostTurnPresenter {
               .title(message.threadId)
               .slice(0, PRESENTATION_LIMITS.titleChars),
             goal,
+            digest,
+            ...(recentRequests?.length ? { recentRequests } : {}),
+            ...(priorBriefs.length ? { priorBriefs } : {}),
+            ...(pullRequests.length ? { pullRequests } : {}),
             workstream,
             workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
             userPrompt,

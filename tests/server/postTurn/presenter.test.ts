@@ -7,12 +7,16 @@ import {
   isInternalTurnPrompt,
   isSingleCodeFenceResponse,
   isTrivialShortResponse,
+  mechanicalHandoffSkipReason,
   PostTurnPresenter,
   type Compose,
   type ComposeResult,
 } from "../../../src/server/postTurn/presenter.ts";
 import type { Recap } from "../../../src/domain/recap.ts";
-import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
+import {
+  assistantMessageId,
+  type PresentationPullRequest,
+} from "../../../src/domain/postTurn/message.ts";
 import {
   DEFAULT_PRESENTATION_MODEL,
   type PresentationPrefs,
@@ -234,6 +238,8 @@ describe("PostTurnPresenter", () => {
       prefs?: Partial<PresentationPrefs>;
       recap?: () => Recap | null;
       goal?: () => string | null;
+      digest?: () => string | null;
+      pullRequests?: () => readonly PresentationPullRequest[];
     } = {},
   ) {
     const host = await createInitializedTestPluginHost();
@@ -261,6 +267,8 @@ describe("PostTurnPresenter", () => {
       compose,
       title: () => "Summary model check",
       ...(options.goal ? { goal: options.goal } : {}),
+      ...(options.digest ? { digest: options.digest } : {}),
+      ...(options.pullRequests ? { pullRequests: options.pullRequests } : {}),
       workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
       ...(options.recap ? { recap: options.recap } : {}),
       changed,
@@ -600,6 +608,165 @@ describe("PostTurnPresenter", () => {
       expect.objectContaining({
         userPrompt: "Check the second handler too.",
         recap: null,
+      }),
+    );
+  });
+
+  it("skips short mechanical handoff turns (card opens, reload retries, directory switches) while keeping substantive replies", async () => {
+    expect(
+      mechanicalHandoffSkipReason({
+        text: "Switched the thread environment to `/tmp/worktree`.",
+        turnTools: ["update_environment_directory"],
+      }),
+    ).toBe("The turn only switched directories.");
+    expect(
+      mechanicalHandoffSkipReason({
+        text: "Re-opened the PR review stepper card for [acme/api#88](https://github.com/acme/api/pull/88).",
+        turnTools: ["RequestPullRequestReviewApproval"],
+      }),
+    ).toBe("The turn is a short interactive card handoff.");
+    expect(
+      mechanicalHandoffSkipReason({
+        text: "Re-sent the approval card for [acme/api#88](https://github.com/acme/api/pull/88).",
+        userPrompt:
+          'Your earlier RequestPullRequestReviewApproval tool call failed:\n\nTool "RequestPullRequestReviewApproval" failed: plugin reloaded.',
+      }),
+    ).toBe("The turn is a short card retry after a plugin reload.");
+    // Long substantive breakdowns before a question still compose.
+    expect(
+      mechanicalHandoffSkipReason({
+        text: `${"Detailed walkthrough of issue 1 with trace and draft text. ".repeat(20)}`,
+        turnTools: ["AskUserQuestion"],
+      }),
+    ).toBeNull();
+    // Blocked recap turns still compose even after a card-reload failure prompt.
+    expect(
+      mechanicalHandoffSkipReason({
+        text: "`RequestPullRequestReviewApproval` failed four times because the plugin reloaded.",
+        userPrompt:
+          "Your earlier RequestPullRequestReviewApproval tool call failed:\n\nplugin stopped.",
+        turnTools: ["WorkstreamsRecap"],
+      }),
+    ).toBeNull();
+
+    const w = await setup();
+    w.log.request("don't see a card");
+    w.log.startTurn("t-card");
+    w.log.toolCall("t-card", "call-1", "RequestPullRequestReviewApproval");
+    const ack =
+      "Re-opened the PR review card for [acme/api#88](https://github.com/acme/api/pull/88).";
+    w.log.message("t-card", "t-card-final", ack);
+    w.log.endTurn("t-card");
+    expect(await w.presenter.present(THREAD, ack)).toEqual({
+      kind: "skipped",
+      reason: "The turn is a short interactive card handoff.",
+    });
+    expect(w.compose).not.toHaveBeenCalled();
+
+    w.log.request("Create a task worktree and switch there");
+    w.log.startTurn("t-dir");
+    w.log.toolCall("t-dir", "call-2", "update_environment_directory");
+    const switched = "Switched this thread to `/tmp/task-worktree`.";
+    w.log.message("t-dir", "t-dir-final", switched);
+    w.log.endTurn("t-dir");
+    expect(await w.presenter.present(THREAD, switched)).toEqual({
+      kind: "skipped",
+      reason: "The turn only switched directories.",
+    });
+    expect(w.compose).not.toHaveBeenCalled();
+  });
+
+  it("forwards digest, recent substantive requests, prior briefs, and linked PRs for cold-reentry orientation", async () => {
+    const w = await setup({
+      goal: () => "Review acme/web#41 for merge safety.",
+      digest: () =>
+        "Approved acme/web#41 and pivoted to reviewing companion backend PR acme/api#88.",
+      pullRequests: () => [
+        {
+          url: "https://github.com/acme/web/pull/41",
+          ref: "acme/web#41",
+          title: "Let members request workspace add-ons",
+          status: "waiting",
+          draft: false,
+          role: "review",
+        },
+        {
+          url: "https://github.com/acme/api/pull/88",
+          ref: "acme/api#88",
+          title: "Add feature request endpoint",
+          status: "draft",
+          draft: true,
+          role: "review",
+        },
+      ],
+    });
+    // Store an earlier brief so the second turn sees it in priorBriefs.
+    w.store.save({
+      messageId: idOf("t0"),
+      threadId: THREAD,
+      turnId: "t0",
+      workstream: null,
+      document: {
+        version: 2,
+        kind: "brief",
+        verdict: {
+          state: "complete",
+          headline: "Approved frontend PR acme/web#41 with eight comments",
+        },
+        lead: "Submitted an APPROVE review on acme/web#41.",
+        modules: [
+          {
+            type: "findings",
+            title: "Outcome",
+            items: [{ kind: "win", summary: "Submitted approval." }],
+          },
+        ],
+      },
+      createdAt: 100,
+    });
+    w.log.request("Review https://github.com/acme/web/pull/41");
+    w.log.request(
+      'Subagent "Draft" (12345678-1234-1234-1234-123456789abc) killed. Stalled.\n\nFull transcript: @thread:thr_w1\nResume it with subagent_resume({ id: "12345678-1234-1234-1234-123456789abc" }) to continue.',
+    );
+    w.log.request("Review https://github.com/acme/api/pull/88");
+    w.log.request("[bb system] This thread now runs in /tmp/review.");
+    w.log.request("continue");
+    w.log.request(
+      'Your earlier AskUserQuestion tool call has finished. Its result: {"ok":true}',
+    );
+    const body =
+      "Completed review of [acme/api#88](https://github.com/acme/api/pull/88): zero blocking issues survived verification, two should-fix items remain.";
+    w.log.turn("t1", body);
+    expect(await w.presenter.present(THREAD, body)).toEqual({
+      kind: "stored",
+      messageId: idOf("t1"),
+    });
+    expect(w.compose).toHaveBeenCalledWith(
+      expect.objectContaining({
+        digest:
+          "Approved acme/web#41 and pivoted to reviewing companion backend PR acme/api#88.",
+        recentRequests: [
+          "Review https://github.com/acme/web/pull/41",
+          "Review https://github.com/acme/api/pull/88",
+        ],
+        priorBriefs: [
+          {
+            headline: "Approved frontend PR acme/web#41 with eight comments",
+            lead: "Submitted an APPROVE review on acme/web#41.",
+            state: "complete",
+          },
+        ],
+        pullRequests: [
+          expect.objectContaining({
+            ref: "acme/web#41",
+            title: "Let members request workspace add-ons",
+          }),
+          expect.objectContaining({
+            ref: "acme/api#88",
+            title: "Add feature request endpoint",
+            draft: true,
+          }),
+        ],
       }),
     );
   });

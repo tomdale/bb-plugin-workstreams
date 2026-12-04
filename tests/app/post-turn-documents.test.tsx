@@ -1172,4 +1172,47 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(briefEl.innerHTML).not.toContain("font-bold");
     expect(briefEl.innerHTML).not.toContain("subtle-foreground");
   });
+
+  it("renders optional leadPoints as a bullet list inside the brief header", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "No blocking issues found on the companion API PR",
+      },
+      lead: "Reviewing the backend endpoint after approving the frontend PR.",
+      leadPoints: [
+        [
+          "Approved ",
+          { url: "https://github.com/acme/web/pull/41", label: "acme/web#41" },
+          " earlier in this thread.",
+        ],
+        ["Two non-blocking fixes remain in ", { code: "src/handler.ts" }, "."],
+      ],
+      modules: [
+        {
+          type: "findings",
+          title: "Should-fix items",
+          items: [
+            {
+              kind: "risk",
+              summary: "Add an explicit read gate on scoped API keys.",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-lead-points]")).not.toBeNull(),
+    );
+    const list = target.querySelector("[data-doc-lead-points]")!;
+    expect(list.closest("[data-doc-brief-header]")).not.toBeNull();
+    const items = list.querySelectorAll("li");
+    expect(items).toHaveLength(2);
+    expect(items[0]?.textContent).toContain("Approved acme/web#41");
+    expect(items[1]?.textContent).toContain("src/handler.ts");
+  });
 });

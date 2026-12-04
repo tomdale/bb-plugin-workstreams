@@ -2014,6 +2014,18 @@ function BriefView({
             <Rich text={document.lead} />
           </p>
         ) : null}
+        {document.leadPoints?.length ? (
+          <ul
+            data-doc-lead-points=""
+            className="ws-t-detail m-0 mt-2.5 flex max-w-[58ch] list-disc flex-col gap-1 pl-4 text-muted-foreground marker:text-muted-foreground/60 [text-wrap:pretty]"
+          >
+            {document.leadPoints.map((point, i) => (
+              <li key={i} {...{ [PATH]: `leadPoints[${i}]` }}>
+                <Rich text={point} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </header>
       {hasBody ? (
         <div data-doc-brief-body="" className="min-w-0">

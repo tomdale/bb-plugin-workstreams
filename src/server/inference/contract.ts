@@ -22,6 +22,8 @@ import {
 } from "../../domain/commit.ts";
 import {
   documentWorkstreamSchema,
+  presentationPriorBriefSchema,
+  presentationPullRequestSchema,
   presentationRecapSchema,
 } from "../../domain/postTurn/message.ts";
 
@@ -152,6 +154,23 @@ export const hostContract = defineRpcContract({
           .string()
           .max(PRESENTATION_LIMITS.goalChars)
           .nullable()
+          .optional(),
+        digest: z
+          .string()
+          .max(PRESENTATION_LIMITS.digestChars)
+          .nullable()
+          .optional(),
+        recentRequests: z
+          .array(z.string().max(PRESENTATION_LIMITS.recentRequestChars))
+          .max(PRESENTATION_LIMITS.recentRequests)
+          .optional(),
+        priorBriefs: z
+          .array(presentationPriorBriefSchema)
+          .max(PRESENTATION_LIMITS.priorBriefs)
+          .optional(),
+        pullRequests: z
+          .array(presentationPullRequestSchema)
+          .max(PRESENTATION_LIMITS.pullRequests)
           .optional(),
         workstream: documentWorkstreamSchema.nullable(),
         workspaceRoot: z.string().max(1_024).nullable().optional(),
