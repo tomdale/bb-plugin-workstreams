@@ -29,7 +29,7 @@ export const questionResultSchema = z.object({
       options: z.array(
         z.object({
           label: z.string(),
-          description: z.string(),
+          description: z.string().optional(),
           preview: z.string().optional(),
         }),
       ),

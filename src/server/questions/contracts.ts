@@ -88,14 +88,15 @@ const toolOptionSchema = z.strictObject({
     .min(1)
     .refine(nonBlank, "Option labels cannot be blank")
     .describe(
-      "The display text for this option that the user will see and select. Should be concise (1-5 words) and clearly describe the choice.",
+      "Concise option label (1-6 words) that names a choice explained in your timeline message.",
     ),
   description: z
     .string()
     .min(1)
     .refine(nonBlank, "Option descriptions cannot be blank")
+    .optional()
     .describe(
-      "Explanation of what this option means or what will happen if chosen. Useful for providing context about trade-offs or implications.",
+      "Optional brief distinguishing phrase (a few words, not a paragraph). Omit when the label and your timeline message already explain the choice.",
     ),
   preview: z
     .string()
@@ -142,7 +143,7 @@ const toolQuestionSchema = z.strictObject({
     .min(1)
     .refine(nonBlank, "Questions cannot be blank")
     .describe(
-      'The complete question to ask the user. Should be clear, specific, and end with a question mark. Example: "Which library should we use for date formatting?" If multiSelect is true, phrase it accordingly, e.g. "Which features do you want to enable?"',
+      'One short, focused question ending with a question mark. Build on the context in your preceding timeline message instead of repeating it. Example: "Which layout should we use?"',
     ),
   details: z
     .string()
@@ -150,14 +151,14 @@ const toolQuestionSchema = z.strictObject({
     .refine(nonBlank, "Details cannot be blank")
     .optional()
     .describe(
-      "Optional always-visible context displayed directly below the question and above its answer options: a short proposal list or the few facts needed to choose, in a few short lines (under about 400 characters), not in an option preview. Content the user is approving or reviewing goes in artifacts instead. Rendered as Markdown: use `-` bullets for lists and a blank line between paragraphs.",
+      "Omit by default; put background, findings, and trade-offs in your timeline message before calling. Use only for a brief one-line anchor or constraint the user needs next to the options (for example, a target repo or branch). Content the user is approving verbatim goes in artifacts.",
     ),
   artifacts: z
     .array(toolArtifactSchema)
     .max(MAX_ARTIFACTS)
     .optional()
     .describe(
-      "Up to 4 always-visible artifacts shown in full between the details and the options: the exact text, diff, or file the question asks the user to approve or review, such as a PR title and body, a review comment, a commit message, or a patch. The card is the only place the user is sure to see them; text in a message before the call may never be shown.",
+      "Up to 4 verbatim artifacts shown between the question and the options when the user is approving or reviewing exact content (an issue title and body, a review comment, a commit message, a patch, or a file). Leave empty for ordinary decisions; put explanation and trade-offs in your timeline message before calling.",
     ),
   header: z
     .string()
@@ -195,7 +196,7 @@ interface ToolResultQuestion {
   /** The artifacts as shown, the record of exactly what the user answered about. */
   artifacts?: InteractionArtifact[];
   header: string;
-  options: Array<{ label: string; description: string; preview?: string }>;
+  options: Array<{ label: string; description?: string; preview?: string }>;
   multiSelect: boolean;
 }
 

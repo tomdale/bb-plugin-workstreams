@@ -641,13 +641,33 @@ describe("question interaction adapter", () => {
     sessionStorage.clear();
   });
 
-  it("marks the awaiting-answer state with the question's accent, not a label", () => {
+  it("renders the question heading in foreground text without a redundant state label", () => {
     const slot = render(singleSelect);
     expect(slot.queryByRole("status")).toBeNull();
     expect(slot.queryByText("Needs your answer")).toBeNull();
-    expect(slot.getByRole("heading", { level: 2 }).className).toContain(
-      "text-(--ws-needs-input-text)",
-    );
+    const heading = slot.getByRole("heading", { level: 2 });
+    expect(heading.className).toContain("text-foreground");
+    expect(heading.className).not.toContain("text-(--ws-needs-input-text)");
+  });
+
+  it("uses a tighter height cap unless the current question carries artifacts", () => {
+    const plain = render(singleSelect);
+    const plainForm = plain.container.querySelector("[tabindex='-1']")!;
+    expect(plainForm.className).toContain("max-h-[min(24rem,46dvh)]");
+    cleanup();
+    const withArtifact = render({
+      questions: [
+        {
+          ...singleSelect.questions[0]!,
+          artifacts: [
+            { title: "Issue body", format: "text", content: "Details." },
+          ],
+        },
+      ],
+    });
+    const artifactForm =
+      withArtifact.container.querySelector("[tabindex='-1']")!;
+    expect(artifactForm.className).toContain("max-h-[min(30rem,56dvh)]");
   });
 
   it("accepts freeform text in the compact answer field", () => {

@@ -78,7 +78,9 @@ export function buildInteractionPayload(input: ToolInput): InteractionPayload {
         return {
           value: optionValue(index, optionIndex),
           label: option.label,
-          description: option.description,
+          ...(option.description === undefined
+            ? {}
+            : { description: option.description }),
           ...(preview === undefined ? {} : { preview }),
         };
       }),
@@ -238,7 +240,9 @@ export function buildToolResult(
       header: question.shortLabel,
       options: question.options.map((option) => ({
         label: option.label,
-        description: option.description ?? option.label,
+        ...(option.description === undefined
+          ? {}
+          : { description: option.description }),
         ...(option.preview === undefined ? {} : { preview: option.preview }),
       })),
       multiSelect: question.multiSelect,

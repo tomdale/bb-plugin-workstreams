@@ -268,18 +268,11 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                     {q.shortLabel}
                     {q.multiSelect ? " · Select multiple" : ""}
                   </p>
-                  <div
-                    role="heading"
-                    aria-level={2}
-                    className={cn(
-                      "font-medium tracking-[-0.006em]",
-                      PROMPT_CLASS,
-                    )}
-                  >
+                  <div role="heading" aria-level={2} className={PROMPT_CLASS}>
                     <Markdown content={q.prompt} className={MARKDOWN_CLASS} />
                   </div>
                   {q.details ? (
-                    <div className="mt-2 text-[13px] leading-[1.5] max-md:pointer-coarse:text-sm">
+                    <div className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
                       <Markdown
                         content={formatQuestionText(q.details)}
                         className={DETAILS_CLASS}
@@ -289,13 +282,13 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                   {q.artifacts?.length ? (
                     <QuestionArtifacts
                       artifacts={q.artifacts}
-                      className={q.details ? "mt-2.5" : "mt-3"}
+                      className="mt-2"
                     />
                   ) : null}
                   {q.options.length ? (
                     <ul
                       aria-label="Options offered"
-                      className="mt-3 space-y-px"
+                      className="mt-2 space-y-px"
                     >
                       {q.options.map((o) => (
                         <li key={o.value}>

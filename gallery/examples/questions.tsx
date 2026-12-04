@@ -36,10 +36,22 @@ const layoutQuestion: Question = {
   id: "gallery-layout",
   shortLabel: "Layout",
   prompt: "Which summary should we preview?",
-  details: "Compare the compact and full summary layouts before choosing one.",
   multiSelect: false,
   allowFreeText: false,
   options: questionOptions,
+};
+
+const focusedQuestion: Question = {
+  id: "gallery-focused",
+  shortLabel: "Card UI",
+  prompt: "How should we update the question card UI?",
+  multiSelect: false,
+  allowFreeText: true,
+  options: [
+    { value: "calm", label: "Calmer docked card (Recommended)" },
+    { value: "inline", label: "Move inline into the timeline" },
+    { value: "prompt-only", label: "Prompt and schema only" },
+  ],
 };
 
 const freeformQuestion: Question = {
@@ -131,7 +143,13 @@ const approvalQuestion: Question = {
 };
 
 type Preset =
-  "options" | "freeform" | "mixed" | "questions" | "long" | "artifacts";
+  | "focused"
+  | "options"
+  | "freeform"
+  | "mixed"
+  | "questions"
+  | "long"
+  | "artifacts";
 type FormState =
   "ready" | "disabled" | "submitting" | "cancel-disabled" | "error";
 
@@ -144,6 +162,8 @@ function questionsFor(preset: Preset, multiple: boolean): Question[] {
       : layoutQuestion.prompt,
   };
   switch (preset) {
+    case "focused":
+      return [focusedQuestion];
     case "freeform":
       return [freeformQuestion];
     case "mixed":
@@ -193,7 +213,9 @@ function historyRecord(status: QuestionHistory["status"]): QuestionHistory {
               multiSelect: question.multiSelect,
               options: question.options.map((option) => ({
                 label: option.label,
-                description: option.description ?? "",
+                ...(option.description
+                  ? { description: option.description }
+                  : {}),
                 preview: option.preview,
               })),
             })),
@@ -228,6 +250,7 @@ type FormVariant = {
 };
 
 const formVariants: readonly FormVariant[] = [
+  { label: "Focused choice (labels only)", preset: "focused" },
   { label: "Single choice", preset: "options" },
   { label: "Multiple choices", preset: "options", multiple: true },
   { label: "Freeform only", preset: "freeform" },

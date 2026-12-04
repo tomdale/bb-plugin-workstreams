@@ -1154,17 +1154,20 @@ supports structured JSON Schema outputs.
 ### Structured question card (`AskUserQuestion`)
 
 When an agent needs a structured decision (and the active provider does not
-supply its own native question tool), `AskUserQuestion` renders an amber card
-above the composer, which stays visible beneath it as it does under a recap
-card. The composer keeps its model, reasoning, service tier, and permission
-controls available while the question is open. Choices apply to the next
-message. Plan mode and read-only permission settings still apply. While the
+supply its own native question tool), `AskUserQuestion` renders a compact card
+above the composer with a lightly tinted `needsInput` border, a neutral surface,
+and foreground text, keeping the composer visible beneath it as a recap card
+does. The agent instructions direct agents to write context, findings, and
+trade-offs in the timeline before calling the tool so the card focuses on the
+decision itself. The composer keeps its model, reasoning, service tier, and
+permission controls available while the question is open. Choices apply to the
+next message. Plan mode and read-only permission settings still apply. While the
 agent is waiting, BB blocks sending from the composer, so **Dismiss** ends the
 wait (below); answering also unblocks it:
 
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
-  multi-select options (with number-key shortcuts and optional Markdown
-  previews) plus an **Other…** freeform input.
+  multi-select options (concise labels, optional short descriptions, number-key
+  shortcuts, and optional Markdown previews) plus an **Other…** freeform input.
 - A question can hold up to `4` artifacts: the exact content it asks you to
   approve or review, such as an issue title and body, a review comment, or a
   patch. The card shows one artifact at a time between the question and its

@@ -139,12 +139,15 @@ and internal rules; its explanation stays neutral. The card is centered and
 constrained to the available thread width. Its compact layout steps its type and
 spacing down together.
 
-A question card uses the `needsInput` token to identify a choice that requires
-the person's input. The question is the largest text in the card; option labels,
-details, and descriptions step down in that order. Options expose radio or
-checkbox roles, keyboard navigation, a clear selected state, and visible
-keyboard focus. Phone controls and text meet the coarse-pointer and iOS
-input-size constraints in `question/question-presentation.tsx`.
+A question card uses a neutral lifted surface, a lightly tinted `needsInput`
+border, and foreground text, leaving visual prominence to the timeline
+explanation above it; the `needsInput` accent marks the active tab underline,
+answered checkmarks, and selected controls. The `15px` semibold question leads
+the card; option labels, optional muted details, and optional descriptions step
+down in that order. Options expose radio or checkbox roles, keyboard navigation,
+a clear selected state, and visible keyboard focus. Phone controls and text meet
+the coarse-pointer and iOS input-size constraints in
+`question/question-presentation.tsx`.
 
 ### Navigation and work identity
 

@@ -50,7 +50,8 @@ import {
 const OTHER_OPTION_LABEL = "Other…";
 const MAX_FREE_TEXT_LENGTH = 4096;
 
-const FOOTER_BUTTON_CLASS = "text-[13px] max-md:pointer-coarse:h-11";
+const FOOTER_BUTTON_CLASS =
+  "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
 
 /**
  * Keeps the displayed draft in the textarea while edits update form state.
@@ -191,7 +192,7 @@ function QuestionTabs({
       </div>
     );
   return (
-    <div className="mb-1.5 flex shrink-0 gap-5 border-b border-border">
+    <div className="mb-1 flex shrink-0 gap-5 border-b border-border/70">
       {steps.map(({ question, index, active, answered }) => (
         <button
           key={question.id}
@@ -201,7 +202,7 @@ function QuestionTabs({
           title={plainText(question.prompt)}
           // The active tab's underline overlays the strip's baseline.
           className={cn(
-            "-mb-px flex min-w-0 max-w-[180px] shrink cursor-pointer items-center gap-1 border-b-2 pb-1.5 pt-0.5 text-[12.5px] font-medium leading-[1.6] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            "-mb-px flex min-w-0 max-w-[180px] shrink cursor-pointer items-center gap-1 border-b-2 pb-1.5 pt-0 text-[12px] font-medium leading-[1.5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
             active
               ? "border-(--ws-needs-input-strong) text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground",
@@ -351,9 +352,7 @@ function QuestionInputBlock({
           id={`${question.id}-prompt`}
           role="heading"
           aria-level={2}
-          // The question carries the card's extra top spacing, so question
-          // tabs, when shown, sit close to the card's top edge.
-          className={cn("pt-2 font-medium tracking-[-0.006em]", PROMPT_CLASS)}
+          className={cn("pt-0.5", PROMPT_CLASS)}
         >
           <Markdown content={question.prompt} className={MARKDOWN_CLASS} />
         </div>
@@ -361,7 +360,7 @@ function QuestionInputBlock({
       {question.details ? (
         <div
           id={`${question.id}-details`}
-          className="mt-2 text-[13px] leading-[1.5] max-md:pointer-coarse:text-sm [text-wrap:pretty]"
+          className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]"
         >
           <Markdown
             content={formatQuestionText(question.details)}
@@ -370,10 +369,7 @@ function QuestionInputBlock({
         </div>
       ) : null}
       {question.artifacts?.length ? (
-        <QuestionArtifacts
-          artifacts={question.artifacts}
-          className={question.details ? "mt-2.5" : "mt-3"}
-        />
+        <QuestionArtifacts artifacts={question.artifacts} className="mt-2" />
       ) : null}
       <div
         role={question.multiSelect ? "group" : "radiogroup"}
@@ -381,7 +377,7 @@ function QuestionInputBlock({
         onKeyDown={question.multiSelect ? undefined : moveRadioSelection}
         className={cn(
           "space-y-px",
-          question.details || question.artifacts?.length ? "mt-3" : "mt-2",
+          question.details || question.artifacts?.length ? "mt-2" : "mt-1.5",
         )}
       >
         {options.map((option: QuestionOption, index) => {
@@ -804,7 +800,12 @@ export function QuestionForm({
         event.preventDefault();
         handleAdvance();
       }}
-      className="flex max-h-[min(36rem,65dvh)] min-h-0 flex-col text-foreground focus-visible:outline-none"
+      className={cn(
+        "flex min-h-0 flex-col text-foreground focus-visible:outline-none",
+        currentQuestion.artifacts?.length
+          ? "max-h-[min(30rem,56dvh)]"
+          : "max-h-[min(24rem,46dvh)]",
+      )}
     >
       {totalQuestions > 1 ? (
         <QuestionTabs
@@ -869,8 +870,9 @@ export function QuestionForm({
             data-ws-question-fade="top"
             className="pointer-events-none absolute -inset-x-2 top-0 h-3"
             style={{
+              // slop-ok: 2 Existing scroll-edge fade cue tested by QuestionCard.test.tsx
               background:
-                "linear-gradient(to bottom, var(--ws-needs-input-surface), transparent), linear-gradient(to bottom, var(--background), transparent)",
+                "linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 2.5%, var(--background)), transparent)",
             }}
           />
         ) : null}
@@ -880,8 +882,9 @@ export function QuestionForm({
             data-ws-question-fade="bottom"
             className="pointer-events-none absolute -inset-x-2 bottom-0 h-7"
             style={{
+              // slop-ok: 2 Existing scroll-edge fade cue tested by QuestionCard.test.tsx
               background:
-                "linear-gradient(to top, var(--ws-needs-input-surface), transparent), linear-gradient(to top, var(--background), transparent)",
+                "linear-gradient(to top, color-mix(in oklab, var(--foreground) 2.5%, var(--background)), transparent)",
             }}
           />
         ) : null}
@@ -889,12 +892,15 @@ export function QuestionForm({
       {/* An edge-to-edge footer strip like the recap card's, offset by the
           card's px-4 py-3 padding; its controls sit on the content's 16px
           insets (the ghost Dismiss's padding is pulled back to match). */}
-      <div className="-mx-4 -mb-3 mt-1.5 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) px-4 py-1.5">
+      <div className="-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5">
         <Button
           type="button"
           size="sm"
           variant="ghost"
-          className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+          className={cn(
+            "-ml-2 px-2 text-muted-foreground hover:text-foreground",
+            FOOTER_BUTTON_CLASS,
+          )}
           disabled={cancelDisabled}
           onClick={onCancel}
         >

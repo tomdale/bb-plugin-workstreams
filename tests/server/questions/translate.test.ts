@@ -24,6 +24,36 @@ const twoOptions = [
 ];
 
 describe("tool input validation", () => {
+  it("accepts options without descriptions and roundtrips through toolInputSchema", () => {
+    const parsed = parseInput({
+      questions: [
+        {
+          question: "Which layout?",
+          header: "Layout",
+          options: [
+            { label: "Docked (Recommended)" },
+            { label: "Inline", description: "Below the message." },
+          ],
+        },
+      ],
+    });
+    const payload = buildInteractionPayload(parsed);
+    expect(payload.questions[0]?.options).toEqual([
+      { value: "q0o0", label: "Docked (Recommended)" },
+      { value: "q0o1", label: "Inline", description: "Below the message." },
+    ]);
+    const result = buildToolResult(payload, {
+      answers: { q0: { selected: ["q0o0"] } },
+    });
+    expect(result.questions[0]?.options).toEqual([
+      { label: "Docked (Recommended)" },
+      { label: "Inline", description: "Below the message." },
+    ]);
+    expect(
+      toolInputSchema.safeParse({ questions: result.questions }).success,
+    ).toBe(true);
+  });
+
   it("defaults multiSelect so a model that omits it gets single-select", () => {
     const parsed = parseInput({
       questions: [{ question: "Which DB?", header: "DB", options: twoOptions }],

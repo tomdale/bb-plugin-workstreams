@@ -151,7 +151,7 @@ describe("provider gating", () => {
                 maxItems: 4,
                 items: {
                   additionalProperties: false,
-                  required: ["label", "description"],
+                  required: ["label"],
                   properties: {
                     label: { minLength: 1, description: expect.any(String) },
                     description: {
@@ -183,6 +183,49 @@ describe("provider gating", () => {
     });
     const result = JSON.parse(await resultText(await answered)) as ToolResult;
     expect(result.questions[0]?.multiSelect).toBe(false);
+  });
+
+  it("accepts options both with and without descriptions", async () => {
+    const host = createHost();
+    const call = host.harness.callAgentTool(TOOL_NAME, {
+      questions: [
+        {
+          question: "Which layout should we use?",
+          header: "Layout",
+          options: [
+            { label: "Calmer docked card (Recommended)" },
+            {
+              label: "Inline in timeline",
+              description: "Scrolls below the explanation.",
+            },
+          ],
+        },
+      ],
+    });
+    await vi.waitFor(() =>
+      expect(host.harness.pendingInteractions).toHaveLength(1),
+    );
+    const pending = host.harness.pendingInteractions[0]!;
+    const payload = pending.payload as InteractionPayload;
+    expect(payload.questions[0]?.options).toEqual([
+      { value: "q0o0", label: "Calmer docked card (Recommended)" },
+      {
+        value: "q0o1",
+        label: "Inline in timeline",
+        description: "Scrolls below the explanation.",
+      },
+    ]);
+    host.harness.submitInteraction(pending.id, {
+      answers: { q0: { selected: ["q0o0"] } },
+    });
+    const result = JSON.parse(await resultText(await call)) as ToolResult;
+    expect(result.questions[0]?.options).toEqual([
+      { label: "Calmer docked card (Recommended)" },
+      {
+        label: "Inline in timeline",
+        description: "Scrolls below the explanation.",
+      },
+    ]);
   });
 });
 

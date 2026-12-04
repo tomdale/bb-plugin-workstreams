@@ -3,36 +3,34 @@ import { cn } from "@/lib/utils";
 import type { QuestionShortcut } from "./question-form-host.tsx";
 
 export const QUESTION_CARD_CLASS =
-  "@container/question relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) px-4 py-3 text-foreground";
+  "@container/question relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
-// The card's type scale, largest to smallest: the question (in the card's
-// amber accent, which replaces a separate state label; a lighter amber than
-// the border so it stays legible as text), option labels, details,
-// then option descriptions. On a phone (a viewport under 768px with a coarse
+// The card's type scale, largest to smallest: the question in foreground text
+// (15px semibold; amber stays on the border tint, active tab underline, and
+// selected indicators), option labels, optional one-line details, then optional
+// option descriptions. On a phone (a viewport under 768px with a coarse
 // pointer) the text follows BB's own rule and takes the next token up: the
-// question is 22px, labels `text-base`, the timeline's size, and the
-// rest `text-sm`. The answer field must be at least 16px or iOS zooms the page
-// when it takes focus.
+// question is 17px, labels `text-base`, and the rest `text-sm`. The answer
+// field must be at least 16px or iOS zooms the page when it takes focus.
 export const PROMPT_CLASS =
-  "text-[20px] leading-[1.3] text-(--ws-needs-input-text) max-md:pointer-coarse:text-[22px] [text-wrap:pretty]";
+  "text-[15px] leading-[1.4] font-semibold tracking-[-0.008em] text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]";
 // The renderer's root sets its own size and color, so the root takes the
 // prompt's here, and code chips stay in the foreground color for legibility.
 export const MARKDOWN_CLASS =
   "!text-inherit !text-[length:inherit] !leading-[inherit] [&_*]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!m-0 [&_code]:!rounded [&_code]:!px-[3px] [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
 // The host renderer gives every element its own color, size, and margins, as
-// it does for chat messages. Details are context for the choice below them, so
-// they sit a step below the question and the option labels in size and compact
-// spacing, at full brightness so they stay easy to read. Top-level list text
-// lines up with the option labels (see OPTION_TEXT_INDENT), bold stays below
-// the question's weight, and headings sit tight to their paragraphs.
+// it does for chat messages. Details inherit their container's color (muted in
+// question cards, foreground in PR review steps) while keeping links and inline
+// code legible. Top-level list text lines up with the option labels (see
+// OPTION_TEXT_INDENT), bold stays below the question's weight, and headings sit
+// tight to their paragraphs.
 export const DETAILS_CLASS =
-  "!text-[length:inherit] !leading-[inherit] [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-[3px] [&_code]:!py-px [&_code]:!text-[0.923em]";
+  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_li]:!text-inherit [&_ul]:!text-inherit [&_ol]:!text-inherit [&_strong]:!text-inherit [&_:is(h1,h2,h3,h4,h5,h6)]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-[3px] [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
 // Agents put paths and URLs in option text; wrap them rather than overflow.
-// Footer buttons match the details text size, and reach 44px on a phone.
 export const LABEL_CLASS =
-  "text-[13.5px] leading-[1.4] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
+  "text-[13.5px] leading-[1.38] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
 const DESCRIPTION_CLASS =
-  "text-[12px] leading-[1.45] max-md:pointer-coarse:text-sm [text-wrap:pretty] [overflow-wrap:anywhere]";
+  "text-[12px] leading-[1.4] max-md:pointer-coarse:text-sm [text-wrap:pretty] [overflow-wrap:anywhere]";
 // The radio (14px, 18px on a phone) plus its 10px gap: where option text
 // starts. Details lists, option previews, and the answer field align to it.
 export const OPTION_TEXT_INDENT = "ml-6 max-md:pointer-coarse:ml-7";
@@ -75,7 +73,7 @@ export function QuestionOptionRow({
         readOnly
           ? "cursor-default"
           : "cursor-pointer hover:bg-state-hover hover:duration-0",
-        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 disabled:cursor-default disabled:hover:bg-transparent max-md:pointer-coarse:py-[11px]",
+        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1 text-left transition-colors duration-150 disabled:cursor-default disabled:hover:bg-transparent max-md:pointer-coarse:py-[11px]",
       )}
     >
       <span
@@ -118,7 +116,7 @@ export function QuestionOptionRow({
       {shortcut ? (
         <kbd
           aria-hidden="true"
-          className="mt-px shrink-0 text-xs font-medium tabular-nums text-muted-foreground max-md:pointer-coarse:hidden"
+          className="mt-0.5 shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground max-md:pointer-coarse:hidden"
         >
           {shortcut.label}
         </kbd>
