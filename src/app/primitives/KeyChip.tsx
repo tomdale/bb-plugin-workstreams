@@ -23,9 +23,9 @@ export function KeyChip({
     <kbd
       className={cn(
         inline
-          ? "rounded-[3px] border border-border px-1 font-sans"
+          ? "rounded-sm border border-border px-1 font-sans"
           : [
-              "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[4px] border px-1 font-sans text-[11px] font-medium not-italic transition-colors max-md:pointer-coarse:hidden",
+              "inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-sm border px-1 font-sans text-[11px] font-medium not-italic transition-colors max-md:pointer-coarse:hidden",
               bright
                 ? "border-foreground/40 text-foreground"
                 : "border-border text-muted-foreground",

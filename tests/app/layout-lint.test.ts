@@ -38,10 +38,14 @@ const EXEMPT_FILES = new Set(["src/app/theme/tokens.css"]);
 const EXEMPT_PREFIX = "src/app/layout/";
 
 /**
- * Legacy and intentionally separate layout tokens. Each entry must still match
- * so the list shrinks as surfaces adopt src/app/layout/.
+ * Permanent layout exemptions grouped by invariant. Active Workstreams UI has
+ * zero remaining legacy drift entries; every exemption below must still match
+ * in source so the list never accumulates dead entries.
  */
-const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
+type Exemption = { file: string; tokens: readonly string[]; reason: string };
+
+/** Locked visual baseline preserved from the typography system. */
+const RECAP_DATUM_EXEMPT: readonly Exemption[] = [
   {
     file: "src/app/composer/RecapCard.tsx",
     tokens: [
@@ -52,51 +56,6 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
       "rounded-[3px]",
     ],
     reason: "RecapCard preserves its existing visual datum",
-  },
-  {
-    file: "src/app/composer/picker-options.tsx",
-    tokens: ["py-[0.3125rem]"],
-    reason: "matches BB native composer picker row padding",
-  },
-  {
-    file: "src/app/debug/WindowClipOverlay.tsx",
-    tokens: ["rounded-[2px]"],
-    reason: "window clip screenshot selection outline",
-  },
-  {
-    file: "src/app/page/organize/OrganizeTab.tsx",
-    tokens: [
-      "grid-cols-[auto_minmax(0,1fr)]",
-      "grid-cols-[minmax(0,1fr)_9.5rem_13.5rem]",
-    ],
-    reason: "Organize suggestion ledger column tracks",
-  },
-  {
-    file: "src/app/page/queue/QueueItem.tsx",
-    tokens: [
-      "gap-[7px]",
-      "pb-[9px]",
-      "px-[17px]",
-      "px-[21px]",
-      "py-[13px]",
-      "rounded-[10px]",
-    ],
-    reason: "Queue drum card optical geometry",
-  },
-  {
-    file: "src/app/primitives/KeyChip.tsx",
-    tokens: ["rounded-[3px]", "rounded-[4px]"],
-    reason: "keyboard shortcut keycap radii",
-  },
-  {
-    file: "src/app/question/question-form.tsx",
-    tokens: ["px-[3px]", "py-[18px]"],
-    reason: "Question card step dots and coarse-pointer hit area",
-  },
-  {
-    file: "src/app/question/question-presentation.tsx",
-    tokens: ["mt-[2.5px]", "mt-[2px]", "px-[3px]", "py-[11px]"],
-    reason: "Question card radio alignment and coarse-pointer row padding",
   },
   {
     file: "src/app/recap/RecapSettings.tsx",
@@ -112,6 +71,92 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
     ],
     reason: "RecapCard preserves its existing visual datum",
   },
+];
+
+/** Sidebar spring collapse height math and ledger geometry (SIDEBAR_GEOMETRY). */
+const SIDEBAR_GEOMETRY_EXEMPT: readonly Exemption[] = [
+  {
+    file: "src/app/sidebar/Row.tsx",
+    tokens: ["gap-y-[1px]"],
+    reason: "sidebar row uses SIDEBAR_GEOMETRY spring heights",
+  },
+  {
+    file: "src/app/sidebar/RowPullRequestBadge.tsx",
+    tokens: ["mt-[3px]"],
+    reason: "sidebar row optical badge alignment",
+  },
+  {
+    file: "src/app/sidebar/SuggestionMiniatures.tsx",
+    tokens: ["mt-[34px]"],
+    reason: "sidebar suggestion miniature alignment",
+  },
+  {
+    file: "src/app/sidebar/SuggestionsReview.tsx",
+    tokens: ["grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_4.5rem]"],
+    reason: "sidebar suggestion review ledger columns",
+  },
+  {
+    file: "src/app/sidebar/ThreadList.tsx",
+    tokens: ["gap-[10px]"],
+    reason: "sidebar sticky stack gap matched to SpringCollapse math",
+  },
+];
+
+/** Fixed-column tabular data matrices. */
+const DATA_MATRIX_EXEMPT: readonly Exemption[] = [
+  {
+    file: "src/app/page/organize/OrganizeTab.tsx",
+    tokens: [
+      "grid-cols-[auto_minmax(0,1fr)]",
+      "grid-cols-[minmax(0,1fr)_9.5rem_13.5rem]",
+    ],
+    reason: "Organize suggestion ledger column tracks",
+  },
+  {
+    file: "src/app/settings/FeatureSettings.tsx",
+    tokens: ["grid-cols-[minmax(0,1fr)_5rem_5rem]"],
+    reason: "settings matrix columns",
+  },
+  {
+    file: "src/app/settings/UsageSettings.tsx",
+    tokens: ["grid-cols-[minmax(0,1fr)_6rem_6rem]"],
+    reason: "settings matrix columns",
+  },
+];
+
+/** Specialized optical chrome and host-parity controls. */
+const OPTICAL_CHROME_EXEMPT: readonly Exemption[] = [
+  {
+    file: "src/app/composer/picker-options.tsx",
+    tokens: ["py-[0.3125rem]"],
+    reason: "matches BB native composer picker row padding",
+  },
+  {
+    file: "src/app/debug/WindowClipOverlay.tsx",
+    tokens: ["rounded-[2px]"],
+    reason: "window clip screenshot selection outline",
+  },
+  {
+    file: "src/app/page/queue/QueueItem.tsx",
+    tokens: [
+      "gap-[7px]",
+      "pb-[9px]",
+      "px-[17px]",
+      "px-[21px]",
+      "py-[13px]",
+      "rounded-[10px]",
+    ],
+    reason: "Queue drum card optical geometry",
+  },
+  {
+    file: "src/app/usage/SpendChart.tsx",
+    tokens: ["rounded-t-[1px]"],
+    reason: "bar chart segment top corner",
+  },
+];
+
+/** Fork-only structured replies bound to RecapCard's 3.25rem gutter and 13rem comparison columns. */
+const STRUCTURED_REPLY_EXEMPT: readonly Exemption[] = [
   {
     file: "src/app/reply/ActionsBody.tsx",
     tokens: ["grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]"],
@@ -161,51 +206,14 @@ const ALLOWED: { file: string; tokens: readonly string[]; reason: string }[] = [
     tokens: ["grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]"],
     reason: "structured reply uses RecapCard label gutter",
   },
-  {
-    file: "src/app/settings/FeatureSettings.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_5rem_5rem]"],
-    reason: "settings matrix columns",
-  },
-  {
-    file: "src/app/settings/UsageSettings.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_6rem_6rem]"],
-    reason: "settings matrix columns",
-  },
-  {
-    file: "src/app/settings/ui.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_auto_1.75rem]"],
-    reason: "settings control row grid",
-  },
-  {
-    file: "src/app/sidebar/Row.tsx",
-    tokens: ["gap-y-[1px]"],
-    reason: "sidebar row uses SIDEBAR_GEOMETRY spring heights",
-  },
-  {
-    file: "src/app/sidebar/RowPullRequestBadge.tsx",
-    tokens: ["mt-[3px]"],
-    reason: "sidebar row optical badge alignment",
-  },
-  {
-    file: "src/app/sidebar/SuggestionMiniatures.tsx",
-    tokens: ["mt-[34px]"],
-    reason: "sidebar suggestion miniature alignment",
-  },
-  {
-    file: "src/app/sidebar/SuggestionsReview.tsx",
-    tokens: ["grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_4.5rem]", "py-[7px]"],
-    reason: "sidebar suggestion review table",
-  },
-  {
-    file: "src/app/sidebar/ThreadList.tsx",
-    tokens: ["gap-[10px]"],
-    reason: "sidebar sticky stack gap matched to SpringCollapse math",
-  },
-  {
-    file: "src/app/usage/SpendChart.tsx",
-    tokens: ["rounded-t-[1px]"],
-    reason: "bar chart segment top corner",
-  },
+];
+
+const ALLOWED: readonly Exemption[] = [
+  ...RECAP_DATUM_EXEMPT,
+  ...SIDEBAR_GEOMETRY_EXEMPT,
+  ...DATA_MATRIX_EXEMPT,
+  ...OPTICAL_CHROME_EXEMPT,
+  ...STRUCTURED_REPLY_EXEMPT,
 ];
 
 function sourceFiles(dir: string): string[] {

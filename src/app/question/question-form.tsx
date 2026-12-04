@@ -161,7 +161,7 @@ function QuestionTabs({
               aria-current={active ? "step" : undefined}
               aria-label={`${question.shortLabel}${answered ? ", answered" : ""}`}
               title={plainText(question.prompt)}
-              className="group flex cursor-pointer items-center px-[3px] py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-[18px]"
+              className="group flex cursor-pointer items-center px-1 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
             >
               <span
                 className={cn(

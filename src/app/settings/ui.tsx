@@ -331,10 +331,10 @@ export function CompactSettingRow({
   accessory?: ReactNode;
 }) {
   return (
-    <div className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto_1.75rem] items-center gap-3">
-      <p className="min-w-0 truncate text-sm text-foreground">{label}</p>
-      <div className="flex min-w-24 justify-end">{accessory}</div>
-      <div className="flex justify-end">{control}</div>
+    <div className="flex min-h-8 items-center gap-3">
+      <p className="min-w-0 flex-1 truncate text-sm text-foreground">{label}</p>
+      <div className="flex min-w-24 shrink-0 justify-end">{accessory}</div>
+      <div className="flex w-7 shrink-0 justify-end">{control}</div>
     </div>
   );
 }

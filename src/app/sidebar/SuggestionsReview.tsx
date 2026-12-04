@@ -840,7 +840,7 @@ export function SuggestionsReview({
                   <button
                     ref={trigger}
                     type="button"
-                    className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-[7px] text-left text-[13px] leading-[18px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-left text-[13px] leading-[18px] text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="min-w-0 flex-1">{title}</span>
                     {open.length > 1 && position >= 0 ? (
@@ -873,7 +873,7 @@ export function SuggestionsReview({
                           key={item.id}
                           className={cn(
                             MENU_ITEM_CLASS,
-                            "items-start py-[7px] text-[13px] leading-[18px]",
+                            "items-start py-2 text-[13px] leading-[18px]",
                             item.kind === "outdated" &&
                               "text-muted-foreground/70",
                           )}
