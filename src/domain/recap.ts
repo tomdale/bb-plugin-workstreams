@@ -9,6 +9,7 @@ import {
   recapMarkdownSpans,
 } from "./recapFileLinks.ts";
 import { COMMIT_HASH_PATTERN, isCommitHash } from "./commitHash.ts";
+import { exactThreadMention, splitThreadMentions } from "./threadMentions.ts";
 import type { AgentReport, StoredAnalysis, WorkState } from "./analysis.ts";
 
 export const RECAP_TOOL = "WorkstreamsRecap";
@@ -661,41 +662,64 @@ export function fileTarget(
   return files.hostId ? { kind: "host", hostId: files.hostId, path } : null;
 }
 
-/** A piece of a recap line: Markdown, or a commit hash the card renders itself. */
+/** A piece of a recap line: Markdown, a commit hash, or a thread mention the card renders itself. */
 type RecapSegment =
-  { kind: "markdown"; text: string } | { kind: "sha"; sha: string };
+  | { kind: "markdown"; text: string }
+  | { kind: "sha"; sha: string }
+  | { kind: "thread"; threadId: string };
 
 /**
- * Splits a recap line around commit hashes. A code span holding only a hash
- * counts as a hash; other code spans and link syntax stay whole for Markdown.
+ * Splits a recap line around `@thread:<id>` mentions and commit hashes. A code
+ * span holding only a mention or hash counts as that token; other code spans
+ * and link syntax stay whole for Markdown.
  */
 export function recapSegments(text: string): RecapSegment[] {
   text = normalizeRecapFileLinks(text);
   const segments: RecapSegment[] = [];
   let markdown = "";
   let last = 0;
-  const scan = (chunk: string) => {
+  const flushMarkdown = () => {
+    if (!markdown) return;
+    segments.push({ kind: "markdown", text: markdown });
+    markdown = "";
+  };
+  const scanHashes = (chunk: string) => {
     let at = 0;
     for (const match of chunk.matchAll(COMMIT_HASH_PATTERN)) {
       markdown += chunk.slice(at, match.index);
-      if (markdown) segments.push({ kind: "markdown", text: markdown });
-      markdown = "";
+      flushMarkdown();
       segments.push({ kind: "sha", sha: match[1]! });
       at = match.index + match[0].length;
     }
     markdown += chunk.slice(at);
   };
+  const scan = (chunk: string) => {
+    for (const part of splitThreadMentions(chunk)) {
+      if (typeof part === "string") {
+        scanHashes(part);
+      } else {
+        flushMarkdown();
+        segments.push({ kind: "thread", threadId: part.threadId });
+      }
+    }
+  };
   for (const span of recapMarkdownSpans(text)) {
     scan(text.slice(last, span.index));
-    const sha = /^`\s*([0-9a-f]{7,40})\s*`$/.exec(span.text)?.[1];
-    if (sha && isCommitHash(sha)) {
-      if (markdown) segments.push({ kind: "markdown", text: markdown });
-      markdown = "";
+    const codeInner = /^`([^`]+)`$/.exec(span.text)?.[1];
+    const threadId = codeInner ? exactThreadMention(codeInner) : null;
+    const sha = codeInner?.trim();
+    if (threadId) {
+      flushMarkdown();
+      segments.push({ kind: "thread", threadId });
+    } else if (sha && /^[0-9a-f]{7,40}$/.test(sha) && isCommitHash(sha)) {
+      flushMarkdown();
       segments.push({ kind: "sha", sha });
-    } else markdown += span.text;
+    } else {
+      markdown += span.text;
+    }
     last = span.index + span.text.length;
   }
   scan(text.slice(last));
-  if (markdown) segments.push({ kind: "markdown", text: markdown });
+  flushMarkdown();
   return segments;
 }

@@ -885,12 +885,14 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
     It can also offer **Next actions**, typically a retry (such as **Try
     again**) you click once you have cleared the blocker. Use a question card
     when the agent needs a specific choice.
-- **Interactive tokens:** `@thread:<id>` mentions appear as clickable thread
-  chips, and Git commit hashes (`7–40` hex characters with both letters and
-  digits) appear as shortened commit links. Clicking a commit hash opens
-  Workstreams' Commit side-panel tab with commit details, diffs from `bb--git`,
-  a Copy SHA button, and a GitHub link when `origin` points to GitHub. Without a
-  Git workspace, clicking copies the hash instead.
+- **Interactive tokens:** Workstreams renders `@thread:<id>` mentions (including
+  code-wrapped ones) as status-tinted thread chips. Hovering or focusing a chip
+  opens a popover with the thread's full title, workstream, status, summary, and
+  linked pull requests. Git commit hashes (`7–40` hex characters with both
+  letters and digits) appear as shortened commit links. Clicking a commit hash
+  opens Workstreams' Commit side-panel tab with commit details, diffs from
+  `bb--git`, a Copy SHA button, and a GitHub link when `origin` points to
+  GitHub. Without a Git workspace, clicking copies the hash instead.
 - **Next actions:** Up to `3` follow-up actions. After completed work, agents
   surface concrete useful recommendations and unresolved optional improvements
   as self-contained actions, including recommendations in the reply. Agents
@@ -958,11 +960,12 @@ it is on:
   scrollback history. Workstreams shows the full recap card on turns without a
   brief, **Waiting** turns, and late-arriving briefs waiting on **Show brief**.
 - Interactive elements match the recap card: `@thread:<id>` mentions (including
-  code-wrapped ones) draw as clickable thread chips, lowercase commit hashes
-  open BB's Commit side-panel tab (or copy the hash without a Git workspace),
-  file links open BB's file preview (workspace-relative or host paths, with
-  optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
-  Copy button. GitHub pull request references use
+  code-wrapped ones) render as status-tinted thread chips with the shared hover
+  popover (also used in Activity entries and waiting-agent rows), lowercase
+  commit hashes open BB's Commit side-panel tab (or copy the hash without a Git
+  workspace), file links open BB's file preview (workspace-relative or host
+  paths, with optional line ranges), HTTP(S) URLs open directly, and code
+  excerpts include a Copy button. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the brief
   (`#number` in the thread's primary repository and `repo#number` across

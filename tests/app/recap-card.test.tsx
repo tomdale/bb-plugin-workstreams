@@ -1773,7 +1773,7 @@ it.each([false, true])(
   },
 );
 
-it("opens the Commit tab for commit hashes and leaves thread mentions to BB's Markdown", async () => {
+it("opens the Commit tab for commit hashes and renders thread mentions as styled chips", async () => {
   const slot = await mount({
     recap: { latest: ["Pushed cef48186269c for @thread:other"] },
     openTab: () => true,
@@ -1781,8 +1781,12 @@ it("opens the Commit tab for commit hashes and leaves thread mentions to BB's Ma
   await slot.findByRole("region", { name: "Latest recap" });
   const sha = slot.getByRole("button", { name: "Open commit cef48186269c" });
   expect(sha.textContent).toBe("cef4818");
-  expect(slot.queryByRole("link")).toBeNull();
-  expect(slot.getByText(/@thread:other/)).toBeTruthy();
+  const threadChip = slot.getByRole("link", { name: "Title other" });
+  expect(threadChip.classList.contains("ws-thread-chip")).toBe(true);
+  expect(threadChip.dataset.docThread).toBe("other");
+  expect(threadChip.getAttribute("href")).toBe(
+    "/projects/proj_1/threads/other",
+  );
 
   fireEvent.click(sha);
   expect(slot.inspection.experimental_panelCalls).toEqual([

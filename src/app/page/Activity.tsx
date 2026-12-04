@@ -28,7 +28,7 @@ import { useDebugMode } from "../debug/debug.ts";
 import { ghostButton, secondaryButton } from "./controls.ts";
 import { CallRow } from "./CallRow.tsx";
 import { ActivityTerm } from "./ActivityTerm.tsx";
-import { ActivityThreadLink } from "./ActivityThreadLink.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { SelectField } from "../SelectField.tsx";
@@ -125,7 +125,7 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
           {entry.threads.length ? (
             <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
               {entry.threads.map((thread) => (
-                <ActivityThreadLink
+                <ThreadChip
                   key={thread.id}
                   threadId={thread.id}
                   fallback={thread.name}

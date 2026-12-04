@@ -131,12 +131,18 @@ describe("PostTurnDocuments", () => {
       },
     ]);
     await waitFor(() => expect(drawn(target)).toHaveLength(1));
-    expect(
-      target.querySelector('a[href$="/threads/thr_ahqvgud24k"]'),
-    ).not.toBeNull();
-    expect(
-      target.querySelector('a[href$="/threads/thr_worker9"]'),
-    ).not.toBeNull();
+    const firstChip = target.querySelector<HTMLAnchorElement>(
+      'a.ws-thread-chip[data-doc-thread="thr_ahqvgud24k"]',
+    );
+    const secondChip = target.querySelector<HTMLAnchorElement>(
+      'a.ws-thread-chip[data-doc-thread="thr_worker9"]',
+    );
+    expect(firstChip?.getAttribute("href")).toMatch(
+      /\/threads\/thr_ahqvgud24k$/,
+    );
+    expect(firstChip?.hasAttribute("data-inline")).toBe(true);
+    expect(secondChip?.getAttribute("href")).toMatch(/\/threads\/thr_worker9$/);
+    expect(secondChip?.hasAttribute("data-inline")).toBe(true);
     expect(target.textContent).not.toContain("@thread:");
     expect(target.textContent).toContain("dormant-path");
   });

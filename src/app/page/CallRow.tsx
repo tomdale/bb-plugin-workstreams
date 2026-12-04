@@ -11,7 +11,7 @@ import { InspectButton } from "../debug/InspectButton.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { modelCallSubject } from "../debug/subjects.ts";
 import { ActivityTerm } from "./ActivityTerm.tsx";
-import { ActivityThreadLink } from "./ActivityThreadLink.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 
 const EVENT: Record<TraceKind, { label: string; description: string }> = {
   start: {
@@ -270,7 +270,7 @@ export const CallRow = memo(function CallRow({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span>Related threads:</span>
               {trace.threads.map((id) => (
-                <ActivityThreadLink key={id} threadId={id} />
+                <ThreadChip key={id} threadId={id} />
               ))}
             </div>
           ) : null}

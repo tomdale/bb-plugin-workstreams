@@ -60,7 +60,7 @@ import {
 } from "./recapMotion.ts";
 import { WaitingPullRequestWatches } from "./WaitingPullRequestWatches.tsx";
 import { useContinuing } from "./useContinuing.ts";
-import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import {
   useSidebarThread,
   useSidebarThreadsById,
@@ -158,11 +158,11 @@ const MARKDOWN_CLASS =
   "text-inherit [&_*]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!m-0 [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em]";
 
 /**
- * One recap line through BB's markdown, so inline code, emphasis, links, and
- * thread mentions survive. BB's Markdown leaves commit hashes as text, so
- * those segments render here between inline Markdown runs. The
- * overrides keep BB's paragraph and code styles inside the recap's type
- * scale.
+ * One recap line through BB's markdown, so inline code, emphasis, and links
+ * survive. Commit hashes and `@thread:<id>` mentions render here between
+ * inline Markdown runs so they match Turn Briefs' commit links and thread
+ * chips. The overrides keep BB's paragraph and code styles inside the recap's
+ * type scale.
  */
 export const RecapText = memo(function RecapText({
   text,
@@ -190,6 +190,15 @@ export const RecapText = memo(function RecapText({
       {segments.map((segment, index) => {
         if (segment.kind === "sha")
           return <Sha key={index} sha={segment.sha} />;
+        if (segment.kind === "thread")
+          return (
+            <ThreadChip
+              key={index}
+              threadId={segment.threadId}
+              fallback={segment.threadId}
+              inline
+            />
+          );
         // Markdown trims its source, so edge spaces are kept outside it.
         const body = segment.text.trim();
         return (
@@ -446,7 +455,7 @@ function WaitingAgents({ agents }: { agents: readonly WaitingAgent[] }) {
           >
             <StatusDot size="sm" tone={AGENT_DOT[view.tone]} />
             <span className="flex min-w-0 max-w-[45%] shrink-0">
-              <ActivityThreadLink
+              <ThreadChip
                 threadId={agent.threadId}
                 fallback={view.title ?? "Agent thread"}
                 href={view.href ?? undefined}

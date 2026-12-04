@@ -69,7 +69,7 @@ import { fileTarget } from "../../domain/recap.ts";
 import { evidenceFilePath } from "./status.tsx";
 import { Hint } from "../Hint.tsx";
 import { mutationTargetElement } from "../mutationRecords.ts";
-import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { PullRequestPopover } from "../pullRequests/PullRequestPopover.tsx";
 import {
   pullRequestCue,
@@ -180,7 +180,7 @@ class Boundary extends Component<
 }
 
 const drawThread = (threadId: string) => (
-  <ActivityThreadLink threadId={threadId} fallback={threadId} />
+  <ThreadChip threadId={threadId} fallback={threadId} inline />
 );
 
 const drawSha = (sha: string) => <Sha sha={sha} />;

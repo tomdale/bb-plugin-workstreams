@@ -313,21 +313,18 @@ function ThreadChip({ threadId }: { threadId: string }) {
     return (
       <span
         data-doc-thread={threadId}
-        className="-my-[0.5em] inline-flex max-w-[16rem] items-baseline gap-0.5 rounded-full border border-border bg-surface-raised/50 py-0.5 pl-1 pr-1.5 align-middle text-[11px] font-normal leading-4 text-foreground" /* slop-ok: 2 Matches BB's native thread mention chip */
+        data-tone="muted"
+        data-inline=""
+        className="ws-thread-chip ws-thread-toned"
       >
-        <Glyph
-          path={USER}
-          className="size-3 shrink-0 self-center text-muted-foreground"
-        />
+        <span className="ws-thread-chip-icon" aria-hidden="true">
+          <Glyph path={USER} className="size-[0.95em]" />
+        </span>
         <span className="min-w-0 truncate">{threadId}</span>
       </span>
     );
   }
-  return (
-    <span className="-my-[0.5em] inline-block max-w-[16rem] align-middle leading-none [&>a]:text-[0.85em]">
-      {mention(threadId)}
-    </span>
-  );
+  return <>{mention(threadId)}</>;
 }
 
 /**

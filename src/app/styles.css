@@ -998,6 +998,105 @@ button.ws-brief-pr-chip:focus-visible {
   }
 }
 
+/* A thread reference's tone (`data-tone`), matching Workstreams' semantic
+   status tokens for chips and hover popovers. */
+.ws-thread-toned {
+  --ws-thread-tone: var(--muted-foreground);
+}
+.ws-thread-toned[data-tone="complete"] {
+  --ws-thread-tone: var(--ws-complete-text);
+}
+.ws-thread-toned[data-tone="working"] {
+  --ws-thread-tone: var(--ws-info-text);
+}
+.ws-thread-toned[data-tone="needs-input"] {
+  --ws-thread-tone: var(--ws-needs-input-text);
+}
+.ws-thread-toned[data-tone="blocked"] {
+  --ws-thread-tone: var(--ws-blocked-text);
+}
+.ws-thread-toned[data-tone="failed"] {
+  --ws-thread-tone: var(--ws-failed-text);
+}
+.ws-thread-toned[data-tone="waiting"] {
+  --ws-thread-tone: var(--ws-waiting-text);
+}
+
+/* Thread reference chip shared across Turn Briefs, Recap cards, Activity, and
+   model call details: borderless 5px chip with a faint wash of the thread's
+   status color (`ws-thread-toned`), matching `.ws-brief-pr-chip`. */
+.ws-thread-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  margin: -0.15em 0;
+  padding: 1px 6px 1px 5px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: color-mix(in oklab, var(--ws-thread-tone) 11%, transparent);
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--foreground);
+  text-decoration: none;
+  vertical-align: baseline;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.ws-thread-chip[data-inline] {
+  max-width: min(100%, 18rem);
+}
+.ws-thread-chip[data-tone="muted"] {
+  background: color-mix(in oklab, var(--muted) 72%, transparent);
+}
+[data-doc-headline] .ws-thread-chip {
+  font-size: 0.8em;
+  vertical-align: 1px;
+}
+a.ws-thread-chip,
+button.ws-thread-chip {
+  cursor: pointer;
+}
+a.ws-thread-chip:hover,
+button.ws-thread-chip:hover {
+  background: color-mix(in oklab, var(--ws-thread-tone) 18%, transparent);
+  text-decoration: none;
+}
+a.ws-thread-chip[data-tone="muted"]:hover,
+button.ws-thread-chip[data-tone="muted"]:hover {
+  background: var(
+    --state-hover,
+    color-mix(in oklab, var(--muted) 92%, transparent)
+  );
+}
+a.ws-thread-chip:focus-visible,
+button.ws-thread-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ws-thread-chip-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--ws-thread-tone);
+}
+.ws-thread-chip-icon > * {
+  width: 0.95em;
+  height: 0.95em;
+}
+.ws-thread-pop-status {
+  color: var(--ws-thread-tone);
+}
+@media (pointer: coarse) {
+  .ws-thread-chip {
+    padding: 2px 8px 2px 6px;
+  }
+}
+
 /* A sidebar thread row's clickable linked pull request badge: status-colored
    icon paired with the neutral muted #ID (and +N more). Always pointer-events:
    auto so it remains clickable over the full-bleed row anchor. */
