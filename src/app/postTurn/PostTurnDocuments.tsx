@@ -65,6 +65,7 @@ import {
   openThreadFilePreview,
   openThreadUrl,
 } from "../commit/panel.ts";
+import { useGoalContext } from "../goalContext.ts";
 import { useReplyWorkspace } from "../reply/workspace.ts";
 import { useDockedTurn } from "../reply/useDockedTurn.ts";
 import {
@@ -249,6 +250,8 @@ function DocumentPanel({
   const ref = parseAssistantRowId(item.messageId);
   const threadId = ref?.threadId ?? null;
   const turnId = ref?.turnId ?? null;
+  const goalContext = useGoalContext(threadId);
+  const workstream = goalContext ? goalContext.workstream : item.workstream;
   const docked = useDockedTurn(threadId, turnId);
   const [showOriginal, setShowOriginal] = useState(lateArrival);
   const [toggled, setToggled] = useState(false);
@@ -399,7 +402,7 @@ function DocumentPanel({
         <DocumentInteractionsContext.Provider value={interactions}>
           <DocumentView
             document={item.document}
-            workstream={item.workstream}
+            workstream={workstream}
             plan={isPlanDocument(item.document) ? plan : undefined}
             showVerdict={docked === false}
             original={

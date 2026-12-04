@@ -47,7 +47,14 @@ function row(id: string, parent: HTMLElement = document.body, column = true) {
 }
 
 function mount(
-  items: () => { messageId: string; document: unknown }[],
+  items: () => {
+    messageId: string;
+    document: unknown;
+    workstream?: {
+      name: string;
+      color: { hue: number; level: -1 | 0 | 1 } | null;
+    } | null;
+  }[],
   enabled = () => true,
 ) {
   const presentations = vi.fn(async ({ threadId }: { threadId: string }) => ({
@@ -1289,5 +1296,133 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(rows[1]?.querySelector("blockquote")?.textContent).toContain(
       "forwardRequest",
     );
+  });
+
+  it("inherits the workstream accent color across brief title and headings without dimming the subtitle", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "complete",
+        headline: "Updated Turn Brief heading hierarchy and accents",
+      },
+      lead: "The subtitle renders at full foreground contrast instead of dimmed muted text.",
+      leadPoints: ["Bullet points stay full contrast with accented markers."],
+      modules: [
+        {
+          type: "rows",
+          title: "Summary",
+          items: [{ label: "Scope", text: "Brief header and modules" }],
+        },
+        {
+          type: "findings",
+          title: "Key findings",
+          items: [{ kind: "win", summary: "Contrast verified" }],
+        },
+        {
+          type: "comparison",
+          title: "Options",
+          columns: ["Option", "Notes"],
+          rows: [
+            { cells: ["Workstream accent", "Unified"], recommended: true },
+          ],
+        },
+        {
+          type: "review",
+          items: ["Inspect the header card in dark and light themes."],
+        },
+        {
+          type: "discussion",
+          title: "Background",
+          paragraphs: ["Details stay tucked under the disclosure."],
+        },
+      ],
+    };
+    mount(() => [
+      {
+        messageId: T1,
+        workstream: { name: "Workstreams", color: { hue: 215, level: 0 } },
+        document: brief,
+      },
+    ]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+
+    const briefEl = target.querySelector<HTMLElement>("[data-ws-brief]")!;
+    expect(briefEl.hasAttribute("data-ws-accented")).toBe(true);
+    expect(briefEl.style.getPropertyValue("--ws-color-light")).toContain(
+      "oklch(",
+    );
+    expect(briefEl.style.getPropertyValue("--ws-color-dark")).toContain(
+      "oklch(",
+    );
+
+    const headline = briefEl.querySelector("[data-doc-headline]")!;
+    expect(headline.className).toContain("ws-t-h1");
+    expect(headline.className).toContain("--ws-brief-ws");
+
+    const lead = briefEl.querySelector("[data-doc-lead]")!;
+    expect(lead.className).toContain("text-foreground");
+    expect(lead.className).not.toContain("text-muted-foreground");
+
+    const leadPoints = briefEl.querySelector("[data-doc-lead-points]")!;
+    expect(leadPoints.className).toContain("text-foreground");
+    expect(leadPoints.className).not.toContain("text-muted-foreground");
+    expect(leadPoints.className).toContain("--ws-brief-ws");
+
+    // Module headings and key labels inherit the workstream accent variable.
+    expect(briefEl.querySelector("[data-doc-rows] p")?.className).toContain(
+      "--ws-brief-ws",
+    );
+    expect(briefEl.querySelector("[data-doc-rows] dt")?.className).toContain(
+      "--ws-brief-ws",
+    );
+    expect(briefEl.querySelector("[data-doc-findings] p")?.className).toContain(
+      "--ws-brief-ws",
+    );
+    expect(
+      briefEl.querySelector("[data-doc-comparison] figcaption")?.className,
+    ).toContain("--ws-brief-ws");
+    expect(
+      briefEl.querySelector("[data-doc-comparison] tr[data-recommended]")
+        ?.className,
+    ).toContain("--ws-brief-ws");
+    expect(briefEl.querySelector("[data-doc-review] dt")?.className).toContain(
+      "--ws-brief-ws",
+    );
+    expect(
+      briefEl.querySelector("[data-doc-discussion] summary")?.className,
+    ).toContain("--ws-brief-ws");
+  });
+
+  it("omits data-ws-accented when the thread has no workstream color", async () => {
+    const target = row(T1);
+    mount(() => [
+      {
+        messageId: T1,
+        workstream: { name: "Other", color: null },
+        document: {
+          version: 2,
+          kind: "brief",
+          verdict: { state: "review", headline: "Neutral fallback brief" },
+          lead: "Readable without a workstream color.",
+          modules: [
+            {
+              type: "findings",
+              title: "Notes",
+              items: [{ kind: "note", summary: "No workstream assigned." }],
+            },
+          ],
+        },
+      },
+    ]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    const briefEl = target.querySelector<HTMLElement>("[data-ws-brief]")!;
+    expect(briefEl.hasAttribute("data-ws-accented")).toBe(false);
+    expect(briefEl.style.getPropertyValue("--ws-color-light")).toBe("");
   });
 });

@@ -292,7 +292,7 @@ describe("Enhanced responses through the plugin", () => {
       expect((await list(w, "task")).items).toEqual([
         {
           messageId,
-          workstream: { name: "Snooze", color: null },
+          workstream: { name: "Snooze", color: { hue: 47, level: 0 } },
           document: DEPLOYED_CHANGE,
           outcome: null,
         },

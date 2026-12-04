@@ -134,37 +134,105 @@ const privateChannelBrief: BriefDocument = {
   ],
 };
 
+const multiModuleBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "complete",
+    headline:
+      "Migrated session cache invalidation to publish on commit instead of request end",
+  },
+  lead: "Invalidation now runs inside the post-commit hook so concurrent readers never observe pre-commit snapshots.",
+  leadPoints: [
+    "Moved cache eviction into the transaction commit callback in src/session/store.ts.",
+    "Added a regression test covering overlapping write and read calls under load.",
+  ],
+  modules: [
+    {
+      type: "rows",
+      title: "Summary",
+      items: [
+        { label: "Changed", text: "src/session/store.ts and 2 test files" },
+        { label: "Rollout", text: "Safe to deploy without schema migration" },
+      ],
+    },
+    {
+      type: "comparison",
+      title: "Invalidation timing",
+      columns: ["Approach", "Stale window", "Write latency"],
+      rows: [
+        { cells: ["Request-end hook", "Up to 40 ms", "0.2 ms"] },
+        {
+          cells: ["Post-commit hook", "0 ms", "0.3 ms"],
+          recommended: true,
+        },
+      ],
+    },
+    {
+      type: "review",
+      items: [
+        "Open a session across two tabs and update profile preferences.",
+        "Confirm the second tab reflects the change on its next fetch.",
+      ],
+    },
+    {
+      type: "discussion",
+      title: "Why post-commit avoids double eviction",
+      paragraphs: [
+        "Evicting on request end ran even when a rolled-back transaction left the database unchanged, causing unnecessary cold reads.",
+      ],
+    },
+  ],
+  artifacts: [
+    { label: "src/session/store.ts", file: "src/session/store.ts", line: 42 },
+    { label: "PR #512", url: "https://github.com/acme/app/pull/512" },
+  ],
+};
+
 function TurnBriefExample() {
   return (
     <div className="space-y-8">
       <LiveExample
-        name="Slack-triggered turn briefs"
+        name="Turn briefs with workstream accents"
         sources={[
           "src/app/postTurn/DocumentView.tsx",
-          "src/domain/postTurn/slackMrkdwn.ts",
-          "src/domain/postTurn/slackTrigger.ts",
+          "src/app/styles.css",
+          "src/app/theme/tokens.css",
         ]}
       >
         <Variants minWidth="100%">
-          <Variant label="Channel thread from bot">
+          <Variant label="Multi-module brief (amber workstream)">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={multiModuleBrief}
+                workstream={{
+                  name: "Core Storage",
+                  color: { hue: 47, level: 0 },
+                }}
+                showVerdict
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Channel thread from bot (violet workstream)">
             <div className="max-w-[700px]">
               <DocumentView
                 document={channelThreadBrief}
-                workstream={{ name: "Security", color: null }}
+                workstream={{ name: "Security", color: { hue: 295, level: 0 } }}
                 copy={COPY}
               />
             </div>
           </Variant>
-          <Variant label="Multi-message direct message">
+          <Variant label="Multi-message direct message (teal workstream)">
             <div className="max-w-[700px]">
               <DocumentView
                 document={multiMessageDmBrief}
-                workstream={{ name: "Platform", color: null }}
+                workstream={{ name: "Platform", color: { hue: 175, level: 0 } }}
                 copy={COPY}
               />
             </div>
           </Variant>
-          <Variant label="Private channel, narrow width">
+          <Variant label="Private channel, narrow width (no workstream color)">
             <div className="max-w-[360px]">
               <DocumentView
                 document={privateChannelBrief}
@@ -184,7 +252,7 @@ export const briefExample: GalleryExample = {
   title: "Turn brief",
   group: "Components",
   description:
-    "First-turn briefs for Slack-triggered threads with Slack message UI.",
+    "Turn briefs with workstream accents, composable modules, and Slack message UI.",
   source: `import { DocumentView } from "../src/app/postTurn/DocumentView";\n\n<DocumentView document={brief} workstream={{ name: "Security", color: null }} copy={{ label: "Copy", icon: null }} />`,
   render: () => <TurnBriefExample />,
 };

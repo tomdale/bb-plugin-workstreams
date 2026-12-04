@@ -1465,10 +1465,21 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
-/* V6 Neutral-inspired header card for Turn Briefs: calm lifted surface and
-   neutral border subtly tinted by the turn's status color. Only the header
-   (status, headline, summary) sits in the card; all modules below sit
-   directly on BB's thread canvas. */
+/* Workstream identity accent inside a Turn Brief: resolves to the thread's
+   workstream color when assigned, leaving elements to fall back to neutral
+   colors when the thread has no workstream. */
+[data-ws-brief][data-ws-accented] {
+  --ws-brief-ws: var(--ws-color-light);
+}
+.dark [data-ws-brief][data-ws-accented],
+.dark[data-ws-brief][data-ws-accented] {
+  --ws-brief-ws: var(--ws-color-dark);
+}
+
+/* Header card for Turn Briefs: calm lifted surface and border tinted by the
+   thread's workstream accent when assigned (falling back to status tint or
+   neutral when unassigned). Only the header (status, headline, summary) sits
+   in the card; all modules below sit directly on BB's thread canvas. */
 .ws-brief-header-card {
   --ws-brief-base: color-mix(in oklab, var(--foreground) 3%, var(--background));
   border-radius: 10px;
@@ -1492,6 +1503,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   background: color-mix(
     in oklab,
     var(--ws-brief-accent) 4.5%,
+    var(--ws-brief-base)
+  );
+}
+[data-ws-brief][data-ws-accented] .ws-brief-header-card {
+  border-color: color-mix(in oklab, var(--ws-brief-ws) 24%, var(--border));
+  background: color-mix(
+    in oklab,
+    var(--ws-brief-ws) 4.5%,
     var(--ws-brief-base)
   );
 }
@@ -1814,13 +1833,13 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     font-size: var(--ws-t-h1-size);
     line-height: var(--ws-t-h1-lh);
     letter-spacing: var(--ws-t-h1-track);
-    font-weight: var(--ws-w-display);
+    font-weight: var(--ws-w-semibold);
   }
   .ws-t-h2 {
     font-size: var(--ws-t-h2-size);
     line-height: var(--ws-t-h2-lh);
     letter-spacing: var(--ws-t-h2-track);
-    font-weight: var(--ws-w-display);
+    font-weight: var(--ws-w-semibold);
   }
   .ws-t-h3 {
     font-size: var(--ws-t-h3-size);

@@ -357,7 +357,7 @@ function Rows({
   return (
     <div {...{ [PATH]: path }} data-doc-rows="" className="min-w-0">
       {block.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-muted-foreground">
+        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
           <Rich text={block.title} />
         </p>
       ) : null}
@@ -367,7 +367,7 @@ function Rows({
             key={i}
             {...{ [PATH]: `${path}.items[${i}]` }}
             label={<Rich text={item.label} />}
-            labelClassName="leading-(--ws-t-detail-lh)"
+            labelClassName="leading-(--ws-t-detail-lh) text-(--ws-brief-ws,var(--muted-foreground))"
           >
             <div className="[text-wrap:pretty]">
               <Rich text={item.text} />
@@ -433,7 +433,7 @@ function LinksBlock({
   return (
     <div {...{ [PATH]: path }} data-doc-links="" className="min-w-0">
       {block.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-muted-foreground">
+        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
           <Rich text={block.title} />
         </p>
       ) : null}
@@ -900,7 +900,7 @@ function FindingsModule({
 }) {
   return (
     <div {...{ [PATH]: path }} data-doc-findings="" className="mt-5 min-w-0">
-      <p className="ws-t-label m-0 mb-2 font-semibold text-muted-foreground">
+      <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
         <Rich text={mod.title} />
       </p>
       <ul className="m-0 list-none border-t border-border/60 p-0">
@@ -921,7 +921,7 @@ function FindingsModule({
           );
           const stackNode = (
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-review-text)">
+              <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-review-text))">
                 <Rich text={item.summary} />
               </span>
               {item.glance ? (
@@ -1105,7 +1105,7 @@ function ComparisonModule({
       className="m-0 mt-3.5 mb-0.5 min-w-0"
     >
       {mod.title ? (
-        <figcaption className="ws-t-label mb-2 font-semibold text-muted-foreground">
+        <figcaption className="ws-t-label mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
           <Rich text={mod.title} />
         </figcaption>
       ) : null}
@@ -1137,7 +1137,9 @@ function ComparisonModule({
                 {...{ [PATH]: `${path}.rows[${i}]` }}
                 data-recommended={row.recommended ? "" : undefined}
                 className={
-                  row.recommended ? "bg-(--ws-review-surface)" : undefined
+                  row.recommended
+                    ? "bg-[color-mix(in_oklab,var(--ws-brief-ws,var(--ws-review))_8%,transparent)]"
+                    : undefined
                 }
               >
                 {row.cells.map((value, j) => (
@@ -1184,11 +1186,9 @@ function stripLeadingNumber(text: RichText): RichText {
 function ReviewModule({
   mod,
   path,
-  toneClass,
 }: {
   mod: Extract<BriefModule, { type: "review" }>;
   path: string;
-  toneClass: string;
 }) {
   return (
     <div
@@ -1199,7 +1199,7 @@ function ReviewModule({
       <KeyValueList divided={false}>
         <KeyValueRow
           label={mod.title ? <Rich text={mod.title} /> : "Review"}
-          labelClassName={`leading-(--ws-t-body-lh) ${toneClass}`}
+          labelClassName="leading-(--ws-t-body-lh) text-(--ws-brief-ws,var(--muted-foreground))"
         >
           <ol className="m-0 max-w-[58ch] list-decimal space-y-1.5 pl-4 text-foreground">
             {mod.items.map((step, i) => (
@@ -1231,10 +1231,10 @@ function DiscussionModule({
       data-doc-discussion=""
       className="group/discussion mt-6 border-t border-border/60 pt-3"
     >
-      <summary className="ws-t-h2 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-t-h2 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-(--ws-brief-ws,var(--foreground)) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
-          className="text-center text-[15px] leading-(--ws-t-h2-lh) text-muted-foreground transition-transform duration-150 group-open/discussion:rotate-90"
+          className="text-center text-[15px] leading-(--ws-t-h2-lh) text-(--ws-brief-ws,var(--muted-foreground)) transition-transform duration-150 group-open/discussion:rotate-90"
         >
           ›
         </span>
@@ -1386,7 +1386,7 @@ function ExcerptModule({
 
   const header = (
     <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
-      <span className="ws-t-label min-w-0 flex-1 truncate text-muted-foreground">
+      <span className="ws-t-label min-w-0 flex-1 truncate text-(--ws-brief-ws,var(--muted-foreground))">
         <Rich text={mod.label} />
       </span>
       {sourceFile ? (
@@ -1714,7 +1714,7 @@ function ImagesModule({
   return (
     <div {...{ [PATH]: path }} data-doc-images="" className="mt-4 min-w-0">
       {mod.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-muted-foreground">
+        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
           <Rich text={mod.title} />
         </p>
       ) : null}
@@ -2146,13 +2146,7 @@ function SlackModule({
   );
 }
 
-function BriefModules({
-  modules,
-  toneClass,
-}: {
-  modules: readonly BriefModule[];
-  toneClass: string;
-}) {
+function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
   return (
     <>
       {modules.map((mod, i) => {
@@ -2175,9 +2169,7 @@ function BriefModules({
           case "caveat":
             return <CaveatModule key={i} mod={mod} path={at} />;
           case "review":
-            return (
-              <ReviewModule key={i} mod={mod} path={at} toneClass={toneClass} />
-            );
+            return <ReviewModule key={i} mod={mod} path={at} />;
           case "discussion":
             return <DiscussionModule key={i} mod={mod} path={at} />;
           case "links":
@@ -2208,7 +2200,7 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
         const icon = (
           <Glyph
             path={isUrl ? LINK : FILE}
-            className="size-[13px] shrink-0 text-muted-foreground"
+            className="size-[13px] shrink-0 text-(--ws-brief-ws,var(--muted-foreground))"
           />
         );
         const linkNode = isUrl ? (
@@ -2253,6 +2245,7 @@ function BriefView({
   original?: DocumentAction;
   showVerdict?: boolean;
 }) {
+  const accented = Boolean(workstream?.color);
   const style = (
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
@@ -2268,6 +2261,7 @@ function BriefView({
     <section
       data-ws-document=""
       data-ws-brief=""
+      data-ws-accented={accented ? "" : undefined}
       data-tone={tone}
       style={style}
       className="ws-t-body @container/doc min-w-0 text-foreground [overflow-wrap:anywhere]"
@@ -2275,7 +2269,7 @@ function BriefView({
       <header
         data-doc-brief-header=""
         data-tone={tone}
-        className="ws-brief-header-card px-4 py-4"
+        className="ws-brief-header-card px-4 py-3.5"
       >
         {hasTopRow ? (
           <div className="flex min-w-0 items-center justify-between gap-3">
@@ -2304,7 +2298,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-foreground [text-wrap:balance]${hasTopRow ? " mt-1.5" : ""}`}
+            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${hasTopRow ? " mt-1.5" : ""}`}
           >
             {headline}
           </h3>
@@ -2313,7 +2307,7 @@ function BriefView({
           <p
             {...{ [PATH]: "lead" }}
             data-doc-lead=""
-            className={`ws-t-lead m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]${hasTopRow || headline ? " mt-2" : ""}`}
+            className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${hasTopRow || headline ? " mt-1.5" : ""}`}
           >
             <Rich text={document.lead} />
           </p>
@@ -2321,7 +2315,7 @@ function BriefView({
         {document.leadPoints?.length ? (
           <ul
             data-doc-lead-points=""
-            className="ws-t-detail m-0 mt-2.5 flex max-w-[58ch] list-disc flex-col gap-1 pl-4 text-muted-foreground marker:text-muted-foreground/60 [text-wrap:pretty]"
+            className="ws-t-detail m-0 mt-2.5 flex max-w-[58ch] list-disc flex-col gap-1 pl-4 text-foreground marker:text-(--ws-brief-ws,var(--muted-foreground)) [text-wrap:pretty]"
           >
             {document.leadPoints.map((point, i) => (
               <li key={i} {...{ [PATH]: `leadPoints[${i}]` }}>
@@ -2333,7 +2327,7 @@ function BriefView({
       </header>
       {hasBody ? (
         <div data-doc-brief-body="" className="min-w-0">
-          <BriefModules modules={document.modules} toneClass={toneClass} />
+          <BriefModules modules={document.modules} />
           {showArtifacts && document.artifacts ? (
             <BriefArtifactLinks artifacts={document.artifacts} />
           ) : null}

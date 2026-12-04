@@ -214,23 +214,24 @@
   --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
   --ws-slack-code-fg: #c6174f;
 
-  /* Turn Brief typography scale — Light Display (400) + Reading Comfort (14/22),
-     anchored to RecapCard's unchanged 11 / 12 / 13 / 17px baseline. */
-  --ws-t-h1-size: 1.75rem;
-  --ws-t-h1-lh: 2.125rem;
-  --ws-t-h1-track: -0.024em;
+  /* Turn Brief typography scale — Reading Comfort (14/22) with headings
+     subordinate to the thread's 21px sticky goal title, anchored to
+     RecapCard's unchanged 11 / 12 / 13 / 17px baseline. */
+  --ws-t-h1-size: 1.125rem;
+  --ws-t-h1-lh: 1.5rem;
+  --ws-t-h1-track: -0.015em;
 
-  --ws-t-h2-size: 1.375rem;
-  --ws-t-h2-lh: 1.75rem;
-  --ws-t-h2-track: -0.018em;
+  --ws-t-h2-size: 0.9375rem;
+  --ws-t-h2-lh: 1.375rem;
+  --ws-t-h2-track: -0.01em;
 
-  --ws-t-h3-size: 1.0625rem;
-  --ws-t-h3-lh: 1.4375rem;
-  --ws-t-h3-track: -0.012em;
+  --ws-t-h3-size: 0.875rem;
+  --ws-t-h3-lh: 1.25rem;
+  --ws-t-h3-track: -0.008em;
 
-  --ws-t-lead-size: 0.96875rem;
-  --ws-t-lead-lh: 1.5rem;
-  --ws-t-lead-track: -0.006em;
+  --ws-t-lead-size: 0.875rem;
+  --ws-t-lead-lh: 1.375rem;
+  --ws-t-lead-track: 0em;
 
   --ws-t-body-size: 0.875rem;
   --ws-t-body-lh: 1.375rem;

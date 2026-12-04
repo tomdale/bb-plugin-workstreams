@@ -1325,6 +1325,20 @@ export default async function plugin(bb: BbPluginApi) {
         });
     }
   };
+  const documentWorkstream = (threadId: string) => {
+    const { workstreamId } = workstreamStore.assignment(threadId);
+    if (!workstreamId) return null;
+    const workstreams = workstreamStore.list();
+    if (!workstreams.some((w) => w.id === workstreamId)) return null;
+    const colors = workstreamColors.snapshot(
+      workstreams,
+      Object.fromEntries(workstreamStore.sectionBindings()),
+    );
+    return {
+      name: workstreamPath(workstreamId, workstreams),
+      color: colors[workstreamId] ?? null,
+    };
+  };
   const presenter = new PostTurnPresenter({
     sdk: () => bb.sdk,
     store: presentations,
@@ -1353,20 +1367,7 @@ export default async function plugin(bb: BbPluginApi) {
           ...(link?.role ? { role: link.role } : {}),
         };
       }),
-    workstream: (threadId) => {
-      const { workstreamId } = workstreamStore.assignment(threadId);
-      if (!workstreamId) return null;
-      const workstreams = workstreamStore.list();
-      if (!workstreams.some((w) => w.id === workstreamId)) return null;
-      const colors = workstreamColors.snapshot(
-        workstreams,
-        Object.fromEntries(workstreamStore.sectionBindings()),
-      );
-      return {
-        name: workstreamPath(workstreamId, workstreams),
-        color: colors[workstreamId] ?? null,
-      };
-    },
+    workstream: documentWorkstream,
     workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
     recap: (threadId) => recaps.get(threadId)?.recap ?? null,
     changed: (threadId) => {
@@ -2736,13 +2737,14 @@ export default async function plugin(bb: BbPluginApi) {
       if (!loadPresentationPrefs(db).enabled)
         return { enabled: false, items: [] };
       const outcomes = presentations.outcomes(threadId);
+      const liveWorkstream = documentWorkstream(threadId);
       return {
         enabled: true,
         items: presentations
           .list(threadId)
           .map(({ messageId, workstream, document }) => ({
             messageId,
-            workstream,
+            workstream: liveWorkstream ?? workstream,
             document,
             outcome: outcomes.get(messageId) ?? null,
           })),
