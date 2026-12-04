@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  useRealtime,
+  useRealtimeConnectionState,
+} from "@get-bb/plugin-sdk/app";
+import { archiveChannel } from "../../domain/changes.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { useSharedServerActions } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -29,6 +34,7 @@ export function useArchiveOffer(
     listed && !listed.isHidden && !listed.isArchived ? listed : undefined;
   const recapId = recap?.id ?? null;
   const [eligible, setEligible] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const activeWork =
@@ -47,9 +53,34 @@ export function useArchiveOffer(
     !running &&
     !activeWork;
 
+  // Re-check when the server signals this thread's eligibility may have
+  // changed (for example, a child or lifecycle dependent settled) or when the
+  // realtime link reconnects after a disconnect.
+  const offeredRef = useRef(offered);
+  offeredRef.current = offered;
+  useRealtime(archiveChannel(threadId ?? ""), () => {
+    if (threadId && offeredRef.current) setRevision((n) => n + 1);
+  });
+  const connection = useRealtimeConnectionState();
+  const prevConnection = useRef(connection);
+  useEffect(() => {
+    const was = prevConnection.current;
+    prevConnection.current = connection;
+    if (
+      threadId &&
+      connection === "connected" &&
+      was !== "connected" &&
+      offeredRef.current
+    )
+      setRevision((n) => n + 1);
+  }, [connection, threadId]);
+
+  useEffect(() => {
+    setEligible(null);
+  }, [offered, threadId, recapId]);
+
   useEffect(() => {
     let canceled = false;
-    setEligible(null);
     if (!offered) return;
     void rpc
       .call("archiveStatus", { threadId })
@@ -67,6 +98,7 @@ export function useArchiveOffer(
     rpc,
     thread?.latestAttentionAt,
     thread?.isArchived,
+    revision,
   ]);
   useEffect(() => setError(null), [recapId]);
 

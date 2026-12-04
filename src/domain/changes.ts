@@ -77,3 +77,10 @@ export function isScopedChange(payload: unknown): boolean {
  * Only that thread's views listen to it.
  */
 export const questionChannel = (threadId: string) => `question:${threadId}`;
+
+/**
+ * The channel that signals a thread's archive eligibility may have changed
+ * (a child or lifecycle dependent settled, reported completion, or started
+ * new work). Only that thread's views listen to it.
+ */
+export const archiveChannel = (threadId: string) => `archive:${threadId}`;

@@ -3,6 +3,7 @@ import {
   makeMessageDispatchHookContext,
   makePluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk/testing";
+import { archiveChannel } from "../../src/domain/changes.ts";
 import { RECAP_TOOL } from "../../src/domain/recap.ts";
 import { fakeWorld } from "./fake-bb.ts";
 
@@ -194,4 +195,142 @@ it("accepts completed structured tasks and goals", async () => {
     segmentLimit: "1",
     deferContent: "true",
   });
+});
+
+const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+
+it("signals archive eligibility when a hidden lifecycle dependent archives, without touching changed", async () => {
+  const w = await world();
+  const worker = w.addThread("worker", {
+    visibility: "hidden",
+    lifecycleOwnerThreadId: "t1",
+    status: "active",
+  });
+  expect(await suggestions(w)).toEqual({});
+  await tick();
+
+  const beforeIdle = w.harness.inspection.realtimeSignals.length;
+  const idleWorker = { ...worker, status: "idle" as const };
+  w.threads.set("worker", idleWorker);
+  await w.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: idleWorker,
+    lastAssistantText: null,
+  } as never);
+  await tick();
+  // An unarchived hidden dependent still blocks Archive, so idle stays silent.
+  expect(
+    w.harness.inspection.realtimeSignals
+      .slice(beforeIdle)
+      .filter((s) => s.channel === archiveChannel("t1")),
+  ).toEqual([]);
+
+  const beforeArchive = w.harness.inspection.realtimeSignals.length;
+  const archivedWorker = { ...idleWorker, archivedAt: Date.now() };
+  w.threads.set("worker", archivedWorker);
+  await w.harness.behavior.emitThreadEvent("thread.archived", {
+    thread: archivedWorker,
+  } as never);
+  await tick();
+  const after = w.harness.inspection.realtimeSignals.slice(beforeArchive);
+  expect(after.filter((s) => s.channel === archiveChannel("t1"))).toHaveLength(
+    1,
+  );
+  expect(after.filter((s) => s.channel === "changed")).toEqual([]);
+  expect(await suggestions(w)).toEqual({ t1: await recapId(w) });
+});
+
+it("signals ancestors across nested dependents when children or grandchildren settle", async () => {
+  const w = await world();
+  const child = w.addThread("child", {
+    parentThreadId: "t1",
+    status: "active",
+  });
+  const grand = w.addThread("grand", {
+    visibility: "hidden",
+    lifecycleOwnerThreadId: "child",
+    status: "active",
+  });
+  expect(await suggestions(w)).toEqual({});
+  await tick();
+
+  // Archiving a hidden grandchild notifies the root ancestor through child.
+  const beforeGrand = w.harness.inspection.realtimeSignals.length;
+  const archivedGrand = { ...grand, archivedAt: Date.now() };
+  w.threads.set("grand", archivedGrand);
+  await w.harness.behavior.emitThreadEvent("thread.archived", {
+    thread: archivedGrand,
+  } as never);
+  await tick();
+  expect(
+    w.harness.inspection.realtimeSignals
+      .slice(beforeGrand)
+      .filter((s) => s.channel === archiveChannel("t1")),
+  ).toHaveLength(1);
+
+  // Child reporting a complete recap notifies its parent.
+  const beforeReport = w.harness.inspection.realtimeSignals.length;
+  await report(w, "child");
+  await tick();
+  expect(
+    w.harness.inspection.realtimeSignals
+      .slice(beforeReport)
+      .filter((s) => s.channel === archiveChannel("t1")),
+  ).toHaveLength(1);
+
+  // Child transitioning to idle notifies its parent, which is now eligible.
+  const beforeIdle = w.harness.inspection.realtimeSignals.length;
+  const idleChild = { ...child, status: "idle" as const };
+  w.threads.set("child", idleChild);
+  await w.harness.behavior.emitThreadEvent("thread.idle", {
+    thread: idleChild,
+    lastAssistantText: null,
+  } as never);
+  await tick();
+  expect(
+    w.harness.inspection.realtimeSignals
+      .slice(beforeIdle)
+      .filter((s) => s.channel === archiveChannel("t1")),
+  ).toHaveLength(1);
+  expect(await suggestions(w)).toEqual({ t1: await recapId(w) });
+});
+
+it("coalesces bursty dependent settles and skips threads without an offerable recap", async () => {
+  const w = await world();
+  w.addThread("waiting-parent", { status: "idle", latestAttentionAt: 500 });
+  await report(w, "waiting-parent", "waiting");
+  const w1 = w.addThread("w1", {
+    visibility: "hidden",
+    lifecycleOwnerThreadId: "t1",
+    status: "active",
+  });
+  const w2 = w.addThread("w2", {
+    visibility: "hidden",
+    lifecycleOwnerThreadId: "t1",
+    status: "active",
+  });
+  const w3 = w.addThread("w3", {
+    visibility: "hidden",
+    lifecycleOwnerThreadId: "waiting-parent",
+    status: "active",
+  });
+  await tick();
+
+  const before = w.harness.inspection.realtimeSignals.length;
+  await Promise.all(
+    [w1, w2, w3].map((worker) => {
+      const archived = { ...worker, archivedAt: Date.now() };
+      w.threads.set(worker.id, archived);
+      return w.harness.behavior.emitThreadEvent("thread.archived", {
+        thread: archived,
+      } as never);
+    }),
+  );
+  await tick();
+  const signals = w.harness.inspection.realtimeSignals.slice(before);
+  expect(
+    signals.filter((s) => s.channel === archiveChannel("t1")),
+  ).toHaveLength(1);
+  expect(
+    signals.filter((s) => s.channel === archiveChannel("waiting-parent")),
+  ).toEqual([]);
 });

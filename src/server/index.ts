@@ -54,7 +54,7 @@ import { TraceStore } from "./trace.ts";
 import { AgentRecaps } from "./recap.ts";
 import { WaitingWatchdog } from "./waitingWatchdog.ts";
 import { ChangeFeed } from "./changes.ts";
-import type { StateSlice } from "../domain/changes.ts";
+import { archiveChannel, type StateSlice } from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
 import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
@@ -527,8 +527,9 @@ export default async function plugin(bb: BbPluginApi) {
       parent: parent ? displayTitle(parent) : null,
     };
   };
-  // Set below; the analyzer reads recaps only once events start.
+  // Set below; the analyzer reads recaps and archives only once events start.
   let recaps: AgentRecaps;
+  let archives: RecapArchive;
   const analyzer = new Analyzer({
     sdk: () => bb.sdk,
     db,
@@ -549,8 +550,10 @@ export default async function plugin(bb: BbPluginApi) {
     },
     workstreamChoice,
     listing: listingOf,
-    onChange: (threadId) =>
-      notify({ slices: ["analysis"], threadIds: [threadId] }),
+    onChange: (threadId) => {
+      notify({ slices: ["analysis"], threadIds: [threadId] });
+      archives.onCompletionChange(threadId);
+    },
     onResult: (threadId, result) => {
       // A finished analysis can change whether the thread counts as done,
       // and settle how a snoozed thread's turn ended.
@@ -625,6 +628,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     onChange: (threadId) => {
       notify({ slices: ["recaps"], threadIds: [threadId] });
+      archives.onCompletionChange(threadId);
       // A reported or cleared recap can change whether the thread is done.
       triggerOrganizer(200);
       if (awaitingEvents()) void checkWakeEvents();
@@ -667,11 +671,16 @@ export default async function plugin(bb: BbPluginApi) {
     wake: wakeOnEvent,
     now: Date.now,
   });
-  const archives = new RecapArchive({
+  archives = new RecapArchive({
     sdk: () => bb.sdk,
     recaps,
     analyzer,
+    parentOf: (threadId) =>
+      service.threads().find((t) => t.id === threadId)?.parentThreadId ?? null,
+    onEligibilityChange: (threadId) =>
+      bb.realtime.publish(archiveChannel(threadId), {}),
   });
+  bb.onDispose(() => archives.dispose());
   const readPullRequestsOnHost = async (
     hostId: string,
     request: { hostname: string; urls: string[] },
@@ -1367,6 +1376,9 @@ export default async function plugin(bb: BbPluginApi) {
     "thread.deleted",
   ] as const)
     bb.events.on(event, ({ thread }) => {
+      archives.onThread(thread, {
+        removed: event === "thread.archived" || event === "thread.deleted",
+      });
       // Hidden threads are never seen, organized, or in the client snapshot,
       // and subagent runs create and archive them constantly.
       if (thread.visibility === "hidden") return;
@@ -1410,6 +1422,10 @@ export default async function plugin(bb: BbPluginApi) {
     if (snoozes.clear(thread.id)) notify(SNOOZES);
   });
   bb.events.on("interaction.pending", ({ thread, interaction }) => {
+    archives.onThread(thread, {
+      includeSelf: true,
+      silent: thread.visibility === "hidden",
+    });
     void waker
       ?.onInteraction({
         id: thread.id,
@@ -1452,6 +1468,10 @@ export default async function plugin(bb: BbPluginApi) {
     presenter.forget(thread.id);
   });
   bb.events.on("thread.failed", ({ thread }) => {
+    archives.onThread(thread, {
+      includeSelf: true,
+      silent: thread.visibility === "hidden",
+    });
     waker?.onFailed(thread.id);
     if (awaitingEvents()) reconcileSoon();
   });
@@ -1467,6 +1487,10 @@ export default async function plugin(bb: BbPluginApi) {
     (!thread.parentThreadId ||
       !service.threads().some((t) => t.id === thread.parentThreadId));
   bb.events.on("thread.idle", ({ thread, lastAssistantText }) => {
+    archives.onThread(thread, {
+      includeSelf: true,
+      silent: thread.visibility === "hidden",
+    });
     if (awaitingEvents()) reconcileSoon();
     if (thread.visibility === "hidden") return;
     analyzer.onIdle(thread, lastAssistantText);
@@ -1475,6 +1499,10 @@ export default async function plugin(bb: BbPluginApi) {
     return recaps.onIdle(thread.id);
   });
   bb.events.on("thread.active", ({ thread }) => {
+    archives.onThread(thread, {
+      includeSelf: true,
+      silent: thread.visibility === "hidden",
+    });
     void planOutcomes.onActive(thread.id);
     void questions.onActive(thread.id);
     waker?.onActive(thread.id);

@@ -8,6 +8,7 @@ import {
   setDeferredLateBrief,
   setThreadBriefTurns,
 } from "../../src/app/postTurn/activeBriefs.ts";
+import { archiveChannel } from "../../src/domain/changes.ts";
 import {
   recapInputSchema,
   recapSchema,
@@ -161,6 +162,8 @@ async function mount(
     capped?: boolean;
     files?: RecapFiles | null;
     archivable?: boolean;
+    archiveStatus?: () =>
+      { recapId: string | null } | Promise<{ recapId: string | null }>;
     pendingThreadId?: string;
     threads?: ReturnType<typeof sidebarThread>[];
     archive?: () => { ok: boolean } | Promise<{ ok: boolean }>;
@@ -212,9 +215,11 @@ async function mount(
           },
         }),
         state: () => emptyState(),
-        archiveStatus: () => ({
-          recapId: options.archivable ? (recap?.id ?? null) : null,
-        }),
+        archiveStatus:
+          options.archiveStatus ??
+          (() => ({
+            recapId: options.archivable ? (recap?.id ?? null) : null,
+          })),
         archive: options.archive ?? (() => ({ ok: true })),
         recap_get: () => ({
           recap,
@@ -1211,6 +1216,79 @@ it("still offers Archive when the recap arrives while the turn is running", asyn
   sendingOverride.value = false;
   slot.lifecycle.rerender(<RecapCard />);
   expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+});
+
+it("re-checks archiveStatus when archive eligibility signals arrive for this thread", async () => {
+  let eligible: string | null = null;
+  const slot = await mount({
+    archiveStatus: () => ({ recapId: eligible }),
+  });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+    ).toHaveLength(1),
+  );
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+
+  // Signals for other threads do not trigger a re-check.
+  await slot.behavior.emitRealtime(archiveChannel("other"), {});
+  expect(
+    slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+  ).toHaveLength(1);
+
+  // Once a dependent settles and this thread's channel fires, Archive appears.
+  eligible = recapId;
+  await slot.behavior.emitRealtime(archiveChannel("t1"), {});
+  expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+  expect(
+    slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+  ).toHaveLength(2);
+});
+
+it("keeps Archive steady during re-check and hides it if eligibility drops", async () => {
+  let resolveCheck: ((value: { recapId: string | null }) => void) | null = null;
+  let calls = 0;
+  const slot = await mount({
+    archiveStatus: () => {
+      calls += 1;
+      if (calls === 1) return { recapId };
+      return new Promise<{ recapId: string | null }>((resolve) => {
+        resolveCheck = resolve;
+      });
+    },
+  });
+  await slot.findByRole("button", { name: "Archive" });
+
+  await slot.behavior.emitRealtime(archiveChannel("t1"), {});
+  await waitFor(() => expect(calls).toBe(2));
+  // Does not flicker off while the re-check is in flight.
+  expect(slot.getByRole("button", { name: "Archive" })).toBeTruthy();
+
+  await act(async () => {
+    resolveCheck?.({ recapId: null });
+  });
+  await waitFor(() =>
+    expect(slot.queryByRole("button", { name: "Archive" })).toBeNull(),
+  );
+});
+
+it("does not re-check archiveStatus after the user declined Archive by drafting", async () => {
+  const slot = await mount({ archivable: true });
+  await slot.findByRole("button", { name: "Archive" });
+  const before = slot.inspection.rpcCalls.filter(
+    (c) => c.method === "archiveStatus",
+  ).length;
+  await slot.setComposerText("Follow-up");
+  await waitFor(() =>
+    expect(slot.queryByRole("button", { name: "Archive" })).toBeNull(),
+  );
+  await slot.setComposerText("");
+
+  await slot.behavior.emitRealtime(archiveChannel("t1"), {});
+  expect(
+    slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+  ).toHaveLength(before);
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
 });
 
 it("restores a dismissed recap without archiving", async () => {

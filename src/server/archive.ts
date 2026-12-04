@@ -6,6 +6,10 @@ import { UserError } from "./service.ts";
 
 type Sdk = BbPluginApi["sdk"];
 type Thread = Awaited<ReturnType<Sdk["threads"]["list"]>>[number];
+type ThreadOwners = Pick<
+  Thread,
+  "id" | "parentThreadId" | "lifecycleOwnerThreadId"
+>;
 
 function archiveIdle(thread: Thread): boolean {
   return (
@@ -25,13 +29,117 @@ function archiveIdle(thread: Thread): boolean {
  * archives on its own.
  */
 export class RecapArchive {
+  /** Known owner links (`parentThreadId`, `lifecycleOwnerThreadId`) per thread. */
+  private readonly owners = new Map<string, readonly string[]>();
+  /** Ancestor thread IDs queued for one coalesced eligibility notice this tick. */
+  private readonly pending = new Set<string>();
+  private queued = false;
+  private disposed = false;
+
   constructor(
     private readonly deps: {
       sdk: () => Sdk;
       recaps: AgentRecaps;
       analyzer: Analyzer;
+      /** Fallback visible-thread parent lookup before an inventory read runs. */
+      parentOf?: (threadId: string) => string | null;
+      /** Called once per tick when a thread's archive eligibility may have changed. */
+      onEligibilityChange?: (threadId: string) => void;
     },
   ) {}
+
+  private recordOwners(thread: ThreadOwners): void {
+    const links: string[] = [];
+    if (thread.parentThreadId) links.push(thread.parentThreadId);
+    if (
+      thread.lifecycleOwnerThreadId &&
+      thread.lifecycleOwnerThreadId !== thread.parentThreadId
+    )
+      links.push(thread.lifecycleOwnerThreadId);
+    if (links.length) this.owners.set(thread.id, links);
+    else this.owners.delete(thread.id);
+  }
+
+  private hasOfferableRecap(threadId: string): boolean {
+    const recap = this.deps.recaps.get(threadId)?.recap;
+    return Boolean(
+      recap && (recap.state === "complete" || recap.state === "review"),
+    );
+  }
+
+  private ancestorsOf(threadId: string): string[] {
+    const ancestors: string[] = [];
+    const seen = new Set([threadId]);
+    const queue = [threadId];
+    while (queue.length) {
+      const id = queue.pop()!;
+      const links = this.owners.get(id);
+      const next =
+        links ??
+        (() => {
+          const parent = this.deps.parentOf?.(id);
+          return parent ? [parent] : [];
+        })();
+      for (const owner of next) {
+        if (seen.has(owner)) continue;
+        seen.add(owner);
+        ancestors.push(owner);
+        queue.push(owner);
+      }
+    }
+    return ancestors;
+  }
+
+  private scheduleNotice(threadId: string): void {
+    if (this.disposed || !this.deps.onEligibilityChange) return;
+    if (!this.hasOfferableRecap(threadId)) return;
+    this.pending.add(threadId);
+    if (this.queued) return;
+    this.queued = true;
+    queueMicrotask(() => {
+      this.queued = false;
+      if (this.disposed) return;
+      const ids = [...this.pending];
+      this.pending.clear();
+      for (const id of ids) this.deps.onEligibilityChange?.(id);
+    });
+  }
+
+  /**
+   * Observes a thread lifecycle or state event, keeping owner links current
+   * and notifying ancestors whose offerable recap may have gained or lost
+   * Archive eligibility.
+   */
+  onThread(
+    thread: ThreadOwners,
+    options?: {
+      /** Drop cached owner links after notifying ancestors (archived/deleted). */
+      removed?: boolean;
+      /** Also notify the thread itself (for its own idle/active/interaction changes). */
+      includeSelf?: boolean;
+      /** Record owner links without publishing (e.g. a hidden dependent going idle). */
+      silent?: boolean;
+    },
+  ): void {
+    this.recordOwners(thread);
+    if (!options?.silent) {
+      for (const ancestor of this.ancestorsOf(thread.id))
+        this.scheduleNotice(ancestor);
+      if (options?.includeSelf) this.scheduleNotice(thread.id);
+    }
+    if (options?.removed) this.owners.delete(thread.id);
+  }
+
+  /** Notifies ancestors when a dependent's recap or analysis changes. */
+  onCompletionChange(threadId: string): void {
+    for (const ancestor of this.ancestorsOf(threadId))
+      this.scheduleNotice(ancestor);
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.pending.clear();
+  }
 
   private async inventory(): Promise<Thread[]> {
     const threads: Thread[] = [];
@@ -43,7 +151,10 @@ export class RecapArchive {
         offset,
       });
       threads.push(...page);
-      if (page.length < 100) return threads;
+      if (page.length < 100) {
+        for (const thread of threads) this.recordOwners(thread);
+        return threads;
+      }
     }
   }
 
