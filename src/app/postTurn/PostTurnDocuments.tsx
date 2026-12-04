@@ -37,6 +37,7 @@ import {
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { RpcContract } from "../../server/contract.ts";
 import {
+  briefImageUrl,
   documentText,
   isBriefDocument,
   isPlanDocument,
@@ -346,8 +347,9 @@ function DocumentPanel({
         </UrlLink>
       ),
       copyCode: (code: string) => <CodeCopyButton code={code} />,
+      imageSrc: (file: string) => briefImageUrl(item.messageId, file),
     }),
-    [files, threadId],
+    [files, item.messageId, threadId],
   );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);

@@ -14,6 +14,8 @@
 import {
   createContext,
   useContext,
+  useEffect,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -120,6 +122,7 @@ export type DocumentInteractions = {
   file?: (props: DocumentFileLinkProps) => ReactNode;
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
+  imageSrc?: (file: string) => string | null;
 };
 
 export const DocumentInteractionsContext =
@@ -1641,6 +1644,200 @@ function CaveatModule({
   );
 }
 
+function ImagesModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "images" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
+
+  const resolved = mod.items.map((item) => ({
+    ...item,
+    src: failed.has(item.file)
+      ? null
+      : (interactions?.imageSrc?.(item.file) ?? null),
+  }));
+  const viewable = resolved.filter(
+    (entry): entry is typeof entry & { src: string } => entry.src !== null,
+  );
+  const active = activeIndex !== null ? (viewable[activeIndex] ?? null) : null;
+
+  useEffect(() => {
+    if (activeIndex === null) return;
+    if (viewable.length === 0) {
+      setActiveIndex(null);
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setActiveIndex(null);
+      if (event.key === "ArrowRight") {
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev + 1) % viewable.length,
+        );
+      }
+      if (event.key === "ArrowLeft") {
+        setActiveIndex((prev) =>
+          prev === null ? null : (prev - 1 + viewable.length) % viewable.length,
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeIndex, viewable.length]);
+
+  const gridClass =
+    mod.items.length === 1
+      ? "grid-cols-1 max-w-[420px]"
+      : mod.items.length === 2
+        ? "grid-cols-2 @max-[28rem]/doc:grid-cols-1"
+        : "grid-cols-3 @max-[28rem]/doc:grid-cols-2";
+
+  return (
+    <div {...{ [PATH]: path }} data-doc-images="" className="mt-4 min-w-0">
+      {mod.title ? (
+        <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-muted-foreground">
+          <Rich text={mod.title} />
+        </p>
+      ) : null}
+      <div className={`grid gap-2.5 ${gridClass}`}>
+        {resolved.map((item, i) => {
+          const where = `${path}.items[${i}]`;
+          if (!item.src) {
+            return (
+              <div
+                key={item.file}
+                {...{ [PATH]: where }}
+                data-doc-image-fallback=""
+                className="flex min-w-0 items-center rounded-md border border-border bg-surface-recessed px-2.5 py-2"
+              >
+                {interactions?.file ? (
+                  interactions.file({
+                    file: item.file,
+                    label: item.caption,
+                    chip: true,
+                  })
+                ) : (
+                  <span data-doc-file={item.file} className={CHIP_CLASS}>
+                    <FileChipLabel label={item.caption} />
+                  </span>
+                )}
+              </div>
+            );
+          }
+          const viewIdx = viewable.findIndex((v) => v.file === item.file);
+          return (
+            <figure
+              key={item.file}
+              {...{ [PATH]: where }}
+              className="m-0 min-w-0"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveIndex(viewIdx >= 0 ? viewIdx : 0)}
+                className="block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-surface-recessed p-0 text-left transition-colors hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <img
+                  src={item.src}
+                  alt={item.alt ?? item.caption}
+                  loading="lazy"
+                  onError={() =>
+                    setFailed((prev) => {
+                      const next = new Set(prev);
+                      next.add(item.file);
+                      return next;
+                    })
+                  }
+                  className="block aspect-[16/10] w-full object-cover object-top"
+                />
+              </button>
+              <figcaption className="mt-1 truncate text-[11.5px] leading-4 text-muted-foreground">
+                {item.caption}
+              </figcaption>
+            </figure>
+          );
+        })}
+      </div>
+
+      {active ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={active.caption}
+          data-doc-image-lightbox=""
+          onClick={() => setActiveIndex(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-surface-scrim p-6"
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[88vh] max-w-[860px] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2 text-[12px]">
+              <span className="min-w-0 truncate font-medium text-foreground">
+                {active.caption}
+              </span>
+              <div className="flex shrink-0 items-center gap-2.5">
+                {interactions?.file
+                  ? interactions.file({
+                      file: active.file,
+                      label: "Open file",
+                      chip: false,
+                    })
+                  : null}
+                {viewable.length > 1 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveIndex((prev) =>
+                          prev === null
+                            ? null
+                            : (prev - 1 + viewable.length) % viewable.length,
+                        )
+                      }
+                      className="cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-0.5 text-[11.5px] text-foreground hover:bg-state-hover"
+                    >
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveIndex((prev) =>
+                          prev === null ? null : (prev + 1) % viewable.length,
+                        )
+                      }
+                      className="cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-0.5 text-[11.5px] text-foreground hover:bg-state-hover"
+                    >
+                      Next
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setActiveIndex(null)}
+                  className="cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-0.5 text-[11.5px] text-muted-foreground hover:bg-state-hover hover:text-foreground"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+            <div className="overflow-auto bg-surface-recessed p-4">
+              <img
+                src={active.src}
+                alt={active.alt ?? active.caption}
+                className="mx-auto block max-h-[72vh] w-auto max-w-full rounded-md border border-border"
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function BriefModules({
   modules,
   toneClass,
@@ -1681,6 +1878,8 @@ function BriefModules({
                 <LinksBlock block={mod} path={at} />
               </div>
             );
+          case "images":
+            return <ImagesModule key={i} mod={mod} path={at} />;
         }
       })}
     </>

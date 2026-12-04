@@ -11,6 +11,7 @@ import {
   BRIEF_LIMITS,
   BRIEF_VERSION,
   DOCUMENT_LIMITS,
+  imageMimeType,
   type Block,
   type BriefDocument,
   type BriefModule,
@@ -70,7 +71,8 @@ Compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened (tot
   - \`format: "diff"\`: exact compact diff using either a unified patch in \`code\` or short \`before\`/\`after\` strings, with optional \`language\`, \`startLine\`, and inline \`annotations\`.
   - \`format: "quote"\`: drafted PR review comment, Linear update, Slack message, or verbatim policy/doc quote rendered in proportional prose (1–${BRIEF_LIMITS.excerptQuoteParagraphs} \`paragraphs\`, <= ${BRIEF_LIMITS.excerptQuoteParagraph} chars each).
 - \`caveat\`: urgent risk or untested boundary that must stay visible on the surface (\`tone\`: "warning"|"info", optional \`title\`, \`text\` <= ${BRIEF_LIMITS.caveatText}; at most ${BRIEF_LIMITS.caveats}).
-- \`links\`: extra reviewable files, screenshots, PDFs, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
+- \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
+- \`images\`: inline verification screenshot or diagram thumbnail strip for real PNG, JPEG, WebP, or GIF file paths explicitly present in \`response\` (1–${BRIEF_LIMITS.images} items; short plain \`caption\` <= ${BRIEF_LIMITS.imageCaption} chars such as "Dark desktop", "Light desktop", or "Mobile 375px"; optional \`alt\` <= ${BRIEF_LIMITS.imageAlt} chars). Prefer \`images\` over \`links\` for screenshots and diagrams.
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change; \`summary\` says in one sentence why it is worth doing.
@@ -310,6 +312,28 @@ const BRIEF_MODULE_VARIANTS = [
             line: { type: "integer" },
             endLine: { type: "integer" },
             url: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "items"],
+    properties: {
+      type: { type: "string", const: "images" },
+      title: { type: "string" },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["file", "caption", "alt"],
+          properties: {
+            file: { type: "string" },
+            caption: { type: "string" },
+            alt: { type: "string" },
           },
         },
       },
@@ -761,6 +785,37 @@ function normalizeBriefModule(
         items,
       };
     }
+    case "images": {
+      const title = optString(m.title);
+      const rawItems = Array.isArray(m.items) ? m.items : [];
+      const seen = new Set<string>();
+      const items = rawItems
+        .filter(
+          (entry): entry is Record<string, unknown> =>
+            Boolean(entry) && typeof entry === "object",
+        )
+        .map((entry) => {
+          const file = optString(entry.file);
+          const caption = optString(entry.caption);
+          const alt = optString(entry.alt);
+          if (!file || !caption || !imageMimeType(file) || seen.has(file)) {
+            return null;
+          }
+          seen.add(file);
+          return {
+            file,
+            caption,
+            ...(alt ? { alt } : {}),
+          };
+        })
+        .filter((entry) => entry !== null);
+      if (items.length === 0) return null;
+      return {
+        type: "images",
+        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        items,
+      };
+    }
     default:
       return raw;
   }
@@ -974,11 +1029,31 @@ export function normalizePresentationOutput(
         kind: "invalid",
         reason: 'kind is "brief" but brief.modules is empty.',
       };
-    const recapLocations = recap?.links.length
-      ? new Set(recap.links.map((l) => l.location.trim()))
-      : undefined;
+    const excludedLinkLocations = new Set<string>(
+      recap?.links.map((l) => l.location.trim()) ?? [],
+    );
+    for (const rawMod of b.modules) {
+      if (
+        rawMod &&
+        typeof rawMod === "object" &&
+        (rawMod as { type?: unknown }).type === "images" &&
+        Array.isArray((rawMod as { items?: unknown }).items)
+      ) {
+        for (const item of (rawMod as { items: unknown[] }).items) {
+          if (item && typeof item === "object") {
+            const file = optString((item as Record<string, unknown>).file);
+            if (file && imageMimeType(file)) excludedLinkLocations.add(file);
+          }
+        }
+      }
+    }
     const modules = b.modules
-      .map((mod) => normalizeBriefModule(mod, recapLocations))
+      .map((mod) =>
+        normalizeBriefModule(
+          mod,
+          excludedLinkLocations.size > 0 ? excludedLinkLocations : undefined,
+        ),
+      )
       .filter((mod): mod is BriefModule => mod !== null);
     if (modules.length === 0) return { kind: "none" };
     // Preserve review/unblock steps when the Composer Crown replaces full RecapCard.

@@ -110,6 +110,7 @@ import {
 import { PROVIDER, THINKING } from "./inference/gateway.ts";
 import { isBriefDocument } from "../domain/postTurn/document.ts";
 import { PresentationStore } from "./postTurn/store.ts";
+import { registerBriefImageRoute } from "./postTurn/images.ts";
 import { PlanOutcomes } from "./postTurn/planOutcomes.ts";
 import { PostTurnPresenter, type Compose } from "./postTurn/presenter.ts";
 import { SpendCapError, SpendGuard } from "./spendGuard.ts";
@@ -896,6 +897,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
   });
   const presentations = new PresentationStore(db);
+  registerBriefImageRoute(bb, presentations);
   let presentationEnabled = loadPresentationPrefs(db).enabled;
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend

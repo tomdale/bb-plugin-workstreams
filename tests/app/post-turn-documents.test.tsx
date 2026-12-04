@@ -1053,4 +1053,61 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       ),
     ).not.toBeNull();
   });
+
+  it("renders inline verification images strip with lightbox and error fallback", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "review", headline: "Captured verification shots" },
+      modules: [
+        {
+          type: "images",
+          title: "Verification screenshots",
+          items: [
+            {
+              file: "shots/dark.png",
+              caption: "Dark desktop",
+              alt: "Dark capture",
+            },
+            {
+              file: "shots/light.png",
+              caption: "Light desktop",
+              alt: "Light capture",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-images]")).not.toBeNull(),
+    );
+
+    const imgs = target.querySelectorAll<HTMLImageElement>(
+      "[data-doc-images] img",
+    );
+    expect(imgs.length).toBe(2);
+    expect(imgs[0]!.getAttribute("src")).toContain(
+      "/api/v1/plugins/workstreams/http/brief-image?",
+    );
+    expect(imgs[0]!.getAttribute("src")).toContain("shots%2Fdark.png");
+
+    // Clicking a thumbnail opens the lightbox; Next switches images; Escape closes it.
+    fireEvent.click(imgs[0]!.closest("button")!);
+    const dialog = target.querySelector("[data-doc-image-lightbox]")!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain("Dark desktop");
+    const nextBtn = [...dialog.querySelectorAll("button")].find(
+      (b) => b.textContent === "Next",
+    )!;
+    fireEvent.click(nextBtn);
+    expect(dialog.textContent).toContain("Light desktop");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(target.querySelector("[data-doc-image-lightbox]")).toBeNull();
+
+    // A broken image degrades to a clickable file fallback chip.
+    fireEvent.error(imgs[1]!);
+    expect(target.querySelectorAll("[data-doc-image-fallback]").length).toBe(1);
+  });
 });

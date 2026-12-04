@@ -1107,4 +1107,62 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates inline verification images modules and rejects non-raster files", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "images",
+          title: "Verification screenshots",
+          items: [
+            {
+              file: "shots/dark-desktop.png",
+              caption: "Dark desktop",
+              alt: "Dark mode desktop capture",
+            },
+            {
+              file: "/tmp/light-desktop.webp",
+              caption: "Light desktop",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("Verification screenshots");
+    expect(text).toContain("- [Dark desktop](shots/dark-desktop.png)");
+    expect(text).toContain("- [Light desktop](/tmp/light-desktop.webp)");
+
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "images",
+            items: [{ file: "shots/diagram.svg", caption: "SVG rejected" }],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "images",
+            items: Array.from({ length: 7 }, (_, i) => ({
+              file: `shots/${i}.png`,
+              caption: `Shot ${i}`,
+            })),
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
 });

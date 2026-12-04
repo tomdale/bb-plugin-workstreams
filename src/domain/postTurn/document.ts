@@ -98,9 +98,35 @@ export const BRIEF_LIMITS = {
   discussionParagraphs: 4,
   discussionParagraph: 600,
   links: 12,
+  images: 6,
+  imageCaption: 60,
+  imageAlt: 160,
   artifacts: 6,
   linkLabel: 80,
 } as const;
+
+export const IMAGE_MIME_TYPES: Readonly<Record<string, string>> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+};
+
+/** Safe raster image MIME type for a file path, or null when unsupported. */
+export function imageMimeType(filePath: string): string | null {
+  const trimmed = filePath.trim();
+  const dot = trimmed.lastIndexOf(".");
+  if (dot < 0) return null;
+  const ext = trimmed.slice(dot).toLowerCase();
+  return IMAGE_MIME_TYPES[ext] ?? null;
+}
+
+/** Same-origin plugin HTTP route serving a verified brief image file. */
+export function briefImageUrl(messageId: string, file: string): string {
+  const params = new URLSearchParams({ messageId, file });
+  return `/api/v1/plugins/workstreams/http/brief-image?${params.toString()}`;
+}
 
 const lineNumber = z.number().int().min(1).max(10_000_000);
 
@@ -334,6 +360,13 @@ const excerptAnnotation = z.strictObject({
 });
 export type ExcerptAnnotation = z.infer<typeof excerptAnnotation>;
 
+const imageItem = z.strictObject({
+  file: z.string().min(1),
+  caption: z.string().min(1),
+  alt: z.string().min(1).optional(),
+});
+export type ImageItem = z.infer<typeof imageItem>;
+
 const briefModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("rows"),
@@ -391,6 +424,11 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     type: z.literal("links"),
     title: richText.optional(),
     items: z.array(linkItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("images"),
+    title: richText.optional(),
+    items: z.array(imageItem).min(1),
   }),
 ]);
 export type BriefModule = z.infer<typeof briefModuleSchema>;
@@ -1177,6 +1215,33 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             else checkFileTarget(entry.file, entry.line, entry.endLine, where);
           });
           break;
+        case "images":
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.items.length,
+            BRIEF_LIMITS.images,
+            `${at}.items`,
+            "images",
+          );
+          mod.items.forEach((entry, j) => {
+            const where = `${at}.items[${j}]`;
+            checkFileTarget(entry.file, undefined, undefined, where);
+            if (!imageMimeType(entry.file)) {
+              add(
+                `${where}.file`,
+                "Image must be a PNG, JPEG, WebP, or GIF file.",
+              );
+            }
+            checkPlainLabel(
+              entry.caption,
+              `${where}.caption`,
+              BRIEF_LIMITS.imageCaption,
+            );
+            if (entry.alt !== undefined) {
+              checkPlainLabel(entry.alt, `${where}.alt`, BRIEF_LIMITS.imageAlt);
+            }
+          });
+          break;
       }
     });
     bounded(caveats, BRIEF_LIMITS.caveats, "modules", "caveats");
@@ -1685,6 +1750,15 @@ function briefText(brief: BriefDocument): string[] {
               ? link.url
               : fileMarkdownTarget(link.file, link.line, link.endLine);
           lines.push(`- [${link.label}](${target})`);
+        }
+        out.push(lines.join("\n"));
+        break;
+      }
+      case "images": {
+        const lines: string[] = [];
+        if (mod.title) lines.push(richMarkdown(mod.title), "");
+        for (const img of mod.items) {
+          lines.push(`- [${img.caption}](${fileMarkdownTarget(img.file)})`);
         }
         out.push(lines.join("\n"));
         break;

@@ -653,4 +653,82 @@ describe("runPresentation", () => {
       },
     ]);
   });
+
+  it("normalizes images modules and strips duplicate screenshot targets from links", async () => {
+    const briefEnvelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "UI verification screenshots captured",
+        lead: "",
+        modules: [
+          {
+            type: "images",
+            title: "Verification screenshots",
+            items: [
+              {
+                file: "/tmp/dark.png",
+                caption: "Dark desktop",
+                alt: "Dark capture",
+              },
+              {
+                file: "/tmp/not-an-image.svg",
+                caption: "Ignored SVG",
+                alt: "",
+              },
+            ],
+          },
+          {
+            type: "links",
+            title: "Files",
+            items: [
+              {
+                label: "Dark screenshot duplicate",
+                file: "/tmp/dark.png",
+                line: 0,
+                endLine: 0,
+                url: "",
+              },
+              {
+                label: "Preview HTML",
+                file: "/tmp/preview.html",
+                line: 0,
+                endLine: 0,
+                url: "",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(briefEnvelope) }]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules).toEqual([
+      {
+        type: "images",
+        title: "Verification screenshots",
+        items: [
+          {
+            file: "/tmp/dark.png",
+            caption: "Dark desktop",
+            alt: "Dark capture",
+          },
+        ],
+      },
+      {
+        type: "links",
+        title: "Files",
+        items: [{ label: "Preview HTML", file: "/tmp/preview.html" }],
+      },
+    ]);
+  });
 });
