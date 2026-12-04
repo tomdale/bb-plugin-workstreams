@@ -16,11 +16,14 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button.tsx";
+import { usePortalScopeProps } from "../../../lib/portal-scope.ts";
 import { KeyValueList, KeyValueRow, MarkRow } from "../layout/index.ts";
 import { isCommitHash, splitCommitHashes } from "../../domain/commitHash.ts";
 import {
@@ -1941,6 +1944,14 @@ function CaveatModule({
   );
 }
 
+/**
+ * BB's positioned content pane to the right of the sidebar. Portaling the
+ * media preview here with `absolute inset-0` centers it inside the content
+ * pane instead of the full window, keeps it clear of the sidebar, and layers
+ * it above `StickyGoalHeader` (which also portals here at `z-50`).
+ */
+const CONTENT_PANE = '[data-sidebar="inset"]';
+
 function ImagesModule({
   mod,
   path,
@@ -1949,6 +1960,8 @@ function ImagesModule({
   path: string;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
+  const portalScope = usePortalScopeProps();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -1962,6 +1975,9 @@ function ImagesModule({
     (entry): entry is typeof entry & { src: string } => entry.src !== null,
   );
   const active = activeIndex !== null ? (viewable[activeIndex] ?? null) : null;
+  const contentPane = active
+    ? (rootRef.current?.closest<HTMLElement>(CONTENT_PANE) ?? null)
+    : null;
 
   useEffect(() => {
     if (activeIndex === null) return;
@@ -1993,8 +2009,91 @@ function ImagesModule({
         ? "grid-cols-2 @max-[24rem]/doc:grid-cols-1"
         : "grid-cols-3 @max-[24rem]/doc:grid-cols-2";
 
+  const lightbox = active ? (
+    <div
+      {...(contentPane ? portalScope : undefined)}
+      role="dialog"
+      aria-modal="true"
+      aria-label={active.caption}
+      data-doc-image-lightbox=""
+      onClick={() => setActiveIndex(null)}
+      className={
+        contentPane
+          ? "absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] bg-surface-scrim p-6"
+          : "fixed inset-0 z-[60] flex items-center justify-center bg-surface-scrim p-6"
+      }
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[min(88vh,100%)] max-w-[min(860px,100%)] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2 text-[12px]">
+          <span className="min-w-0 truncate font-medium text-foreground">
+            {active.caption}
+          </span>
+          <div className="flex shrink-0 items-center gap-2.5">
+            {interactions?.file
+              ? interactions.file({
+                  file: active.file,
+                  label: "Open file",
+                  chip: false,
+                })
+              : null}
+            {viewable.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((prev) =>
+                      prev === null
+                        ? null
+                        : (prev - 1 + viewable.length) % viewable.length,
+                    )
+                  }
+                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
+                >
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveIndex((prev) =>
+                      prev === null ? null : (prev + 1) % viewable.length,
+                    )
+                  }
+                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
+                >
+                  Next
+                </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setActiveIndex(null)}
+              className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-muted-foreground hover:bg-state-hover hover:text-foreground"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+        <div className="min-h-0 overflow-auto bg-surface-recessed p-4">
+          <img
+            src={active.src}
+            alt={active.alt ?? active.caption}
+            className="mx-auto block max-h-[72vh] w-auto max-w-full rounded-md border border-border"
+          />
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div {...{ [PATH]: path }} data-doc-images="" className="mt-5 min-w-0">
+    <div
+      ref={rootRef}
+      {...{ [PATH]: path }}
+      data-doc-images=""
+      className="mt-5 min-w-0"
+    >
       {mod.title ? (
         <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
@@ -2059,78 +2158,11 @@ function ImagesModule({
         })}
       </div>
 
-      {active ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={active.caption}
-          data-doc-image-lightbox=""
-          onClick={() => setActiveIndex(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-surface-scrim p-6"
-        >
-          <div
-            onClick={(event) => event.stopPropagation()}
-            className="flex max-h-[88vh] max-w-[860px] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2 text-[12px]">
-              <span className="min-w-0 truncate font-medium text-foreground">
-                {active.caption}
-              </span>
-              <div className="flex shrink-0 items-center gap-2.5">
-                {interactions?.file
-                  ? interactions.file({
-                      file: active.file,
-                      label: "Open file",
-                      chip: false,
-                    })
-                  : null}
-                {viewable.length > 1 ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveIndex((prev) =>
-                          prev === null
-                            ? null
-                            : (prev - 1 + viewable.length) % viewable.length,
-                        )
-                      }
-                      className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
-                    >
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveIndex((prev) =>
-                          prev === null ? null : (prev + 1) % viewable.length,
-                        )
-                      }
-                      className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
-                    >
-                      Next
-                    </button>
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setActiveIndex(null)}
-                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-muted-foreground hover:bg-state-hover hover:text-foreground"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-            <div className="overflow-auto bg-surface-recessed p-4">
-              <img
-                src={active.src}
-                alt={active.alt ?? active.caption}
-                className="mx-auto block max-h-[72vh] w-auto max-w-full rounded-md border border-border"
-              />
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {lightbox
+        ? contentPane
+          ? createPortal(lightbox, contentPane)
+          : lightbox
+        : null}
     </div>
   );
 }

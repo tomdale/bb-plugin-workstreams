@@ -1213,6 +1213,49 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(target.querySelectorAll("[data-doc-image-fallback]").length).toBe(1);
   });
 
+  it("portals the media preview into the content pane instead of fixing it to the window", async () => {
+    const contentPane = document.createElement("main");
+    contentPane.dataset.sidebar = "inset";
+    document.body.append(contentPane);
+    const target = row(T1, contentPane);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "review", headline: "Captured verification shots" },
+      modules: [
+        {
+          type: "images",
+          items: [
+            {
+              file: "shots/dark.png",
+              caption: "Dark desktop",
+              alt: "Dark capture",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-images]")).not.toBeNull(),
+    );
+
+    fireEvent.click(target.querySelector("[data-doc-images] button")!);
+    const dialog = contentPane.querySelector<HTMLElement>(
+      ":scope > [data-doc-image-lightbox]",
+    );
+    expect(dialog).not.toBeNull();
+    expect(target.querySelector("[data-doc-image-lightbox]")).toBeNull();
+    expect(dialog!.classList.contains("absolute")).toBe(true);
+    expect(dialog!.classList.contains("inset-0")).toBe(true);
+    expect(dialog!.classList.contains("fixed")).toBe(false);
+    expect(dialog!.hasAttribute("data-bb-portaled-overlay")).toBe(true);
+    expect(dialog!.hasAttribute("data-bb-plugin-root")).toBe(true);
+
+    fireEvent.click(dialog!);
+    expect(contentPane.querySelector("[data-doc-image-lightbox]")).toBeNull();
+  });
+
   it("applies the Turn Brief typography roles without 700 bold or subtle-foreground text", async () => {
     const target = row(T1);
     const brief = {
