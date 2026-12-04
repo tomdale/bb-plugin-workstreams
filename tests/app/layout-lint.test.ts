@@ -81,9 +81,9 @@ const SIDEBAR_GEOMETRY_EXEMPT: readonly Exemption[] = [
     reason: "sidebar row uses SIDEBAR_GEOMETRY spring heights",
   },
   {
-    file: "src/app/sidebar/RowPullRequestBadge.tsx",
+    file: "src/app/pullRequests/PullRequestPopover.tsx",
     tokens: ["mt-[3px]"],
-    reason: "sidebar row optical badge alignment",
+    reason: "pull request popover optical icon alignment",
   },
   {
     file: "src/app/sidebar/SuggestionMiniatures.tsx",
