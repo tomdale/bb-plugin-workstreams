@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
-import { isBriefDocument } from "../../../src/domain/postTurn/document.ts";
+import {
+  documentText,
+  isBriefDocument,
+} from "../../../src/domain/postTurn/document.ts";
 import type { Usage } from "../../../src/domain/trace.ts";
 import {
   runPresentation,
   type PresentationModel,
 } from "../../../src/server/inference/presentation/driver.ts";
 import {
+  PRESENTATION_SYSTEM_PROMPT,
   presentationOutputSchema,
   presentationRequest,
 } from "../../../src/server/inference/presentation/prompt.ts";
@@ -995,5 +999,72 @@ describe("runPresentation", () => {
         ],
       },
     ]);
+  });
+
+  it("instructs canonical owner/repo#number PR notation and normalizes shorthand PR refs using linkedPullRequests", async () => {
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain(
+      "[owner/repo#number](https://github.com/owner/repo/pull/number)",
+    );
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Webhook retry PR #482 has no blocker",
+        lead: "PR #482 adds idempotent retries to webhook delivery.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "rows",
+            title: "Summary",
+            items: [
+              {
+                label: "PR",
+                text: "Reviewed #482 with 28 passing tests.",
+                detail: "",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        response:
+          "Reviewed [acme/billing#482](https://github.com/acme/billing/pull/482). All 28 tests passed.",
+        pullRequests: [
+          {
+            url: "https://github.com/acme/billing/pull/482",
+            ref: "acme/billing#482",
+            title: "Add idempotent retries to webhook delivery",
+            status: "running",
+          },
+        ],
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    const prSpan = {
+      url: "https://github.com/acme/billing/pull/482",
+      label: "acme/billing#482",
+    };
+    expect(outcome.document.verdict?.headline).toEqual([
+      "Webhook retry ",
+      prSpan,
+      " has no blocker",
+    ]);
+    expect(outcome.document.lead).toEqual([
+      prSpan,
+      " adds idempotent retries to webhook delivery.",
+    ]);
+    expect(documentText(outcome.document)).toContain(
+      "[acme/billing#482](https://github.com/acme/billing/pull/482)",
+    );
   });
 });

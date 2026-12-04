@@ -494,7 +494,7 @@ export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
 
 const briefVerdictSchema = z.strictObject({
   state: z.enum(RECAP_STATES).optional(),
-  headline: z.string().min(1),
+  headline: richText,
 });
 export type BriefVerdict = z.infer<typeof briefVerdictSchema>;
 
@@ -930,7 +930,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       }
     };
     if (document.verdict) {
-      checkPlainLabel(
+      text(
         document.verdict.headline,
         "verdict.headline",
         BRIEF_LIMITS.verdictHeadline,
@@ -1761,7 +1761,7 @@ export function documentText(
 
 function briefText(brief: BriefDocument): string[] {
   const out: string[] = [];
-  if (brief.verdict) out.push(brief.verdict.headline);
+  if (brief.verdict) out.push(richMarkdown(brief.verdict.headline));
   if (brief.lead) out.push(richMarkdown(brief.lead));
   if (brief.leadPoints?.length)
     out.push(brief.leadPoints.map((p) => `- ${richMarkdown(p)}`).join("\n"));

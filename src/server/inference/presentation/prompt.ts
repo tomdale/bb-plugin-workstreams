@@ -13,6 +13,7 @@ import {
   DOCUMENT_LIMITS,
   FINDING_KINDS,
   imageMimeType,
+  plainText,
   type Block,
   type BriefDocument,
   type BriefModule,
@@ -23,9 +24,21 @@ import {
   type FindingLocation,
   type LinkItem,
   type ListItem,
+  type RichText,
   type RowItem,
+  type TextSpan,
 } from "../../../domain/postTurn/document.ts";
 import { parseInlineMarkdown } from "../../../domain/postTurn/inlineMarkdown.ts";
+import {
+  exactPullRequestMention,
+  formatPullRequestRef,
+  isPullRequestRefLabel,
+  parseExactPullRequestReferenceUrl,
+  splitPullRequestMentions,
+  type PullRequestLookupScope,
+  type PullRequestReference,
+} from "../../../domain/pullRequestMentions.ts";
+import { parsePullRequestUrl } from "../../../domain/pullRequests.ts";
 import type {
   DocumentWorkstream,
   PresentationPriorBrief,
@@ -39,7 +52,7 @@ Cold-reentry orientation (header):
 - Assume the reader stepped away for hours and is dropping back in cold. Read \`threadTitle\`, \`threadGoal\`, \`threadDigest\`, \`recentUserRequests\`, \`priorBriefs\`, \`linkedPullRequests\` (including each PR's \`title\` and \`summary\`), and \`userPrompt\` together so every claim is grounded in plain English without insider nicknames, unexplained shorthand, or opaque bare PR numbers.
 - Explain what the PR, request, or change actually does and why it exists before diving into findings or bugs. Never reduce orientation to vague filler like "checked the storage and routes". When \`response\` includes an Orientation, Scope, Background, or Overview section (or \`linkedPullRequests[].summary\` explains the motivation), preserve those concrete facts up front.
 - \`threadTitle\` and \`threadGoal\` can lag when a thread finishes one PR or phase and pivots to another (for example, approving a frontend PR and then reviewing a companion backend PR). Trust \`recentUserRequests\`, \`priorBriefs\`, \`linkedPullRequests\`, and \`response\` when they show the thread moved on; never invent a "mismatch" warning just because \`threadGoal\` still names an earlier phase or PR.
-- When \`linkedPullRequests\` gives a PR's title or draft state, name its subject in plain English alongside the PR reference rather than leaving a bare number like "PR 482".
+- When \`linkedPullRequests\` gives a PR's title or draft state, name its subject in plain English alongside the canonical PR link (for example, \`[acme/billing#482](https://github.com/acme/billing/pull/482)\`) rather than writing \`PR #482\`, \`PR 482\`, or \`#482\`.
 - \`verdictHeadline\`: required (<= ${BRIEF_LIMITS.verdictHeadline} chars). One crisp subject-first declarative sentence stating the outcome grounded in the real subject (for example, "Fast System One model reliably picks threads that need your action" or "No blocking issues survived verification on the billing webhook API PR"). Never write an abstract noun label.
 - \`lead\`: one short plain-English framing sentence (<= ${BRIEF_LIMITS.lead} chars; prefer 15–28 words) directly under the headline stating what the work or request is about and the turn's bottom line (including unsent/draft/read-only status when relevant). Do not chain clauses with semicolons or cram multiple facts into one long compound sentence.
 - \`leadPoints\`: optional (${BRIEF_LIMITS.leadPoints} max, each <= ${BRIEF_LIMITS.leadPointText} chars) concise bullets directly beneath \`lead\`. Use 2–3 bullets (max ${BRIEF_LIMITS.leadPoints}) ONLY for orientation context that is NOT already carried by the modules below (for example: on a PR review or multi-phase thread, stating what the PR changes, why it exists from \`linkedPullRequests[].summary\`, and key scope boundaries such as "no production caller yet"). Pass \`[]\` when \`lead\` plus the modules below already orient the reader cleanly without repeating them (for example: a focused answer or drafted reply where the primary artifact and 1–2 concise modules tell the story). Never repeat the same points in \`leadPoints\` and again in \`findings\`.
@@ -90,6 +103,7 @@ Inline formatting in text fields:
 - Only \`code\` and [label](target) are parsed; do not use bold (**...**), italics, headings, or HTML.
 - Only link real paths explicitly present in \`response\`. Never link a directory path, never guess a directory prefix for a bare filename, and never link relative paths from another thread's repo. Inside \`workspaceRoot\`, use workspace-relative paths; outside it, use the exact absolute path. Never print \`workspaceRoot\` in prose.
 - Write @thread:<id> in plain text (drawn as a clickable thread chip) and 7+ lowercase hex commit hashes in plain text (drawn as shortened commit links).
+- Write every GitHub pull request reference using the canonical link \`[owner/repo#number](https://github.com/owner/repo/pull/number)\` (using each PR's exact \`ref\` and \`url\` from \`linkedPullRequests\` or \`response\`, drawn as a clickable PR chip). Never write bare \`PR #123\`, \`PR 123\`, \`#123\`, \`repo#123\`, bare PR URLs, or a redundant "PR" immediately before the link.
 
 Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened; total JSON <= ${BRIEF_LIMITS.chars.toLocaleString("en-US")} chars):
 - \`excerpt\`: verbatim artifact or snippet rendered always-open with a Copy button (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, optional \`source\`):
@@ -545,8 +559,162 @@ const optCount = (value: unknown): number | undefined =>
     ? value
     : undefined;
 
-function normalizeCheckItems(rawItems: unknown): CheckItem[] | unknown {
+const BARE_URL_RE = /https?:\/\/[^\s<>()]+/g;
+const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
+
+function canonicalLinkLocation(location: string): string {
+  const trimmed = location.trim();
+  return parseExactPullRequestReferenceUrl(trimmed)?.url ?? trimmed;
+}
+
+function normalizePrUrlLabel(
+  url: string,
+  label: unknown,
+): { url: string; label: unknown } {
+  const pr = parseExactPullRequestReferenceUrl(url);
+  if (!pr) return { url, label };
+  if (typeof label !== "string" || isPullRequestRefLabel(label, pr))
+    return { url: pr.url, label: pr.ref };
+  return { url: pr.url, label };
+}
+
+function canonicalizePlainChunk(
+  chunk: string,
+  scope: PullRequestLookupScope | undefined,
+  out: TextSpan[],
+) {
+  const pushText = (s: string) => {
+    if (!s) return;
+    if (out.length > 0 && typeof out[out.length - 1] === "string") {
+      out[out.length - 1] = `${out[out.length - 1] as string}${s}`;
+    } else {
+      out.push(s);
+    }
+  };
+  const emitMentions = (segment: string) => {
+    for (const part of splitPullRequestMentions(segment, scope)) {
+      if (typeof part === "string") pushText(part);
+      else out.push({ url: part.pr.url, label: part.pr.ref });
+    }
+  };
+  let at = 0;
+  for (const match of chunk.matchAll(BARE_URL_RE)) {
+    const raw = match[0];
+    const clean = raw.replace(TRAILING_URL_PUNCT, "");
+    const pr = parseExactPullRequestReferenceUrl(clean);
+    if (!pr) continue;
+    if (match.index > at) emitMentions(chunk.slice(at, match.index));
+    out.push({ url: pr.url, label: pr.ref });
+    at = match.index + clean.length;
+  }
+  if (at < chunk.length) emitMentions(chunk.slice(at));
+}
+
+function parseRichTextWithPrs(
+  input: string,
+  knownPullRequests?: readonly PullRequestReference[],
+): RichText {
+  const parsed = parseInlineMarkdown(input);
+  const scope: PullRequestLookupScope | undefined = knownPullRequests?.length
+    ? { scoped: knownPullRequests }
+    : undefined;
+  const spans = typeof parsed === "string" ? [parsed] : parsed;
+  const out: TextSpan[] = [];
+  for (const span of spans) {
+    if (typeof span === "string") {
+      canonicalizePlainChunk(span, scope, out);
+      continue;
+    }
+    if ("url" in span) {
+      const normalized = normalizePrUrlLabel(span.url, span.label);
+      out.push({
+        url: normalized.url,
+        label:
+          typeof normalized.label === "string" ? normalized.label : span.label,
+      });
+      continue;
+    }
+    if ("code" in span) {
+      const pr = exactPullRequestMention(span.code, scope);
+      if (pr) out.push({ url: pr.url, label: pr.ref });
+      else out.push(span);
+      continue;
+    }
+    out.push(span);
+  }
+  if (out.length === 0) return "";
+  if (out.length === 1 && typeof out[0] === "string") return out[0];
+  return out;
+}
+
+/** Clips `RichText` to at most `maxChars` visible characters without breaking spans. */
+function clipRichText(value: RichText, maxChars: number): RichText {
+  if (typeof value === "string") return value.slice(0, maxChars);
+  let remaining = maxChars;
+  const out: TextSpan[] = [];
+  for (const span of value) {
+    if (remaining <= 0) break;
+    if (typeof span === "string") {
+      if (span.length <= remaining) {
+        out.push(span);
+        remaining -= span.length;
+      } else {
+        out.push(span.slice(0, remaining));
+        remaining = 0;
+      }
+      continue;
+    }
+    const label =
+      "code" in span
+        ? span.code
+        : "url" in span
+          ? span.label
+          : (span.label ?? span.file);
+    if (label.length <= remaining) {
+      out.push(span);
+      remaining -= label.length;
+    } else {
+      break;
+    }
+  }
+  if (out.length === 0) return plainText(value).slice(0, maxChars);
+  if (out.length === 1 && typeof out[0] === "string") return out[0];
+  return out;
+}
+
+function mergeKnownPullRequests(
+  known: readonly PullRequestReference[] | undefined,
+  recap: PresentationRecap | null | undefined,
+): PullRequestReference[] {
+  const seen = new Map<string, PullRequestReference>();
+  const add = (pr: PullRequestReference) => {
+    const key = pr.url.toLowerCase();
+    if (!seen.has(key)) seen.set(key, pr);
+  };
+  for (const pr of known ?? []) add(pr);
+  for (const link of recap?.links ?? []) {
+    const parsed = parsePullRequestUrl(link.location);
+    if (parsed.ok) {
+      add({
+        url: parsed.target.url,
+        repository: parsed.target.repository,
+        number: parsed.target.number,
+        ref: formatPullRequestRef(
+          parsed.target.repository,
+          parsed.target.number,
+        ),
+      });
+    }
+  }
+  return [...seen.values()];
+}
+
+function normalizeCheckItems(
+  rawItems: unknown,
+  knownPullRequests?: readonly PullRequestReference[],
+): CheckItem[] | unknown {
   if (!Array.isArray(rawItems)) return rawItems;
+  const parse = (s: string) => parseRichTextWithPrs(s, knownPullRequests);
   return rawItems.map((item): CheckItem | unknown => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return item;
     const check = item as Record<string, unknown>;
@@ -569,12 +737,9 @@ function normalizeCheckItems(rawItems: unknown): CheckItem[] | unknown {
           }
         : undefined;
     return {
-      name:
-        typeof check.name === "string"
-          ? parseInlineMarkdown(check.name)
-          : check.name,
+      name: typeof check.name === "string" ? parse(check.name) : check.name,
       result: check.result,
-      ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
+      ...(detail ? { detail: parse(detail) } : {}),
       ...(totals ? { totals } : {}),
     };
   });
@@ -590,7 +755,10 @@ function normalizeLinkItems(
     const link = item as Record<string, unknown>;
     const url = optString(link.url);
     const file = optString(link.file);
-    if (url) return { label: link.label, url };
+    if (url) {
+      const prNormalized = normalizePrUrlLabel(url, link.label);
+      return { label: prNormalized.label, url: prNormalized.url };
+    }
     const line = optLine(link.line);
     const endLine = optLine(link.endLine);
     return {
@@ -609,16 +777,21 @@ function normalizeLinkItems(
         : "file" in item
           ? (item as { file: unknown }).file
           : null;
-    return typeof target !== "string" || !recapLocations.has(target.trim());
+    return (
+      typeof target !== "string" ||
+      !recapLocations.has(canonicalLinkLocation(target))
+    );
   });
 }
 
 function normalizeBriefModule(
   raw: unknown,
   recapLocations?: ReadonlySet<string>,
+  knownPullRequests?: readonly PullRequestReference[],
 ): BriefModule | unknown | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const m = raw as Record<string, unknown>;
+  const parse = (s: string) => parseRichTextWithPrs(s, knownPullRequests);
   switch (m.type) {
     case "rows": {
       const title = optString(m.title);
@@ -630,20 +803,15 @@ function normalizeBriefModule(
             const detail = optString(row.detail);
             return {
               label:
-                typeof row.label === "string"
-                  ? parseInlineMarkdown(row.label)
-                  : row.label,
-              text:
-                typeof row.text === "string"
-                  ? parseInlineMarkdown(row.text)
-                  : row.text,
-              ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
+                typeof row.label === "string" ? parse(row.label) : row.label,
+              text: typeof row.text === "string" ? parse(row.text) : row.text,
+              ...(detail ? { detail: parse(detail) } : {}),
             };
           })
         : m.items;
       return {
         type: "rows",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items,
       };
     }
@@ -669,7 +837,7 @@ function normalizeBriefModule(
                 const rawText = ordered
                   ? item.replace(/^\s*\d+[.)]\s+/, "")
                   : item;
-                return parseInlineMarkdown(rawText);
+                return parse(rawText);
               }
               if (!item || typeof item !== "object" || Array.isArray(item))
                 return item;
@@ -682,18 +850,14 @@ function normalizeBriefModule(
                   : entry.text;
               const detail = optString(entry.detail);
               const text =
-                typeof rawText === "string"
-                  ? parseInlineMarkdown(rawText)
-                  : rawText;
-              return detail
-                ? { text, detail: parseInlineMarkdown(detail) }
-                : text;
+                typeof rawText === "string" ? parse(rawText) : rawText;
+              return detail ? { text, detail: parse(detail) } : text;
             })
         : m.items;
       if (Array.isArray(items) && items.length === 0) return null;
       return {
         type: "list",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         ...(ordered ? { ordered: true } : {}),
         items,
       };
@@ -709,7 +873,16 @@ function normalizeBriefModule(
         const label = optString(s.label);
         const line = optLine(s.line);
         const endLine = optLine(s.endLine);
-        if (url) return { url, label: label ?? url };
+        if (url) {
+          const prNormalized = normalizePrUrlLabel(url, label ?? url);
+          return {
+            url: prNormalized.url,
+            label:
+              typeof prNormalized.label === "string"
+                ? prNormalized.label
+                : (label ?? url),
+          };
+        }
         if (file)
           return {
             file,
@@ -737,20 +910,17 @@ function normalizeBriefModule(
               kind: f.kind,
               ...(label ? { label: label.trim() } : {}),
               summary:
-                typeof f.summary === "string"
-                  ? parseInlineMarkdown(f.summary)
-                  : f.summary,
-              ...(glance ? { glance: parseInlineMarkdown(glance) } : {}),
+                typeof f.summary === "string" ? parse(f.summary) : f.summary,
+              ...(glance ? { glance: parse(glance) } : {}),
               ...(rawSources.length > 0 ? { sources: rawSources } : {}),
-              ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
-              ...(action ? { action: parseInlineMarkdown(action) } : {}),
+              ...(detail ? { detail: parse(detail) } : {}),
+              ...(action ? { action: parse(action) } : {}),
             };
           })
         : m.items;
       return {
         type: "findings",
-        title:
-          typeof m.title === "string" ? parseInlineMarkdown(m.title) : m.title,
+        title: typeof m.title === "string" ? parse(m.title) : m.title,
         ...(m.ordered === true ? { ordered: true } : {}),
         items,
       };
@@ -760,9 +930,9 @@ function normalizeBriefModule(
       const scope = optString(m.scope);
       return {
         type: "checks",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
-        ...(scope ? { scope: parseInlineMarkdown(scope) } : {}),
-        items: normalizeCheckItems(m.items),
+        ...(title ? { title: parse(title) } : {}),
+        ...(scope ? { scope: parse(scope) } : {}),
+        items: normalizeCheckItems(m.items, knownPullRequests),
       };
     }
     case "comparison": {
@@ -775,9 +945,7 @@ function normalizeBriefModule(
             const r = row as Record<string, unknown>;
             return {
               cells: Array.isArray(r.cells)
-                ? r.cells.map((c) =>
-                    typeof c === "string" ? parseInlineMarkdown(c) : c,
-                  )
+                ? r.cells.map((c) => (typeof c === "string" ? parse(c) : c))
                 : r.cells,
               ...(r.recommended === true ? { recommended: true } : {}),
             };
@@ -785,14 +953,12 @@ function normalizeBriefModule(
         : m.rows;
       return {
         type: "comparison",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         columns: Array.isArray(m.columns)
-          ? m.columns.map((c) =>
-              typeof c === "string" ? parseInlineMarkdown(c) : c,
-            )
+          ? m.columns.map((c) => (typeof c === "string" ? parse(c) : c))
           : m.columns,
         rows,
-        ...(note ? { note: parseInlineMarkdown(note) } : {}),
+        ...(note ? { note: parse(note) } : {}),
       };
     }
     case "review": {
@@ -802,14 +968,14 @@ function normalizeBriefModule(
             .filter((item) => typeof item !== "string" || item.trim() !== "")
             .map((item) =>
               typeof item === "string"
-                ? parseInlineMarkdown(item.replace(/^\s*\d+[.)]\s+/, ""))
+                ? parse(item.replace(/^\s*\d+[.)]\s+/, ""))
                 : item,
             )
         : m.items;
       if (Array.isArray(items) && items.length === 0) return null;
       return {
         type: "review",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items,
       };
     }
@@ -818,12 +984,12 @@ function normalizeBriefModule(
       const paragraphs = Array.isArray(m.paragraphs)
         ? m.paragraphs
             .filter((p) => typeof p !== "string" || p.trim() !== "")
-            .map((p) => (typeof p === "string" ? parseInlineMarkdown(p) : p))
+            .map((p) => (typeof p === "string" ? parse(p) : p))
         : m.paragraphs;
       if (Array.isArray(paragraphs) && paragraphs.length === 0) return null;
       return {
         type: "discussion",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         paragraphs,
       };
     }
@@ -843,12 +1009,25 @@ function normalizeBriefModule(
             ...(sourceEndLine !== undefined ? { endLine: sourceEndLine } : {}),
           }
         : sourceUrl
-          ? { url: sourceUrl, label: sourceLabel ?? sourceUrl }
+          ? (() => {
+              const prNormalized = normalizePrUrlLabel(
+                sourceUrl,
+                sourceLabel ?? sourceUrl,
+              );
+              return {
+                url: prNormalized.url,
+                label:
+                  typeof prNormalized.label === "string"
+                    ? prNormalized.label
+                    : (sourceLabel ?? sourceUrl),
+              };
+            })()
           : undefined;
-      const label =
-        typeof m.label === "string" ? parseInlineMarkdown(m.label) : m.label;
+      const label = typeof m.label === "string" ? parse(m.label) : m.label;
 
       if (format === "quote") {
+        // Keep drafted outbound text verbatim (no shorthand PR rewriting) so
+        // Copy preserves the exact send-ready text.
         const paragraphs = Array.isArray(m.paragraphs)
           ? m.paragraphs
               .filter((p) => typeof p !== "string" || p.trim() !== "")
@@ -893,7 +1072,7 @@ function normalizeBriefModule(
                 line,
                 ...(endLine !== undefined && endLine > line ? { endLine } : {}),
                 ...(tone ? { tone } : {}),
-                text: parseInlineMarkdown(text),
+                text: parse(text),
               };
             })
             .filter((entry) => entry !== null)
@@ -940,8 +1119,8 @@ function normalizeBriefModule(
       return {
         type: "caveat",
         tone: m.tone,
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
-        text: typeof m.text === "string" ? parseInlineMarkdown(m.text) : m.text,
+        ...(title ? { title: parse(title) } : {}),
+        text: typeof m.text === "string" ? parse(m.text) : m.text,
       };
     }
     case "links": {
@@ -950,7 +1129,7 @@ function normalizeBriefModule(
       if (Array.isArray(items) && items.length === 0) return null;
       return {
         type: "links",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items,
       };
     }
@@ -981,7 +1160,7 @@ function normalizeBriefModule(
       if (items.length === 0) return null;
       return {
         type: "images",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items,
       };
     }
@@ -1038,25 +1217,29 @@ function normalizeBriefModule(
   }
 }
 
-function normalizeBlock(raw: unknown): unknown {
+function normalizeBlock(
+  raw: unknown,
+  knownPullRequests?: readonly PullRequestReference[],
+): unknown {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const b = raw as Record<string, unknown>;
+  const parse = (s: string) => parseRichTextWithPrs(s, knownPullRequests);
   switch (b.type) {
     case "paragraph":
       return {
         type: "paragraph",
-        text: typeof b.text === "string" ? parseInlineMarkdown(b.text) : b.text,
+        text: typeof b.text === "string" ? parse(b.text) : b.text,
       };
     case "note":
       return {
         type: "note",
-        text: typeof b.text === "string" ? parseInlineMarkdown(b.text) : b.text,
+        text: typeof b.text === "string" ? parse(b.text) : b.text,
       };
     case "code": {
       const label = optString(b.label);
       return {
         type: "code",
-        ...(label ? { label: parseInlineMarkdown(label) } : {}),
+        ...(label ? { label: parse(label) } : {}),
         code: b.code,
       };
     }
@@ -1065,27 +1248,22 @@ function normalizeBlock(raw: unknown): unknown {
       const text = optString(b.text);
       return {
         type: "callout",
-        ...(label ? { label: parseInlineMarkdown(label) } : {}),
-        title:
-          typeof b.title === "string" ? parseInlineMarkdown(b.title) : b.title,
-        ...(text ? { text: parseInlineMarkdown(text) } : {}),
+        ...(label ? { label: parse(label) } : {}),
+        title: typeof b.title === "string" ? parse(b.title) : b.title,
+        ...(text ? { text: parse(text) } : {}),
       };
     }
     case "list": {
       const items = Array.isArray(b.items)
         ? b.items.map((item): ListItem | unknown => {
-            if (typeof item === "string") return parseInlineMarkdown(item);
+            if (typeof item === "string") return parse(item);
             if (!item || typeof item !== "object" || Array.isArray(item))
               return item;
             const entry = item as Record<string, unknown>;
             const text =
-              typeof entry.text === "string"
-                ? parseInlineMarkdown(entry.text)
-                : entry.text;
+              typeof entry.text === "string" ? parse(entry.text) : entry.text;
             const detail = optString(entry.detail);
-            return detail
-              ? { text, detail: parseInlineMarkdown(detail) }
-              : text;
+            return detail ? { text, detail: parse(detail) } : text;
           })
         : b.items;
       return {
@@ -1104,20 +1282,15 @@ function normalizeBlock(raw: unknown): unknown {
             const detail = optString(row.detail);
             return {
               label:
-                typeof row.label === "string"
-                  ? parseInlineMarkdown(row.label)
-                  : row.label,
-              text:
-                typeof row.text === "string"
-                  ? parseInlineMarkdown(row.text)
-                  : row.text,
-              ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
+                typeof row.label === "string" ? parse(row.label) : row.label,
+              text: typeof row.text === "string" ? parse(row.text) : row.text,
+              ...(detail ? { detail: parse(detail) } : {}),
             };
           })
         : b.items;
       return {
         type: "rows",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items,
       };
     }
@@ -1125,7 +1298,7 @@ function normalizeBlock(raw: unknown): unknown {
       const title = optString(b.title);
       return {
         type: "links",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
+        ...(title ? { title: parse(title) } : {}),
         items: normalizeLinkItems(b.items),
       };
     }
@@ -1134,9 +1307,9 @@ function normalizeBlock(raw: unknown): unknown {
       const scope = optString(b.scope);
       return {
         type: "checks",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
-        ...(scope ? { scope: parseInlineMarkdown(scope) } : {}),
-        items: normalizeCheckItems(b.items),
+        ...(title ? { title: parse(title) } : {}),
+        ...(scope ? { scope: parse(scope) } : {}),
+        items: normalizeCheckItems(b.items, knownPullRequests),
       };
     }
     case "table": {
@@ -1144,18 +1317,16 @@ function normalizeBlock(raw: unknown): unknown {
       const caption = optString(b.caption);
       return {
         type: "table",
-        ...(title ? { title: parseInlineMarkdown(title) } : {}),
-        ...(caption ? { caption: parseInlineMarkdown(caption) } : {}),
+        ...(title ? { title: parse(title) } : {}),
+        ...(caption ? { caption: parse(caption) } : {}),
         columns: Array.isArray(b.columns)
-          ? b.columns.map((c) =>
-              typeof c === "string" ? parseInlineMarkdown(c) : c,
-            )
+          ? b.columns.map((c) => (typeof c === "string" ? parse(c) : c))
           : b.columns,
         rows: Array.isArray(b.rows)
           ? b.rows.map((row) =>
               Array.isArray(row)
                 ? row.map((cell) =>
-                    typeof cell === "string" ? parseInlineMarkdown(cell) : cell,
+                    typeof cell === "string" ? parse(cell) : cell,
                   )
                 : row,
             )
@@ -1165,10 +1336,9 @@ function normalizeBlock(raw: unknown): unknown {
     case "section":
       return {
         type: "section",
-        title:
-          typeof b.title === "string" ? parseInlineMarkdown(b.title) : b.title,
+        title: typeof b.title === "string" ? parse(b.title) : b.title,
         blocks: Array.isArray(b.blocks)
-          ? b.blocks.map(normalizeBlock)
+          ? b.blocks.map((child) => normalizeBlock(child, knownPullRequests))
           : b.blocks,
       };
     default:
@@ -1195,8 +1365,16 @@ function recapArtifacts(
       if (/\s/.test(location)) continue;
       try {
         const parsed = new URL(location);
-        if (parsed.protocol === "https:" || parsed.protocol === "http:")
-          out.push({ label, url: location });
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          const prNormalized = normalizePrUrlLabel(location, label);
+          out.push({
+            label:
+              typeof prNormalized.label === "string"
+                ? prNormalized.label.slice(0, BRIEF_LIMITS.linkLabel)
+                : label,
+            url: prNormalized.url,
+          });
+        }
       } catch {
         // Ignore malformed URLs from recap links.
       }
@@ -1228,12 +1406,15 @@ function recapArtifacts(
 export function normalizePresentationOutput(
   raw: unknown,
   recap?: PresentationRecap | null,
+  knownPullRequests?: readonly PullRequestReference[],
 ): NormalizedPresentation {
   if (raw === null) return { kind: "none" };
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     return { kind: "invalid", reason: "Expected a JSON object." };
   const env = raw as Record<string, unknown>;
   if (env.kind === "none") return { kind: "none" };
+  const prs = mergeKnownPullRequests(knownPullRequests, recap);
+  const parse = (s: string) => parseRichTextWithPrs(s, prs);
   if (env.kind === "brief") {
     if (!env.brief || typeof env.brief !== "object" || Array.isArray(env.brief))
       return {
@@ -1247,7 +1428,7 @@ export function normalizePresentationOutput(
         reason: 'kind is "brief" but brief.modules is empty.',
       };
     const excludedLinkLocations = new Set<string>(
-      recap?.links.map((l) => l.location.trim()) ?? [],
+      recap?.links.map((l) => canonicalLinkLocation(l.location)) ?? [],
     );
     for (const rawMod of b.modules) {
       if (
@@ -1269,6 +1450,7 @@ export function normalizePresentationOutput(
         normalizeBriefModule(
           mod,
           excludedLinkLocations.size > 0 ? excludedLinkLocations : undefined,
+          prs,
         ),
       )
       .filter((mod): mod is BriefModule => mod !== null);
@@ -1291,13 +1473,12 @@ export function normalizePresentationOutput(
         .map((s) => s.trim().replace(/^\d+[.)]\s+/, ""))
         .filter(Boolean)
         .slice(0, BRIEF_LIMITS.reviewItems)
-        .map((s) =>
-          parseInlineMarkdown(
-            s.length > BRIEF_LIMITS.reviewItemText
-              ? `${s.slice(0, BRIEF_LIMITS.reviewItemText - 1).trimEnd()}…`
-              : s,
-          ),
-        );
+        .map((s) => {
+          const parsedStep = parse(s);
+          return plainText(parsedStep).length > BRIEF_LIMITS.reviewItemText
+            ? clipRichText(parsedStep, BRIEF_LIMITS.reviewItemText)
+            : parsedStep;
+        });
       if (cleanSteps.length > 0) {
         const reviewMod: BriefModule = {
           type: "review",
@@ -1318,20 +1499,18 @@ export function normalizePresentationOutput(
     const leadPoints = Array.isArray(b.leadPoints)
       ? b.leadPoints
           .filter((p) => typeof p !== "string" || p.trim() !== "")
-          .map((p) => (typeof p === "string" ? parseInlineMarkdown(p) : p))
+          .map((p) => (typeof p === "string" ? parse(p) : p))
       : [];
     const modelVerdict = optString(b.verdictHeadline);
-    const verdict = recap
-      ? {
-          state: recap.state,
-          headline: (modelVerdict ?? recap.headline).slice(
-            0,
-            BRIEF_LIMITS.verdictHeadline,
-          ),
-        }
-      : modelVerdict
-        ? { headline: modelVerdict.slice(0, BRIEF_LIMITS.verdictHeadline) }
-        : undefined;
+    const rawHeadline = modelVerdict ?? recap?.headline ?? null;
+    const headline = rawHeadline
+      ? clipRichText(parse(rawHeadline), BRIEF_LIMITS.verdictHeadline)
+      : null;
+    const verdict = headline
+      ? recap
+        ? { state: recap.state, headline }
+        : { headline }
+      : undefined;
     const artifacts = recapArtifacts(recap);
     return {
       kind: "document",
@@ -1339,7 +1518,7 @@ export function normalizePresentationOutput(
         version: BRIEF_VERSION,
         kind: "brief",
         ...(verdict ? { verdict } : {}),
-        ...(lead ? { lead: parseInlineMarkdown(lead) } : {}),
+        ...(lead ? { lead: parse(lead) } : {}),
         ...(leadPoints.length > 0 ? { leadPoints } : {}),
         modules,
         ...(artifacts.length > 0 ? { artifacts } : {}),
@@ -1356,7 +1535,9 @@ export function normalizePresentationOutput(
       kind: "document",
       candidate: {
         version: 1,
-        blocks: env.blocks.map(normalizeBlock) as Block[],
+        blocks: env.blocks.map((block) =>
+          normalizeBlock(block, prs),
+        ) as Block[],
       } satisfies EnhancedDocument,
     };
   }
@@ -1372,11 +1553,8 @@ export function normalizePresentationOutput(
           const s = step as Record<string, unknown>;
           const detail = optString(s.detail);
           return {
-            title:
-              typeof s.title === "string"
-                ? parseInlineMarkdown(s.title)
-                : s.title,
-            ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
+            title: typeof s.title === "string" ? parse(s.title) : s.title,
+            ...(detail ? { detail: parse(detail) } : {}),
           };
         })
       : p.steps;
@@ -1384,7 +1562,7 @@ export function normalizePresentationOutput(
       Array.isArray(p.risks) && p.risks.length > 0
         ? p.risks
             .filter((r) => typeof r !== "string" || r.trim().length > 0)
-            .map((r) => (typeof r === "string" ? parseInlineMarkdown(r) : r))
+            .map((r) => (typeof r === "string" ? parse(r) : r))
         : undefined;
     const notes =
       Array.isArray(p.notes) && p.notes.length > 0
@@ -1394,11 +1572,8 @@ export function normalizePresentationOutput(
             const n = note as Record<string, unknown>;
             const label = optString(n.label);
             return {
-              ...(label ? { label: parseInlineMarkdown(label) } : {}),
-              text:
-                typeof n.text === "string"
-                  ? parseInlineMarkdown(n.text)
-                  : n.text,
+              ...(label ? { label: parse(label) } : {}),
+              text: typeof n.text === "string" ? parse(n.text) : n.text,
             };
           })
         : undefined;
@@ -1413,11 +1588,8 @@ export function normalizePresentationOutput(
       candidate: {
         version: 1,
         plan: {
-          title:
-            typeof p.title === "string"
-              ? parseInlineMarkdown(p.title)
-              : p.title,
-          ...(summary ? { summary: parseInlineMarkdown(summary) } : {}),
+          title: typeof p.title === "string" ? parse(p.title) : p.title,
+          ...(summary ? { summary: parse(summary) } : {}),
           steps,
           ...(risks && risks.length > 0 ? { risks } : {}),
           ...(notes && notes.length > 0 ? { notes } : {}),

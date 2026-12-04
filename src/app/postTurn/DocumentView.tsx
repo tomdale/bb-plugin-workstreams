@@ -61,6 +61,14 @@ import {
 } from "../../domain/postTurn/slackMrkdwn.ts";
 import { RECAP_STATE_LABEL } from "../../domain/recap.ts";
 import {
+  exactPullRequestMention,
+  isPullRequestRefLabel,
+  parseExactPullRequestReferenceUrl,
+  splitPullRequestMentions,
+  type PullRequestLookupScope,
+  type PullRequestReference,
+} from "../../domain/pullRequestMentions.ts";
+import {
   exactThreadMention,
   splitThreadMentions,
 } from "../../domain/threadMentions.ts";
@@ -100,6 +108,8 @@ const USER =
   "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z M3.25 13.5a4.75 4.75 0 0 1 9.5 0";
 const SLACK_LOCK =
   "M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7 M4 7h8a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z";
+const PR_OPEN_PATH =
+  "M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z";
 
 export { INLINE_LINK_CLASS };
 
@@ -125,6 +135,13 @@ export type DocumentUrlLinkProps = {
   chip?: boolean;
 };
 
+export type DocumentPullRequestProps = {
+  pr: PullRequestReference;
+  /** Optional descriptive label shown alongside the ref on link/artifact chips. */
+  label?: string;
+  chip?: boolean;
+};
+
 /**
  * Interactive renderers supplied by the live BB host (`PostTurnDocuments`).
  * In the static preview host, none are supplied and `DocumentView` draws the
@@ -133,6 +150,9 @@ export type DocumentUrlLinkProps = {
 export type DocumentInteractions = {
   thread?: (threadId: string) => ReactNode;
   sha?: (sha: string) => ReactNode;
+  pr?: (props: DocumentPullRequestProps) => ReactNode;
+  /** Pull request lookup scope for resolving plain-text PR refs in stored briefs. */
+  prLookup?: PullRequestLookupScope;
   file?: (props: DocumentFileLinkProps) => ReactNode;
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
@@ -199,7 +219,42 @@ function InlineFileLink({
   );
 }
 
+function PullRequestRefChip({
+  pr,
+  label,
+  chip = false,
+}: DocumentPullRequestProps) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const customLabel =
+    chip && label && !isPullRequestRefLabel(label, pr) ? label : undefined;
+  if (interactions?.pr) {
+    return <>{interactions.pr({ pr, label: customLabel, chip })}</>;
+  }
+  return (
+    <span
+      data-doc-pr={pr.ref}
+      data-doc-url={pr.url}
+      className="ws-brief-pr-chip ws-pr-toned"
+    >
+      <span className="ws-brief-pr-icon" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d={PR_OPEN_PATH} />
+        </svg>
+      </span>
+      <span className="min-w-0 truncate">
+        <span className="ws-brief-pr-repo">{pr.repository}</span>
+        <span className="ws-brief-pr-num">#{pr.number}</span>
+      </span>
+      {customLabel ? (
+        <span className="ws-brief-pr-label">{customLabel}</span>
+      ) : null}
+    </span>
+  );
+}
+
 function InlineUrlLink({ url, label }: { url: string; label: string }) {
+  const pr = parseExactPullRequestReferenceUrl(url);
+  if (pr) return <PullRequestRefChip pr={pr} />;
   const interactions = useContext(DocumentInteractionsContext);
   if (interactions?.url)
     return <>{interactions.url({ url, label, chip: false })}</>;
@@ -258,11 +313,13 @@ function ThreadChip({ threadId }: { threadId: string }) {
 }
 
 /**
- * A literal string, with `@thread:<id>` mentions, bare HTTP(S) URLs, and
- * lowercase commit hashes rendered through the active interaction context
- * (or their static preview form).
+ * A literal string, with `@thread:<id>` mentions, bare HTTP(S) URLs, pull
+ * request references, and lowercase commit hashes rendered through the active
+ * interaction context (or their static preview form).
  */
 function Literal({ text }: { text: string }) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const prLookup = interactions?.prLookup;
   const renderHashes = (chunk: string, keyPrefix: string) => {
     const parts = splitCommitHashes(chunk);
     if (parts.length === 1 && typeof parts[0] === "string") return chunk;
@@ -274,14 +331,28 @@ function Literal({ text }: { text: string }) {
       ),
     );
   };
-  const renderUrlsAndHashes = (chunk: string, keyPrefix: string) => {
-    const parts = splitBareUrls(chunk);
+  const renderPrsAndHashes = (chunk: string, keyPrefix: string) => {
+    const parts = splitPullRequestMentions(chunk, prLookup);
     if (parts.length === 1 && typeof parts[0] === "string")
       return renderHashes(chunk, keyPrefix);
     return parts.map((part, j) =>
       typeof part === "string" ? (
+        <span key={`${keyPrefix}-p${j}`}>
+          {renderHashes(part, `${keyPrefix}-p${j}`)}
+        </span>
+      ) : (
+        <PullRequestRefChip key={`${keyPrefix}-p${j}`} pr={part.pr} />
+      ),
+    );
+  };
+  const renderUrlsPrsAndHashes = (chunk: string, keyPrefix: string) => {
+    const parts = splitBareUrls(chunk);
+    if (parts.length === 1 && typeof parts[0] === "string")
+      return renderPrsAndHashes(chunk, keyPrefix);
+    return parts.map((part, j) =>
+      typeof part === "string" ? (
         <span key={`${keyPrefix}-u${j}`}>
-          {renderHashes(part, `${keyPrefix}-u${j}`)}
+          {renderPrsAndHashes(part, `${keyPrefix}-u${j}`)}
         </span>
       ) : (
         <InlineUrlLink
@@ -294,12 +365,12 @@ function Literal({ text }: { text: string }) {
   };
   const mentions = splitThreadMentions(text);
   if (mentions.length === 1 && typeof mentions[0] === "string")
-    return <>{renderUrlsAndHashes(text, "t")}</>;
+    return <>{renderUrlsPrsAndHashes(text, "t")}</>;
   return (
     <>
       {mentions.map((part, i) =>
         typeof part === "string" ? (
-          <span key={i}>{renderUrlsAndHashes(part, `m${i}`)}</span>
+          <span key={i}>{renderUrlsPrsAndHashes(part, `m${i}`)}</span>
         ) : (
           <ThreadChip key={i} threadId={part.threadId} />
         ),
@@ -309,6 +380,7 @@ function Literal({ text }: { text: string }) {
 }
 
 function Rich({ text }: { text: RichText }) {
+  const interactions = useContext(DocumentInteractionsContext);
   if (typeof text === "string") return <Literal text={text} />;
   return (
     <>
@@ -322,6 +394,8 @@ function Rich({ text }: { text: RichText }) {
         if ("code" in span) {
           const threadId = exactThreadMention(span.code);
           if (threadId) return <ThreadChip key={i} threadId={threadId} />;
+          const pr = exactPullRequestMention(span.code, interactions?.prLookup);
+          if (pr) return <PullRequestRefChip key={i} pr={pr} />;
           if (isCommitHash(span.code))
             return <CommitHash key={i} sha={span.code.trim()} />;
           return (
@@ -398,6 +472,18 @@ function LinksBlock({
   const interactions = useContext(DocumentInteractionsContext);
   const renderChip = (item: LinkItem) => {
     if ("url" in item) {
+      const pr = parseExactPullRequestReferenceUrl(item.url);
+      if (pr) {
+        return (
+          <PullRequestRefChip
+            pr={pr}
+            label={
+              isPullRequestRefLabel(item.label, pr) ? undefined : item.label
+            }
+            chip
+          />
+        );
+      }
       if (interactions?.url)
         return interactions.url({
           url: item.url,
@@ -2356,6 +2442,21 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
     >
       {artifacts.map((item, i) => {
         const isUrl = "url" in item;
+        if (isUrl) {
+          const pr = parseExactPullRequestReferenceUrl(item.url);
+          if (pr) {
+            return (
+              <PullRequestRefChip
+                key={i}
+                pr={pr}
+                label={
+                  isPullRequestRefLabel(item.label, pr) ? undefined : item.label
+                }
+                chip
+              />
+            );
+          }
+        }
         const icon = (
           <Glyph
             path={isUrl ? LINK : FILE}
@@ -2459,7 +2560,7 @@ function BriefView({
             data-doc-headline=""
             className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${hasTopRow ? " mt-1.5" : ""}`}
           >
-            {headline}
+            <Rich text={headline} />
           </h3>
         ) : null}
         {document.lead ? (

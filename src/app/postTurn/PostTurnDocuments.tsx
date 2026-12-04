@@ -17,6 +17,7 @@
  */
 import {
   Component,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -31,6 +32,7 @@ import {
   experimental_FileLink as FileLink,
   experimental_Icon as Icon,
   experimental_useAppPanel,
+  useBbNavigate,
   useRealtime,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
@@ -54,12 +56,32 @@ import {
   type DocumentWorkstream,
   type PlanOutcome,
 } from "../../domain/postTurn/message.ts";
+import {
+  formatPullRequestRef,
+  type PullRequestLookupScope,
+  type PullRequestReference,
+} from "../../domain/pullRequestMentions.ts";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { fileTarget } from "../../domain/recap.ts";
 import { evidenceFilePath } from "./status.tsx";
+import { Hint } from "../Hint.tsx";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
+import {
+  pullRequestCue,
+  pullRequestShape,
+  pullRequestSubPath,
+  pullRequestTone,
+} from "../pullRequests/model.ts";
+import { openPullRequestTab } from "../pullRequests/panel.ts";
+import {
+  linkedPullRequests,
+  usePullRequestSelector,
+} from "../pullRequests/store.ts";
+import { PullRequestHint } from "../pullRequests/ThreadPullRequests.tsx";
 import { CHIP_CLASS } from "../recap/marks.tsx";
 import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import {
   openThreadCommitTab,
   openThreadFilePreview,
@@ -76,6 +98,7 @@ import {
   UrlChipLabel,
   type DocumentFileLinkProps,
   type DocumentInteractions,
+  type DocumentPullRequestProps,
   type DocumentUrlLinkProps,
   type PlanControls,
 } from "./DocumentView.tsx";
@@ -159,6 +182,101 @@ const drawThread = (threadId: string) => (
 );
 
 const drawSha = (sha: string) => <Sha sha={sha} />;
+
+function toPullRequestReference(
+  pr: Pick<TrackedPullRequest, "url" | "repository" | "number">,
+): PullRequestReference {
+  return {
+    url: pr.url,
+    repository: pr.repository,
+    number: pr.number,
+    ref: formatPullRequestRef(pr.repository, pr.number),
+  };
+}
+
+function findTrackedPullRequest(
+  items: readonly TrackedPullRequest[],
+  ref: PullRequestReference,
+): TrackedPullRequest | undefined {
+  const targetUrl = ref.url.toLowerCase();
+  const byUrl = items.find((item) => item.url.toLowerCase() === targetUrl);
+  if (byUrl) return byUrl;
+  const targetRepo = ref.repository.toLowerCase();
+  return items.find(
+    (item) =>
+      item.number === ref.number &&
+      item.repository.toLowerCase() === targetRepo,
+  );
+}
+
+const BriefPullRequestChip = memo(function BriefPullRequestChip({
+  pr,
+  label,
+  threadId,
+}: DocumentPullRequestProps & { threadId: string | null }) {
+  const panel = experimental_useAppPanel();
+  const navigate = useBbNavigate();
+  const tracked = usePullRequestSelector(
+    (state) => findTrackedPullRequest(state.items, pr),
+    `${pr.url}\n${pr.ref}`,
+  );
+  const shape = tracked ? pullRequestShape(tracked.status) : "open";
+  const tone = tracked ? pullRequestTone(tracked) : "muted";
+  const href = tracked?.url ?? pr.url;
+  const repository = tracked?.repository ?? pr.repository;
+  const number = tracked?.number ?? pr.number;
+  const canonicalRef = formatPullRequestRef(repository, number);
+  const title = tracked?.title.trim() || label || `Pull request ${number}`;
+  const cue = tracked ? pullRequestCue(tracked) : null;
+  const ariaLabel = tracked
+    ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue.text}` : ""}`
+    : `Pull request ${canonicalRef}${label ? `: ${label}` : ""}`;
+  const hint = tracked ? (
+    <PullRequestHint pr={tracked} title={title} />
+  ) : (
+    <span className="flex flex-col gap-0.5">
+      <span className="font-medium tabular-nums">{canonicalRef}</span>
+      {label ? <span>{label}</span> : null}
+      <span className="text-muted-foreground">Open on GitHub</span>
+    </span>
+  );
+  return (
+    <Hint side="top" label={hint}>
+      <UrlLink
+        href={href}
+        data-doc-pr={canonicalRef}
+        data-status={tracked?.status}
+        data-tone={tone}
+        aria-label={ariaLabel}
+        className="ws-brief-pr-chip ws-pr-toned"
+        onClick={(event) => {
+          if (!isPlainPrimaryClick(event)) return;
+          if (tracked) {
+            event.preventDefault();
+            if (!openPullRequestTab(panel, tracked)) {
+              navigate.toPluginPanel("home", {
+                subPath: pullRequestSubPath(tracked.id),
+              });
+            }
+            return;
+          }
+          if (openThreadUrl(threadId, href)) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <span className="ws-brief-pr-icon" aria-hidden="true">
+          <Icon name={PULL_REQUEST_ICON[shape]} aria-hidden />
+        </span>
+        <span className="min-w-0 truncate">
+          <span className="ws-brief-pr-repo">{repository}</span>
+          <span className="ws-brief-pr-num">#{number}</span>
+        </span>
+        {label ? <span className="ws-brief-pr-label">{label}</span> : null}
+      </UrlLink>
+    </Hint>
+  );
+});
 
 function CodeCopyButton({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -283,6 +401,20 @@ function DocumentPanel({
     return () => restoreHost(host);
   }, [anchor, brief, deferredLate, host, showOriginal]);
 
+  const scopedPrs = usePullRequestSelector(
+    (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
+    threadId ?? "",
+  );
+  const globalPrs = usePullRequestSelector((state) =>
+    state.items.map(toPullRequestReference),
+  );
+  const prLookup = useMemo<PullRequestLookupScope | undefined>(
+    () =>
+      scopedPrs.length > 0 || globalPrs.length > 0
+        ? { scoped: scopedPrs, global: globalPrs }
+        : undefined,
+    [scopedPrs, globalPrs],
+  );
   const workspace = useThreadWorkspace(threadId);
   const files = workspace?.files ?? null;
   const environmentId = files?.environmentId ?? null;
@@ -297,6 +429,10 @@ function DocumentPanel({
     () => ({
       thread: drawThread,
       sha: drawSha,
+      pr: (props: DocumentPullRequestProps) => (
+        <BriefPullRequestChip {...props} threadId={threadId} />
+      ),
+      prLookup,
       file: ({ file, label, line, endLine, chip }: DocumentFileLinkProps) => {
         const resolved = evidenceFilePath(file, files?.root ?? null);
         const target = resolved ? fileTarget(resolved, files) : null;
@@ -352,7 +488,7 @@ function DocumentPanel({
       copyCode: (code: string) => <CodeCopyButton code={code} />,
       imageSrc: (file: string) => briefImageUrl(item.messageId, file),
     }),
-    [files, item.messageId, threadId],
+    [files, item.messageId, prLookup, threadId],
   );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);

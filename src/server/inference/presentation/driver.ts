@@ -22,6 +22,12 @@ import type {
   PresentationPullRequest,
   PresentationRecap,
 } from "../../../domain/postTurn/message.ts";
+import {
+  extractPullRequestUrls,
+  formatPullRequestRef,
+  type PullRequestReference,
+} from "../../../domain/pullRequestMentions.ts";
+import { parsePullRequestUrl } from "../../../domain/pullRequests.ts";
 import type { Usage } from "../../../domain/trace.ts";
 import type { ChatMessage } from "../gateway.ts";
 import { untilAborted } from "./abort.ts";
@@ -112,6 +118,53 @@ function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
+/** Collects unique pull requests referenced by the thread, recap, or turn text. */
+function collectKnownPullRequests(
+  input: Pick<
+    PresentationInput,
+    "pullRequests" | "recap" | "response" | "userPrompt"
+  >,
+): PullRequestReference[] {
+  const seen = new Map<string, PullRequestReference>();
+  const add = (pr: PullRequestReference) => {
+    const key = pr.url.toLowerCase();
+    if (!seen.has(key)) seen.set(key, pr);
+  };
+  for (const pr of input.pullRequests ?? []) {
+    const parsed = parsePullRequestUrl(pr.url);
+    if (parsed.ok) {
+      add({
+        url: parsed.target.url,
+        repository: parsed.target.repository,
+        number: parsed.target.number,
+        ref: formatPullRequestRef(
+          parsed.target.repository,
+          parsed.target.number,
+        ),
+      });
+    }
+  }
+  for (const link of input.recap?.links ?? []) {
+    const parsed = parsePullRequestUrl(link.location);
+    if (parsed.ok) {
+      add({
+        url: parsed.target.url,
+        repository: parsed.target.repository,
+        number: parsed.target.number,
+        ref: formatPullRequestRef(
+          parsed.target.repository,
+          parsed.target.number,
+        ),
+      });
+    }
+  }
+  for (const pr of extractPullRequestUrls(input.response)) add(pr);
+  if (input.userPrompt) {
+    for (const pr of extractPullRequestUrls(input.userPrompt)) add(pr);
+  }
+  return [...seen.values()];
+}
+
 export async function runPresentation(options: {
   input: PresentationInput;
   model: PresentationModel;
@@ -146,6 +199,7 @@ export async function runPresentation(options: {
     ...stats(),
   });
 
+  const knownPullRequests = collectKnownPullRequests(options.input);
   const messages: ChatMessage[] = [
     { role: "system", content: PRESENTATION_SYSTEM_PROMPT },
     { role: "user", content: presentationRequest(options.input) },
@@ -205,6 +259,7 @@ export async function runPresentation(options: {
       const normalized = normalizePresentationOutput(
         parsed.value,
         options.input.recap ?? null,
+        knownPullRequests,
       );
       if (normalized.kind === "none")
         return {

@@ -218,7 +218,7 @@ describe("the thread's pull request strip", () => {
       ...tooltip.parentElement!.querySelectorAll(".flex-col > span"),
     ].map((line) => line.textContent);
     expect(lines).toEqual([
-      "tidewater/harbor #46",
+      "tidewater/harbor#46",
       "Serve the dial",
       "Review required",
       "1 of 2 checks passed",

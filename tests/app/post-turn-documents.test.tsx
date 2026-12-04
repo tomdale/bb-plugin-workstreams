@@ -11,6 +11,7 @@ import {
   DEPLOYED_CHANGE,
   SETTINGS_PLAN,
 } from "../fixtures/postTurn.ts";
+import { link, trackedPullRequest } from "./pull-request-fixtures.ts";
 
 import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
 
@@ -1529,5 +1530,158 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       findingGroups[2]!.querySelectorAll("[data-doc-finding-label]"),
     ).map((el) => el.textContent);
     expect(orderedLabels).toEqual(["Cause"]);
+  });
+
+  it("renders PR references as consistent clickable PR chips across briefs and opens tracked PRs in the side panel", async () => {
+    const target = row(T1);
+    const trackedPr = trackedPullRequest({
+      id: "pr_482",
+      url: "https://github.com/acme/billing/pull/482",
+      hostname: "github.com",
+      repository: "acme/billing",
+      number: 482,
+      title: "Add idempotent retries to webhook delivery",
+      status: "running",
+      reason: "1 check running",
+      links: [link("thr_a", { role: "review" })],
+    });
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: [
+          "Reviewed ",
+          {
+            url: "https://github.com/acme/billing/pull/482",
+            label: "acme/billing#482",
+          },
+          ": no blocking defect",
+        ],
+      },
+      // Stored brief with plain-text shorthand "PR #482" still resolves via linked PRs.
+      lead: "PR #482 adds idempotent retries; companion PR acme/web#42 is untracked.",
+      modules: [
+        {
+          type: "findings",
+          title: "Findings",
+          items: [
+            {
+              kind: "question",
+              summary: "Backoff ceiling in #482 needs confirmation.",
+              detail: [
+                "See ",
+                {
+                  url: "https://github.com/acme/billing/pull/482#discussion_r99",
+                  label: "review comment",
+                },
+                " and ",
+                { code: "acme/billing#482" },
+                ".",
+              ],
+              sources: [
+                {
+                  url: "https://github.com/acme/billing/pull/482",
+                  label: "PR #482",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "links",
+          title: "Pull requests",
+          items: [
+            {
+              label: "acme/billing#482",
+              url: "https://github.com/acme/billing/pull/482",
+            },
+            {
+              label: "Companion frontend",
+              url: "https://github.com/acme/web/pull/42",
+            },
+          ],
+        },
+      ],
+      artifacts: [
+        {
+          label: "acme/billing#482",
+          url: "https://github.com/acme/billing/pull/482",
+        },
+      ],
+    };
+
+    const presentations = vi.fn(async ({ threadId }: { threadId: string }) => ({
+      enabled: true,
+      items:
+        threadId === "thr_a"
+          ? [{ messageId: T1, document: brief, workstream: null }]
+          : [],
+    }));
+    const pullRequests = vi.fn(async () => ({ items: [trackedPr] }));
+    const openTab = vi.fn(() => true);
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        experimental_panel: { openTab },
+        rpc: { presentations, pullRequests } as never,
+      },
+    );
+
+    await waitFor(() => {
+      const trackedChips = target.querySelectorAll(
+        'a.ws-brief-pr-chip[data-doc-pr="acme/billing#482"][data-status="running"]',
+      );
+      expect(trackedChips.length).toBeGreaterThanOrEqual(4);
+    });
+
+    // Headline, lead, finding summary, code-wrapped ref, sources, links, and artifacts
+    // all draw canonical PR chips with consistent notation.
+    const headlineChip = target.querySelector<HTMLAnchorElement>(
+      '[data-doc-headline] a.ws-brief-pr-chip[data-doc-pr="acme/billing#482"]',
+    );
+    expect(headlineChip?.textContent).toBe("acme/billing#482");
+    expect(headlineChip?.dataset.tone).toBe("running");
+
+    const leadChips = Array.from(
+      target.querySelectorAll<HTMLAnchorElement>(
+        "[data-doc-lead] a.ws-brief-pr-chip",
+      ),
+    );
+    expect(leadChips.map((el) => el.textContent)).toEqual([
+      "acme/billing#482",
+      "acme/web#42",
+    ]);
+
+    // Deep comment link stays a normal inline link, not a PR chip.
+    const commentLink = target.querySelector<HTMLAnchorElement>(
+      'a[href="https://github.com/acme/billing/pull/482#discussion_r99"]',
+    );
+    expect(commentLink).not.toBeNull();
+    expect(commentLink?.classList.contains("ws-brief-pr-chip")).toBe(false);
+
+    // Custom link title on a links-module PR chip stays beside the canonical ref.
+    const customLinkChip = target.querySelector<HTMLAnchorElement>(
+      '[data-doc-links] a.ws-brief-pr-chip[data-doc-pr="acme/web#42"]',
+    );
+    expect(customLinkChip?.textContent).toBe("acme/web#42Companion frontend");
+
+    // Plain click on tracked PR chip opens BB's Pull request side-panel tab.
+    fireEvent.click(headlineChip!);
+    expect(openTab).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledWith({
+      tab: {
+        id: "pull-request",
+        context: { kind: "thread" },
+        availability: "action",
+      },
+      params: { id: "pr_482" },
+      title: "#482",
+    });
+
+    // Untracked PR chip does not open a tracked Pull request side-panel tab.
+    fireEvent.click(leadChips[1]!);
+    expect(openTab).toHaveBeenCalledTimes(1);
   });
 });

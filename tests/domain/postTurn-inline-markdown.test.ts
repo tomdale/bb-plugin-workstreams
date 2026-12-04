@@ -181,7 +181,7 @@ describe("normalizePresentationOutput", () => {
               items: [
                 { label: "Driver", file: "src/driver.ts", line: 12 },
                 {
-                  label: "PR #9",
+                  label: "acme/repo#9",
                   url: "https://github.com/acme/repo/pull/9",
                 },
               ],
@@ -221,5 +221,144 @@ describe("normalizePresentationOutput", () => {
     expect(google).toContain('"$ref":"#/$defs/brief"');
     expect(google).not.toContain('"$ref":"#/$defs/block"');
     expect(google).not.toContain('"const":"section"');
+  });
+
+  it("canonicalizes PR references in briefs into consistent owner/repo#number links while preserving quote excerpts", () => {
+    const knownPr = {
+      url: "https://github.com/acme/billing/pull/482",
+      repository: "acme/billing",
+      number: 482,
+      ref: "acme/billing#482",
+    };
+    const normalized = normalizePresentationOutput(
+      {
+        kind: "brief",
+        plan: null,
+        brief: {
+          verdictHeadline: "Reviewed #482: webhook retry guard passes checks",
+          lead: "PR #482 adds idempotent retries, matching https://github.com/acme/billing/pull/482.",
+          leadPoints: [
+            "Tracked in [PR #482](https://github.com/acme/billing/pull/482/) and `billing#482`.",
+          ],
+          modules: [
+            {
+              type: "findings",
+              title: "Review findings",
+              ordered: false,
+              items: [
+                {
+                  kind: "question",
+                  label: "",
+                  summary: "Backoff ceiling in PR 482 needs confirmation.",
+                  glance: "",
+                  detail: "Checked `acme/billing#482` callers.",
+                  action: "",
+                  sources: [
+                    {
+                      file: "",
+                      line: 0,
+                      endLine: 0,
+                      url: "https://github.com/acme/billing/pull/482/",
+                      label: "PR #482",
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "excerpt",
+              format: "quote",
+              label: "Draft reply for PR #482",
+              language: "",
+              startLine: 0,
+              code: "",
+              before: "",
+              after: "",
+              paragraphs: [
+                "Could you confirm the retry ceiling on PR #482 before merging?",
+              ],
+              annotations: [],
+              sourceFile: "",
+              sourceLine: 0,
+              sourceEndLine: 0,
+              sourceUrl: "https://github.com/acme/billing/pull/482",
+              sourceLabel: "#482",
+            },
+          ],
+        },
+      },
+      {
+        state: "review",
+        headline: "Reviewed #482",
+        latest: [],
+        review: [],
+        unblock: [],
+        links: [
+          {
+            title: "PR #482",
+            location: "https://github.com/acme/billing/pull/482/",
+          },
+        ],
+        next: [],
+      },
+      [knownPr],
+    );
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.document.version !== 2) return;
+    const canonicalSpan = {
+      url: "https://github.com/acme/billing/pull/482",
+      label: "acme/billing#482",
+    };
+    expect(valid.document.verdict).toEqual({
+      state: "review",
+      headline: [
+        "Reviewed ",
+        canonicalSpan,
+        ": webhook retry guard passes checks",
+      ],
+    });
+    expect(valid.document.lead).toEqual([
+      canonicalSpan,
+      " adds idempotent retries, matching ",
+      canonicalSpan,
+      ".",
+    ]);
+    expect(valid.document.leadPoints).toEqual([
+      ["Tracked in ", canonicalSpan, " and ", canonicalSpan, "."],
+    ]);
+    expect(valid.document.artifacts).toEqual([
+      {
+        label: "acme/billing#482",
+        url: "https://github.com/acme/billing/pull/482",
+      },
+    ]);
+    const findingMod = valid.document.modules[0];
+    expect(findingMod?.type).toBe("findings");
+    if (findingMod?.type === "findings") {
+      expect(findingMod.items[0]?.summary).toEqual([
+        "Backoff ceiling in ",
+        canonicalSpan,
+        " needs confirmation.",
+      ]);
+      expect(findingMod.items[0]?.detail).toEqual([
+        "Checked ",
+        canonicalSpan,
+        " callers.",
+      ]);
+      expect(findingMod.items[0]?.sources).toEqual([canonicalSpan]);
+    }
+    const excerptMod = valid.document.modules[1];
+    expect(excerptMod?.type).toBe("excerpt");
+    if (excerptMod?.type === "excerpt") {
+      expect(excerptMod.label).toEqual(["Draft reply for ", canonicalSpan]);
+      expect(excerptMod.source).toEqual(canonicalSpan);
+      // Outbound quote paragraphs stay verbatim so Copy keeps exact text.
+      expect(excerptMod.paragraphs).toEqual([
+        "Could you confirm the retry ceiling on PR #482 before merging?",
+      ]);
+    }
   });
 });

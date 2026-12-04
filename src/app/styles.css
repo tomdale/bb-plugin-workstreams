@@ -908,6 +908,86 @@ body:has([data-ws-suggestions])
   }
 }
 
+/* Inline pull request chip inside Turn Briefs and enhanced documents: matches
+   BB's inline thread chip geometry while carrying Workstreams' status-toned
+   pull request glyph (`ws-pr-toned`). */
+.ws-brief-pr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  margin: -0.15em 0;
+  padding: 1px 6px 1px 5px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  background: color-mix(
+    in oklab,
+    var(--surface-raised, var(--muted)) 55%,
+    transparent
+  );
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  text-decoration: none;
+  vertical-align: baseline;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+a.ws-brief-pr-chip,
+button.ws-brief-pr-chip {
+  cursor: pointer;
+}
+a.ws-brief-pr-chip:hover,
+button.ws-brief-pr-chip:hover {
+  background: var(
+    --state-hover,
+    color-mix(in oklab, var(--muted) 80%, transparent)
+  );
+  border-color: color-mix(in oklab, var(--foreground) 22%, var(--border));
+  text-decoration: none;
+}
+a.ws-brief-pr-chip:focus-visible,
+button.ws-brief-pr-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ws-brief-pr-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--ws-pr-tone);
+}
+.ws-brief-pr-icon svg {
+  width: 0.95em;
+  height: 0.95em;
+}
+.ws-brief-pr-repo {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.ws-brief-pr-num {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.ws-brief-pr-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  margin-left: 2px;
+}
+@media (pointer: coarse) {
+  .ws-brief-pr-chip {
+    padding: 2px 8px 2px 6px;
+  }
+}
+
 /* A sidebar thread row's clickable linked pull request badge: status-colored
    icon paired with the neutral muted #ID (and +N more). Always pointer-events:
    auto so it remains clickable over the full-bleed row anchor. */

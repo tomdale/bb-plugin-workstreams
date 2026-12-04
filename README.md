@@ -982,8 +982,13 @@ it is on:
   open BB's Commit side-panel tab (or copy the hash without a Git workspace),
   file links open BB's file preview (workspace-relative or host paths, with
   optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
-  Copy button. BB's stored messages, the CLI, exports, notifications, forks, and
-  the agent's own context keep the original.
+  Copy button. GitHub pull request references use
+  `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
+  output and draw as clickable pull request chips throughout the brief, showing
+  status-colored icons and hover details for tracked pull requests and opening
+  the thread's Pull request side panel (or GitHub when untracked). BB's stored
+  messages, the CLI, exports, notifications, forks, and the agent's own context
+  keep the original.
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
   deadline and no headless browser. The model receives the thread's title,

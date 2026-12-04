@@ -104,7 +104,7 @@ const PullRequestChip = memo(function PullRequestChip({
 });
 
 /** What a chip's hover says, one fact to a line. */
-function PullRequestHint({
+export function PullRequestHint({
   pr,
   title,
 }: {
@@ -122,7 +122,7 @@ function PullRequestHint({
   return (
     <span className="flex flex-col gap-0.5">
       <span className="text-muted-foreground tabular-nums">
-        {pr.repository} #{pr.number}
+        {pr.repository}#{pr.number}
       </span>
       <span className="font-medium">{title}</span>
       {lines.map((line, index) => (

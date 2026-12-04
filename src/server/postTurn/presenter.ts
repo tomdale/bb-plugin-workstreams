@@ -618,7 +618,9 @@ export class PostTurnPresenter {
         .reverse()
         .flatMap((entry) => {
           if (!isBriefDocument(entry.document)) return [];
-          const headline = entry.document.verdict?.headline?.trim();
+          const headline = entry.document.verdict
+            ? plainText(entry.document.verdict.headline).trim()
+            : "";
           if (!headline) return [];
           const lead = entry.document.lead
             ? plainText(entry.document.lead).trim()
