@@ -214,27 +214,28 @@
   --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
   --ws-slack-code-fg: #c6174f;
 
-  /* Turn Brief typography scale — Reading Comfort (14/22) with headings
-     subordinate to the thread's 21px sticky goal title, anchored to
-     RecapCard's unchanged 11 / 12 / 13 / 17px baseline. */
+  /* Turn Brief typography scale — 13/20 reading body harmonized with BB's
+     timeline prose (13px) and headings (18 / 15 / 13px) subordinate to the
+     thread's sticky goal title, anchored to RecapCard's unchanged
+     11 / 12 / 13 / 17px baseline. */
   --ws-t-h1-size: 1.125rem;
   --ws-t-h1-lh: 1.5rem;
   --ws-t-h1-track: -0.015em;
 
   --ws-t-h2-size: 0.9375rem;
-  --ws-t-h2-lh: 1.375rem;
+  --ws-t-h2-lh: 1.25rem;
   --ws-t-h2-track: -0.01em;
 
-  --ws-t-h3-size: 0.875rem;
+  --ws-t-h3-size: 0.8125rem;
   --ws-t-h3-lh: 1.25rem;
-  --ws-t-h3-track: -0.008em;
+  --ws-t-h3-track: 0em;
 
-  --ws-t-lead-size: 0.875rem;
-  --ws-t-lead-lh: 1.375rem;
+  --ws-t-lead-size: 0.8125rem;
+  --ws-t-lead-lh: 1.25rem;
   --ws-t-lead-track: 0em;
 
-  --ws-t-body-size: 0.875rem;
-  --ws-t-body-lh: 1.375rem;
+  --ws-t-body-size: 0.8125rem;
+  --ws-t-body-lh: 1.25rem;
 
   --ws-t-detail-size: 0.8125rem;
   --ws-t-detail-lh: 1.25rem;
@@ -245,7 +246,7 @@
   --ws-t-code-size: 0.75rem;
   --ws-t-code-lh: 1.1875rem;
 
-  --ws-t-label-size: 0.6875rem;
+  --ws-t-label-size: 0.75rem;
   --ws-t-label-lh: 1rem;
 
   --ws-t-code-dense-size: 0.6875rem;

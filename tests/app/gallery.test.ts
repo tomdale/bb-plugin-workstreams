@@ -646,4 +646,62 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "preserves Turn Brief typographic hierarchy across headline, module headings, body, discussion, and labels",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      await page.locator("[data-doc-comparison] figcaption").first().waitFor();
+      const sizes = await page.evaluate(() => {
+        const px = (selector: string) => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          return parseFloat(getComputedStyle(el).fontSize);
+        };
+        return {
+          headline: px("[data-ws-brief] [data-doc-headline]"),
+          findingsTitle: px("[data-ws-brief] [data-doc-findings] > p"),
+          rowsTitle: px("[data-ws-brief] [data-doc-rows] > p"),
+          comparisonTitle: px(
+            "[data-ws-brief] [data-doc-comparison] figcaption",
+          ),
+          lead: px("[data-ws-brief] [data-doc-lead]"),
+          leadPoint: px("[data-ws-brief] [data-doc-lead-points] li"),
+          findingSummary: px(
+            "[data-ws-brief] [data-doc-findings] summary .ws-t-body",
+          ),
+          findingGlance: px(
+            "[data-ws-brief] [data-doc-findings] summary .ws-t-detail",
+          ),
+          tableCell: px("[data-ws-brief] [data-doc-comparison] td"),
+          discussionSummary: px(
+            "[data-ws-brief] [data-doc-discussion] summary",
+          ),
+          verdictLabel: px("[data-ws-brief] [data-doc-verdict]"),
+          findingLabel: px("[data-ws-brief] [data-doc-finding-label]"),
+          rowLabel: px("[data-ws-brief] [data-doc-rows] dt"),
+          tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),
+        };
+      });
+      // Every role renders and obeys headline > module heading > body = detail = discussion > metadata label.
+      expect(Object.values(sizes).every((v) => typeof v === "number")).toBe(
+        true,
+      );
+      expect(sizes.headline).toBe(18);
+      expect(sizes.findingsTitle).toBe(15);
+      expect(sizes.rowsTitle).toBe(15);
+      expect(sizes.comparisonTitle).toBe(15);
+      expect(sizes.lead).toBe(13);
+      expect(sizes.leadPoint).toBe(13);
+      expect(sizes.findingSummary).toBe(13);
+      expect(sizes.findingGlance).toBe(13);
+      expect(sizes.tableCell).toBe(13);
+      expect(sizes.discussionSummary).toBe(13);
+      expect(sizes.verdictLabel).toBe(12);
+      expect(sizes.findingLabel).toBe(12);
+      expect(sizes.rowLabel).toBe(12);
+      expect(sizes.tableHeader).toBe(12);
+    },
+    60_000,
+  );
 });

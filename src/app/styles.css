@@ -1912,7 +1912,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     font-size: var(--ws-t-h3-size);
     line-height: var(--ws-t-h3-lh);
     letter-spacing: var(--ws-t-h3-track);
-    font-weight: var(--ws-w-medium);
+    font-weight: var(--ws-w-semibold);
   }
   .ws-t-lead {
     font-size: var(--ws-t-lead-size);

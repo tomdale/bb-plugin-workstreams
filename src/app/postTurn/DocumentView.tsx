@@ -435,11 +435,17 @@ function Rows({
   return (
     <div {...{ [PATH]: path }} data-doc-rows="" className="min-w-0">
       {block.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={block.title} />
         </p>
       ) : null}
-      <KeyValueList className="ws-t-detail">
+      <KeyValueList
+        className={
+          block.title
+            ? "ws-t-detail border-t border-border/60 pt-2"
+            : "ws-t-detail"
+        }
+      >
         {block.items.map((item, i) => (
           <KeyValueRow
             key={i}
@@ -447,7 +453,13 @@ function Rows({
             label={<Rich text={item.label} />}
             labelClassName="leading-(--ws-t-detail-lh) text-(--ws-brief-ws,var(--muted-foreground))"
           >
-            <div className="[text-wrap:pretty]">
+            <div
+              className={
+                item.detail
+                  ? "font-medium text-foreground [text-wrap:pretty]"
+                  : "[text-wrap:pretty]"
+              }
+            >
               <Rich text={item.text} />
             </div>
             {item.detail ? (
@@ -523,7 +535,7 @@ function LinksBlock({
   return (
     <div {...{ [PATH]: path }} data-doc-links="" className="min-w-0">
       {block.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={block.title} />
         </p>
       ) : null}
@@ -996,9 +1008,9 @@ function ListModule({
 }) {
   const List = mod.ordered ? "ol" : "ul";
   return (
-    <div {...{ [PATH]: path }} data-doc-list="" className="mt-4 min-w-0">
+    <div {...{ [PATH]: path }} data-doc-list="" className="mt-5 min-w-0">
       {mod.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </p>
       ) : null}
@@ -1018,7 +1030,13 @@ function ListModule({
               {...{ [PATH]: `${path}.items[${i}]` }}
               className="ws-t-body [text-wrap:pretty]"
             >
-              <Rich text={primary} />
+              {parts.detail ? (
+                <span className="font-medium text-foreground">
+                  <Rich text={primary} />
+                </span>
+              ) : (
+                <Rich text={primary} />
+              )}
               {parts.detail ? (
                 <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
                   <Rich text={parts.detail} />
@@ -1060,7 +1078,7 @@ function FindingsModule({
 
   return (
     <div {...{ [PATH]: path }} data-doc-findings="" className="mt-5 min-w-0">
-      <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+      <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
         <Rich text={mod.title} />
       </p>
       <div className="ws-layout-container w-full">
@@ -1132,7 +1150,7 @@ function FindingsModule({
               const labelNode = (
                 <span
                   data-doc-finding-label=""
-                  className={`ws-finding-label inline-flex min-h-(--ws-t-body-lh) items-center text-[11px] font-medium leading-4 ${semantic.tone}`}
+                  className={`ws-finding-label ws-t-label inline-flex min-h-(--ws-t-body-lh) items-center ${semantic.tone}`}
                 >
                   {label}
                 </span>
@@ -1183,7 +1201,7 @@ function FindingsModule({
             const orderedTrailingLabel = showOrderedLabel ? (
               <span
                 data-doc-finding-label=""
-                className={`inline-flex h-(--ws-t-body-lh) items-center text-[11px] font-medium leading-(--ws-t-body-lh) ${semantic.tone}`}
+                className={`ws-t-label inline-flex h-(--ws-t-body-lh) items-center leading-(--ws-t-body-lh) ${semantic.tone}`}
               >
                 {label}
               </span>
@@ -1345,10 +1363,10 @@ function ComparisonModule({
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
-      className="m-0 mt-3.5 mb-0.5 min-w-0"
+      className="m-0 mt-5 mb-0.5 min-w-0"
     >
       {mod.title ? (
-        <figcaption className="ws-t-label mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+        <figcaption className="ws-t-h2 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </figcaption>
       ) : null}
@@ -1474,10 +1492,10 @@ function DiscussionModule({
       data-doc-discussion=""
       className="group/discussion mt-6 border-t border-border/60 pt-3"
     >
-      <summary className="ws-t-h2 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-(--ws-brief-ws,var(--foreground)) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-t-h3 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-(--ws-brief-ws,var(--foreground)) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
-          className="text-center text-[15px] leading-(--ws-t-h2-lh) text-(--ws-brief-ws,var(--muted-foreground)) transition-transform duration-150 group-open/discussion:rotate-90"
+          className="text-center text-[13px] leading-(--ws-t-h3-lh) text-(--ws-brief-ws,var(--muted-foreground)) transition-transform duration-150 group-open/discussion:rotate-90"
         >
           ›
         </span>
@@ -1955,9 +1973,9 @@ function ImagesModule({
         : "grid-cols-3 @max-[24rem]/doc:grid-cols-2";
 
   return (
-    <div {...{ [PATH]: path }} data-doc-images="" className="mt-4 min-w-0">
+    <div {...{ [PATH]: path }} data-doc-images="" className="mt-5 min-w-0">
       {mod.title ? (
-        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </p>
       ) : null}
@@ -2357,7 +2375,7 @@ function SlackModule({
                     {msg.bot ? (
                       <span
                         data-slack-app-badge=""
-                        className="ws-t-label rounded-sm border border-border/70 bg-surface-recessed px-1 font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
+                        className="ws-t-micro rounded-sm border border-border/70 bg-surface-recessed px-1 font-sans font-medium uppercase tracking-wide text-muted-foreground" /* slop-ok: 3 Reproduces Slack's native APP badge */
                       >
                         APP
                       </span>
@@ -2397,7 +2415,7 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
         switch (mod.type) {
           case "rows":
             return (
-              <div key={i} className="mt-4">
+              <div key={i} className="mt-5">
                 <Rows block={mod} path={at} />
               </div>
             );
@@ -2419,7 +2437,7 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
             return <DiscussionModule key={i} mod={mod} path={at} />;
           case "links":
             return (
-              <div key={i} className="mt-4">
+              <div key={i} className="mt-5">
                 <LinksBlock block={mod} path={at} />
               </div>
             );

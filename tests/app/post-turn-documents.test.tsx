@@ -1177,8 +1177,11 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       "ws-t-lead",
     );
     expect(
-      briefEl.querySelector("[data-doc-discussion] summary")?.className,
+      briefEl.querySelector("[data-doc-findings] > p")?.className,
     ).toContain("ws-t-h2");
+    expect(
+      briefEl.querySelector("[data-doc-discussion] summary")?.className,
+    ).toContain("ws-t-h3");
     expect(briefEl.querySelector("[data-doc-diff]")?.className).toContain(
       "ws-t-code-dense",
     );
