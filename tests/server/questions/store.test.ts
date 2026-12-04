@@ -72,6 +72,67 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
+  it("lists open durable questions from the pending index and notifies on membership changes", async () => {
+    const changed: string[] = [];
+    const host = createTestPluginHost({ pluginId: "workstreams" });
+    const db = openDatabase(host.bb);
+    const store = new QuestionStore(db, host.bb, (threadId) =>
+      changed.push(threadId),
+    );
+    const payload = buildInteractionPayload(input);
+
+    expect(store.pendingThreadIds()).toEqual([]);
+    const idA = store.open("thr_a", payload);
+    const idB = store.open("thr_b", payload);
+    const idC = store.open("thr_c", payload);
+    expect(store.pendingThreadIds().sort()).toEqual([
+      "thr_a",
+      "thr_b",
+      "thr_c",
+    ]);
+    expect(changed).toEqual(["thr_a", "thr_b", "thr_c"]);
+
+    // An interrupted native waiter leaves the durable question open.
+    store.interrupted(idA);
+    expect(store.pendingThreadIds().sort()).toEqual([
+      "thr_a",
+      "thr_b",
+      "thr_c",
+    ]);
+    expect(changed).toEqual(["thr_a", "thr_b", "thr_c"]);
+
+    // Dismissing, finishing, superseding, and forgetting each drop the thread.
+    await store.recover("thr_a", idA, null, true);
+    store.finish(idB, null, "answered");
+    await store.supersede("thr_c");
+    expect(store.pendingThreadIds()).toEqual([]);
+    expect(changed).toEqual([
+      "thr_a",
+      "thr_b",
+      "thr_c",
+      "thr_a",
+      "thr_b",
+      "thr_c",
+    ]);
+
+    store.open("thr_d", payload);
+    store.forget("thr_d");
+    expect(store.pendingThreadIds()).toEqual([]);
+    expect(changed.slice(-2)).toEqual(["thr_d", "thr_d"]);
+
+    const plan = db
+      .prepare(
+        "EXPLAIN QUERY PLAN SELECT thread_id FROM ws_question WHERE status IN ('pending', 'sending')",
+      )
+      .all() as { detail: string }[];
+    expect(plan).toEqual([
+      expect.objectContaining({
+        detail: expect.stringContaining("USING INDEX ws_question_pending"),
+      }),
+    ]);
+    await host.harness.lifecycle.dispose();
+  });
+
   it("answers the active native waiter from the queue", async () => {
     const { host, store, send } = setup();
     const call = host.harness.callAgentTool("AskUserQuestion", input);

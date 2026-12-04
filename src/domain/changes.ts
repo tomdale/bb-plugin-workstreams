@@ -16,6 +16,7 @@ import { z } from "zod";
 export const STATE_SLICES = [
   "analysis",
   "recaps",
+  "questions",
   "order",
   "snoozes",
   "tree",

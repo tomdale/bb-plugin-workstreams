@@ -124,6 +124,37 @@ type ProjectionOptions<T extends WorkstreamThread> = {
   readonly previous?: Projection<T>;
 };
 
+const pendingInteractionThreads = new WeakMap<
+  WorkstreamThread,
+  WorkstreamThread
+>();
+
+/**
+ * Marks threads that have an open durable Workstreams question or PR approval
+ * card as having a pending interaction, so Up Next, needs-you counts, and
+ * staleness rules treat them the same as a live BB waiter. Reuses one wrapper
+ * per raw thread object so structural sharing across projections holds.
+ */
+export function withPendingQuestions<T extends WorkstreamThread>(
+  threads: readonly T[],
+  pendingQuestions: readonly string[] | undefined,
+): readonly T[] {
+  if (!pendingQuestions || pendingQuestions.length === 0) return threads;
+  const pending = new Set(pendingQuestions);
+  let changed = false;
+  const next = threads.map((thread) => {
+    if (thread.hasPendingInteraction || !pending.has(thread.id)) return thread;
+    changed = true;
+    let wrapped = pendingInteractionThreads.get(thread) as T | undefined;
+    if (!wrapped) {
+      wrapped = { ...thread, hasPendingInteraction: true };
+      pendingInteractionThreads.set(thread, wrapped);
+    }
+    return wrapped;
+  });
+  return changed ? next : threads;
+}
+
 /**
  * The previous row while nothing the row shows has changed. The thread is the
  * same object again whenever its data is unchanged, because the client shares

@@ -610,7 +610,9 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.onDispose(() => starts.dispose());
   bb.onDispose(() => analyzer.dispose());
-  const questions = new QuestionStore(db, bb);
+  const questions = new QuestionStore(db, bb, (threadId) =>
+    notify({ slices: ["questions"], threadIds: [threadId] }),
+  );
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
   /**
@@ -1664,6 +1666,7 @@ export default async function plugin(bb: BbPluginApi) {
         briefRecaps,
       };
     },
+    questions: () => ({ pendingQuestions: questions.pendingThreadIds() }),
     order: () => ({ order: loadOrder(db) }),
     snoozes: () => ({
       snoozes: snoozes.all(),
@@ -2170,6 +2173,7 @@ export default async function plugin(bb: BbPluginApi) {
       changes: changes.stamp(),
       ...readSlice.analysis(),
       ...readSlice.recaps(),
+      ...readSlice.questions(),
       ...readSlice.order(),
       ...readSlice.snoozes(),
       ...readSlice.tree(),
@@ -2525,6 +2529,7 @@ export default async function plugin(bb: BbPluginApi) {
       sections,
       analysis: analyzer.all(),
       recaps: recaps.forThreads(threads.map((thread) => thread.id)),
+      pendingQuestions: questions.pendingThreadIds(),
       order: loadOrder(db),
       snoozes: snoozes.all(),
       upNext: currentPrefs().upNext,
@@ -2580,6 +2585,7 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamStore,
     currentPrefs,
     snoozes: () => snoozes.all(),
+    pendingQuestions: () => questions.pendingThreadIds(),
     notify,
     chooseAutomatically,
     suggestions,

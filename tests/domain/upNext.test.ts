@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS, projectWorkstreams } from "../../src/domain/project.ts";
+import {
+  DAY_MS,
+  projectWorkstreams,
+  withPendingQuestions,
+} from "../../src/domain/project.ts";
 import type { UpNextKind } from "../../src/domain/status.ts";
 import {
   UP_NEXT_FRESH_WINDOWS,
@@ -821,5 +825,40 @@ describe("holdInPlace", () => {
   it("holds nothing without a row or a place", () => {
     expect(ids(holdInPlace(rows, undefined, 0))).toEqual(["or1", "or2"]);
     expect(ids(holdInPlace(rows, row("or3"), -1))).toEqual(["or1", "or2"]);
+  });
+});
+
+describe("withPendingQuestions", () => {
+  it("treats open durable questions as pending interactions so they never age out", () => {
+    const stale = t("qr1", now - UP_NEXT_STALE_AFTER_MS - DAY_MS, {
+      hasPendingInteraction: false,
+    });
+    const plain = t("or1", now - 1_000, { hasPendingInteraction: false });
+    const raw = [stale, plain];
+
+    // Without durable pending questions, the 8-day-old read thread ages out.
+    expect(agedKind(stale, "question", now)).toBe("other");
+
+    // With its id in pendingQuestions, it stays pending and never ages out.
+    const enriched = withPendingQuestions(raw, ["qr1"]);
+    expect(enriched[0]!.hasPendingInteraction).toBe(true);
+    expect(enriched[1]).toBe(plain);
+    expect(agedKind(enriched[0]!, "question", now)).toBe("question");
+
+    // Structural sharing: repeated enrichment reuses the same wrapper object.
+    const again = withPendingQuestions(raw, ["qr1"]);
+    expect(again[0]).toBe(enriched[0]);
+
+    // When no thread needs upgrading, the input array itself is returned.
+    expect(withPendingQuestions(raw, [])).toBe(raw);
+    expect(withPendingQuestions(raw, ["other"])).toBe(raw);
+
+    const projection = projectWorkstreams(enriched, sections, { now });
+    const selection = selectUpNext(projection, {
+      kindOf: (item) => (item.hasPendingInteraction ? "question" : "other"),
+      now,
+      fill: false,
+    });
+    expect(ids(selection.rows)).toEqual(["qr1"]);
   });
 });

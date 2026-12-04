@@ -16,7 +16,11 @@ import {
   NextUpCommandBridge,
   openNextUpThread,
 } from "../../src/app/upNext/NextUpCommand.tsx";
-import { agedKind } from "../../src/domain/upNext.ts";
+import {
+  agedKind,
+  selectUpNext,
+  UP_NEXT_STALE_AFTER_MS,
+} from "../../src/domain/upNext.ts";
 import { DEFAULT_SNOOZE_PREFS } from "../../src/domain/snooze.ts";
 import { section, sidebarThread } from "./fixtures.ts";
 
@@ -262,5 +266,53 @@ it("lets the next-Up-Next command derive only when it runs", async () => {
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: expect.any(String) },
   ]);
+  slot.lifecycle.unmount();
+});
+
+it("keeps a stale read thread with an open durable question in Up Next", async () => {
+  vi.useFakeTimers();
+  const at = 100 * DAY_MS;
+  vi.setSystemTime(at);
+  const stale = sidebarThread("stale-q", {
+    sectionId: "sec_a",
+    isUnread: false,
+    hasPendingInteraction: false,
+    latestAttentionAt: at - UP_NEXT_STALE_AFTER_MS - 6 * DAY_MS,
+  });
+  harness.sidebar.current = {
+    status: "ready",
+    threads: [stale],
+    sections: [section("sec_a", "Security")],
+    projects: [],
+  };
+  let latest!: ReturnType<typeof useWorkstreams>;
+  function Suite() {
+    latest = useWorkstreams();
+    return null;
+  }
+  const slot = renderSlot(
+    { component: Suite },
+    {},
+    {
+      rpc: rpc({
+        state: vi.fn(async () => ({
+          ...state(),
+          pendingQuestions: ["stale-q"],
+        })),
+      }),
+    },
+  );
+  await act(async () => {});
+  const row = latest.projection.rowOf.get("stale-q")!;
+  expect(row.thread.hasPendingInteraction).toBe(true);
+  expect(row.needsYou).toBe(true);
+  expect(
+    agedKind(row.thread, latest.upNextOptions.kindOf(row.thread), latest.now),
+  ).toBe("question");
+  const selection = selectUpNext(latest.projection, {
+    ...latest.upNextOptions,
+    fill: false,
+  });
+  expect(selection.rows.map((entry) => entry.thread.id)).toEqual(["stale-q"]);
   slot.lifecycle.unmount();
 });

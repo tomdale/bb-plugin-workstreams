@@ -58,7 +58,9 @@ async function world(prefs?: PrefsPatch) {
   return { ...w, section, opened, watchers };
 }
 
-const upNext = async (w: Awaited<ReturnType<typeof world>>) => {
+const upNext = async (
+  w: Pick<Awaited<ReturnType<typeof world>>, "harness">,
+) => {
   const response = await w.harness.behavior.fetchHttp(
     "GET",
     STREAM_DECK_ROUTES.upNext,
@@ -100,6 +102,52 @@ describe("Stream Deck routes", () => {
       workstream: null,
     });
     expect(snapshot.rows[3]).toMatchObject({ mark: null, unread: false });
+  });
+
+  it("keeps an aged read thread with an open durable question in Up Next", async () => {
+    const w = await fakeWorld({ prefs: { upNext: { fill: false } } });
+    worlds.push(w);
+    const now = Date.now();
+    const section = w.addSection("Security");
+    w.addThread("durable", {
+      title: "Reviewing security PRs",
+      sectionId: section.id,
+      latestAttentionAt: now - 13 * 24 * 60 * 60 * 1000,
+      lastReadAt: now - 3 * 24 * 60 * 60 * 1000,
+      hasPendingInteraction: false,
+    } as never);
+    // Simulate a timed-out native interaction whose durable ws_question stayed pending.
+    w.bb.storage
+      .database()
+      .prepare(
+        "INSERT INTO ws_question (id, thread_id, payload, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
+      )
+      .run(
+        "q-durable",
+        "durable",
+        JSON.stringify({
+          questions: [
+            {
+              id: "q1",
+              prompt: "Post both reviews?",
+              shortLabel: "Publish",
+              options: [],
+              multiSelect: false,
+            },
+          ],
+        }),
+        now - 13 * 24 * 60 * 60 * 1000,
+      );
+    await w.harness.behavior.callRpc("refresh", null);
+    const snapshot = await upNext(w);
+    expect(snapshot.rows).toEqual([
+      expect.objectContaining({
+        id: "durable",
+        mark: "needs-input",
+        unread: false,
+        onYou: true,
+      }),
+    ]);
   });
 
   it("leaves out the thread open in the BB app that reported last", async () => {

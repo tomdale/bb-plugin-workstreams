@@ -13,6 +13,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import {
   projectWorkstreams,
+  withPendingQuestions,
   type Group,
   type Section,
 } from "../domain/project.ts";
@@ -485,6 +486,7 @@ export function registerCli(
     workstreamStore,
     currentPrefs,
     snoozes,
+    pendingQuestions,
     notify,
     chooseAutomatically,
     repair,
@@ -510,6 +512,8 @@ export function registerCli(
     currentPrefs?: () => Prefs;
     /** Every thread's snooze, so snoozed threads leave groups and counts. */
     snoozes?: () => Readonly<Record<string, ThreadSnooze>>;
+    /** Thread ids with an open durable question or PR approval card. */
+    pendingQuestions?: () => readonly string[];
     notify?: () => void;
     chooseAutomatically?: (input: {
       threadId: string;
@@ -585,10 +589,11 @@ export function registerCli(
     };
   };
   const load = async () => {
-    const [threads, sections] = await Promise.all([
+    const [rawThreads, sections] = await Promise.all([
       listActiveThreads(bb.sdk),
       listSections(bb.sdk),
     ]);
+    const threads = withPendingQuestions(rawThreads, pendingQuestions?.());
     const now = Date.now();
     const analyzed = analyzer.all();
     const reported = recaps.all();

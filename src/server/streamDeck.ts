@@ -31,6 +31,7 @@ import type { Prefs } from "../domain/prefs.ts";
 import { slotMarkFor } from "../domain/presentation.ts";
 import {
   projectWorkstreams,
+  withPendingQuestions,
   type Row,
   type Section,
 } from "../domain/project.ts";
@@ -57,6 +58,8 @@ export type StreamDeckInputs = {
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
   readonly recaps: Readonly<Record<string, Recap>>;
+  /** Thread ids with an open durable question or PR approval card. */
+  readonly pendingQuestions?: readonly string[];
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
   readonly upNext: Prefs["upNext"];
@@ -77,7 +80,8 @@ const SHOWN_MARKS: ReadonlySet<string> = new Set<string>(STREAM_DECK_MARKS);
 export function streamDeckSnapshot(
   inputs: StreamDeckInputs,
 ): StreamDeckSnapshot {
-  const { threads, sections, analysis, recaps, order, snoozes, now } = inputs;
+  const { sections, analysis, recaps, order, snoozes, now } = inputs;
+  const threads = withPendingQuestions(inputs.threads, inputs.pendingQuestions);
   const workOf = (thread: InventoryThread) =>
     workView(thread, analysis[thread.id], recaps[thread.id]);
   const snoozedUntil = (thread: InventoryThread) => {

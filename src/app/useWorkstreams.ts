@@ -56,6 +56,8 @@ export type ServerState = {
   dismissedRecaps?: string[];
   /** Ids of the recaps above whose turn has a stored Canvas brief. */
   briefRecaps?: string[];
+  /** Thread ids with an open durable question or PR approval card. */
+  pendingQuestions?: string[];
   order: ManualOrder;
   snoozes: Record<string, ThreadSnooze>;
   snoozePrefs: SnoozePrefs;
@@ -107,12 +109,13 @@ export function useWorkstreams() {
   // Renders when a deadline passes; the read below then takes a new reading.
   useSyncExternalStore(shared.subscribe, shared.clock, shared.clock);
 
-  const { analysis, recaps, order, snoozes, tree } = server;
+  const { analysis, recaps, pendingQuestions, order, snoozes, tree } = server;
   const { projection, now } = shared.read({
     threads,
     sections,
     analysis,
     recaps,
+    pendingQuestions,
     order,
     snoozes,
   });
@@ -188,12 +191,14 @@ export function useUpNextReader(): () => UpNextReading {
   const upNextPrefs = usePrefsSelector((prefs) => prefs?.upNext);
   return useCallback(() => {
     const { threads, sections } = readThreads();
-    const { analysis, recaps, order, snoozes, tree } = readServer();
+    const { analysis, recaps, pendingQuestions, order, snoozes, tree } =
+      readServer();
     const { projection, now } = shared.read({
       threads,
       sections,
       analysis,
       recaps,
+      pendingQuestions,
       order,
       snoozes,
     });

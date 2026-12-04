@@ -19,6 +19,7 @@ import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import {
   nextDormancyDeadline,
   projectWorkstreams,
+  withPendingQuestions,
   type Projection,
   type Section,
 } from "../domain/project.ts";
@@ -40,6 +41,7 @@ export type ProjectionInputs = {
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
   readonly recaps: Readonly<Record<string, Recap>>;
+  readonly pendingQuestions?: readonly string[];
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
 };
@@ -59,6 +61,7 @@ const sameInputs = (a: ProjectionInputs, b: ProjectionInputs) =>
   a.sections === b.sections &&
   a.analysis === b.analysis &&
   a.recaps === b.recaps &&
+  a.pendingQuestions === b.pendingQuestions &&
   a.order === b.order &&
   a.snoozes === b.snoozes;
 
@@ -67,7 +70,9 @@ function derive(
   now: number,
   previous: Projection<PluginSidebarThread> | undefined,
 ): SharedProjection {
-  const { threads, sections, analysis, recaps, order, snoozes } = inputs;
+  const { sections, analysis, recaps, pendingQuestions, order, snoozes } =
+    inputs;
+  const threads = withPendingQuestions(inputs.threads, pendingQuestions);
   const workOf = (thread: PluginSidebarThread) =>
     workView(thread, analysis[thread.id], recaps[thread.id]);
   const snoozedUntil = (thread: PluginSidebarThread) => {

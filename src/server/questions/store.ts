@@ -150,6 +150,7 @@ export class QuestionStore {
   constructor(
     private db: Database,
     private bb: BbPluginApi,
+    private onPendingChange?: (threadId: string) => void,
   ) {
     // A process can vanish between send and acknowledgement. Keep the question
     // available for explicit retry rather than silently losing the decision.
@@ -237,9 +238,21 @@ export class QuestionStore {
       .run(id, threadId, JSON.stringify(payload), Date.now(), turnId);
     this.live.add(id);
     this.changed(threadId);
+    if (!prior) this.onPendingChange?.(threadId);
     if (prior?.wasLive)
       void this.cancelSupersededInteraction(threadId, prior.id);
     return id;
+  }
+
+  /** Thread ids with an open durable question or PR approval card. */
+  pendingThreadIds(): string[] {
+    return (
+      this.db
+        .prepare(
+          "SELECT thread_id FROM ws_question WHERE status IN ('pending', 'sending')",
+        )
+        .all() as { thread_id: string }[]
+    ).map((row) => row.thread_id);
   }
 
   pending(threadId: string) {
@@ -373,6 +386,7 @@ export class QuestionStore {
     const marked = this.markSuperseded(threadId, onlyId);
     if (!marked) return false;
     this.changed(threadId);
+    this.onPendingChange?.(threadId);
     if (marked.wasLive)
       await this.cancelSupersededInteraction(threadId, marked.id);
     return true;
@@ -522,9 +536,11 @@ export class QuestionStore {
 
   forget(threadId: string) {
     const rows = this.db
-      .prepare("SELECT id FROM ws_question WHERE thread_id = ?")
-      .all(threadId) as { id: string }[];
-    for (const { id } of rows) {
+      .prepare("SELECT id, status FROM ws_question WHERE thread_id = ?")
+      .all(threadId) as { id: string; status: string }[];
+    let hadPending = false;
+    for (const { id, status } of rows) {
+      if (status === "pending" || status === "sending") hadPending = true;
       this.live.delete(id);
       this.released.delete(id);
       this.superseded.delete(id);
@@ -532,6 +548,7 @@ export class QuestionStore {
     this.db
       .prepare("DELETE FROM ws_question WHERE thread_id = ?")
       .run(threadId);
+    if (hadPending) this.onPendingChange?.(threadId);
   }
 
   async atInteraction(
@@ -629,16 +646,23 @@ export class QuestionStore {
     this.live.delete(id);
     this.released.delete(id);
     this.superseded.delete(id);
+    const row = this.db
+      .prepare("SELECT thread_id, status FROM ws_question WHERE id = ?")
+      .get(id) as { thread_id: string; status: string } | undefined;
+    const wasPending = row?.status === "pending" || row?.status === "sending";
     const where =
       outcome === "answered"
         ? "WHERE id = ?"
         : "WHERE id = ? AND status IN ('pending', 'sending')";
-    this.db
+    const updated = this.db
       .prepare(
         `UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? ${where}`,
       )
       .run(result ? JSON.stringify(result) : null, outcome, id);
-    this.changedQuestion(id);
+    if (row) {
+      this.changed(row.thread_id);
+      if (wasPending && updated.changes) this.onPendingChange?.(row.thread_id);
+    }
   }
 
   async history(threadId: string): Promise<PendingInteractionHistory[]> {
@@ -809,6 +833,7 @@ export class QuestionStore {
         throw new Error("This answer is already being sent");
       this.live.delete(id);
       this.changed(threadId);
+      this.onPendingChange?.(threadId);
       return;
     }
     if (

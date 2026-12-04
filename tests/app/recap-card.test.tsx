@@ -1974,6 +1974,7 @@ it("re-reads its recap only for changes that can concern its thread", async () =
     revisions: {
       analysis: 1,
       recaps: 1,
+      questions: 0,
       order: 0,
       snoozes: 0,
       tree: 0,

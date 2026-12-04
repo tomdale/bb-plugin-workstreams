@@ -395,6 +395,8 @@ const stateFields = {
   dismissedRecaps: z.array(z.string()),
   /** Ids of the recaps above whose turn has a stored Canvas brief. */
   briefRecaps: z.array(z.string()),
+  /** Thread ids with an open durable question or PR approval card. */
+  pendingQuestions: z.array(z.string()),
   /** The sidebar's drag-and-drop order. */
   order: orderSchema,
   /** Snoozed threads, by id (see domain/snooze.ts). */
@@ -415,6 +417,7 @@ const stateSchema = z.object({
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
   briefRecaps: stateFields.briefRecaps.default([]),
+  pendingQuestions: stateFields.pendingQuestions.default([]),
   snoozes: stateFields.snoozes.default({}),
   pendingSuggestions: stateFields.pendingSuggestions.default(0),
   tree: stateFields.tree.default({
