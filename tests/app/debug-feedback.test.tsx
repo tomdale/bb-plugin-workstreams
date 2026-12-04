@@ -10,12 +10,12 @@ import {
   DebugFeedbackOverlay,
   FeedbackDialog,
 } from "../../src/app/debug/FeedbackDialog.tsx";
-import { FeedbackHeaderAction } from "../../src/app/debug/FeedbackHeaderAction.tsx";
 import {
   isDebugFeedbackAvailable,
   openDebugFeedback,
   type FeedbackOpenRequest,
 } from "../../src/app/debug/feedbackStore.ts";
+import { debugFeedbackThreadAction } from "../../src/app/thread/threadActions.ts";
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -55,11 +55,11 @@ const targetResponse = {
   error: null,
 };
 
-describe("FeedbackHeaderAction & command bridge", () => {
-  it("hides the header button when Debug UI or Feedback composer is off", async () => {
+describe("Debug feedback thread action & command bridge", () => {
+  it("disables the command bridge when Debug UI or Feedback composer is off", async () => {
     const off = renderSlot(
-      { component: FeedbackHeaderAction },
-      { threadId: "thr_1", projectId: "proj_1", isCompactViewport: false },
+      { component: DebugFeedbackOverlay },
+      {},
       {
         settings: {},
         rpc: {
@@ -72,14 +72,13 @@ describe("FeedbackHeaderAction & command bridge", () => {
         true,
       ),
     );
-    expect(
-      off.queryByRole("button", { name: "Workstreams feedback" }),
-    ).toBeNull();
+    expect(isDebugFeedbackAvailable()).toBe(false);
+    expect(openDebugFeedback("thr_1")).toBe(false);
     off.unmount();
 
     const narrowed = renderSlot(
-      { component: FeedbackHeaderAction },
-      { threadId: "thr_1", projectId: "proj_1", isCompactViewport: false },
+      { component: DebugFeedbackOverlay },
+      {},
       {
         settings: {},
         rpc: {
@@ -92,27 +91,13 @@ describe("FeedbackHeaderAction & command bridge", () => {
         narrowed.inspection.rpcCalls.some((c) => c.method === "prefs"),
       ).toBe(true),
     );
-    expect(
-      narrowed.queryByRole("button", { name: "Workstreams feedback" }),
-    ).toBeNull();
+    expect(isDebugFeedbackAvailable()).toBe(false);
+    expect(openDebugFeedback("thr_1")).toBe(false);
   });
 
-  it("shows the header button when Debug UI and Feedback composer are on and opens the composer", async () => {
-    function Harness() {
-      return (
-        <>
-          <FeedbackHeaderAction
-            threadId="thr_42"
-            projectId="proj_1"
-            isCompactViewport={false}
-          />
-          <DebugFeedbackOverlay />
-        </>
-      );
-    }
-
+  it("opens the composer when the header thread action runs while enabled", async () => {
     const slot = renderSlot(
-      { component: Harness },
+      { component: DebugFeedbackOverlay },
       {},
       {
         settings: {},
@@ -123,12 +108,11 @@ describe("FeedbackHeaderAction & command bridge", () => {
       },
     );
 
-    const button = await slot.findByRole("button", {
-      name: "Workstreams feedback",
-    });
-    expect(isDebugFeedbackAvailable()).toBe(true);
+    await waitFor(() => expect(isDebugFeedbackAvailable()).toBe(true));
 
-    fireEvent.click(button);
+    const action = debugFeedbackThreadAction({ id: "thr_42" }, { debug: true });
+    expect(action).not.toBeNull();
+    action!.run({ requestRename: () => undefined });
 
     expect(
       await screen.findByRole("heading", { name: "Workstreams feedback" }),
@@ -136,6 +120,7 @@ describe("FeedbackHeaderAction & command bridge", () => {
     expect(
       await screen.findByText(/Workstreams Plugin · bb-plugin-workstreams/),
     ).toBeTruthy();
+    slot.unmount();
   });
 
   it("can be opened via the command helper when enabled", async () => {

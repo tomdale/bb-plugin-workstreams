@@ -229,7 +229,7 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     slots.experimental_threadHeaderAction.mock.calls.map(
       ([action]) => action.id,
     ),
-  ).toEqual(["debug-feedback", "pin", "snooze", "archive"]);
+  ).toEqual(["pin", "snooze", "archive"]);
   expect(
     slots.experimental_threadAction.mock.calls.map(([action]) => action.id),
   ).toEqual([
@@ -237,7 +237,13 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     "open-parent",
     "move-to-workstream",
     "inspect-model-calls",
+    "debug-feedback",
   ]);
+  expect(
+    slots.experimental_threadAction.mock.calls.find(
+      ([action]) => action.id === "debug-feedback",
+    )?.[0]?.placement,
+  ).toBe("header");
 });
 
 it("registers Pin and Archive actions in the thread header", async () => {

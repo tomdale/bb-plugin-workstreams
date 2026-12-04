@@ -59,7 +59,6 @@ import { PullRequestsRealtime } from "./pullRequests/store.ts";
 import { StreamDeckBridge } from "./upNext/StreamDeckBridge.tsx";
 import { DebugCommandBridge, toggleDebugUi } from "./debug/DebugCommand.tsx";
 import { DebugFeedbackOverlay } from "./debug/FeedbackDialog.tsx";
-import { FeedbackHeaderAction } from "./debug/FeedbackHeaderAction.tsx";
 import {
   isDebugFeedbackAvailable,
   openDebugFeedback,
@@ -237,11 +236,6 @@ export default definePluginApp((app) => {
     id: "home",
     title: "Workstreams",
     component: HomeSection,
-  });
-  app.slots.experimental_threadHeaderAction?.({
-    id: "debug-feedback",
-    title: "Workstreams feedback",
-    component: FeedbackHeaderAction,
   });
   app.slots.experimental_threadHeaderAction?.({
     id: "pin",

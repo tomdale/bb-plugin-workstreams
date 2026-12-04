@@ -8,6 +8,9 @@
  *   BB's Organize group.
  * - Inspect model calls…: shown while the debug UI is on, in BB's Settings
  *   group, opening the app-wide trace inspector.
+ * - Feedback: shown as a thread header button (`placement: "header"`) while
+ *   the debug UI and feedback composer switch are on, opening the feedback
+ *   composer for that thread.
  */
 import { useMemo } from "react";
 import {
@@ -23,6 +26,10 @@ import {
 import type { WorkstreamState } from "../../domain/workstreams.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
 import { useDebugMode } from "../debug/debug.ts";
+import {
+  feedbackShortcutLabel,
+  openDebugFeedback,
+} from "../debug/feedbackStore.ts";
 import { openTraceInspector } from "../debug/TraceInspectorOverlay.tsx";
 import {
   useSharedServerActions,
@@ -47,6 +54,10 @@ export type WorkstreamActionData = {
 export type InspectActionData = {
   debug: boolean;
   listed: ReadonlyMap<string, PluginSidebarThread>;
+};
+
+export type FeedbackActionData = {
+  debug: boolean;
 };
 
 export function openParentThreadAction(
@@ -169,6 +180,20 @@ export function inspectModelCallsThreadAction(
   };
 }
 
+export function debugFeedbackThreadAction(
+  thread: Pick<PluginThreadActionTarget, "id">,
+  data: FeedbackActionData,
+  open: (threadId: string) => void = openDebugFeedback,
+): PluginThreadAction | null {
+  if (!data.debug) return null;
+  return {
+    label: "Feedback",
+    icon: "Bug",
+    detail: `Workstreams feedback (${feedbackShortcutLabel()})`,
+    run: () => open(thread.id),
+  };
+}
+
 function useWorkstreamActionData(): WorkstreamActionData {
   const tree = useSharedServerStateSelector((server) => server.tree);
   const { rpc, refresh } = useSharedServerActions();
@@ -204,6 +229,11 @@ function useInspectActionData({
   return { debug, listed };
 }
 
+function useFeedbackActionData(): FeedbackActionData {
+  const debug = useDebugMode("feedback");
+  return { debug };
+}
+
 /** Registers Workstreams' non-snooze BB thread actions. */
 export function registerWorkstreamsThreadActions(app: {
   slots: Partial<Pick<PluginAppSlots, "experimental_threadAction">>;
@@ -234,7 +264,17 @@ export function registerWorkstreamsThreadActions(app: {
     useData: useInspectActionData,
     item: ({ thread, data }) => inspectModelCallsThreadAction(thread, data),
   };
+  const debugFeedback: PluginThreadActionRegistration<FeedbackActionData> = {
+    id: "debug-feedback",
+    title: "Workstreams feedback",
+    icon: "Bug",
+    group: experimental_THREAD_ACTION_GROUPS.settings,
+    placement: "header",
+    useData: useFeedbackActionData,
+    item: ({ thread, data }) => debugFeedbackThreadAction(thread, data),
+  };
   app.slots.experimental_threadAction?.(openParent);
   app.slots.experimental_threadAction?.(moveToWorkstream);
   app.slots.experimental_threadAction?.(inspectModelCalls);
+  app.slots.experimental_threadAction?.(debugFeedback);
 }

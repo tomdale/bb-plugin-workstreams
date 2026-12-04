@@ -1801,7 +1801,7 @@ messages that arrived meanwhile.
 | **Advanced** | **Debug UI**                     | `Off`           | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                  |
 | **Advanced** | **Inspect buttons**              | `On`            | The bug button on rows and banners that opens the model traces behind a decision.                                                                       |
 | **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread carrying that result and the model calls behind it.                                 |
-| **Advanced** | **Feedback composer**            | `On`            | The bug button in any thread's title bar and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.                 |
+| **Advanced** | **Feedback composer**            | `On`            | The **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.             |
 | **Advanced** | **Show model traces**            | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
 | **Advanced** | **Composer routing diagnostics** | `On`            | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                |
 | **Advanced** | **Reply diagnostics**            | `On`            | **Raw agent output** and reply syntax diagnosis on assistant replies.                                                                                   |
@@ -2028,8 +2028,8 @@ What the UI shows:
   suggestion becomes a conversation with the context to name the prompt or code
   change, and `bb workstreams trace <id>` reprints any call it names. The thread
   starts a turn at once, so it spends tokens like any other thread.
-- **Feedback composer:** Click the bug button in any thread's title bar, run
-  **Workstreams: report feedback for this thread**, or press `⌘⌥B`
+- **Feedback composer:** Click the **Feedback** button in any thread's header,
+  run **Workstreams: report feedback for this thread**, or press `⌘⌥B`
   (`Ctrl+Alt+B`) to open a feedback dialog for the current thread. Type a bug
   report or question, optionally click **Clip window** to drag-select a region
   or capture the full BB window as a PNG screenshot (or paste and attach images

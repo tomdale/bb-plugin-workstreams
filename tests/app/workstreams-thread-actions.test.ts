@@ -4,6 +4,7 @@ import type { WorkstreamState } from "../../src/domain/workstreams.ts";
 import { workstreamIndex } from "../../src/domain/workstream-path.ts";
 import {
   AUTOMATIC_WORKSTREAM_CHOICE,
+  debugFeedbackThreadAction,
   inspectModelCallsThreadAction,
   moveToWorkstreamThreadAction,
   openParentThreadAction,
@@ -193,17 +194,39 @@ describe("Workstreams thread actions", () => {
     expect(open).toHaveBeenCalledWith("t1", "Task");
   });
 
-  it("registers all three actions on hosts that support thread actions", () => {
+  it("offers Feedback in the header only while Debug UI and Feedback composer are enabled", () => {
+    const open = vi.fn();
+    expect(
+      debugFeedbackThreadAction({ id: "t1" }, { debug: false }, open),
+    ).toBeNull();
+    const action = debugFeedbackThreadAction(
+      { id: "t1" },
+      { debug: true },
+      open,
+    )!;
+    expect(action.label).toBe("Feedback");
+    expect(action.icon).toBe("Bug");
+    expect(action.detail).toMatch(/Workstreams feedback/);
+    action.run({ requestRename: () => undefined });
+    expect(open).toHaveBeenCalledWith("t1");
+  });
+
+  it("registers all four actions on hosts that support thread actions", () => {
     const experimental_threadAction = vi.fn();
     registerWorkstreamsThreadActions({
       slots: { experimental_threadAction },
     });
     expect(
-      experimental_threadAction.mock.calls.map(([reg]) => [reg.id, reg.group]),
+      experimental_threadAction.mock.calls.map(([reg]) => [
+        reg.id,
+        reg.group,
+        reg.placement ?? "menu",
+      ]),
     ).toEqual([
-      ["open-parent", "1_open"],
-      ["move-to-workstream", "2_organize"],
-      ["inspect-model-calls", "3_settings"],
+      ["open-parent", "1_open", "menu"],
+      ["move-to-workstream", "2_organize", "menu"],
+      ["inspect-model-calls", "3_settings", "menu"],
+      ["debug-feedback", "3_settings", "header"],
     ]);
     expect(() => registerWorkstreamsThreadActions({ slots: {} })).not.toThrow();
   });
