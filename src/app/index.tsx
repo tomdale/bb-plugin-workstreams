@@ -47,6 +47,7 @@ import { registerSnoozeThreadAction } from "./snooze/threadAction.ts";
 import { registerWorkstreamsThreadActions } from "./thread/threadActions.ts";
 import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
 import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
+import { AdvanceOnSend } from "./upNext/AdvanceOnSend.tsx";
 import {
   NextUpCommandBridge,
   openNextUpThread,
@@ -174,6 +175,10 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "advance-after-leaving",
     component: AdvanceAfterLeaving,
+  });
+  app.slots.experimental_appOverlay({
+    id: "advance-on-send",
+    component: AdvanceOnSend,
   });
   app.slots.experimental_appOverlay({
     id: "debug-command",

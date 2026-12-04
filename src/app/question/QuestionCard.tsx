@@ -14,6 +14,7 @@ import { QUESTION_CARD_CLASS } from "./question-presentation.tsx";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -42,6 +43,11 @@ import { usePrReviewSession } from "../prReview/store.ts";
 import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
 import { usePendingQuestion, useRefreshPendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
+import {
+  markWorkstreamsInteractionDismissed,
+  notifyThreadSubmitted,
+  trackWorkstreamsInteraction,
+} from "../upNext/advanceOnSend.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 
@@ -116,6 +122,7 @@ export function QuestionAnchor() {
         value,
         dismiss,
       });
+      if (!dismiss) notifyThreadSubmitted(pending.threadId);
     } catch {
       setError("Couldn't send your answer.");
       setBusy(false);
@@ -154,6 +161,7 @@ export function QuestionAnchor() {
   }, [composer, pending, rpc, recoverable]);
   const setHidden = (hidden: boolean) => {
     if (!pending) return;
+    if (hidden) markWorkstreamsInteractionDismissed(pending.threadId);
     setError(null);
     void rpc
       .call("question_hide", {
@@ -275,7 +283,12 @@ export function QuestionInteraction({
   const rpc = useRpc<RpcContract>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useLayoutEffect(
+    () => trackWorkstreamsInteraction(interaction.threadId),
+    [interaction.threadId],
+  );
   const handleCancel = () => {
+    markWorkstreamsInteractionDismissed(interaction.threadId);
     setBusy(true);
     setError(null);
     void cancel()
@@ -285,6 +298,7 @@ export function QuestionInteraction({
   /** Dismiss hides the card and ends the wait; the question stays open (see QuestionAnchor). */
   const handleDismiss = () => {
     if (!pending) return handleCancel();
+    markWorkstreamsInteractionDismissed(interaction.threadId);
     setError(null);
     void rpc
       .call("question_hide", {
@@ -317,10 +331,13 @@ export function QuestionInteraction({
           setError(null);
           void submit(
             JSON.parse(JSON.stringify({ answers })) as JsonValue,
-          ).catch(() => {
-            setError("Couldn't send your answer.");
-            setBusy(false);
-          });
+          ).then(
+            () => notifyThreadSubmitted(interaction.threadId),
+            () => {
+              setError("Couldn't send your answer.");
+              setBusy(false);
+            },
+          );
         }}
         onCancel={handleDismiss}
         error={error}

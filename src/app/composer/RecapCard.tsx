@@ -87,6 +87,7 @@ import {
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { useTurnHasLiveBrief } from "../postTurn/activeBriefs.ts";
+import { notifyThreadSubmitted } from "../upNext/advanceOnSend.ts";
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -1101,6 +1102,7 @@ function useRecap(threadId: string | null) {
       if (!threadId) return;
       await rpc
         .call("recap_send", { threadId, recapId, action })
+        .then(() => notifyThreadSubmitted(threadId))
         .catch(() => {});
     },
     [rpc, threadId],
@@ -2015,6 +2017,15 @@ export function RecapCard() {
       Boolean(markerRef.current?.closest("[data-inline-message-editor-frame]")),
     );
   }, []);
+
+  useEffect(() => {
+    if (!threadId || inlineEditor) return;
+    return composer.onSubmitted(() => {
+      if (markerRef.current?.closest("[data-inline-message-editor-frame]"))
+        return;
+      notifyThreadSubmitted(threadId);
+    });
+  }, [composer, threadId, inlineEditor]);
 
   // The live question card owns the turn's ending until it is resolved.
   const available =

@@ -181,6 +181,12 @@ const GROUPS = {
      * ranks by tier and attention alone.
      */
     freshWindow: [z.enum(freshWindows), "off"],
+    /**
+     * Open the next Up Next thread after you send a message, pick a recap next
+     * action, or submit a question, approval, review, or plan card in the
+     * active thread.
+     */
+    advanceOnSend: [z.boolean(), false],
   },
   threads: {
     /** Title untitled threads with their goal and retitle them as work moves on. */

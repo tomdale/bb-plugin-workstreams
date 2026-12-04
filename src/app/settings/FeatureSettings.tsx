@@ -216,6 +216,9 @@ export function UpNextSettings() {
     window && window.value !== "off"
       ? `Threads whose turn ended in the ${window.label.toLowerCase()} come before older ones. Inside that group, ${withinWindow}`
       : "Threads keep their place, however recently their turn ended.";
+  const advanceDescription = prefs.upNext.advanceOnSend
+    ? "Opens the next Up Next thread after you send a message, pick a next action, or submit a question, approval, or review card."
+    : "Keeps the current thread open after you send a message or submit a question, approval, or review card.";
   return (
     <div className="space-y-3">
       <SettingsSaveError error={error} />
@@ -264,6 +267,19 @@ export function UpNextSettings() {
               value={prefs.upNext.freshWindow}
               options={windows}
               onChange={(freshWindow) => update({ upNext: { freshWindow } })}
+            />
+          }
+        />
+        <SettingRow
+          label="Advance after sending"
+          description={advanceDescription}
+          control={
+            <SettingSwitch
+              label="Advance after sending"
+              checked={prefs.upNext.advanceOnSend}
+              onChange={(advanceOnSend) =>
+                update({ upNext: { advanceOnSend } })
+              }
             />
           }
         />

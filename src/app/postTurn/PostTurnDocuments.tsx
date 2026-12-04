@@ -37,6 +37,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { RpcContract } from "../../server/contract.ts";
+import { notifyThreadSubmitted } from "../upNext/advanceOnSend.ts";
 import {
   briefImageUrl,
   documentText,
@@ -402,7 +403,10 @@ function usePlanControls(item: Item): PlanControls {
           answer: next,
         })
         .then(
-          ({ outcome }) => setSettled(outcome),
+          ({ outcome }) => {
+            setSettled(outcome);
+            if (threadId) notifyThreadSubmitted(threadId);
+          },
           (failure: unknown) =>
             setError(
               failure instanceof Error && failure.message

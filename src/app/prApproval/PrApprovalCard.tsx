@@ -3,7 +3,7 @@
  * dedicated pull request review card into QuestionAnchor above the composer
  * (reusing the same anchor and dismissal lifecycle as AskUserQuestion).
  */
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   useRpc,
@@ -17,6 +17,11 @@ import type { RpcContract } from "../../server/contract.ts";
 import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
+import {
+  markWorkstreamsInteractionDismissed,
+  notifyThreadSubmitted,
+  trackWorkstreamsInteraction,
+} from "../upNext/advanceOnSend.ts";
 import { PrApprovalForm } from "./PrApprovalForm.tsx";
 
 export function PrApprovalInteraction({
@@ -34,7 +39,13 @@ export function PrApprovalInteraction({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useLayoutEffect(
+    () => trackWorkstreamsInteraction(interaction.threadId),
+    [interaction.threadId],
+  );
+
   const handleCancel = () => {
+    markWorkstreamsInteractionDismissed(interaction.threadId);
     setBusy(true);
     setError(null);
     void cancel()
@@ -44,6 +55,7 @@ export function PrApprovalInteraction({
 
   const handleDismiss = () => {
     if (!pending) return handleCancel();
+    markWorkstreamsInteractionDismissed(interaction.threadId);
     setError(null);
     void rpc
       .call("question_hide", {
@@ -77,7 +89,8 @@ export function PrApprovalInteraction({
       onSubmit={(response) => {
         setBusy(true);
         setError(null);
-        void submit(JSON.parse(JSON.stringify(response)) as JsonValue).catch(
+        void submit(JSON.parse(JSON.stringify(response)) as JsonValue).then(
+          () => notifyThreadSubmitted(interaction.threadId),
           () => {
             setError("Couldn't submit your review.");
             setBusy(false);

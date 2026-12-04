@@ -45,6 +45,8 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/settings/ColorSettings.tsx");
   const { StreamDeckBridge } =
     await import("../../src/app/upNext/StreamDeckBridge.tsx");
+  const { AdvanceOnSend } =
+    await import("../../src/app/upNext/AdvanceOnSend.tsx");
   const { RecapSettings } =
     await import("../../src/app/recap/RecapSettings.tsx");
   const { SnoozeSettings } =
@@ -138,6 +140,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     ["debug-command", DebugCommandBridge],
     ["trace-inspector", TraceInspectorOverlay],
     ["stream-deck", StreamDeckBridge],
+    ["advance-on-send", AdvanceOnSend],
   ] as const) {
     expect(app.appOverlays.find((entry) => entry.id === id)?.component).toBe(
       component,

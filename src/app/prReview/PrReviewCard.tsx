@@ -14,7 +14,14 @@
  * A surface without a thread timeline falls back to rendering docked in
  * place, and the Queue draws it with `PrReviewQueueCard`.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   experimental_useThread,
@@ -34,6 +41,11 @@ import {
 import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
+import {
+  markWorkstreamsInteractionDismissed,
+  notifyThreadSubmitted,
+  trackWorkstreamsInteraction,
+} from "../upNext/advanceOnSend.ts";
 import {
   registerLiveReview,
   useLiveReview,
@@ -223,6 +235,7 @@ export function PrReviewSurface({
     sent.then(
       () => {
         if (!live) setBusy(false);
+        notifyThreadSubmitted(threadId);
       },
       () => {
         setError(
@@ -236,6 +249,7 @@ export function PrReviewSurface({
   };
 
   const setHidden = (hidden: boolean) => {
+    if (hidden) markWorkstreamsInteractionDismissed(threadId);
     setError(null);
     if (!hidden) scrollOnShowRef.current = true;
     const calls: Promise<unknown>[] = [saveDraft({ hidden })];
@@ -362,6 +376,7 @@ export function PrReviewInteraction({
         : null,
     [interaction.id, session],
   );
+  useLayoutEffect(() => trackWorkstreamsInteraction(threadId), [threadId]);
   useEffect(
     () => (live ? registerLiveReview(threadId, live) : undefined),
     [threadId, live],
@@ -387,6 +402,7 @@ export function PrReviewInteraction({
           className="mt-2"
           disabled={busy}
           onClick={() => {
+            markWorkstreamsInteractionDismissed(threadId);
             setBusy(true);
             setError(null);
             void cancel()
