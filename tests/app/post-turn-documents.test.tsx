@@ -658,6 +658,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
           title: "Not tested",
           text: "Multi-tab offline recovery.",
         },
+        {
+          type: "caveat",
+          tone: "info",
+          title: "Scope note",
+          text: "Benchmarked on macOS only; container memory limits remain to check.",
+        },
       ],
     };
     const { slot } = mount(() => [{ messageId: T1, document: brief }]);
@@ -682,9 +688,20 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(target.querySelector("[data-doc-excerpt]")?.textContent).toContain(
       "cleared 3 entries",
     );
-    expect(
-      target.querySelector('[data-doc-caveat="warning"]')?.textContent,
-    ).toContain("Multi-tab offline recovery");
+    const warningCaveat = target.querySelector('[data-doc-caveat="warning"]');
+    expect(warningCaveat?.textContent).toContain("Multi-tab offline recovery");
+    expect(warningCaveat?.className).toContain(
+      "border-(--ws-needs-input-border)",
+    );
+    expect(warningCaveat?.className).toContain("bg-(--ws-needs-input-surface)");
+
+    const infoCaveat = target.querySelector('[data-doc-caveat="info"]');
+    expect(infoCaveat?.textContent).toContain(
+      "Benchmarked on macOS only; container memory limits remain to check.",
+    );
+    expect(infoCaveat?.className).toContain("text-muted-foreground");
+    expect(infoCaveat?.className).not.toContain("border");
+    expect(infoCaveat?.className).not.toContain("bg-(--ws-");
 
     // Brief header omits both Copy and Original buttons; code excerpts keep
     // their own copy button, and a subtle toggle below expands BB's original

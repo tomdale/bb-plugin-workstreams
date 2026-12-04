@@ -1026,7 +1026,8 @@ when passing and expanded on failure with reported test totals; numbered
 `review` or unblock steps; `discussion` paragraphs collapsed by default behind a
 disclosure; copyable `excerpt` blocks supporting syntax-highlighted code, inline
 line annotations, diffs, and quoted prose with optional source links; `caveat`
-notices; inline verification `images` strips served from the thread's host for
+modules (amber warnings for urgent risks and quiet inline notes for minor
+caveats); inline verification `images` strips served from the thread's host for
 files cited in the brief; and extra `links` strips. When a thread starts from a
 Slack mention or DM, Workstreams extracts the triggering messages from the first
 prompt, orders them chronologically, strips inter-message `---` separators, and

@@ -1882,28 +1882,44 @@ function CaveatModule({
   mod: Extract<BriefModule, { type: "caveat" }>;
   path: string;
 }) {
-  const warning = mod.tone === "warning";
+  if (mod.tone === "warning") {
+    return (
+      <MarkRow
+        {...{ [PATH]: path }}
+        data-doc-caveat="warning"
+        mark={
+          <Glyph
+            path={WARNING}
+            className={`${MARK_CLASS} text-(--ws-needs-input-text)`}
+          />
+        }
+        className="mt-4 rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
+      >
+        <div className="ws-t-detail min-w-0">
+          {mod.title ? (
+            <p className="m-0 font-semibold text-foreground">
+              <Rich text={mod.title} />
+            </p>
+          ) : null}
+          <p className="m-0 max-w-[58ch] [text-wrap:pretty]">
+            <Rich text={mod.text} />
+          </p>
+        </div>
+      </MarkRow>
+    );
+  }
   return (
     <MarkRow
       {...{ [PATH]: path }}
-      data-doc-caveat={mod.tone}
+      data-doc-caveat="info"
       mark={
-        <Glyph
-          path={warning ? WARNING : INFO}
-          className={`${MARK_CLASS} ${
-            warning ? "text-(--ws-needs-input-text)" : "text-(--ws-info-text)"
-          }`}
-        />
+        <Glyph path={INFO} className={`${MARK_CLASS} text-muted-foreground`} />
       }
-      className={`mt-4 rounded-lg border px-3.5 py-2.5 ${
-        warning
-          ? "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)"
-          : "border-(--ws-info-border) bg-(--ws-info-surface)"
-      }`} /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
+      className="mt-4 text-muted-foreground"
     >
       <div className="ws-t-detail min-w-0">
         {mod.title ? (
-          <p className="m-0 font-semibold text-foreground">
+          <p className="m-0 font-medium text-foreground">
             <Rich text={mod.title} />
           </p>
         ) : null}

@@ -39,6 +39,10 @@ export type BriefExpectation = {
   forbidFindingKinds?: readonly FindingKind[];
   /** Required `findings[].kind` values when testing semantic labeling. */
   requireFindingKinds?: readonly FindingKind[];
+  /** Disallowed `caveat.tone` values (e.g. "warning" on minor scope or prototype caveats). */
+  forbidCaveatTones?: readonly ("warning" | "info")[];
+  /** Groups of substrings where at least one substring per group must appear in the brief text. */
+  mustContainAny?: readonly (readonly string[])[];
   /** When `checks` is present, it must appear after index 0 (not before primary content). */
   checksAfterPrimary?: boolean;
   /** `findings[].summary` must not echo unsent/draft/no-op status already in the header. */
@@ -384,6 +388,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
         maxIndex: 0,
         mustContain: ["pg-boss", "BullMQ"],
       },
+      forbidCaveatTones: ["warning"],
     },
   },
   {
@@ -635,6 +640,61 @@ No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/su
         ],
       },
       forbidStatusEchoFindings: true,
+    },
+  },
+  {
+    id: "local-prototype-minor-caveat",
+    description:
+      "Local benchmark prototype with a minor future-deployment caveat — should preserve the caveat without elevating it to a warning banner",
+    input: {
+      title: "Benchmarking PDF thumbnail worker",
+      goal: "Measure local PDF-to-WebP rendering latency and file size before wiring a serverless route.",
+      workstream: { name: "Media", color: null },
+      userPrompt:
+        "Run a one-document prototype comparing Poppler and MuPDF for cover thumbnails and confirm the local binary works here.",
+      response: `Ran the one-document prototype on a 24-page product manual (3.1 MB PDF) and confirmed local \`mutool\` 1.24 works cleanly on this machine.
+
+### Benchmark results (24-page PDF cover + 6 section thumbnails)
+| Renderer | Cold render (7 pages) | WebP size (q=78) | Peak RSS |
+| --- | ---: | ---: | ---: |
+| Poppler (\`pdftoppm\` + \`cwebp\`) | 1.84s | 412 KB | 94 MB |
+| MuPDF (\`mutool draw\`) | 0.62s | 388 KB | 58 MB |
+
+### Pipeline notes
+- **Output quality:** Both renderers preserved vector line art cleanly at 1200px width; MuPDF finished 3x faster with lower peak memory.
+- **Local verification:** Verified \`mutool\` rendering and WebP output inspection with \`webpinfo\` on macOS.
+
+*(Note: local macOS \`mutool\` 1.24 is verified; before deploying to Linux serverless functions we will still need to check the static Linux binary size against the 250 MB bundle limit.)*
+
+### Review
+- Open the two rendered cover WebP thumbnails to compare anti-aliasing on small diagram labels.`,
+      recap: {
+        state: "complete",
+        headline: "Benchmarked Poppler and MuPDF for PDF thumbnails",
+        latest: [
+          "MuPDF rendered 7 pages in 0.62s at 58 MB peak RSS vs 1.84s and 94 MB for Poppler",
+          "Verified local macOS mutool rendering and WebP metadata",
+        ],
+        review: [
+          "Compare the Poppler and MuPDF cover thumbnails for diagram text clarity",
+        ],
+        unblock: [],
+        links: [],
+        next: [
+          "Wire MuPDF route: Build the thumbnail endpoint with MuPDF and blob caching",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "comparison",
+        maxIndex: 0,
+        mustContain: ["Poppler", "MuPDF"],
+      },
+      forbidCaveatTones: ["warning"],
+      mustContainAny: [["250 MB", "bundle limit", "Linux"]],
+      checksAfterPrimary: true,
     },
   },
   {

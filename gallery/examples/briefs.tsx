@@ -228,6 +228,16 @@ const mixedAuditBrief: BriefDocument = {
   lead: "Rotating refresh tokens closes replay on the parent token, while one revocation bug, a mobile retry trade-off, and an open CLI rollout question remain.",
   modules: [
     {
+      type: "caveat",
+      tone: "warning",
+      title: "Do not merge before fixing family revocation",
+      text: [
+        "Deploying ",
+        { code: "revokeFamily()" },
+        " as written leaves compromised child access tokens active until natural expiry.",
+      ],
+    },
+    {
       type: "findings",
       title: "Audit findings",
       items: [
@@ -390,6 +400,16 @@ const shippedSummaryBrief: BriefDocument = {
           totals: { passed: 318, failed: 0, skipped: 0 },
         },
         { name: "Build", result: "passed" },
+      ],
+    },
+    {
+      type: "caveat",
+      tone: "info",
+      title: "Linux bundle size still unchecked",
+      text: [
+        "Verified against macOS SQLite 3.45 only. Production container packaging still needs a check on ",
+        { code: "better-sqlite3" },
+        " prebuilt binaries.",
       ],
     },
   ],

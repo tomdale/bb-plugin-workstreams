@@ -222,6 +222,17 @@ function checkBrief(
     }
   }
 
+  if (exp.forbidCaveatTones?.length) {
+    for (const mod of nonSlack) {
+      if (mod.type !== "caveat") continue;
+      if (exp.forbidCaveatTones.includes(mod.tone)) {
+        problems.push(
+          `Disallowed caveat tone "${mod.tone}" was emitted (${JSON.stringify(mod.title ? plainText(mod.title) : plainText(mod.text).slice(0, 60))})`,
+        );
+      }
+    }
+  }
+
   if (exp.checksAfterPrimary) {
     const checksIdx = nonSlack.findIndex((m) => m.type === "checks");
     if (checksIdx === 0) {
@@ -255,8 +266,20 @@ function checkBrief(
     }
   }
 
+  const renderedText = documentText(doc);
+  if (exp.mustContainAny?.length) {
+    const lower = renderedText.toLowerCase();
+    for (const group of exp.mustContainAny) {
+      if (!group.some((needle) => lower.includes(needle.toLowerCase()))) {
+        problems.push(
+          `Brief text did not include any of [${group.join(", ")}]`,
+        );
+      }
+    }
+  }
+
   // Sanity: brief text must be non-empty.
-  if (documentText(doc).trim().length === 0) {
+  if (renderedText.trim().length === 0) {
     problems.push("Rendered document text is empty");
   }
 
@@ -291,6 +314,7 @@ for (let rep = 1; rep <= repetitions; rep++) {
         outcome.kind === "document" && isBriefDocument(outcome.document)
           ? outcome.document.modules.map((m) => {
               if (m.type === "excerpt") return `excerpt(${m.format ?? "code"})`;
+              if (m.type === "caveat") return `caveat(${m.tone})`;
               if (m.type === "list")
                 return m.ordered ? "list(ordered)" : "list";
               if (m.type === "findings") {
