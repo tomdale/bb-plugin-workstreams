@@ -801,12 +801,12 @@ const FINDING_MARK: Record<
   win: {
     glyph: "✓",
     label: "Worked",
-    className: "ws-t-control font-semibold text-(--ws-complete-text)",
+    className: "text-xs font-semibold text-(--ws-complete-text)",
   },
   risk: {
     glyph: "!",
     label: "Watch",
-    className: "ws-t-control font-semibold text-(--ws-needs-input-text)",
+    className: "text-xs font-semibold text-(--ws-needs-input-text)",
   },
   bug: {
     glyph: "●",
@@ -816,7 +816,7 @@ const FINDING_MARK: Record<
   note: {
     glyph: "·",
     label: "Note",
-    className: "ws-t-body font-semibold text-muted-foreground",
+    className: "text-sm font-semibold text-muted-foreground",
   },
 };
 
@@ -914,7 +914,7 @@ function FindingsModule({
             <span
               role="img"
               aria-label={mark.label}
-              className={`leading-(--ws-t-body-lh) text-center ${mark.className}`}
+              className={`inline-flex h-(--ws-t-body-lh) items-center justify-center ${mark.className} leading-(--ws-t-body-lh)`}
             >
               {mark.glyph}
             </span>
@@ -945,7 +945,7 @@ function FindingsModule({
                     trailing={
                       <span
                         aria-hidden="true"
-                        className="inline-block w-3.5 text-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
+                        className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
                       >
                         ›
                       </span>
@@ -970,7 +970,7 @@ function FindingsModule({
                       </p>
                     ) : null}
                     {sources.length > 0 ? (
-                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         {sources.map((src, sIdx) => (
                           <FindingSourceLink key={sIdx} source={src} />
                         ))}

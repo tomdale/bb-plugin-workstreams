@@ -627,4 +627,55 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "aligns every Turn Brief finding mark with the first line of its summary",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      await page
+        .locator("[data-doc-findings] [data-ws-mark-row]")
+        .first()
+        .waitFor();
+      const offsets = await page.evaluate(() => {
+        const rows = [
+          ...document.querySelectorAll(
+            "[data-doc-findings] [data-ws-mark-row]",
+          ),
+        ];
+        return rows.map((row) => {
+          const mark = row.querySelector(".ws-mark-row-mark > *");
+          const summary = row.querySelector(".ws-mark-row-body .ws-t-body");
+          const trailing = row.querySelector(".ws-mark-row-trailing > *");
+          if (!mark || !summary) return null;
+          const tw = document.createTreeWalker(summary, NodeFilter.SHOW_TEXT);
+          const textNode = tw.nextNode();
+          if (!textNode || !textNode.textContent?.trim()) return null;
+          const range = document.createRange();
+          range.setStart(textNode, 0);
+          range.setEnd(textNode, Math.min(8, textNode.textContent.length));
+          const lineRect = range.getBoundingClientRect();
+          const lineMid = (lineRect.top + lineRect.bottom) / 2;
+          const markRect = mark.getBoundingClientRect();
+          const markMid = (markRect.top + markRect.bottom) / 2;
+          const trailingRect = trailing?.getBoundingClientRect() ?? null;
+          const trailingMid = trailingRect
+            ? (trailingRect.top + trailingRect.bottom) / 2
+            : null;
+          return {
+            label: mark.getAttribute("aria-label"),
+            markDelta: Math.abs(markMid - lineMid),
+            trailingDelta:
+              trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
+          };
+        });
+      });
+      expect(offsets).toHaveLength(4);
+      for (const entry of offsets) {
+        expect(entry).not.toBeNull();
+        expect(entry!.markDelta).toBeLessThanOrEqual(1);
+        expect(entry!.trailingDelta).toBeLessThanOrEqual(1);
+      }
+    },
+    60_000,
+  );
 });

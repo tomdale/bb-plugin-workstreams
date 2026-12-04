@@ -63,6 +63,22 @@ const channelThreadBrief: BriefDocument = {
             " so every caller is covered.",
           ],
         },
+        {
+          kind: "win",
+          summary: "Webhook route strips bypass cookies before proxying.",
+          glance:
+            "Targeted unit tests pass for signed and unsigned webhook calls.",
+        },
+        {
+          kind: "risk",
+          summary: "Downstream callers may still rely on forwarded cookies.",
+          glance: "Audit internal proxy consumers before rolling out.",
+        },
+        {
+          kind: "note",
+          summary: "Draft Slack reply is ready to post in the triage thread.",
+          glance: "No code changes were pushed to the branch yet.",
+        },
       ],
     },
   ],
