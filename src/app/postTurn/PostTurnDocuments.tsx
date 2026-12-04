@@ -33,6 +33,7 @@ import {
   experimental_Icon as Icon,
   experimental_useAppPanel,
   useRealtime,
+  useRealtimeConnectionState,
   useRpc,
 } from "@get-bb/plugin-sdk/app";
 import { usePortalScopeProps } from "@/lib/portal-scope";
@@ -116,6 +117,12 @@ const EXPANDED = "data-ws-expanded-original";
  * mid-read. Opening a thread whose brief is already stored swaps immediately.
  */
 const LATE_ARRIVAL_MS = 2_000;
+/**
+ * Bounded backoff for retrying failed `presentations` RPC reads (for example
+ * while the plugin server is reloading and temporarily returns 503 or aborts
+ * in-flight requests). Realtime reconnect also resets and retries immediately.
+ */
+const LOAD_RETRY_DELAYS_MS = [400, 800, 1_600, 3_200, 5_000] as const;
 
 function isPlainPrimaryClick(event: {
   defaultPrevented: boolean;
@@ -172,7 +179,11 @@ class Boundary extends Component<
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch() {
+  componentDidCatch(error: Error) {
+    console.warn(
+      "[workstreams] Post-turn document failed to render; restoring original response.",
+      error,
+    );
     this.props.onError?.();
   }
   render() {
@@ -686,17 +697,41 @@ function DocumentPanel({
 /** A thread's stored documents by message id; empty while the experiment is off. */
 type Lists = Map<string, Promise<Map<string, Item>>>;
 
+function sameItem(a: Item, b: Item): boolean {
+  return (
+    a.messageId === b.messageId &&
+    JSON.stringify(a.workstream) === JSON.stringify(b.workstream) &&
+    JSON.stringify(a.outcome) === JSON.stringify(b.outcome) &&
+    JSON.stringify(a.document) === JSON.stringify(b.document)
+  );
+}
+
 export function PostTurnDocuments() {
   const rpc = useRpc<RpcContract>();
   const [targets, setTargets] = useState<Target[]>([]);
-  /** Set by the effect: drop a thread's cached list (null: every thread) and redraw. */
-  const invalidate = useRef<(threadId: string | null) => void>(() => {});
+  /** Set by the effect: drop a thread's cached list (null: every thread) and reconcile. */
+  const invalidate = useRef<
+    (threadId: string | null, options?: { clearBriefTurns?: boolean }) => void
+  >(() => {});
+  const reconnected = useRef<() => void>(() => {});
   useRealtime("presentations", (payload: unknown) => {
     const threadId = (payload as { threadId?: unknown } | null)?.threadId;
     if (typeof threadId === "string") invalidate.current(threadId);
   });
-  const all = useCallback(() => invalidate.current(null), []);
+  const all = useCallback(
+    () => invalidate.current(null, { clearBriefTurns: true }),
+    [],
+  );
   useRealtime("presentationPrefs", all);
+  const connection = useRealtimeConnectionState();
+  const previousConnection = useRef(connection);
+  useEffect(() => {
+    const was = previousConnection.current;
+    previousConnection.current = connection;
+    if (connection === "connected" && was !== "connected") {
+      reconnected.current();
+    }
+  }, [connection]);
 
   useEffect(() => {
     let active = true;
@@ -704,48 +739,102 @@ export function PostTurnDocuments() {
     let scheduled = false;
     let full = true;
     let prune = false;
+    let reconcile: Set<string> | "all" | null = null;
     const pending = new Set<HTMLElement>();
     const lists: Lists = new Map();
     const drawn = new Map<HTMLElement, Target>();
+    const retryAttempts = new Map<string, number>();
+    const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
     /** When a row was first seen without a stored document, to avoid late mid-read swaps. */
     const seenWithoutDoc = new WeakMap<HTMLElement, number>();
+
+    const clearRetry = (threadId: string | null) => {
+      if (threadId === null) {
+        for (const timer of retryTimers.values()) clearTimeout(timer);
+        retryTimers.clear();
+        retryAttempts.clear();
+        return;
+      }
+      const existing = retryTimers.get(threadId);
+      if (existing !== undefined) {
+        clearTimeout(existing);
+        retryTimers.delete(threadId);
+      }
+      retryAttempts.delete(threadId);
+    };
+
+    const markReconcile = (threadId: string | null) => {
+      if (threadId === null) {
+        reconcile = "all";
+        return;
+      }
+      if (reconcile === "all") return;
+      reconcile ??= new Set();
+      reconcile.add(threadId);
+    };
+
+    const scheduleRetry = (threadId: string) => {
+      if (!active || retryTimers.has(threadId)) return;
+      const attempt = retryAttempts.get(threadId) ?? 0;
+      if (attempt >= LOAD_RETRY_DELAYS_MS.length) {
+        // Exhausted retries without loading briefs; let RecapCard render its
+        // full layout rather than waiting on a brief that did not arrive.
+        setThreadBriefTurns(threadId, []);
+        return;
+      }
+      retryAttempts.set(threadId, attempt + 1);
+      const timer = setTimeout(() => {
+        retryTimers.delete(threadId);
+        if (!active) return;
+        markReconcile(threadId);
+        full = true;
+        schedule();
+      }, LOAD_RETRY_DELAYS_MS[attempt]!);
+      retryTimers.set(threadId, timer);
+    };
 
     const load = (threadId: string) => {
       let list = lists.get(threadId);
       if (!list) {
-        list = rpc
+        let settled!: Promise<Map<string, Item>>;
+        settled = rpc
           .call("presentations", { threadId })
           .then(({ enabled, items }) => {
             const byId = new Map<string, Item>();
             const briefTurnIds = new Set<string>();
-            if (!enabled) {
-              setThreadBriefTurns(threadId, []);
-              return byId;
-            }
-            for (const entry of items) {
-              const valid = validateDocument(entry.document);
-              if (valid.ok) {
-                byId.set(entry.messageId, {
-                  messageId: entry.messageId,
-                  workstream: entry.workstream,
-                  document: valid.document,
-                  outcome: entry.outcome ?? null,
-                });
-                if (isBriefDocument(valid.document)) {
-                  const parsed = parseAssistantRowId(entry.messageId);
-                  if (parsed) briefTurnIds.add(parsed.turnId);
+            if (enabled) {
+              for (const entry of items) {
+                const valid = validateDocument(entry.document);
+                if (valid.ok) {
+                  byId.set(entry.messageId, {
+                    messageId: entry.messageId,
+                    workstream: entry.workstream,
+                    document: valid.document,
+                    outcome: entry.outcome ?? null,
+                  });
+                  if (isBriefDocument(valid.document)) {
+                    const parsed = parseAssistantRowId(entry.messageId);
+                    if (parsed) briefTurnIds.add(parsed.turnId);
+                  }
                 }
               }
             }
-            setThreadBriefTurns(threadId, briefTurnIds);
+            if (active && lists.get(threadId) === settled) {
+              clearRetry(threadId);
+              setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
+            }
             return byId;
           });
-        const settled = list;
-        // A failed read is retried when a row of the thread next appears.
+        // Retry failed reads (such as transient errors during a plugin reload)
+        // with bounded backoff, and immediately on realtime reconnect.
         settled.catch(() => {
-          if (lists.get(threadId) === settled) lists.delete(threadId);
+          if (lists.get(threadId) === settled) {
+            lists.delete(threadId);
+            if (active) scheduleRetry(threadId);
+          }
         });
         lists.set(threadId, settled);
+        list = settled;
       }
       return list;
     };
@@ -760,14 +849,22 @@ export function PostTurnDocuments() {
     };
     const current = (row: HTMLElement, target: Target) =>
       row.isConnected &&
-      target.anchor.parentElement === row &&
+      target.anchor.isConnected &&
+      target.anchor.closest(ROW) === row &&
       row.dataset.timelineRowId === target.item.messageId;
 
-    const judge = async (row: HTMLElement): Promise<boolean> => {
+    const judge = async (
+      row: HTMLElement,
+      shouldReconcile: boolean,
+    ): Promise<boolean> => {
       const id = row.dataset.timelineRowId ?? "";
       const ref = parseAssistantRowId(id);
-      if (!ref || drawn.has(row)) return false;
-      const host = row.querySelector<HTMLElement>("[data-message-column]");
+      if (!ref) return false;
+      const existing = drawn.get(row);
+      if (existing && !shouldReconcile) return false;
+      const host =
+        existing?.host ??
+        row.querySelector<HTMLElement>("[data-message-column]");
       if (!host || host.closest(ROW) !== row) return false;
       const list = load(ref.threadId);
       let items: Map<string, Item>;
@@ -780,6 +877,20 @@ export function PostTurnDocuments() {
       // is stale; the full scan that replaced it judges the row again.
       if (lists.get(ref.threadId) !== list) return false;
       const item = items.get(id);
+      if (existing) {
+        if (!active || drawn.get(row) !== existing) return false;
+        if (!row.isConnected || row.dataset.timelineRowId !== id) {
+          release(row);
+          return true;
+        }
+        if (!item) {
+          release(row);
+          return true;
+        }
+        if (sameItem(existing.item, item)) return false;
+        drawn.set(row, { ...existing, item });
+        return true;
+      }
       if (!item) {
         if (!seenWithoutDoc.has(row)) seenWithoutDoc.set(row, Date.now());
         return false;
@@ -792,8 +903,8 @@ export function PostTurnDocuments() {
         Date.now() - firstMissedAt > LATE_ARRIVAL_MS;
       seenWithoutDoc.delete(row);
       // A stale anchor from an earlier lifetime is replaced, never doubled.
-      for (const stale of row.querySelectorAll(`:scope > [${ANCHOR}]`))
-        stale.remove();
+      for (const stale of row.querySelectorAll(`[${ANCHOR}]`))
+        if (stale.closest(ROW) === row) stale.remove();
       const anchor = document.createElement("div");
       anchor.setAttribute(ANCHOR, "");
       row.append(anchor);
@@ -820,12 +931,24 @@ export function PostTurnDocuments() {
             changed = true;
           }
       }
+      const activeReconcile = reconcile;
+      reconcile = null;
       const rows = full
         ? [...document.querySelectorAll<HTMLElement>(ROW)]
         : [...pending];
       full = false;
       pending.clear();
-      const results = await Promise.all(rows.map(judge));
+      const results = await Promise.all(
+        rows.map((row) => {
+          const ref = parseAssistantRowId(row.dataset.timelineRowId ?? "");
+          const shouldReconcile =
+            activeReconcile === "all" ||
+            (activeReconcile !== null &&
+              ref !== null &&
+              activeReconcile.has(ref.threadId));
+          return judge(row, shouldReconcile);
+        }),
+      );
       if (!active) return;
       if (changed || results.some(Boolean)) publish();
     };
@@ -853,31 +976,28 @@ export function PostTurnDocuments() {
       if (pending.size || prune) schedule();
     });
     observer.observe(document.body, { subtree: true, childList: true });
-    invalidate.current = (threadId) => {
+    invalidate.current = (threadId, options) => {
+      clearRetry(threadId);
       if (threadId === null) {
         lists.clear();
-        clearAllBriefTurns();
+        if (options?.clearBriefTurns) clearAllBriefTurns();
       } else {
         lists.delete(threadId);
       }
-      let changed = false;
-      for (const [row, target] of [...drawn])
-        if (
-          threadId === null ||
-          target.item.messageId.startsWith(`${threadId}:`)
-        ) {
-          release(row);
-          changed = true;
-        }
-      if (changed) publish();
+      markReconcile(threadId);
       full = true;
       schedule();
+    };
+    reconnected.current = () => {
+      invalidate.current(null);
     };
     schedule();
     return () => {
       active = false;
+      clearRetry(null);
       observer.disconnect();
       invalidate.current = () => {};
+      reconnected.current = () => {};
       for (const row of [...drawn.keys()]) release(row);
     };
   }, [rpc]);

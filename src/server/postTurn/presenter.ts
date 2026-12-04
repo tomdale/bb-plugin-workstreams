@@ -119,6 +119,8 @@ const SHORT_RICH_FEATURES = [
   /(?:^|[\s("'[])(?:\/[\w.-]+(?:\/[\w.-]+)+|[\w.-]+\/[\w./-]+|[\w-]+\.(?:ts|tsx|js|jsx|mjs|cjs|json|md|css|html|py|rs|go|sh|sql|yml|yaml|toml|txt|png|jpg|jpeg|webp|svg|pdf))\b/i,
 ];
 
+const RECAP_REMINDER_PROMPT = /^\[Workstreams recap /;
+
 /** True for reminders and wake messages sent by Workstreams. */
 export function isInternalTurnPrompt(
   userPrompt: string | null | undefined,
@@ -495,8 +497,21 @@ export class PostTurnPresenter {
   ): string | null {
     if (message.text.length > PRESENTATION_LIMITS.responseChars)
       return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
-    if (isInternalTurnPrompt(message.userPrompt))
-      return "The turn is a recap reminder or waiting check.";
+    const turnRecap = this.turnRecapFor(message);
+    if (isInternalTurnPrompt(message.userPrompt)) {
+      const isRecapReminder = RECAP_REMINDER_PROMPT.test(
+        message.userPrompt?.trim() ?? "",
+      );
+      const settledOutcome =
+        turnRecap !== null && turnRecap.state !== "waiting";
+      const substantiveWakeOutcome =
+        !isRecapReminder &&
+        turnRecap?.state !== "waiting" &&
+        (settledOutcome ||
+          message.text.trim().length >= SHORT_WAITING_SKIP_CHARS);
+      if (!substantiveWakeOutcome)
+        return "The turn is a recap reminder or waiting check.";
+    }
     const handoffSkip = mechanicalHandoffSkipReason({
       text: message.text,
       userPrompt: message.userPrompt,
@@ -511,7 +526,6 @@ export class PostTurnPresenter {
       isTrivialShortResponse(message.text)
     )
       return "The response is a short plain reply.";
-    const turnRecap = this.turnRecapFor(message);
     if (
       turnRecap?.state === "waiting" &&
       message.text.trim().length < SHORT_WAITING_SKIP_CHARS

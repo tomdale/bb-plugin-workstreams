@@ -910,6 +910,58 @@ describe("PostTurnPresenter", () => {
       reason: "The turn is a short waiting acknowledgement.",
     });
     expect(w.compose).not.toHaveBeenCalled();
+
+    // Waiting-watchdog wakeups that stay waiting or return a short status check
+    // are still skipped, while a wakeup turn that finishes with a settled recap
+    // composes a Turn Brief.
+    w.log.request(
+      "[Workstreams waiting a6f9a103-bfe9-43b2-95eb-a1b632926a7d]\nCheck the background task.",
+    );
+    currentRecap = {
+      id: "r2",
+      turnId: "t4",
+      at: 2,
+      state: "waiting",
+      headline: "Still waiting on build",
+      latest: [],
+      review: [],
+      unblock: [],
+      links: [],
+      next: [],
+      timeout: 120,
+      waitingAgents: [],
+    };
+    const stillWaiting = "Checked the worker; tests are still running.";
+    w.log.turn("t4", stillWaiting);
+    expect(await w.presenter.present(THREAD, stillWaiting)).toEqual({
+      kind: "skipped",
+      reason: "The turn is a recap reminder or waiting check.",
+    });
+    expect(w.compose).not.toHaveBeenCalled();
+
+    w.log.request(
+      "[Workstreams waiting b7e0b214-cfe9-43b2-95eb-a1b632926a7e]\nCheck the background task.",
+    );
+    currentRecap = {
+      id: "r3",
+      turnId: "t5",
+      at: 3,
+      state: "complete",
+      headline: "Finished audit and compiled findings",
+      latest: ["Verified all six claims against main"],
+      review: [],
+      unblock: [],
+      links: [],
+      next: [],
+    };
+    const completedWake =
+      "The background audit finished. See `src/server/postTurn/presenter.ts` for the complete summary.";
+    w.log.turn("t5", completedWake);
+    expect(await w.presenter.present(THREAD, completedWake)).toEqual({
+      kind: "stored",
+      messageId: idOf("t5"),
+    });
+    expect(w.compose).toHaveBeenCalledTimes(1);
   });
 
   it("passes userPrompt and turn-matched recap to compose, omitting stale recaps", async () => {

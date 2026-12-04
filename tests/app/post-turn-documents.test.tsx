@@ -2067,4 +2067,174 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     ).toContain("merged");
     expect(mergedCard!.querySelector("[data-ghpr-toggle]")).toBeNull();
   });
+
+  it("retries failed presentation reads after a plugin reload and restores the brief without late-arrival gating", async () => {
+    const target = row(T1);
+    const column = target.querySelector<HTMLElement>("[data-message-column]")!;
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Reload recovery brief" },
+      lead: "Restored automatically once the plugin server finished restarting.",
+      modules: [
+        {
+          type: "list",
+          title: "Recovered",
+          items: ["Retried failed presentations read"],
+        },
+      ],
+    };
+
+    // Initial mount draws the brief before the plugin reloads.
+    const first = mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    expect(column.style.display).toBe("none");
+
+    // Plugin reload unmounts the old overlay, restoring the original response.
+    first.slot.unmount();
+    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+    expect(column.style.display).toBe("");
+
+    // New overlay mounts while the server is still starting and rejects the
+    // first RPC, then succeeds on the automatic backoff retry.
+    let attempts = 0;
+    const presentations = vi.fn(async () => {
+      attempts++;
+      if (attempts === 1) {
+        throw new Error(
+          'plugin "workstreams" is not running (status: starting)',
+        );
+      }
+      return {
+        enabled: true,
+        items: [
+          {
+            messageId: T1,
+            workstream: { name: "Workstreams", color: null },
+            document: brief,
+            outcome: null,
+          },
+        ],
+      };
+    });
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      { rpc: { presentations } as never },
+    );
+
+    await waitFor(
+      () => expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      { timeout: 2_000 },
+    );
+    expect(presentations).toHaveBeenCalledTimes(2);
+    expect(target.querySelector("[data-ws-original-bar]")).toBeNull();
+    expect(column.style.display).toBe("none");
+  });
+
+  it("reconciles briefs on realtime reconnect and preserves already-drawn briefs if refresh fails", async () => {
+    const target = row(T1);
+    const column = target.querySelector<HTMLElement>("[data-message-column]")!;
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Reconnect brief" },
+      lead: "Recovered when realtime reconnected.",
+      modules: [
+        {
+          type: "list",
+          title: "Checks",
+          items: ["Realtime reconnect refreshes missing briefs"],
+        },
+      ],
+    };
+
+    let shouldFail = true;
+    const presentations = vi.fn(async () => {
+      if (shouldFail) throw new Error("server reloading");
+      return {
+        enabled: true,
+        items: [
+          {
+            messageId: T1,
+            workstream: { name: "Workstreams", color: null },
+            document: brief,
+            outcome: null,
+          },
+        ],
+      };
+    });
+    const slot = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      { rpc: { presentations } as never },
+    );
+
+    await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
+    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+
+    // Realtime reconnect triggers an immediate refresh without waiting on backoff.
+    shouldFail = false;
+    await slot.behavior.setRealtimeConnectionState("reconnecting");
+    await slot.behavior.setRealtimeConnectionState("connected");
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    expect(column.style.display).toBe("none");
+
+    // Expand the original response, then simulate a failed realtime refresh:
+    // the brief must stay visible and keep its local toggle state.
+    const toggle = target.querySelector<HTMLButtonElement>(
+      "[data-ws-toggle-original]",
+    )!;
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    shouldFail = true;
+    await slot.emitRealtime("presentations", { threadId: "thr_a" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(
+      target
+        .querySelector<HTMLButtonElement>("[data-ws-toggle-original]")
+        ?.getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("keeps the brief mounted when the message column is wrapped inside the timeline row", async () => {
+    const element = document.createElement("div");
+    element.dataset.timelineRowId = T1;
+    const wrapper = document.createElement("div");
+    wrapper.className = "row-wrapper";
+    const column = document.createElement("div");
+    column.setAttribute("data-message-column", "");
+    column.innerHTML = ORIGINAL;
+    wrapper.append(column);
+    element.append(wrapper);
+    document.body.append(element);
+
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Wrapped host brief" },
+      modules: [
+        {
+          type: "list",
+          title: "Details",
+          items: ["Stays attached when anchor moves inside wrapper"],
+        },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(element.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    // Let the MutationObserver microtask after DocumentPanel's insertBefore settle.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(element.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(column.style.display).toBe("none");
+  });
 });
