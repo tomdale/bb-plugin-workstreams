@@ -1,7 +1,4 @@
-import { parse, REPLY_VERSIONS, type Reply } from "./reply.ts";
-import { onlyReplyBlock } from "./replyText.ts";
-
-type SubagentEnvelope = {
+export type SubagentEnvelope = {
   runId: string;
   threadId: string;
   title: string;
@@ -9,8 +6,6 @@ type SubagentEnvelope = {
   error: string;
   output: string;
 };
-
-export type SubagentDelivery = SubagentEnvelope & { reply: Reply };
 
 const title = '"(?:[^"\\\\]|\\\\.)*"';
 const runId = "([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})";
@@ -49,15 +44,4 @@ export function subagentEnvelope(text: string): SubagentEnvelope | null {
         ? ""
         : text.slice(separator + 1, transcript.index),
   };
-}
-
-export function subagentDelivery(text: string): SubagentDelivery | null {
-  const envelope = subagentEnvelope(text);
-  if (!envelope) return null;
-  const block = onlyReplyBlock(envelope.output);
-  if (!block || block.status !== "closed") return null;
-  const version = Number(block.attributes.v ?? "1");
-  if (!REPLY_VERSIONS.some((supported) => supported === version)) return null;
-  const parsed = parse(block, { status: block.status });
-  return parsed.ok ? { ...envelope, reply: parsed.data } : null;
 }

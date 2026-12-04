@@ -155,65 +155,11 @@ const OPTICAL_CHROME_EXEMPT: readonly Exemption[] = [
   },
 ];
 
-/** Fork-only structured replies bound to RecapCard's 3.25rem gutter and 13rem comparison columns. */
-const STRUCTURED_REPLY_EXEMPT: readonly Exemption[] = [
-  {
-    file: "src/app/reply/ActionsBody.tsx",
-    tokens: ["grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]"],
-    reason: "structured reply uses RecapCard label gutter",
-  },
-  {
-    file: "src/app/reply/AdviceBody.tsx",
-    tokens: [
-      "@min-[27rem]",
-      "@min-[42rem]",
-      "@min-[56rem]",
-      "grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]",
-    ],
-    reason: "structured reply comparison column thresholds",
-  },
-  {
-    file: "src/app/reply/ChangeBody.tsx",
-    tokens: ["grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]"],
-    reason: "structured reply uses RecapCard label gutter",
-  },
-  {
-    file: "src/app/reply/DeliveryBody.tsx",
-    tokens: [
-      "grid-cols-[1.125rem_minmax(0,1fr)_auto]",
-      "grid-cols-[14px_minmax(0,1fr)_auto]",
-    ],
-    reason: "structured reply status rail geometry",
-  },
-  {
-    file: "src/app/reply/LegacyCard.tsx",
-    tokens: [
-      "@max-[26rem]",
-      "grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]",
-    ],
-    reason: "legacy structured reply card",
-  },
-  {
-    file: "src/app/reply/Panel.tsx",
-    tokens: [
-      "grid-cols-[1.125rem_minmax(0,1fr)_auto]",
-      "grid-cols-[14px_minmax(0,1fr)_auto]",
-    ],
-    reason: "structured reply status rail geometry",
-  },
-  {
-    file: "src/app/reply/SequenceBody.tsx",
-    tokens: ["grid-cols-[minmax(3.25rem,max-content)_minmax(0,1fr)]"],
-    reason: "structured reply uses RecapCard label gutter",
-  },
-];
-
 const ALLOWED: readonly Exemption[] = [
   ...RECAP_DATUM_EXEMPT,
   ...SIDEBAR_GEOMETRY_EXEMPT,
   ...DATA_MATRIX_EXEMPT,
   ...OPTICAL_CHROME_EXEMPT,
-  ...STRUCTURED_REPLY_EXEMPT,
 ];
 
 function sourceFiles(dir: string): string[] {

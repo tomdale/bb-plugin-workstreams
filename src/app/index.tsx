@@ -1,16 +1,12 @@
 // Workstreams frontend entry: the sidebar thread list, the Workstreams page,
 // thread header actions (pin, snooze, archive), the recap and question
-// cards, the reply block, enhanced responses, and the settings sections.
+// cards, enhanced responses, and the settings sections.
 import { definePluginApp, experimental_lazy } from "@get-bb/plugin-sdk/app";
 import { ServerStateRealtime } from "./serverState.ts";
 import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
 import { PinHeaderAction } from "./header/PinHeaderAction.tsx";
 import { RecapCard } from "./composer/RecapCard.tsx";
-import { registerReplyBlock } from "./reply/register.ts";
-import { ClientReport } from "./reply/ClientReport.tsx";
-import { AssistantReplyDebug } from "./reply/ReplyDebug.tsx";
-import { SubagentDeliveries } from "./reply/SubagentDeliveries.tsx";
 import { PostTurnDocuments } from "./postTurn/PostTurnDocuments.tsx";
 import {
   QuestionAnchor,
@@ -109,16 +105,8 @@ export default definePluginApp((app) => {
     component: DeliveredQuestionCards,
   });
   app.slots.experimental_appOverlay({
-    id: "subagent-deliveries",
-    component: SubagentDeliveries,
-  });
-  app.slots.experimental_appOverlay({
     id: "post-turn-documents",
     component: PostTurnDocuments,
-  });
-  app.slots.experimental_appOverlay({
-    id: "assistant-reply-debug",
-    component: AssistantReplyDebug,
   });
   app.slots.experimental_threadInfoRow?.({
     id: "workstream",
@@ -198,11 +186,6 @@ export default definePluginApp((app) => {
   app.slots.experimental_appOverlay({
     id: "trace-inspector",
     component: TraceInspectorOverlay,
-  });
-  registerReplyBlock(app);
-  app.slots.experimental_appOverlay({
-    id: "client-report",
-    component: ClientReport,
   });
   app.composer.customize({
     id: "recap",

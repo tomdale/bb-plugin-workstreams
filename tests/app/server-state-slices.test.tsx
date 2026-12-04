@@ -3,7 +3,7 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
-import { useDockedTurn } from "../../src/app/reply/useDockedTurn.ts";
+import { useDockedTurn } from "../../src/app/postTurn/useDockedTurn.ts";
 import {
   useServerState,
   type ServerState,

@@ -79,9 +79,13 @@ import {
   LINK,
   MARK_CLASS,
 } from "../recap/marks.tsx";
-import { STATUS_ROW_CLASS, StatusMark, StatusWord } from "../reply/Panel.tsx";
-import { CHECK_STATUS, reportsFailure } from "../reply/status.ts";
-import { SECONDARY_CLASS } from "../reply/type.ts";
+import {
+  CHECK_STATUS,
+  reportsFailure,
+  SECONDARY_CLASS,
+  StatusMark,
+  StatusWord,
+} from "./status.tsx";
 
 /** Attribute naming each block's field path, so diagnostics point at it. */
 const PATH = "data-doc-path";
@@ -545,35 +549,32 @@ function Checks({
         {block.items.map((item, i) => {
           const status = CHECK_STATUS[item.result];
           return (
-            <li
+            <MarkRow
+              as="li"
               key={i}
               {...{ [PATH]: `${path}.items[${i}]` }}
-              className={`${STATUS_ROW_CLASS} px-3.5 py-2`}
+              mark={<StatusMark status={status} />}
+              trailing={<StatusWord status={status} />}
+              className="px-3.5 py-2"
             >
-              <StatusMark status={status} />
-              <div className="min-w-0">
-                <div
-                  className={reportsFailure(item.result) ? "font-medium" : ""}
-                >
-                  <Rich text={item.name} />
-                </div>
-                {item.totals ? (
-                  <div
-                    className={`mt-0.5 tabular-nums text-muted-foreground ${SECONDARY_CLASS}`}
-                  >
-                    {totalsText(item.totals)}
-                  </div>
-                ) : null}
-                {item.detail ? (
-                  <div
-                    className={`mt-0.5 text-muted-foreground ${SECONDARY_CLASS}`}
-                  >
-                    <Rich text={item.detail} />
-                  </div>
-                ) : null}
+              <div className={reportsFailure(item.result) ? "font-medium" : ""}>
+                <Rich text={item.name} />
               </div>
-              <StatusWord status={status} />
-            </li>
+              {item.totals ? (
+                <div
+                  className={`mt-0.5 tabular-nums text-muted-foreground ${SECONDARY_CLASS}`}
+                >
+                  {totalsText(item.totals)}
+                </div>
+              ) : null}
+              {item.detail ? (
+                <div
+                  className={`mt-0.5 text-muted-foreground ${SECONDARY_CLASS}`}
+                >
+                  <Rich text={item.detail} />
+                </div>
+              ) : null}
+            </MarkRow>
           );
         })}
       </ul>

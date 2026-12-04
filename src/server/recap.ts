@@ -47,8 +47,6 @@ import {
 import type { RecapPrefs } from "../domain/recapPrefs.ts";
 import type { UsageSource, UsageStatus } from "../domain/usage.ts";
 import { MAX_WATCHDOG_EXTENSIONS } from "../domain/waitingWatchdog.ts";
-import { replyInstructions } from "../domain/replyInstructions.ts";
-import { loadClientReport, saveClientReport } from "./clientReport.ts";
 import type { Database } from "./db.ts";
 import { UserError } from "./service.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
@@ -136,14 +134,6 @@ export class AgentRecaps {
    * `prefsChanged` keep the answers current.
    */
   private readonly guarded = new Map<string, boolean>();
-  /**
-   * Whether the client that last connected draws reply blocks. Only the
-   * tomdale/bb fork does; on upstream bb every client reports it doesn't, so
-   * Structured replies stays off and agents keep the recap tool. The report is
-   * stored, so a reload keeps the contract the running clients already
-   * follow; a client on another bb build replaces it when it connects.
-   */
-  private messageBlocks: boolean;
 
   constructor(
     private readonly deps: {
@@ -163,7 +153,6 @@ export class AgentRecaps {
       onChange: (threadId: string) => void;
     },
   ) {
-    this.messageBlocks = loadClientReport(deps.db).messageBlocks;
     this.loopGuard = new ToolLoopGuard({
       bb: deps.bb,
       enabled: (threadId, fresh) => {
@@ -236,9 +225,7 @@ export class AgentRecaps {
 
   /**
    * Called from `configure` at every session start and turn submit: whether
-   * the session gets the tool, and the reply contract for a session that
-   * draws reply blocks (see `replyInstructions`). Enrollment follows the
-   * latest answer.
+   * the session gets the recap tool. Enrollment follows the latest answer.
    */
   configure(threadId: string, enabled: boolean) {
     const prefs = this.deps.prefs();
@@ -248,24 +235,14 @@ export class AgentRecaps {
       .prepare("UPDATE ws_agent_recap SET enrolled = ? WHERE thread_id = ?")
       .run(Number(on), threadId);
     this.guarded.set(threadId, on);
-    // Body-only replies and the recap tool share the Structured replies gate.
-    const replies = enabled && prefs.replies && this.messageBlocks;
     return {
       tools: on ? [RECAP_TOOL] : [],
-      structuredReplies: replies,
-      replyInstructions: replies ? replyInstructions(on) : null,
     };
   }
 
   /** The recap preferences were saved; enrollment answers may have changed. */
   prefsChanged() {
     this.guarded.clear();
-  }
-
-  /** A client's report of what its bb draws; the latest report wins. */
-  reportClient(report: { messageBlocks: boolean }) {
-    this.messageBlocks = report.messageBlocks;
-    saveClientReport(this.deps.db, report);
   }
 
   /**

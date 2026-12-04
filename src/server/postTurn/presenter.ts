@@ -29,7 +29,6 @@ import {
   parseSlackTrigger,
   prependSlackTrigger,
 } from "../../domain/postTurn/slackTrigger.ts";
-import { isReplyBlock } from "../../domain/postTurn/instructions.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
@@ -466,8 +465,6 @@ export class PostTurnPresenter {
     message: FinalMessage,
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
   ): string | null {
-    if (isReplyBlock(message.text))
-      return "The response is a reply block; it is drawn as one.";
     if (message.text.length > PRESENTATION_LIMITS.responseChars)
       return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
     if (isInternalTurnPrompt(message.userPrompt))
@@ -496,11 +493,6 @@ export class PostTurnPresenter {
     injected: unknown,
     cancel: AbortController,
   ): Promise<PresentOutcome> {
-    if (isReplyBlock(message.text))
-      return {
-        kind: "skipped",
-        reason: "The response is a reply block; it is drawn as one.",
-      };
     if (message.text.length > PRESENTATION_LIMITS.responseChars)
       return {
         kind: "skipped",

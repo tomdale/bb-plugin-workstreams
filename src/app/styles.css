@@ -1174,15 +1174,6 @@ body:has([data-ws-suggestions])
 .dark .ws-sticky-goal__workstream {
   color: var(--ws-color-dark, oklch(79% 0.13 var(--ws-hue, 250)));
 }
-/* A reply block's accent: its thread's workstream identity color, or muted
-   text when the thread is in no workstream. Reply components take label color from it. */
-.ws-reply-accent {
-  --ws-reply-accent: var(--ws-color-light, var(--muted-foreground));
-}
-.dark .ws-reply-accent,
-.dark.ws-reply-accent {
-  --ws-reply-accent: var(--ws-color-dark, var(--muted-foreground));
-}
 /* The queue's workstream line, in the same identity color. */
 .ws-queue-path {
   color: var(--ws-color-light, oklch(46% 0.16 var(--ws-hue, 250)));
@@ -1687,10 +1678,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ws-subagent-delivery-source {
-  display: none;
 }
 
 /* A workstream's Overview (page/overview/Overview.tsx): one grid per row, all

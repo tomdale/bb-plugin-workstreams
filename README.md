@@ -934,123 +934,6 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   output — Workstreams stops the turn and pauses automatic continuation to
   prevent an infinite retry loop.
 
-### Upstream bb and the tomdale/bb fork
-
-Upstream bb supports the recap tool, the docked recap card, the question card,
-the sidebar, Up Next, and the Workstreams page. With the
-[tomdale/bb](https://github.com/tomdale/bb) fork, which adds a message-block
-slot, you also get **Structured replies**:
-
-- Agents call `WorkstreamsRecap` first, then write the reply's prose and typed
-  components in one `:::reply` block that ends the turn. The block carries no
-  recap fields: the card comes from the tool call, so the two never disagree.
-- Standalone message directives such as
-  `::inline-vis{source="thread-storage" file="report.html"}` render through BB's
-  installed directive plugins in body order, including after card sections or
-  Details. Missing or disabled directive plugins leave the source readable.
-- The body renders through BB's renderer. Prose stays plain Markdown, and a part
-  is drawn by its shape: a part whose data is a list of parallel rows — checks,
-  a delivery, a sequence, a comparison, a change, a supporting group — sits in a
-  bordered, recessed panel holding its title, its scope and its rows, and a part
-  with one subject (context, a recommendation, supporting detail) draws a label
-  and no frame. Peers in a group share a row in equal columns when the message
-  column is wide enough, with no frame; supporting components sit indented
-  beneath the point they qualify inside the group's one panel. Prose is never
-  framed.
-- A panel holding a failed or blocked row takes the failure tone at its border,
-  in its header and on its title, so a failure is findable before a row is read.
-  Passing panels stay neutral, which keeps the recap card that ends the turn the
-  loudest object on screen. Every row prints its status word beside its mark, so
-  no status depends on colour alone.
-- Parsing and validation retain the structured information: comparisons,
-  sequences, behavior changes, checks, delivery records, recommendations, and
-  bounded groups. Checks and delivery stages can include evidence links. A check
-  reports `passed`, `failed`, `skipped`, `blocked` or `untested`; a delivery
-  stage reports `done`, `pending`, `blocked`, `not-started` or `unknown`, where
-  `blocked` is a stage that cannot proceed and `not-started` one nobody has
-  reached. A checks header prints the test counts the reply reported and no
-  others, so a run whose writer never counted skips shows no skipped count. A
-  reply's kind remains separate from whether its work is complete, ready for
-  review, or waiting.
-- Report components also include `table`, `references`, `review`, and `actions`,
-  rendered directly by Workstreams with the shared reply panels and no
-  Generative UI dependency:
-  - `table` shows Markdown cells, column headers, and an optional scope for
-    units or conditions. Rows must match the columns. Wide tables scroll inside
-    the reply; empty tables retain their headers.
-  - `references` retains the complete list and each reference's purpose. Files
-    open in native previews with explicit line ranges; web links retain their
-    supplied revision. A `threadId` renders a native thread link with its role
-    label. When a file cannot be routed, its literal path remains readable.
-  - `review` shows ordered instructions, prerequisites, and expected results.
-    These remain instructions to perform, without controls that mark them
-    passed.
-  - `actions` shows all supplied options, owners, conditions, permissions, and
-    recommendations. A `message` is shown verbatim before **Copy** and **Add to
-    message** controls. Adding appends to the original thread's composer without
-    submitting or replacing its draft. It is disabled for another thread, a
-    new-thread draft, an editor, or a gallery without that thread's composer.
-    Items without a message have neither control. Reference, review, and action
-    lists allow up to 256 entries, separately from the recap's short lists.
-    These are rendering components, not a background UI-writing agent; recap
-    state and send behavior are unchanged.
-- Components are written as `name(field: value, …)` statements inside
-  `workstreams` fences; one fence holds one or more of them. Every argument is
-  named, and values are static: `"text"`, numbers, `true`, `false`, `null`,
-  `[lists]`, `{key: value}` objects, bare enum words such as check `status`,
-  and, inside `group`, nested components. `"""…"""` holds multi-line text; text
-  containing a triple-backtick fence needs a four-backtick `workstreams` fence.
-  Operators, templates, variables, and bindings are rejected. Field names,
-  required fields, enums, and limits come from the same schemas that validate a
-  component, and the signature lines in the agent instructions are generated
-  from them.
-- The instructions teach that strict form, but a component still renders when
-  its writer's intent is clear: single, curly, or backtick quotes; unquoted
-  text; missing or extra commas; `=` for `:`; positional arguments; names in
-  another case, a common synonym, or a small misspelling that points at one
-  field; enum words such as `Passed`, `ok`, or `not tested`; numbers and
-  booleans written as text; a single value where a list belongs; a string for a
-  step or evidence entry; unknown fields, which are dropped; indented `"""`
-  text; nested groups, which flatten; a `Workstreams` or `workstream` fence; a
-  call its writer closed with `}`, closed twice, or never closed at all; and a
-  fence its writer closed at the end of the last component's line. A statement
-  that still fails shows its source with a one-line reason that carries a line
-  and column and, for a near-miss name or enum word, a "did you mean"; the other
-  statements in the fence still render. Replies stored with a JSON object in the
-  fence keep rendering.
-- Checks and delivery stages can include evidence links. Relative evidence paths
-  stay inside the message's workspace; external files use explicit absolute
-  paths. Native file previews preserve literal filename characters and separate
-  line ranges. Components contain reported information, not independently
-  verified facts. Check and delivery scopes identify where and when a result
-  applies. The read-only `WorkstreamsReplyExamples` tool supplies illustrative,
-  validated examples only to sessions using Structured replies; it never
-  executes work. Existing agent sessions may need a fresh start to receive a
-  newly registered tool and its guidance.
-- The docked recap owns its headline, results, and actions. Historical and
-  dismissed recaps keep the card's fields inside the block and draw them
-  plainly: the state as a small muted line, then Done, Not done, Review, Waiting
-  on, Links and Next as labelled rows with their marks, and no frame, tint or
-  actions. A malformed component shows its original source and a diagnostic
-  without discarding the explanation or the recap. Streaming and upstream
-  rendering fallbacks remain available.
-- Completion messages from the Subagents plugin show their reply blocks inline,
-  in a bordered panel labeled Subagent, with the worker's name and BB's standard
-  thread chip for the full transcript. They use the thread's message type size,
-  including completions delivered while the parent thread is running. File links
-  use the worker's workspace. Unsupported, incomplete, or unverified deliveries
-  keep BB's original message.
-
-Workstreams detects the slot when its app loads and reports it to the server,
-which keeps the latest report. Without the slot, Settings has no Structured
-replies row and new provider sessions use the recap tool; a setting turned on
-under the fork stays stored. Existing sessions retain their loaded tools and
-instructions across setting changes, client capability changes, and plugin
-reloads. While **End turns with a recap** is enabled, the recap tool supplies
-every card and reminders ask for that call; disabling that setting removes the
-reporting requirement and automatic reminders. Outside Subagents deliveries,
-reply blocks without a renderer show as plain Markdown.
-
 ### Enhanced responses (experiment)
 
 **Enhanced responses** is off by default (Settings → Workstreams → Recap). While
@@ -1058,9 +941,9 @@ it is on:
 
 - Agents in top-level threads write each final response as plain Markdown: the
   answer first, qualifications beside the claims they limit, exact source names,
-  what was checked and where, and who acts next. They get no `:::reply`
-  contract, and the recap tool, waiting checks, and question cards work as
-  before. Child threads and side chats keep their usual contract.
+  what was checked and where, and who acts next. The recap tool, waiting checks,
+  and question cards work as before. Child threads and side chats keep their
+  usual contract.
 - When a turn in a visible top-level thread finishes, Workstreams reads the
   thread's events to find that turn's final assistant message by its turn and
   item ids, then composes a Turn Brief for it on the analysis machine.
@@ -1605,12 +1488,11 @@ The **⋯** menu in the corner opens:
 
 - **Model traces** (debug UI only): Activity filtered to the recorded model
   calls behind Workstreams' decisions.
-- **Gallery** (debug UI only): see [Development](#gallery-view).
 
 Each opens as its own view with **Back**. Deep links open them directly:
 `/plugins/workstreams/home/activity`, `/organize`, `/usage`, `/debug` (model
-traces), `/gallery`, `/overview/<workstream>`, and `/pull-request/<id>` (a
-tracked pull request's id, percent-encoded).
+traces), `/overview/<workstream>`, and `/pull-request/<id>` (a tracked pull
+request's id, percent-encoded).
 
 #### Overview
 
@@ -1785,8 +1667,7 @@ Open **Settings → Workstreams** to configure:
 | **Threads**           | **Title alignment**                                                                                              | `Left`                                            | Under **Heading**: chooses where the minimized title's slot sits in the title bar (`Left` after the thread's controls, or `Centered` in the bar's middle). `Fade` keeps title and workstream text left aligned; the other transitions center it on the slot's middle. The Threads section hides this control when **Title on scroll** is `Float`.                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Recap**             | **End turns with a recap**                                                                                       | `On`                                              | Gives agents `WorkstreamsRecap` and displays the recap card above the composer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Recap**             | **Reminders**                                                                                                    | `3` (`0–10`)                                      | Maximum turn-end reminders sent when an enrolled agent omits a recap (`0` disables reminders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| **Recap**             | **Structured replies**                                                                                           | `Off`                                             | Agents report each turn with the recap tool, then write the reply as one `:::reply` block that ends the turn. Shown only with the tomdale/bb fork.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **Recap**             | **Enhanced responses**                                                                                           | `Off`, `openai/gpt-6-luna`                        | Experimental. After each turn in a top-level thread, the chosen AI Gateway model composes a document below the final response, and agents write plain Markdown instead of reply blocks. The model reasons at its provider's default; the picker's reasoning level is not sent. See [Enhanced responses](#enhanced-responses-experiment).                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| **Recap**             | **Enhanced responses**                                                                                           | `Off`, `openai/gpt-6-luna`                        | Experimental. After each turn in a top-level thread, the chosen AI Gateway model composes a document below the final response. The model reasons at its provider's default; the picker's reasoning level is not sent. See [Enhanced responses](#enhanced-responses-experiment).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **Recap**             | **Layout**                                                                                                       | `Full` (`Full` / `Compact`)                       | Card layout on desktop (`Compact` is always used on phones), with a live preview carousel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Snooze**            | **Presets**                                                                                                      | `4` presets, **Tomorrow morning** default         | `1–6` presets every snooze menu lists before **Custom…**: add, edit, delete, drag to reorder, and choose the **Default** a click uses.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **Snooze**            | **Wake on thread events**, **Wake on child thread events**, **Wake on pull request events**                      | All `On`                                          | Which wake events end a snooze that wakes on events (see [Wake events](#wake-events)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -1897,9 +1778,6 @@ bb workstreams usage resume [--json]
 # Compose an enhanced response for a thread's latest finished response, or validate and store a given document (Enhanced responses must be on)
 bb workstreams present <thread-id> [--turn <turn-id>] [--document <json>] [--json]
 # --document needs the BB server started with WORKSTREAMS_PRESENT_DOCUMENTS=1, for testing the drawn view
-
-# Inspect an assistant reply's raw output and diagnose :::reply / component syntax issues
-bb workstreams reply <thread-id|@thread:id[#msg=seq]|url> [--message <seq>] [--json]
 ```
 
 `show` returns at most 200 rows and reports truncation; JSON includes `count`,
@@ -2065,13 +1943,6 @@ What the UI shows:
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
-- **Reply raw output & syntax diagnostics:** Expand **Raw agent output** on any
-  assistant reply (including unclosed `:::reply` blocks and responses where
-  `:::reply` failed to parse) to view line-numbered syntax and component
-  diagnostics alongside the raw agent output before parsing, or run
-  `bb workstreams reply <target>` from the CLI. A message that simply has no
-  `:::reply` block shows its raw output without a syntax diagnosis: the CLI
-  reports its status as `missing`, and the debug UI reports no issue.
 
 ---
 
@@ -2201,42 +2072,34 @@ loopback origin so named presets can use browser storage. The BB file preview
 cannot save presets; copy its settings before using **Open in external browser**
 and paste the copied hash into the browser address to restore them.
 
-### Gallery view
-
-With the debug UI on, the Workstreams page's **⋯** menu lists **Gallery** (deep
-link `/plugins/workstreams/home/gallery`). It is a specimen sheet for reply
-blocks: a short transcript whose replies together use every part a block
-accepts, plus the two states an agent cannot write on purpose. Each block is
-parsed and drawn by the same code that draws one in a thread.
-
 ### Standalone design system gallery
 
 Run `npm run gallery` and open the local URL printed by Vite to browse the
 Workstreams design system outside BB. The development-only app in `gallery/`
-imports the plugin's actual components and vendored BB controls. It is separate
-from the plugin's Gallery view and is not registered or shipped in the plugin.
-Build a static copy with `npm run gallery:build`. It writes
-`gallery/dist/index.html` and `gallery/dist/sidebar.html`, each a single file
-with its script, styles, fonts, and icons inline, so you can open them directly
-from disk with no server. `npm run build` runs it after building the plugin, so
-the pages stay current whenever the plugin is rebuilt.
+imports the plugin's actual components and vendored BB controls and is not
+registered or shipped in the plugin. Build a static copy with
+`npm run gallery:build`. It writes `gallery/dist/index.html` and
+`gallery/dist/sidebar.html`, each a single file with its script, styles, fonts,
+and icons inline, so you can open them directly from disk with no server.
+`npm run build` runs it after building the plugin, so the pages stay current
+whenever the plugin is rebuilt.
 
 The gallery includes foundations, a **Primitives** group, work identity,
-settings, overlays, recap and question playgrounds, and reply examples. Its
-**Sidebar playground** opens a separate development-only page with side-by-side
-Trial and Current examples, configurable row treatments, and independent
-connecting lines for the Workstreams section, shared parents, workstreams,
-categories, and child threads. Trial starts with the plugin's sidebar defaults,
-drawn from its geometry, typography, and preferences; reset returns to those
-defaults. Sidebar width is a shared preview control because BB owns the actual
-width. Experimental treatments with no app counterpart keep their own settings.
-Line controls set visibility, width, color, indent, and spacing. Changes and
-expandable state can be shared in the URL; fragments from older playground
-settings URLs can be applied to this page. The examples use the plugin's thread
-rows and workstream names with local fixtures, while the alternative grouping
-and layout treatments are simulated. Workstream and status colors use the
-playground's light and dark fixtures, not your live BB settings. Nothing writes
-to BB or ships in the plugin.
+settings, overlays, and recap and question playgrounds. Its **Sidebar
+playground** opens a separate development-only page with side-by-side Trial and
+Current examples, configurable row treatments, and independent connecting lines
+for the Workstreams section, shared parents, workstreams, categories, and child
+threads. Trial starts with the plugin's sidebar defaults, drawn from its
+geometry, typography, and preferences; reset returns to those defaults. Sidebar
+width is a shared preview control because BB owns the actual width. Experimental
+treatments with no app counterpart keep their own settings. Line controls set
+visibility, width, color, indent, and spacing. Changes and expandable state can
+be shared in the URL; fragments from older playground settings URLs can be
+applied to this page. The examples use the plugin's thread rows and workstream
+names with local fixtures, while the alternative grouping and layout treatments
+are simulated. Workstream and status colors use the playground's light and dark
+fixtures, not your live BB settings. Nothing writes to BB or ships in the
+plugin.
 
 The playground batches real thread rows and workstream names into one React
 update per affected preview. Trial-only settings leave Current untouched; focus

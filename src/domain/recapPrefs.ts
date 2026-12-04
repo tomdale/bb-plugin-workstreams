@@ -41,8 +41,6 @@ export const recapPrefsSchema = z.object({
       Math.min(REMINDERS.max, Math.max(REMINDERS.min, value)),
     ),
   layout: z.enum(RECAP_LAYOUTS).catch("full"),
-  /** Agents end each turn with a `:::reply` block the app draws. */
-  replies: z.boolean().catch(false),
 });
 export type RecapPrefs = z.infer<typeof recapPrefsSchema>;
 
@@ -52,7 +50,6 @@ export function parseRecapPrefs(raw: unknown): RecapPrefs {
     required: true,
     reminders: REMINDERS.fallback,
     layout: "full",
-    replies: false,
     ...value,
   });
 }

@@ -3,15 +3,6 @@ import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing"
 import { fakeWorld } from "./fake-bb.ts";
 import { WORKER_THREAD_MARKER } from "../../src/domain/worker.ts";
 import { RECAP_INSTRUCTIONS, recapToolSchema } from "../../src/domain/recap.ts";
-import {
-  replyInstructions,
-  REPLY_EXAMPLES_TOOL,
-  REPLY_COMPONENT_INSTRUCTIONS,
-} from "../../src/domain/replyInstructions.ts";
-import {
-  COMPONENT_EXAMPLES,
-  componentFence,
-} from "../../src/domain/replyExamples.ts";
 import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
 import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
 import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
@@ -71,7 +62,6 @@ describe("next-action instruction contract", () => {
   });
   it("carries its Next example in the tool instructions alone", () => {
     expect(RECAP_INSTRUCTIONS).toMatch(/"next":\[/);
-    expect(replyInstructions(true)).not.toMatch(/### Next/);
   });
   it("keeps results and Next out of a waiting recap", () => {
     expect(RECAP_INSTRUCTIONS).toContain(
@@ -224,20 +214,15 @@ describe("configure", () => {
     );
   });
 
-  it("gives top-level threads the plain response contract in place of reply blocks while Enhanced responses is on", async () => {
+  it("gives top-level threads the plain response contract while Enhanced responses is on", async () => {
     const w = await setup();
-    await w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { replies: true },
-    });
-    await w.harness.behavior.callRpc("reportClient", { messageBlocks: true });
     const before = await resolve(w, { id: "task" });
-    expect(before.instructions).toContain(":::reply");
+    expect(before.instructions).not.toContain(RESPONSE_INSTRUCTIONS);
     await w.harness.behavior.callRpc("setPresentationPrefs", {
       patch: { enabled: true },
     });
     const root = await resolve(w, { id: "task" });
     expect(root.instructions).toContain(RESPONSE_INSTRUCTIONS);
-    expect(root.instructions).not.toContain("Write the reply as one");
     expect(root.tools.map((tool) => tool.name)).toEqual([
       "WorkstreamsRecap",
       "AskUserQuestion",
@@ -269,70 +254,12 @@ describe("configure", () => {
     );
   });
 
-  it("offers read-only component examples only to sessions with Structured replies", async () => {
-    const w = await setup();
-    expect(
-      (await resolve(w, { id: "task" })).tools.map((tool) => tool.name),
-    ).not.toContain(REPLY_EXAMPLES_TOOL);
-    await w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { replies: true },
-    });
-    await w.harness.behavior.callRpc("reportClient", { messageBlocks: true });
-    expect(
-      (await resolve(w, { id: "task" })).tools.map((tool) => tool.name),
-    ).toContain(REPLY_EXAMPLES_TOOL);
-    const output = await w.harness.behavior.callAgentTool(
-      REPLY_EXAMPLES_TOOL,
-      { types: ["checks", "group"] },
-      { threadId: "task" },
-    );
-    expect(output).toBe(
-      [
-        componentFence(COMPONENT_EXAMPLES.checks),
-        componentFence(COMPONENT_EXAMPLES.group),
-      ].join("\n\n"),
-    );
-    await w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { required: false },
-    });
-    const bodyOnly = await resolve(w, { id: "task" });
-    expect(bodyOnly.tools.map((tool) => tool.name)).toContain(
-      REPLY_EXAMPLES_TOOL,
-    );
-    expect(bodyOnly.tools.map((tool) => tool.name)).not.toContain(
-      "WorkstreamsRecap",
-    );
-    const worker = await resolve(
-      w,
-      { id: "worker" },
-      {
-        pluginMetadata: {
-          [WORKER_THREAD_MARKER.key]: WORKER_THREAD_MARKER.value,
-        },
-      },
-    );
-    expect(worker.tools).toEqual([]);
-    expect(
-      (
-        await resolve(
-          w,
-          { id: "task" },
-          { origin: { kind: "fork", pluginId: "side-chat" } },
-        )
-      ).tools.map((tool) => tool.name),
-    ).not.toContain(REPLY_EXAMPLES_TOOL);
-  });
-
   it.each([
     ["a task thread", {}],
     ["a provider with its own question tool", { nativeQuestions: true }],
     ["a side chat", { sideChat: true }],
-    ["a task thread with Structured replies", { replies: true }],
-    [
-      "a thread with Structured replies and no recap",
-      { replies: true, noRecap: true },
-    ],
-    ["a side chat with Structured replies", { replies: true, sideChat: true }],
+    ["a task thread with Enhanced responses", { presenting: true }],
+    ["a task thread with no recap", { noRecap: true }],
   ] as const)(
     "keeps each instruction contribution within bb's limit for %s",
     async (
@@ -340,22 +267,18 @@ describe("configure", () => {
       options: {
         nativeQuestions?: boolean;
         sideChat?: boolean;
-        replies?: boolean;
+        presenting?: boolean;
         noRecap?: boolean;
       },
     ) => {
       const w = await setup();
-      if (options.replies || options.noRecap)
+      if (options.noRecap)
         await w.harness.behavior.callRpc("setRecapPrefs", {
-          patch: {
-            ...(options.replies ? { replies: true } : {}),
-            ...(options.noRecap ? { required: false } : {}),
-          },
+          patch: { required: false },
         });
-      // A bb that draws reply blocks (the tomdale/bb fork) reports it.
-      if (options.replies)
-        await w.harness.behavior.callRpc("reportClient", {
-          messageBlocks: true,
+      if (options.presenting)
+        await w.harness.behavior.callRpc("setPresentationPrefs", {
+          patch: { enabled: true },
         });
       const { agentConfigurationProvider, agentTools } =
         w.harness.inspection.registrations;
@@ -393,32 +316,14 @@ describe("configure", () => {
       expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
       if (!options.sideChat) expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
       else expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
-      const composed = options.replies && !options.sideChat;
-      expect(text.split(REPLY_COMPONENT_INSTRUCTIONS).length - 1).toBe(
-        composed ? 1 : 0,
-      );
-      expect(
-        (text.match(/Write the answer and causal reasoning/g) ?? []).length,
-      ).toBe(composed ? 1 : 0);
-      if (composed && !options.noRecap)
-        expect(text).toContain(
-          "call WorkstreamsRecap — the card comes from that call — and write the reply after it",
-        );
-      // A waiting turn is a reply, so the block reaches it too.
-      if (composed)
-        expect(text).toContain("a reply that reports a wait on another thread");
 
       const recap = !options.sideChat && !options.noRecap;
       if (recap) expect(text).toContain("required for complete and review");
       else expect(text).not.toContain("required for complete and review");
-      // The recap tool carries the card on every client, so its instructions
-      // reach each session that reports recaps.
       if (recap) expect(text).toContain(RECAP_INSTRUCTIONS);
       else expect(text).not.toContain(RECAP_INSTRUCTIONS);
       expect(selected.includes("WorkstreamsRecap")).toBe(recap);
-      if (options.replies && !options.sideChat)
-        expect(text).toContain(replyInstructions(recap));
-      else expect(text).not.toContain(":::reply");
+      expect(text).not.toContain(":::reply");
     },
   );
 });

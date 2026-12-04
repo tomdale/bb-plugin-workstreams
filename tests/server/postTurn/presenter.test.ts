@@ -404,14 +404,8 @@ describe("PostTurnPresenter", () => {
     expect(w.changed).not.toHaveBeenCalled();
   });
 
-  it("does not enhance a reply block, a short plain reply, or an over-long response", async () => {
+  it("does not enhance a short plain reply or an over-long response", async () => {
     const w = await setup();
-    const block = ':::reply{state="complete"}\n# Done\n:::';
-    w.log.turn("t1", block);
-    expect(await w.presenter.present(THREAD, block)).toEqual({
-      kind: "skipped",
-      reason: "The response is a reply block; it is drawn as one.",
-    });
     const trivial = "Done. Everything is green.";
     w.log.turn("t2", trivial);
     expect(await w.presenter.present(THREAD, trivial)).toEqual({

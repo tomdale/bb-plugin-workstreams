@@ -5,11 +5,6 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { CardBody } from "../../src/app/composer/RecapCard.tsx";
 import {
-  PlainMarkdown,
-  type ReplyDocument,
-} from "../../src/app/reply/Evidence.tsx";
-import { normalizeReplyMarkdown } from "../../src/app/reply/markdown.ts";
-import {
   recapSegments,
   type Recap,
   type RecapFiles,
@@ -65,19 +60,9 @@ vi.mock("../../src/domain/recap.ts", async (importOriginal) => {
   return { ...actual, recapSegments: vi.fn(actual.recapSegments) };
 });
 
-vi.mock("../../src/app/reply/markdown.ts", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../src/app/reply/markdown.ts")>();
-  return {
-    ...actual,
-    normalizeReplyMarkdown: vi.fn(actual.normalizeReplyMarkdown),
-  };
-});
-
 afterEach(() => {
   cleanup();
   vi.mocked(recapSegments).mockClear();
-  vi.mocked(normalizeReplyMarkdown).mockClear();
   recapRenders.summary = 0;
   recapRenders.footer = 0;
   recapRenders.actions = 0;
@@ -111,16 +96,6 @@ const RECAP: Recap = {
     },
   ],
 };
-const DOCUMENT: NonNullable<ReplyDocument> = {
-  threadId: "t1",
-  rootPath: "/work",
-  target: {
-    kind: "workspace",
-    environmentId: "env1",
-    path: "__reply__.md",
-  },
-};
-
 function RecapSuite({
   recap = RECAP,
   files = FILES,
@@ -151,22 +126,6 @@ function RecapSuite({
 
 function noop() {}
 async function send() {}
-
-function ReplySuite({
-  content,
-  document = DOCUMENT,
-}: {
-  content: readonly [string, string];
-  document?: ReplyDocument;
-}) {
-  useComposer();
-  return (
-    <>
-      <PlainMarkdown content={content[0]} document={document} />
-      <PlainMarkdown content={content[1]} document={document} />
-    </>
-  );
-}
 
 function report(metric: string, details: Record<string, number>) {
   console.log(`PERF ${metric} ${JSON.stringify(details)}`);
@@ -226,69 +185,4 @@ it("segments recap text again only when its exact content changes", async () => 
       },
     });
   }
-});
-
-it("normalizes reply Markdown again only when its exact content changes", async () => {
-  const source = [
-    "Read [the plan](docs/My Plan.md).",
-    "`[code](docs/Code Sample.md)`",
-    "$[math](docs/Math Sample.md)$",
-    '<span data-value="[html](docs/Html Sample.md)">HTML</span>',
-  ]
-    .join("\n\n")
-    .repeat(120);
-  const detail = "See [the evidence](docs/Evidence Detail.md).";
-  const content = [source, detail] as const;
-  const view = renderSlot(
-    { component: ReplySuite },
-    { content },
-    { composer: { scope: THREAD, text: "draft" } },
-  );
-  vi.mocked(normalizeReplyMarkdown).mockClear();
-  for (let draft = 0; draft < 20; draft++)
-    await view.behavior.setComposerText(`draft ${draft}`);
-  const unchanged = vi.mocked(normalizeReplyMarkdown).mock.calls.length;
-  report("reply-normalization-20-drafts", {
-    calls: unchanged,
-    markdownRuns: 2,
-    sourceBytes: source.length,
-  });
-  expect(unchanged).toBe(0);
-
-  const normalized = view.container
-    .querySelector("[data-markdown]")!
-    .getAttribute("data-markdown")!;
-  expect(normalized).toContain("docs/My%20Plan.md");
-  expect(normalized).not.toContain("Code%20Sample");
-  expect(normalized).not.toContain("Math%20Sample");
-  expect(normalized).not.toContain("Html%20Sample");
-
-  const changedContent = [`${source}\n\nChanged.`, detail] as const;
-  view.lifecycle.rerender(<ReplySuite content={changedContent} />);
-  expect(vi.mocked(normalizeReplyMarkdown)).toHaveBeenCalledTimes(1);
-  expect(
-    view.container
-      .querySelector("[data-markdown]")
-      ?.getAttribute("data-markdown"),
-  ).toContain("Changed.");
-
-  vi.mocked(normalizeReplyMarkdown).mockClear();
-  const nextDocument: NonNullable<ReplyDocument> = {
-    ...DOCUMENT,
-    threadId: "t2",
-    rootPath: "/next workspace",
-    target: {
-      kind: "workspace",
-      environmentId: "env2",
-      path: "__reply__.md",
-    },
-  };
-  view.lifecycle.rerender(
-    <ReplySuite content={changedContent} document={nextDocument} />,
-  );
-  expect(vi.mocked(normalizeReplyMarkdown)).not.toHaveBeenCalled();
-  for (const markdown of view.container.querySelectorAll("[data-document]"))
-    expect(JSON.parse(markdown.getAttribute("data-document")!)).toEqual(
-      nextDocument,
-    );
 });

@@ -6,11 +6,20 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { RecapFiles } from "../../domain/recap.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
-import type { ReplyDocument } from "./Evidence.tsx";
 
-/** Where a thread's reply links resolve: its environment's checkout. */
-export type ReplyWorkspace = {
-  document: NonNullable<ReplyDocument>;
+export type WorkspaceDocument = {
+  threadId: string;
+  rootPath: string;
+  target: {
+    kind: "workspace";
+    environmentId: string;
+    path: string;
+  };
+};
+
+/** Where a thread's links resolve: its environment's checkout. */
+export type ThreadWorkspace = {
+  document: WorkspaceDocument;
   files: RecapFiles;
 };
 
@@ -19,7 +28,7 @@ export type ReplyWorkspace = {
  * lookup settles, `null` when the thread has no usable environment (or the
  * lookup failed), otherwise the workspace.
  */
-export type WorkspaceSnapshot = ReplyWorkspace | null | undefined;
+export type WorkspaceSnapshot = ThreadWorkspace | null | undefined;
 
 type Entry = {
   value: WorkspaceSnapshot;
@@ -33,21 +42,18 @@ type Entry = {
   stale: boolean;
 };
 
-/** How long a thread's replies wait for its first workspace lookup. */
 const FIRST_LOOKUP_WAIT_MS = 2000;
 
-/** Environment changes that cannot move a checkout or change its host. */
 const ROUTINE_ENVIRONMENT_CHANGES = new Set([
   "git-refs-changed",
   "work-status-changed",
   "thread-storage-changed",
 ]);
 
-/** The workspace for a thread in an environment with a known checkout. */
 function workspaceOf(
   threadId: string,
   environment: { id: string; path: string; hostId: string | null },
-): ReplyWorkspace {
+): ThreadWorkspace {
   return {
     files: {
       environmentId: environment.id,
@@ -60,13 +66,13 @@ function workspaceOf(
       target: {
         kind: "workspace",
         environmentId: environment.id,
-        path: "__reply__.md",
+        path: "__document__.md",
       },
     },
   };
 }
 
-function sameWorkspace(a: ReplyWorkspace, b: ReplyWorkspace): boolean {
+function sameWorkspace(a: ThreadWorkspace, b: ThreadWorkspace): boolean {
   return (
     a.document.threadId === b.document.threadId &&
     a.files.environmentId === b.files.environmentId &&
@@ -76,14 +82,8 @@ function sameWorkspace(a: ReplyWorkspace, b: ReplyWorkspace): boolean {
 }
 
 /**
- * Every thread's workspace for one plugin client, read once per window.
- *
- * A thread's environment almost never changes, yet every reply block and
- * subagent delivery card needs it, and BB's Markdown renderer changes element
- * type when its document appears, remounting the block's whole body. One
- * lookup per thread serves every block; BB's realtime events for the thread or
- * its environment revalidate it, and an unchanged result keeps its identity so
- * no block re-renders or remounts its Markdown.
+ * Every thread's workspace for one plugin client, read once per window and
+ * revalidated on BB's thread/environment realtime events.
  */
 class WorkspaceStore {
   private entries = new Map<string, Entry>();
@@ -102,33 +102,11 @@ class WorkspaceStore {
     return () => entry.listeners.delete(listener);
   }
 
-  /**
-   * Takes a thread's workspace from what the sidebar already lists, so its
-   * replies draw at once instead of waiting for a lookup. Only fills a thread
-   * the store knows nothing about; realtime events revalidate it like any
-   * other.
-   */
-  seed(threadId: string, workspace: ReplyWorkspace): void {
+  seed(threadId: string, workspace: ThreadWorkspace): void {
     const entry = this.entry(threadId);
     if (entry.value !== undefined || entry.reading) return;
     entry.value = workspace;
     entry.environmentId = workspace.files.environmentId;
-  }
-
-  /** Settles once the thread's workspace is known, starting a lookup if needed. */
-  async load(threadId: string): Promise<WorkspaceSnapshot> {
-    const entry = this.entry(threadId);
-    this.ensure(entry, threadId);
-    if (entry.value === undefined) {
-      await new Promise<void>((resolve) => {
-        const settled = () => {
-          entry.listeners.delete(settled);
-          resolve();
-        };
-        entry.listeners.add(settled);
-      });
-    }
-    return entry.value;
   }
 
   private entry(threadId: string): Entry {
@@ -148,19 +126,16 @@ class WorkspaceStore {
     return entry;
   }
 
-  /** Look the thread up unless its value is current or already on its way. */
   private ensure(entry: Entry, threadId: string): void {
     if (entry.reading || (entry.value !== undefined && !entry.stale)) return;
     this.read(entry, threadId);
   }
 
-  /** Revalidate now if anyone is reading; otherwise when a reader returns. */
   private invalidate(entry: Entry, threadId: string): void {
     entry.stale = true;
     if (entry.listeners.size > 0) this.read(entry, threadId);
   }
 
-  /** Read the thread, again after any read in flight, which may predate it. */
   private read(entry: Entry, threadId: string): void {
     entry.dirty = true;
     entry.stale = false;
@@ -169,8 +144,6 @@ class WorkspaceStore {
       entry.reading = null;
     });
     if (entry.value !== undefined) return;
-    // Replies wait for the first lookup. One that never answers must not hide
-    // them, so they draw without a workspace and take it if it arrives.
     setTimeout(() => {
       if (entry.value !== undefined) return;
       entry.value = null;
@@ -182,7 +155,7 @@ class WorkspaceStore {
   private async fetch(entry: Entry, threadId: string): Promise<void> {
     while (entry.dirty) {
       entry.dirty = false;
-      let next: ReplyWorkspace | null;
+      let next: ThreadWorkspace | null;
       try {
         const thread = await this.sdk.threads.get({
           threadId,
@@ -199,9 +172,6 @@ class WorkspaceStore {
               })
             : null;
       } catch {
-        // Keep a known workspace through a failed revalidation. A first lookup
-        // that fails settles without one, so blocks still render, and the next
-        // reader retries.
         entry.stale = true;
         if (entry.value !== undefined) continue;
         next = null;
@@ -215,7 +185,6 @@ class WorkspaceStore {
     }
   }
 
-  /** One realtime subscription per client covers every cached thread. */
   private listen(): void {
     if (this.realtime) return;
     this.realtime = true;
@@ -248,7 +217,6 @@ class WorkspaceStore {
           }
         },
       });
-      // Events missed while disconnected may include an environment change.
       this.sdk.subscribe({
         event: "realtime:connection",
         callback: (event) => {
@@ -265,8 +233,7 @@ class WorkspaceStore {
 
 const stores = new WeakMap<PluginBrowserBbSdk, WorkspaceStore>();
 
-/** The workspace store shared by this plugin's slots in one client. */
-export function workspaceStore(sdk: PluginBrowserBbSdk): WorkspaceStore {
+function workspaceStore(sdk: PluginBrowserBbSdk): WorkspaceStore {
   let store = stores.get(sdk);
   if (!store) {
     store = new WorkspaceStore(sdk);
@@ -275,14 +242,10 @@ export function workspaceStore(sdk: PluginBrowserBbSdk): WorkspaceStore {
   return store;
 }
 
-/**
- * A listed thread's workspace, when the sidebar names its checkout and host.
- * A thread without either is left to the lookup, which can resolve both.
- */
 function listedWorkspace(
   threadId: string,
   thread: PluginSidebarThread | undefined,
-): ReplyWorkspace | null {
+): ThreadWorkspace | null {
   const environment = thread?.environment;
   if (!thread?.host || !environment?.id || !environment.path) return null;
   return workspaceOf(threadId, {
@@ -296,10 +259,10 @@ const unknownThread = (): WorkspaceSnapshot => null;
 const noSubscription = () => () => {};
 
 /**
- * The workspace a thread's reply links resolve in. `undefined` while the first
- * lookup for the thread is in flight; `null` when there is none.
+ * The workspace a thread's document links resolve in. `undefined` while the
+ * first lookup for the thread is in flight; `null` when there is none.
  */
-export function useReplyWorkspace(threadId: string | null): WorkspaceSnapshot {
+export function useThreadWorkspace(threadId: string | null): WorkspaceSnapshot {
   const store = workspaceStore(useSdk());
   const listed = useSidebarThread(threadId);
   if (threadId && store.snapshot(threadId) === undefined) {

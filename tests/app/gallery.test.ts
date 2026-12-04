@@ -115,12 +115,12 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       for (const id of [
         "colors",
         "typography",
+        "layout-system",
         "work-identity",
         "settings",
         "actions-overlays",
         "recap-card",
         "question-form",
-        "reply-vocabulary",
         "bb-controls",
       ]) {
         await page.goto(`${server.url}#${id}`);
@@ -248,76 +248,6 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         .getByRole("button", { name: /^Rename User Research/ })
         .waitFor();
       expect(errors).toEqual([]);
-    },
-    60_000,
-  );
-
-  browserTest.concurrent(
-    "places Change labels in a gutter and distinguishes every check status",
-    async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${server.url}#reply-vocabulary`);
-      const variant = (name: string) =>
-        page.getByRole("group", { name, exact: true }).first();
-      const widthControl = page.getByRole("radiogroup", {
-        name: "Preview width",
-      });
-
-      const change = variant("Change");
-      const pair = change.locator("[data-reply-change-pair]");
-      expect(await pair.textContent()).toContain("Before");
-      expect(await pair.textContent()).toContain("After");
-      // Labels sit in a gutter beside their values, and above them when narrow.
-      const placement = () =>
-        change.locator("[data-reply-change]").evaluate((change) => {
-          const rows = [...change.querySelectorAll("[data-reply-change-row]")];
-          return rows.map((row) => {
-            const label = row.querySelector("dt")!;
-            const value = row.querySelector("dd")!;
-            const box = label.getBoundingClientRect();
-            const beside =
-              value.getBoundingClientRect().left >= box.right &&
-              value.getBoundingClientRect().top < box.bottom;
-            return {
-              beside,
-              valueLeft: Math.round(value.getBoundingClientRect().left),
-              // A label is never broken across lines: the shared gutter is
-              // wide enough for the longest one.
-              clipped: label.scrollWidth > label.clientWidth + 1,
-            };
-          });
-        });
-      await widthControl.getByRole("radio", { name: "Wide" }).check();
-      const wide = await placement();
-      expect(wide.map((row) => row.beside)).toEqual([true, true, true, true]);
-      // One shared gutter: every value starts at the same edge, and no label
-      // wraps.
-      expect(new Set(wide.map((row) => row.valueLeft)).size).toBe(1);
-      expect(wide.every((row) => !row.clipped)).toBe(true);
-      await widthControl.getByRole("radio", { name: "Phone" }).check();
-      const phone = await placement();
-      expect(phone.map((row) => row.beside)).toEqual([
-        false,
-        false,
-        false,
-        false,
-      ]);
-
-      const statuses = await variant("Checks")
-        .locator("[data-reply-check-status]")
-        .evaluateAll((elements) =>
-          elements.map((element) =>
-            element.getAttribute("data-reply-check-status"),
-          ),
-        );
-      expect(statuses).toEqual([
-        "passed",
-        "passed",
-        "failed",
-        "skipped",
-        "blocked",
-        "untested",
-      ]);
     },
     60_000,
   );

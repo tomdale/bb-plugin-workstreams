@@ -17,10 +17,7 @@ import {
   assistantMessageId,
   parseAssistantRowId,
 } from "../../src/domain/postTurn/message.ts";
-import {
-  isReplyBlock,
-  RESPONSE_INSTRUCTIONS,
-} from "../../src/domain/postTurn/instructions.ts";
+import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 import {
   CORRECTION,
   DEPLOYED_CHANGE,
@@ -590,15 +587,9 @@ describe("message identity", () => {
 });
 
 describe("response contract", () => {
-  it("recognizes a reply block only at the start of a line", () => {
-    expect(isReplyBlock(':::reply{state="complete"}\n# Done\n:::')).toBe(true);
-    expect(isReplyBlock("Intro\n::::reply\nx\n::::")).toBe(true);
-    expect(isReplyBlock("The final reply uses `:::reply`.")).toBe(false);
-  });
-
-  it("asks for plain Markdown without reply syntax", () => {
+  it("asks for plain Markdown without layout fences", () => {
     expect(RESPONSE_INSTRUCTIONS).toMatch(/plain Markdown/);
-    expect(RESPONSE_INSTRUCTIONS).toMatch(/write no `:::reply` block/);
+    expect(RESPONSE_INSTRUCTIONS).toMatch(/write no `workstreams` fences/);
     expect(RESPONSE_INSTRUCTIONS.length).toBeLessThan(4096);
   });
 });

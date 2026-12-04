@@ -7,7 +7,7 @@ import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { usePrefs } from "../../src/app/prefs.ts";
 import { useSetSpinner, useSpinner } from "../../src/app/spinner.ts";
 import { shareJson } from "../../src/app/structuralSharing.ts";
-import { useDockedTurn } from "../../src/app/reply/useDockedTurn.ts";
+import { useDockedTurn } from "../../src/app/postTurn/useDockedTurn.ts";
 import {
   useServerState,
   useWorkstreams,

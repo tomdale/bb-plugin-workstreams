@@ -10,7 +10,7 @@ import { parseRecapPrefs, type RecapPrefs } from "../../domain/recapPrefs.ts";
 
 type Rpc = ReturnType<typeof useRpc<RpcContract>>;
 
-const PREF_KEYS = ["required", "reminders", "layout", "replies"] as const;
+const PREF_KEYS = ["required", "reminders", "layout"] as const;
 
 function equalPrefs(a: RecapPrefs | null, b: RecapPrefs | null): boolean {
   return a === b || (!!a && !!b && PREF_KEYS.every((key) => a[key] === b[key]));

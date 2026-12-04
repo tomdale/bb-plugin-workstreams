@@ -6,7 +6,6 @@ it("fills defaults for missing or invalid preferences", () => {
     required: true,
     reminders: 3,
     layout: "full",
-    replies: false,
   });
   expect(parseRecapPrefs({ layout: "huge", required: "yes" })).toMatchObject({
     required: true,
@@ -33,6 +32,5 @@ it("ignores retired hash color fields in stored preferences", () => {
     required: true,
     reminders: 3,
     layout: "full",
-    replies: false,
   });
 });

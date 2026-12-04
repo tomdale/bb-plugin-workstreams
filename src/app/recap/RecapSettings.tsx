@@ -8,7 +8,6 @@ import {
 } from "../../domain/recapPrefs.ts";
 import { useRecapPrefs } from "./prefs.ts";
 import { RecapPreview } from "./RecapPreview.tsx";
-import { replyBlocksDrawn } from "../reply/register.ts";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
 import { ModelField } from "../settings/ModelField.tsx";
 import {
@@ -58,7 +57,7 @@ function EnhancedResponsesRow({
       label="Enhanced responses"
       description={
         prefs.enabled
-          ? "Experimental. After each turn in a top-level thread, this model rebuilds the final response as a document below it, and agents write plain Markdown instead of reply blocks. The model reasons at its default level. Applies to each thread's next session."
+          ? "Experimental. After each turn in a top-level thread, this model rebuilds the final response as a document below it. The model reasons at its default level. Applies to each thread's next session."
           : "Experimental. Off: responses appear as the agent wrote them."
       }
       gatewayOnly="Choose a Pi AI Gateway model; this one can't compose documents."
@@ -120,25 +119,6 @@ export function RecapSettings() {
           }
         />
       </div>
-      {/* Only a bb that draws reply blocks (the tomdale/bb fork) offers
-          Structured replies; the recap card comes from the tool either way. */}
-      {replyBlocksDrawn() ? (
-        <SettingRow
-          label="Structured replies"
-          description={
-            prefs.replies
-              ? "Agents write each reply as one block with typed components, after the recap call that makes the card. Applies to each thread's next session."
-              : "Off: agents report each turn through the recap tool."
-          }
-          control={
-            <SettingSwitch
-              label="Structured replies"
-              checked={prefs.replies}
-              onChange={(replies) => change({ replies })}
-            />
-          }
-        />
-      ) : null}
       <EnhancedResponsesRow onError={setError} />
       <div className="space-y-3">
         <p id="ws-recap-layout" className="text-sm font-medium text-foreground">

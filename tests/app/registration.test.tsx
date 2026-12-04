@@ -3,7 +3,6 @@ import type { PluginAppBuilder } from "@get-bb/plugin-sdk/app";
 import { loadPluginApp, renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { registerReplyBlock } from "../../src/app/reply/register.ts";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 
 afterEach(cleanup);
@@ -27,8 +26,6 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/prReview/PrReviewHistory.tsx");
   const { DeliveredQuestionCards } =
     await import("../../src/app/question/DeliveredQuestion.tsx");
-  const { AssistantReplyDebug } =
-    await import("../../src/app/reply/ReplyDebug.tsx");
   const { QuestionHistoryInline } =
     await import("../../src/app/question/QuestionHistory.tsx");
   const { StickyGoalHeader } =
@@ -140,7 +137,6 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   ).toBe(PrReviewInteraction);
   for (const [id, component] of [
     ["delivered-questions", DeliveredQuestionCards],
-    ["assistant-reply-debug", AssistantReplyDebug],
     ["sticky-thread-goal", StickyGoalHeader],
     ["color-tokens", ColorTokenStyle],
     ["debug-command", DebugCommandBridge],
@@ -331,12 +327,4 @@ it("leaves vanilla New thread empty of Workstreams controls and side effects", a
   expect(slot.inspection.composer.selections).toEqual([]);
   expect(slot.inspection.composer.submits).toEqual([]);
   expect(route).not.toHaveBeenCalled();
-});
-
-it("preserves upstream registration without a message-block slot", async () => {
-  expect(() =>
-    registerReplyBlock({ slots: {} } as PluginAppBuilder),
-  ).not.toThrow();
-  const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
-  expect(app.composerCustomizations.map((c) => c.id)).toContain("recap");
 });

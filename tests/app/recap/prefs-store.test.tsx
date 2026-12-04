@@ -21,7 +21,7 @@ function deferred<T>() {
 
 function text(prefs: RecapPrefs | null): string {
   return prefs
-    ? `${prefs.layout}:${prefs.replies}:${prefs.required}`
+    ? `${prefs.layout}:${prefs.reminders}:${prefs.required}`
     : "loading";
 }
 
@@ -48,7 +48,7 @@ it("shares one snapshot and ignores semantically identical broadcasts", async ()
     { rpc: { recapPrefs: async () => ({ prefs: { layout: "full" } }) } },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs-1").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs-1").textContent).toBe("full:3:true"),
   );
   expect(snapshots[0]).toBe(snapshots[1]);
   renders.fill(0);
@@ -65,7 +65,7 @@ it("shares one snapshot and ignores semantically identical broadcasts", async ()
     prefs: { layout: "minimal" },
   });
   await waitFor(() =>
-    expect(slot.getByTestId("prefs-1").textContent).toBe("minimal:false:true"),
+    expect(slot.getByTestId("prefs-1").textContent).toBe("minimal:3:true"),
   );
   expect(renders).toEqual([1, 1]);
   slot.lifecycle.unmount();
@@ -88,7 +88,7 @@ it("revalidates the shared snapshot on a fresh mounted lifetime", async () => {
     { rpc: { recapPrefs: read } },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
 
   mounted = false;
@@ -97,7 +97,7 @@ it("revalidates the shared snapshot on a fresh mounted lifetime", async () => {
   mounted = true;
   slot.rerender(<Host />);
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("minimal:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("minimal:3:true"),
   );
   slot.lifecycle.unmount();
 });
@@ -106,7 +106,7 @@ it("does not let an earlier read replace a later save response", async () => {
   const initial = deferred<{ prefs: unknown }>();
   const saved = deferred<{ prefs: unknown }>();
   let reads = 0;
-  const stored = { layout: "minimal", replies: true };
+  const stored = { layout: "minimal", reminders: 5 };
   let save!: Save;
   function Current() {
     const current = useRecapPrefs();
@@ -135,11 +135,11 @@ it("does not let an earlier read replace a later save response", async () => {
     await saving;
   });
   await act(async () => {
-    initial.resolve({ prefs: { layout: "full", replies: false } });
+    initial.resolve({ prefs: { layout: "full", reminders: 3 } });
     await initial.promise;
   });
   await waitFor(() => {
-    expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
+    expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
     expect(reads).toBe(2);
   });
   slot.lifecycle.unmount();
@@ -165,7 +165,7 @@ it("keeps a save overlaid on a read that began while the save was pending", asyn
           reads += 1;
           if (reads === 1)
             return Promise.resolve({
-              prefs: { layout: "full", replies: false },
+              prefs: { layout: "full", reminders: 3 },
             });
           return reads === 2 ? olderRead.promise : finalRead.promise;
         },
@@ -174,7 +174,7 @@ it("keeps a save overlaid on a read that began while the save was pending", asyn
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
   let saving!: Promise<void>;
   act(() => {
@@ -186,17 +186,17 @@ it("keeps a save overlaid on a read that began while the save was pending", asyn
   expect(reads).toBe(2);
 
   await act(async () => {
-    saved.resolve({ prefs: { layout: "minimal", replies: true } });
+    saved.resolve({ prefs: { layout: "minimal", reminders: 5 } });
     await saving;
   });
   await act(async () => {
-    olderRead.resolve({ prefs: { layout: "full", replies: false } });
+    olderRead.resolve({ prefs: { layout: "full", reminders: 3 } });
     await olderRead.promise;
   });
   await waitFor(() => expect(reads).toBe(3));
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
   await act(async () => {
-    finalRead.resolve({ prefs: { layout: "minimal", replies: true } });
+    finalRead.resolve({ prefs: { layout: "minimal", reminders: 5 } });
     await finalRead.promise;
   });
   slot.lifecycle.unmount();
@@ -204,7 +204,7 @@ it("keeps a save overlaid on a read that began while the save was pending", asyn
 
 it("drops settled overlays when a broadcast arrives during a later save", async () => {
   const laterSave = deferred<{ prefs: unknown }>();
-  let stored = { layout: "full", replies: false };
+  let stored = { layout: "full", reminders: 3 };
   let save!: Save;
   function Current() {
     const current = useRecapPrefs();
@@ -221,7 +221,7 @@ it("drops settled overlays when a broadcast arrives during a later save", async 
           const { patch } = input as { patch: Partial<RecapPrefs> };
           return patch.layout
             ? Promise.resolve({
-                prefs: { layout: "minimal", replies: false },
+                prefs: { layout: "minimal", reminders: 3 },
               })
             : laterSave.promise;
         },
@@ -229,27 +229,27 @@ it("drops settled overlays when a broadcast arrives during a later save", async 
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
   await act(async () => {
     await save({ layout: "minimal" });
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:false:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:3:true");
 
   let saving!: Promise<void>;
   act(() => {
-    saving = save({ replies: true });
+    saving = save({ reminders: 5 });
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
-  stored = { layout: "full", replies: true };
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
+  stored = { layout: "full", reminders: 5 };
   await slot.behavior.emitRealtime("recapPrefs", { prefs: stored });
-  expect(slot.getByTestId("prefs").textContent).toBe("full:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("full:5:true");
   await act(async () => {
-    laterSave.resolve({ prefs: { layout: "minimal", replies: true } });
+    laterSave.resolve({ prefs: { layout: "minimal", reminders: 5 } });
     await saving;
   });
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:true:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:5:true"),
   );
   slot.lifecycle.unmount();
 });
@@ -282,28 +282,28 @@ it("updates every consumer optimistically and restores the snapshot on failure",
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs-1").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs-1").textContent).toBe("full:3:true"),
   );
   let saving!: Promise<void>;
   act(() => {
     saving = save({ layout: "minimal" });
   });
-  expect(slot.getByTestId("prefs-0").textContent).toBe("minimal:false:true");
-  expect(slot.getByTestId("prefs-1").textContent).toBe("minimal:false:true");
+  expect(slot.getByTestId("prefs-0").textContent).toBe("minimal:3:true");
+  expect(slot.getByTestId("prefs-1").textContent).toBe("minimal:3:true");
 
   await act(async () => {
     request.reject(new Error("Save failed"));
     await expect(saving).rejects.toThrow("Save failed");
   });
-  expect(slot.getByTestId("prefs-0").textContent).toBe("full:false:true");
-  expect(slot.getByTestId("prefs-1").textContent).toBe("full:false:true");
+  expect(slot.getByTestId("prefs-0").textContent).toBe("full:3:true");
+  expect(slot.getByTestId("prefs-1").textContent).toBe("full:3:true");
   slot.lifecycle.unmount();
 });
 
 it("keeps disjoint concurrent writes when their responses arrive out of order", async () => {
   const first = deferred<{ prefs: unknown }>();
   const second = deferred<{ prefs: unknown }>();
-  let serverPrefs: Record<string, unknown> = { layout: "full", replies: false };
+  let serverPrefs: Record<string, unknown> = { layout: "full", reminders: 3 };
   const read = async () => ({ prefs: serverPrefs });
   let writes = 0;
   let save!: Save;
@@ -323,30 +323,30 @@ it("keeps disjoint concurrent writes when their responses arrive out of order", 
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
 
   let layoutSave!: Promise<void>;
-  let repliesSave!: Promise<void>;
+  let remindersSave!: Promise<void>;
   act(() => {
     layoutSave = save({ layout: "minimal" });
-    repliesSave = save({ replies: true });
+    remindersSave = save({ reminders: 5 });
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
-  serverPrefs = { layout: "minimal", replies: true };
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
+  serverPrefs = { layout: "minimal", reminders: 5 };
 
   await act(async () => {
-    second.resolve({ prefs: { layout: "full", replies: true } });
+    second.resolve({ prefs: { layout: "full", reminders: 5 } });
     await second.promise;
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
   await act(async () => {
-    first.resolve({ prefs: { layout: "minimal", replies: false } });
+    first.resolve({ prefs: { layout: "minimal", reminders: 3 } });
     await first.promise;
-    await Promise.all([layoutSave, repliesSave]);
+    await Promise.all([layoutSave, remindersSave]);
   });
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true"),
   );
   slot.lifecycle.unmount();
 });
@@ -354,7 +354,7 @@ it("keeps disjoint concurrent writes when their responses arrive out of order", 
 it("rolls back one failed write without discarding another pending write", async () => {
   const first = deferred<{ prefs: unknown }>();
   const second = deferred<{ prefs: unknown }>();
-  let stored = { layout: "full", replies: false };
+  let stored = { layout: "full", reminders: 3 };
   let writes = 0;
   let save!: Save;
   function Current() {
@@ -373,34 +373,34 @@ it("rolls back one failed write without discarding another pending write", async
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
 
   let layoutSave!: Promise<void>;
-  let repliesSave!: Promise<void>;
+  let remindersSave!: Promise<void>;
   act(() => {
     layoutSave = save({ layout: "minimal" });
-    repliesSave = save({ replies: true });
+    remindersSave = save({ reminders: 5 });
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
   await act(async () => {
     first.reject(new Error("Layout failed"));
     await expect(layoutSave).rejects.toThrow("Layout failed");
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("full:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("full:5:true");
 
-  stored = { layout: "full", replies: true };
+  stored = { layout: "full", reminders: 5 };
   await act(async () => {
-    second.resolve({ prefs: { layout: "full", replies: true } });
-    await repliesSave;
+    second.resolve({ prefs: { layout: "full", reminders: 5 } });
+    await remindersSave;
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("full:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("full:5:true");
   slot.lifecycle.unmount();
 });
 
 it("overlays a pending save on live broadcasts and refreshes after reconnecting", async () => {
   const request = deferred<{ prefs: unknown }>();
-  let stored = { layout: "full", replies: false };
+  let stored = { layout: "full", reminders: 3 };
   const read = async () => ({ prefs: stored });
   let save!: Save;
   function Current() {
@@ -419,28 +419,28 @@ it("overlays a pending save on live broadcasts and refreshes after reconnecting"
     },
   );
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:false:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:3:true"),
   );
   let saving!: Promise<void>;
   act(() => {
     saving = save({ layout: "minimal" });
   });
   await slot.behavior.emitRealtime("recapPrefs", {
-    prefs: { layout: "full", replies: true },
+    prefs: { layout: "full", reminders: 5 },
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
-  stored = { layout: "minimal", replies: true };
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
+  stored = { layout: "minimal", reminders: 5 };
   await act(async () => {
-    request.resolve({ prefs: { layout: "minimal", replies: true } });
+    request.resolve({ prefs: { layout: "minimal", reminders: 5 } });
     await saving;
   });
-  expect(slot.getByTestId("prefs").textContent).toBe("minimal:true:true");
+  expect(slot.getByTestId("prefs").textContent).toBe("minimal:5:true");
 
-  stored = { layout: "full", replies: true };
+  stored = { layout: "full", reminders: 5 };
   await slot.behavior.setRealtimeConnectionState("reconnecting");
   await slot.behavior.setRealtimeConnectionState("connected");
   await waitFor(() =>
-    expect(slot.getByTestId("prefs").textContent).toBe("full:true:true"),
+    expect(slot.getByTestId("prefs").textContent).toBe("full:5:true"),
   );
   slot.lifecycle.unmount();
 });

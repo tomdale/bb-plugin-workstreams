@@ -55,7 +55,7 @@ import {
   type PlanOutcome,
 } from "../../domain/postTurn/message.ts";
 import { fileTarget } from "../../domain/recap.ts";
-import { evidenceFilePath } from "../../domain/replyComponents.ts";
+import { evidenceFilePath } from "./status.tsx";
 import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
 import { CHIP_CLASS } from "../recap/marks.tsx";
@@ -66,8 +66,8 @@ import {
   openThreadUrl,
 } from "../commit/panel.ts";
 import { useGoalContext } from "../goalContext.ts";
-import { useReplyWorkspace } from "../reply/workspace.ts";
-import { useDockedTurn } from "../reply/useDockedTurn.ts";
+import { useThreadWorkspace } from "./workspace.ts";
+import { useDockedTurn } from "./useDockedTurn.ts";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -283,7 +283,7 @@ function DocumentPanel({
     return () => restoreHost(host);
   }, [anchor, brief, deferredLate, host, showOriginal]);
 
-  const workspace = useReplyWorkspace(threadId);
+  const workspace = useThreadWorkspace(threadId);
   const files = workspace?.files ?? null;
   const environmentId = files?.environmentId ?? null;
   const openCommit = useMemo<CommitOpener | null>(

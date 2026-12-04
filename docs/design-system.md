@@ -7,10 +7,7 @@ semantic cues appear.
 
 This guide records the design contract for new and revised UI.
 `src/app/theme/tokens.css`, the vendored BB components, and current component
-code are the source for exact values and behavior. The reply-component section
-describes how `src/app/reply/` draws each component of a structured reply, which
-BB shows only with the tomdale/bb fork and the **Structured replies** setting
-on.
+code are the source for exact values and behavior.
 
 ## Three layers
 
@@ -84,7 +81,7 @@ State colors use the six configurable tokens in `src/domain/colors.ts` and
 | `review`     | Review        | Work ready for review                         | Ready for review dots and review recaps                                     |
 | `waiting`    | Waiting       | The agent waits on an external task           | Waiting recaps, running subagents, pending stages                           |
 | `needsInput` | Needs input   | The person has a decision or response to make | Needs input dots, Blocked marks and recaps, Up Next, question cards, counts |
-| `failed`     | Failed        | A failed or invalid operation                 | Failed marks, errors, failing reply panels                                  |
+| `failed`     | Failed        | A failed or invalid operation                 | Failed marks, errors, failed check panels                                   |
 | `automatic`  | Automatic     | Something Workstreams did or proposed         | The organizing suggestions count and their Undo control                     |
 
 Each token's CSS variable is `--ws-` plus its kebab-case name
@@ -173,117 +170,11 @@ open. The thread's workstream hue marks identity and never fills the row.
 ### Plugin pages and settings
 
 The queue is the primary Workstreams page. Activity, Organize, and Overview are
-secondary views, and with the debug UI on the ⋯ menu adds Model traces and
-Gallery. Each secondary view has a clear Back affordance, a constrained reading
-width, and compact typography. Settings use BB registry controls and group
-related rows in neutral bordered surfaces. A preview shows the result of a
-choice in context. Keep its controls in the same vocabulary as the rest of BB.
-
-## Reply component vocabulary
-
-Reply components express different kinds of information. Their presentation
-makes those differences visible while keeping the reply part of BB's message
-timeline. `PlainBody` draws each component with its own body and shared Markdown
-and text behavior, and adds structure where the component's data calls for it.
-
-A component whose data is a list of parallel rows draws in the shared reply
-panel (`src/app/reply/Panel.tsx`): checks, delivery, sequence, comparison,
-change, table, references, review, actions, and a supporting group. The panel is
-the recessed, bordered frame subagent deliveries use, with a header for the
-title, scope, and any totals. When a panel holds a failed or blocked row, its
-border, header strip, and title take the `failed` tone; other panels stay
-neutral. A component with one subject (context, recommendation, details) draws
-its label and no frame, and prose is never framed. Inside a supporting group,
-children draw their rows flush, with no panel of their own.
-
-The reply accent is the thread's workstream color (`ws-reply-accent`), muted
-when the thread has no workstream. It marks reply labels as part of the thread's
-workstream, never as a work state.
-
-- **Context:** A compact orientation line: the `topic` field as a small semibold
-  label in the reply accent, the way the sticky goal header shows its workstream
-  above the goal, with the reported location muted beneath it. Any background
-  follows as ordinary prose.
-- **Text:** Ordinary Markdown prose, unboxed. Preserve the author's paragraphs,
-  lists, and inline formatting.
-- **Sequence:** Recap card steps in order, in the panel: each step number sits
-  in the mark column as a small muted tabular figure, sized and placed like a
-  stroked mark, with a thin rail joining the numbers in order. The step title
-  comes first, with any detail muted beneath it. An attention step shows the
-  word Attention beside its title in the reply accent, never a state color.
-- **Comparison:** Each option reads in one order: its name, the summary, any
-  qualification, then any detail, muted and smaller. Options sit in columns only
-  when all of them fit in one row at about 13rem each (two, three, or four
-  options); otherwise, and always for five or more, they stack. In columns every
-  field shares a row across the options, so summaries, qualifications, and
-  details start at the same height. A hairline rule sits above each option; the
-  recommended option's rule is heavier and in the reply accent, and a small
-  accent "Recommended" label sits beside its name, so the recommendation never
-  rests on color alone.
-- **Change:** Recap card rows in the panel: Before, After, Unchanged, and
-  Limitation each take a small label in the card's label gutter beside the
-  value, stacked above it when narrow. The gutter is at least the card's 3.25rem
-  and widens to fit the longest label so every value starts at the same edge.
-  Labels take the reply accent.
-- **Checks:** The panel header shows the title, the scope, and the reported
-  totals at its right edge; a zero total is muted. Each check is a row with a
-  stroked status mark, the name, any detail muted beneath it, any evidence, and
-  the status word at the right edge, so one scan down that column finds every
-  failure. Passed is a check, failed a cross, skipped a dash, blocked a struck
-  circle, and untested a dashed ring. A failed row takes the `failed` surface
-  tint, a blocked row the `needsInput` tint, and both set the name in medium
-  weight.
-- **Delivery:** The stages in order in the panel, each with a stroked status
-  mark, the name, any detail and evidence beneath it, and the status word at the
-  right edge, with a thin rail joining the marks in order. Done is a check,
-  pending a ring, blocked a struck circle, and not started and unknown a dashed
-  ring. A blocked stage takes the `needsInput` tint. Do not imply that a
-  reported stage was independently verified.
-- **Recommendation:** The choice leads in semibold text. The reason and any
-  qualification follow as recap card rows, labeled "Reason" and "Qualification"
-  in the card's label gutter beside each value and stacked above it when narrow.
-  Labels take the reply accent, like Change; do not borrow `review` or
-  `complete` color to make advice appear like a work state.
-- **Details:** The title as a component heading, then the body as ordinary
-  Markdown at full contrast, unboxed and never collapsed, because the answer or
-  essential caveats may land there. A `Details` heading in prose renders the
-  same way.
-- **Table:** Column headers and Markdown cells in the panel, with fine row
-  rules. Scope states units or conditions above it. A wide table scrolls within
-  its own keyboard-focusable region; its cells and long references wrap. An
-  empty table keeps its headers and says "No rows".
-- **References:** A complete list in the panel, with native file previews, line
-  ranges, web links, thread links, and supporting Markdown, drawn the same way
-  as the links under a check. Keep the supplied revision and each reference's
-  purpose; do not replace a pinned link with current main. Long lists remain
-  complete in the reply body.
-- **Review:** The sequence's ordered marks and rail in the panel, with explicit
-  Requires and Expected rows beneath each instruction. Scope gives the review
-  environment or version. All steps remain visible; these instructions have no
-  pass/fail toggles.
-- **Actions:** Rows in the panel, separated by fine rules. The title leads, with
-  a "Recommended" label in the reply accent when the action is recommended,
-  followed by the detail and labeled Owner, When, Permission, and Request rows
-  when supplied. The Request row shows the exact message before its controls so
-  the user can inspect it. **Add to message** appends the message to the end of
-  the matching thread's draft and focuses the composer, and never submits;
-  **Copy** copies the message and then reads Copied. Both controls describe
-  themselves through the action's title. Without a matching thread composer, Add
-  to message is disabled and Copy is still available. A failure prints "Couldn't
-  add it to your message" or "Couldn't copy it" in the `failed` text color. A
-  row without a message has no controls. All supplied actions remain visible;
-  the recap card's limit of three Next actions does not apply to the reply body.
-- **Group:** Peers share one row in equal columns when the message column fits
-  every peer at its minimum width, and otherwise each takes the full width; they
-  never wrap into a ragged second row. Peers get no frame. A supporting group
-  draws one panel: the first child, the point the rest qualify, and beneath it
-  the other children, indented under one thin rule in the reply accent. A child
-  that is a list of components stays together in one cell.
-
-A reply headline is the answer's first reading stop. Keep component headings
-below it. Make evidence, status, qualifications, and recommendation easy to
-scan, but do not let decoration imply truth, test results, or delivery that the
-report does not claim.
+secondary views, and with the debug UI on the ⋯ menu adds Model traces. Each
+secondary view has a clear Back affordance, a constrained reading width, and
+compact typography. Settings use BB registry controls and group related rows in
+neutral bordered surfaces. A preview shows the result of a choice in context.
+Keep its controls in the same vocabulary as the rest of BB.
 
 ## Interaction and motion
 
@@ -361,7 +252,7 @@ same way, and each has a page in the gallery's Primitives group:
 
 Use a primitive instead of repeating its classes. Add one only when a pattern
 appears in three or more places with the same look; a pattern that varies by
-surface (the reply accent chips, empty-state messages) stays local.
+surface (empty-state messages) stays local.
 
 ## Implementation and review
 

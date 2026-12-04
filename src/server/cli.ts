@@ -61,11 +61,6 @@ import {
 import { workstreamPath } from "../domain/workstream-path.ts";
 import { activeHome } from "../domain/regroup.ts";
 import type { Prefs } from "../domain/prefs.ts";
-import {
-  diagnoseReply,
-  parseReplyTarget,
-  type ReplyIssue,
-} from "../domain/replyDiagnosis.ts";
 import { ACTION_LABEL, SOURCE_LABEL } from "../app/page/activityLabels.ts";
 import { formatCount, formatMoney, formatTokens } from "../app/usage/format.ts";
 import {
@@ -307,10 +302,6 @@ function asCompletedAgentMessage(event: unknown): CompletedAgentMessage | null {
     itemId: e.data.item.id ?? "",
     text: e.data.item.text,
   };
-}
-
-function formatReplyIssue(issue: ReplyIssue): string {
-  return `${issue.line ? `Line ${issue.line}: ` : ""}${issue.message}`;
 }
 
 function entryLine(entry: JournalEntry): string {
@@ -1138,139 +1129,6 @@ export function registerCli(
                 ? json({ state })
                 : spendStateLines(state).join("\n"),
             };
-          },
-        }),
-        reply: cliCommand({
-          summary:
-            "Inspect an assistant reply's raw output and reply-block syntax",
-          positionals: [
-            {
-              name: "target",
-              description:
-                "Thread ID, @thread:<id>[#msg=<seq>], or thread/message URL",
-              required: true,
-            },
-          ],
-          options: {
-            message: {
-              type: "integer",
-              min: 1,
-              max: 1_000_000_000,
-              description:
-                "Message event sequence (#msg=<seq>); defaults to the latest assistant reply",
-            },
-            json: { type: "boolean", description: "Print JSON" },
-          },
-          async run({ positionals, options }) {
-            const parsedTarget = parseReplyTarget(
-              positionals.target,
-              options.message,
-            );
-            if (!parsedTarget) {
-              throw new PluginCliError(
-                `Invalid reply target "${positionals.target}".`,
-                {
-                  code: "invalid_reply_target",
-                  hint: "Pass a thread ID, @thread:<id>[#msg=<seq>], or a BB thread URL.",
-                },
-              );
-            }
-            const { threadId, messageSeq } = parsedTarget;
-            let matched: CompletedAgentMessage | null = null;
-            if (messageSeq !== undefined) {
-              const windowEvents = await bb.sdk.threads.events
-                .list({
-                  threadId,
-                  types: ["item/completed"],
-                  afterSeq: String(messageSeq - 1),
-                  beforeSeq: String(messageSeq + 10),
-                  limit: "20",
-                  order: "asc",
-                })
-                .catch(fail);
-              const candidates = windowEvents
-                .map(asCompletedAgentMessage)
-                .filter((m): m is CompletedAgentMessage => m !== null);
-              matched =
-                candidates.find((m) => m.seq === messageSeq) ??
-                candidates.find(
-                  (m) => m.seq >= messageSeq && m.seq <= messageSeq + 5,
-                ) ??
-                null;
-              if (!matched) {
-                const recent = await bb.sdk.threads.events
-                  .list({
-                    threadId,
-                    types: ["item/completed"],
-                    limit: "200",
-                    order: "desc",
-                  })
-                  .catch(fail);
-                matched =
-                  recent
-                    .map(asCompletedAgentMessage)
-                    .find((m): m is CompletedAgentMessage =>
-                      Boolean(m && m.seq === messageSeq),
-                    ) ?? null;
-              }
-              if (!matched) {
-                throw new PluginCliError(
-                  `No assistant reply at #msg=${messageSeq} in ${threadId}.`,
-                  { code: "reply_not_found" },
-                );
-              }
-            } else {
-              const recent = await bb.sdk.threads.events
-                .list({
-                  threadId,
-                  types: ["item/completed"],
-                  limit: "50",
-                  order: "desc",
-                })
-                .catch(fail);
-              matched =
-                recent
-                  .map(asCompletedAgentMessage)
-                  .find((m): m is CompletedAgentMessage => m !== null) ?? null;
-              if (!matched) {
-                throw new PluginCliError(
-                  `No assistant replies in ${threadId}.`,
-                  { code: "reply_not_found" },
-                );
-              }
-            }
-            const diagnosis = diagnoseReply(matched.text);
-            const payload = {
-              threadId,
-              messageSeq: matched.seq,
-              turnId: matched.turnId,
-              itemId: matched.itemId,
-              status: diagnosis.status,
-              issues: diagnosis.issues,
-              reply: diagnosis.reply,
-              raw: matched.text,
-            };
-            if (options.json) {
-              return { exitCode: 0, stdout: json(payload) };
-            }
-            const lines = [
-              `Thread:   @thread:${threadId}#msg=${matched.seq}`,
-              `Turn:     ${matched.turnId ?? "none"} (${matched.itemId || "unknown"})`,
-              `Status:   ${diagnosis.status}`,
-              "",
-              ...(diagnosis.issues.length
-                ? [
-                    "Issues:",
-                    ...diagnosis.issues.map(
-                      (issue) => `- ${formatReplyIssue(issue)}`,
-                    ),
-                    "",
-                  ]
-                : []),
-              "Raw agent output:",
-              matched.text,
-            ];
-            return { exitCode: 0, stdout: lines.join("\n") };
           },
         }),
         undo: cliCommand({

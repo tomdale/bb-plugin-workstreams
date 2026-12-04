@@ -3,8 +3,7 @@
  * user (see `Queue`). Everything else waits behind the dim ⋯ in the corner:
  * Activity (the journal), Organize (organizing suggestions and every
  * workstream and group), Usage (what the plugin's model calls cost), and,
- * with the debug UI on, the Gallery (a specimen of every reply-block part)
- * and the model traces. Each opens as a full view.
+ * with the debug UI on, the model traces. Each opens as a full view.
  */
 import {
   useCallback,
@@ -31,7 +30,6 @@ import {
   snoozeMenuContentClass,
 } from "../snooze/SnoozeMenuItems.tsx";
 import { Activity } from "./Activity.tsx";
-import { Gallery } from "./Gallery.tsx";
 import { OrganizeTab } from "./organize/OrganizeTab.tsx";
 import { Queue } from "./queue/Queue.tsx";
 import { Usage } from "./Usage.tsx";
@@ -46,7 +44,6 @@ import { PullRequestView } from "./pullRequest/PullRequestView.tsx";
 type View =
   | { kind: "queue" }
   | { kind: "organize" }
-  | { kind: "gallery" }
   | { kind: "usage" }
   | { kind: "overview"; id: string }
   | { kind: "pull-request"; id: string }
@@ -54,9 +51,9 @@ type View =
 
 /**
  * `subPath` deep links open a view: `activity[/<entry>]`, `debug` (model
- * traces), `gallery`, `organize`, `usage`, `overview/<workstream>` (a
- * sidebar workstream's id, or `other` for Other), and `pull-request/<id>` (a
- * tracked pull request's id, percent-encoded).
+ * traces), `organize`, `usage`, `overview/<workstream>` (a sidebar
+ * workstream's id, or `other` for Other), and `pull-request/<id>` (a tracked
+ * pull request's id, percent-encoded).
  */
 function viewOf(subPath: string): View {
   const [head, ...rest] = subPath.split("/");
@@ -67,7 +64,6 @@ function viewOf(subPath: string): View {
       focus: rest.join("/") || null,
       modelCalls: false,
     };
-  if (head === "gallery") return { kind: "gallery" };
   if (head === "usage") return { kind: "usage" };
   if (head === "overview" && rest.length)
     return { kind: "overview", id: decodeURIComponent(rest.join("/")) };
@@ -158,8 +154,6 @@ export function WorkstreamsPage({
       </h1>
       {view.kind === "organize" ? (
         <OrganizeTab ws={ws} query="" />
-      ) : view.kind === "gallery" ? (
-        <Gallery />
       ) : view.kind === "usage" ? (
         <Usage rpc={ws.rpc} />
       ) : (
@@ -178,7 +172,6 @@ export function WorkstreamsPage({
 const VIEW_TITLES: Record<View["kind"], string> = {
   queue: "",
   organize: "Organize",
-  gallery: "Gallery",
   usage: "Usage",
   overview: "Overview",
   "pull-request": "Pull request",
@@ -238,22 +231,14 @@ function PageMenu({
             <UsageMark indicator={usage} />
           </DropdownMenu.Item>
           {debug ? (
-            <>
-              <DropdownMenu.Item
-                className={item}
-                onSelect={() =>
-                  onOpen({ kind: "activity", focus: null, modelCalls: true })
-                }
-              >
-                Model traces
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                className={item}
-                onSelect={() => onOpen({ kind: "gallery" })}
-              >
-                Gallery
-              </DropdownMenu.Item>
-            </>
+            <DropdownMenu.Item
+              className={item}
+              onSelect={() =>
+                onOpen({ kind: "activity", focus: null, modelCalls: true })
+              }
+            >
+              Model traces
+            </DropdownMenu.Item>
           ) : null}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

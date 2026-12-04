@@ -7,9 +7,6 @@ import {
 import { RECAP_TOOL, type RecapFiles } from "../../src/domain/recap.ts";
 import { fakeWorld } from "./fake-bb.ts";
 import plugin from "../../src/server/index.ts";
-import { replyInstructions } from "../../src/domain/replyInstructions.ts";
-import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
-import { COMPOSED_SAMPLES } from "../domain/replySamples.ts";
 
 type World = Awaited<ReturnType<typeof fakeWorld>>;
 const worlds: World[] = [];
@@ -24,22 +21,15 @@ const RECAP = {
   latest: ["Moved the recap tool into Workstreams."],
 };
 
-/**
- * `messageBlocks` (default: whether `replies` is on) is the client report a
- * bb that draws reply blocks, the tomdale/bb fork, sends.
- */
 async function world(
-  prefs: Record<string, unknown> & { messageBlocks?: boolean } = {},
+  prefs: Record<string, unknown> = {},
   createdAt?: number,
   createWorld = fakeWorld,
 ) {
-  const { messageBlocks = prefs.replies === true, ...patch } = prefs;
   const w = await createWorld();
   worlds.push(w);
-  if (Object.keys(patch).length)
-    await w.harness.behavior.callRpc("setRecapPrefs", { patch });
-  if (messageBlocks)
-    await w.harness.behavior.callRpc("reportClient", { messageBlocks: true });
+  if (Object.keys(prefs).length)
+    await w.harness.behavior.callRpc("setRecapPrefs", { patch: prefs });
   w.addThread("t1", {
     status: "idle",
     queuedMessageCount: 0,
@@ -889,94 +879,6 @@ describe("agent recaps", () => {
   });
 });
 
-describe("structured replies", () => {
-  const replyText = async (
-    s: Awaited<ReturnType<typeof world>>,
-    origin?: { kind: "fork"; pluginId: string },
-  ) => (await s.configure(origin)).instructions;
-
-  it("gives no reply contract while the setting is off", async () => {
-    expect(await replyText(await world())).not.toContain(":::reply");
-  });
-
-  it("delivers the reply contract in configure's instructions, after the question guidance", async () => {
-    const s = await world({ replies: true });
-    const text = (await replyText(s)) ?? "";
-    expect(text).toContain(QUESTION_INSTRUCTIONS);
-    expect(text.endsWith(replyInstructions(true))).toBe(true);
-    const resolved = await s.configure();
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-  });
-
-  it("keeps the recap tool while no client draws reply blocks, as on upstream bb", async () => {
-    const s = await world({ replies: true, messageBlocks: false });
-    const resolved = await s.configure();
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-    expect(resolved.instructions).not.toContain(":::reply");
-    s.w.turn("t1");
-    await s.report();
-    expect((await s.card()).recap?.state).toBe("complete");
-  });
-
-  it("follows the latest client report, so a bb without the slot turns block mode off", async () => {
-    const s = await world({ replies: true });
-    expect((await s.configure()).tools.map((tool) => tool.name)).toContain(
-      RECAP_TOOL,
-    );
-    await s.w.harness.behavior.callRpc("reportClient", {
-      messageBlocks: false,
-    });
-    const resolved = await s.configure();
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-    expect(resolved.instructions).not.toContain(":::reply");
-  });
-
-  it("keeps the report across a reload, so the reply contract survives one", async () => {
-    const s = await world({ replies: true });
-    const replacement = await s.w.harness.lifecycle.reload(plugin);
-    const resolved =
-      await replacement.harness.behavior.resolveAgentConfiguration(
-        makePluginAgentConfigurationContext({
-          thread: { id: "t1", parentThreadId: null },
-        }),
-      );
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-    expect(resolved.instructions).toContain(":::reply");
-  });
-
-  it("keeps a report that this bb draws no reply blocks", async () => {
-    const s = await world({ replies: true });
-    await s.w.harness.behavior.callRpc("reportClient", {
-      messageBlocks: false,
-    });
-    const replacement = await s.w.harness.lifecycle.reload(plugin);
-    const resolved =
-      await replacement.harness.behavior.resolveAgentConfiguration(
-        makePluginAgentConfigurationContext({
-          thread: { id: "t1", parentThreadId: null },
-        }),
-      );
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-    expect(resolved.instructions).not.toContain(":::reply");
-  });
-
-  it("keeps the recap tool and its instructions while the setting is off", async () => {
-    const s = await world();
-    const resolved = await s.configure();
-    expect(resolved.tools.map((tool) => tool.name)).toContain(RECAP_TOOL);
-    expect(await replyText(s)).not.toContain(":::reply");
-  });
-
-  it("provides a body-only contract without a recap, and none in side chats", async () => {
-    const off = await world({ required: false, replies: true });
-    expect(await replyText(off)).toContain(replyInstructions(false));
-    const s = await world({ replies: true });
-    expect(
-      await replyText(s, { kind: "fork", pluginId: "side-chat" }),
-    ).not.toContain(":::reply");
-  });
-});
-
 describe("shared state", () => {
   it("lists dismissed recaps so blocks can tell whether their card is docked", async () => {
     const s = await world();
@@ -1027,73 +929,6 @@ describe("shared state", () => {
       dismissed: true,
       assignment: { threadId: "t1", status: "none" },
     });
-  });
-});
-
-describe("turn endings with reply blocks", () => {
-  const idleWith = (
-    s: Awaited<ReturnType<typeof world>>,
-    text: string | null,
-  ) =>
-    s.w.harness.behavior.emitThreadEvent("thread.idle", {
-      thread: s.thread(),
-      lastAssistantText: text,
-    });
-
-  it("stores no recap from a reply block, and asks for the tool call instead", async () => {
-    const s = await world({ replies: true });
-    s.w.turn("t1");
-    await idleWith(
-      s,
-      ':::reply{state="complete"}\n# Added the count_items helper\n- [x] `count_items()` counts nested carts\n:::\n',
-    );
-    expect((await s.card()).recap).toBeNull();
-    const [reminder] = s.reminders();
-    const message = (reminder!.input as { text: string }[])[0]!.text;
-    expect(message).toContain("Your turn ended without a recap.");
-    expect(message).toContain(
-      "Any answer you already gave is visible to the user",
-    );
-    expect(message).toContain("do not repeat it and do not add a reply block");
-    expect(message).toContain("Finish any remaining authorized work");
-    // The call carries the recap, but the turn needs one line to end with.
-    expect(message).toContain(`then call ${RECAP_TOOL}, which the app draws`);
-    expect(message).toContain("end the turn with one short line");
-    expect(message).not.toContain("Write nothing after it");
-    expect(message).toContain("Everything else belongs in the recap's fields");
-    expect(message).toContain(`Call ${RECAP_TOOL} once`);
-    expect(message).toContain("ask through the available question-card tool");
-    // The card has one source, so recovery never offers the block form.
-    expect(message).not.toContain(":::reply");
-  });
-
-  it("stores the recap of a turn whose block is followed by the tool call", async () => {
-    const s = await world({ replies: true });
-    const turnId = s.w.turn("t1");
-    s.w.say("t1", ":::reply\n# Arrow keys follow the card order\n:::\n");
-    await s.report();
-    await idleWith(s, "Done.");
-    expect((await s.card()).recap).toMatchObject({ state: "complete", turnId });
-    expect(s.reminders()).toHaveLength(0);
-  });
-
-  it("stores nothing and sends no correction while a question card waits", async () => {
-    const s = await world({ replies: true });
-    const turnId = s.w.turn("t1");
-    await s.w.harness.behavior.emitThreadEvent("interaction.pending", {
-      thread: s.thread(),
-      interaction: {
-        id: "i1",
-        threadId: "t1",
-        turnId,
-        status: "pending",
-        payload: { kind: "user_question" },
-        origin: null,
-      } as never,
-    });
-    await idleWith(s, ":::reply\nPick a coupon rule.\n:::\n");
-    expect((await s.card()).recap).toBeNull();
-    expect(s.reminders()).toHaveLength(0);
   });
 });
 
