@@ -403,6 +403,48 @@ export const cases: Case[] = [
     },
   },
   {
+    id: "scope-single-feature",
+    warmOnly: true,
+    expected: "guide",
+    input: {
+      prompt: "Adding read aloud feature",
+      workstreams: [
+        ...workstreams,
+        {
+          id: "guide",
+          name: "Harbor Guide",
+          description: "Book and documentation series analyzing Harbor",
+          parentId: null,
+          aliases: [],
+        },
+      ],
+      requests: [
+        'For Harbor Guide, add a "read aloud" feature using a similar UI to my Loom audio plugin.',
+      ],
+    },
+  },
+  {
+    id: "holdout-scope-single-feature",
+    warmOnly: true,
+    expected: "gallery",
+    input: {
+      prompt: "Adding slideshow mode",
+      workstreams: [
+        ...workstreams,
+        {
+          id: "gallery",
+          name: "Photo Gallery",
+          description: "Read-only tablet app for viewing family photo albums",
+          parentId: null,
+          aliases: [],
+        },
+      ],
+      requests: [
+        "For Photo Gallery, add a slideshow mode with a similar toolbar to my Harbor media viewer.",
+      ],
+    },
+  },
+  {
     id: "owner-shift-over-hints",
     expected: "questions",
     scopeShift: true,
