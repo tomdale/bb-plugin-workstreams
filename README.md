@@ -756,13 +756,12 @@ track it again. Deleting a thread removes its links.
 
 ```sh
 bb workstreams pr track <url> [--thread <id>] [--role author|review|related] [--json]
-bb workstreams pr list [--thread <id>] [--workstream <name-or-id>] [--include-ended] [--limit 1..100] [--json]
+bb workstreams pr list [--thread <id>] [--include-ended] [--limit 1..100] [--json]
 bb workstreams pr unlink <url-or-id> [--thread <id>] [--json]
 bb workstreams pr untrack <url-or-id> [--thread <id>] [--all] [--json]
 ```
 
-`pr list --thread` lists one thread’s pull requests in the order it linked them;
-`--workstream` lists those linked from threads in a workstream or group.
+`pr list --thread` lists one thread’s pull requests in the order it linked them.
 `pr untrack` unlinks the pull request from the thread, like `pr unlink`; `--all`
 stops tracking it for every thread. For event watches (`pr watch`, `pr watches`,
 and `pr unwatch`), see

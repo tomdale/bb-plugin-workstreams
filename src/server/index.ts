@@ -4,7 +4,7 @@
  * made elsewhere.
  */
 import { randomUUID } from "node:crypto";
-import { PluginCliError, type BbPluginApi } from "@get-bb/plugin-sdk";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerCli } from "./cli.ts";
 import type { ThreadListing } from "../domain/analysis.ts";
@@ -2806,27 +2806,6 @@ export default async function plugin(bb: BbPluginApi) {
       tracker,
       watches,
       hostOf,
-      inWorkstream: (threadId, workstreamId) => {
-        const assignment = workstreamStore.assignment(threadId);
-        return (
-          assignment.workstreamId === workstreamId ||
-          assignment.ancestorIds.includes(workstreamId)
-        );
-      },
-      resolveWorkstream: (arg) => {
-        const list = workstreamStore.list();
-        const lowered = arg.trim().toLowerCase();
-        const found =
-          list.find((w) => w.id === arg) ??
-          list.find((w) => w.name.toLowerCase() === lowered) ??
-          list.find((w) => w.aliases.some((a) => a.toLowerCase() === lowered));
-        if (!found)
-          throw new PluginCliError(`Unknown workstream: "${arg}"`, {
-            code: "workstream_not_found",
-            hint: "Run `bb workstreams tree` to see workstream names.",
-          });
-        return found.id;
-      },
     },
     workstreamMigration,
     arrangement: {

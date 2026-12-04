@@ -263,16 +263,4 @@ describe("bb workstreams pr list", () => {
       ),
     ).toEqual([1, 3]);
   });
-
-  it("filters to pull requests linked from threads in a workstream", async () => {
-    const { run } = await three();
-    expect(
-      numbers((await run(["list", "--workstream", "Racks", "--json"])).stdout),
-    ).toEqual([2]);
-    expect(
-      numbers(
-        (await run(["list", "--workstream", "Shelves", "--json"])).stdout,
-      ),
-    ).toEqual([1]);
-  });
 });

@@ -43,10 +43,6 @@ export type PullRequestCommandDeps = {
    * that says what is missing.
    */
   hostOf(threadId: string): Promise<string>;
-  /** Whether a thread is in this workstream or in a workstream under it. */
-  inWorkstream(threadId: string, workstreamId: string): boolean;
-  /** A workstream named by ID, name, or alias. */
-  resolveWorkstream(arg: string): string;
   now?(): number;
 };
 
@@ -378,11 +374,6 @@ export function pullRequestCommands(
           type: "string",
           description: "Only pull requests this thread links",
         },
-        workstream: {
-          type: "string",
-          description:
-            "Only pull requests linked from threads in this workstream or group (ID, name, or alias)",
-        },
         "include-ended": {
           type: "boolean",
           description:
@@ -398,9 +389,6 @@ export function pullRequestCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ options }) {
-        const workstreamId = options.workstream
-          ? deps.resolveWorkstream(options.workstream)
-          : null;
         const at = now();
         const all = (
           options.thread
@@ -408,13 +396,9 @@ export function pullRequestCommands(
             : tracker.list()
         ).filter(
           (item) =>
-            (options["include-ended"] ||
-              item.expiresAt === null ||
-              item.expiresAt > at) &&
-            (workstreamId === null ||
-              item.links.some((link) =>
-                deps.inWorkstream(link.threadId, workstreamId),
-              )),
+            options["include-ended"] ||
+            item.expiresAt === null ||
+            item.expiresAt > at,
         );
         const shown = all.slice(0, options.limit);
         const rows = shown.map(summary);
@@ -433,7 +417,7 @@ export function pullRequestCommands(
         );
         if (all.length > rows.length)
           lines.push(
-            `…and ${all.length - rows.length} more. Raise --limit (up to ${LIST_MAX}) or filter with --thread or --workstream.`,
+            `…and ${all.length - rows.length} more. Raise --limit (up to ${LIST_MAX}) or filter with --thread.`,
           );
         return { exitCode: 0, stdout: lines.join("\n") };
       },
