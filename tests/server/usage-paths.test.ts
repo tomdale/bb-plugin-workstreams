@@ -112,7 +112,7 @@ describe("enhanced responses", () => {
         path: "presentation",
         model: "openai/gpt-6-luna",
         thread_id: "task",
-        trace_id: null,
+        trace_id: expect.any(String),
         status: "ok",
         calls: 1,
         input_tokens: 1000,

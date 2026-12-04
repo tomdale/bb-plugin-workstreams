@@ -82,6 +82,24 @@ export default experimental_defineHostEntry({
           : {}),
         modelCalls: outcome.modelCalls,
         usage: outcome.usage,
+        attempts: outcome.attempts.map((attempt) => ({
+          call: attempt.call,
+          durationMs: attempt.durationMs,
+          stopReason: attempt.stopReason,
+          usage: attempt.usage,
+          response:
+            attempt.response.length <= 40_000
+              ? attempt.response
+              : attempt.response.slice(0, 40_000),
+          issue: attempt.issue,
+          ...(attempt.validationIssues
+            ? {
+                validationIssues: attempt.validationIssues
+                  .slice(0, 50)
+                  .map(({ path, message }) => ({ path, message })),
+              }
+            : {}),
+        })),
       };
     },
     complete: async (

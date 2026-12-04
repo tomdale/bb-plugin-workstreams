@@ -27,6 +27,7 @@ export const TRACE_KINDS = [
   "split",
   "tidy",
   "waiting-watchdog",
+  "presentation",
 ] as const;
 export type TraceKind = (typeof TRACE_KINDS)[number];
 
@@ -105,6 +106,7 @@ export const TRACE_KIND_TITLE: Record<TraceKind, string> = {
   split: "Split suggestion",
   tidy: "Suggested changes",
   "waiting-watchdog": "Waiting watchdog",
+  presentation: "Enhanced response",
 };
 
 export const TRACE_STATUS_TITLE: Record<TraceStatus, string> = {

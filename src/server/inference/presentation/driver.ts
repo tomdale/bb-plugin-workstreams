@@ -9,8 +9,10 @@
  * it finishes in a single model call without launching a browser.
  */
 import {
+  checkBriefCompleteness,
   summarizeIssues,
   validateDocument,
+  type DocumentIssue,
   type EnhancedDocument,
 } from "../../../domain/postTurn/document.ts";
 import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
@@ -48,9 +50,22 @@ export type PresentationInput = {
   recap?: PresentationRecap | null;
 };
 
+export type PresentationAttempt = {
+  call: number;
+  durationMs: number;
+  stopReason: string | null;
+  usage: Usage;
+  response: string;
+  /** Why this attempt was rejected or retried; null when accepted. */
+  issue: string | null;
+  /** Structured field issues when `validateDocument` rejected this attempt. */
+  validationIssues?: readonly DocumentIssue[];
+};
+
 export type PresentationStats = {
   modelCalls: number;
   usage: Usage;
+  attempts: readonly PresentationAttempt[];
 };
 
 export type PresentationOutcome = PresentationStats &
@@ -104,8 +119,13 @@ export async function runPresentation(options: {
   // The cost stays null until a call reports one: the sum covers only the
   // calls that reported, and no report at all is not a free composition.
   const usage: Usage = { input: 0, output: 0, cost: null };
+  const attempts: PresentationAttempt[] = [];
   let modelCalls = 0;
-  const stats = () => ({ modelCalls, usage: { ...usage } });
+  const stats = () => ({
+    modelCalls,
+    usage: { ...usage },
+    attempts: [...attempts],
+  });
   const failed = (reason: string): PresentationOutcome => ({
     kind: "failed",
     reason,
@@ -126,6 +146,7 @@ export async function runPresentation(options: {
   try {
     while (modelCalls < limits.modelCalls) {
       modelCalls++;
+      const callStarted = Date.now();
       const reply = await untilAborted(
         options.model({
           messages: [...messages],
@@ -135,16 +156,30 @@ export async function runPresentation(options: {
         }),
         signal,
       );
+      const durationMs = Date.now() - callStarted;
       usage.input += reply.usage.input;
       usage.output += reply.usage.output;
       if (reply.usage.cost !== null)
         usage.cost = (usage.cost ?? 0) + reply.usage.cost;
 
-      if (reply.stopReason === "length" || reply.stopReason === "max_tokens")
-        return unusable("The model's answer was cut off at its token limit.");
+      const attempt: PresentationAttempt = {
+        call: modelCalls,
+        durationMs,
+        stopReason: reply.stopReason,
+        usage: { ...reply.usage },
+        response: reply.text,
+        issue: null,
+      };
+      attempts.push(attempt);
+
+      if (reply.stopReason === "length" || reply.stopReason === "max_tokens") {
+        attempt.issue = "The model's answer was cut off at its token limit.";
+        return unusable(attempt.issue);
+      }
 
       const parsed = parseJson(reply.text);
       if (!parsed.ok) {
+        attempt.issue = "The model's answer was not JSON.";
         if (modelCalls < limits.modelCalls) {
           messages.push(
             { role: "assistant", content: reply.text },
@@ -156,7 +191,7 @@ export async function runPresentation(options: {
           );
           continue;
         }
-        return unusable("The model's answer was not JSON.");
+        return unusable(attempt.issue);
       }
 
       const normalized = normalizePresentationOutput(
@@ -170,6 +205,7 @@ export async function runPresentation(options: {
           ...stats(),
         };
       if (normalized.kind === "invalid") {
+        attempt.issue = `The document is invalid: ${normalized.reason}`;
         if (modelCalls < limits.modelCalls) {
           messages.push(
             { role: "assistant", content: reply.text },
@@ -180,26 +216,46 @@ export async function runPresentation(options: {
           );
           continue;
         }
-        return unusable(`The document is invalid: ${normalized.reason}`);
+        return unusable(attempt.issue);
       }
 
       const valid = validateDocument(normalized.candidate);
-      if (valid.ok)
-        return { kind: "document", document: valid.document, ...stats() };
-
-      if (modelCalls < limits.modelCalls) {
-        messages.push(
-          { role: "assistant", content: reply.text },
-          {
-            role: "user",
-            content: `Fix these validation issues and return the complete corrected JSON:\n${JSON.stringify(valid.issues)}`,
-          },
-        );
-        continue;
+      if (!valid.ok) {
+        attempt.issue = `The document is invalid: ${summarizeIssues(valid.issues)}`;
+        attempt.validationIssues = valid.issues;
+        if (modelCalls < limits.modelCalls) {
+          messages.push(
+            { role: "assistant", content: reply.text },
+            {
+              role: "user",
+              content: `Fix these validation issues and return the complete corrected JSON:\n${JSON.stringify(valid.issues)}`,
+            },
+          );
+          continue;
+        }
+        return unusable(attempt.issue);
       }
-      return unusable(
-        `The document is invalid: ${summarizeIssues(valid.issues)}`,
+
+      const completenessIssue = checkBriefCompleteness(
+        options.input.response,
+        valid.document,
       );
+      if (completenessIssue !== null) {
+        attempt.issue = completenessIssue;
+        if (modelCalls < limits.modelCalls) {
+          messages.push(
+            { role: "assistant", content: reply.text },
+            {
+              role: "user",
+              content: `That brief dropped most of the response: ${completenessIssue} Return the complete JSON covering every major section.`,
+            },
+          );
+          continue;
+        }
+        return unusable(completenessIssue);
+      }
+
+      return { kind: "document", document: valid.document, ...stats() };
     }
     return unusable(
       `The model used all ${limits.modelCalls} calls without a valid document.`,

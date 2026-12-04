@@ -53,6 +53,11 @@ const EVENT: Record<TraceKind, { label: string; description: string }> = {
     description:
       "When a waiting timeout expired, the watchdog checked whether awaited subagents were making forward progress so the parent thread wakes only when intervention is needed.",
   },
+  presentation: {
+    label: "Enhanced response",
+    description:
+      "After a turn ended, the presentation model composed a Turn Brief or approval Plan from the assistant's response and recap.",
+  },
 };
 const STATES: Record<string, { label: string; description: string }> = {
   "needs-input": {

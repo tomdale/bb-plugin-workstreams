@@ -197,6 +197,75 @@ describe("Enhanced responses through the plugin", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect((await list(w, "task")).items).toEqual([]);
   });
+
+  it("records a presentation trace with attempt details and links traceId on ws_usage when debug recording is on", async () => {
+    const w = await setup(() => ({
+      ...composed,
+      modelCalls: 2,
+      attempts: [
+        {
+          call: 1,
+          durationMs: 1200,
+          stopReason: "stop",
+          usage: { input: 500, output: 100, cost: 0.0004 },
+          response: '{"kind":"brief"}',
+          issue:
+            "The document is invalid: modules[0].items[0].detail: too long",
+          validationIssues: [
+            { path: "modules[0].items[0].detail", message: "too long" },
+          ],
+        },
+        {
+          call: 2,
+          durationMs: 1100,
+          stopReason: "stop",
+          usage: { input: 700, output: 180, cost: 0.0006 },
+          response: '{"kind":"blocks"}',
+          issue: null,
+        },
+      ],
+    }));
+    await w.harness.behavior.callRpc("setPrefs", {
+      patch: { advanced: { debugRecord: true } },
+    });
+    await w.harness.behavior.callRpc("setPresentationPrefs", {
+      patch: { enabled: true },
+    });
+    finish(w, "task", "Updated `src/app.ts` and verified tests.");
+    await idle(w, "task", "Updated `src/app.ts` and verified tests.");
+    await vi.waitFor(async () =>
+      expect((await list(w, "task")).items).toHaveLength(1),
+    );
+
+    const { traces } = (await w.harness.behavior.callRpc("traces", {
+      kind: "presentation",
+    })) as { traces: Array<{ id: string; kind: string; status: string }> };
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({ kind: "presentation", status: "ok" });
+
+    const { trace } = (await w.harness.behavior.callRpc("trace", {
+      id: traces[0]!.id,
+    })) as {
+      trace: {
+        id: string;
+        outcome: { attempts: Array<{ call: number; issue: string | null }> };
+      };
+    };
+    expect(trace.outcome.attempts).toHaveLength(2);
+    expect(trace.outcome.attempts[0]!.issue).toContain("too long");
+    expect(trace.outcome.attempts[1]!.issue).toBeNull();
+
+    const usageRow = openDatabase(w.bb)
+      .prepare(
+        "SELECT trace_id, calls, status FROM ws_usage WHERE source = 'presentation' ORDER BY at DESC LIMIT 1",
+      )
+      .get() as { trace_id: string | null; calls: number; status: string };
+    expect(usageRow).toEqual({
+      trace_id: trace.id,
+      calls: 2,
+      status: "ok",
+    });
+  });
 });
 
 describe("Plan documents through the plugin", () => {

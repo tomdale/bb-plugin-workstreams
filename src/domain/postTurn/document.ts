@@ -60,7 +60,7 @@ export const DOCUMENT_LIMITS = {
 /** Tighter bounds for a Turn Brief (`version: 2`, `kind: "brief"`), enforcing scannability. */
 export const BRIEF_LIMITS = {
   /** Serialized JSON size, in characters. */
-  chars: 14_000,
+  chars: 18_000,
   /** Composable modules per brief. */
   modules: 8,
   /** Declarative headline at the top of the brief. */
@@ -69,12 +69,12 @@ export const BRIEF_LIMITS = {
   lead: 340,
   rowItems: 12,
   rowLabel: 40,
-  rowText: 280,
-  rowDetail: 240,
+  rowText: 340,
+  rowDetail: 360,
   findingItems: 12,
   findingSummary: 200,
-  findingGlance: 240,
-  findingDetail: 400,
+  findingGlance: 280,
+  findingDetail: 700,
   findingAction: 200,
   findingSources: 6,
   checks: 20,
@@ -82,10 +82,10 @@ export const BRIEF_LIMITS = {
   comparisonColumns: 5,
   comparisonRows: 12,
   comparisonCell: 200,
-  comparisonNote: 280,
+  comparisonNote: 400,
   excerptLabel: 80,
   excerptCode: 3_000,
-  caveatText: 400,
+  caveatText: 500,
   caveats: 2,
   reviewItems: 6,
   reviewItemText: 240,
@@ -1531,6 +1531,74 @@ function planText(plan: Plan): string[] {
         .join("\n\n")}`,
     );
   return out;
+}
+
+const FENCED_CODE_BLOCK =
+  /^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})[ \t]*$/gm;
+const SECTION_HEADING = /^#{1,4}\s+\S/gm;
+
+function briefItemCount(document: BriefDocument): number {
+  let count = 0;
+  for (const mod of document.modules) {
+    switch (mod.type) {
+      case "findings":
+      case "rows":
+      case "checks":
+      case "review":
+      case "links":
+        count += mod.items.length;
+        break;
+      case "comparison":
+        count += mod.rows.length;
+        break;
+      case "discussion":
+        count += mod.paragraphs.length;
+        break;
+      case "excerpt":
+      case "caveat":
+        count += 1;
+        break;
+    }
+  }
+  return count;
+}
+
+/**
+ * Guardrail against premature stopping: rejects a Turn Brief that collapses a
+ * long, multi-section prose response into a single tiny module or drops nearly
+ * all of a long prose response, so the presentation driver retries or falls
+ * back to showing the original Markdown instead of hiding it behind a stub.
+ *
+ * Code blocks are stripped before measuring prose length so a long code dump
+ * summarized concisely does not trigger false positives.
+ */
+export function checkBriefCompleteness(
+  response: string,
+  document: EnhancedDocument,
+): string | null {
+  if (!isBriefDocument(document)) return null;
+  const prose = response.replace(FENCED_CODE_BLOCK, "").trim();
+  const proseChars = prose.length;
+  if (proseChars < 4_000) return null;
+
+  const headingCount = prose.match(SECTION_HEADING)?.length ?? 0;
+  const moduleCount = document.modules.length;
+  const itemCount = briefItemCount(document);
+  const renderedChars = documentText(document).length;
+
+  if (
+    headingCount >= 3 &&
+    moduleCount === 1 &&
+    (itemCount <= 3 || renderedChars < Math.min(1_800, proseChars * 0.3))
+  ) {
+    return `The brief collapsed a ${proseChars}-character, ${headingCount}-section response into 1 module (${itemCount} ${itemCount === 1 ? "item" : "items"}, ${renderedChars} text characters). Cover every major section, table, and open question from the response.`;
+  }
+
+  if (proseChars >= 6_000 && renderedChars < 1_000 && itemCount <= 3) {
+    return `The brief produced only ${renderedChars} text characters (${itemCount} ${itemCount === 1 ? "item" : "items"}) for a ${proseChars}-character response. Cover the substantive sections, findings, and open questions from the response.`;
+  }
+
+  return null;
 }
 
 /**

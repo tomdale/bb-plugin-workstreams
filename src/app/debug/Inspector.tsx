@@ -379,23 +379,25 @@ function TraceDetail({
           />
           {copied ? "Copied" : "Copy JSON"}
         </button>
-        <button
-          type="button"
-          onClick={() => void replay()}
-          disabled={replaying}
-          title="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes."
-          className={smallButton}
-        >
-          <Icon
-            name={replaying ? "Loading" : "ArrowReloadHorizontal"}
-            aria-hidden
-            className={cn(
-              "size-3.5",
-              replaying && "animate-spin motion-reduce:animate-none",
-            )}
-          />
-          {replaying ? "Replaying…" : "Replay"}
-        </button>
+        {trace.kind !== "presentation" ? (
+          <button
+            type="button"
+            onClick={() => void replay()}
+            disabled={replaying}
+            title="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes."
+            className={smallButton}
+          >
+            <Icon
+              name={replaying ? "Loading" : "ArrowReloadHorizontal"}
+              aria-hidden
+              className={cn(
+                "size-3.5",
+                replaying && "animate-spin motion-reduce:animate-none",
+              )}
+            />
+            {replaying ? "Replaying…" : "Replay"}
+          </button>
+        ) : null}
       </div>
       <p className="mt-1 text-sm">{trace.label}</p>
       <p className="mt-1 text-xs text-muted-foreground">

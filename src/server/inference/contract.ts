@@ -171,6 +171,29 @@ export const hostContract = defineRpcContract({
       invalid: z.boolean().optional(),
       modelCalls: z.number().int().min(0),
       usage: usageSchema,
+      /** Per-call trace details (Call 1 output, validation issues, retries). */
+      attempts: z
+        .array(
+          z.object({
+            call: z.number().int().min(1),
+            durationMs: z.number().min(0),
+            stopReason: z.string().max(100).nullable(),
+            usage: usageSchema,
+            response: z.string().max(40_000),
+            issue: z.string().max(2_000).nullable(),
+            validationIssues: z
+              .array(
+                z.object({
+                  path: z.string().max(500),
+                  message: z.string().max(1_000),
+                }),
+              )
+              .max(50)
+              .optional(),
+          }),
+        )
+        .max(10)
+        .optional(),
     }),
   },
 });

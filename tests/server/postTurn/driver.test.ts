@@ -82,11 +82,19 @@ describe("runPresentation", () => {
       outputSchema,
       signal: new AbortController().signal,
     });
-    expect(outcome).toEqual({
+    expect(outcome).toMatchObject({
       kind: "none",
       reason: "The model chose to add no document.",
       modelCalls: 1,
       usage: { input: 300, output: 10, cost: null },
+      attempts: [
+        {
+          call: 1,
+          stopReason: "stop",
+          issue: null,
+          usage: { input: 300, output: 10, cost: null },
+        },
+      ],
     });
   });
 
@@ -325,5 +333,179 @@ describe("runPresentation", () => {
     );
     expect(userMsg).toContain("Why did reconnect keep stale entries?");
     expect(userMsg).toContain("Fixed retry ordering");
+  });
+
+  it("records Call 1 validation issues and Call 2 output on attempts when retrying", async () => {
+    const badEnvelope = {
+      kind: "blocks",
+      plan: null,
+      blocks: [
+        {
+          type: "paragraph",
+          text: "Raw <subagent-id> angle brackets outside code.",
+        },
+      ],
+    };
+    const { model } = scripted([
+      {
+        text: JSON.stringify(badEnvelope),
+        usage: { input: 500, output: 100, cost: 0.0004 },
+      },
+      {
+        text: JSON.stringify(VALID_ENVELOPE),
+        usage: { input: 700, output: 110, cost: 0.0006 },
+      },
+    ]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    expect(outcome.attempts).toHaveLength(2);
+    expect(outcome.attempts[0]!.issue).toContain("The document is invalid:");
+    expect(outcome.attempts[0]!.validationIssues?.length).toBeGreaterThan(0);
+    expect(outcome.attempts[1]!.issue).toBeNull();
+  });
+
+  it("retries when a brief collapses a long multi-section response into a single stub module", async () => {
+    const longResponse = [
+      "### 1. Policy",
+      "a".repeat(1_200),
+      "### 2. Tiers",
+      "b".repeat(1_200),
+      "### 3. Simulation",
+      "c".repeat(1_200),
+      "### 4. Decisions",
+      "d".repeat(1_200),
+    ].join("\n\n");
+
+    const stubBrief = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Shared policy summary",
+        lead: "Only mentions section one.",
+        modules: [
+          {
+            type: "findings",
+            title: "Policy",
+            items: [
+              {
+                kind: "note",
+                summary: "One policy point",
+                glance: "Brief explanation",
+                detail: "Short detail.",
+                action: "",
+                sources: [],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const completeBrief = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Shared policy covers all four sections",
+        lead: "Covers policy, tiers, simulation, and open decisions.",
+        modules: [
+          ...stubBrief.brief.modules,
+          {
+            type: "comparison",
+            title: "Tiers",
+            columns: ["Tier", "Wait"],
+            rows: [
+              { cells: ["Colleague waiting", "15m"], recommended: false },
+              { cells: ["Staged handoff", "30m"], recommended: false },
+            ],
+            note: "All tiers expire after 7 days.",
+          },
+          {
+            type: "caveat",
+            tone: "info",
+            title: "Open decisions",
+            text: "Confirm the 15-minute wait timer and recency rule.",
+          },
+        ],
+      },
+    };
+
+    const { model, calls } = scripted([
+      { text: JSON.stringify(stubBrief) },
+      { text: JSON.stringify(completeBrief) },
+    ]);
+    const outcome = await runPresentation({
+      input: { ...input, response: longResponse },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(2);
+    expect(outcome.attempts).toHaveLength(2);
+    expect(outcome.attempts[0]!.issue).toMatch(/collapsed a \d+-character/);
+    expect(outcome.attempts[1]!.issue).toBeNull();
+    expect(calls[1]!.messages.at(-1)!.content).toContain(
+      "dropped most of the response",
+    );
+  });
+
+  it("fails invalid when both calls collapse a long multi-section response", async () => {
+    const longResponse = [
+      "### 1. Policy",
+      "a".repeat(1_200),
+      "### 2. Tiers",
+      "b".repeat(1_200),
+      "### 3. Simulation",
+      "c".repeat(1_200),
+      "### 4. Decisions",
+      "d".repeat(1_200),
+    ].join("\n\n");
+
+    const stubBrief = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Shared policy summary",
+        lead: "Only mentions section one.",
+        modules: [
+          {
+            type: "findings",
+            title: "Policy",
+            items: [
+              {
+                kind: "note",
+                summary: "One policy point",
+                glance: "Brief explanation",
+                detail: "Short detail.",
+                action: "",
+                sources: [],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([
+      { text: JSON.stringify(stubBrief) },
+      { text: JSON.stringify(stubBrief) },
+    ]);
+    const outcome = await runPresentation({
+      input: { ...input, response: longResponse },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      invalid: true,
+      modelCalls: 2,
+    });
+    expect(outcome.attempts).toHaveLength(2);
+    expect(outcome.attempts[0]!.issue).toMatch(/collapsed a \d+-character/);
+    expect(outcome.attempts[1]!.issue).toMatch(/collapsed a \d+-character/);
   });
 });

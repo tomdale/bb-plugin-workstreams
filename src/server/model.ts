@@ -127,7 +127,7 @@ export const MODEL_CALLS = {
     schema: () => waitingWatchdogSchema(),
   },
 } satisfies Record<
-  TraceKind,
+  Exclude<TraceKind, "presentation">,
   {
     prompt: (input: never) => string;
     parse: (text: string, input: never) => unknown;
@@ -138,6 +138,7 @@ export const MODEL_CALLS = {
   }
 >;
 
+type ModelCallKind = Exclude<TraceKind, "presentation">;
 type Calls = typeof MODEL_CALLS;
 
 /** Human-readable identity persisted alongside replayable model choices. */
@@ -150,15 +151,15 @@ export function modelLabel(choice: ModelChoice): string {
       : choice.model)
   );
 }
-type InputOf<K extends TraceKind> = Parameters<Calls[K]["prompt"]>[0];
-type OutputOf<K extends TraceKind> = ReturnType<Calls[K]["parse"]>;
+type InputOf<K extends ModelCallKind> = Parameters<Calls[K]["prompt"]>[0];
+type OutputOf<K extends ModelCallKind> = ReturnType<Calls[K]["parse"]>;
 
 /**
  * One line of what a call decided, for lists: the Activity log, the Debug
  * tab, and `bb workstreams trace`.
  */
 export function summarize(
-  kind: TraceKind,
+  kind: ModelCallKind,
   value: unknown,
   input: unknown,
 ): string | null {
@@ -294,7 +295,7 @@ export class Inference {
    * id. While a spend cap pauses calls it rejects with the guard's
    * `SpendCapError`, having sent nothing.
    */
-  async run<K extends TraceKind>(
+  async run<K extends ModelCallKind>(
     kind: K,
     input: InputOf<K>,
     options: {
@@ -395,6 +396,10 @@ export class Inference {
   async replay(traceId: string): Promise<Trace> {
     const original = this.deps.traces.get(traceId);
     if (!original) throw new UserError("That model call is no longer stored.");
+    if (original.kind === "presentation")
+      throw new UserError(
+        "Enhanced response traces cannot be replayed from the inspector.",
+      );
     const spec = MODEL_CALLS[original.kind] as unknown as Spec;
     const result = await this.call(original.kind, {
       prompt: original.prompt,
@@ -476,7 +481,7 @@ export class Inference {
   }
 
   private async call(
-    kind: TraceKind,
+    kind: ModelCallKind,
     request: {
       prompt: string;
       parse: (text: string) => unknown;

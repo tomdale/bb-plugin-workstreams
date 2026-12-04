@@ -15,6 +15,7 @@ import { presentationOutputSchema } from "./prompt.ts";
 const none = {
   modelCalls: 0,
   usage: { input: 0, output: 0, cost: null },
+  attempts: [],
 };
 
 export async function presentOnHost(options: {

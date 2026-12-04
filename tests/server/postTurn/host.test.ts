@@ -42,6 +42,7 @@ describe("presentOnHost", () => {
       reason: "No AI Gateway key on this machine.",
       modelCalls: 0,
       usage: { input: 0, output: 0, cost: null },
+      attempts: [],
     });
     expect(gatewayCompleteMock).not.toHaveBeenCalled();
   });

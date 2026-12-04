@@ -15,6 +15,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { splitCommitHashes } from "../../domain/commitHash.ts";
 import {
+  checkBriefCompleteness,
   summarizeIssues,
   validateDocument,
 } from "../../domain/postTurn/document.ts";
@@ -327,6 +328,14 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
       };
+    if (injected === undefined) {
+      const completenessIssue = checkBriefCompleteness(
+        message.text,
+        valid.document,
+      );
+      if (completenessIssue !== null)
+        return { kind: "skipped", reason: completenessIssue };
+    }
     const entry: StoredPresentation = {
       messageId: message.messageId,
       threadId: message.threadId,

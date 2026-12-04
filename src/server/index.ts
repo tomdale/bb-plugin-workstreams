@@ -50,7 +50,7 @@ import { loadOrder, saveOrder } from "./order.ts";
 import { loadSpinner, saveSpinner } from "./spinner.ts";
 import { UserError, WorkstreamService } from "./service.ts";
 import type { RetitleBasis } from "../domain/titles.ts";
-import { TraceStore } from "./trace.ts";
+import { boundedJson, TraceStore } from "./trace.ts";
 import { AgentRecaps } from "./recap.ts";
 import { WaitingWatchdog } from "./waitingWatchdog.ts";
 import { ChangeFeed } from "./changes.ts";
@@ -103,6 +103,12 @@ import {
   PullRequestTracker,
 } from "./pullRequests/tracker.ts";
 import { registerStreamDeck, type StreamDeck } from "./streamDeck.ts";
+import {
+  PRESENTATION_SYSTEM_PROMPT,
+  presentationRequest,
+} from "./inference/presentation/prompt.ts";
+import { PROVIDER, THINKING } from "./inference/gateway.ts";
+import { isBriefDocument } from "../domain/postTurn/document.ts";
 import { PresentationStore } from "./postTurn/store.ts";
 import { PlanOutcomes } from "./postTurn/planOutcomes.ts";
 import { PostTurnPresenter, type Compose } from "./postTurn/presenter.ts";
@@ -931,6 +937,113 @@ export default async function plugin(bb: BbPluginApi) {
       calls: number;
       usage: Usage | null;
     } | null = { status: "failed", calls: 1, usage: null };
+    let traceId: string | null = null;
+    const recordPresentationTrace = (fields: {
+      status: "ok" | "invalid" | "failed";
+      result?: {
+        kind: "document" | "none" | "failed";
+        document?: unknown;
+        reason: string | null;
+        modelCalls: number;
+        usage: Usage;
+        attempts?: readonly {
+          call: number;
+          durationMs: number;
+          stopReason: string | null;
+          usage: Usage;
+          response: string;
+          issue: string | null;
+          validationIssues?: readonly { path: string; message: string }[];
+        }[];
+      };
+      error?: string | null;
+    }): string | null => {
+      if (!currentPrefs().advanced.debugRecord || signal.aborted) return null;
+      try {
+        const attempts = fields.result?.attempts ?? [];
+        const lastAttempt = attempts.at(-1) ?? null;
+        const doc = fields.result?.document;
+        const callsSuffix =
+          (fields.result?.modelCalls ?? 0) > 1
+            ? ` · ${fields.result!.modelCalls} calls`
+            : "";
+        let summary: string | null = null;
+        if (fields.result?.kind === "document" && doc) {
+          if (isBriefDocument(doc as Parameters<typeof isBriefDocument>[0])) {
+            const mods = (doc as { modules: unknown[] }).modules.length;
+            summary = `brief · ${mods} ${mods === 1 ? "module" : "modules"}${callsSuffix}`;
+          } else if (typeof doc === "object" && doc !== null && "plan" in doc) {
+            const steps = (doc as { plan?: { steps?: unknown[] } }).plan?.steps
+              ?.length;
+            summary = `plan${steps ? ` · ${steps} ${steps === 1 ? "step" : "steps"}` : ""}${callsSuffix}`;
+          } else {
+            summary = `document${callsSuffix}`;
+          }
+        } else if (fields.result?.kind === "none") {
+          summary = `none${callsSuffix}`;
+        } else {
+          summary = fields.error ?? fields.result?.reason ?? "failed";
+        }
+        return traces.add(
+          {
+            at: started,
+            kind: "presentation",
+            status: fields.status,
+            label: title || "Enhanced response",
+            model,
+            modelChoice: prefs.model,
+            durationMs: Date.now() - started,
+            replayOf: null,
+            provider: PROVIDER,
+            thinking: THINKING,
+            system: PRESENTATION_SYSTEM_PROMPT,
+            prompt: presentationRequest({
+              response,
+              title,
+              goal: goal ?? null,
+              workstream,
+              workspaceRoot: workspaceRoot ?? null,
+              userPrompt: userPrompt ?? null,
+              recap: recap ?? null,
+            }),
+            input: boundedJson({
+              title,
+              goal: goal ?? null,
+              workstream,
+              workspaceRoot: workspaceRoot ?? null,
+              userPrompt: userPrompt ?? null,
+              recap: recap ?? null,
+              responseChars: response.length,
+            }),
+            response: lastAttempt?.response ?? null,
+            reasoning: null,
+            stopReason: lastAttempt?.stopReason ?? null,
+            usage: fields.result?.usage ?? null,
+            parsed: doc === undefined ? null : boundedJson(doc),
+            summary,
+            outcome: boundedJson({
+              kind: fields.result?.kind ?? "failed",
+              reason: fields.result?.reason ?? fields.error ?? null,
+              modelCalls: fields.result?.modelCalls ?? 0,
+              responseChars: response.length,
+              documentChars:
+                doc === undefined ? null : JSON.stringify(doc).length,
+              attempts,
+            }),
+            error:
+              fields.status === "ok"
+                ? null
+                : (fields.error ?? fields.result?.reason ?? null),
+          },
+          [{ kind: "thread", ref: threadId }],
+        );
+      } catch (traceError) {
+        bb.log.warn(
+          `Presentation trace not recorded: ${traceError instanceof Error ? traceError.message : String(traceError)}`,
+        );
+        return null;
+      }
+    };
     try {
       const result = await hostRpc.call(
         "present",
@@ -968,6 +1081,17 @@ export default async function plugin(bb: BbPluginApi) {
               calls: result.modelCalls,
               usage: result.usage,
             };
+      if (result.modelCalls > 0) {
+        traceId = recordPresentationTrace({
+          status:
+            result.kind !== "failed"
+              ? "ok"
+              : result.invalid
+                ? "invalid"
+                : "failed",
+          result,
+        });
+      }
       bb.log.info(
         `Enhanced response composition: ${result.kind}, ${result.modelCalls} model calls, ${costText(result.usage.cost)}`,
       );
@@ -976,6 +1100,11 @@ export default async function plugin(bb: BbPluginApi) {
         : { kind: result.kind, reason: result.reason ?? "No reason given." };
     } catch (error) {
       if (signal.aborted) spent = { status: "aborted", calls: 1, usage: null };
+      else
+        traceId = recordPresentationTrace({
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        });
       throw error;
     } finally {
       if (spent)
@@ -985,7 +1114,7 @@ export default async function plugin(bb: BbPluginApi) {
           path: "presentation",
           model,
           threadId,
-          traceId: null,
+          traceId,
           status: spent.status,
           calls: spent.calls,
           inputTokens: spent.usage?.input ?? null,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BRIEF_LIMITS,
   canonicalDocument,
+  checkBriefCompleteness,
   checksSummary,
   DOCUMENT_LIMITS,
   documentText,
@@ -871,5 +872,128 @@ describe("BriefDocument (version 2)", () => {
       ],
     });
     expect(withRetiredBeforeAfter.ok).toBe(false);
+  });
+
+  it("allows findingDetail up to BRIEF_LIMITS.findingDetail (700 chars) and rejects longer text", () => {
+    expect(BRIEF_LIMITS.findingDetail).toBe(700);
+    const makeBrief = (detailLen: number): BriefDocument => ({
+      version: 2,
+      kind: "brief",
+      verdict: { state: "complete", headline: "Detailed finding check" },
+      modules: [
+        {
+          type: "findings",
+          title: "Details",
+          items: [
+            {
+              kind: "note",
+              summary: "Expanded technical detail fits comfortably",
+              detail: "d".repeat(detailLen),
+            },
+          ],
+        },
+      ],
+    });
+    expect(validateDocument(makeBrief(480)).ok).toBe(true);
+    expect(validateDocument(makeBrief(BRIEF_LIMITS.findingDetail)).ok).toBe(
+      true,
+    );
+    const over = validateDocument(makeBrief(BRIEF_LIMITS.findingDetail + 1));
+    expect(over.ok).toBe(false);
+    if (!over.ok) {
+      expect(over.issues.map((i) => i.path)).toContain(
+        "modules[0].items[0].detail",
+      );
+    }
+  });
+});
+
+describe("checkBriefCompleteness", () => {
+  const multiSectionResponse = [
+    "### 1. Architecture",
+    "a".repeat(1_200),
+    "### 2. Ranking rules",
+    "b".repeat(1_200),
+    "### 3. Simulation",
+    "c".repeat(1_200),
+    "### 4. Open choices",
+    "d".repeat(1_200),
+  ].join("\n\n");
+
+  const collapsedBrief: BriefDocument = {
+    version: 2,
+    kind: "brief",
+    verdict: { state: "complete", headline: "Short stub brief" },
+    lead: "Summarizes only section one.",
+    modules: [
+      {
+        type: "findings",
+        title: "Section 1",
+        items: [
+          { kind: "note", summary: "First point", detail: "Short detail." },
+          { kind: "note", summary: "Second point", detail: "Short detail." },
+        ],
+      },
+    ],
+  };
+
+  it("flags a single-module stub that collapses a long multi-section response", () => {
+    const issue = checkBriefCompleteness(multiSectionResponse, collapsedBrief);
+    expect(issue).toMatch(/collapsed a \d+-character, 4-section response/);
+  });
+
+  it("allows a multi-module brief covering the same long multi-section response", () => {
+    const fullBrief: BriefDocument = {
+      ...collapsedBrief,
+      modules: [
+        ...collapsedBrief.modules,
+        {
+          type: "comparison",
+          title: "Rules",
+          columns: ["Tier", "Rule"],
+          rows: [
+            { cells: ["Colleague waiting", "15m wait"] },
+            { cells: ["Staged handoff", "30m wait"] },
+          ],
+        },
+        {
+          type: "caveat",
+          tone: "info",
+          title: "Open choices",
+          text: "Confirm the wait timer and recency rule.",
+        },
+      ],
+    };
+    expect(checkBriefCompleteness(multiSectionResponse, fullBrief)).toBeNull();
+  });
+
+  it("ignores fenced code blocks so a long code dump summarized concisely is not rejected", () => {
+    const codeHeavy = [
+      "### 1. Summary",
+      "Short explanation of the change.",
+      "### 2. Diff",
+      "```ts\n" + "const x = 1;\n".repeat(400) + "```",
+      "### 3. Notes",
+      "All checks passed.",
+    ].join("\n\n");
+    expect(checkBriefCompleteness(codeHeavy, collapsedBrief)).toBeNull();
+  });
+
+  it("allows short responses and non-brief documents", () => {
+    expect(
+      checkBriefCompleteness(
+        "Short answer with no truncation.",
+        collapsedBrief,
+      ),
+    ).toBeNull();
+    expect(
+      checkBriefCompleteness(multiSectionResponse, {
+        version: 1,
+        plan: {
+          title: "Plan",
+          steps: [{ title: "Step 1" }],
+        },
+      }),
+    ).toBeNull();
   });
 });
