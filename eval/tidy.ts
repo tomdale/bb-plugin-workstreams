@@ -120,12 +120,15 @@ await Promise.all(
         (e) => !onWorkstream(e.reason, e.edit, test.input),
       );
       const misnamed = Object.entries(test.names ?? {}).filter(
-        ([workstream, name]) =>
+        ([workstream, expected]) =>
           !edits.some(
             (e) =>
               (e.edit.op === "move-workstream" || e.edit.op === "rename") &&
               e.edit.workstream === workstream &&
-              e.edit.name?.toLowerCase() === name.toLowerCase(),
+              e.edit.name !== undefined &&
+              (expected instanceof RegExp
+                ? expected.test(e.edit.name)
+                : e.edit.name.toLowerCase() === expected.toLowerCase()),
           ),
       );
       const overLimit =
@@ -156,7 +159,7 @@ await Promise.all(
           (e) => `${describe(e.edit)} — ${e.reason}`,
         ),
         misnamed: misnamed.map(
-          ([workstream, name]) => `${workstream} as ${name}`,
+          ([workstream, expected]) => `${workstream} as ${String(expected)}`,
         ),
         edits: edits.map((e) => `${describe(e.edit)} — ${e.reason}`),
         refused: refused.map(

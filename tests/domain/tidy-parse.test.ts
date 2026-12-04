@@ -244,6 +244,9 @@ describe("tidyPrompt", () => {
     );
     expect(prompt).toContain("retain distinctions between workstreams");
     expect(prompt).toContain("without changing an entry's scope or group");
+    expect(prompt).toContain(
+      "When sibling workstreams are distinct products or variants that share a base name",
+    );
   });
 
   it("asks for bare workstream and thread IDs", () => {

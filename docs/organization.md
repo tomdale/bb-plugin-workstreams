@@ -197,9 +197,10 @@ three non-movable archived context samples for sparse workstreams, and twelve
 threads in No workstream, plus user-created markers, still-matching accepted
 decisions, recent manual moves, and declined suggestions. Tidy favors concise,
 meaningful names in context without losing recognizable identities or
-distinctions between workstreams. Workstreams automatically retires a split to
-stale when fewer than two proposed workstreams keep threads or newer threads
-outnumber the remaining ones.
+distinctions between workstreams, and suggests disambiguating renames when
+distinct sibling workstreams share a base name. Workstreams automatically
+retires a split to stale when fewer than two proposed workstreams keep threads
+or newer threads outnumber the remaining ones.
 
 Each waiting suggestion reaches the app with its `change` (what moves, as the
 sentence and the CLI state it) and a `delta`: the workstreams the change

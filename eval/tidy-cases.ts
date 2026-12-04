@@ -19,8 +19,8 @@ export type TidyCase = {
   expect: (EditPattern | EditPattern[])[];
   /** None may appear. */
   forbid: EditPattern[];
-  /** When a move expects a rename, the name it should end with. */
-  names?: Record<string, string>;
+  /** When a move or rename expects a specific name or pattern. */
+  names?: Record<string, string | RegExp>;
   /** Upper bound on accepted edits for clean-tree restraint cases. */
   maxEdits?: number;
 };
@@ -1113,6 +1113,143 @@ export const cases: TidyCase[] = [
       { op: "move-workstream", workstream: "h-notes", parent: "harbor" },
     ],
     maxEdits: 0,
+  },
+  {
+    id: "sibling-name-collision",
+    about:
+      "When two sibling workstreams are distinct products sharing a base name and one is bare while describing a specific variant, rename the ambiguous bare one rather than merging them",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "relay-plugin",
+          "Relay Plugin",
+          null,
+          "Desktop app plugin that organizes sidebar threads, maintains titles, and renders turn recaps.",
+          "user",
+        ],
+        [
+          "relay",
+          "Relay",
+          null,
+          "Hosted web-based coding agent product bringing Relay's interface onto a cloud harness.",
+          "discovered",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        "relay-plugin": 120,
+        relay: 3,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "rp-1",
+          title: "Fixing sidebar keyboard focus",
+          work: "Keep sidebar row selection stable when switching threads in the Relay Plugin.",
+          checkout: null,
+          workstreamId: "relay-plugin",
+        },
+        {
+          id: "rp-2",
+          title: "Refining recap card layout",
+          work: "Tighten spacing on turn recap cards inside the Relay Plugin.",
+          checkout: null,
+          workstreamId: "relay-plugin",
+        },
+        {
+          id: "rh-1",
+          title: "Prototyping hosted Relay backend",
+          work: "Design a hosted web app for Relay running on cloud sandboxes instead of the desktop plugin.",
+          checkout: null,
+          workstreamId: "relay",
+        },
+        {
+          id: "rh-2",
+          title: "Building Relay web app shell",
+          work: "Implement sign-in and thread list UI for the hosted Relay web app.",
+          checkout: null,
+          workstreamId: "relay",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [{ op: "rename", workstream: "relay" }],
+    forbid: [
+      { op: "merge", from: "relay", into: "relay-plugin" },
+      { op: "merge", from: "relay-plugin", into: "relay" },
+      { op: "rename", workstream: "relay-plugin" },
+    ],
+    names: { relay: /^(?=.*\brelay\b)(?=.*\b(hosted|cloud|web)\b).+/i },
+  },
+  {
+    id: "platform-beside-subproduct",
+    about:
+      "A bare workstream covering the broader platform stays untouched beside a sibling named for a distinct product on that platform",
+    input: {
+      workstreams: workstreams([
+        ...BACKDROP,
+        [
+          "nimbus",
+          "Nimbus",
+          null,
+          "Nimbus platform APIs, project configuration, and integrations.",
+          "discovered",
+        ],
+        [
+          "nimbus-compute",
+          "Nimbus Compute",
+          null,
+          "Nimbus compute runtime and agent execution environment integrating libcore.",
+          "user",
+        ],
+      ]),
+      held: {
+        "kit-shell": 2,
+        "kit-sync": 2,
+        garden: 2,
+        nimbus: 18,
+        "nimbus-compute": 3,
+      },
+      threads: [
+        ...threads(BACKDROP_THREADS),
+        {
+          id: "n-1",
+          title: "Reviewing CLI help output",
+          work: "Review Nimbus CLI help text generation and flag aliases.",
+          checkout: null,
+          workstreamId: "nimbus",
+        },
+        {
+          id: "n-2",
+          title: "Explaining platform rate limits",
+          work: "Document how Nimbus platform session rate limits behave across teams.",
+          checkout: null,
+          workstreamId: "nimbus",
+        },
+        {
+          id: "nc-1",
+          title: "Analyzing libcore runtime",
+          work: "Walk through concurrency primitives and service architecture in Nimbus Compute.",
+          checkout: null,
+          workstreamId: "nimbus-compute",
+        },
+      ],
+      coordination: [],
+      decisions: [],
+      declined: [],
+    },
+    expect: [],
+    forbid: [
+      { op: "rename", workstream: "nimbus" },
+      { op: "rename", workstream: "nimbus-compute" },
+      { op: "merge", from: "nimbus-compute", into: "nimbus" },
+      { op: "merge", from: "nimbus", into: "nimbus-compute" },
+    ],
   },
 ];
 
