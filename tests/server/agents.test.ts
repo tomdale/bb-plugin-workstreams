@@ -124,6 +124,8 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "AddPullRequestReviewFinding",
+      "RequestPullRequestReviewApproval",
       "WatchPullRequest",
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
@@ -163,6 +165,8 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "AddPullRequestReviewFinding",
+      "RequestPullRequestReviewApproval",
       "WatchPullRequest",
     ]);
     expect(delivered(normal)).toContain(RECAP_INSTRUCTIONS);
@@ -238,6 +242,8 @@ describe("configure", () => {
       "WorkstreamsRecap",
       "AskUserQuestion",
       PR_APPROVAL_TOOL_NAME,
+      "AddPullRequestReviewFinding",
+      "RequestPullRequestReviewApproval",
       "WatchPullRequest",
     ]);
     // Recap and question guidance are unchanged.

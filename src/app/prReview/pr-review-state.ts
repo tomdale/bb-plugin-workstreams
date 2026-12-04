@@ -1,0 +1,888 @@
+/**
+ * Pure rules behind the pull request review stepper: how a finding's
+ * effective decision is read from local edits and the server's saved drafts,
+ * how comment anchors step across GitHub-commentable lines, how suggestion
+ * blocks are built and previewed, the cross-family verification gate on
+ * Request changes, and the exact response sent back to the agent.
+ */
+import type {
+  PrReviewCode,
+  PrReviewComment,
+  PrReviewCommentTarget,
+  PrReviewDecision,
+  PrReviewDisposition,
+  PrReviewEvent,
+  PrReviewFindingDecision,
+  PrReviewResponse,
+  PrReviewResponseFinding,
+  PrReviewSession,
+  PrReviewSide,
+  PrReviewStoredFinding,
+  PrReviewTarget,
+} from "../../server/prReview/contracts.ts";
+import type {
+  PrReviewHistory,
+  PrReviewHistoryFinding,
+} from "../../server/prReview/history.ts";
+
+export type FeedbackScope = "finding" | "undecided";
+
+/** What the reviewer has decided for one finding, as the card shows it. */
+export interface FindingDraft {
+  decision: PrReviewDecision;
+  comment: PrReviewComment;
+  feedback: string;
+  feedbackScope: FeedbackScope;
+  /** The finding revision this draft was made against. */
+  revision: number;
+  /** The reviewer restored a finding the agent withdrew. */
+  restored?: boolean;
+}
+
+export type LocalDrafts = Readonly<Record<string, FindingDraft>>;
+
+export type ReviewStep = { kind: "finding"; id: string } | { kind: "submit" };
+
+export function shortSha(sha: string): string {
+  return sha.trim().slice(0, 7);
+}
+
+export function sameTarget(
+  a: PrReviewCommentTarget,
+  b: PrReviewCommentTarget,
+): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "review_body") return true;
+  if (a.kind === "file") return a.path === (b as typeof a).path;
+  const other = b as typeof a;
+  return (
+    a.path === other.path &&
+    a.side === other.side &&
+    a.line === other.line &&
+    (a.startLine ?? a.line) === (other.startLine ?? other.line)
+  );
+}
+
+export function sameComment(a: PrReviewComment, b: PrReviewComment): boolean {
+  return a.body === b.body && sameTarget(a.target, b.target);
+}
+
+/**
+ * The server's saved draft for a finding. A decision pinned to an earlier
+ * revision of the finding no longer applies, so the reviewer decides the
+ * revision again; a decision saved without a revision falls back to
+ * comparing its save time with the revision's arrival. A body that still
+ * matches the agent's previous text takes the revised one.
+ */
+export function serverDraft(
+  session: PrReviewSession,
+  finding: PrReviewStoredFinding,
+): FindingDraft {
+  const saved: PrReviewFindingDecision | undefined =
+    session.decisions[finding.id];
+  const base: FindingDraft = {
+    decision: finding.withdrawn ? "skip" : "undecided",
+    comment: finding.comment,
+    feedback: "",
+    feedbackScope: "finding",
+    revision: finding.revision,
+  };
+  if (!saved) return base;
+  const stale =
+    saved.revision !== undefined
+      ? saved.revision !== finding.revision
+      : saved.updatedAt !== undefined && saved.updatedAt < finding.addedAt;
+  if (stale) return base;
+  const comment =
+    saved.comment &&
+    !(
+      finding.previousBody !== undefined &&
+      saved.comment.body === finding.previousBody
+    )
+      ? saved.comment
+      : finding.comment;
+  return {
+    decision: saved.decision,
+    comment,
+    feedback: saved.feedback ?? "",
+    feedbackScope: saved.feedbackScope ?? "finding",
+    revision: finding.revision,
+    ...(saved.restored === true ? { restored: true } : {}),
+  };
+}
+
+/** The draft the card shows: a local edit for the current revision wins. */
+export function effectiveDraft(
+  local: LocalDrafts,
+  session: PrReviewSession,
+  finding: PrReviewStoredFinding,
+): FindingDraft {
+  const edit = local[finding.id];
+  if (edit && edit.revision === finding.revision) return edit;
+  return serverDraft(session, finding);
+}
+
+export function draftsFor(
+  local: LocalDrafts,
+  session: PrReviewSession,
+): Record<string, FindingDraft> {
+  const out: Record<string, FindingDraft> = {};
+  for (const finding of session.findings)
+    out[finding.id] = effectiveDraft(local, session, finding);
+  return out;
+}
+
+export function isWithdrawn(
+  finding: PrReviewStoredFinding,
+  draft: FindingDraft,
+): boolean {
+  return finding.withdrawn === true && !draft.restored;
+}
+
+export function isCommentEdited(
+  finding: PrReviewStoredFinding,
+  draft: FindingDraft,
+): boolean {
+  return !sameComment(finding.comment, draft.comment);
+}
+
+/** The agent rewrote the comment after a Discuss round. */
+export function isRevised(finding: PrReviewStoredFinding): boolean {
+  return (
+    finding.previousBody !== undefined &&
+    finding.previousBody !== finding.comment.body
+  );
+}
+
+export function toDecisionInput(
+  findingId: string,
+  draft: FindingDraft,
+  finding: PrReviewStoredFinding,
+  now = Date.now(),
+): PrReviewFindingDecision {
+  const feedback = draft.feedback.trim();
+  return {
+    findingId,
+    decision: draft.decision,
+    revision: finding.revision,
+    ...(draft.restored ? { restored: true } : {}),
+    ...(isCommentEdited(finding, draft) ? { comment: draft.comment } : {}),
+    ...(feedback ? { feedback, feedbackScope: draft.feedbackScope } : {}),
+    updatedAt: now,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Presentation
+// ---------------------------------------------------------------------------
+
+export const DISPOSITION_HEADING: Record<PrReviewDisposition, string> = {
+  blocking: "Blocking",
+  non_blocking: "Non-blocking",
+  question: "Questions",
+};
+
+const SEVERITY: Record<PrReviewDisposition, string> = {
+  blocking: "Blocking.",
+  non_blocking: "Non-blocking.",
+  question: "Question.",
+};
+
+/**
+ * The finding's assessment as one sentence under its title, such as
+ * "Blocking. Introduced in 3f9c2e1." The SHA comes back separately so the
+ * card can set it in monospace.
+ */
+export function dispositionSentence(finding: PrReviewStoredFinding): {
+  severity: string;
+  origin: string | null;
+  sha: string | null;
+} {
+  const severity = SEVERITY[finding.disposition];
+  const sha = finding.originCommit ? shortSha(finding.originCommit) : null;
+  switch (finding.origin) {
+    case "introduced":
+      return sha
+        ? { severity, origin: "Introduced in", sha }
+        : { severity, origin: "Introduced by this pull request.", sha: null };
+    case "inherited":
+      return sha
+        ? { severity, origin: "Inherited from", sha }
+        : { severity, origin: "Existed before this pull request.", sha: null };
+    default:
+      return { severity, origin: null, sha: null };
+  }
+}
+
+export interface FindingGroup {
+  disposition: PrReviewDisposition;
+  heading: string;
+  findings: PrReviewStoredFinding[];
+}
+
+export function groupFindings(
+  findings: readonly PrReviewStoredFinding[],
+): FindingGroup[] {
+  const order: PrReviewDisposition[] = ["blocking", "non_blocking", "question"];
+  return order
+    .map((disposition) => ({
+      disposition,
+      heading: DISPOSITION_HEADING[disposition],
+      findings: findings.filter((f) => f.disposition === disposition),
+    }))
+    .filter((group) => group.findings.length > 0);
+}
+
+export function lineRangeLabel(line: number, startLine?: number): string {
+  return startLine !== undefined && startLine !== line
+    ? `Lines ${Math.min(startLine, line)}–${Math.max(startLine, line)}`
+    : `Line ${line}`;
+}
+
+export function targetLabel(target: PrReviewCommentTarget): string {
+  switch (target.kind) {
+    case "line":
+      return lineRangeLabel(target.line, target.startLine);
+    case "file":
+      return "File";
+    case "review_body":
+      return "Review body";
+  }
+}
+
+/** `path:211` or `path:205-211`; `path` for a file comment; null for the review body. */
+export function targetLocation(target: PrReviewCommentTarget): string | null {
+  switch (target.kind) {
+    case "line":
+      return target.startLine !== undefined && target.startLine !== target.line
+        ? `${target.path}:${target.startLine}-${target.line}`
+        : `${target.path}:${target.line}`;
+    case "file":
+      return target.path;
+    case "review_body":
+      return null;
+  }
+}
+
+const GITHUB_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+export function encodePath(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
+/** GitHub blob URL at the reviewed commit, anchored to a line or range. */
+export function githubBlobUrl(
+  pullRequest: PrReviewTarget,
+  path: string,
+  line?: number,
+  startLine?: number,
+  side: PrReviewSide = "RIGHT",
+): string | null {
+  if (!GITHUB_SLUG.test(pullRequest.repository)) return null;
+  const sha =
+    side === "LEFT" && pullRequest.baseSha
+      ? pullRequest.baseSha
+      : pullRequest.headSha;
+  const anchor =
+    line === undefined
+      ? ""
+      : startLine !== undefined && startLine !== line
+        ? `#L${Math.min(startLine, line)}-L${Math.max(startLine, line)}`
+        : `#L${line}`;
+  return `https://github.com/${pullRequest.repository}/blob/${encodeURIComponent(sha.trim())}/${encodePath(path)}${anchor}`;
+}
+
+export function pullRequestLabel(pullRequest: PrReviewTarget): string {
+  return `${pullRequest.repository}#${pullRequest.number}`;
+}
+
+export function pullRequestUrl(pullRequest: PrReviewTarget): string {
+  if (pullRequest.url) return pullRequest.url;
+  return `https://github.com/${pullRequest.repository}/pull/${pullRequest.number}`;
+}
+
+/**
+ * Inline Markdown as plain text for single-line previews: code spans keep
+ * their contents, emphasis markers drop, and links keep their label.
+ */
+export function stripInlineMarkdown(text: string): string {
+  const plain = (part: string) =>
+    part
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/(\*\*|__)(?=\S)([\s\S]*?\S)\1/g, "$2")
+      .replace(/(^|[^\w*])\*(?=\S)([^*]*?\S)\*(?!\w)/g, "$1$2")
+      .replace(/(^|[^\w_])_(?=\S)([^_]*?\S)_(?!\w)/g, "$1$2")
+      .replace(/\*\*/g, "");
+  let out = "";
+  let last = 0;
+  for (const match of text.matchAll(/(`+)([\s\S]*?[^`])\1(?!`)/g)) {
+    const index = match.index ?? 0;
+    out += plain(text.slice(last, index)) + (match[2] ?? "").trim();
+    last = index + match[0].length;
+  }
+  return (out + plain(text.slice(last))).replace(/`/g, "");
+}
+
+export function firstLine(text: string): string {
+  const line =
+    text
+      .split("\n")
+      .map((value) => value.trim())
+      .find((value) => value.length > 0 && !value.startsWith("```")) ?? "";
+  return line.replace(/^#+\s*/, "");
+}
+
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+// ---------------------------------------------------------------------------
+// Anchors
+// ---------------------------------------------------------------------------
+
+/** The line target a finding falls back to when the reviewer switches to Line. */
+export function defaultLineTarget(
+  finding: PrReviewStoredFinding,
+): Extract<PrReviewCommentTarget, { kind: "line" }> {
+  if (finding.comment.target.kind === "line") return finding.comment.target;
+  const { path, side, line, startLine } = finding.orientation;
+  return {
+    kind: "line",
+    path,
+    side,
+    line,
+    ...(startLine !== undefined && startLine !== line ? { startLine } : {}),
+  };
+}
+
+/** The lines a draft's comment covers, or the finding's own lines when it isn't a line comment. */
+export function anchorRange(
+  finding: PrReviewStoredFinding,
+  draft: FindingDraft,
+): { side: PrReviewSide; start: number; end: number } {
+  const target = draft.comment.target;
+  const anchor = target.kind === "line" ? target : finding.orientation;
+  const start = anchor.startLine ?? anchor.line;
+  return {
+    side: anchor.side,
+    start: Math.min(start, anchor.line),
+    end: Math.max(start, anchor.line),
+  };
+}
+
+/** Whether GitHub accepts a line comment on every line the target spans. */
+export function isCommentableTarget(
+  target: Extract<PrReviewCommentTarget, { kind: "line" }>,
+  commentable: readonly number[],
+): boolean {
+  return (
+    commentable.includes(target.line) &&
+    commentable.includes(target.startLine ?? target.line)
+  );
+}
+
+/** The commentable line closest to `line`, preferring the earlier on a tie. */
+export function nearestCommentable(
+  line: number,
+  commentable: readonly number[],
+): number | null {
+  let best: number | null = null;
+  for (const candidate of commentable) {
+    if (
+      best === null ||
+      Math.abs(candidate - line) < Math.abs(best - line) ||
+      (Math.abs(candidate - line) === Math.abs(best - line) && candidate < best)
+    )
+      best = candidate;
+  }
+  return best;
+}
+
+/**
+ * A loaded line target GitHub would reject because the diff doesn't show
+ * it. Code whose diff couldn't be read can't say, so it never blocks.
+ */
+export function isTargetOutsideDiff(
+  target: PrReviewCommentTarget,
+  code: PrReviewCode | null,
+): boolean {
+  if (target.kind !== "line" || !code) return false;
+  if (code.error || code.anchor.status === "unavailable") return false;
+  return !isCommentableTarget(target, code.commentable[target.side]);
+}
+
+/** Why the reviewer can't approve this comment yet, or null when they can. */
+export function approveBlockedReason(
+  draft: FindingDraft,
+  code: PrReviewCode | null,
+): string | null {
+  if (draft.comment.body.trim().length === 0)
+    return "Write a comment before approving.";
+  if (isTargetOutsideDiff(draft.comment.target, code))
+    return "Move the comment onto a line in the diff, or comment on the file.";
+  return null;
+}
+
+export type AnchorMove = "up" | "down" | "extendUp" | "extendDown";
+
+function sortedUnique(lines: readonly number[]): number[] {
+  return [...new Set(lines)].sort((a, b) => a - b);
+}
+
+/**
+ * Moves or extends a line anchor across GitHub-commentable lines only. `up`
+ * and `down` shift the whole range; `extendUp` grows the range's start and
+ * `extendDown` its end. Returns the target unchanged when no commentable
+ * line lies in that direction.
+ */
+export function moveAnchor(
+  target: Extract<PrReviewCommentTarget, { kind: "line" }>,
+  commentable: readonly number[],
+  move: AnchorMove,
+): Extract<PrReviewCommentTarget, { kind: "line" }> {
+  const lines = sortedUnique(commentable);
+  if (lines.length === 0) return target;
+  const end = target.line;
+  const start = target.startLine ?? target.line;
+  const after = (value: number) => lines.find((line) => line > value);
+  const before = (value: number) =>
+    [...lines].reverse().find((line) => line < value);
+  const make = (
+    nextStart: number,
+    nextEnd: number,
+  ): Extract<PrReviewCommentTarget, { kind: "line" }> => {
+    const { startLine: _startLine, startSide: _startSide, ...rest } = target;
+    return nextStart === nextEnd
+      ? { ...rest, line: nextEnd }
+      : {
+          ...rest,
+          line: nextEnd,
+          startLine: nextStart,
+          ...(target.startSide ? { startSide: target.startSide } : {}),
+        };
+  };
+  switch (move) {
+    case "extendUp": {
+      const next = before(start);
+      return next === undefined ? target : make(next, end);
+    }
+    case "extendDown": {
+      const next = after(end);
+      return next === undefined ? target : make(start, next);
+    }
+    case "up":
+    case "down": {
+      const width = lines.indexOf(end) - lines.indexOf(start);
+      const step = move === "up" ? before(start) : after(end);
+      if (step === undefined) return target;
+      if (start === end || width <= 0 || !lines.includes(start)) {
+        return make(step, step);
+      }
+      const startIndex = lines.indexOf(start) + (move === "up" ? -1 : 1);
+      const nextStart = lines[startIndex];
+      const nextEnd = lines[startIndex + width];
+      if (nextStart === undefined || nextEnd === undefined) return target;
+      return make(nextStart, nextEnd);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Suggestions
+// ---------------------------------------------------------------------------
+
+export function fileLines(text: string): string[] {
+  return text.replace(/\r\n/g, "\n").split("\n");
+}
+
+export function anchoredLines(
+  text: string,
+  line: number,
+  startLine?: number,
+): string[] {
+  const lines = fileLines(text);
+  const start = Math.max(1, Math.min(startLine ?? line, line));
+  const end = Math.max(startLine ?? line, line);
+  return lines.slice(start - 1, end);
+}
+
+/** A backtick fence longer than any backtick run in the lines it wraps. */
+export function suggestionFence(lines: readonly string[]): string {
+  let longest = 0;
+  for (const line of lines)
+    for (const run of line.match(/`+/g) ?? [])
+      longest = Math.max(longest, run.length);
+  return "`".repeat(Math.max(3, longest + 1));
+}
+
+/** A GitHub suggestion block prefilled with the anchored lines. */
+export function suggestionBlock(lines: readonly string[]): string {
+  const fence = suggestionFence(lines);
+  return [`${fence}suggestion`, ...lines, fence].join("\n");
+}
+
+/** Appends a suggestion block after a blank line; returns the body and the caret offset inside the block. */
+export function insertSuggestion(
+  body: string,
+  lines: readonly string[],
+): { body: string; caret: number } {
+  const trimmed = body.replace(/\s+$/, "");
+  const prefix = trimmed.length > 0 ? `${trimmed}\n\n` : "";
+  const block = suggestionBlock(lines);
+  const next = `${prefix}${block}\n`;
+  return {
+    body: next,
+    caret: prefix.length + `${suggestionFence(lines)}suggestion\n`.length,
+  };
+}
+
+export type BodySegment =
+  { kind: "markdown"; text: string } | { kind: "suggestion"; text: string };
+
+/** Splits a comment body into Markdown and ```suggestion fenced segments. */
+export function splitSuggestions(source: string): BodySegment[] {
+  const body = source.replace(/\r\n?/g, "\n");
+  const segments: BodySegment[] = [];
+  const pattern = /^(`{3,}|~{3,})suggestion[^\n]*\n([\s\S]*?)^\1[ \t]*$/gm;
+  let last = 0;
+  for (const match of body.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const before = body.slice(last, index);
+    if (before.trim()) segments.push({ kind: "markdown", text: before });
+    segments.push({
+      kind: "suggestion",
+      text: (match[2] ?? "").replace(/\n$/, ""),
+    });
+    last = index + match[0].length;
+  }
+  const rest = body.slice(last);
+  if (rest.trim()) segments.push({ kind: "markdown", text: rest });
+  return segments;
+}
+
+export function hasSuggestion(body: string): boolean {
+  return splitSuggestions(body).some(
+    (segment) => segment.kind === "suggestion",
+  );
+}
+
+/** A one-hunk unified patch replacing the anchored lines with the suggestion. */
+export function suggestionPatch(
+  path: string,
+  original: readonly string[],
+  replacement: string,
+  startLine: number,
+): string {
+  const next = replacement.length === 0 ? [] : replacement.split("\n");
+  const out = [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -${startLine},${original.length} +${startLine},${next.length} @@`,
+    ...original.map((line) => `-${line}`),
+    ...next.map((line) => `+${line}`),
+  ];
+  return `${out.join("\n")}\n`;
+}
+
+// ---------------------------------------------------------------------------
+// Review envelope
+// ---------------------------------------------------------------------------
+
+export interface ReviewCounts {
+  total: number;
+  posted: number;
+  /** Posted line and file comments (review-body findings fold into the summary). */
+  inline: number;
+  skipped: number;
+  discuss: number;
+  undecided: number;
+  withdrawn: number;
+}
+
+export function reviewCounts(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): ReviewCounts {
+  const counts: ReviewCounts = {
+    total: session.findings.length,
+    posted: 0,
+    inline: 0,
+    skipped: 0,
+    discuss: 0,
+    undecided: 0,
+    withdrawn: 0,
+  };
+  for (const finding of session.findings) {
+    const draft = drafts[finding.id]!;
+    if (isWithdrawn(finding, draft)) {
+      counts.withdrawn += 1;
+      continue;
+    }
+    switch (draft.decision) {
+      case "post":
+        counts.posted += 1;
+        if (draft.comment.target.kind !== "review_body") counts.inline += 1;
+        break;
+      case "skip":
+        counts.skipped += 1;
+        break;
+      case "discuss":
+        counts.discuss += 1;
+        break;
+      default:
+        counts.undecided += 1;
+    }
+  }
+  return counts;
+}
+
+export function firstUndecidedId(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+  afterId?: string,
+): string | null {
+  const findings = session.findings;
+  const start = afterId
+    ? findings.findIndex((finding) => finding.id === afterId) + 1
+    : 0;
+  const ordered = [...findings.slice(start), ...findings.slice(0, start)];
+  const match = ordered.find((finding) => {
+    const draft = drafts[finding.id]!;
+    return !isWithdrawn(finding, draft) && draft.decision === "undecided";
+  });
+  return match?.id ?? null;
+}
+
+/**
+ * Posted blocking findings that no independent verifier confirmed. Request
+ * changes stays unavailable until each one is.
+ */
+export function unverifiedBlocking(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PrReviewStoredFinding[] {
+  return session.findings.filter((finding) => {
+    const draft = drafts[finding.id]!;
+    return (
+      finding.disposition === "blocking" &&
+      !isWithdrawn(finding, draft) &&
+      draft.decision === "post" &&
+      finding.assessment.verification.verifierOutcome !== "confirmed"
+    );
+  });
+}
+
+export const VERIFY_NOTE =
+  "Verify this finding with an independent model from a different family before I request changes.";
+
+export const EVENT_LABEL: Record<PrReviewEvent, string> = {
+  COMMENT: "Comment",
+  REQUEST_CHANGES: "Request changes",
+  APPROVE: "Approve",
+  PENDING: "Save as pending",
+};
+
+export const EVENT_DESCRIPTION: Record<PrReviewEvent, string> = {
+  COMMENT: "Post the comments without approving.",
+  REQUEST_CHANGES: "Ask the author to address the comments before merging.",
+  APPROVE: "Approve the pull request with these comments.",
+  PENDING: "Save a draft review on GitHub that only you can see.",
+};
+
+export const EVENT_ORDER: readonly PrReviewEvent[] = [
+  "COMMENT",
+  "REQUEST_CHANGES",
+  "APPROVE",
+  "PENDING",
+];
+
+/** The primary button's exact effect, such as "Request changes with 4 comments". */
+export function submitLabel(event: PrReviewEvent, inline: number): string {
+  const comments = plural(inline, "comment");
+  switch (event) {
+    case "COMMENT":
+      return inline > 0 ? `Post ${comments}` : "Post review";
+    case "REQUEST_CHANGES":
+      return inline > 0
+        ? `Request changes with ${comments}`
+        : "Request changes";
+    case "APPROVE":
+      return inline > 0 ? `Approve with ${comments}` : "Approve pull request";
+    case "PENDING":
+      return inline > 0 ? `Save ${comments} as pending` : "Save pending review";
+  }
+}
+
+export function notesLabel(count: number): string {
+  return `Send ${plural(count, "note")} to agent`;
+}
+
+/** GitHub needs a body or a comment for every event but Approve. */
+export function submitBlockedReason(
+  event: PrReviewEvent,
+  counts: ReviewCounts,
+  summary: string,
+): string | null {
+  if (event === "APPROVE" || event === "PENDING") return null;
+  if (counts.posted > 0 || summary.trim().length > 0) return null;
+  return "Approve a comment or write a summary first.";
+}
+
+function responseFinding(
+  finding: PrReviewStoredFinding,
+  draft: FindingDraft,
+  decision: PrReviewResponseFinding["decision"],
+): PrReviewResponseFinding {
+  const feedback = draft.feedback.trim();
+  return {
+    id: finding.id,
+    decision,
+    edited: isCommentEdited(finding, draft),
+    ...(decision === "post" ? { comment: draft.comment } : {}),
+    ...(decision === "discuss" && feedback
+      ? { feedback, feedbackScope: draft.feedbackScope }
+      : {}),
+  };
+}
+
+export interface EnvelopeState {
+  event: PrReviewEvent;
+  summary: string;
+  pendingReviewStrategy?: "append" | "separate";
+}
+
+/** Submits the review: undecided and withdrawn findings are skipped. */
+export function buildSubmitResponse(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+  envelope: EnvelopeState,
+): PrReviewResponse {
+  return {
+    kind: "pull-request-review",
+    session: session.session,
+    outcome: "submit",
+    findings: session.findings.map((finding) => {
+      const draft = drafts[finding.id]!;
+      const decision =
+        !isWithdrawn(finding, draft) && draft.decision === "post"
+          ? "post"
+          : "skip";
+      return responseFinding(finding, draft, decision);
+    }),
+    review: {
+      event: envelope.event,
+      body: envelope.summary,
+      // GitHub allows one pending review per reviewer, so approved comments
+      // always join an existing one.
+      ...(session.existingPendingReview
+        ? { pendingReviewStrategy: "append" as const }
+        : {}),
+    },
+  };
+}
+
+/**
+ * Sends Discuss notes back to the agent. Every decided finding rides along
+ * so the agent's next round keeps those decisions; undecided ones stay open.
+ */
+export function buildDiscussResponse(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PrReviewResponse {
+  const findings: PrReviewResponseFinding[] = [];
+  for (const finding of session.findings) {
+    const draft = drafts[finding.id]!;
+    if (draft.decision === "undecided") continue;
+    if (isWithdrawn(finding, draft)) continue;
+    findings.push(responseFinding(finding, draft, draft.decision));
+  }
+  return {
+    kind: "pull-request-review",
+    session: session.session,
+    outcome: "discuss",
+    findings,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// History receipts
+// ---------------------------------------------------------------------------
+
+export function historyDisposition(record: PrReviewHistory): string {
+  switch (record.status) {
+    case "submitted":
+      switch (record.review?.event) {
+        case "REQUEST_CHANGES":
+          return "Requested changes";
+        case "APPROVE":
+          return "Approved";
+        case "PENDING":
+          return "Saved as pending";
+        default:
+          return "Commented";
+      }
+    case "discuss": {
+      const notes = record.findings.filter((f) => f.decision === "discuss");
+      return `Sent ${plural(notes.length, "note")}`;
+    }
+    case "dismissed":
+      return "Dismissed";
+    case "cancelled":
+      return "Cancelled";
+    case "superseded":
+      return "Superseded";
+  }
+}
+
+export function historyCountLine(record: PrReviewHistory): string {
+  const posted = record.findings.filter((f) => f.decision === "post");
+  const skipped = record.findings.filter((f) => f.decision === "skip");
+  const notes = record.findings.filter((f) => f.decision === "discuss");
+  const sha = record.review?.commitId ?? record.pullRequest.headSha;
+  const parts: string[] = [];
+  if (record.status === "submitted") {
+    const verb = record.review?.event === "PENDING" ? "saved" : "posted";
+    parts.push(
+      posted.length > 0
+        ? `${plural(posted.length, "comment")} ${verb} at ${shortSha(sha)}.`
+        : `Review ${verb} at ${shortSha(sha)}.`,
+    );
+  } else if (record.status === "discuss") {
+    parts.push(`${plural(notes.length, "note")} sent to the agent.`);
+    if (posted.length > 0)
+      parts.push(`${plural(posted.length, "comment")} approved so far.`);
+  } else if (record.findings.length > 0) {
+    parts.push(`${plural(record.findings.length, "finding")} not posted.`);
+  }
+  if (record.status === "submitted" && skipped.length > 0)
+    parts.push(`${plural(skipped.length, "finding")} skipped.`);
+  return parts.join(" ");
+}
+
+export function historyLocation(
+  finding: PrReviewHistoryFinding,
+): string | null {
+  if (finding.targetKind === "review_body") return null;
+  if (!finding.path) return null;
+  if (finding.line === undefined) return finding.path;
+  return finding.startLine !== undefined && finding.startLine !== finding.line
+    ? `${finding.path}:${finding.startLine}-${finding.line}`
+    : `${finding.path}:${finding.line}`;
+}
+
+/**
+ * Identifies one receipt across the timeline renderer and the delivered
+ * message overlay, so the overlay can hide its duplicate.
+ */
+export function historySignature(record: PrReviewHistory): string {
+  return JSON.stringify({
+    session: record.session,
+    status: record.status,
+    event: record.review?.event ?? null,
+    findings: record.findings.map((f) => [f.id, f.decision]),
+  });
+}

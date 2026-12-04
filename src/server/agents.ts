@@ -3,6 +3,10 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { isWorkstreamsWorker } from "../domain/worker.ts";
 import type { AgentRecaps } from "./recap.ts";
 import { questionConfig } from "./questions/tool.ts";
+import {
+  PR_REVIEW_APPROVAL_TOOL_NAME,
+  PR_REVIEW_ADD_FINDING_TOOL_NAME,
+} from "./prReview/contracts.ts";
 import { PR_APPROVAL_TOOL_NAME } from "./prApproval/contracts.ts";
 import {
   registerWatchPullRequest,
@@ -47,7 +51,14 @@ export function registerAgentInstructions(
     return {
       tools: [
         ...questions.tools,
-        ...(!sideChat ? [PR_APPROVAL_TOOL_NAME, WATCH_PULL_REQUEST] : []),
+        ...(!sideChat
+          ? [
+              PR_APPROVAL_TOOL_NAME,
+              PR_REVIEW_ADD_FINDING_TOOL_NAME,
+              PR_REVIEW_APPROVAL_TOOL_NAME,
+              WATCH_PULL_REQUEST,
+            ]
+          : []),
         ...mode.tools,
         ...(mode.structuredReplies && !presenting ? [REPLY_EXAMPLES_TOOL] : []),
       ],

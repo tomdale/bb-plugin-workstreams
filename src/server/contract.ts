@@ -11,6 +11,12 @@ import {
   pendingInteractionPayloadSchema,
   pendingInteractionResponseSchema,
 } from "./questions/pending-contracts.ts";
+import {
+  prReviewCodeSchema,
+  prReviewEnvelopeDraftSchema,
+  prReviewFindingDecisionSchema,
+  prReviewSessionSchema,
+} from "./prReview/contracts.ts";
 import { z } from "zod";
 import { WORK_STATES } from "../domain/analysis.ts";
 import {
@@ -487,6 +493,51 @@ export const rpcContract = defineRpcContract({
       dismiss: z.boolean(),
     }),
     output: z.object({ ok: z.literal(true) }),
+  },
+  /** Active streaming or awaiting-review PR review session for a thread. */
+  pr_review_active: {
+    input: z.object({ threadId: z.string().min(1) }),
+    output: prReviewSessionSchema.nullable(),
+  },
+  /** Loads a PR review session by ID. */
+  pr_review_session: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+    }),
+    output: prReviewSessionSchema.nullable(),
+  },
+  /**
+   * Hydrates diff hunk, bounded old/new file contents, GitHub-commentable line
+   * numbers, existing review threads, and moved-head anchor status for one
+   * finding (or an alternate file referenced by a trace step).
+   */
+  pr_review_code: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+      findingId: z.string().min(1),
+      path: z.string().min(1).max(500).optional(),
+    }),
+    output: prReviewCodeSchema,
+  },
+  /**
+   * Persists a user's per-finding decision/edit/note, review envelope edit, or
+   * hidden state immediately during streaming or live review so nothing is lost
+   * across finding arrivals, handoff, or reloads.
+   */
+  pr_review_save_draft: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+      decision: prReviewFindingDecisionSchema.optional(),
+      envelope: prReviewEnvelopeDraftSchema.optional(),
+      hidden: z.boolean().optional(),
+    }),
+    output: z.object({
+      ok: z.literal(true),
+      session: prReviewSessionSchema,
+    }),
   },
   /**
    * The New thread composer's preview of a draft: the start call's title

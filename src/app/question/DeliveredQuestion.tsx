@@ -13,11 +13,19 @@ import {
   prApprovalResultRecord,
 } from "../../server/prApproval/history.ts";
 import {
+  DELIVERED_PR_REVIEW_PREFIX,
+  deliveredPrReviewResult,
+  prReviewResultRecord,
+} from "../../server/prReview/history.ts";
+import {
   isPrApprovalHistory,
+  isPrReviewHistory,
   type PendingInteractionHistory,
 } from "../../server/questions/pending-contracts.ts";
 import { QuestionHistoryCard } from "./QuestionHistory.tsx";
 import { PrApprovalHistoryCard } from "../prApproval/PrApprovalHistory.tsx";
+import { PrReviewHistoryCard } from "../prReview/PrReviewHistory.tsx";
+import { historySignature } from "../prReview/pr-review-state.ts";
 import {
   changedSubtreesMatch,
   mutationTargetElement,
@@ -27,6 +35,7 @@ const prefixes = [
   DELIVERED_QUESTION_PREFIX,
   RECOVERED_QUESTION_PREFIX,
   DELIVERED_PR_APPROVAL_PREFIX,
+  DELIVERED_PR_REVIEW_PREFIX,
 ];
 function isTransport(text: string) {
   return prefixes.some((prefix) => text.startsWith(prefix));
@@ -47,6 +56,8 @@ export function deliveredCardRecord(
   text: string,
 ): PendingInteractionHistory | null {
   const trimmed = text.trimStart();
+  const review = deliveredPrReviewResult(trimmed);
+  if (review) return prReviewResultRecord(review, null);
   const pr = prApprovalResultRecord(
     deliveredPrApprovalResult(trimmed),
     "delivered",
@@ -58,6 +69,15 @@ export function deliveredCardRecord(
     "delivered",
     null,
   );
+}
+
+/** What a mounted card writes to `data-ws-question-result`, for duplicate checks. */
+function recordSignature(
+  record: PendingInteractionHistory | null,
+): string | null {
+  if (!record) return null;
+  if (isPrReviewHistory(record)) return historySignature(record);
+  return JSON.stringify(record.result);
 }
 
 type Target = {
@@ -122,7 +142,7 @@ export function DeliveredQuestionCards() {
       record: PendingInteractionHistory | null,
     ) => {
       target.record = record;
-      target.signature = record ? JSON.stringify(record.result) : null;
+      target.signature = recordSignature(record);
     };
     const updateScope = (target: Target, affected: Set<HTMLElement>) => {
       const next = scopeForRow(target.row);
@@ -338,7 +358,7 @@ export function DeliveredQuestionCards() {
             anchor,
             text,
             record,
-            signature: record ? JSON.stringify(record.result) : null,
+            signature: recordSignature(record),
             duplicate: false,
             preview: isClippedPreview,
             scope: null,
@@ -490,7 +510,9 @@ export function DeliveredQuestionCards() {
       {targets.map(({ host, anchor, record, duplicate, preview }, index) =>
         createPortal(
           duplicate ? null : record ? (
-            isPrApprovalHistory(record) ? (
+            isPrReviewHistory(record) ? (
+              <PrReviewHistoryCard record={record} />
+            ) : isPrApprovalHistory(record) ? (
               <PrApprovalHistoryCard record={record} />
             ) : (
               <QuestionHistoryCard record={record} />

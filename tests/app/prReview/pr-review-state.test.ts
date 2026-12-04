@@ -1,0 +1,274 @@
+import { describe, expect, it } from "vitest";
+import {
+  parsePatch,
+  patchShowsRange,
+} from "../../../src/app/prReview/FindingCode.tsx";
+import {
+  approveBlockedReason,
+  buildDiscussResponse,
+  buildSubmitResponse,
+  draftsFor,
+  githubBlobUrl,
+  historyCountLine,
+  historyDisposition,
+  insertSuggestion,
+  isTargetOutsideDiff,
+  moveAnchor,
+  nearestCommentable,
+  serverDraft,
+  splitSuggestions,
+  stripInlineMarkdown,
+  submitLabel,
+  toDecisionInput,
+  unverifiedBlocking,
+} from "../../../src/app/prReview/pr-review-state.ts";
+import { CODE, finding, session } from "./fixtures.ts";
+
+describe("pr review state", () => {
+  it("drops a saved decision made before the agent revised the finding", () => {
+    const f = finding("a", { addedAt: 5000, revision: 2, previousBody: "old" });
+    const s = session([f], {
+      decisions: { a: { findingId: "a", decision: "post", updatedAt: 1000 } },
+    });
+    expect(serverDraft(s, f).decision).toBe("undecided");
+  });
+
+  it("pins a saved decision to the revision it was made against", () => {
+    const f = finding("a", {
+      revision: 2,
+      addedAt: 9000,
+      reply: "It is set by the router.",
+    });
+    const current = session([f], {
+      decisions: {
+        a: {
+          findingId: "a",
+          decision: "discuss",
+          feedback: "And for cron jobs?",
+          revision: 2,
+          updatedAt: 9500,
+        },
+      },
+    });
+    expect(serverDraft(current, f)).toMatchObject({
+      decision: "discuss",
+      feedback: "And for cron jobs?",
+    });
+    const older = session([f], {
+      decisions: {
+        a: { findingId: "a", decision: "post", revision: 1, updatedAt: 9999 },
+      },
+    });
+    expect(serverDraft(older, f).decision).toBe("undecided");
+  });
+
+  it("keeps a restored withdrawn finding restored across reads", () => {
+    const f = finding("a", { withdrawn: true, withdrawnReason: "Not real" });
+    const draft = { ...serverDraft(session([f]), f), restored: true };
+    expect(serverDraft(session([f]), f).decision).toBe("skip");
+    const saved = toDecisionInput("a", { ...draft, decision: "undecided" }, f);
+    expect(saved).toMatchObject({ revision: 1, restored: true });
+    const reread = serverDraft(session([f], { decisions: { a: saved } }), f);
+    expect(reread).toMatchObject({ decision: "undecided", restored: true });
+  });
+
+  it("blocks approving an empty comment or a line outside the diff", () => {
+    const f = finding("a");
+    const draft = serverDraft(session([f]), f);
+    expect(approveBlockedReason(draft, CODE)).toBeNull();
+    expect(
+      approveBlockedReason(
+        { ...draft, comment: { ...draft.comment, body: "  \n" } },
+        CODE,
+      ),
+    ).toMatch(/Write a comment/);
+    const offDiff = {
+      ...draft,
+      comment: {
+        ...draft.comment,
+        target: { ...f.comment.target, line: 2 } as typeof f.comment.target,
+      },
+    };
+    expect(isTargetOutsideDiff(offDiff.comment.target, CODE)).toBe(true);
+    expect(approveBlockedReason(offDiff, CODE)).toMatch(/line in the diff/);
+    expect(approveBlockedReason(offDiff, null)).toBeNull();
+    expect(
+      isTargetOutsideDiff(offDiff.comment.target, {
+        ...CODE,
+        anchor: { status: "unavailable" },
+      }),
+    ).toBe(false);
+    expect(nearestCommentable(2, [5, 6, 7])).toBe(5);
+  });
+
+  it("steps anchors across commentable lines only", () => {
+    const target = {
+      kind: "line" as const,
+      path: "p",
+      side: "RIGHT" as const,
+      line: 6,
+    };
+    expect(moveAnchor(target, [2, 6, 9], "down").line).toBe(9);
+    expect(moveAnchor(target, [2, 6, 9], "up").line).toBe(2);
+    const range = moveAnchor(target, [2, 6, 9], "extendUp");
+    expect(range).toMatchObject({ line: 6, startLine: 2 });
+    expect(moveAnchor(range, [2, 6, 9], "down")).toMatchObject({
+      startLine: 6,
+      line: 9,
+    });
+    expect(moveAnchor(target, [6], "down")).toBe(target);
+  });
+
+  it("builds and splits suggestion blocks", () => {
+    const { body, caret } = insertSuggestion("Fix this.", ["const a = 1;"]);
+    expect(body).toBe("Fix this.\n\n```suggestion\nconst a = 1;\n```\n");
+    expect(body.slice(caret)).toMatch(/^const a/);
+    expect(splitSuggestions(body)).toEqual([
+      { kind: "markdown", text: "Fix this.\n\n" },
+      { kind: "suggestion", text: "const a = 1;" },
+    ]);
+  });
+
+  it("fences suggestions past backtick runs and reads CRLF bodies", () => {
+    const { body, caret } = insertSuggestion("", ['const md = "```js";']);
+    expect(body).toBe('````suggestion\nconst md = "```js";\n````\n');
+    expect(body.slice(caret)).toMatch(/^const md/);
+    expect(splitSuggestions(body)).toEqual([
+      { kind: "suggestion", text: 'const md = "```js";' },
+    ]);
+    expect(
+      splitSuggestions("Fix.\r\n\r\n```suggestion\r\nconst a = 1;\r\n```\r\n"),
+    ).toEqual([
+      { kind: "markdown", text: "Fix.\n\n" },
+      { kind: "suggestion", text: "const a = 1;" },
+    ]);
+  });
+
+  it("strips inline Markdown for one-line previews", () => {
+    expect(
+      stripInlineMarkdown(
+        "Use `context.tenantId` in **every** *cache* key, see [docs](https://x.dev).",
+      ),
+    ).toBe("Use context.tenantId in every cache key, see docs.");
+    expect(stripInlineMarkdown("Keep `a*b*c` and snake_case_name")).toBe(
+      "Keep a*b*c and snake_case_name",
+    );
+  });
+
+  it("reads hunk lines that look like file headers as content", () => {
+    const patch = [
+      "diff --git a/q.sql b/q.sql",
+      "--- a/q.sql",
+      "+++ b/q.sql",
+      "@@ -1,3 +1,3 @@",
+      " SELECT 1;",
+      "--- old note",
+      "+++ new note",
+      " SELECT 2;",
+    ].join("\n");
+    expect(parsePatch(patch).map((line) => [line.kind, line.text])).toEqual([
+      ["hunk", "@@ -1,3 +1,3 @@"],
+      ["context", "SELECT 1;"],
+      ["remove", "-- old note"],
+      ["add", "++ new note"],
+      ["context", "SELECT 2;"],
+    ]);
+    expect(patchShowsRange(patch, "RIGHT", { start: 2, end: 3 })).toBe(true);
+    expect(patchShowsRange(patch, "RIGHT", { start: 3, end: 4 })).toBe(false);
+  });
+
+  it("percent-encodes GitHub blob links at the head SHA", () => {
+    expect(
+      githubBlobUrl(session([]).pullRequest, "docs/my file#1.md", 9, 4),
+    ).toBe(
+      "https://github.com/kestrel-dev/flag-router/blob/3f9c2e1aa0/docs/my%20file%231.md#L4-L9",
+    );
+  });
+
+  it("gates Request changes on confirmed blocking comments", () => {
+    const f = finding("a", {
+      assessment: {
+        ...finding("a").assessment,
+        verification: { method: "static", finderModel: "m" },
+      },
+    });
+    const s = session([f], {
+      decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+    });
+    expect(unverifiedBlocking(s, draftsFor({}, s)).map((x) => x.id)).toEqual([
+      "a",
+    ]);
+  });
+
+  it("names the exact effect and builds responses", () => {
+    expect(submitLabel("REQUEST_CHANGES", 4)).toBe(
+      "Request changes with 4 comments",
+    );
+    expect(submitLabel("PENDING", 1)).toBe("Save 1 comment as pending");
+    const s = session([finding("a"), finding("b")], {
+      decisions: {
+        a: { findingId: "a", decision: "post", updatedAt: 2000 },
+        b: {
+          findingId: "b",
+          decision: "discuss",
+          feedback: "Why?",
+          updatedAt: 2000,
+        },
+      },
+    });
+    const drafts = draftsFor({}, s);
+    expect(
+      buildSubmitResponse(s, drafts, {
+        event: "COMMENT",
+        summary: "x",
+      }).findings.map((f) => f.decision),
+    ).toEqual(["post", "skip"]);
+    expect(
+      buildSubmitResponse(
+        { ...s, existingPendingReview: { id: 7, commentCount: 2 } },
+        drafts,
+        { event: "COMMENT", summary: "", pendingReviewStrategy: "separate" },
+      ).review?.pendingReviewStrategy,
+    ).toBe("append");
+    const discuss = buildDiscussResponse(s, drafts);
+    expect(discuss.outcome).toBe("discuss");
+    expect(discuss.findings[1]).toMatchObject({
+      decision: "discuss",
+      feedback: "Why?",
+    });
+  });
+
+  it("writes receipt lines", () => {
+    const record = {
+      kind: "pull-request-review" as const,
+      status: "submitted" as const,
+      session: "s1",
+      pullRequest: session([]).pullRequest,
+      review: {
+        event: "REQUEST_CHANGES" as const,
+        body: "",
+        commitId: "3f9c2e1aa0",
+      },
+      findings: [
+        {
+          id: "a",
+          title: "A",
+          disposition: "blocking" as const,
+          decision: "post" as const,
+          edited: false,
+        },
+        {
+          id: "b",
+          title: "B",
+          disposition: "blocking" as const,
+          decision: "skip" as const,
+          edited: false,
+        },
+      ],
+    };
+    expect(historyDisposition(record)).toBe("Requested changes");
+    expect(historyCountLine(record)).toBe(
+      "1 comment posted at 3f9c2e1. 1 finding skipped.",
+    );
+  });
+});

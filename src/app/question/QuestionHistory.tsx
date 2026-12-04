@@ -10,7 +10,10 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import type { QuestionHistory } from "../../server/questions/history.ts";
 import { questionResultRecord } from "../../server/questions/history.ts";
-import { isPrApprovalHistory } from "../../server/questions/pending-contracts.ts";
+import {
+  isPrApprovalHistory,
+  isPrReviewHistory,
+} from "../../server/questions/pending-contracts.ts";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
@@ -475,7 +478,10 @@ export function QuestionHistoryInline({
             })
             .catch(() => null);
           if (state.generation !== generation) return;
-          const value = raw && !isPrApprovalHistory(raw) ? raw : null;
+          const value =
+            raw && !isPrApprovalHistory(raw) && !isPrReviewHistory(raw)
+              ? raw
+              : null;
           state.missing = value ? 0 : state.missing + 1;
           const done = value ? settles(value) : state.missing >= MISSING_READS;
           if (done) {

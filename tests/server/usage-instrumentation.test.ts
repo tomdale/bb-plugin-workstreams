@@ -76,8 +76,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /hostRpc\.call\(|experimental_client\(/g,
     sites: {
       "src/server/index.ts": [
-        7,
-        "the client, `complete` inside Inference's `complete`, `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), and `readCommitMetadata` (local read-only git commit inspection); the last four spend no provider money",
+        9,
+        "`readPrReviewCode` reads local git objects and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), and `readCommitMetadata` (local read-only git commit inspection); the last four spend no provider money",
       ],
     },
   },

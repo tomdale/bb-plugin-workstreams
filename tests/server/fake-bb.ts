@@ -145,6 +145,10 @@ const DEFAULT_ANSWER = JSON.stringify({
 export async function fakeWorld(
   options: {
     complete?: FakeCompletion;
+    readPrReviewCode?: (input: unknown, hostId: string) => unknown;
+    beforeActivate?: (
+      host: Awaited<ReturnType<typeof createInitializedTestPluginHost>>,
+    ) => void;
     /** Preferences the world starts with, as the settings view would save them. */
     prefs?: PrefsPatch;
     send?: (args: Record<string, unknown>) => Promise<void>;
@@ -260,6 +264,10 @@ export async function fakeWorld(
           }
         );
       }
+      if (call.method === "readPrReviewCode")
+        return options.readPrReviewCode?.(call.input, call.hostId);
+      if (call.method === "readReviewContext")
+        return { existingPendingReview: null, currentHeadSha: "abcdef1" };
       if (call.method === "readPullRequests") {
         const input = call.input as { hostname: string; urls: string[] };
         pullRequestReads.push({ hostId: call.hostId, ...input });
@@ -684,6 +692,7 @@ export async function fakeWorld(
       },
     } as never,
   });
+  options.beforeActivate?.(host);
   await plugin(host.bb);
   if (options.prefs) savePrefs(host.bb.storage.database(), options.prefs);
   // Let the load-time reconcile and analysis catch-up run on the empty world

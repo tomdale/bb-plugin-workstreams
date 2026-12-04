@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
-import { isPrApprovalPayload } from "../../server/questions/pending-contracts.ts";
+import {
+  isPrApprovalPayload,
+  isPrReviewPayload,
+} from "../../server/questions/pending-contracts.ts";
 import type { usePendingQuestion } from "./pending.ts";
 import { QuestionForm } from "./question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
+import {
+  PrReviewQueueCard,
+  type PrReviewPending,
+} from "../prReview/PrReviewCard.tsx";
 
 type Pending = NonNullable<ReturnType<typeof usePendingQuestion>>;
 
@@ -61,6 +68,14 @@ export function QueueQuestion({
         hidden: true,
       }),
     );
+  if (isPrReviewPayload(pending.payload)) {
+    return (
+      <PrReviewQueueCard
+        pending={pending as PrReviewPending}
+        onAnswered={onAnswered}
+      />
+    );
+  }
   if (isPrApprovalPayload(pending.payload)) {
     return (
       <section

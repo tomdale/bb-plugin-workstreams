@@ -1262,6 +1262,51 @@ supersession lifecycle as `AskUserQuestion`:
   requested**, **Dismissed**, or **Superseded**), final PR details, original
   title and a **Show edits** diff toggle when edited, and any requested changes.
 
+### Pull request feedback card (`AddPullRequestReviewFinding` and `RequestPullRequestReviewApproval`)
+
+When reviewing someone else's pull request, agents stream candidate findings
+into Workstreams with `AddPullRequestReviewFinding` and finalize the review with
+`RequestPullRequestReviewApproval`. Workstreams registers both tools for every
+non-worker, non-side-chat thread across all providers.
+
+The card opens above the composer as soon as the first finding arrives, so you
+can read, inspect code, edit comment text, and record decisions while later
+findings stream into the rail:
+
+- Each finding displays orientation (file and GitHub blob links), a numbered
+  trace of what happens, an assessment (disposition, origin, verification
+  evidence, and fix), and the draft GitHub comment. At `44rem` and wider, the
+  card splits into two columns with sticky code on the left and explanation and
+  comment on the right; narrower panes stack them.
+- Workstreams loads the diff hunk, bounded file contents, commentable diff
+  lines, and moved-head shifts from the thread's checkout. Existing GitHub
+  review comments on the same file appear below the code viewer so you do not
+  post duplicates.
+- Hovering or focusing a trace step highlights its line in the **File** viewer
+  and loads cross-file references on demand.
+- Edit any comment in **Preview** or **Markdown**, inspect diffs against the
+  agent's draft (**Your edits**) or its previous revision (**Show changes**),
+  switch targets between **Line**, **File**, and **Review body**, step anchor
+  lines across commentable diff lines (`[` and `]`, plus `Shift` for ranges), or
+  insert a GitHub `suggestion` block with **Suggest change** rendered live as a
+  diff.
+- **Expand** opens the card in an `80rem` dialog with a grouped findings list on
+  wide screens and keeps your position and edits across streaming updates and
+  discussion rounds.
+- Press `D` (or click **Discuss**) to ask a question or request a rewrite scoped
+  to one finding or all undecided findings. When you send notes, Workstreams
+  returns them to the agent without discarding your other decisions; the agent
+  replies in-card and updates only the changed findings.
+- On the **Submit review** step, choose **Comment**, **Request changes**,
+  **Approve**, or **Save as pending**, edit the opening summary, and inspect
+  every approved comment. You can select **Request changes** only after every
+  approved blocking finding passes cross-family verification. After you confirm,
+  Workstreams waits 5 seconds with an **Undo** button before it sends the GitHub
+  review payloads to the agent.
+- Completed rounds and submitted reviews appear inline in the timeline as
+  collapsible cards showing the review event, summary, posted comments (with
+  **Show edits** when modified), skipped findings, and discussion notes.
+
 ### Pull request watches (`WatchPullRequest`)
 
 When an agent needs to follow up on an open pull request, it subscribes to

@@ -10,6 +10,11 @@ import {
   PULL_REQUEST_BATCH_SIZE,
   pullRequestLookupSchema,
 } from "../../domain/pullRequests.ts";
+import {
+  existingPendingReviewSchema,
+  prReviewCodeSchema,
+  prReviewTargetSchema,
+} from "../prReview/contracts.ts";
 import { prApprovalCodeEvidenceSchema } from "../prApproval/contracts.ts";
 import {
   COMMIT_SHA_PATTERN,
@@ -76,10 +81,33 @@ export const hostContract = defineRpcContract({
       results: z.array(githubContextLookupSchema).max(GITHUB_CONTEXT_MAX_URLS),
     }),
   },
-  /**
-   * Reads read-only git code evidence (commits, diffstat, changed files, and
-   * pushed status) for a proposed PR's base..head range in a local checkout.
-   */
+  readPrReviewCode: {
+    input: z.strictObject({
+      workspacePath: z.string().min(1).max(2000),
+      path: z.string().min(1).max(500),
+      line: z.number().int().positive().optional(),
+      side: z.enum(["LEFT", "RIGHT"]).optional(),
+      ...prReviewTargetSchema.pick({
+        headSha: true,
+        baseSha: true,
+        number: true,
+      }).shape,
+      currentHeadSha: z.string().max(40).nullable().optional(),
+    }),
+    output: prReviewCodeSchema,
+  },
+  readReviewContext: {
+    input: prReviewTargetSchema.pick({
+      repository: true,
+      number: true,
+      url: true,
+    }),
+    output: z.object({
+      currentHeadSha: z.string(),
+      existingPendingReview: existingPendingReviewSchema.nullable(),
+    }),
+  },
+  /** Reads commits, diffstat, changed files, and push status in the checkout. */
   readBranchEvidence: {
     input: z
       .object({

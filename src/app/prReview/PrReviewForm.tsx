@@ -1,0 +1,1329 @@
+/**
+ * The pull request review stepper card. It opens as soon as the agent
+ * streams the first finding, so the reviewer reads, edits, and decides
+ * finding 1 while the rest arrive, and every decision is saved to the server
+ * the moment it is made. The same instance stays mounted when the agent
+ * finalizes the review and BB's pending interaction takes over, so nothing
+ * the reviewer has open (an edit, the expanded dialog, the scroll position)
+ * resets at the handoff.
+ *
+ * Shortcuts act while focus is inside the card and outside a text field:
+ * J and K move between findings, A approves the comment and advances, S
+ * skips, D opens a Discuss note, E and P edit and preview the comment, O
+ * opens the file, [ and ] move the anchor (with Shift to extend it), G goes
+ * to Submit, and Cmd+Enter does the step's primary action. Held keys repeat
+ * only navigation and anchor moves. During the five-second submission hold
+ * every shortcut but Escape (which undoes it) is ignored, and any edit
+ * cancels the hold.
+ */
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
+import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import type {
+  PrReviewCode,
+  PrReviewComment,
+  PrReviewEnvelopeDraft,
+  PrReviewEvent,
+  PrReviewFindingDecision,
+  PrReviewResponse,
+  PrReviewSession,
+  PrReviewStoredFinding,
+} from "../../server/prReview/contracts.ts";
+import { Hint } from "../Hint.tsx";
+import type { CommentView } from "./CommentEditor.tsx";
+import { patchShowsRange, type CodeView } from "./FindingCode.tsx";
+import { FindingList, FindingRail } from "./FindingRail.tsx";
+import { FindingStep, type Peek } from "./FindingStep.tsx";
+import { SubmitStep, type SummaryView } from "./SubmitStep.tsx";
+import {
+  VERIFY_NOTE,
+  anchorRange,
+  approveBlockedReason,
+  buildDiscussResponse,
+  buildSubmitResponse,
+  defaultLineTarget,
+  draftsFor,
+  effectiveDraft,
+  firstUndecidedId,
+  githubBlobUrl,
+  isWithdrawn,
+  moveAnchor,
+  notesLabel,
+  pullRequestLabel,
+  reviewCounts,
+  submitBlockedReason,
+  submitLabel,
+  toDecisionInput,
+  unverifiedBlocking,
+  type AnchorMove,
+  type EnvelopeState,
+  type FeedbackScope,
+  type FindingDraft,
+  type ReviewStep,
+} from "./pr-review-state.ts";
+import { FOOTER_BUTTON_CLASS, Keys } from "./ui.tsx";
+
+/** Seconds the reviewer has to undo a submission. */
+export const UNDO_SECONDS = 5;
+/** The dot fills, then the card pauses before moving on. */
+const ADVANCE_FILL_MS = 150;
+const ADVANCE_PAUSE_MS = 200;
+const TEXT_SAVE_MS = 400;
+const PEEK_CLEAR_MS = 120;
+
+export interface SaveDraftInput {
+  decision?: PrReviewFindingDecision;
+  envelope?: PrReviewEnvelopeDraft;
+}
+
+export interface PrReviewFormProps {
+  session: PrReviewSession;
+  /** Findings are still arriving; submission waits for the last one. */
+  streaming: boolean;
+  /** A live or recoverable interaction can take a response now. */
+  submittable: boolean;
+  loadCode: (findingId: string, path?: string) => Promise<PrReviewCode>;
+  saveDraft: (input: SaveDraftInput) => Promise<void>;
+  onSubmit: (response: PrReviewResponse) => void;
+  onDismiss: () => void;
+  busy: boolean;
+  error?: string | null;
+  environmentId?: string | null;
+}
+
+type CodeEntry = { code: PrReviewCode | null; error: boolean };
+
+function codeKey(finding: PrReviewStoredFinding, head: string, path?: string) {
+  return `${finding.id}\n${finding.revision}\n${head}\n${path ?? ""}`;
+}
+
+/**
+ * Loads finding code once per finding revision, path, and pull request head,
+ * so a moved head reloads the anchor checks. A failed load stays failed
+ * until `retry`.
+ */
+function useCodeCache(
+  loadCode: PrReviewFormProps["loadCode"],
+  head: string,
+): {
+  read: (finding: PrReviewStoredFinding, path?: string) => CodeEntry | null;
+  ensure: (finding: PrReviewStoredFinding, path?: string) => void;
+  retry: (finding: PrReviewStoredFinding, path?: string) => void;
+  lastFor: (path: string) => PrReviewCode | null;
+} {
+  const cache = useRef(new Map<string, CodeEntry>());
+  const inflight = useRef(new Set<string>());
+  const byPath = useRef(new Map<string, PrReviewCode>());
+  const [, bump] = useReducer((value: number) => value + 1, 0);
+  const load = useRef(loadCode);
+  load.current = loadCode;
+  const headRef = useRef(head);
+  if (headRef.current !== head) {
+    headRef.current = head;
+    byPath.current.clear();
+  }
+  const read = useCallback(
+    (finding: PrReviewStoredFinding, path?: string) =>
+      cache.current.get(codeKey(finding, headRef.current, path)) ?? null,
+    [],
+  );
+  const ensure = useCallback(
+    (finding: PrReviewStoredFinding, path?: string) => {
+      const key = codeKey(finding, headRef.current, path);
+      if (cache.current.has(key) || inflight.current.has(key)) return;
+      inflight.current.add(key);
+      load
+        .current(finding.id, path)
+        .then(
+          (code) => {
+            cache.current.set(key, { code, error: false });
+            byPath.current.set(
+              code.path || path || finding.orientation.path,
+              code,
+            );
+          },
+          () => cache.current.set(key, { code: null, error: true }),
+        )
+        .finally(() => {
+          inflight.current.delete(key);
+          bump();
+        });
+    },
+    [],
+  );
+  const retry = useCallback(
+    (finding: PrReviewStoredFinding, path?: string) => {
+      const key = codeKey(finding, headRef.current, path);
+      if (!cache.current.get(key)?.error) return;
+      cache.current.delete(key);
+      ensure(finding, path);
+      bump();
+    },
+    [ensure],
+  );
+  const lastFor = useCallback(
+    (path: string) => byPath.current.get(path) ?? null,
+    [],
+  );
+  return { read, ensure, retry, lastFor };
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    /* Storage may be unavailable in embedded composers. */
+  }
+}
+
+/** Keys whose auto-repeat moves on; deciding keys act once per press. */
+const REPEATABLE_KEYS = new Set(["j", "k", "[", "]", "{", "}"]);
+
+function envelopeOf(
+  session: PrReviewSession,
+  event: PrReviewEvent | null,
+  summary: string | null,
+): EnvelopeState {
+  return {
+    event: event ?? session.envelope.event,
+    summary: summary ?? session.envelope.summary,
+    ...(session.envelope.pendingReviewStrategy
+      ? { pendingReviewStrategy: session.envelope.pendingReviewStrategy }
+      : {}),
+  };
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    (target.tagName === "INPUT" &&
+      !["button", "checkbox", "radio"].includes(
+        (target as HTMLInputElement).type,
+      ))
+  );
+}
+
+function initialStep(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+  saved: string | null,
+): ReviewStep {
+  if (saved === "submit") return { kind: "submit" };
+  if (saved && session.findings.some((finding) => finding.id === saved))
+    return { kind: "finding", id: saved };
+  const undecided = firstUndecidedId(session, drafts);
+  const id = undecided ?? session.findings[0]?.id;
+  return id ? { kind: "finding", id } : { kind: "submit" };
+}
+
+export function PrReviewForm({
+  session,
+  streaming,
+  submittable,
+  loadCode,
+  saveDraft,
+  onSubmit,
+  onDismiss,
+  busy,
+  error,
+  environmentId = null,
+}: PrReviewFormProps) {
+  const storageKey = `ws-pr-review:${session.session}`;
+  const reducedMotion = usePrefersReducedMotion();
+  const navigate = useBbNavigate();
+
+  const [local, setLocal] = useState<Record<string, FindingDraft>>({});
+  const drafts = useMemo(() => draftsFor(local, session), [local, session]);
+  const counts = useMemo(
+    () => reviewCounts(session, drafts),
+    [session, drafts],
+  );
+
+  const [step, setStep] = useState<ReviewStep>(() =>
+    initialStep(session, drafts, readStorage(`${storageKey}:step`)),
+  );
+  const [expanded, setExpandedState] = useState(
+    () => readStorage(`${storageKey}:expanded`) === "1",
+  );
+  const [queuedSend, setQueuedSendState] = useState(
+    () => readStorage(`${storageKey}:queued`) === "1",
+  );
+  const [codeView, setCodeView] = useState<CodeView>("diff");
+  const [codeViewFor, setCodeViewFor] = useState<Record<string, CodeView>>({});
+  const [commentViews, setCommentViews] = useState<Record<string, CommentView>>(
+    {},
+  );
+  const [noteOpen, setNoteOpen] = useState<Record<string, boolean>>({});
+  const [peek, setPeekState] = useState<Peek | null>(null);
+  // The event and the summary are edited independently, so choosing an
+  // event while the agent streams never pins the summary it writes later.
+  const [eventEdit, setEventEdit] = useState<PrReviewEvent | null>(null);
+  const [summaryEdit, setSummaryEdit] = useState<string | null>(null);
+  const [summaryView, setSummaryView] = useState<SummaryView>("preview");
+  const [hold, setHold] = useState<{
+    remaining: number;
+    response: PrReviewResponse;
+  } | null>(null);
+  const [advancing, setAdvancing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const waitingForNext = useRef(false);
+
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const peekTimer = useRef<number | null>(null);
+  const advanceTimer = useRef<number | null>(null);
+  const saveTimers = useRef(new Map<string, number>());
+  const envelopeTimer = useRef<number | null>(null);
+
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const localRef = useRef(local);
+  localRef.current = local;
+  const saveRef = useRef(saveDraft);
+  saveRef.current = saveDraft;
+  const holdRef = useRef(hold);
+  holdRef.current = hold;
+  const eventEditRef = useRef(eventEdit);
+  eventEditRef.current = eventEdit;
+  const summaryEditRef = useRef(summaryEdit);
+  summaryEditRef.current = summaryEdit;
+
+  const codes = useCodeCache(loadCode, session.currentHeadSha ?? "");
+
+  /** Undoes a pending submission; any edit during the hold calls it. */
+  const cancelHold = useCallback(() => {
+    if (!holdRef.current) return;
+    holdRef.current = null;
+    setHold(null);
+  }, []);
+
+  const setExpanded = (value: boolean) => {
+    setExpandedState(value);
+    writeStorage(`${storageKey}:expanded`, value ? "1" : null);
+  };
+  const setQueuedSend = (value: boolean) => {
+    setQueuedSendState(value);
+    writeStorage(`${storageKey}:queued`, value ? "1" : null);
+  };
+  useEffect(() => {
+    writeStorage(
+      `${storageKey}:step`,
+      step.kind === "submit" ? "submit" : step.id,
+    );
+  }, [step, storageKey]);
+
+  // Saving ---------------------------------------------------------------
+
+  const persist = useCallback(
+    (finding: PrReviewStoredFinding, draft: FindingDraft) => {
+      saveRef
+        .current({ decision: toDecisionInput(finding.id, draft, finding) })
+        .then(
+          () => setSaveError(null),
+          () =>
+            setSaveError(
+              "Couldn't save your decision. It will retry with your next change.",
+            ),
+        );
+    },
+    [],
+  );
+
+  const flushSave = useCallback(
+    (findingId: string) => {
+      const timer = saveTimers.current.get(findingId);
+      if (timer === undefined) return;
+      window.clearTimeout(timer);
+      saveTimers.current.delete(findingId);
+      const finding = sessionRef.current.findings.find(
+        (f) => f.id === findingId,
+      );
+      if (!finding) return;
+      persist(
+        finding,
+        effectiveDraft(localRef.current, sessionRef.current, finding),
+      );
+    },
+    [persist],
+  );
+
+  /** Updates a finding's draft and saves it, at once or after typing pauses. */
+  const updateDraft = useCallback(
+    (
+      findingId: string,
+      update: (draft: FindingDraft) => FindingDraft,
+      immediate: boolean,
+    ) => {
+      const current = sessionRef.current;
+      const finding = current.findings.find((f) => f.id === findingId);
+      if (!finding) return null;
+      cancelHold();
+      const next = update(effectiveDraft(localRef.current, current, finding));
+      localRef.current = { ...localRef.current, [findingId]: next };
+      setLocal(localRef.current);
+      const pending = saveTimers.current.get(findingId);
+      if (pending !== undefined) window.clearTimeout(pending);
+      saveTimers.current.delete(findingId);
+      if (immediate) persist(finding, next);
+      else
+        saveTimers.current.set(
+          findingId,
+          window.setTimeout(() => {
+            saveTimers.current.delete(findingId);
+            persist(finding, next);
+          }, TEXT_SAVE_MS),
+        );
+      return next;
+    },
+    [persist, cancelHold],
+  );
+
+  /** Saves the envelope as the card shows it now. */
+  const saveEnvelope = useCallback(() => {
+    if (envelopeTimer.current !== null) {
+      window.clearTimeout(envelopeTimer.current);
+      envelopeTimer.current = null;
+    }
+    const next = envelopeOf(
+      sessionRef.current,
+      eventEditRef.current,
+      summaryEditRef.current,
+    );
+    saveRef
+      .current({
+        envelope: {
+          event: next.event,
+          summary: next.summary,
+          ...(next.pendingReviewStrategy
+            ? { pendingReviewStrategy: next.pendingReviewStrategy }
+            : {}),
+        },
+      })
+      .catch(() => setSaveError("Couldn't save the review summary."));
+  }, []);
+
+  useEffect(
+    () => () => {
+      for (const id of [...saveTimers.current.keys()]) flushSave(id);
+      if (envelopeTimer.current !== null) saveEnvelope();
+      if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
+      if (advanceTimer.current !== null)
+        window.clearTimeout(advanceTimer.current);
+    },
+    [flushSave, saveEnvelope],
+  );
+
+  const envelope = envelopeOf(session, eventEdit, summaryEdit);
+  const updateEnvelope = (patch: Partial<EnvelopeState>) => {
+    cancelHold();
+    if (patch.event !== undefined) {
+      eventEditRef.current = patch.event;
+      setEventEdit(patch.event);
+    }
+    if (patch.summary !== undefined) {
+      summaryEditRef.current = patch.summary;
+      setSummaryEdit(patch.summary);
+    }
+    if (patch.event === undefined && patch.summary !== undefined) {
+      if (envelopeTimer.current !== null)
+        window.clearTimeout(envelopeTimer.current);
+      envelopeTimer.current = window.setTimeout(saveEnvelope, TEXT_SAVE_MS);
+    } else saveEnvelope();
+  };
+
+  // Navigation -----------------------------------------------------------
+
+  const findings = session.findings;
+  const stepIndex =
+    step.kind === "finding" ? findings.findIndex((f) => f.id === step.id) : -1;
+  const current = stepIndex >= 0 ? findings[stepIndex]! : null;
+  const currentDraft = current ? drafts[current.id]! : null;
+
+  const select = useCallback((next: ReviewStep) => {
+    if (advanceTimer.current !== null) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = null;
+    }
+    setAdvancing(false);
+    setPeekState(null);
+    waitingForNext.current = false;
+    setStep(next);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, []);
+
+  // A finding id that vanished (a revised session) falls back to the first.
+  useEffect(() => {
+    if (step.kind === "finding" && stepIndex < 0) {
+      const first = findings[0];
+      setStep(first ? { kind: "finding", id: first.id } : { kind: "submit" });
+    }
+  }, [step, stepIndex, findings]);
+
+  // Reaching Submit by approving the last finding while more are streaming
+  // waits there for the next one and opens it as it arrives.
+  const findingCount = findings.length;
+  useEffect(() => {
+    if (!waitingForNext.current || step.kind !== "submit") return;
+    const next = firstUndecidedId(session, drafts);
+    if (next) select({ kind: "finding", id: next });
+    // Only a new arrival moves the reviewer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [findingCount]);
+
+  const nextAfter = (
+    fromId: string,
+    decided: Record<string, FindingDraft>,
+  ): ReviewStep => {
+    const next = firstUndecidedId(session, decided, fromId);
+    if (next && next !== fromId) return { kind: "finding", id: next };
+    return { kind: "submit" };
+  };
+
+  const advanceFrom = (
+    fromId: string,
+    decided: Record<string, FindingDraft>,
+    animate: boolean,
+  ) => {
+    const target = nextAfter(fromId, decided);
+    const go = () => {
+      select(target);
+      if (target.kind === "submit" && streaming) waitingForNext.current = true;
+    };
+    if (!animate || reducedMotion) {
+      go();
+      return;
+    }
+    setAdvancing(true);
+    advanceTimer.current = window.setTimeout(() => {
+      advanceTimer.current = null;
+      go();
+    }, ADVANCE_FILL_MS + ADVANCE_PAUSE_MS);
+  };
+
+  const move = (delta: 1 | -1) => {
+    const steps: ReviewStep[] = [
+      ...findings.map((f) => ({ kind: "finding" as const, id: f.id })),
+      { kind: "submit" },
+    ];
+    const index = step.kind === "submit" ? steps.length - 1 : stepIndex;
+    const next = steps[Math.max(0, Math.min(steps.length - 1, index + delta))];
+    if (next) select(next);
+  };
+
+  // Decisions ------------------------------------------------------------
+
+  const decide = (
+    decision: FindingDraft["decision"],
+    options: { advance: boolean },
+  ) => {
+    if (!current || busy) return;
+    const draft = drafts[current.id]!;
+    if (
+      decision === "post" &&
+      (isWithdrawn(current, draft) ||
+        approveBlockedReason(draft, codes.read(current)?.code ?? null))
+    )
+      return;
+    const next = updateDraft(
+      current.id,
+      (draft) => ({ ...draft, decision }),
+      true,
+    );
+    if (!next) return;
+    setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
+    if (options.advance)
+      advanceFrom(
+        current.id,
+        { ...drafts, [current.id]: next },
+        decision === "post",
+      );
+  };
+
+  const openNote = (prefill?: string) => {
+    if (!current) return;
+    if (prefill !== undefined)
+      updateDraft(
+        current.id,
+        (draft) => ({ ...draft, feedback: prefill }),
+        false,
+      );
+    setNoteOpen((prev) => ({ ...prev, [current.id]: true }));
+    requestAnimationFrame(() => {
+      const node = noteRef.current;
+      if (!node) return;
+      node.focus();
+      node.setSelectionRange(node.value.length, node.value.length);
+    });
+  };
+
+  const sendDiscuss = (decided: Record<string, FindingDraft>) => {
+    if (busy) return;
+    if (submittable && !streaming) {
+      setQueuedSend(false);
+      onSubmit(buildDiscussResponse(session, decided));
+    } else {
+      setQueuedSend(true);
+    }
+  };
+
+  const saveNote = (send: boolean) => {
+    if (!current) return;
+    const latest = effectiveDraft(
+      localRef.current,
+      sessionRef.current,
+      current,
+    );
+    if (!latest.feedback.trim()) return;
+    const next = updateDraft(
+      current.id,
+      (draft) => ({ ...draft, decision: "discuss" }),
+      true,
+    );
+    if (!next) return;
+    setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
+    const decided = { ...drafts, [current.id]: next };
+    if (send) sendDiscuss(decided);
+    else advanceFrom(current.id, decided, false);
+  };
+
+  const unverified = useMemo(
+    () => unverifiedBlocking(session, drafts),
+    [session, drafts],
+  );
+
+  const askVerify = () => {
+    const decided = { ...drafts };
+    for (const finding of unverified) {
+      const next = updateDraft(
+        finding.id,
+        (draft) => ({
+          ...draft,
+          decision: "discuss",
+          feedback: draft.feedback.trim() ? draft.feedback : VERIFY_NOTE,
+          feedbackScope: "finding",
+        }),
+        true,
+      );
+      if (next) decided[finding.id] = next;
+    }
+    sendDiscuss(decided);
+  };
+
+  // Queued Discuss notes go out once the last finding arrives.
+  useEffect(() => {
+    if (!queuedSend || !submittable || streaming || busy) return;
+    if (counts.discuss === 0) {
+      setQueuedSend(false);
+      return;
+    }
+    setQueuedSend(false);
+    onSubmit(buildDiscussResponse(session, drafts));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queuedSend, submittable, streaming, busy]);
+
+  // Submission hold --------------------------------------------------------
+
+  const reviewEvent = envelope.event;
+  const gatedEvent = reviewEvent === "REQUEST_CHANGES" && unverified.length > 0;
+  // Approved comments GitHub would reject: an empty body, or a line the
+  // diff doesn't show (checked once that finding's code has loaded).
+  const postProblems: Record<string, string> = {};
+  for (const finding of findings) {
+    const draft = drafts[finding.id]!;
+    if (isWithdrawn(finding, draft) || draft.decision !== "post") continue;
+    const reason = approveBlockedReason(
+      draft,
+      codes.read(finding)?.code ?? null,
+    );
+    if (reason) postProblems[finding.id] = reason;
+  }
+  const blockedReason =
+    submitBlockedReason(reviewEvent, counts, envelope.summary) ??
+    (Object.keys(postProblems).length > 0
+      ? "Fix or skip the approved comments that can't post."
+      : gatedEvent
+        ? "Request changes needs every blocking comment verified first."
+        : null);
+  const hasNotes = counts.discuss > 0;
+  const canPost =
+    submittable &&
+    !streaming &&
+    !busy &&
+    !blockedReason &&
+    !gatedEvent &&
+    !hold;
+
+  const startSubmit = () => {
+    if (hasNotes) {
+      sendDiscuss(drafts);
+      return;
+    }
+    if (!canPost) return;
+    for (const id of [...saveTimers.current.keys()]) flushSave(id);
+    if (envelopeTimer.current !== null) saveEnvelope();
+    const next = {
+      remaining: UNDO_SECONDS,
+      response: buildSubmitResponse(session, drafts, envelope),
+    };
+    holdRef.current = next;
+    setHold(next);
+    requestAnimationFrame(() => undoRef.current?.focus());
+  };
+
+  useEffect(() => {
+    if (!hold) return;
+    if (hold.remaining <= 0) {
+      setHold(null);
+      setExpanded(false);
+      onSubmit(hold.response);
+      return;
+    }
+    const timer = window.setTimeout(
+      () =>
+        setHold((prev) =>
+          prev ? { ...prev, remaining: prev.remaining - 1 } : prev,
+        ),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold]);
+
+  // Code -----------------------------------------------------------------
+
+  const freshEntry = current ? codes.read(current) : null;
+  const freshCode = freshEntry?.code ?? null;
+  const displayCode =
+    freshCode ??
+    (current && !freshEntry?.error
+      ? codes.lastFor(current.orientation.path)
+      : null);
+  const peekEntry =
+    current && peek && peek.path !== current.orientation.path
+      ? codes.read(current, peek.path)
+      : null;
+  useEffect(() => {
+    if (!current) return;
+    codes.ensure(current);
+    const following = findings[stepIndex + 1];
+    if (following) codes.ensure(following);
+    if (peek && peek.path !== current.orientation.path)
+      codes.ensure(current, peek.path);
+  }, [codes, current, findings, stepIndex, peek]);
+
+  const setPeek = (next: Peek | null) => {
+    if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
+    peekTimer.current = null;
+    if (next) setPeekState(next);
+    else
+      peekTimer.current = window.setTimeout(() => {
+        peekTimer.current = null;
+        setPeekState(null);
+      }, PEEK_CLEAR_MS);
+  };
+
+  // A finding opens on the diff unless the diff can't show its anchored
+  // lines; then it opens on the whole file, where they are highlighted. A
+  // view the reviewer picked for this finding stays.
+  const chosenCodeView = current ? codeViewFor[current.id] : undefined;
+  const effectiveCodeView: CodeView = (() => {
+    const preferred = chosenCodeView ?? codeView;
+    if (preferred !== "diff" || !displayCode || !current || !currentDraft)
+      return preferred;
+    if (!displayCode.patch) return "file";
+    if (chosenCodeView) return "diff";
+    const range = anchorRange(current, currentDraft);
+    const hasFile = (displayCode.files.new ?? displayCode.files.old) !== null;
+    return hasFile && !patchShowsRange(displayCode.patch, range.side, range)
+      ? "file"
+      : "diff";
+  })();
+  const chooseCodeView = (view: CodeView) => {
+    setCodeView(view);
+    if (current) setCodeViewFor((prev) => ({ ...prev, [current.id]: view }));
+  };
+
+  // Comment --------------------------------------------------------------
+
+  const setComment = (comment: PrReviewComment) => {
+    if (!current) return;
+    updateDraft(current.id, (draft) => ({ ...draft, comment }), false);
+  };
+  const commentView: CommentView = current
+    ? (commentViews[current.id] ?? "preview")
+    : "preview";
+  const setCommentView = (view: CommentView) => {
+    if (!current) return;
+    setCommentViews((prev) => ({ ...prev, [current.id]: view }));
+  };
+  const adjustAnchor = (direction: AnchorMove) => {
+    if (!current || !currentDraft) return;
+    const target = currentDraft.comment.target;
+    if (target.kind !== "line" || !freshCode) return;
+    const next = moveAnchor(
+      target,
+      freshCode.commentable[target.side],
+      direction,
+    );
+    if (next !== target) setComment({ ...currentDraft.comment, target: next });
+  };
+
+  const openFile = () => {
+    if (!current || !currentDraft) return;
+    const target = currentDraft.comment.target;
+    const line =
+      target.kind === "line" ? target.line : current.orientation.line;
+    const start =
+      target.kind === "line" ? (target.startLine ?? target.line) : line;
+    if (environmentId) {
+      const opened = navigate.experimental_openFilePreview({
+        target: {
+          kind: "workspace",
+          environmentId,
+          path: current.orientation.path,
+          experimental_ref: session.pullRequest.headSha,
+        },
+        location: {
+          kind: "range",
+          startLine: Math.min(start, line),
+          endLine: Math.max(start, line),
+        },
+      });
+      if (opened !== false) return;
+    }
+    const url = githubBlobUrl(
+      session.pullRequest,
+      current.orientation.path,
+      line,
+      start,
+      current.orientation.side,
+    );
+    if (url) navigate.openUrl(url);
+  };
+
+  // Keyboard -------------------------------------------------------------
+
+  const primary = () => {
+    if (step.kind === "submit") startSubmit();
+    else if (current && noteOpen[current.id]) {
+      if (currentDraft?.feedback.trim()) saveNote(false);
+      else noteRef.current?.focus();
+    } else decide("post", { advance: true });
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (holdRef.current) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelHold();
+      }
+      return;
+    }
+    const repeatable = REPEATABLE_KEYS.has(event.key.toLowerCase());
+    if (event.repeat && !repeatable) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      primary();
+      return;
+    }
+    if (isTypingTarget(event.target)) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const bracket =
+      event.key === "[" || event.key === "{" || event.code === "BracketLeft"
+        ? "left"
+        : event.key === "]" ||
+            event.key === "}" ||
+            event.code === "BracketRight"
+          ? "right"
+          : null;
+    if (bracket && step.kind === "finding") {
+      event.preventDefault();
+      adjustAnchor(
+        bracket === "left"
+          ? event.shiftKey
+            ? "extendUp"
+            : "up"
+          : event.shiftKey
+            ? "extendDown"
+            : "down",
+      );
+      return;
+    }
+    if (event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    const onFinding = step.kind === "finding" && current !== null;
+    const handled = (() => {
+      switch (key) {
+        case "j":
+          move(1);
+          return true;
+        case "k":
+          move(-1);
+          return true;
+        case "g":
+          select({ kind: "submit" });
+          return true;
+        case "a":
+          if (!onFinding) return false;
+          decide("post", { advance: true });
+          return true;
+        case "s":
+          if (!onFinding) return false;
+          decide("skip", { advance: true });
+          return true;
+        case "d":
+          if (!onFinding || isWithdrawn(current, currentDraft!)) return false;
+          openNote();
+          return true;
+        case "e":
+          if (!onFinding) return false;
+          setCommentView("markdown");
+          requestAnimationFrame(() => commentRef.current?.focus());
+          return true;
+        case "p":
+          if (!onFinding) return false;
+          setCommentView("preview");
+          return true;
+        case "o":
+          if (!onFinding) return false;
+          openFile();
+          return true;
+        default:
+          return false;
+      }
+    })();
+    if (handled) event.preventDefault();
+  };
+
+  // Render ---------------------------------------------------------------
+
+  const heading = `Review comments for ${pullRequestLabel(session.pullRequest)}`;
+  const undecidedCount = counts.undecided;
+  const disabled = busy || hold !== null;
+  const waitingOnAgent = !streaming && !submittable;
+
+  const footerStatus = hold ? (
+    <span
+      role="status"
+      aria-live="polite"
+      className="text-[13px] font-medium tabular-nums text-(--ws-needs-input-text)"
+    >
+      Submitting in {hold.remaining} s
+    </span>
+  ) : busy ? (
+    <span
+      role="status"
+      className="flex items-center gap-1.5 text-[13px] text-muted-foreground"
+    >
+      <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+      Sending
+    </span>
+  ) : waitingOnAgent ? (
+    <span role="status" className="text-[13px] text-muted-foreground">
+      Waiting for the agent's reply
+    </span>
+  ) : null;
+
+  const footerError = error ?? saveError;
+  const approveReason =
+    current && currentDraft
+      ? approveBlockedReason(currentDraft, freshCode)
+      : null;
+
+  const renderFooter = (inDialog: boolean) => (
+    <div
+      className={cn(
+        "mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) px-4 py-1.5",
+        inDialog
+          ? "-mx-4 -mb-4 rounded-b-lg"
+          : "-mx-4 -mb-3 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)]",
+      )}
+    >
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+        disabled={busy}
+        onClick={() => {
+          cancelHold();
+          setExpanded(false);
+          onDismiss();
+        }}
+      >
+        Dismiss
+      </Button>
+      {footerError ? (
+        <p
+          role="alert"
+          className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+        >
+          {footerError}
+        </p>
+      ) : null}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        {footerStatus}
+        {hold ? (
+          <Button
+            ref={undoRef}
+            type="button"
+            size="sm"
+            variant="outline"
+            className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+            onClick={cancelHold}
+            aria-keyshortcuts="Escape"
+          >
+            Undo
+          </Button>
+        ) : step.kind === "submit" ? (
+          <>
+            {findings.length > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+                disabled={disabled}
+                onClick={() => move(-1)}
+              >
+                Back
+              </Button>
+            ) : null}
+            <Hint
+              label={
+                blockedReason ??
+                (streaming ? "Waiting for remaining findings" : "Submit")
+              }
+            >
+              <span>
+                <Button
+                  type="button"
+                  size="sm"
+                  className={FOOTER_BUTTON_CLASS}
+                  disabled={
+                    hasNotes
+                      ? disabled || streaming || (!submittable && !streaming)
+                      : !canPost
+                  }
+                  onClick={startSubmit}
+                  aria-keyshortcuts="Meta+Enter"
+                >
+                  {hasNotes
+                    ? notesLabel(counts.discuss)
+                    : submitLabel(reviewEvent, counts.inline)}
+                </Button>
+              </span>
+            </Hint>
+          </>
+        ) : current && currentDraft ? (
+          <>
+            <Hint
+              label={
+                <>
+                  Skip this finding<Keys>S</Keys>
+                </>
+              }
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-pressed={currentDraft.decision === "skip"}
+                aria-keyshortcuts="S"
+                className={cn(
+                  "bg-background/60",
+                  FOOTER_BUTTON_CLASS,
+                  currentDraft.decision === "skip" && "bg-accent",
+                )}
+                disabled={disabled}
+                onClick={() => decide("skip", { advance: true })}
+              >
+                {currentDraft.decision === "skip" ? "Skipped" : "Skip"}
+              </Button>
+            </Hint>
+            <Hint
+              label={
+                <>
+                  Ask the agent about this finding<Keys>D</Keys>
+                </>
+              }
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-pressed={currentDraft.decision === "discuss"}
+                aria-keyshortcuts="D"
+                className={cn(
+                  "bg-background/60",
+                  FOOTER_BUTTON_CLASS,
+                  currentDraft.decision === "discuss" && "bg-accent",
+                )}
+                disabled={disabled || isWithdrawn(current, currentDraft)}
+                onClick={() => openNote()}
+              >
+                Discuss
+              </Button>
+            </Hint>
+            <Hint
+              label={
+                approveReason ?? (
+                  <>
+                    Approve and go to the next finding<Keys>A</Keys>
+                  </>
+                )
+              }
+            >
+              <span>
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-pressed={currentDraft.decision === "post"}
+                  aria-keyshortcuts="A"
+                  className={FOOTER_BUTTON_CLASS}
+                  disabled={
+                    disabled ||
+                    advancing ||
+                    isWithdrawn(current, currentDraft) ||
+                    approveReason !== null
+                  }
+                  onClick={() => decide("post", { advance: true })}
+                >
+                  {currentDraft.decision === "post" ? (
+                    <Icon name="Check" className="size-3.5" aria-hidden />
+                  ) : null}
+                  {currentDraft.decision === "post"
+                    ? "Approved"
+                    : "Approve comment"}
+                </Button>
+              </span>
+            </Hint>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+
+  const renderStep = (inDialog: boolean) => {
+    if (step.kind === "submit") {
+      return (
+        <SubmitStep
+          session={session}
+          drafts={drafts}
+          counts={counts}
+          streaming={streaming}
+          envelope={envelope}
+          onEnvelope={updateEnvelope}
+          summaryView={summaryView}
+          onSummaryView={setSummaryView}
+          unverified={unverified}
+          postProblems={postProblems}
+          onAskVerify={askVerify}
+          onJump={(id) => select({ kind: "finding", id })}
+          firstUndecided={firstUndecidedId(session, drafts)}
+          queuedSend={queuedSend}
+          onCancelQueued={() => setQueuedSend(false)}
+          disabled={disabled}
+          tall={inDialog}
+        />
+      );
+    }
+    if (!current || !currentDraft) {
+      return (
+        <p className="m-0 flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+          <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
+          Waiting for the first finding
+        </p>
+      );
+    }
+    const noteIsOpen = noteOpen[current.id] === true;
+    return (
+      <FindingStep
+        session={session}
+        finding={current}
+        draft={currentDraft}
+        code={freshCode}
+        displayCode={displayCode}
+        codeLoading={
+          !freshEntry || (freshEntry.code === null && !freshEntry.error)
+        }
+        onRetryCode={freshEntry?.error ? () => codes.retry(current) : undefined}
+        codeView={effectiveCodeView}
+        onCodeView={chooseCodeView}
+        peek={peek}
+        peekCode={peekEntry?.code ?? null}
+        onPeek={setPeek}
+        commentView={commentView}
+        onCommentView={setCommentView}
+        onComment={setComment}
+        onRecheck={(note) => openNote(note)}
+        onRestore={() =>
+          updateDraft(
+            current.id,
+            (draft) => ({ ...draft, decision: "undecided", restored: true }),
+            true,
+          )
+        }
+        note={{
+          open: noteIsOpen,
+          feedback: currentDraft.feedback,
+          scope: currentDraft.feedbackScope,
+          undecidedCount,
+          canSendNow: submittable && !streaming,
+          noteRef,
+          onFeedback: (feedback) =>
+            updateDraft(current.id, (draft) => ({ ...draft, feedback }), false),
+          onScope: (feedbackScope: FeedbackScope) =>
+            updateDraft(
+              current.id,
+              (draft) => ({ ...draft, feedbackScope }),
+              true,
+            ),
+          onSave: () => saveNote(false),
+          onSend: () => saveNote(true),
+          onClose: () =>
+            setNoteOpen((prev) => ({ ...prev, [current.id]: false })),
+        }}
+        commentRef={commentRef}
+        environmentId={environmentId}
+        disabled={disabled}
+        tall={inDialog}
+      />
+    );
+  };
+
+  const renderSurface = (inDialog: boolean) => (
+    <div
+      data-ws-pr-review-form=""
+      data-advancing={advancing ? "" : undefined}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className={cn(
+        "flex min-h-0 flex-col text-foreground outline-none",
+        inDialog
+          ? "h-full flex-1"
+          : "max-h-[min(40rem,max(18rem,calc(100dvh-19rem)))]",
+      )}
+    >
+      <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
+          {heading}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => setExpanded(!inDialog)}
+          className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {inDialog ? "Collapse" : "Expand"}
+        </Button>
+      </div>
+      <div className={cn(inDialog && "min-[1100px]:hidden")}>
+        <FindingRail
+          session={session}
+          drafts={drafts}
+          step={step}
+          streaming={streaming}
+          onSelect={select}
+        />
+      </div>
+      <div className="flex min-h-0 flex-1 gap-4">
+        {inDialog ? (
+          <div className="hidden min-h-0 min-[1100px]:flex">
+            <FindingList
+              session={session}
+              drafts={drafts}
+              step={step}
+              streaming={streaming}
+              onSelect={select}
+            />
+          </div>
+        ) : null}
+        <div
+          ref={scrollRef}
+          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-1 pt-0.5"
+          onKeyDown={(event) => {
+            // Enter and Escape inside a field stay with that field.
+            if (
+              event.target !== event.currentTarget &&
+              isTypingTarget(event.target) &&
+              event.key === "Escape"
+            )
+              event.stopPropagation();
+          }}
+        >
+          {renderStep(inDialog)}
+        </div>
+      </div>
+      {renderFooter(inDialog)}
+    </div>
+  );
+
+  return (
+    <>
+      {expanded ? (
+        <div className="flex items-center justify-between gap-3 py-1 text-sm text-muted-foreground">
+          <span className="min-w-0 truncate">{heading}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setExpanded(false)}
+          >
+            Return to card
+          </Button>
+        </div>
+      ) : (
+        renderSurface(false)
+      )}
+      <Dialog open={expanded} onOpenChange={setExpanded}>
+        <DialogContent
+          hideCloseButton
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            // Escape undoes a pending submission rather than hiding it, and
+            // inside a field it leaves that field's mode, not the dialog.
+            if (holdRef.current) {
+              event.preventDefault();
+              cancelHold();
+            } else if (isTypingTarget(event.target)) event.preventDefault();
+          }}
+          className="flex h-[min(90dvh,60rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden border-(--ws-needs-input-border) bg-background p-4 sm:max-w-[80rem]"
+        >
+          <DialogTitle className="sr-only">{heading}</DialogTitle>
+          {expanded ? renderSurface(true) : null}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

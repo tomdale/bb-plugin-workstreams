@@ -1,0 +1,516 @@
+import { useEffect, useRef, useState } from "react";
+import { Button } from "../../components/ui/button";
+import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
+import { PrReviewHistoryCard } from "../../src/app/prReview/PrReviewHistory";
+import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
+import type {
+  PrReviewCode,
+  PrReviewSession,
+  PrReviewStoredFinding,
+} from "../../src/server/prReview/contracts";
+import type { PrReviewHistory } from "../../src/server/prReview/history";
+import {
+  GalleryControls,
+  GalleryNotes,
+  LiveExample,
+  Variant,
+  Variants,
+} from "../ExampleFrame";
+import type { GalleryExample } from "../examples";
+
+const PATH = "src/router/resolve.ts";
+const SOURCE = [
+  'import { LRUCache } from "./lru";',
+  'import type { EvaluationContext, FlagRule } from "./types";',
+  "",
+  "const cache = new LRUCache<string, boolean>({ max: 5_000, ttl: 0 });",
+  "",
+  "export function resolveFlag(",
+  "  flag: string,",
+  "  rules: readonly FlagRule[],",
+  "  context: EvaluationContext,",
+  "): boolean {",
+  "  const key = `${flag}:${context.userId}`;",
+  "  const hit = cache.get(key);",
+  "  if (hit !== undefined) return hit;",
+  "  const rule = rules.find((candidate) => matches(candidate, context));",
+  "  const value = rule ? Math.random() * 100 < rule.rollout : false;",
+  "  cache.set(key, value);",
+  "  return value;",
+  "}",
+].join("\n");
+const OLD = SOURCE.replace(
+  "  const key = `${flag}:${context.userId}`;\n",
+  "  const key = `${context.tenantId}:${flag}:${context.userId}`;\n",
+);
+const PATCH = `@@ -9,7 +9,7 @@ export function resolveFlag(
+   context: EvaluationContext,
+ ): boolean {
+-  const key = \`\${context.tenantId}:\${flag}:\${context.userId}\`;
++  const key = \`\${flag}:\${context.userId}\`;
+   const hit = cache.get(key);
+   if (hit !== undefined) return hit;
+   const rule = rules.find((candidate) => matches(candidate, context));`;
+
+function makeFinding(
+  id: string,
+  overrides: Partial<PrReviewStoredFinding>,
+): PrReviewStoredFinding {
+  return {
+    id,
+    title: "",
+    disposition: "blocking",
+    origin: "introduced",
+    orientation: {
+      path: PATH,
+      side: "RIGHT",
+      line: 11,
+      symbol: "resolveFlag",
+      context: "",
+    },
+    explanation: { steps: [] },
+    assessment: {
+      impact: "",
+      verification: { method: "static", finderModel: "claude-opus-4" },
+    },
+    comment: {
+      target: { kind: "line", path: PATH, side: "RIGHT", line: 11 },
+      body: "",
+    },
+    addedAt: 1,
+    revision: 1,
+    ...overrides,
+  };
+}
+
+const findings: PrReviewStoredFinding[] = [
+  makeFinding("tenant-key", {
+    title:
+      "Cache key drops the tenant, so one tenant's flag value serves another",
+    originCommit: "3f9c2e1",
+    orientation: {
+      path: PATH,
+      side: "RIGHT",
+      line: 11,
+      symbol: "resolveFlag",
+      context:
+        "`resolveFlag` memoizes each evaluation in a process-wide LRU. This pull request shortened the cache key.",
+    },
+    explanation: {
+      steps: [
+        {
+          text: "Tenant `north` resolves `beta-search` for user 7 and caches `true`.",
+          line: 11,
+        },
+        {
+          text: "Tenant `south` resolves the same flag for its user 7.",
+          line: 12,
+        },
+        {
+          text: "The lookup hits the `north` entry and returns `true`.",
+          line: 13,
+        },
+      ],
+    },
+    assessment: {
+      impact: "Flags leak across tenants, including kill switches.",
+      verification: {
+        method: "executed",
+        command: "npm test -- resolve.test.ts",
+        result: "1 failing: returns another tenant's cached value",
+        finderModel: "claude-opus-4",
+        verifierModel: "gpt-5",
+        verifierOutcome: "confirmed",
+      },
+      fix: "Restore `context.tenantId` as the key's first segment.",
+    },
+    comment: {
+      target: { kind: "line", path: PATH, side: "RIGHT", line: 11 },
+      body: "This key no longer includes `context.tenantId`, so two tenants with the same user ID share a cached result.",
+    },
+  }),
+  makeFinding("random-rollout", {
+    title:
+      "Percentage rollout uses Math.random, so a user's bucket changes per process",
+    disposition: "non_blocking",
+    origin: "inherited",
+    orientation: {
+      path: PATH,
+      side: "RIGHT",
+      line: 15,
+      symbol: "resolveFlag",
+      context: "Rollout picks a random number on each cache miss.",
+    },
+    explanation: {
+      steps: [
+        { text: "Two servers miss the cache for the same user.", line: 15 },
+        { text: "Each draws a different number.", line: 15 },
+      ],
+    },
+    assessment: {
+      impact: "Users flip between variants when they hit different servers.",
+      verification: { method: "static", finderModel: "claude-opus-4" },
+      fix: "Hash `flag` and `userId` into a stable bucket.",
+    },
+    comment: {
+      target: { kind: "line", path: PATH, side: "RIGHT", line: 15 },
+      body: "Consider a stable hash bucket here.",
+    },
+  }),
+  makeFinding("ttl-zero", {
+    title: "Does a ttl of 0 mean entries never expire?",
+    disposition: "question",
+    origin: "unknown",
+    orientation: {
+      path: PATH,
+      side: "RIGHT",
+      line: 4,
+      context: "The cache is created with `ttl: 0`.",
+    },
+    explanation: {
+      steps: [{ text: "The LRU treats `0` as no expiry.", line: 4 }],
+    },
+    assessment: {
+      impact: "Rule edits would never reach running servers.",
+      verification: { method: "static", finderModel: "claude-opus-4" },
+    },
+    comment: {
+      target: { kind: "line", path: PATH, side: "RIGHT", line: 4 },
+      body: "Is `ttl: 0` meant to disable expiry?",
+    },
+  }),
+  makeFinding("empty-rules", {
+    title: "No test covers an empty rule list",
+    disposition: "non_blocking",
+    orientation: {
+      path: PATH,
+      side: "RIGHT",
+      line: 14,
+      context: "An empty list takes the `false` branch.",
+    },
+    explanation: {
+      steps: [{ text: "`rules.find` returns undefined.", line: 14 }],
+    },
+    assessment: {
+      impact: "A regression here would ship silently.",
+      verification: { method: "static", finderModel: "claude-opus-4" },
+    },
+    comment: {
+      target: { kind: "file", path: PATH },
+      body: "Add a test for an empty rule list.",
+    },
+  }),
+];
+
+const baseSession: PrReviewSession = {
+  session: "gallery",
+  threadId: "gallery-thread",
+  pullRequest: {
+    repository: "kestrel-dev/flag-router",
+    number: 214,
+    headSha: "9b41d07c2e",
+    title: "Shorten flag cache keys",
+  },
+  status: "awaiting_review",
+  expectedCount: 4,
+  findings,
+  decisions: {},
+  summary: "Thanks for the cleanup. One blocking issue with cache keys.",
+  proposedEvent: "REQUEST_CHANGES",
+  envelope: {
+    event: "REQUEST_CHANGES",
+    summary: "Thanks for the cleanup. One blocking issue with cache keys.",
+  },
+  hidden: false,
+  updatedAt: 1,
+};
+
+function codeFor(id: string, moved = false): PrReviewCode {
+  return {
+    path: PATH,
+    patch: PATCH,
+    files: { old: OLD, new: SOURCE },
+    commentable: { LEFT: [9, 10, 11, 12], RIGHT: [9, 10, 11, 12, 13, 14, 15] },
+    threads:
+      id === "tenant-key"
+        ? [
+            {
+              id: "t1",
+              author: "lee",
+              body: "Was dropping the tenant intentional?",
+              createdAt: "2024-05-01",
+              line: 11,
+              side: "RIGHT",
+            },
+          ]
+        : [],
+    anchor: moved ? { status: "moved", movedTo: 13 } : { status: "current" },
+  };
+}
+
+const io = (moved = false) => ({
+  loadCode: async (id: string) => codeFor(id, moved),
+  saveDraft: async () => undefined,
+});
+
+function Card({
+  session,
+  streaming = false,
+  moved = false,
+  onResult,
+}: {
+  session: PrReviewSession;
+  streaming?: boolean;
+  moved?: boolean;
+  onResult: (text: string) => void;
+}) {
+  return (
+    <div className={QUESTION_CARD_CLASS}>
+      <PrReviewForm
+        session={session}
+        streaming={streaming}
+        submittable={!streaming}
+        {...io(moved)}
+        onSubmit={(response) =>
+          onResult(
+            `${response.outcome}: ${response.findings.filter((f) => f.decision === "post").length} comments`,
+          )
+        }
+        onDismiss={() => onResult("Dismissed")}
+        busy={false}
+      />
+    </div>
+  );
+}
+
+function StreamingDemo({ onResult }: { onResult: (text: string) => void }) {
+  const [count, setCount] = useState(1);
+  const timer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearInterval(timer.current);
+    },
+    [],
+  );
+  const start = () => {
+    setCount(1);
+    if (timer.current) window.clearInterval(timer.current);
+    timer.current = window.setInterval(() => {
+      setCount((value) => {
+        if (value >= findings.length && timer.current)
+          window.clearInterval(timer.current);
+        return Math.min(findings.length, value + 1);
+      });
+    }, 1500);
+  };
+  const streaming = count < findings.length;
+  return (
+    <div className="space-y-3">
+      <GalleryControls label="Streaming">
+        <Button type="button" variant="outline" onClick={start}>
+          Stream findings
+        </Button>
+      </GalleryControls>
+      <Card
+        session={{
+          ...baseSession,
+          status: streaming ? "streaming" : "awaiting_review",
+          findings: findings.slice(0, count),
+        }}
+        streaming={streaming}
+        onResult={onResult}
+      />
+    </div>
+  );
+}
+
+const revised: PrReviewSession = {
+  ...baseSession,
+  findings: [
+    {
+      ...findings[2]!,
+      revision: 2,
+      lastUserNote: "Check the LRU docs. I think 0 disables expiry.",
+      reply:
+        "Confirmed: `ttl: 0` disables expiry in this LRU. I rewrote the comment as a request.",
+      previousBody: "Is `ttl: 0` meant to disable expiry?",
+      comment: {
+        ...findings[2]!.comment,
+        body: "`ttl: 0` disables expiry, so rule edits never reach running servers. Set a TTL such as `60_000`.",
+      },
+    },
+  ],
+  expectedCount: 1,
+};
+
+const submitSession: PrReviewSession = {
+  ...baseSession,
+  decisions: {
+    "tenant-key": { findingId: "tenant-key", decision: "post", updatedAt: 2 },
+    "random-rollout": {
+      findingId: "random-rollout",
+      decision: "post",
+      updatedAt: 2,
+    },
+    "ttl-zero": { findingId: "ttl-zero", decision: "skip", updatedAt: 2 },
+    "empty-rules": { findingId: "empty-rules", decision: "post", updatedAt: 2 },
+  },
+  findings: findings.map((f) =>
+    f.id === "random-rollout" ? { ...f, disposition: "blocking" } : f,
+  ),
+};
+
+const historySubmitted: PrReviewHistory = {
+  kind: "pull-request-review",
+  status: "submitted",
+  session: "gallery",
+  pullRequest: baseSession.pullRequest,
+  review: {
+    event: "REQUEST_CHANGES",
+    body: baseSession.summary,
+    commitId: "9b41d07c2e",
+  },
+  findings: [
+    {
+      id: "tenant-key",
+      title: findings[0]!.title,
+      disposition: "blocking",
+      decision: "post",
+      edited: true,
+      path: PATH,
+      line: 11,
+      targetKind: "line",
+      commentBody: "Restore `context.tenantId` in this key.",
+      originalBody: findings[0]!.comment.body,
+    },
+    {
+      id: "random-rollout",
+      title: findings[1]!.title,
+      disposition: "non_blocking",
+      decision: "skip",
+      edited: false,
+    },
+  ],
+};
+
+const historyDiscuss: PrReviewHistory = {
+  kind: "pull-request-review",
+  status: "discuss",
+  session: "gallery",
+  pullRequest: baseSession.pullRequest,
+  findings: [
+    {
+      id: "ttl-zero",
+      title: findings[2]!.title,
+      disposition: "question",
+      decision: "discuss",
+      edited: false,
+      feedback: "Check the LRU docs.",
+      reply: "Confirmed: 0 disables expiry.",
+    },
+    {
+      id: "tenant-key",
+      title: findings[0]!.title,
+      disposition: "blocking",
+      decision: "post",
+      edited: false,
+    },
+  ],
+};
+
+function PrReviewExample() {
+  const [result, setResult] = useState<string | null>(null);
+  return (
+    <div className="space-y-5">
+      <LiveExample
+        name="PrReviewForm"
+        sources={["src/app/prReview/PrReviewForm.tsx"]}
+      >
+        <StreamingDemo onResult={setResult} />
+      </LiveExample>
+      <LiveExample
+        name="Review steps"
+        sources={[
+          "src/app/prReview/FindingStep.tsx",
+          "src/app/prReview/SubmitStep.tsx",
+        ]}
+      >
+        <Variants>
+          <Variant label="Streaming in progress" wide>
+            <Card
+              session={{
+                ...baseSession,
+                status: "streaming",
+                findings: findings.slice(0, 2),
+              }}
+              streaming
+              onResult={setResult}
+            />
+          </Variant>
+          <Variant label="Active finding" wide>
+            <Card session={baseSession} onResult={setResult} />
+          </Variant>
+          <Variant label="Revised after discussion" wide>
+            <Card session={revised} onResult={setResult} />
+          </Variant>
+          <Variant label="Moved head warning" wide>
+            <Card
+              session={{
+                ...baseSession,
+                session: "gallery-moved",
+                currentHeadSha: "c41e9a0f3b",
+              }}
+              moved
+              onResult={setResult}
+            />
+          </Variant>
+          <Variant label="Submit review" wide>
+            <Card
+              session={{ ...submitSession, session: "gallery-submit" }}
+              onResult={setResult}
+            />
+          </Variant>
+        </Variants>
+      </LiveExample>
+      <LiveExample
+        name="PrReviewHistoryCard"
+        sources={["src/app/prReview/PrReviewHistory.tsx"]}
+      >
+        <Variants>
+          <Variant label="Submitted">
+            <PrReviewHistoryCard record={historySubmitted} />
+          </Variant>
+          <Variant label="Discuss round">
+            <PrReviewHistoryCard record={historyDiscuss} />
+          </Variant>
+        </Variants>
+      </LiveExample>
+      {result ? (
+        <GalleryNotes>
+          <p role="status">{result}</p>
+        </GalleryNotes>
+      ) : null}
+    </div>
+  );
+}
+
+export const prReviewExample: GalleryExample = {
+  id: "pr-review",
+  title: "Pull request review comments",
+  group: "Components",
+  description:
+    "Streaming review stepper for drafting, discussing, and submitting GitHub review comments.",
+  source: `import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
+
+<PrReviewForm
+  session={session}
+  streaming={session.status === "streaming"}
+  submittable
+  loadCode={loadCode}
+  saveDraft={saveDraft}
+  onSubmit={submit}
+  onDismiss={dismiss}
+  busy={false}
+/>`,
+  render: () => <PrReviewExample />,
+};

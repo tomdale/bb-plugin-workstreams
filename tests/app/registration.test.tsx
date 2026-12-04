@@ -21,6 +21,10 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/prApproval/PrApprovalCard.tsx");
   const { PrApprovalHistoryInline } =
     await import("../../src/app/prApproval/PrApprovalHistory.tsx");
+  const { PrReviewInteraction } =
+    await import("../../src/app/prReview/PrReviewCard.tsx");
+  const { PrReviewHistoryInline } =
+    await import("../../src/app/prReview/PrReviewHistory.tsx");
   const { DeliveredQuestionCards } =
     await import("../../src/app/question/DeliveredQuestion.tsx");
   const { AssistantReplyDebug } =
@@ -125,6 +129,15 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
       (entry) => entry.kind === "workstreams/pull-request-approval",
     )?.component,
   ).toBe(PrApprovalHistoryInline);
+  expect(
+    app.timelineRenderers.find(
+      (entry) => entry.kind === "workstreams/pull-request-review",
+    )?.component,
+  ).toBe(PrReviewHistoryInline);
+  expect(
+    app.pendingInteractions.find((entry) => entry.id === "pull-request-review")
+      ?.component,
+  ).toBe(PrReviewInteraction);
   for (const [id, component] of [
     ["delivered-questions", DeliveredQuestionCards],
     ["assistant-reply-debug", AssistantReplyDebug],

@@ -80,6 +80,12 @@ export function isScopedChange(payload: unknown): boolean {
 export const questionChannel = (threadId: string) => `question:${threadId}`;
 
 /**
+ * The channel that signals a thread's streaming PR review session changed:
+ * a finding streamed in, user saved a draft decision, or finalization started.
+ */
+export const prReviewChannel = (threadId: string) => `pr-review:${threadId}`;
+
+/**
  * The channel that signals a thread's archive eligibility may have changed
  * (a child or lifecycle dependent settled, reported completion, or started
  * new work). Only that thread's views listen to it.

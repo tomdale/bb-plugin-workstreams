@@ -168,7 +168,10 @@ describe("durable questions", () => {
     const history = await store().history(interaction.threadId);
     expect(history[0]?.status).toBe("answered");
     expect(
-      history[0]?.result && "answers" in history[0].result
+      history[0] &&
+        "result" in history[0] &&
+        history[0].result &&
+        "answers" in history[0].result
         ? history[0].result.answers
         : undefined,
     ).toEqual({ "Ship it?": "Tomorrow" });
@@ -274,7 +277,9 @@ describe("durable questions", () => {
       false,
     );
     expect(send).toHaveBeenCalledOnce();
-    const result = (await store().history(threadId))[0]!.result;
+    const record = (await store().history(threadId))[0]!;
+    if (!("result" in record)) throw new Error("Expected a question record");
+    const result = record.result;
     expect(send.mock.calls[0]).toEqual([
       expect.objectContaining({ threadId, mode: "auto" }),
     ]);
@@ -691,8 +696,12 @@ describe("durable questions", () => {
     expect(second).not.toBe(first);
     expect(store().pending("thread")?.id).toBe(second);
     const history = await store().history("thread");
-    expect(history.find((row) => row.id === first)?.status).toBe("superseded");
-    expect(history.find((row) => row.id === second)?.status).toBe("pending");
+    expect(history.find((row) => "id" in row && row.id === first)?.status).toBe(
+      "superseded",
+    );
+    expect(
+      history.find((row) => "id" in row && row.id === second)?.status,
+    ).toBe("pending");
     await host.harness.lifecycle.dispose();
   });
 
@@ -778,6 +787,7 @@ it.each([false, true])(
       await call;
     }
     const history = (await store().history(interaction.threadId))[0]!;
+    if (!("result" in history)) throw new Error("Expected a question record");
     expect(history.result).toMatchObject({
       questions: result.questions,
       answers: result.answers,
@@ -816,7 +826,7 @@ it.each([false, true])(
     ];
     const reconstructed = await store().history("other-thread");
     expect(reconstructed).toHaveLength(1);
-    expect(reconstructed[0]!.result).toEqual(history.result);
+    expect(reconstructed[0]).toMatchObject({ result: history.result });
     expect(await store().history("other-thread")).toEqual(reconstructed);
     await host.harness.lifecycle.dispose();
   },

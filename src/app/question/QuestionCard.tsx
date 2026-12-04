@@ -26,9 +26,18 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
-import { isPrApprovalPayload } from "../../server/questions/pending-contracts.ts";
+import {
+  isPrApprovalPayload,
+  isPrReviewPayload,
+} from "../../server/questions/pending-contracts.ts";
 import { QuestionForm } from "./question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
+import {
+  PrReviewSurface,
+  type PrReviewPending,
+} from "../prReview/PrReviewCard.tsx";
+import { useLiveReview } from "../prReview/active.ts";
+import { usePrReviewSession } from "../prReview/store.ts";
 import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
 import { usePendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -102,6 +111,17 @@ export function QuestionAnchor() {
   };
   const recoverable = Boolean(pending?.recoverable) && !native;
   const showsCard = recoverable && !pending?.hidden;
+  // A pull request review card opens with its first streamed finding and
+  // stays this banner's one mounted card through finalization and recovery.
+  const prReview: PrReviewPending | null =
+    pending && isPrReviewPayload(pending.payload)
+      ? (pending as PrReviewPending)
+      : null;
+  const activeReview = usePrReviewSession(threadId);
+  const liveReview = useLiveReview(threadId);
+  const showsReview = Boolean(
+    threadId && (prReview || activeReview || liveReview),
+  );
   useEffect(() => {
     if (!recoverable || !pending) return;
     // Only a recoverable question leaves the composer free to send: BB blocks
@@ -150,7 +170,14 @@ export function QuestionAnchor() {
   return (
     <div ref={anchorRef} className="contents">
       <QuestionComposerPickers anchor={anchor} thread={thread} />
-      {showsCard && pending ? (
+      {showsReview && threadId ? (
+        <PrReviewSurface
+          threadId={threadId}
+          pending={prReview}
+          native={native}
+        />
+      ) : null}
+      {prReview ? null : showsCard && pending ? (
         isPrApprovalPayload(pending.payload) ? (
           <div
             className={QUESTION_CARD_CLASS}
@@ -180,7 +207,9 @@ export function QuestionAnchor() {
             <QuestionForm
               key={pending.id}
               persistenceKey={pending.id}
-              questions={pending.payload.questions}
+              questions={
+                "questions" in pending.payload ? pending.payload.questions : []
+              }
               disabled={busy}
               cancelDisabled={busy}
               onSubmit={(answers) => void recover({ answers }, false)}
@@ -190,7 +219,7 @@ export function QuestionAnchor() {
           </div>
         )
       ) : null}
-      {pending?.hidden ? (
+      {pending?.hidden && !prReview ? (
         // Like Show recap: a zero-height anchor whose button floats over the
         // thread's bottom edge and takes no space of its own.
         <div className="relative mx-auto h-0 w-full max-w-4xl">

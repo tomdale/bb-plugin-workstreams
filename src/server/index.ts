@@ -56,6 +56,14 @@ import { WaitingWatchdog } from "./waitingWatchdog.ts";
 import { ChangeFeed } from "./changes.ts";
 import { archiveChannel, type StateSlice } from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
+import {
+  PR_REVIEW_RENDERER_ID,
+  type PrReviewCode,
+  type PrReviewTarget,
+} from "./prReview/contracts.ts";
+import { reviewTarget } from "./prReview/target.ts";
+import { registerPrReviewTools } from "./prReview/tool.ts";
+import { PrReviewSessionStore } from "./prReview/session-store.ts";
 import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
 import { existingPrUrl, registerPrApprovalTool } from "./prApproval/tool.ts";
@@ -610,8 +618,14 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.onDispose(() => starts.dispose());
   bb.onDispose(() => analyzer.dispose());
-  const questions = new QuestionStore(db, bb, (threadId) =>
-    notify({ slices: ["questions"], threadIds: [threadId] }),
+  const reviewSessions = new PrReviewSessionStore(db, (channel, value) =>
+    bb.realtime.publish(channel, value),
+  );
+  const questions = new QuestionStore(
+    db,
+    bb,
+    (threadId) => notify({ slices: ["questions"], threadIds: [threadId] }),
+    reviewSessions,
   );
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
@@ -760,6 +774,19 @@ export default async function plugin(bb: BbPluginApi) {
   const pullRequestStore = new PullRequestStore(db);
   const prWatchStore = new PrWatchStore(db);
   let watchSummaries = prWatchStore.activeSummaries();
+  const activeCheckout = async (threadId: string) => {
+    const thread = await bb.sdk.threads.get({ threadId });
+    if (!thread.environmentId) return null;
+    const env = await bb.sdk.environments.get({
+      environmentId: thread.environmentId,
+    });
+    if (!env.hostId || !env.path) return null;
+    const machine = await bb.sdk.hosts.get({ hostId: env.hostId });
+    return machine.status === "connected" &&
+      machine.lifecycle.phase === "active"
+      ? { hostId: env.hostId, path: env.path }
+      : null;
+  };
   registerQuestionTool(bb, questions);
   registerPrApprovalTool(
     bb,
@@ -822,18 +849,8 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     async (pr, threadId, signal) => {
-      const thread = await bb.sdk.threads.get({ threadId });
-      if (!thread.environmentId) return null;
-      const environment = await bb.sdk.environments.get({
-        environmentId: thread.environmentId,
-      });
-      if (!environment.hostId || !environment.path) return null;
-      const machine = await bb.sdk.hosts.get({ hostId: environment.hostId });
-      if (
-        machine.status !== "connected" ||
-        machine.lifecycle.phase !== "active"
-      )
-        return null;
+      const environment = await activeCheckout(threadId);
+      if (!environment) return null;
       const response = await hostRpc.call(
         "readBranchEvidence",
         {
@@ -847,6 +864,31 @@ export default async function plugin(bb: BbPluginApi) {
     },
     (threadId, urls) => linkNamedPullRequests(threadId, urls, "approval"),
   );
+  const cachedReview = (pr: PrReviewTarget) =>
+    pullRequestStore.findByUrl(reviewTarget(pr).url)?.item;
+  registerPrReviewTools({
+    bb,
+    store: questions,
+    sessionStore: reviewSessions,
+    lookupContext: async (pr, threadId, signal) => {
+      try {
+        const env = await activeCheckout(threadId);
+        if (env)
+          return await hostRpc.call(
+            "readReviewContext",
+            {
+              repository: pr.repository,
+              number: pr.number,
+              ...(pr.url ? { url: pr.url } : {}),
+            },
+            { hostId: env.hostId, timeoutMs: 3500, signal },
+          );
+      } catch {
+        /* Use the tracked head when GitHub is unavailable. */
+      }
+      return { currentHeadSha: cachedReview(pr)?.headRefOid || undefined };
+    },
+  });
   const presentations = new PresentationStore(db);
   let presentationEnabled = loadPresentationPrefs(db).enabled;
   /**
@@ -1518,7 +1560,8 @@ export default async function plugin(bb: BbPluginApi) {
       interaction.origin?.kind === "plugin" &&
       interaction.origin.pluginId === bb.pluginId &&
       (interaction.origin.rendererId === ASK_USER_QUESTION_RENDERER_ID ||
-        interaction.origin.rendererId === PR_APPROVAL_RENDERER_ID)
+        interaction.origin.rendererId === PR_APPROVAL_RENDERER_ID ||
+        interaction.origin.rendererId === PR_REVIEW_RENDERER_ID)
     ) {
       const durableId =
         interaction.payload.kind === "plugin" &&
@@ -1542,6 +1585,7 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamChoice.forget(thread.id);
     recaps.forget(thread.id);
     questions.forget(thread.id);
+    reviewSessions.deleteByThread(thread.id);
     service.forget(thread.id);
     workstreamStore.forget(thread.id);
     projectAssociations.forget(thread.id);
@@ -1948,6 +1992,88 @@ export default async function plugin(bb: BbPluginApi) {
             }
           : null,
       };
+    },
+    pr_review_active: ({ threadId }) => reviewSessions.getActive(threadId),
+    pr_review_session: ({ threadId, session }) =>
+      reviewSessions.get(threadId, session),
+    pr_review_save_draft: (input) => ({
+      ok: true as const,
+      session: reviewSessions.saveDraft(input),
+    }),
+    pr_review_code: async ({
+      threadId,
+      session,
+      findingId,
+      path: override,
+    }) => {
+      const s = reviewSessions.require(threadId, session);
+      const f = s.findings.find((f) => f.id === findingId);
+      if (!f) throw new Error("Unknown finding");
+      const draftTarget = s.decisions[findingId]?.comment?.target;
+      const target =
+        draftTarget?.kind === "line"
+          ? draftTarget
+          : f.comment.target.kind === "line"
+            ? f.comment.target
+            : f.orientation;
+      const path = override ?? target.path;
+      const message =
+        "Connect the machine with the review checkout and try again.";
+      let code: PrReviewCode = {
+        path,
+        patch: null,
+        files: { old: null, new: null },
+        threads: [],
+        commentable: { LEFT: [], RIGHT: [] },
+        anchor: { status: "unavailable", message },
+        error: message,
+      };
+      let cached: ReturnType<typeof cachedReview>;
+      try {
+        cached = cachedReview(s.pullRequest);
+      } catch {
+        /* A missing cached PR does not prevent local inspection. */
+      }
+      try {
+        const env = await activeCheckout(threadId);
+        if (env)
+          code = await hostRpc.call(
+            "readPrReviewCode",
+            {
+              workspacePath: env.path,
+              path,
+              ...(path === target.path
+                ? { side: target.side, line: target.line }
+                : {}),
+              headSha: s.pullRequest.headSha,
+              ...(s.pullRequest.baseSha
+                ? { baseSha: s.pullRequest.baseSha }
+                : {}),
+              number: s.pullRequest.number,
+              currentHeadSha:
+                cached?.headRefOid && cached.lastSuccessAt > s.updatedAt
+                  ? cached.headRefOid
+                  : s.currentHeadSha || cached?.headRefOid || null,
+            },
+            { hostId: env.hostId, timeoutMs: 3500 },
+          );
+      } catch {
+        /* Return an unavailable anchor if the host disconnected. */
+      }
+      code.threads = (cached?.reviewThreads ?? [])
+        .filter((t) => t.path === path)
+        .flatMap((t) =>
+          t.comments.map((c) => ({
+            id: c.id,
+            author: c.author ?? "Unknown",
+            body: c.body,
+            createdAt: c.createdAt ?? "",
+            line: t.line,
+            side: null,
+            resolved: t.isResolved,
+          })),
+        );
+      return code;
     },
     question_at: ({ threadId, interactionId }) =>
       questions.atInteraction(threadId, interactionId),

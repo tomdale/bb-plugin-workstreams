@@ -57,7 +57,10 @@ import {
   menuSurfaceClass,
 } from "../../primitives/menu.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
-import { isPrApprovalPayload } from "../../../server/questions/pending-contracts.ts";
+import {
+  isPrApprovalPayload,
+  isPrReviewPayload,
+} from "../../../server/questions/pending-contracts.ts";
 import {
   pullRequestCue,
   pullRequestShape,
@@ -771,11 +774,13 @@ function Prompt({
 }) {
   const pending = usePendingQuestion(threadId);
   const text = pending
-    ? isPrApprovalPayload(pending.payload)
-      ? pending.payload.pullRequests.length > 1
-        ? `Approve ${pending.payload.pullRequests.length} pull requests`
-        : `Approve PR: ${pending.payload.pullRequests[0]?.title ?? ""}`
-      : (pending.payload.questions[0]?.prompt ?? fallback)
+    ? isPrReviewPayload(pending.payload)
+      ? `Review comments for ${pending.payload.pullRequest.repository}#${pending.payload.pullRequest.number}`
+      : isPrApprovalPayload(pending.payload)
+        ? pending.payload.pullRequests.length > 1
+          ? `Approve ${pending.payload.pullRequests.length} pull requests`
+          : `Approve PR: ${pending.payload.pullRequests[0]?.title ?? ""}`
+        : (pending.payload.questions[0]?.prompt ?? fallback)
     : fallback;
   return text ? <RecapText text={text} typeClass={TEXT} /> : null;
 }

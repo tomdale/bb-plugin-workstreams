@@ -31,6 +31,7 @@ import {
 import type { RpcContract } from "../../server/contract.ts";
 import { recapHostFileLink } from "../../domain/recapFileLinks.ts";
 import { usePendingQuestion } from "../question/pending.ts";
+import { usePrReviewSession } from "../prReview/store.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { useThreadChanged } from "../useChanged.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
@@ -1930,7 +1931,13 @@ export function RecapCard() {
   const durableQuestion = usePendingQuestion(threadId);
   const nativeInteraction =
     useSidebarThread(threadId)?.hasPendingInteraction === true;
-  const hasPendingInteraction = Boolean(durableQuestion) || nativeInteraction;
+  // A pull request review card streaming findings holds the recap's place
+  // even after its turn ends, until the review is submitted or dismissed.
+  const prReview = usePrReviewSession(threadId);
+  const hasPendingInteraction =
+    Boolean(durableQuestion) ||
+    nativeInteraction ||
+    (prReview !== null && !prReview.hidden);
   // Archive is not offered for a thread the user is writing into, but the
   // recap stays readable until the message goes out. Only user drafting or
   // submitting declines the recap; `sending` defers Archive while a turn is

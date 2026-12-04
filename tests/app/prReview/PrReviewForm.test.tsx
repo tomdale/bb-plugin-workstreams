@@ -1,0 +1,591 @@
+// @vitest-environment jsdom
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrReviewForm } from "../../../src/app/prReview/PrReviewForm.tsx";
+import { CODE, finding, session } from "./fixtures.ts";
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function props(overrides: Record<string, unknown> = {}) {
+  return {
+    session: session([
+      finding("a"),
+      finding("b", { disposition: "non_blocking" }),
+    ]),
+    streaming: false,
+    submittable: true,
+    loadCode: vi.fn(async () => CODE),
+    saveDraft: vi.fn(async () => undefined),
+    onSubmit: vi.fn(),
+    onDismiss: vi.fn(),
+    busy: false,
+    ...overrides,
+  };
+}
+
+describe("PrReviewForm", () => {
+  it("shows the four beats and saves an approval immediately", async () => {
+    const p = props();
+    const view = renderSlot({ component: PrReviewForm }, p);
+    expect(
+      view.getByText("Review comments for kestrel-dev/flag-router#42"),
+    ).toBeTruthy();
+    expect(view.getByText("What happens")).toBeTruthy();
+    expect(view.getByText("Why it matters")).toBeTruthy();
+    expect(view.getByText("Blocking.")).toBeTruthy();
+    await waitFor(() => expect(view.getByText(/lee/)).toBeTruthy());
+    fireEvent.click(view.getByRole("button", { name: /Approve comment/ }));
+    expect(p.saveDraft).toHaveBeenCalledWith({
+      decision: expect.objectContaining({ findingId: "a", decision: "post" }),
+    });
+  });
+
+  it("streams findings into the same mounted form and keeps submission locked", () => {
+    const first = props({
+      session: session([finding("a")], {
+        status: "streaming",
+        expectedCount: 3,
+      }),
+      streaming: true,
+      submittable: false,
+    });
+    const view = renderSlot({ component: PrReviewForm }, first);
+    expect(view.getByText("1 of 3 ready")).toBeTruthy();
+    const form = view.container.querySelector("[data-ws-pr-review-form]");
+    view.rerender(
+      <PrReviewForm
+        {...first}
+        session={session([finding("a"), finding("b")], {
+          status: "streaming",
+          expectedCount: 3,
+        })}
+      />,
+    );
+    expect(view.getByText("2 of 3 ready")).toBeTruthy();
+    expect(view.container.querySelector("[data-ws-pr-review-form]")).toBe(form);
+    fireEvent.keyDown(form!, { key: "g" });
+    expect(view.getByText(/Waiting for remaining findings/)).toBeTruthy();
+    expect(
+      (view.getByRole("button", { name: "Post review" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("supports keyboard skip, Discuss notes, and suggestion insertion", async () => {
+    const p = props();
+    const view = renderSlot({ component: PrReviewForm }, p);
+    const form = view.container.querySelector("[data-ws-pr-review-form]")!;
+    await waitFor(() => expect(p.loadCode).toHaveBeenCalled());
+    await act(async () => {});
+    fireEvent.click(view.getByRole("button", { name: "Suggest change" }));
+    const textarea = view.getByLabelText(
+      "Comment markdown",
+    ) as HTMLTextAreaElement;
+    expect(textarea.value).toContain("```suggestion");
+    fireEvent.keyDown(form, { key: "d" });
+    const note = view.getByLabelText(
+      "Note to the agent",
+    ) as HTMLTextAreaElement;
+    fireEvent.change(note, { target: { value: "Is tenant always set?" } });
+    expect(view.getByRole("radio", { name: "All undecided" })).toBeTruthy();
+    fireEvent.keyDown(note, { key: "Enter", metaKey: true });
+    expect(p.saveDraft).toHaveBeenCalledWith({
+      decision: expect.objectContaining({
+        decision: "discuss",
+        feedback: "Is tenant always set?",
+      }),
+    });
+  });
+
+  it("holds submission for five seconds with Undo", async () => {
+    vi.useFakeTimers();
+    const p = props({
+      session: session([finding("a")], {
+        decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+      }),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    const form = view.container.querySelector("[data-ws-pr-review-form]")!;
+    fireEvent.keyDown(form, { key: "g" });
+    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Undo" }));
+    expect(view.queryByText(/Submitting in/)).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    for (let i = 0; i < 6; i += 1)
+      await act(async () => vi.advanceTimersByTime(1000));
+    expect(p.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: "submit",
+        review: expect.objectContaining({ event: "COMMENT" }),
+      }),
+    );
+  });
+
+  it("keeps Request changes selectable and gates only the submit button", () => {
+    const unverified = finding("a", {
+      assessment: {
+        ...finding("a").assessment,
+        verification: { method: "static", finderModel: "m" },
+      },
+    });
+    const p = props({
+      session: session([unverified], {
+        decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+      }),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(
+      view.container.querySelector("[data-ws-pr-review-form]")!,
+      { key: "g" },
+    );
+    expect(
+      view.queryByRole("button", { name: "Ask agent to verify" }),
+    ).toBeNull();
+    const radio = view.getByRole("radio", { name: /Request changes/ });
+    expect(radio.getAttribute("aria-disabled")).toBeNull();
+    fireEvent.click(radio);
+    expect(radio.getAttribute("aria-checked")).toBe("true");
+    expect(
+      (
+        view.getByRole("button", {
+          name: "Request changes with 1 comment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    const title = view.getByRole("button", { name: unverified.title });
+    expect(title.className).toContain("block");
+    fireEvent.click(view.getByRole("button", { name: "Ask agent to verify" }));
+    expect(p.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "discuss" }),
+    );
+  });
+
+  it("shows the agent's reply and revision diff", () => {
+    const revised = finding("a", {
+      reply: "Yes, tenant is required.",
+      lastUserNote: "Is tenant always set?",
+      previousBody: "Old body",
+      revision: 2,
+    });
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({ session: session([revised]) }),
+    );
+    expect(view.getByText("Your note")).toBeTruthy();
+    expect(view.getByText("Agent's reply")).toBeTruthy();
+    expect(view.queryByRole("button", { name: "Show changes" })).toBeNull();
+    fireEvent.click(view.getByRole("radio", { name: "Show changes" }));
+    expect(
+      view
+        .getByRole("radio", { name: "Show changes" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+});
+
+function formOf(view: ReturnType<typeof renderSlot>) {
+  return view.container.querySelector("[data-ws-pr-review-form]")!;
+}
+
+async function codeLoaded(p: ReturnType<typeof props>) {
+  await waitFor(() => expect(p.loadCode).toHaveBeenCalled());
+  await act(async () => {});
+}
+
+describe("PrReviewForm decisions", () => {
+  it("keeps a follow-up Discuss note on a revised finding across remounts", () => {
+    const revised = finding("a", {
+      revision: 2,
+      addedAt: 5000,
+      reply: "Tenant comes from the router.",
+      lastUserNote: "Is tenant always set?",
+    });
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([revised], {
+          decisions: {
+            a: {
+              findingId: "a",
+              decision: "discuss",
+              feedback: "What about cron jobs?",
+              revision: 2,
+              updatedAt: 6000,
+            },
+          },
+        }),
+      }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "d" });
+    expect(
+      (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
+    ).toBe("What about cron jobs?");
+  });
+
+  it("saves the revision and keeps a restored withdrawn finding restored", () => {
+    const withdrawn = finding("a", {
+      withdrawn: true,
+      withdrawnReason: "The router always sets it",
+    });
+    const p = props({ session: session([withdrawn]) });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.click(view.getByRole("button", { name: "Restore" }));
+    expect(p.saveDraft).toHaveBeenCalledWith({
+      decision: expect.objectContaining({
+        findingId: "a",
+        revision: 1,
+        restored: true,
+      }),
+    });
+    cleanup();
+    const again = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([withdrawn], {
+          decisions: {
+            a: {
+              findingId: "a",
+              decision: "undecided",
+              revision: 1,
+              restored: true,
+              updatedAt: 2000,
+            },
+          },
+        }),
+      }),
+    );
+    expect(again.queryByText(/The agent withdrew this finding/)).toBeNull();
+    expect(again.getByRole("button", { name: /Approve comment/ })).toBeTruthy();
+  });
+
+  it("blocks approving an empty comment", async () => {
+    const p = props();
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    fireEvent.keyDown(formOf(view), { key: "e" });
+    fireEvent.change(view.getByLabelText("Comment markdown"), {
+      target: { value: "   " },
+    });
+    const approve = view.getByRole("button", {
+      name: /Approve comment/,
+    }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(view.getByText(/Write a comment before approving/)).toBeTruthy();
+    fireEvent.keyDown(formOf(view), { key: "a" });
+    fireEvent.keyDown(formOf(view), { key: "Enter", metaKey: true });
+    expect(p.saveDraft).not.toHaveBeenCalledWith({
+      decision: expect.objectContaining({ decision: "post" }),
+    });
+  });
+
+  it("blocks Submit when an approved comment is empty", () => {
+    const p = props({
+      session: session(
+        [finding("a", { comment: { ...finding("a").comment, body: "" } })],
+        {
+          decisions: {
+            a: { findingId: "a", decision: "post", updatedAt: 2000 },
+          },
+        },
+      ),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(view.getByText(/Write a comment before approving/)).toBeTruthy();
+    expect(
+      (
+        view.getByRole("button", {
+          name: "Post 1 comment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
+  it("acts once per key press", () => {
+    const p = props();
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(formOf(view), { key: "s", repeat: true });
+    expect(p.saveDraft).not.toHaveBeenCalled();
+    fireEvent.keyDown(formOf(view), { key: "j", repeat: true });
+    expect(
+      view.container.querySelector('[data-ws-pr-review-finding="b"]'),
+    ).toBeTruthy();
+  });
+
+  it("ignores D on a withdrawn finding", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({ session: session([finding("a", { withdrawn: true })]) }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "d" });
+    expect(view.queryByLabelText("Note to the agent")).toBeNull();
+  });
+});
+
+describe("PrReviewForm anchors and code", () => {
+  it("opens the file when the diff doesn't show the anchored line", async () => {
+    const offHunk = finding("a", {
+      orientation: { ...finding("a").orientation, line: 2 },
+      comment: {
+        target: { kind: "file", path: "src/router/resolve.ts" },
+        body: "x",
+      },
+    });
+    const p = props({ session: session([offHunk]) });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    const codeView = within(
+      view.getByRole("radiogroup", { name: "Code view" }),
+    );
+    expect(
+      codeView
+        .getByRole("radio", { name: "File" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      view.getByTestId("bb-source-code").getAttribute("data-highlighted-lines"),
+    ).toBe("2-2");
+    fireEvent.click(codeView.getByRole("radio", { name: "Diff" }));
+    expect(
+      codeView
+        .getByRole("radio", { name: "Diff" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+  });
+
+  it("warns about a line outside the diff and blocks approving it", async () => {
+    const offDiff = finding("a", {
+      comment: {
+        ...finding("a").comment,
+        target: { ...finding("a").comment.target, line: 2 } as never,
+      },
+    });
+    const p = props({ session: session([offDiff]) });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    expect(view.getByText(/isn't in this pull request's diff/)).toBeTruthy();
+    expect(
+      (
+        view.getByRole("button", {
+          name: /Approve comment/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Use line 5" }));
+    expect(view.queryByText(/isn't in this pull request's diff/)).toBeNull();
+  });
+
+  it("asks the agent to recheck a moved line instead of re-anchoring it", async () => {
+    const p = props({
+      session: session([finding("a")], { currentHeadSha: "c41e9a0f3b" }),
+      loadCode: vi.fn(async () => ({
+        ...CODE,
+        anchor: { status: "moved" as const, movedTo: 9 },
+      })),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    expect(view.getByText(/moved to line 9/)).toBeTruthy();
+    expect(view.getByText("c41e9a0")).toBeTruthy();
+    expect(view.queryByRole("button", { name: /Move to line/ })).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Ask agent to recheck" }));
+    expect(
+      (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
+    ).toMatch(/moved to line 9 in c41e9a0/);
+  });
+
+  it("retries code that failed to load and reloads on a new head", async () => {
+    const loadCode = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(CODE);
+    const p = props({ session: session([finding("a")]), loadCode });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await waitFor(() =>
+      expect(view.getByText(/Couldn't load the code/)).toBeTruthy(),
+    );
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(view.getByText(/lee/)).toBeTruthy());
+    expect(loadCode).toHaveBeenCalledTimes(2);
+    view.rerender(
+      <PrReviewForm
+        {...p}
+        session={session([finding("a")], { currentHeadSha: "c41e9a0f3b" })}
+      />,
+    );
+    await waitFor(() => expect(loadCode).toHaveBeenCalledTimes(3));
+  });
+});
+
+describe("PrReviewForm submit step", () => {
+  it("names the step plainly and previews comments as plain text", () => {
+    const formatted = finding("a", {
+      comment: {
+        ...finding("a").comment,
+        body: "Add `context.tenantId` to the **key**, see [docs](https://x.dev).",
+      },
+    });
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([formatted], {
+          decisions: {
+            a: { findingId: "a", decision: "post", updatedAt: 2000 },
+          },
+        }),
+      }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(view.getByRole("heading", { name: "Submit review" })).toBeTruthy();
+    expect(
+      view.getByText("Add context.tenantId to the key, see docs."),
+    ).toBeTruthy();
+  });
+
+  it("adds to an existing pending review without offering a second one", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([finding("a")], {
+          existingPendingReview: {
+            id: 4,
+            commentCount: 2,
+            url: "https://github.com/kestrel-dev/flag-router/pull/42#pullrequestreview-4",
+          },
+        }),
+      }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(
+      view.queryByRole("radio", { name: "Start a new review" }),
+    ).toBeNull();
+    expect(view.getByText(/Approved comments join it/)).toBeTruthy();
+    expect(view.getByText("View it on GitHub")).toBeTruthy();
+  });
+
+  it("keeps the event and the summary independent", async () => {
+    vi.useFakeTimers();
+    const streamingSession = session([finding("a")], {
+      status: "streaming",
+      expectedCount: 2,
+      summary: "",
+      envelope: { event: "COMMENT", summary: "" },
+    });
+    const p = props({
+      session: streamingSession,
+      streaming: true,
+      submittable: false,
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    fireEvent.click(view.getByRole("radio", { name: /^Approve/ }));
+    expect(p.saveDraft).toHaveBeenLastCalledWith({
+      envelope: { event: "APPROVE", summary: "" },
+    });
+    view.rerender(
+      <PrReviewForm
+        {...p}
+        streaming={false}
+        submittable
+        session={{
+          ...streamingSession,
+          status: "awaiting_review",
+          summary: "Final summary.",
+          envelope: { event: "APPROVE", summary: "Final summary." },
+        }}
+      />,
+    );
+    expect(view.getByText("Final summary.")).toBeTruthy();
+    fireEvent.click(view.getByRole("radio", { name: "Markdown" }));
+    fireEvent.change(view.getByLabelText("Review summary markdown"), {
+      target: { value: "Edited." },
+    });
+    fireEvent.click(view.getByRole("radio", { name: /^Comment/ }));
+    expect(p.saveDraft).toHaveBeenLastCalledWith({
+      envelope: { event: "COMMENT", summary: "Edited." },
+    });
+    await act(async () => vi.advanceTimersByTime(1000));
+    expect(p.saveDraft).toHaveBeenLastCalledWith({
+      envelope: { event: "COMMENT", summary: "Edited." },
+    });
+  });
+
+  it("keeps a cleared summary cleared", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([finding("a")], {
+          summary: "Agent summary.",
+          envelope: { event: "COMMENT", summary: "" },
+        }),
+      }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(view.getByText("No summary.")).toBeTruthy();
+  });
+});
+
+describe("PrReviewForm submission hold", () => {
+  const approved = () =>
+    session([finding("a")], {
+      decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+    });
+
+  it("ignores shortcuts other than Escape during the hold", async () => {
+    vi.useFakeTimers();
+    const p = props({ session: approved() });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    fireEvent.keyDown(formOf(view), { key: "k" });
+    fireEvent.keyDown(formOf(view), { key: "Enter", metaKey: true });
+    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
+    expect(view.getByRole("heading", { name: "Submit review" })).toBeTruthy();
+    fireEvent.keyDown(formOf(view), { key: "Escape" });
+    expect(view.queryByText(/Submitting in/)).toBeNull();
+    for (let i = 0; i < 6; i += 1)
+      await act(async () => vi.advanceTimersByTime(1000));
+    expect(p.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hold with Escape in the expanded dialog and stays open", async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem("ws-pr-review:s1:expanded", "1");
+    sessionStorage.setItem("ws-pr-review:s1:step", "submit");
+    const p = props({ session: approved() });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
+    fireEvent.keyDown(view.getByRole("button", { name: "Undo" }), {
+      key: "Escape",
+    });
+    expect(view.queryByText(/Submitting in/)).toBeNull();
+    expect(view.getByRole("dialog")).toBeTruthy();
+    for (let i = 0; i < 6; i += 1)
+      await act(async () => vi.advanceTimersByTime(1000));
+    expect(p.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("leaves Markdown editing on Escape without closing the dialog", () => {
+    sessionStorage.setItem("ws-pr-review:s1:expanded", "1");
+    const view = renderSlot({ component: PrReviewForm }, props());
+    fireEvent.click(view.getByRole("radio", { name: "Markdown" }));
+    fireEvent.keyDown(view.getByLabelText("Comment markdown"), {
+      key: "Escape",
+    });
+    expect(view.queryByLabelText("Comment markdown")).toBeNull();
+    expect(view.getByRole("dialog")).toBeTruthy();
+  });
+});

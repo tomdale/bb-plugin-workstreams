@@ -943,6 +943,12 @@ export const MIGRATIONS = [
   "CREATE INDEX ws_pr_watch_thread ON ws_pr_watch(thread_id, status)",
   "CREATE INDEX ws_pr_watch_pr ON ws_pr_watch(pr_id, status)",
   "CREATE INDEX ws_pr_watch_expiry ON ws_pr_watch(expires_at) WHERE status = 'active' AND pending_wake IS NULL",
+  `CREATE TABLE ws_pr_review_session (
+    session TEXT PRIMARY KEY, thread_id TEXT NOT NULL, status TEXT NOT NULL,
+    data_json TEXT NOT NULL, updated_at INTEGER NOT NULL
+  )`,
+  "CREATE INDEX ws_pr_review_thread ON ws_pr_review_session(thread_id, updated_at)",
+  "ALTER TABLE ws_question ADD COLUMN review_history TEXT",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {
