@@ -443,7 +443,7 @@ export function Row({
         <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
           {pinBadgeEl}
           {statusSlotEl}
-          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {titleEl}
             {workstream ? (
               <span
@@ -528,7 +528,7 @@ export function Row({
           {titleEl}
           {workstream ? (
             <span
-              className="flex max-w-28 shrink-0 items-center"
+              className="flex max-w-28 shrink-0 self-center items-center"
               style={workstreamColorStyle(workstream.color) as CSSProperties}
             >
               <WorkstreamName

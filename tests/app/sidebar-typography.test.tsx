@@ -679,11 +679,11 @@ describe.skipIf(browserUnavailable)(
           });
 
         const rest = await measure();
-        // Workstream sits inline to the right of the title on the same line.
+        // Workstream sits inline to the right of the title, vertically centered.
         expect(rest.ws.x).toBeGreaterThan(rest.title.right);
-        expect(
-          Math.abs(rest.ws.bottom - rest.title.bottom),
-        ).toBeLessThanOrEqual(4);
+        const titleMid = (rest.title.y + rest.title.bottom) / 2;
+        const wsMid = (rest.ws.y + rest.ws.bottom) / 2;
+        expect(Math.abs(wsMid - titleMid)).toBeLessThanOrEqual(1);
         // PR badge sits on the bottom row aligned with the bottom of the description.
         expect(rest.prBadge.y).toBeGreaterThanOrEqual(rest.title.bottom);
         expect(
