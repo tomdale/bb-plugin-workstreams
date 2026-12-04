@@ -63,6 +63,15 @@ describe("workstreamChoicePrompt", () => {
     expect(prompt).toContain(
       "Project, checkout, and hints are evidence, not rules: when the requests name a different product, plugin, or tool, follow the named owner rather than the project.",
     );
+    expect(prompt).toContain(
+      "A workstream is only for work that builds, changes, fixes, or asks about that product, tool, or plugin itself",
+    );
+    expect(prompt).toContain(
+      "When a request spans unrelated priorities or personal triage across separate items with no single owning product, or when no supported owner is named, return null for both workstream and propose.",
+    );
+    expect(prompt).toContain(
+      "or null when no single product or area owns the work (unknown owner, using a tool or threads only as a method, or unrelated multi-item triage).",
+    );
     expect(prompt).not.toContain("current_workstream");
     expect(prompt).not.toContain("thread_digest");
   });

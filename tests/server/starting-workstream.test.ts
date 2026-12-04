@@ -195,9 +195,11 @@ describe("a new thread's first workstream", () => {
     await dispatch("t1", "Write the docs");
     await settle();
     // The start call asks title and workstream; here the workstream part fails,
-    // so the preview's workstream stands.
+    // so the preview's workstream stands. The provisional composer preview must
+    // not be fed back into the start call as <current_workstream>.
     expect(startCalls(w)).toHaveLength(1);
     expect(startCalls(w)[0]!.prompt).toContain("<workstream_tree>");
+    expect(startCalls(w)[0]!.prompt).not.toContain("<current_workstream>");
     expect(workstreamStore.assignment("t1")).toMatchObject({
       workstreamId: docs.id,
       provenance: "composer",

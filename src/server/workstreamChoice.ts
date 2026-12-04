@@ -168,12 +168,15 @@ export class WorkstreamChoice {
         workstreams,
         counts: this.counts(),
         hints: this.hints(thread, rawRequests, checkout),
-        current: assignment.label
-          ? {
-              label: assignment.label,
-              inherited: assignment.provenance === "inherited",
-            }
-          : null,
+        // A provisional composer preview does not anchor the start call as a
+        // settled current workstream.
+        current:
+          assignment.label && assignment.provenance !== "composer"
+            ? {
+                label: assignment.label,
+                inherited: assignment.provenance === "inherited",
+              }
+            : null,
         digest: options.digest ?? null,
       },
     };

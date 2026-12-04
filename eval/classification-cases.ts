@@ -217,6 +217,12 @@ const base: Case[] = [
     "Review change 482 using Prism. No product or change scope is available.",
     null,
   ],
+  [
+    "tool-method-triage",
+    "Checking open threads",
+    "Check existing Harbor threads and list what I still owe replies on before Friday's planning meeting.",
+    null,
+  ],
 ].map(([id, title, request, expected]) => ({
   id: id!,
   expected: expected ?? null,
@@ -355,8 +361,49 @@ const broadProduct: Workstream[] = [
   },
 ];
 
+const organizerWorkstreams: Workstream[] = [
+  ...workstreams,
+  {
+    id: "organizer",
+    name: "Workstream Organizer",
+    description:
+      "Harbor plugin that organizes threads by topic, maintains goal-based titles and turn status, and provides recaps and question cards.",
+    parentId: null,
+    aliases: [
+      "Harbor: Workstream Organizer: Organize",
+      "Harbor: Workstream Organizer: New Work",
+    ],
+  },
+];
+
 export const cases: Case[] = [
   ...base,
+  {
+    id: "multi-topic-triage",
+    warmOnly: true,
+    expected: null,
+    input: {
+      prompt: "Daily priorities",
+      project: null,
+      workstreams: organizerWorkstreams,
+      requests: [
+        "priorities: send Jordan (counsel) the requested contract docs, list blockers to unblock Sam's quarterly audit prep, check existing Harbor threads",
+      ],
+    },
+  },
+  {
+    id: "holdout-multi-topic-triage",
+    warmOnly: true,
+    expected: null,
+    input: {
+      prompt: "Morning priorities",
+      project: null,
+      workstreams: organizerWorkstreams,
+      requests: [
+        "Today's priorities: finish vendor security questionnaire for Priya, draft onboarding notes for Ben, and review my open Harbor threads.",
+      ],
+    },
+  },
   {
     id: "scope-first-child",
     warmOnly: true,
