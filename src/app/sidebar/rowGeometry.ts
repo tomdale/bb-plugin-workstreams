@@ -23,8 +23,8 @@ const ROW_HEIGHT_CLASS = {
  * draw at the compact size.
  *
  * Compact 1-line rows share one uniform height (`24px`) and title line height
- * (`16px`) for both root and nested child rows. Multi-line Micro-Dense rows
- * size themselves cleanly from their content lines.
+ * (`18px`) for both root and nested child rows. Multi-line rows size
+ * themselves cleanly from their content lines.
  */
 export function rowGeometry(options: {
   depth: number;
@@ -60,9 +60,9 @@ export function rowGeometry(options: {
         ]
       } items-center`;
 
-  // Micro-Dense type scale: 12px title on a 16px (`leading-4`) line across
-  // root, nested, and multi-line rows.
-  const leadingClass = "leading-4";
+  // Native BB sidebar scale: 13px title on an 18px (`leading-[18px]`) line
+  // across root, nested, and multi-line rows.
+  const leadingClass = "leading-[18px]";
 
   const compactActions = true;
 

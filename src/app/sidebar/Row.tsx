@@ -430,7 +430,7 @@ export function Row({
     return (
       <div
         className={cn(
-          "ws-row group/row relative flex flex-col gap-y-[1px] gap-x-1.5 rounded-md pt-[5px] pb-[6px] pr-2 text-[12px]",
+          "ws-row group/row relative flex flex-col gap-y-[1px] gap-x-1.5 rounded-md py-1.5 pr-2 text-[13px]",
           active && "ws-row-active",
         )}
         style={rowStyle}
@@ -458,7 +458,7 @@ export function Row({
         ) : null}
 
         {hasEyebrow && workstream ? (
-          <div className="ws-row-eyebrow ws-row-indent pointer-events-none relative flex h-[15px] min-w-0 items-center gap-1.5">
+          <div className="ws-row-eyebrow ws-row-indent pointer-events-none relative flex h-[15px] min-w-0 items-center gap-1.5 text-[11px] leading-[14px]">
             <span
               className="ws-hover-mask flex min-w-0 flex-1 items-center"
               style={workstreamColorStyle(workstream.color) as CSSProperties}
@@ -476,7 +476,7 @@ export function Row({
           </div>
         ) : null}
 
-        <div className="ws-row-title-line pointer-events-none relative flex h-[17px] min-w-0 items-center gap-1.5">
+        <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
           {pinBadgeEl}
           {statusSlotEl}
           <span
@@ -510,7 +510,7 @@ export function Row({
           hasEyebrow ? (
             <div
               className={cn(
-                "ws-row-sub ws-row-indent pointer-events-none relative min-h-[15px] text-[11px] font-normal leading-[15px]",
+                "ws-row-sub ws-row-indent pointer-events-none relative min-h-4 text-[12px] font-normal leading-4",
                 isUpNext ? "ws-upnext-clamp" : "truncate",
                 bright
                   ? "text-muted-foreground/85"
@@ -528,7 +528,7 @@ export function Row({
             >
               <span
                 className={cn(
-                  "ws-row-sub min-h-[15px] min-w-0 flex-1 text-[11px] font-normal leading-[15px]",
+                  "ws-row-sub min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
                   isUpNext ? "ws-upnext-clamp" : "truncate",
                   bright
                     ? "text-muted-foreground/85"
@@ -549,7 +549,7 @@ export function Row({
   return (
     <div
       className={cn(
-        "ws-row group/row relative flex gap-1.5 rounded-md pr-2 text-[12px]",
+        "ws-row group/row relative flex gap-1.5 rounded-md pr-2 text-[13px]",
         heightClass,
         active && "ws-row-active",
       )}

@@ -831,7 +831,7 @@ body:has([data-ws-suggestions])
   width: 100%;
   padding: 4px 8px 4px 5px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   color: var(--muted-foreground);
   cursor: pointer;
@@ -882,8 +882,8 @@ body:has([data-ws-suggestions])
   grid-column: 2 / 4;
   display: flex;
   gap: 8px;
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 15px;
   color: var(--muted-foreground);
 }
 .ws-pr-repository {
@@ -1316,7 +1316,7 @@ body:has([data-ws-suggestions])
 /* Weight comes from the row (semibold while unread) and line height
    from its geometry (`rowGeometry`). */
 .ws-text-thread {
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* The parent in an "Owner › Area" name wears its container's own color,

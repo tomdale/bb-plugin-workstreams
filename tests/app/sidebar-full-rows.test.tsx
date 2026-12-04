@@ -66,7 +66,7 @@ it("adds a description line in Full mode and keeps consistent row height when de
     .querySelector('[data-sidebar-thread-id="asks"]')!
     .closest(".ws-row")!;
   expect(askingRow.querySelector(".ws-row-title-line")?.className).toMatch(
-    /(^|\s)h-\[17px\](\s|$)/,
+    /(^|\s)h-\[19px\](\s|$)/,
   );
   // Workstream group rows omit the redundant workstream eyebrow.
   expect(askingRow.hasAttribute("data-eyebrow")).toBe(false);

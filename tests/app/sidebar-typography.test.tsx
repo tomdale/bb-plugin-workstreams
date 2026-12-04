@@ -50,12 +50,12 @@ const utilities = `@layer utilities {
   .items-start { align-items: flex-start; }
   .items-baseline { align-items: baseline; }
   .min-w-0 { min-width: 0; }
-  .min-h-\\[15px\\] { min-height: 15px; }
+  .min-h-4 { min-height: 1rem; }
   .h-5 { height: 1.25rem; }
   .h-6 { height: 1.5rem; }
   .h-7 { height: 1.75rem; }
   .h-\\[15px\\] { height: 15px; }
-  .h-\\[17px\\] { height: 17px; }
+  .h-\\[19px\\] { height: 19px; }
   .h-\\[21px\\] { height: 21px; }
   .size-5 { width: 1.25rem; height: 1.25rem; }
   .max-w-0 { max-width: 0; }
@@ -64,8 +64,6 @@ const utilities = `@layer utilities {
   .ml-auto { margin-left: auto; }
   .pr-2 { padding-right: 0.5rem; }
   .py-1\\.5 { padding-block: 0.375rem; }
-  .pt-\\[5px\\] { padding-top: 5px; }
-  .pb-\\[6px\\] { padding-bottom: 6px; }
   .group\\/row:hover .group-hover\\/row\\:max-w-6 { max-width: 1.5rem; }
   .group\\/row:hover .group-hover\\/row\\:ml-0 { margin-left: 0; }
   .group\\/row:hover .group-hover\\/row\\:opacity-100 { opacity: 1; }
@@ -80,7 +78,7 @@ const utilities = `@layer utilities {
   .font-semibold { font-weight: 600; }
   .leading-none { line-height: 1; }
   .leading-\\[14px\\] { line-height: 14px; }
-  .leading-\\[15px\\] { line-height: 15px; }
+  .leading-\\[18px\\] { line-height: 18px; }
   .leading-4 { line-height: 1rem; }
   .leading-5 { line-height: 1.25rem; }
   .leading-\\[1\\.2\\] { line-height: 1.2; }
@@ -200,15 +198,15 @@ describe.skipIf(browserUnavailable)(
         slot.lifecycle.unmount();
 
         for (const name of ["unread", "read", "active", "child", "twoLine"])
-          expect(type[name]!.size, name).toBe("12px");
+          expect(type[name]!.size, name).toBe("13px");
         expect(type.unread!.weight).toBe("600");
         expect(type.active!.weight).toBe("400");
         expect(type.read!.weight).toBe("400");
         expect(type.child!.weight).toBe("400");
-        expect(type.read!.line).toBe("16px");
-        expect(type.unread!.line).toBe("16px");
-        expect(type.child!.line).toBe("16px");
-        expect(type.twoLine!.line).toBe("16px");
+        expect(type.read!.line).toBe("18px");
+        expect(type.unread!.line).toBe("18px");
+        expect(type.child!.line).toBe("18px");
+        expect(type.twoLine!.line).toBe("18px");
         expect(type.rootRow!.height).toBe(SIDEBAR_GEOMETRY.row.rootHeight);
         expect(type.childRow!.height).toBe(SIDEBAR_GEOMETRY.row.childHeight);
         expect(type.rootRow!.height).toBe(type.childRow!.height);
