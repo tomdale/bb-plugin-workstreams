@@ -1,8 +1,10 @@
 /**
- * Accepted enhanced documents, one per assistant message. A row is written
- * once, after the document passed validation, and is read back unchanged on
- * every later view, so a reload or a scroll never calls a model again. A plan
- * document's outcome is kept beside it. Rows leave with their thread.
+ * Accepted enhanced documents, one per assistant message, plus the durable
+ * pending queue for compositions in progress or waiting on a concurrency slot.
+ * A document row is written once, after it passes validation, and is read back
+ * unchanged on every later view, so a reload or a scroll never calls a model
+ * again. A plan document's outcome is kept beside it. Rows leave with their
+ * thread.
  */
 import {
   isBriefDocument,
@@ -30,6 +32,22 @@ type OutcomeRow = {
   message_id: string;
   kind: string;
   message: string | null;
+};
+
+type PendingRow = {
+  message_id: string;
+  thread_id: string;
+  turn_id: string;
+  attempts: number;
+  created_at: number;
+};
+
+export type PendingPresentation = {
+  messageId: string;
+  threadId: string;
+  turnId: string;
+  attempts: number;
+  createdAt: number;
 };
 
 const outcomeOf = (row: OutcomeRow): PlanOutcome | null => {
@@ -84,7 +102,92 @@ export class PresentationStore {
     if (result.changes > 0 && isBriefDocument(entry.document)) {
       this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
     }
+    this.clearPending(entry.messageId);
     return result.changes > 0;
+  }
+
+  /**
+   * Records a message waiting for or running enhanced-response composition so a
+   * plugin reload can resume it. Keeps the original timestamp and attempt count
+   * if the message is already queued.
+   */
+  enqueuePending(entry: {
+    messageId: string;
+    threadId: string;
+    turnId: string;
+    createdAt?: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO ws_post_turn_pending (message_id, thread_id, turn_id, attempts, created_at)
+         VALUES (?, ?, ?, 0, ?) ON CONFLICT(message_id) DO NOTHING`,
+      )
+      .run(
+        entry.messageId,
+        entry.threadId,
+        entry.turnId,
+        entry.createdAt ?? Date.now(),
+      );
+  }
+
+  /** Increments and returns the recorded attempt count for a pending message. */
+  recordPendingAttempt(messageId: string): number {
+    this.db
+      .prepare(
+        "UPDATE ws_post_turn_pending SET attempts = attempts + 1 WHERE message_id = ?",
+      )
+      .run(messageId);
+    const row = this.db
+      .prepare("SELECT attempts FROM ws_post_turn_pending WHERE message_id = ?")
+      .get(messageId) as { attempts: number } | undefined;
+    return row?.attempts ?? 0;
+  }
+
+  /** Removes one message from the pending queue. */
+  clearPending(messageId: string): void {
+    this.db
+      .prepare("DELETE FROM ws_post_turn_pending WHERE message_id = ?")
+      .run(messageId);
+  }
+
+  /** Removes every pending composition for a thread without touching stored documents. */
+  clearPendingForThread(threadId: string): number {
+    return this.db
+      .prepare("DELETE FROM ws_post_turn_pending WHERE thread_id = ?")
+      .run(threadId).changes;
+  }
+
+  /** Pending compositions in FIFO order. */
+  listPending(): PendingPresentation[] {
+    const rows = this.db
+      .prepare(
+        `SELECT message_id, thread_id, turn_id, attempts, created_at
+         FROM ws_post_turn_pending
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all() as PendingRow[];
+    return rows.map((row) => ({
+      messageId: row.message_id,
+      threadId: row.thread_id,
+      turnId: row.turn_id,
+      attempts: row.attempts,
+      createdAt: row.created_at,
+    }));
+  }
+
+  /** Drops expired, exhausted, or already-stored pending entries. */
+  prunePending(options: { olderThan: number; maxAttempts: number }): number {
+    return this.db
+      .prepare(
+        `DELETE FROM ws_post_turn_pending
+         WHERE created_at < ?
+            OR attempts >= ?
+            OR EXISTS (
+              SELECT 1 FROM ws_post_turn_document d
+              WHERE d.message_id = ws_post_turn_pending.message_id
+            )`,
+      )
+      .run(options.olderThan, options.maxAttempts).changes;
   }
 
   /** True when a valid `BriefDocument` (`kind: "brief"`) is stored for this turn. */
@@ -215,12 +318,15 @@ export class PresentationStore {
     };
   }
 
-  /** Removes a thread's documents and plan outcomes; the documents removed. */
+  /** Removes a thread's documents, plan outcomes, and pending work; the documents removed. */
   forget(threadId: string): number {
     const prefix = `${threadId}:`;
     for (const key of [...this.briefTurns]) {
       if (key.startsWith(prefix)) this.briefTurns.delete(key);
     }
+    this.db
+      .prepare("DELETE FROM ws_post_turn_pending WHERE thread_id = ?")
+      .run(threadId);
     this.db
       .prepare("DELETE FROM ws_plan_outcome WHERE thread_id = ?")
       .run(threadId);

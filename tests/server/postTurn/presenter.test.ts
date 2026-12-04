@@ -22,6 +22,7 @@ import {
   DEFAULT_PRESENTATION_MODEL,
   type PresentationPrefs,
 } from "../../../src/domain/postTurn/prefs.ts";
+import { SpendCapError } from "../../../src/server/spendGuard.ts";
 import { CORRECTION, DEPLOYED_CHANGE } from "../../fixtures/postTurn.ts";
 import { eventLog } from "./events.ts";
 
@@ -241,6 +242,9 @@ describe("PostTurnPresenter", () => {
       goal?: () => string | null;
       digest?: () => string | null;
       pullRequests?: () => readonly PresentationPullRequest[];
+      now?: () => number;
+      retryDelayMs?: number;
+      sdk?: () => ReturnType<typeof sdkFor>;
     } = {},
   ) {
     const host = await createInitializedTestPluginHost();
@@ -257,32 +261,60 @@ describe("PostTurnPresenter", () => {
         })),
     );
     const warn = vi.fn();
-    const presenter = new PostTurnPresenter({
-      sdk: () => sdkFor(log),
-      store,
-      prefs: () => ({
-        enabled: true,
-        model: DEFAULT_PRESENTATION_MODEL,
-        ...options.prefs,
-      }),
-      compose,
-      title: () => "Summary model check",
-      ...(options.goal ? { goal: options.goal } : {}),
-      ...(options.digest ? { digest: options.digest } : {}),
-      ...(options.pullRequests ? { pullRequests: options.pullRequests } : {}),
-      workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
-      ...(options.recap ? { recap: options.recap } : {}),
-      changed,
-      log: { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() } as never,
-    });
-    disposers.push(async () => presenter.dispose());
+    const makePresenter = (
+      overrides: {
+        compose?: Compose;
+        prefs?: Partial<PresentationPrefs>;
+        now?: () => number;
+        retryDelayMs?: number;
+      } = {},
+    ) => {
+      const next = new PostTurnPresenter({
+        sdk: options.sdk ?? (() => sdkFor(log)),
+        store: new PresentationStore(db),
+        prefs: () => ({
+          enabled: true,
+          model: DEFAULT_PRESENTATION_MODEL,
+          ...options.prefs,
+          ...overrides.prefs,
+        }),
+        compose: overrides.compose ?? compose,
+        title: () => "Summary model check",
+        ...(options.goal ? { goal: options.goal } : {}),
+        ...(options.digest ? { digest: options.digest } : {}),
+        ...(options.pullRequests ? { pullRequests: options.pullRequests } : {}),
+        workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
+        ...(options.recap ? { recap: options.recap } : {}),
+        changed,
+        log: { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() } as never,
+        ...((overrides.now ?? options.now)
+          ? { now: overrides.now ?? options.now }
+          : {}),
+        ...((overrides.retryDelayMs ?? options.retryDelayMs !== undefined)
+          ? { retryDelayMs: overrides.retryDelayMs ?? options.retryDelayMs }
+          : {}),
+      });
+      disposers.push(async () => next.dispose());
+      return next;
+    };
+    const presenter = makePresenter();
     const thread = {
       id: THREAD,
       visibility: "visible",
       parentThreadId: null,
       archivedAt: null,
     };
-    return { store, log, changed, compose, presenter, thread, warn };
+    return {
+      db,
+      store,
+      log,
+      changed,
+      compose,
+      presenter,
+      makePresenter,
+      thread,
+      warn,
+    };
   }
 
   it("stores one document for a repeated idle event, under the turn's message", async () => {
@@ -469,29 +501,347 @@ describe("PostTurnPresenter", () => {
     expect(w.store.list(THREAD)).toEqual([]);
   });
 
-  it("skips a response while two compositions are running", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
+  it("queues responses past two concurrent compositions in FIFO order", async () => {
+    const gates = new Map<string, () => void>();
+    const order: string[] = [];
     const w = await setup({
-      compose: async () => {
-        await gate;
+      compose: async (req) => {
+        order.push(req.response);
+        await new Promise<void>((resolve) => gates.set(req.response, resolve));
         return { kind: "document", document: CORRECTION };
       },
     });
     w.log.turn("t1", "Updated `one.ts`.");
     const first = w.presenter.present(THREAD, "Updated `one.ts`.");
-    await vi.waitFor(() => expect(w.compose).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(order).toEqual(["Updated `one.ts`."]));
+
     w.log.turn("t2", "Updated `two.ts`.");
     const second = w.presenter.present(THREAD, "Updated `two.ts`.");
-    await vi.waitFor(() => expect(w.compose).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() =>
+      expect(order).toEqual(["Updated `one.ts`.", "Updated `two.ts`."]),
+    );
+
     w.log.turn("t3", "Updated `three.ts`.");
-    expect(await w.presenter.present(THREAD, "Updated `three.ts`.")).toEqual({
-      kind: "skipped",
-      reason: "Other compositions are running.",
+    const third = w.presenter.present(THREAD, "Updated `three.ts`.");
+    // A duplicate request for a queued message joins the queued work.
+    const thirdDup = w.presenter.present(THREAD, "Updated `three.ts`.");
+    await vi.waitFor(() =>
+      expect(w.store.listPending().map((row) => row.turnId)).toEqual([
+        "t1",
+        "t2",
+        "t3",
+      ]),
+    );
+
+    w.log.turn("t4", "Updated `four.ts`.");
+    const fourth = w.presenter.present(THREAD, "Updated `four.ts`.");
+    await vi.waitFor(() =>
+      expect(w.store.listPending().map((row) => row.turnId)).toEqual([
+        "t1",
+        "t2",
+        "t3",
+        "t4",
+      ]),
+    );
+    // Only two compositions run at once.
+    expect(order).toEqual(["Updated `one.ts`.", "Updated `two.ts`."]);
+
+    gates.get("Updated `one.ts`.")!();
+    expect(await first).toEqual({ kind: "stored", messageId: idOf("t1") });
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        "Updated `one.ts`.",
+        "Updated `two.ts`.",
+        "Updated `three.ts`.",
+      ]),
+    );
+
+    gates.get("Updated `two.ts`.")!();
+    expect(await second).toEqual({ kind: "stored", messageId: idOf("t2") });
+    await vi.waitFor(() =>
+      expect(order).toEqual([
+        "Updated `one.ts`.",
+        "Updated `two.ts`.",
+        "Updated `three.ts`.",
+        "Updated `four.ts`.",
+      ]),
+    );
+
+    gates.get("Updated `three.ts`.")!();
+    gates.get("Updated `four.ts`.")!();
+    expect(await Promise.all([third, thirdDup, fourth])).toEqual([
+      { kind: "stored", messageId: idOf("t3") },
+      { kind: "stored", messageId: idOf("t3") },
+      { kind: "stored", messageId: idOf("t4") },
+    ]);
+    expect(w.compose).toHaveBeenCalledTimes(4);
+    expect(w.store.list(THREAD)).toHaveLength(4);
+    expect(w.store.listPending()).toEqual([]);
+  });
+
+  it("removes a deleted thread's queued composition without blocking later waiters", async () => {
+    const logs = new Map([
+      ["thr_1", eventLog()],
+      ["thr_2", eventLog()],
+      ["thr_3", eventLog()],
+      ["thr_4", eventLog()],
+    ]);
+    const gates = new Map<string, () => void>();
+    const started: string[] = [];
+    const w = await setup({
+      sdk: () =>
+        ({
+          threads: {
+            events: {
+              list: (args: { threadId: string } & Record<string, unknown>) =>
+                logs.get(args.threadId)!.list(args as never),
+            },
+          },
+        }) as never,
+      compose: async (req) => {
+        started.push(req.threadId);
+        await new Promise<void>((resolve) => gates.set(req.threadId, resolve));
+        return { kind: "document", document: CORRECTION };
+      },
     });
+    logs.get("thr_1")!.turn("t1", "Updated `one.ts`.");
+    logs.get("thr_2")!.turn("t2", "Updated `two.ts`.");
+    logs.get("thr_3")!.turn("t3", "Updated `three.ts`.");
+    logs.get("thr_4")!.turn("t4", "Updated `four.ts`.");
+
+    const p1 = w.presenter.present("thr_1", "Updated `one.ts`.");
+    const p2 = w.presenter.present("thr_2", "Updated `two.ts`.");
+    await vi.waitFor(() => expect(started).toEqual(["thr_1", "thr_2"]));
+
+    const p3 = w.presenter.present("thr_3", "Updated `three.ts`.");
+    const p4 = w.presenter.present("thr_4", "Updated `four.ts`.");
+    await vi.waitFor(() =>
+      expect(w.store.listPending().map((r) => r.threadId)).toEqual([
+        "thr_1",
+        "thr_2",
+        "thr_3",
+        "thr_4",
+      ]),
+    );
+
+    w.presenter.forget("thr_3");
+    expect(await p3).toEqual({
+      kind: "skipped",
+      reason: "The thread is gone.",
+    });
+
+    gates.get("thr_1")!();
+    gates.get("thr_2")!();
+    await vi.waitFor(() =>
+      expect(started).toEqual(["thr_1", "thr_2", "thr_4"]),
+    );
+    gates.get("thr_4")!();
+    await Promise.all([p1, p2, p4]);
+    expect(w.store.list("thr_3")).toEqual([]);
+    expect(w.store.list("thr_4")).toHaveLength(1);
+    expect(w.store.listPending()).toEqual([]);
+  });
+
+  it("persists active and queued compositions across plugin reload and resumes in FIFO order", async () => {
+    const started: string[] = [];
+    const w = await setup({
+      compose: async (req) => {
+        started.push(req.response);
+        return await new Promise<ComposeResult>(() => {});
+      },
+    });
+    w.log.turn("t1", "Updated `one.ts`.");
+    const p1 = w.presenter.present(THREAD, "Updated `one.ts`.");
+    await vi.waitFor(() => expect(started).toEqual(["Updated `one.ts`."]));
+
+    w.log.turn("t2", "Updated `two.ts`.");
+    const p2 = w.presenter.present(THREAD, "Updated `two.ts`.");
+    await vi.waitFor(() =>
+      expect(started).toEqual(["Updated `one.ts`.", "Updated `two.ts`."]),
+    );
+
+    w.log.turn("t3", "Updated `three.ts`.");
+    const p3 = w.presenter.present(THREAD, "Updated `three.ts`.");
+    await vi.waitFor(() =>
+      expect(w.store.listPending().map((r) => [r.turnId, r.attempts])).toEqual([
+        ["t1", 1],
+        ["t2", 1],
+        ["t3", 0],
+      ]),
+    );
+
+    // Simulate plugin reload before any composition finishes.
+    w.presenter.dispose();
+    expect(await p3).toEqual({
+      kind: "skipped",
+      reason: "The plugin is shutting down.",
+    });
+    // Pending rows survive dispose so the next plugin instance resumes them.
+    expect(w.store.listPending().map((r) => [r.turnId, r.attempts])).toEqual([
+      ["t1", 1],
+      ["t2", 1],
+      ["t3", 0],
+    ]);
+
+    const resumedOrder: string[] = [];
+    const reloaded = w.makePresenter({
+      compose: async (req) => {
+        resumedOrder.push(req.response);
+        return { kind: "document", document: CORRECTION };
+      },
+    });
+    reloaded.resumePending([{ id: THREAD }]);
+    await vi.waitFor(() => expect(w.store.list(THREAD)).toHaveLength(3));
+    expect(resumedOrder).toEqual([
+      "Updated `one.ts`.",
+      "Updated `two.ts`.",
+      "Updated `three.ts`.",
+    ]);
+    expect(w.store.listPending()).toEqual([]);
+    void p1;
+    void p2;
+  });
+
+  it("resumes after host plugin worker exited (0) before dispose", async () => {
+    const w = await setup({
+      compose: async () => {
+        throw new Error("host plugin worker exited (0)");
+      },
+      retryDelayMs: 60_000,
+    });
+    w.log.turn("t1", ANSWER);
+    await expect(w.presenter.present(THREAD, ANSWER)).rejects.toThrow(
+      "host plugin worker exited (0)",
+    );
+    // Simulate plugin dispose right after the host worker exit error.
+    w.presenter.dispose();
+    expect(w.store.listPending()).toMatchObject([
+      { messageId: idOf("t1"), threadId: THREAD, turnId: "t1", attempts: 1 },
+    ]);
+
+    const reloadedCompose = vi.fn(async (): Promise<ComposeResult> => ({
+      kind: "document",
+      document: CORRECTION,
+    }));
+    const reloaded = w.makePresenter({ compose: reloadedCompose });
+    reloaded.resumePending([{ id: THREAD }]);
+    await vi.waitFor(() => expect(w.store.list(THREAD)).toHaveLength(1));
+    expect(reloadedCompose).toHaveBeenCalledTimes(1);
+    expect(w.store.listPending()).toEqual([]);
+  });
+
+  it("retries transient compose errors in-process up to the retry limit", async () => {
+    let calls = 0;
+    const w = await setup({
+      retryDelayMs: 5,
+      compose: async () => {
+        calls++;
+        if (calls < 3) throw new Error("Timed out waiting for command result");
+        return { kind: "document", document: CORRECTION };
+      },
+    });
+    w.log.turn("t1", ANSWER);
+    w.presenter.onIdle(w.thread, ANSWER);
+    await vi.waitFor(() => expect(w.store.list(THREAD)).toHaveLength(1));
+    expect(calls).toBe(3);
+    expect(w.store.listPending()).toEqual([]);
+
+    // A message that fails all three attempts clears pending and stops retrying.
+    let failingCalls = 0;
+    const failing = await setup({
+      retryDelayMs: 5,
+      compose: async () => {
+        failingCalls++;
+        throw new Error("host plugin worker exited (0)");
+      },
+    });
+    failing.log.turn("t1", ANSWER);
+    failing.presenter.onIdle(failing.thread, ANSWER);
+    await vi.waitFor(() => expect(failingCalls).toBe(3));
+    await vi.waitFor(() => expect(failing.store.listPending()).toEqual([]));
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(failingCalls).toBe(3);
+  });
+
+  it("clears pending on non-retriable outcomes including SpendCapError and none", async () => {
+    const capped = await setup({
+      compose: async () => {
+        throw new SpendCapError("Workstreams is paused.", {
+          level: "capped",
+          limits: [],
+        });
+      },
+    });
+    capped.log.turn("t1", ANSWER);
+    expect(await capped.presenter.present(THREAD, ANSWER)).toEqual({
+      kind: "skipped",
+      reason: "Workstreams is paused.",
+    });
+    expect(capped.store.listPending()).toEqual([]);
+
+    const none = await setup({
+      compose: async () => ({
+        kind: "none",
+        reason: "The model chose to add no document.",
+      }),
+    });
+    none.log.turn("t1", ANSWER);
+    expect(await none.presenter.present(THREAD, ANSWER)).toEqual({
+      kind: "skipped",
+      reason: "The model chose to add no document.",
+    });
+    expect(none.store.listPending()).toEqual([]);
+  });
+
+  it("cancels pending work on archive without removing stored documents", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const w = await setup({
+      compose: async () => {
+        calls++;
+        if (calls === 2) await gate;
+        return { kind: "document", document: CORRECTION };
+      },
+    });
+    w.log.turn("t1", "Updated `one.ts`.");
+    expect(await w.presenter.present(THREAD, "Updated `one.ts`.")).toEqual({
+      kind: "stored",
+      messageId: idOf("t1"),
+    });
+    w.log.turn("t2", "Updated `two.ts`.");
+    const second = w.presenter.present(THREAD, "Updated `two.ts`.");
+    await vi.waitFor(() => expect(calls).toBe(2));
+
+    w.presenter.cancelPending(THREAD);
     release();
-    await Promise.all([first, second]);
-    expect(w.store.list(THREAD)).toHaveLength(2);
+    expect(await second).toEqual({
+      kind: "skipped",
+      reason: "The thread is gone.",
+    });
+    expect(w.store.listPending()).toEqual([]);
+    expect(w.store.list(THREAD)).toHaveLength(1);
+  });
+
+  it("prunes stale and missing-thread pending rows during resumePending", async () => {
+    let clock = 1_000_000;
+    const w = await setup({ now: () => clock });
+    w.log.turn("t1", ANSWER);
+    w.store.enqueuePending({
+      messageId: "m-stale",
+      threadId: THREAD,
+      turnId: "t1",
+      createdAt: clock - 25 * 60 * 60_000,
+    });
+    w.store.enqueuePending({
+      messageId: "m-archived",
+      threadId: "thr_archived",
+      turnId: "t2",
+      createdAt: clock - 1_000,
+    });
+    w.presenter.resumePending([{ id: THREAD }], { reconciledAt: clock });
+    expect(w.compose).not.toHaveBeenCalled();
+    expect(w.store.listPending()).toEqual([]);
   });
 
   it("stores an injected document without composing, even for a short reply", async () => {

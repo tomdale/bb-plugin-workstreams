@@ -6,8 +6,12 @@
  * The working agent is never involved: composition starts after its turn has
  * ended, nothing is sent to its thread, and a failure leaves only a log line.
  * A message gets at most one composition, so a repeated idle event, a reload,
- * or a second window never composes twice. A document composed after a newer
- * turn started still belongs to the message it was composed for.
+ * or a second window never composes twice. Up to `CONCURRENT` compositions run
+ * at once; additional turns wait in a FIFO queue instead of being dropped.
+ * Pending compositions are persisted in SQLite so a plugin reload or transient
+ * worker exit resumes them on startup (up to `MAX_ATTEMPTS`). A document
+ * composed after a newer turn started still belongs to the message it was
+ * composed for.
  *
  * A composition a spend cap refused is skipped like any other the thread
  * doesn't get, and is not made up once the pause lifts.
@@ -189,6 +193,12 @@ export type PresentOutcome =
 
 /** Compositions running at once, across threads. */
 const CONCURRENT = 2;
+/** Maximum composition attempts per message across reloads and worker exits. */
+const MAX_ATTEMPTS = 3;
+/** Pending rows older than this are pruned instead of resumed on startup. */
+const PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
+/** Delay before an in-process retry after a transient worker or RPC error. */
+const DEFAULT_RETRY_DELAY_MS = 3_000;
 
 type ThreadFacts = {
   id: string;
@@ -197,15 +207,38 @@ type ThreadFacts = {
   archivedAt: number | null;
 };
 
+type ResumeThread = {
+  id: string;
+  parentThreadId?: string | null;
+  isHidden?: boolean;
+  isArchived?: boolean;
+};
+
+type QueueWaiter = {
+  resolve: () => void;
+  reject: (reason: unknown) => void;
+  signal: AbortSignal;
+  onAbort: () => void;
+};
+
 export class PostTurnPresenter {
   private readonly controller = new AbortController();
-  /** Messages being composed, so a repeated event joins the running one. */
+  /** Messages queued or actively composing, so a repeated event joins them. */
   private readonly running = new Map<string, Promise<PresentOutcome>>();
+  /** Active `compose` calls currently holding a concurrency slot. */
+  private active = 0;
+  /** FIFO waiters blocked on a concurrency slot. */
+  private readonly queue: QueueWaiter[] = [];
   /**
    * Each thread's work in progress, from the message lookup to the save, so
-   * a deletion at any point stops it before anything is stored.
+   * a deletion or archive at any point stops it before anything is stored.
    */
   private readonly cancels = new Map<string, Set<AbortController>>();
+  /** Scheduled in-process retries after transient transport or worker errors. */
+  private readonly retries = new Map<
+    string,
+    { threadId: string; timer: ReturnType<typeof setTimeout> }
+  >();
 
   constructor(
     private readonly deps: {
@@ -223,8 +256,16 @@ export class PostTurnPresenter {
       /** A thread's documents changed. */
       changed: (threadId: string) => void;
       log: BbPluginApi["log"];
+      /** Clock override for tests. */
+      now?: () => number;
+      /** In-process retry delay override for tests. */
+      retryDelayMs?: number;
     },
   ) {}
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
 
   enabled(): boolean {
     return this.deps.prefs().enabled;
@@ -244,16 +285,64 @@ export class PostTurnPresenter {
       thread.archivedAt !== null
     )
       return;
-    void this.present(thread.id, lastAssistantText).then(
+    this.presentInBackground(thread.id, lastAssistantText);
+  }
+
+  /**
+   * Resumes compositions left pending in SQLite (for example, interrupted by a
+   * plugin reload or queued when the worker exited) in FIFO order for threads
+   * that are still open, visible, and top-level.
+   */
+  resumePending(
+    threads: readonly ResumeThread[],
+    options: { reconciledAt?: number } = {},
+  ): void {
+    if (this.controller.signal.aborted) return;
+    const now = this.now();
+    this.deps.store.prunePending({
+      olderThan: now - PENDING_MAX_AGE_MS,
+      maxAttempts: MAX_ATTEMPTS,
+    });
+    if (!this.deps.prefs().enabled) return;
+    const openTopLevel = new Set<string>();
+    for (const thread of threads) {
+      if (!thread.parentThreadId && !thread.isHidden && !thread.isArchived)
+        openTopLevel.add(thread.id);
+    }
+    for (const row of this.deps.store.listPending()) {
+      if (this.running.has(row.messageId) || this.retries.has(row.messageId))
+        continue;
+      if (!openTopLevel.has(row.threadId)) {
+        if (
+          options.reconciledAt === undefined ||
+          options.reconciledAt >= row.createdAt
+        ) {
+          this.safeClearPending(row.messageId);
+        }
+        continue;
+      }
+      this.presentInBackground(row.threadId, null, {
+        turnId: row.turnId,
+        pendingMessageId: row.messageId,
+      });
+    }
+  }
+
+  private presentInBackground(
+    threadId: string,
+    lastAssistantText: string | null,
+    options: { turnId?: string; pendingMessageId?: string } = {},
+  ): void {
+    void this.presentInternal(threadId, lastAssistantText, options).then(
       (outcome) => {
         if (outcome.kind === "skipped")
           this.deps.log.info(
-            `Enhanced response skipped for ${thread.id}: ${outcome.reason}`,
+            `Enhanced response skipped for ${threadId}: ${outcome.reason}`,
           );
       },
       (error: unknown) =>
         this.deps.log.warn(
-          `Enhanced response failed for ${thread.id}: ${String(error)}`,
+          `Enhanced response failed for ${threadId}: ${String(error)}`,
         ),
     );
   }
@@ -267,6 +356,18 @@ export class PostTurnPresenter {
     threadId: string,
     lastAssistantText: string | null,
     options: { document?: unknown; turnId?: string } = {},
+  ): Promise<PresentOutcome> {
+    return await this.presentInternal(threadId, lastAssistantText, options);
+  }
+
+  private async presentInternal(
+    threadId: string,
+    lastAssistantText: string | null,
+    options: {
+      document?: unknown;
+      turnId?: string;
+      pendingMessageId?: string;
+    } = {},
   ): Promise<PresentOutcome> {
     const cancel = new AbortController();
     let pending = this.cancels.get(threadId);
@@ -289,31 +390,108 @@ export class PostTurnPresenter {
       );
       if (cancel.signal.aborted)
         return { kind: "skipped", reason: "The thread is gone." };
-      if (!found.ok) return { kind: "skipped", reason: found.reason };
+      if (this.controller.signal.aborted)
+        return { kind: "skipped", reason: "The plugin is shutting down." };
+      if (!found.ok) {
+        if (options.pendingMessageId)
+          this.safeClearPending(options.pendingMessageId);
+        return { kind: "skipped", reason: found.reason };
+      }
       const message = found.message;
-      if (this.deps.store.has(message.messageId))
+      if (
+        options.pendingMessageId &&
+        options.pendingMessageId !== message.messageId
+      ) {
+        this.safeClearPending(options.pendingMessageId);
+      }
+      if (this.deps.store.has(message.messageId)) {
+        this.safeClearPending(message.messageId);
         return { kind: "skipped", reason: "This response already has one." };
+      }
       const running = this.running.get(message.messageId);
       if (running) return await running;
-      if (options.document === undefined && this.running.size >= CONCURRENT)
-        return { kind: "skipped", reason: "Other compositions are running." };
-      const work = this.compose(message, options.document, cancel).finally(() =>
-        this.running.delete(message.messageId),
+      if (options.document !== undefined) {
+        const work = this.storeInjected(
+          message,
+          options.document,
+          cancel,
+        ).finally(() => this.running.delete(message.messageId));
+        this.running.set(message.messageId, work);
+        return await work;
+      }
+      const slackTrigger = message.isFirstTurn
+        ? parseSlackTrigger(message.userPrompt)
+        : null;
+      const preSkip = this.preComposeSkipReason(message, slackTrigger);
+      if (preSkip !== null) {
+        this.safeClearPending(message.messageId);
+        return { kind: "skipped", reason: preSkip };
+      }
+      this.clearRetryTimer(message.messageId);
+      this.deps.store.enqueuePending({
+        messageId: message.messageId,
+        threadId: message.threadId,
+        turnId: message.turnId,
+        createdAt: this.now(),
+      });
+      const work = this.composeQueued(message, slackTrigger, cancel).finally(
+        () => this.running.delete(message.messageId),
       );
       this.running.set(message.messageId, work);
       return await work;
     } catch (error) {
       if (cancel.signal.aborted)
         return { kind: "skipped", reason: "The thread is gone." };
-      if (error instanceof SpendCapError)
+      if (this.controller.signal.aborted)
+        return { kind: "skipped", reason: "The plugin is shutting down." };
+      if (error instanceof SpendCapError) {
+        if (options.pendingMessageId)
+          this.safeClearPending(options.pendingMessageId);
         return { kind: "skipped", reason: error.message };
+      }
       throw error;
     } finally {
       release();
     }
   }
 
-  private async compose(
+  private turnRecapFor(message: FinalMessage): PresentationRecap | null {
+    const storedRecap = this.deps.recap?.(message.threadId) ?? null;
+    return storedRecap && storedRecap.turnId === message.turnId
+      ? toPresentationRecap(storedRecap)
+      : null;
+  }
+
+  private preComposeSkipReason(
+    message: FinalMessage,
+    slackTrigger: ReturnType<typeof parseSlackTrigger>,
+  ): string | null {
+    if (isReplyBlock(message.text))
+      return "The response is a reply block; it is drawn as one.";
+    if (message.text.length > PRESENTATION_LIMITS.responseChars)
+      return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
+    if (isInternalTurnPrompt(message.userPrompt))
+      return "The turn is a recap reminder or waiting check.";
+    const handoffSkip = mechanicalHandoffSkipReason({
+      text: message.text,
+      userPrompt: message.userPrompt,
+      turnTools: message.turnTools,
+    });
+    if (handoffSkip) return handoffSkip;
+    if (isSingleCodeFenceResponse(message.text))
+      return "The response is a single fenced code block.";
+    if (!slackTrigger && isTrivialShortResponse(message.text))
+      return "The response is a short plain reply.";
+    const turnRecap = this.turnRecapFor(message);
+    if (
+      turnRecap?.state === "waiting" &&
+      message.text.trim().length < SHORT_WAITING_SKIP_CHARS
+    )
+      return "The turn is a short waiting acknowledgement.";
+    return null;
+  }
+
+  private async storeInjected(
     message: FinalMessage,
     injected: unknown,
     cancel: AbortController,
@@ -328,183 +506,322 @@ export class PostTurnPresenter {
         kind: "skipped",
         reason: `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`,
       };
-    if (injected === undefined && isInternalTurnPrompt(message.userPrompt))
-      return {
-        kind: "skipped",
-        reason: "The turn is a recap reminder or waiting check.",
-      };
-    if (injected === undefined) {
-      const handoffSkip = mechanicalHandoffSkipReason({
-        text: message.text,
-        userPrompt: message.userPrompt,
-        turnTools: message.turnTools,
-      });
-      if (handoffSkip) return { kind: "skipped", reason: handoffSkip };
-    }
-    if (injected === undefined && isSingleCodeFenceResponse(message.text))
-      return {
-        kind: "skipped",
-        reason: "The response is a single fenced code block.",
-      };
-    const slackTrigger =
-      injected === undefined && message.isFirstTurn
-        ? parseSlackTrigger(message.userPrompt)
-        : null;
-    if (
-      injected === undefined &&
-      !slackTrigger &&
-      isTrivialShortResponse(message.text)
-    )
-      return {
-        kind: "skipped",
-        reason: "The response is a short plain reply.",
-      };
-    const storedRecap = this.deps.recap?.(message.threadId) ?? null;
-    const turnRecap =
-      storedRecap && storedRecap.turnId === message.turnId
-        ? toPresentationRecap(storedRecap)
-        : null;
-    if (
-      injected === undefined &&
-      turnRecap?.state === "waiting" &&
-      message.text.trim().length < SHORT_WAITING_SKIP_CHARS
-    )
-      return {
-        kind: "skipped",
-        reason: "The turn is a short waiting acknowledgement.",
-      };
-    const workstream = this.deps.workstream(message.threadId);
-    const userPrompt = message.userPrompt
-      ? message.userPrompt.slice(0, PRESENTATION_LIMITS.userPromptChars)
-      : null;
-    const rawGoal = this.deps.goal?.(message.threadId);
-    const goal = rawGoal
-      ? rawGoal.slice(0, PRESENTATION_LIMITS.goalChars)
-      : null;
-    const rawDigest = this.deps.digest?.(message.threadId);
-    const digest = rawDigest
-      ? rawDigest.slice(0, PRESENTATION_LIMITS.digestChars)
-      : null;
-    const recentRequests = message.recentRequests?.slice(
-      0,
-      PRESENTATION_LIMITS.recentRequests,
-    );
-    const priorBriefs: PresentationPriorBrief[] = this.deps.store
-      .list(message.threadId)
-      .filter(
-        (entry) =>
-          entry.turnId !== message.turnId && isBriefDocument(entry.document),
-      )
-      .slice(0, PRESENTATION_LIMITS.priorBriefs)
-      .reverse()
-      .flatMap((entry) => {
-        if (!isBriefDocument(entry.document)) return [];
-        const headline = entry.document.verdict?.headline?.trim();
-        if (!headline) return [];
-        const lead = entry.document.lead
-          ? plainText(entry.document.lead).trim()
-          : "";
-        return [
-          {
-            headline: headline.slice(
-              0,
-              PRESENTATION_LIMITS.priorBriefHeadlineChars,
-            ),
-            ...(lead
-              ? { lead: lead.slice(0, PRESENTATION_LIMITS.priorBriefLeadChars) }
-              : {}),
-            ...(entry.document.verdict?.state
-              ? { state: entry.document.verdict.state }
-              : {}),
-          },
-        ];
-      });
-    const pullRequests = (this.deps.pullRequests?.(message.threadId) ?? [])
-      .slice(0, PRESENTATION_LIMITS.pullRequests)
-      .map((pr) => ({
-        ...pr,
-        title: pr.title.slice(0, PRESENTATION_LIMITS.pullRequestTitleChars),
-        ...(pr.summary
-          ? {
-              summary: pr.summary.slice(
-                0,
-                PRESENTATION_LIMITS.pullRequestSummaryChars,
-              ),
-            }
-          : {}),
-      }));
-    const result: ComposeResult =
-      injected !== undefined
-        ? { kind: "document", document: injected }
-        : await this.deps.compose({
-            threadId: message.threadId,
-            response: message.text,
-            title: this.deps
-              .title(message.threadId)
-              .slice(0, PRESENTATION_LIMITS.titleChars),
-            goal,
-            digest,
-            ...(recentRequests?.length ? { recentRequests } : {}),
-            ...(priorBriefs.length ? { priorBriefs } : {}),
-            ...(pullRequests.length ? { pullRequests } : {}),
-            workstream,
-            workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
-            userPrompt,
-            ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
-            ...(slackTrigger ? { hasSlackTrigger: true } : {}),
-            recap: turnRecap,
-            prefs: this.deps.prefs(),
-            signal: AbortSignal.any([this.controller.signal, cancel.signal]),
-          });
-    if (cancel.signal.aborted || this.controller.signal.aborted)
-      return { kind: "skipped", reason: "The thread is gone." };
-    if (result.kind !== "document")
-      return { kind: "skipped", reason: result.reason };
-    // The host validated against the same rules; this copy is the authority.
-    const valid = validateDocument(result.document);
+    const valid = validateDocument(injected);
     if (!valid.ok)
       return {
         kind: "skipped",
         reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
       };
-    let finalDocument = valid.document;
-    if (slackTrigger && isBriefDocument(finalDocument)) {
-      const withSlack = validateDocument(
-        prependSlackTrigger(finalDocument, slackTrigger),
-      );
-      if (withSlack.ok) finalDocument = withSlack.document;
-    }
-    if (injected === undefined) {
-      const completenessIssue = checkBriefCompleteness(
-        message.text,
-        finalDocument,
-      );
-      if (completenessIssue !== null)
-        return { kind: "skipped", reason: completenessIssue };
-    }
+    if (cancel.signal.aborted)
+      return { kind: "skipped", reason: "The thread is gone." };
     const entry: StoredPresentation = {
       messageId: message.messageId,
       threadId: message.threadId,
       turnId: message.turnId,
-      workstream,
-      document: finalDocument,
-      createdAt: Date.now(),
+      workstream: this.deps.workstream(message.threadId),
+      document: valid.document,
+      createdAt: this.now(),
     };
-    if (cancel.signal.aborted)
-      return { kind: "skipped", reason: "The thread is gone." };
     if (!this.deps.store.save(entry))
       return { kind: "skipped", reason: "This response already has one." };
     this.deps.changed(message.threadId);
     return { kind: "stored", messageId: message.messageId };
   }
 
+  private acquireSlot(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.reject(signal.reason);
+    if (this.active < CONCURRENT) {
+      this.active++;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      const entry: QueueWaiter = {
+        resolve,
+        reject,
+        signal,
+        onAbort: () => {
+          const idx = this.queue.indexOf(entry);
+          if (idx >= 0) this.queue.splice(idx, 1);
+          reject(signal.reason);
+        },
+      };
+      signal.addEventListener("abort", entry.onAbort, { once: true });
+      this.queue.push(entry);
+    });
+  }
+
+  private releaseSlot(): void {
+    this.active--;
+    while (this.active < CONCURRENT && this.queue.length > 0) {
+      const next = this.queue.shift()!;
+      next.signal.removeEventListener("abort", next.onAbort);
+      if (next.signal.aborted) continue;
+      this.active++;
+      next.resolve();
+      return;
+    }
+  }
+
+  private async composeQueued(
+    message: FinalMessage,
+    slackTrigger: ReturnType<typeof parseSlackTrigger>,
+    cancel: AbortController,
+  ): Promise<PresentOutcome> {
+    const combined = AbortSignal.any([this.controller.signal, cancel.signal]);
+    let acquired = false;
+    try {
+      await this.acquireSlot(combined);
+      acquired = true;
+    } catch {
+      if (cancel.signal.aborted)
+        return { kind: "skipped", reason: "The thread is gone." };
+      return { kind: "skipped", reason: "The plugin is shutting down." };
+    }
+    try {
+      if (cancel.signal.aborted)
+        return { kind: "skipped", reason: "The thread is gone." };
+      if (this.controller.signal.aborted)
+        return { kind: "skipped", reason: "The plugin is shutting down." };
+      if (this.deps.store.has(message.messageId)) {
+        this.safeClearPending(message.messageId);
+        return { kind: "skipped", reason: "This response already has one." };
+      }
+      if (!this.deps.prefs().enabled) {
+        this.safeClearPending(message.messageId);
+        return { kind: "skipped", reason: "Enhanced responses are off." };
+      }
+      const recorded = this.deps.store.recordPendingAttempt(message.messageId);
+      const attempts = recorded > 0 ? recorded : 1;
+      if (attempts > MAX_ATTEMPTS) {
+        this.safeClearPending(message.messageId);
+        return {
+          kind: "skipped",
+          reason: "Enhanced response reached the retry limit.",
+        };
+      }
+      const turnRecap = this.turnRecapFor(message);
+      const workstream = this.deps.workstream(message.threadId);
+      const userPrompt = message.userPrompt
+        ? message.userPrompt.slice(0, PRESENTATION_LIMITS.userPromptChars)
+        : null;
+      const rawGoal = this.deps.goal?.(message.threadId);
+      const goal = rawGoal
+        ? rawGoal.slice(0, PRESENTATION_LIMITS.goalChars)
+        : null;
+      const rawDigest = this.deps.digest?.(message.threadId);
+      const digest = rawDigest
+        ? rawDigest.slice(0, PRESENTATION_LIMITS.digestChars)
+        : null;
+      const recentRequests = message.recentRequests?.slice(
+        0,
+        PRESENTATION_LIMITS.recentRequests,
+      );
+      const priorBriefs: PresentationPriorBrief[] = this.deps.store
+        .list(message.threadId)
+        .filter(
+          (entry) =>
+            entry.turnId !== message.turnId && isBriefDocument(entry.document),
+        )
+        .slice(0, PRESENTATION_LIMITS.priorBriefs)
+        .reverse()
+        .flatMap((entry) => {
+          if (!isBriefDocument(entry.document)) return [];
+          const headline = entry.document.verdict?.headline?.trim();
+          if (!headline) return [];
+          const lead = entry.document.lead
+            ? plainText(entry.document.lead).trim()
+            : "";
+          return [
+            {
+              headline: headline.slice(
+                0,
+                PRESENTATION_LIMITS.priorBriefHeadlineChars,
+              ),
+              ...(lead
+                ? {
+                    lead: lead.slice(
+                      0,
+                      PRESENTATION_LIMITS.priorBriefLeadChars,
+                    ),
+                  }
+                : {}),
+              ...(entry.document.verdict?.state
+                ? { state: entry.document.verdict.state }
+                : {}),
+            },
+          ];
+        });
+      const pullRequests = (this.deps.pullRequests?.(message.threadId) ?? [])
+        .slice(0, PRESENTATION_LIMITS.pullRequests)
+        .map((pr) => ({
+          ...pr,
+          title: pr.title.slice(0, PRESENTATION_LIMITS.pullRequestTitleChars),
+          ...(pr.summary
+            ? {
+                summary: pr.summary.slice(
+                  0,
+                  PRESENTATION_LIMITS.pullRequestSummaryChars,
+                ),
+              }
+            : {}),
+        }));
+      let result: ComposeResult;
+      try {
+        result = await this.deps.compose({
+          threadId: message.threadId,
+          response: message.text,
+          title: this.deps
+            .title(message.threadId)
+            .slice(0, PRESENTATION_LIMITS.titleChars),
+          goal,
+          digest,
+          ...(recentRequests?.length ? { recentRequests } : {}),
+          ...(priorBriefs.length ? { priorBriefs } : {}),
+          ...(pullRequests.length ? { pullRequests } : {}),
+          workstream,
+          workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
+          userPrompt,
+          ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
+          ...(slackTrigger ? { hasSlackTrigger: true } : {}),
+          recap: turnRecap,
+          prefs: this.deps.prefs(),
+          signal: combined,
+        });
+      } catch (error) {
+        if (cancel.signal.aborted)
+          return { kind: "skipped", reason: "The thread is gone." };
+        if (this.controller.signal.aborted)
+          return { kind: "skipped", reason: "The plugin is shutting down." };
+        if (error instanceof SpendCapError) {
+          this.safeClearPending(message.messageId);
+          return { kind: "skipped", reason: error.message };
+        }
+        // Keep the pending row when retries remain so a plugin reload resumes
+        // it on startup, and schedule an in-process retry in case the host
+        // worker exited without the server plugin reloading.
+        if (attempts < MAX_ATTEMPTS) {
+          this.scheduleRetry(
+            message.messageId,
+            message.threadId,
+            message.turnId,
+          );
+        } else {
+          this.safeClearPending(message.messageId);
+        }
+        throw error;
+      }
+      if (cancel.signal.aborted)
+        return { kind: "skipped", reason: "The thread is gone." };
+      if (this.controller.signal.aborted)
+        return { kind: "skipped", reason: "The plugin is shutting down." };
+      if (result.kind !== "document") {
+        this.safeClearPending(message.messageId);
+        return { kind: "skipped", reason: result.reason };
+      }
+      // The host validated against the same rules; this copy is the authority.
+      const valid = validateDocument(result.document);
+      if (!valid.ok) {
+        this.safeClearPending(message.messageId);
+        return {
+          kind: "skipped",
+          reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
+        };
+      }
+      let finalDocument = valid.document;
+      if (slackTrigger && isBriefDocument(finalDocument)) {
+        const withSlack = validateDocument(
+          prependSlackTrigger(finalDocument, slackTrigger),
+        );
+        if (withSlack.ok) finalDocument = withSlack.document;
+      }
+      const completenessIssue = checkBriefCompleteness(
+        message.text,
+        finalDocument,
+      );
+      if (completenessIssue !== null) {
+        this.safeClearPending(message.messageId);
+        return { kind: "skipped", reason: completenessIssue };
+      }
+      const entry: StoredPresentation = {
+        messageId: message.messageId,
+        threadId: message.threadId,
+        turnId: message.turnId,
+        workstream,
+        document: finalDocument,
+        createdAt: this.now(),
+      };
+      if (cancel.signal.aborted)
+        return { kind: "skipped", reason: "The thread is gone." };
+      if (this.controller.signal.aborted)
+        return { kind: "skipped", reason: "The plugin is shutting down." };
+      if (!this.deps.store.save(entry))
+        return { kind: "skipped", reason: "This response already has one." };
+      this.deps.changed(message.threadId);
+      return { kind: "stored", messageId: message.messageId };
+    } finally {
+      if (acquired) this.releaseSlot();
+    }
+  }
+
+  private scheduleRetry(
+    messageId: string,
+    threadId: string,
+    turnId: string,
+  ): void {
+    if (this.controller.signal.aborted) return;
+    this.clearRetryTimer(messageId);
+    const delayMs = this.deps.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+    const timer = setTimeout(() => {
+      this.retries.delete(messageId);
+      if (this.controller.signal.aborted || !this.deps.prefs().enabled) return;
+      this.presentInBackground(threadId, null, {
+        turnId,
+        pendingMessageId: messageId,
+      });
+    }, delayMs);
+    this.retries.set(messageId, { threadId, timer });
+  }
+
+  private clearRetryTimer(messageId: string): void {
+    const existing = this.retries.get(messageId);
+    if (!existing) return;
+    clearTimeout(existing.timer);
+    this.retries.delete(messageId);
+  }
+
+  private clearRetryTimersForThread(threadId: string): void {
+    for (const [messageId, entry] of [...this.retries]) {
+      if (entry.threadId !== threadId) continue;
+      clearTimeout(entry.timer);
+      this.retries.delete(messageId);
+    }
+  }
+
+  private safeClearPending(messageId: string): void {
+    try {
+      this.deps.store.clearPending(messageId);
+    } catch {
+      // During plugin shutdown the database may already be closing.
+    }
+  }
+
+  /** The thread was archived: stop pending or in-flight work, keeping stored documents. */
+  cancelPending(threadId: string): void {
+    this.clearRetryTimersForThread(threadId);
+    for (const cancel of this.cancels.get(threadId) ?? []) cancel.abort();
+    this.deps.store.clearPendingForThread(threadId);
+  }
+
   /** The thread was deleted: stop its compositions and drop its documents. */
   forget(threadId: string): void {
+    this.clearRetryTimersForThread(threadId);
     for (const cancel of this.cancels.get(threadId) ?? []) cancel.abort();
     if (this.deps.store.forget(threadId)) this.deps.changed(threadId);
   }
 
   dispose(): void {
+    for (const entry of this.retries.values()) clearTimeout(entry.timer);
+    this.retries.clear();
     this.controller.abort();
   }
 }

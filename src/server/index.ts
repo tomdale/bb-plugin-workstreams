@@ -1811,11 +1811,15 @@ export default async function plugin(bb: BbPluginApi) {
     timer = setTimeout(() => {
       timer = null;
       const since = organizer?.revision();
+      const reconcileStarted = Date.now();
       service
         .reconcile()
         .then(() => {
           analyzer.catchUp(service.threads());
           starts.sweep(service.threads());
+          presenter.resumePending(service.threads(), {
+            reconciledAt: reconcileStarted,
+          });
           void sweepSnoozes();
           projectAssociations.observeActive(service.threads());
           learnProjects();
@@ -1849,7 +1853,10 @@ export default async function plugin(bb: BbPluginApi) {
       // Hidden threads are never seen, organized, or in the client snapshot,
       // and subagent runs create and archive them constantly.
       if (thread.visibility === "hidden") return;
-      if (event === "thread.archived") service.archived(thread.id);
+      if (event === "thread.archived") {
+        service.archived(thread.id);
+        presenter.cancelPending(thread.id);
+      }
       // The thread joins or leaves the seen threads that scope these slices.
       notify({
         slices: ["analysis", "recaps", "tree"],
@@ -2894,7 +2901,11 @@ export default async function plugin(bb: BbPluginApi) {
         return { entry };
       }),
     refresh: async () => {
+      const reconcileStarted = Date.now();
       const changed = await service.reconcile();
+      presenter.resumePending(service.threads(), {
+        reconciledAt: reconcileStarted,
+      });
       await sweepSnoozes();
       return { changed };
     },

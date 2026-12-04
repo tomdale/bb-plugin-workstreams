@@ -1112,11 +1112,19 @@ it is on:
   running `validateDocument` on both the analysis machine and the server. The
   renderer draws every string as React text, and the validator checks every
   link's URL scheme and file path before Workstreams stores the document.
+- Workstreams runs up to two compositions at a time and queues additional
+  finished turns in FIFO order. Before calling the model, Workstreams writes
+  each queued message to `ws_post_turn_pending` and removes it once Workstreams
+  stores a document or skips the turn; if a plugin reload or worker exit
+  interrupts composition, Workstreams resumes pending messages for open
+  top-level threads on startup (up to three attempts per message).
 - One document is stored per assistant message, so a repeated turn end, a second
   pane, a scroll, or a reload reads it without another model call. A document
   composed after a newer turn started still appears under the response it was
-  composed for. Deleting a thread deletes its documents; turning the setting off
-  hides every document until it is turned on again.
+  composed for. Deleting a thread deletes its documents and pending queue
+  entries; archiving cancels pending queue entries while keeping stored
+  documents; turning the setting off hides every document until it is turned on
+  again.
 - When any step fails, Workstreams stores nothing and writes the reason to the
   plugin log (`bb plugin logs workstreams`); the original response stays as it
   was.

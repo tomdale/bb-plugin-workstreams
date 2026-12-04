@@ -266,6 +266,42 @@ describe("Enhanced responses through the plugin", () => {
       status: "ok",
     });
   });
+
+  it("resumes pending Turn Briefs persisted across a plugin reload during reconcile", async () => {
+    const w = await setup(() => composed);
+    await w.harness.behavior.callRpc("setPresentationPrefs", {
+      patch: { enabled: true },
+    });
+    const text = "Updated `src/presets.ts`; presets sync now.";
+    const turnId = finish(w, "task", text);
+    const messageId = assistantMessageId({
+      threadId: "task",
+      turnId,
+      itemId: "item0",
+    });
+    const db = openDatabase(w.bb);
+    // Simulate a composition left pending in SQLite when a plugin reload killed
+    // the previous worker mid-flight.
+    db.prepare(
+      `INSERT INTO ws_post_turn_pending (message_id, thread_id, turn_id, attempts, created_at)
+       VALUES (?, 'task', ?, 1, ?)`,
+    ).run(messageId, turnId, Date.now() - 5_000);
+    // Trigger reconcile as plugin startup and manual refresh do.
+    await w.harness.behavior.callRpc("refresh", null);
+    await vi.waitFor(async () =>
+      expect((await list(w, "task")).items).toEqual([
+        {
+          messageId,
+          workstream: { name: "Snooze", color: null },
+          document: DEPLOYED_CHANGE,
+          outcome: null,
+        },
+      ]),
+    );
+    expect(
+      db.prepare("SELECT COUNT(*) AS n FROM ws_post_turn_pending").get(),
+    ).toEqual({ n: 0 });
+  });
 });
 
 describe("Plan documents through the plugin", () => {

@@ -949,6 +949,16 @@ export const MIGRATIONS = [
   )`,
   "CREATE INDEX ws_pr_review_thread ON ws_pr_review_session(thread_id, updated_at)",
   "ALTER TABLE ws_question ADD COLUMN review_history TEXT",
+  // Pending enhanced-response compositions persisted across plugin reloads
+  // (src/server/postTurn).
+  `CREATE TABLE ws_post_turn_pending (
+    message_id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  "CREATE INDEX ws_post_turn_pending_thread ON ws_post_turn_pending (thread_id)",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {
