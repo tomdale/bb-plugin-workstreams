@@ -12,6 +12,7 @@ import {
   useReadOnOpen,
 } from "../../pullRequests/store.ts";
 import { BackButton } from "../overview/Overview.tsx";
+import { PageFrame } from "../../layout/PageFrame.tsx";
 
 /** The page around a pull request: the back control, then what `children` say. */
 function Frame({
@@ -22,12 +23,10 @@ function Frame({
   children: ReactNode;
 }) {
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto">
-      <div className="@container/pr mx-auto box-border w-full max-w-3xl px-5 pb-16 pt-6 md:px-8">
-        <BackButton onClick={onBack} />
-        {children}
-      </div>
-    </div>
+    <PageFrame width="reading" innerClassName="@container/pr">
+      <BackButton onClick={onBack} />
+      {children}
+    </PageFrame>
   );
 }
 

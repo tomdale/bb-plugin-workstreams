@@ -10,6 +10,7 @@ import {
 } from "../components/ui/select";
 import { GalleryNotes, LiveExample, Variant, Variants } from "./ExampleFrame";
 import { colorsExample } from "./examples/colors";
+import { layoutExample } from "./examples/layout";
 import { prApprovalExample } from "./examples/prApproval";
 import { prReviewExample } from "./examples/prReview";
 import { questionExample } from "./examples/questions";
@@ -543,6 +544,7 @@ export const examples: GalleryExample[] = [
     source: `import { PROMPT_CLASS } from "../src/app/question/question-presentation";\n\n<span className="ws-text-section">Workstreams</span>\n<span className="ws-text-workstream">Release tools</span>\n<span className="ws-text-category">Ready to review</span>\n<span className="ws-text-thread">Check the release notes</span>\n<div className={PROMPT_CLASS}>Which layout should we use?</div>`,
     render: () => <TypographyExample />,
   },
+  layoutExample,
   {
     id: "work-identity",
     title: "Work identity",

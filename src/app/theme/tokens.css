@@ -203,6 +203,70 @@
   --ws-w-display: 400;
   --ws-w-medium: 500;
   --ws-w-semibold: 600;
+
+  /* Layout, spacing, and grid scale (4px / 0.25rem base with one 2px half-step).
+     RecapCard preserves its existing datum; sidebar retains SIDEBAR_GEOMETRY. */
+  --ws-space-0-5: 0.125rem;
+  --ws-space-1: 0.25rem;
+  --ws-space-1-5: 0.375rem;
+  --ws-space-2: 0.5rem;
+  --ws-space-2-5: 0.625rem;
+  --ws-space-3: 0.75rem;
+  --ws-space-4: 1rem;
+  --ws-space-5: 1.25rem;
+  --ws-space-6: 1.5rem;
+  --ws-space-8: 2rem;
+  --ws-space-12: 3rem;
+
+  /* Semantic rhythm and gaps */
+  --ws-gap-micro: var(--ws-space-0-5);
+  --ws-gap-tight: var(--ws-space-1-5);
+  --ws-gap-element: var(--ws-space-2);
+  --ws-gap-block: var(--ws-space-3);
+  --ws-gap-group: var(--ws-space-4);
+  --ws-gap-module: var(--ws-space-5);
+  --ws-gap-section: var(--ws-space-6);
+
+  /* Paired surface and page insets */
+  --ws-pad-compact-x: var(--ws-space-3);
+  --ws-pad-compact-y: var(--ws-space-2);
+  --ws-pad-card-x: var(--ws-space-4);
+  --ws-pad-card-y: var(--ws-space-3);
+  --ws-pad-page-x: var(--ws-space-5);
+  --ws-pad-page-x-wide: var(--ws-space-8);
+  --ws-pad-page-top: var(--ws-space-6);
+  --ws-pad-page-bottom: var(--ws-space-12);
+
+  /* Row track and touch-target geometry */
+  --ws-track-mark: 1rem;
+  --ws-track-mark-gap: var(--ws-space-2-5);
+  --ws-track-label: minmax(4.5rem, max-content);
+  --ws-track-label-compact: minmax(3.5rem, max-content);
+  --ws-track-label-wide: minmax(6rem, max-content);
+  --ws-track-kv-gap: var(--ws-space-4);
+  --ws-hit-control: 1.75rem;
+
+  /* Canonical widths and reading measures */
+  --ws-measure-prose: 58ch;
+  --ws-width-reading: 48rem;
+  --ws-width-card: 56rem;
+  --ws-width-wide: 75rem;
+
+  /* Concentric radius ladder anchored to BB's --radius (8px) */
+  --ws-radius-surface: var(--radius, 0.5rem);
+  --ws-radius-control: calc(var(--ws-radius-surface) - 2px);
+  --ws-radius-inline: calc(var(--ws-radius-surface) - 4px);
+  --ws-radius-pill: 9999px;
+}
+@media (max-width: 767px) and (pointer: coarse) {
+  :where(
+    :root,
+    [data-bb-plugin="workstreams"],
+    [data-bb-plugin-root]:not([data-bb-plugin])
+  ) {
+    --ws-track-mark: 1.125rem;
+    --ws-hit-control: 2.75rem;
+  }
 }
 :where(
   .dark,

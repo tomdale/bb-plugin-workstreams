@@ -295,6 +295,50 @@ motion that makes surrounding content jump. Follow `prefers-reduced-motion` for
 every nonessential animation and transition. A static state must still
 communicate the same information.
 
+## Layout, spacing, and grids
+
+`src/app/theme/tokens.css` defines a 4px (`0.25rem`) spatial scale
+(`--ws-space-0-5` at 2px for stacked text pairs, then 4, 6, 8, 10, 12, 16, 20,
+24, 32, and 48px) mapped to semantic rhythm roles (`--ws-gap-micro` through
+`--ws-gap-section`), paired surface insets (`compact` 12×8px, `card` 16×12px,
+`page` 20px widening to 32px at 44rem), row tracks (`--ws-track-mark` 16px
+stepping to 18px on coarse pointers, `--ws-track-label`
+`minmax(4.5rem, max-content)`), canonical widths (`58ch` prose measure, `48rem`
+reading pages, `56rem` timeline cards, `75rem` wide overviews), and concentric
+radii (`--ws-radius-surface` 8px, `--ws-radius-control` 6px,
+`--ws-radius-inline` 4px).
+
+Three container breakpoints govern responsive layout across resizable BB panes:
+Compact (`< 24rem`), Medium (`24rem` to `44rem`), and Wide (`44rem+`). Headings
+keep asymmetric vertical spacing (`24px` above a section, `8px` below its
+heading) so each heading attaches visually to what follows.
+
+`src/app/layout/` encodes these tokens as reusable React primitives backed by
+`@layer components` rules in `src/app/styles.css`:
+
+- `PageFrame`: scrollable plugin page container (`reading`, `card`, or `wide`)
+  with centered max-width and responsive horizontal margins.
+- `Stack` and `Cluster`: vertical and wrapping horizontal flows accepting
+  semantic gap tokens with `min-w-0`.
+- `Section`: asymmetric vertical separation (`section` 24px or `module` 20px),
+  optional top divider, and title/description/action header.
+- `Surface` (`SurfaceHeader`, `SurfaceBody`, `SurfaceFooter`): single bordered
+  container with Workstreams tones and paired insets; avoid nesting one
+  `Surface` inside another.
+- `MarkRow`: unified `[16px mark | minmax(0,1fr) body | optional auto trailing]`
+  grid with 10px gutter, coarse-pointer scaling, and optional interactive hover
+  bleed.
+- `KeyValueList` (`KeyValueRow`): CSS subgrid `<dl>` aligning label gutters
+  across rows and collapsing to one column below `24rem`.
+- `Split` and `AutoGrid`: container-driven two-column pane (`medium` or `wide`
+  collapse) and equal-column responsive grid.
+
+`tests/app/layout-lint.test.ts` scans `src/app/` for arbitrary pixel spacing,
+off-scale radii, ad-hoc `grid-cols-[...]` templates, and non-system container
+breakpoints outside `src/app/layout/` and an explicit shrinking allowlist.
+`RecapCard` keeps its existing datum, and the sidebar uses `SIDEBAR_GEOMETRY`
+for spring height calculations.
+
 ## Shared primitives
 
 `src/app/primitives/` holds the low-level pieces that several surfaces draw the
@@ -336,6 +380,7 @@ surface (the reply accent chips, empty-state messages) stays local.
   establish visual quality.
 
 Useful source references: `src/app/theme/tokens.css`, `src/domain/colors.ts`,
-`src/app/styles.css`, `src/app/sidebar/tokens.ts`, `components/ui/`,
-`src/app/composer/RecapCard.tsx`, `src/app/question/question-presentation.tsx`,
-`src/app/sidebar/Row.tsx`, and `src/app/page/Page.tsx`.
+`src/app/styles.css`, `src/app/layout/index.ts`, `src/app/sidebar/tokens.ts`,
+`components/ui/`, `src/app/composer/RecapCard.tsx`,
+`src/app/question/question-presentation.tsx`, `src/app/sidebar/Row.tsx`, and
+`src/app/page/Page.tsx`.

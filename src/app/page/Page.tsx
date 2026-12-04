@@ -38,6 +38,7 @@ import { Usage } from "./Usage.tsx";
 import { UsageMark } from "../usage/UsageMark.tsx";
 import { useUsageIndicator } from "../usage/useUsage.ts";
 import { BackButton, Overview } from "./overview/Overview.tsx";
+import { PageFrame } from "../layout/PageFrame.tsx";
 import { overviewSubPath, setOpenOverview } from "./overview/route.ts";
 import { pullRequestSubPath } from "../pullRequests/model.ts";
 import { PullRequestView } from "./pullRequest/PullRequestView.tsx";
@@ -150,29 +151,27 @@ export function WorkstreamsPage({
       />
     );
   return (
-    <div className="h-full min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto box-border w-full max-w-3xl px-5 pb-16 pt-6 md:px-8">
-        <BackButton onClick={() => setView({ kind: "queue" })} />
-        <h1 className="mt-3 text-[15px] font-semibold tracking-tight">
-          {VIEW_TITLES[view.kind]}
-        </h1>
-        {view.kind === "organize" ? (
-          <OrganizeTab ws={ws} query="" />
-        ) : view.kind === "gallery" ? (
-          <Gallery />
-        ) : view.kind === "usage" ? (
-          <Usage rpc={ws.rpc} />
-        ) : (
-          <Activity
-            rpc={ws.rpc}
-            focus={view.focus}
-            modelCalls={view.modelCalls}
-            sections={ws.sections}
-            workstreamOf={workstreamOf}
-          />
-        )}
-      </div>
-    </div>
+    <PageFrame width="reading">
+      <BackButton onClick={() => setView({ kind: "queue" })} />
+      <h1 className="mt-3 text-[15px] font-semibold tracking-tight">
+        {VIEW_TITLES[view.kind]}
+      </h1>
+      {view.kind === "organize" ? (
+        <OrganizeTab ws={ws} query="" />
+      ) : view.kind === "gallery" ? (
+        <Gallery />
+      ) : view.kind === "usage" ? (
+        <Usage rpc={ws.rpc} />
+      ) : (
+        <Activity
+          rpc={ws.rpc}
+          focus={view.focus}
+          modelCalls={view.modelCalls}
+          sections={ws.sections}
+          workstreamOf={workstreamOf}
+        />
+      )}
+    </PageFrame>
   );
 }
 

@@ -20,6 +20,7 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../../components/ui/button.tsx";
+import { KeyValueList, KeyValueRow, MarkRow } from "../layout/index.ts";
 import { isCommitHash, splitCommitHashes } from "../../domain/commitHash.ts";
 import {
   checksSummary,
@@ -351,29 +352,25 @@ function Rows({
           <Rich text={block.title} />
         </p>
       ) : null}
-      <dl className="ws-t-detail m-0 grid grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)] gap-x-4 divide-y divide-border @max-[24rem]/doc:grid-cols-1">
+      <KeyValueList className="ws-t-detail">
         {block.items.map((item, i) => (
-          <div
+          <KeyValueRow
             key={i}
             {...{ [PATH]: `${path}.items[${i}]` }}
-            className="col-span-full grid grid-cols-subgrid gap-y-0.5 py-2 first:pt-0 last:pb-0 @max-[24rem]/doc:grid-cols-1"
+            label={<Rich text={item.label} />}
+            labelClassName="leading-(--ws-t-detail-lh)"
           >
-            <dt className="ws-t-label leading-(--ws-t-detail-lh) whitespace-nowrap text-muted-foreground">
-              <Rich text={item.label} />
-            </dt>
-            <dd className="m-0 min-w-0">
-              <div className="[text-wrap:pretty]">
-                <Rich text={item.text} />
+            <div className="[text-wrap:pretty]">
+              <Rich text={item.text} />
+            </div>
+            {item.detail ? (
+              <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                <Rich text={item.detail} />
               </div>
-              {item.detail ? (
-                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={item.detail} />
-                </div>
-              ) : null}
-            </dd>
-          </div>
+            ) : null}
+          </KeyValueRow>
         ))}
-      </dl>
+      </KeyValueList>
     </div>
   );
 }
@@ -705,20 +702,22 @@ function Blocks({
             return <CodeBlock key={i} block={block} path={at} />;
           case "note":
             return (
-              <div
+              <MarkRow
                 key={i}
                 {...data}
                 data-doc-note=""
-                className="grid grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 rounded-lg border border-(--ws-review-border) bg-(--ws-review-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered note in the C07 design */
+                mark={
+                  <Glyph
+                    path={INFO}
+                    className={`${MARK_CLASS} text-(--ws-review-text)`}
+                  />
+                }
+                className="rounded-lg border border-(--ws-review-border) bg-(--ws-review-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered note in the C07 design */
               >
-                <Glyph
-                  path={INFO}
-                  className={`${MARK_CLASS} text-(--ws-review-text)`}
-                />
                 <p className="m-0 [text-wrap:pretty]">
                   <Rich text={block.text} />
                 </p>
-              </div>
+              </MarkRow>
             );
           case "callout":
             return (
@@ -853,7 +852,7 @@ function HeaderAction({ action }: { action: DocumentAction }) {
     <button
       type="button"
       onClick={action.onClick}
-      className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {action.label}
     </button>
@@ -891,11 +890,7 @@ function FindingsModule({
   path: string;
 }) {
   return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-findings=""
-      className="mt-[22px] min-w-0"
-    >
+    <div {...{ [PATH]: path }} data-doc-findings="" className="mt-5 min-w-0">
       <p className="ws-t-label m-0 mb-2 font-semibold text-muted-foreground">
         <Rich text={mod.title} />
       </p>
@@ -935,17 +930,23 @@ function FindingsModule({
             >
               {hasExpand ? (
                 <details className="group/finding">
-                  <summary className="group/finding-summary -mx-1.5 grid cursor-pointer list-none grid-cols-[16px_minmax(0,1fr)_14px] items-start gap-x-2.5 rounded-[6px] px-1.5 py-2.5 hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                    {markNode}
+                  <MarkRow
+                    as="summary"
+                    mark={markNode}
+                    trailing={
+                      <span
+                        aria-hidden="true"
+                        className="inline-block w-3.5 text-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
+                      >
+                        ›
+                      </span>
+                    }
+                    interactive
+                    className="group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                  >
                     {stackNode}
-                    <span
-                      aria-hidden="true"
-                      className="text-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
-                    >
-                      ›
-                    </span>
-                  </summary>
-                  <div className="ws-t-detail flex max-w-[58ch] flex-col gap-2 pb-3 pl-[26px] pr-4 text-foreground">
+                  </MarkRow>
+                  <div className="ws-t-detail flex max-w-[58ch] flex-col gap-2 pb-3 pl-[calc(var(--ws-track-mark)+var(--ws-track-mark-gap))] pr-4 text-foreground">
                     {item.detail ? (
                       <p className="m-0 [text-wrap:pretty]">
                         <Rich text={item.detail} />
@@ -969,10 +970,9 @@ function FindingsModule({
                   </div>
                 </details>
               ) : (
-                <div className="grid grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 py-2.5">
-                  {markNode}
+                <MarkRow mark={markNode} className="py-2.5">
                   {stackNode}
-                </div>
+                </MarkRow>
               )}
             </li>
           );
@@ -1045,34 +1045,35 @@ function BriefChecksModule({
                 : "text-muted-foreground";
           const ariaLabel = CHECK_STATUS[item.result].word;
           return (
-            <li
+            <MarkRow
+              as="li"
               key={i}
               {...{ [PATH]: `${path}.items[${i}]` }}
-              className="ws-t-detail grid grid-cols-[16px_minmax(0,1fr)] gap-2 border-b border-border/60 px-3 py-2 last:border-b-0"
+              mark={
+                <span
+                  role="img"
+                  aria-label={ariaLabel}
+                  className={`text-center ${glyphClass}`}
+                >
+                  {glyph}
+                </span>
+              }
+              className="ws-t-detail border-b border-border/60 px-3 py-2 last:border-b-0"
             >
-              <span
-                role="img"
-                aria-label={ariaLabel}
-                className={`text-center ${glyphClass}`}
-              >
-                {glyph}
-              </span>
-              <div className="min-w-0">
-                <strong className="font-medium text-foreground">
-                  <Rich text={item.name} />
-                </strong>
-                {item.totals ? (
-                  <span className="mt-0.5 block tabular-nums text-muted-foreground">
-                    {totalsText(item.totals)}
-                  </span>
-                ) : null}
-                {item.detail ? (
-                  <span className="mt-0.5 block text-muted-foreground [text-wrap:pretty]">
-                    <Rich text={item.detail} />
-                  </span>
-                ) : null}
-              </div>
-            </li>
+              <strong className="font-medium text-foreground">
+                <Rich text={item.name} />
+              </strong>
+              {item.totals ? (
+                <span className="mt-0.5 block tabular-nums text-muted-foreground">
+                  {totalsText(item.totals)}
+                </span>
+              ) : null}
+              {item.detail ? (
+                <span className="mt-0.5 block text-muted-foreground [text-wrap:pretty]">
+                  <Rich text={item.detail} />
+                </span>
+              ) : null}
+            </MarkRow>
           );
         })}
       </ul>
@@ -1133,11 +1134,11 @@ function ComparisonModule({
                 {row.cells.map((value, j) => (
                   <td
                     key={j}
-                    className={`border-b border-border/60 py-[7px] pr-3 align-top tabular-nums first:pl-2 last:pr-2 ${
+                    className={`border-b border-border/60 py-2 pr-3 align-top tabular-nums first:pl-2 last:pr-2 ${
                       i === mod.rows.length - 1 ? "border-b-0" : ""
                     } ${
                       row.recommended
-                        ? "font-semibold text-foreground first:rounded-l-[5px] last:rounded-r-[5px]"
+                        ? "font-semibold text-foreground first:rounded-l-md last:rounded-r-md"
                         : "text-foreground/85"
                     } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
                   >
@@ -1184,22 +1185,26 @@ function ReviewModule({
     <div
       {...{ [PATH]: path }}
       data-doc-review=""
-      className="ws-t-body mt-5 grid grid-cols-[68px_minmax(0,1fr)] gap-3.5 border-t border-border/60 pt-3 @max-[24rem]/doc:grid-cols-1 @max-[24rem]/doc:gap-1"
+      className="ws-t-body mt-5 border-t border-border/60 pt-3"
     >
-      <span className={`ws-t-label leading-(--ws-t-body-lh) ${toneClass}`}>
-        {mod.title ? <Rich text={mod.title} /> : "Review"}
-      </span>
-      <ol className="m-0 max-w-[58ch] list-decimal space-y-1.5 pl-4 text-foreground">
-        {mod.items.map((step, i) => (
-          <li
-            key={i}
-            {...{ [PATH]: `${path}.items[${i}]` }}
-            className="[text-wrap:pretty]"
-          >
-            <Rich text={stripLeadingNumber(step)} />
-          </li>
-        ))}
-      </ol>
+      <KeyValueList divided={false}>
+        <KeyValueRow
+          label={mod.title ? <Rich text={mod.title} /> : "Review"}
+          labelClassName={`leading-(--ws-t-body-lh) ${toneClass}`}
+        >
+          <ol className="m-0 max-w-[58ch] list-decimal space-y-1.5 pl-4 text-foreground">
+            {mod.items.map((step, i) => (
+              <li
+                key={i}
+                {...{ [PATH]: `${path}.items[${i}]` }}
+                className="[text-wrap:pretty]"
+              >
+                <Rich text={stripLeadingNumber(step)} />
+              </li>
+            ))}
+          </ol>
+        </KeyValueRow>
+      </KeyValueList>
     </div>
   );
 }
@@ -1215,9 +1220,9 @@ function DiscussionModule({
     <details
       {...{ [PATH]: path }}
       data-doc-discussion=""
-      className="group/discussion mt-[26px] border-t border-border/60 pt-3"
+      className="group/discussion mt-6 border-t border-border/60 pt-3"
     >
-      <summary className="ws-t-h2 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-[5px] px-1.5 py-0.5 text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-t-h2 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
           className="text-center text-[15px] leading-(--ws-t-h2-lh) text-muted-foreground transition-transform duration-150 group-open/discussion:rotate-90"
@@ -1614,21 +1619,23 @@ function CaveatModule({
 }) {
   const warning = mod.tone === "warning";
   return (
-    <div
+    <MarkRow
       {...{ [PATH]: path }}
       data-doc-caveat={mod.tone}
-      className={`mt-3.5 grid grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 rounded-lg border px-3.5 py-2.5 ${
+      mark={
+        <Glyph
+          path={warning ? WARNING : INFO}
+          className={`${MARK_CLASS} ${
+            warning ? "text-(--ws-needs-input-text)" : "text-(--ws-review-text)"
+          }`}
+        />
+      }
+      className={`mt-4 rounded-lg border px-3.5 py-2.5 ${
         warning
           ? "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)"
           : "border-(--ws-review-border) bg-(--ws-review-surface)"
       }`} /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
     >
-      <Glyph
-        path={warning ? WARNING : INFO}
-        className={`${MARK_CLASS} ${
-          warning ? "text-(--ws-needs-input-text)" : "text-(--ws-review-text)"
-        }`}
-      />
       <div className="ws-t-detail min-w-0">
         {mod.title ? (
           <p className="m-0 font-semibold text-foreground">
@@ -1639,7 +1646,7 @@ function CaveatModule({
           <Rich text={mod.text} />
         </p>
       </div>
-    </div>
+    </MarkRow>
   );
 }
 
@@ -1692,8 +1699,8 @@ function ImagesModule({
     mod.items.length === 1
       ? "grid-cols-1 max-w-[420px]"
       : mod.items.length === 2
-        ? "grid-cols-2 @max-[28rem]/doc:grid-cols-1"
-        : "grid-cols-3 @max-[28rem]/doc:grid-cols-2";
+        ? "grid-cols-2 @max-[24rem]/doc:grid-cols-1"
+        : "grid-cols-3 @max-[24rem]/doc:grid-cols-2";
 
   return (
     <div {...{ [PATH]: path }} data-doc-images="" className="mt-4 min-w-0">
@@ -1797,7 +1804,7 @@ function ImagesModule({
                             : (prev - 1 + viewable.length) % viewable.length,
                         )
                       }
-                      className="ws-t-control cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
+                      className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
                     >
                       Prev
                     </button>
@@ -1808,7 +1815,7 @@ function ImagesModule({
                           prev === null ? null : (prev + 1) % viewable.length,
                         )
                       }
-                      className="ws-t-control cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
+                      className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
                     >
                       Next
                     </button>
@@ -1817,7 +1824,7 @@ function ImagesModule({
                 <button
                   type="button"
                   onClick={() => setActiveIndex(null)}
-                  className="ws-t-control cursor-pointer rounded-[5px] border border-border bg-transparent px-2 py-1 text-muted-foreground hover:bg-state-hover hover:text-foreground"
+                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-muted-foreground hover:bg-state-hover hover:text-foreground"
                 >
                   Close
                 </button>
@@ -1964,7 +1971,7 @@ function BriefView({
       <header
         data-doc-brief-header=""
         data-tone={tone}
-        className="ws-brief-header-card px-[18px] py-4"
+        className="ws-brief-header-card px-4 py-4"
       >
         {hasTopRow ? (
           <div className="flex min-w-0 items-center justify-between gap-3">
@@ -2126,12 +2133,12 @@ function PlanView({
             <Rich text={plan.summary} />
           </p>
         ) : null}
-        <ol role="list" className="m-0 list-none p-0 pb-[18px]">
+        <ol role="list" className="m-0 list-none p-0 pb-4">
           {plan.steps.map((step, i) => (
             <li
               key={i}
               {...{ [PATH]: `plan.steps[${i}]` }}
-              className="relative grid grid-cols-[24px_minmax(0,1fr)] gap-2.5 pb-4 last:pb-0"
+              className="relative flex items-start gap-2.5 pb-4 last:pb-0"
             >
               {i < plan.steps.length - 1 ? (
                 <span
@@ -2141,16 +2148,16 @@ function PlanView({
               ) : null}
               <span
                 aria-hidden
-                className="flex size-6 items-center justify-center rounded-full border border-border text-[12px] leading-4 tabular-nums text-muted-foreground" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
+                className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border text-[12px] leading-4 tabular-nums text-muted-foreground" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
               >
                 {i + 1}
               </span>
-              <div className="min-w-0 pt-0.5">
+              <div className="min-w-0 flex-1 pt-0.5">
                 <p className="m-0 font-semibold [text-wrap:pretty]">
                   <Rich text={step.title} />
                 </p>
                 {step.detail ? (
-                  <p className="m-0 mt-[3px] text-[12px] leading-4 text-muted-foreground [text-wrap:pretty]">
+                  <p className="m-0 mt-1 text-[12px] leading-4 text-muted-foreground [text-wrap:pretty]">
                     <Rich text={step.detail} />
                   </p>
                 ) : null}
@@ -2228,7 +2235,7 @@ function PlanView({
             role="status"
             aria-label={`Sent: ${sent}`}
             data-plan-sent=""
-            className="m-0 max-w-[85%] rounded-xl border border-border bg-surface-recessed px-3 py-[9px] [text-wrap:pretty]" /* slop-ok: 1 Tom approved the sent reply bubble in the plan design */
+            className="m-0 max-w-[85%] rounded-xl border border-border bg-surface-recessed px-3 py-2 [text-wrap:pretty]" /* slop-ok: 1 Tom approved the sent reply bubble in the plan design */
           >
             {sent}
           </p>
@@ -2238,7 +2245,7 @@ function PlanView({
           role="group"
           aria-label="Suggested replies"
           {...{ [PATH]: "plan.replies" }}
-          className="mt-4 grid grid-cols-2 gap-1.5 @min-[40rem]/plan:grid-cols-4"
+          className="mt-4 grid grid-cols-2 gap-1.5 @min-[44rem]/plan:grid-cols-4"
         >
           {replies.map((reply, i) => (
             <button
@@ -2248,7 +2255,7 @@ function PlanView({
               disabled={controls ? busy : undefined}
               onClick={() => controls?.onReply(reply)}
               {...{ [PATH]: `plan.replies[${i}]` }}
-              className="flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-dashed border-input py-[5px] pr-2 pl-2.5 text-left text-[12px] leading-4 text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
+              className="flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left text-[12px] leading-4 text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
             >
               <span className="min-w-0">{reply}</span>
               <Glyph
