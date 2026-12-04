@@ -629,51 +629,89 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "aligns every Turn Brief finding mark with the first line of its summary",
+    "aligns every Turn Brief finding mark or semantic label with the first line of its summary",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page
-        .locator("[data-doc-findings] [data-ws-mark-row]")
+        .locator("[data-doc-findings] .ws-finding-row")
         .first()
         .waitFor();
       const offsets = await page.evaluate(() => {
-        const rows = [
-          ...document.querySelectorAll(
-            "[data-doc-findings] [data-ws-mark-row]",
-          ),
-        ];
-        return rows.map((row) => {
-          const mark = row.querySelector(".ws-mark-row-mark > *");
-          const summary = row.querySelector(".ws-mark-row-body .ws-t-body");
-          const trailing = row.querySelector(".ws-mark-row-trailing > *");
-          if (!mark || !summary) return null;
+        const firstLineMid = (summary: Element): number | null => {
           const tw = document.createTreeWalker(summary, NodeFilter.SHOW_TEXT);
           const textNode = tw.nextNode();
           if (!textNode || !textNode.textContent?.trim()) return null;
           const range = document.createRange();
           range.setStart(textNode, 0);
           range.setEnd(textNode, Math.min(8, textNode.textContent.length));
-          const lineRect = range.getBoundingClientRect();
-          const lineMid = (lineRect.top + lineRect.bottom) / 2;
+          const rect = range.getBoundingClientRect();
+          return (rect.top + rect.bottom) / 2;
+        };
+        const out: Array<{
+          kind: string;
+          markDelta: number;
+          trailingDelta: number;
+        }> = [];
+        for (const row of document.querySelectorAll(
+          "[data-doc-findings] [data-ws-mark-row]",
+        )) {
+          const mark = row.querySelector(".ws-mark-row-mark > *");
+          const summary = row.querySelector(".ws-mark-row-body .ws-t-body");
+          const trailing = row.querySelector(".ws-mark-row-trailing > *");
+          if (!mark || !summary) continue;
+          const lineMid = firstLineMid(summary);
+          if (lineMid === null) continue;
           const markRect = mark.getBoundingClientRect();
           const markMid = (markRect.top + markRect.bottom) / 2;
           const trailingRect = trailing?.getBoundingClientRect() ?? null;
           const trailingMid = trailingRect
             ? (trailingRect.top + trailingRect.bottom) / 2
             : null;
-          return {
-            label: mark.getAttribute("aria-label"),
+          out.push({
+            kind: "mark",
             markDelta: Math.abs(markMid - lineMid),
             trailingDelta:
               trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
-          };
-        });
+          });
+        }
+        for (const row of document.querySelectorAll(
+          "[data-doc-findings] .ws-finding-row",
+        )) {
+          // Narrow (<24rem) containers stack the label above the summary.
+          if (row.getBoundingClientRect().width <= 384) continue;
+          const label = row.querySelector("[data-doc-finding-label]");
+          const summary = row.querySelector(".ws-t-body");
+          const trailing =
+            row.getAttribute("data-trailing") === "true"
+              ? row.lastElementChild
+              : null;
+          if (!label || !summary) continue;
+          const lineMid = firstLineMid(summary);
+          if (lineMid === null) continue;
+          const labelRect = label.getBoundingClientRect();
+          const labelMid = (labelRect.top + labelRect.bottom) / 2;
+          const trailingRect = trailing?.getBoundingClientRect() ?? null;
+          const trailingMid = trailingRect
+            ? (trailingRect.top + trailingRect.bottom) / 2
+            : null;
+          out.push({
+            kind: "label",
+            markDelta: Math.abs(labelMid - lineMid),
+            trailingDelta:
+              trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
+          });
+        }
+        return out;
       });
-      expect(offsets).toHaveLength(4);
+      expect(offsets.filter((o) => o.kind === "mark").length).toBeGreaterThan(
+        0,
+      );
+      expect(offsets.filter((o) => o.kind === "label").length).toBeGreaterThan(
+        0,
+      );
       for (const entry of offsets) {
-        expect(entry).not.toBeNull();
-        expect(entry!.markDelta).toBeLessThanOrEqual(1);
-        expect(entry!.trailingDelta).toBeLessThanOrEqual(1);
+        expect(entry.markDelta).toBeLessThanOrEqual(1);
+        expect(entry.trailingDelta).toBeLessThanOrEqual(1);
       }
     },
     60_000,

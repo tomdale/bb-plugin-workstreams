@@ -75,7 +75,11 @@ export const BRIEF_LIMITS = {
   rowLabel: 40,
   rowText: 340,
   rowDetail: 360,
+  listItems: 12,
+  listItemText: 340,
+  listItemDetail: 360,
   findingItems: 12,
+  findingLabel: 24,
   findingSummary: 200,
   findingGlance: 280,
   findingDetail: 700,
@@ -329,7 +333,17 @@ const planSchema = z.strictObject({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export const FINDING_KINDS = ["win", "risk", "bug", "note"] as const;
+export const FINDING_KINDS = [
+  "note",
+  "change",
+  "fixed",
+  "cause",
+  "bug",
+  "risk",
+  "gap",
+  "question",
+  "win",
+] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
 const findingLocation = z.union([fileSpan, urlSpan]);
@@ -337,6 +351,7 @@ export type FindingLocation = z.infer<typeof findingLocation>;
 
 const findingItem = z.strictObject({
   kind: z.enum(FINDING_KINDS),
+  label: z.string().min(1).optional(),
   summary: richText,
   glance: richText.optional(),
   sources: z.array(findingLocation).min(1).optional(),
@@ -397,12 +412,19 @@ export type SlackMessageItem = z.infer<typeof slackMessageItem>;
 const briefModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("rows"),
-    title: richText,
+    title: richText.optional(),
     items: z.array(rowItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("list"),
+    title: richText.optional(),
+    ordered: z.boolean().optional(),
+    items: z.array(listItem).min(1),
   }),
   z.strictObject({
     type: z.literal("findings"),
     title: richText,
+    ordered: z.boolean().optional(),
     items: z.array(findingItem).min(1),
   }),
   z.strictObject({
@@ -951,7 +973,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       const at = `modules[${i}]`;
       switch (mod.type) {
         case "rows":
-          text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
             BRIEF_LIMITS.rowItems,
@@ -965,6 +987,25 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             optional(row.detail, `${where}.detail`, BRIEF_LIMITS.rowDetail);
           });
           break;
+        case "list":
+          optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          bounded(
+            mod.items.length,
+            BRIEF_LIMITS.listItems,
+            `${at}.items`,
+            "items",
+          );
+          mod.items.forEach((item, j) => {
+            const where = `${at}.items[${j}]`;
+            const parts = listItemParts(item);
+            text(parts.text, `${where}.text`, BRIEF_LIMITS.listItemText);
+            optional(
+              parts.detail,
+              `${where}.detail`,
+              BRIEF_LIMITS.listItemDetail,
+            );
+          });
+          break;
         case "findings":
           text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
@@ -975,6 +1016,12 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           );
           mod.items.forEach((finding, j) => {
             const where = `${at}.items[${j}]`;
+            if (finding.label !== undefined)
+              checkPlainLabel(
+                finding.label,
+                `${where}.label`,
+                BRIEF_LIMITS.findingLabel,
+              );
             text(
               finding.summary,
               `${where}.summary`,
@@ -1721,7 +1768,7 @@ function briefText(brief: BriefDocument): string[] {
   for (const mod of brief.modules) {
     switch (mod.type) {
       case "rows": {
-        const lines = [richMarkdown(mod.title), ""];
+        const lines = mod.title ? [richMarkdown(mod.title), ""] : [];
         for (const row of mod.items)
           lines.push(
             `- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
@@ -1731,22 +1778,42 @@ function briefText(brief: BriefDocument): string[] {
         out.push(lines.join("\n"));
         break;
       }
+      case "list": {
+        const lines = mod.title ? [richMarkdown(mod.title), ""] : [];
+        mod.items.forEach((item, index) => {
+          const parts = listItemParts(item);
+          const prefix = mod.ordered ? `${index + 1}. ` : "- ";
+          const indent = mod.ordered ? "   " : "  ";
+          lines.push(
+            `${prefix}${richMarkdown(parts.text)}${
+              parts.detail ? `\n${indent}${richMarkdown(parts.detail)}` : ""
+            }`,
+          );
+        });
+        out.push(lines.join("\n"));
+        break;
+      }
       case "findings": {
         const lines = [richMarkdown(mod.title), ""];
-        for (const item of mod.items) {
+        mod.items.forEach((item, index) => {
           const sources = item.sources ?? [];
           const loc =
             sources.length > 0
               ? ` (${sources.map((src) => richMarkdown([src])).join(", ")})`
               : "";
+          const prefix = mod.ordered ? `${index + 1}. ` : "- ";
+          const indent = mod.ordered ? "   " : "  ";
+          const tag = item.label ?? item.kind;
           lines.push(
-            `- [${item.kind}] ${richMarkdown(item.summary)}${loc}${
-              item.glance ? `\n  ${richMarkdown(item.glance)}` : ""
-            }${item.detail ? `\n  ${richMarkdown(item.detail)}` : ""}${
-              item.action ? `\n  Fix: ${richMarkdown(item.action)}` : ""
+            `${prefix}[${tag}] ${richMarkdown(item.summary)}${loc}${
+              item.glance ? `\n${indent}${richMarkdown(item.glance)}` : ""
+            }${item.detail ? `\n${indent}${richMarkdown(item.detail)}` : ""}${
+              item.action
+                ? `\n${indent}${item.kind === "bug" ? "Fix" : "Next"}: ${richMarkdown(item.action)}`
+                : ""
             }`,
           );
-        }
+        });
         out.push(lines.join("\n"));
         break;
       }
@@ -1964,6 +2031,7 @@ function briefItemCount(document: BriefDocument): number {
     switch (mod.type) {
       case "findings":
       case "rows":
+      case "list":
       case "checks":
       case "review":
       case "links":

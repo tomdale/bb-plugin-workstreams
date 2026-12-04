@@ -205,9 +205,226 @@ const multiModuleBrief: BriefDocument = {
   ],
 };
 
+const mixedAuditBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "review",
+    headline:
+      "Refresh-token rotation leaves child sessions active on token reuse",
+  },
+  lead: "Rotating refresh tokens closes replay on the parent token, while one revocation bug, a mobile retry trade-off, and an open CLI rollout question remain.",
+  modules: [
+    {
+      type: "findings",
+      title: "Audit findings",
+      items: [
+        {
+          kind: "bug",
+          label: "Blocker",
+          summary:
+            "Revocation deletes only the parent token ID when reuse is detected.",
+          glance:
+            "Already-issued child access tokens stay valid until expiry after a replay.",
+          detail: [
+            { code: "revokeFamily()" },
+            " deletes the single parent row instead of revoking every row sharing ",
+            { code: "familyId" },
+            " inside the same transaction.",
+          ],
+          action: [
+            "Delete by ",
+            { code: "familyId" },
+            " in ",
+            { code: "src/oauth/refresh.ts" },
+            ".",
+          ],
+          sources: [{ file: "src/oauth/refresh.ts", line: 142, endLine: 158 }],
+        },
+        {
+          kind: "risk",
+          label: "Trade-off",
+          summary:
+            "Concurrent mobile refresh retries can trigger false-positive logouts.",
+          glance:
+            "Offline clients retrying a timed-out request within two seconds look like token replay.",
+          detail:
+            "Adding a 5–10 second grace window for the immediately preceding token avoids logging out flaky mobile connections.",
+          sources: [{ file: "src/oauth/refresh.ts", line: 96 }],
+        },
+        {
+          kind: "gap",
+          label: "Test gap",
+          summary:
+            "The refresh suite does not exercise simultaneous exchanges on the same token.",
+          glance:
+            "Sequential rotation and replay are covered, while racing requests are untested.",
+          sources: [{ file: "tests/oauth/refresh.test.ts" }],
+        },
+        {
+          kind: "question",
+          label: "Decision",
+          summary: "Legacy CLI clients still need a rotation rollout policy.",
+          glance:
+            "Older v1 binaries can stay exempt behind a flag or rotate immediately.",
+          detail: [
+            "Confirm whether ",
+            { code: "allowStaticRefresh" },
+            " stays enabled until older CLI binaries are retired.",
+          ],
+        },
+        {
+          kind: "fixed",
+          summary:
+            "Expired token cleanup now runs inside a bounded batch query.",
+          glance:
+            "Replaces the unbounded delete that locked the token table during peak traffic.",
+        },
+      ],
+    },
+    {
+      type: "findings",
+      title: "How replay detection triggers",
+      ordered: true,
+      items: [
+        {
+          kind: "note",
+          summary: "The client exchanges a refresh token that already rotated.",
+          glance:
+            "The lookup sees a replaced timestamp on the incoming token row.",
+          detail: [
+            "Checked in ",
+            { code: "exchangeRefreshToken()" },
+            " before minting a replacement pair.",
+          ],
+        },
+        {
+          kind: "cause",
+          summary: "Revocation removes only the parent row and commits.",
+          glance:
+            "Descendant rows keep their active expiry and pass verification.",
+          detail:
+            "Every sibling and child token issued earlier in the chain remains accepted until natural TTL expiration.",
+        },
+      ],
+    },
+    {
+      type: "review",
+      items: [
+        "Confirm the mobile retry grace window duration",
+        "Decide whether v1 CLI binaries stay exempt during rollout",
+      ],
+    },
+  ],
+};
+
+const shippedSummaryBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "complete",
+    headline: "Persisted queued webhook deliveries across worker restarts",
+  },
+  lead: "Pending webhook jobs now write to SQLite before waiting on a concurrency slot and resume in arrival order on startup.",
+  modules: [
+    {
+      type: "list",
+      title: "What changed",
+      items: [
+        {
+          text: [
+            "Added the ",
+            { code: "pending_deliveries" },
+            " table in ",
+            { file: "src/db/schema.ts" },
+            ".",
+          ],
+          detail:
+            "Stores serialized payloads and target endpoints until delivery completes.",
+        },
+        {
+          text: [
+            "Updated ",
+            { file: "src/worker/queue.ts" },
+            " to persist queued jobs before awaiting an active slot.",
+          ],
+          detail:
+            "On boot, the worker drains persisted rows in FIFO order before polling new traffic.",
+        },
+        {
+          text: "Added tenant-deletion cleanup without removing historical delivery logs.",
+        },
+      ],
+    },
+    {
+      type: "rows",
+      title: "Rollout details",
+      items: [
+        { label: "Commit", text: "a1b2c3d4 merged to main" },
+        { label: "Owner", text: "Priya Nair (Webhook Delivery)" },
+        {
+          label: "Backfill",
+          text: "Not included",
+          detail: "Jobs dropped before this deploy are not replayed.",
+        },
+      ],
+    },
+    {
+      type: "checks",
+      items: [
+        { name: "Typecheck", result: "passed" },
+        {
+          name: "Unit tests",
+          result: "passed",
+          totals: { passed: 318, failed: 0, skipped: 0 },
+        },
+        { name: "Build", result: "passed" },
+      ],
+    },
+  ],
+};
+
 function TurnBriefExample() {
   return (
     <div className="space-y-8">
+      <LiveExample
+        name="Audit findings, lists, and key-value rows"
+        sources={[
+          "src/app/postTurn/DocumentView.tsx",
+          "src/domain/postTurn/document.ts",
+          "src/server/inference/presentation/prompt.ts",
+        ]}
+      >
+        <Variants minWidth="100%">
+          <Variant label="Mixed semantic findings and numbered trace">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={mixedAuditBrief}
+                workstream={{ name: "Security", color: null }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Shipped summary with list and rows">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={shippedSummaryBrief}
+                workstream={{ name: "Platform", color: null }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Audit findings, narrow width">
+            <div className="max-w-[360px]">
+              <DocumentView
+                document={mixedAuditBrief}
+                workstream={{ name: "Security", color: null }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+        </Variants>
+      </LiveExample>
       <LiveExample
         name="Turn briefs with workstream accents"
         sources={[

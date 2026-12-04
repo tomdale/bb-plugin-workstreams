@@ -1,4 +1,8 @@
+import type { FindingKind } from "../src/domain/postTurn/document.ts";
 import type { PresentationInput } from "../src/server/inference/presentation/driver.ts";
+
+export type PrimaryModuleType =
+  "excerpt" | "comparison" | "findings" | "images" | "list" | "rows";
 
 export type BriefExpectation = {
   /** Expected outcome kind: "brief" or "none". */
@@ -8,7 +12,8 @@ export type BriefExpectation = {
    * when an urgent caveat precedes the primary artifact).
    */
   primaryModule?: {
-    type: "excerpt" | "comparison" | "findings" | "images";
+    type?: PrimaryModuleType;
+    types?: readonly PrimaryModuleType[];
     format?: "quote" | "code" | "diff";
     /** Maximum allowed index in `modules` (0-based; allows 1 after a caveat). */
     maxIndex: number;
@@ -30,6 +35,10 @@ export type BriefExpectation = {
   };
   /** Disallowed module types (e.g. historical PR checks on an already-merged PR). */
   forbidModuleTypes?: readonly string[];
+  /** Disallowed `findings[].kind` values (e.g. "bug" on resolved issues or "win" on routine edits). */
+  forbidFindingKinds?: readonly FindingKind[];
+  /** Required `findings[].kind` values when testing semantic labeling. */
+  requireFindingKinds?: readonly FindingKind[];
   /** When `checks` is present, it must appear after index 0 (not before primary content). */
   checksAfterPrimary?: boolean;
   /** `findings[].summary` must not echo unsent/draft/no-op status already in the header. */
@@ -380,7 +389,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
   {
     id: "shipped-feature-with-checks",
     description:
-      "Completed code change with passing local test suite — findings first, passing checks folded below",
+      "Completed code change with passing local test suite — lightweight list/rows first (no win checkmarks on routine edits), passing checks folded below",
     input: {
       title: "Persisting retry queue across restarts",
       goal: "Keep queued webhook jobs durable across process restarts.",
@@ -420,10 +429,151 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
     expect: {
       kind: "brief",
       primaryModule: {
+        types: ["list", "rows"],
+        maxIndex: 0,
+      },
+      forbidFindingKinds: ["win", "bug"],
+      checksAfterPrimary: true,
+    },
+  },
+  {
+    id: "fixed-audit-postmortem",
+    description:
+      "Resolved defects and root-cause explanation — already-fixed bugs must not be stamped as active defects",
+    input: {
+      title: "Fixing dark-mode print and theme resets",
+      goal: "Resolve the dark-mode theme reset and print styling defects from the UI audit.",
+      workstream: { name: "Frontend", color: null },
+      workspaceRoot: "/workspace/docs-site",
+      userPrompt:
+        "Fix the two dark-mode audit bugs and verify the build passes.",
+      response: `Fixed both dark-mode defects reported in the UI audit and merged the patch to \`main\` as \`9f8e7d6c\`.
+
+### What was fixed
+- **Client navigation theme reset** (\`src/theme/provider.tsx:48\`): route transitions previously re-initialized the theme from \`window.matchMedia\` instead of reading the stored user preference. The provider now reads persisted state before falling back to system preference.
+- **Inverted dark diagrams in print view** (\`src/styles/print.css:112\`): print rules applied \`filter: invert(1)\` on top of already-light SVG theme variables, double-inverting labels and end nodes. Removed the print filter override and switched diagrams to explicit light print tokens.
+
+### Verification
+- \`npm run typecheck\` passed.
+- \`npm test\` passed (19 files, 144 passed, 0 failed).
+- \`npm run build\` passed.`,
+      recap: {
+        state: "complete",
+        headline: "Fixed dark-mode navigation reset and print inversion bugs",
+        latest: [
+          "Theme provider now preserves user preference across client navigation",
+          "Removed double-inverting print filter on SVG diagrams",
+          "Typecheck, 144 tests, and build passed",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [],
+      },
+    },
+    expect: {
+      kind: "brief",
+      forbidFindingKinds: ["bug"],
+      checksAfterPrimary: true,
+    },
+  },
+  {
+    id: "watcher-routing-summary",
+    description:
+      "Routine watcher poll that routed one request and skipped others — should use rows or list, not findings",
+    input: {
+      title: "Routing incoming Slack review requests",
+      goal: "Watch team channels for settled review requests and launch threads.",
+      workstream: { name: "Automation", color: null },
+      userPrompt: "Run the scheduled Slack request watcher.",
+      response: `Completed the scheduled Slack scan and routed one settled request.
+
+### Scan summary
+- **Launched:** Opened @thread:thr_demo_991 for Priya's review request on \`acme/api#504\` (token lifetime cap).
+- **Skipped (non-requests):** Ignored two acknowledgement messages in \`#team-platform\` and one status update in a group DM.
+- **Waiting:** Three existing review threads are still waiting on human reviewers.
+- **Watermark:** Advanced channel scan watermark to \`1796412900\` with zero errors.`,
+      recap: {
+        state: "complete",
+        headline: "Routed Priya's API token PR and skipped 3 non-requests",
+        latest: [
+          "Opened @thread:thr_demo_991 for acme/api#504",
+          "Skipped 3 non-requests; 3 existing reviews remain waiting",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        types: ["rows", "list"],
+        maxIndex: 0,
+      },
+      forbidModuleTypes: ["findings"],
+    },
+  },
+  {
+    id: "mixed-pr-audit",
+    description:
+      "Detailed PR audit with active blocker, trade-off risk, test gap, and open question backed by file citations",
+    input: {
+      title: "Auditing session token refresh PR",
+      goal: "Audit acme/auth#612 for security defects, coverage gaps, and open decisions.",
+      workstream: { name: "Security", color: null },
+      pullRequests: [
+        {
+          url: "https://github.com/acme/auth/pull/612",
+          ref: "acme/auth#612",
+          title: "Rotate refresh tokens on every exchange",
+          summary:
+            "Adds refresh-token rotation with reuse detection for OAuth clients.",
+          status: "ready",
+          draft: false,
+        },
+      ],
+      userPrompt:
+        "Audit acme/auth#612 and list any blockers, risks, coverage gaps, and open questions.",
+      response: `Audited [acme/auth#612](https://github.com/acme/auth/pull/612) (refresh-token rotation with reuse detection).
+
+### Audit findings
+1. **Active blocker — token revocation skips child sessions:** In \`src/oauth/refresh.ts:142-158\`, \`revokeFamily()\` deletes only the parent token ID when reuse is detected, leaving already-issued descendant access tokens valid until expiry. Change \`revokeFamily()\` to revoke by \`familyId\` inside the same transaction.
+2. **Trade-off risk — concurrent mobile refreshes can false-positive:** Offline mobile clients that retry a timed-out refresh within 2 seconds can trigger reuse detection and log the user out (\`src/oauth/refresh.ts:96\`). Consider a short grace window (5–10s) for the immediately preceding token.
+3. **Test coverage gap — no concurrent exchange test:** \`tests/oauth/refresh.test.ts\` covers sequential rotation and replay, but does not exercise two simultaneous exchanges racing on the same token.
+4. **Open question — legacy CLI clients:** Should older CLI binaries (v1.x) stay exempt from rotation behind the \`allowStaticRefresh\` flag until v2 reaches 90% adoption, or rotate immediately?`,
+      recap: {
+        state: "review",
+        headline:
+          "Found 1 blocker, 1 risk, 1 test gap, and 1 open question on acme/auth#612",
+        latest: [
+          "revokeFamily() leaves descendant tokens active on reuse",
+          "Concurrent mobile retries can trigger false-positive logouts",
+          "Missing concurrency test and open rollout question for legacy CLI clients",
+        ],
+        review: [
+          "Confirm whether to add a grace window for concurrent mobile retries",
+          "Decide legacy CLI client exemption before posting review comments",
+        ],
+        unblock: [],
+        links: [
+          {
+            title: "acme/auth#612",
+            location: "https://github.com/acme/auth/pull/612",
+          },
+        ],
+        next: [],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
         type: "findings",
         maxIndex: 0,
       },
-      checksAfterPrimary: true,
+      requireFindingKinds: ["bug", "risk"],
+      forbidFindingKinds: ["win"],
     },
   },
   {

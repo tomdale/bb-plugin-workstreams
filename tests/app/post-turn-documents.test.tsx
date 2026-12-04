@@ -1425,4 +1425,109 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(briefEl.hasAttribute("data-ws-accented")).toBe(false);
     expect(briefEl.style.getPropertyValue("--ws-color-light")).toBe("");
   });
+
+  it("renders brief list modules, semantic finding labels, heading deduplication, and numbered findings", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Audit surfaced one blocker and two follow-ups",
+      },
+      modules: [
+        {
+          type: "list",
+          title: "What changed",
+          items: [
+            { text: "Added SQLite queue table.", detail: "Persists jobs." },
+            "Drains pending items in FIFO order.",
+          ],
+        },
+        {
+          type: "list",
+          ordered: true,
+          items: ["1. Write row", "2. Claim slot"],
+        },
+        {
+          type: "findings",
+          title: "Audit findings",
+          items: [
+            {
+              kind: "bug",
+              label: "Blocker",
+              summary: "Revocation skips child tokens.",
+              detail: "Delete by familyId.",
+            },
+            {
+              kind: "gap",
+              label: "Test gap",
+              summary: "Concurrent refreshes are untested.",
+            },
+            {
+              kind: "fixed",
+              summary: "Batch cleanup avoids table locks.",
+            },
+          ],
+        },
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [
+            {
+              kind: "cause",
+              summary: "Parent-only delete left descendants active.",
+              detail: "Checked in refresh.ts.",
+            },
+          ],
+        },
+        {
+          type: "findings",
+          title: "How the race triggers",
+          ordered: true,
+          items: [
+            {
+              kind: "note",
+              summary: "Client submits a rotated token.",
+            },
+            {
+              kind: "cause",
+              summary: "Server revokes only the parent row.",
+              detail: "Descendants keep their TTL.",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-list]")).toHaveLength(2),
+    );
+    const lists = target.querySelectorAll("[data-doc-list]");
+    expect(lists[0]?.querySelector("ul")).not.toBeNull();
+    expect(lists[0]?.textContent).toContain("Added SQLite queue table.");
+    expect(lists[0]?.textContent).toContain("Persists jobs.");
+    expect(lists[1]?.querySelector("ol")).not.toBeNull();
+    // Ordered list strips duplicated numeric prefixes.
+    expect(lists[1]?.textContent).toContain("Write row");
+    expect(lists[1]?.textContent).not.toContain("1. Write row");
+
+    const findingGroups = target.querySelectorAll("[data-doc-findings]");
+    expect(findingGroups).toHaveLength(3);
+    // Mixed group shows explicit and default semantic gutter labels.
+    const mixedLabels = Array.from(
+      findingGroups[0]!.querySelectorAll("[data-doc-finding-label]"),
+    ).map((el) => el.textContent);
+    expect(mixedLabels).toEqual(["Blocker", "Test gap", "Fixed"]);
+    // Uniform heading-matched group ("Root causes" + all "cause") suppresses repeated labels.
+    expect(
+      findingGroups[1]!.querySelectorAll("[data-doc-finding-label]"),
+    ).toHaveLength(0);
+    // Ordered findings render an <ol> and label only non-neutral items.
+    expect(findingGroups[2]!.querySelector("ol")).not.toBeNull();
+    const orderedLabels = Array.from(
+      findingGroups[2]!.querySelectorAll("[data-doc-finding-label]"),
+    ).map((el) => el.textContent);
+    expect(orderedLabels).toEqual(["Cause"]);
+  });
 });

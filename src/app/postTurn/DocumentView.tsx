@@ -794,31 +794,40 @@ function Blocks({
 
 const WARNING = "M8 2.5 14 13H2L8 2.5Z M8 6.5v3 M8 11.25v.01";
 
-const FINDING_MARK: Record<
-  FindingKind,
-  { glyph: string; label: string; className: string }
-> = {
-  win: {
-    glyph: "✓",
-    label: "Worked",
-    className: "text-xs font-semibold text-(--ws-complete-text)",
-  },
-  risk: {
-    glyph: "!",
-    label: "Watch",
-    className: "text-xs font-semibold text-(--ws-needs-input-text)",
-  },
-  bug: {
-    glyph: "●",
-    label: "Defect",
-    className: "text-[9px] font-semibold text-(--ws-failed-text)",
-  },
-  note: {
-    glyph: "·",
-    label: "Note",
-    className: "text-sm font-semibold text-muted-foreground",
-  },
+const FINDING_SEMANTICS: Record<FindingKind, { label: string; tone: string }> =
+  {
+    bug: { label: "Defect", tone: "text-(--ws-failed-text)" },
+    risk: { label: "Risk", tone: "text-(--ws-needs-input-text)" },
+    question: { label: "Question", tone: "text-(--ws-review-text)" },
+    fixed: { label: "Fixed", tone: "text-(--ws-complete-text)" },
+    win: { label: "Verified", tone: "text-(--ws-complete-text)" },
+    cause: { label: "Cause", tone: "text-muted-foreground" },
+    gap: { label: "Gap", tone: "text-muted-foreground" },
+    change: { label: "Changed", tone: "text-muted-foreground" },
+    note: { label: "Note", tone: "text-muted-foreground" },
+  };
+
+const HEADING_LABEL_STEMS: Readonly<Record<string, readonly string[]>> = {
+  defect: ["defect", "bug", "failure", "error", "blocker"],
+  blocker: ["block"],
+  risk: ["risk", "watch", "trade-off", "tradeoff", "caveat", "warning"],
+  question: ["question", "decision", "open"],
+  fixed: ["fixed", "resolved"],
+  verified: ["verified", "worked", "passed", "win"],
+  cause: ["cause", "why"],
+  gap: ["gap", "untested", "deferred", "missing"],
+  changed: ["changed", "change", "shipped", "updated"],
+  note: ["note", "context"],
 };
+
+function headingRepeatsLabel(title: string, label: string): boolean {
+  const normalizedTitle = title.toLowerCase();
+  const normalizedLabel = label.trim().toLowerCase();
+  if (!normalizedLabel) return false;
+  if (normalizedTitle.includes(normalizedLabel)) return true;
+  const stems = HEADING_LABEL_STEMS[normalizedLabel];
+  return Boolean(stems?.some((stem) => normalizedTitle.includes(stem)));
+}
 
 const BRIEF_STATE_TEXT: Record<
   NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
@@ -891,6 +900,51 @@ function FindingSourceLink({ source }: { source: FindingLocation }) {
   );
 }
 
+function ListModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "list" }>;
+  path: string;
+}) {
+  const List = mod.ordered ? "ol" : "ul";
+  return (
+    <div {...{ [PATH]: path }} data-doc-list="" className="mt-4 min-w-0">
+      {mod.title ? (
+        <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
+          <Rich text={mod.title} />
+        </p>
+      ) : null}
+      <List
+        className={`m-0 max-w-[58ch] space-y-2 pl-4 text-foreground marker:text-muted-foreground ${
+          mod.ordered ? "list-decimal marker:tabular-nums" : "list-disc"
+        }`}
+      >
+        {mod.items.map((item, i) => {
+          const parts = listItemParts(item);
+          const primary = mod.ordered
+            ? stripLeadingNumber(parts.text)
+            : parts.text;
+          return (
+            <li
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              className="ws-t-body [text-wrap:pretty]"
+            >
+              <Rich text={primary} />
+              {parts.detail ? (
+                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                  <Rich text={parts.detail} />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
+      </List>
+    </div>
+  );
+}
+
 function FindingsModule({
   mod,
   path,
@@ -898,95 +952,197 @@ function FindingsModule({
   mod: Extract<BriefModule, { type: "findings" }>;
   path: string;
 }) {
+  const titleText = plainText(mod.title);
+  const resolved = mod.items.map((item) => {
+    const semantic = FINDING_SEMANTICS[item.kind];
+    const label = item.label?.trim() || semantic.label;
+    return { item, semantic, label };
+  });
+  const allPlainNotes = resolved.every(
+    ({ item }) => item.kind === "note" && !item.label?.trim(),
+  );
+  const distinctLabels = new Set(resolved.map(({ label }) => label));
+  const singleLabel =
+    distinctLabels.size === 1 ? resolved[0]?.label : undefined;
+  const redundantWithHeading = Boolean(
+    singleLabel && headingRepeatsLabel(titleText, singleLabel),
+  );
+  const useGutterLabels =
+    !mod.ordered && !allPlainNotes && !redundantWithHeading;
+  const List = mod.ordered ? "ol" : "ul";
+
   return (
     <div {...{ [PATH]: path }} data-doc-findings="" className="mt-5 min-w-0">
       <p className="ws-t-label m-0 mb-2 font-semibold text-(--ws-brief-ws,var(--muted-foreground))">
         <Rich text={mod.title} />
       </p>
-      <ul className="m-0 list-none border-t border-border/60 p-0">
-        {mod.items.map((item, i) => {
-          const mark = FINDING_MARK[item.kind];
-          const sources = item.sources ?? [];
-          const hasExpand = Boolean(
-            item.detail || item.action || sources.length > 0,
-          );
-          const markNode = (
-            <span
-              role="img"
-              aria-label={mark.label}
-              className={`inline-flex h-(--ws-t-body-lh) items-center justify-center ${mark.className} leading-(--ws-t-body-lh)`}
-            >
-              {mark.glyph}
-            </span>
-          );
-          const stackNode = (
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-review-text))">
-                <Rich text={item.summary} />
-              </span>
-              {item.glance ? (
-                <span className="ws-t-detail max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={item.glance} />
+      <div className="ws-layout-container w-full">
+        <List className="m-0 list-none border-t border-border/60 p-0">
+          {resolved.map(({ item, semantic, label }, i) => {
+            const sources = item.sources ?? [];
+            const hasExpand = Boolean(
+              item.detail || item.action || sources.length > 0,
+            );
+            const showOrderedLabel = Boolean(
+              mod.ordered &&
+              (item.label?.trim() ||
+                (item.kind !== "note" && !redundantWithHeading)),
+            );
+            const stackNode = (
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-review-text))">
+                  <Rich text={item.summary} />
                 </span>
-              ) : null}
-            </span>
-          );
-          return (
-            <li
-              key={i}
-              {...{ [PATH]: `${path}.items[${i}]` }}
-              className="border-b border-border/60 last:border-b-0"
-            >
-              {hasExpand ? (
-                <details className="group/finding">
-                  <MarkRow
-                    as="summary"
-                    mark={markNode}
-                    trailing={
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
-                      >
-                        ›
+                {item.glance ? (
+                  <span className="ws-t-detail max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
+                    <Rich text={item.glance} />
+                  </span>
+                ) : null}
+              </span>
+            );
+            const chevronNode = (
+              <span
+                aria-hidden="true"
+                className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
+              >
+                ›
+              </span>
+            );
+            const detailBody = (
+              <div
+                className={`pb-3 pr-4 ${
+                  useGutterLabels
+                    ? "ws-finding-detail"
+                    : "pl-[calc(var(--ws-track-mark)+var(--ws-track-mark-gap))]"
+                }`}
+              >
+                <div className="ws-t-detail flex max-w-[58ch] flex-col gap-2 text-foreground">
+                  {item.detail ? (
+                    <p className="m-0 [text-wrap:pretty]">
+                      <Rich text={item.detail} />
+                    </p>
+                  ) : null}
+                  {item.action ? (
+                    <p className="m-0 [text-wrap:pretty]">
+                      <span className="font-medium text-muted-foreground">
+                        {item.kind === "bug" ? "Fix: " : "Next: "}
                       </span>
-                    }
-                    interactive
-                    className="group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                      <Rich text={item.action} />
+                    </p>
+                  ) : null}
+                  {sources.length > 0 ? (
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      {sources.map((src, sIdx) => (
+                        <FindingSourceLink key={sIdx} source={src} />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            );
+
+            if (useGutterLabels) {
+              const labelNode = (
+                <span
+                  data-doc-finding-label=""
+                  className={`ws-finding-label inline-flex min-h-(--ws-t-body-lh) items-center text-[11px] font-medium leading-4 ${semantic.tone}`}
+                >
+                  {label}
+                </span>
+              );
+              return (
+                <li
+                  key={i}
+                  {...{ [PATH]: `${path}.items[${i}]` }}
+                  className="border-b border-border/60 last:border-b-0"
+                >
+                  {hasExpand ? (
+                    <details className="group/finding">
+                      <summary
+                        data-trailing="true"
+                        data-interactive="true"
+                        className="ws-finding-row group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                      >
+                        {labelNode}
+                        <span className="min-w-0">{stackNode}</span>
+                        <span className="flex shrink-0 items-center whitespace-nowrap">
+                          {chevronNode}
+                        </span>
+                      </summary>
+                      {detailBody}
+                    </details>
+                  ) : (
+                    <div className="ws-finding-row py-2.5">
+                      {labelNode}
+                      <span className="min-w-0">{stackNode}</span>
+                    </div>
+                  )}
+                </li>
+              );
+            }
+
+            const markNode = mod.ordered ? (
+              <span className="inline-flex h-(--ws-t-body-lh) items-center justify-center text-[13px] leading-(--ws-t-body-lh) tabular-nums text-muted-foreground">
+                {i + 1}
+              </span>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="inline-flex h-(--ws-t-body-lh) items-center justify-center text-sm font-semibold leading-(--ws-t-body-lh) text-muted-foreground"
+              >
+                ·
+              </span>
+            );
+            const orderedTrailingLabel = showOrderedLabel ? (
+              <span
+                data-doc-finding-label=""
+                className={`inline-flex h-(--ws-t-body-lh) items-center text-[11px] font-medium leading-(--ws-t-body-lh) ${semantic.tone}`}
+              >
+                {label}
+              </span>
+            ) : null;
+            const trailingNode = hasExpand ? (
+              <span className="flex items-center gap-2">
+                {orderedTrailingLabel}
+                {chevronNode}
+              </span>
+            ) : (
+              orderedTrailingLabel
+            );
+
+            return (
+              <li
+                key={i}
+                {...{ [PATH]: `${path}.items[${i}]` }}
+                className="border-b border-border/60 last:border-b-0"
+              >
+                {hasExpand ? (
+                  <details className="group/finding">
+                    <MarkRow
+                      as="summary"
+                      mark={markNode}
+                      trailing={trailingNode}
+                      interactive
+                      className="group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                    >
+                      {stackNode}
+                    </MarkRow>
+                    {detailBody}
+                  </details>
+                ) : (
+                  <MarkRow
+                    mark={markNode}
+                    trailing={trailingNode}
+                    className="py-2.5"
                   >
                     {stackNode}
                   </MarkRow>
-                  <div className="ws-t-detail flex max-w-[58ch] flex-col gap-2 pb-3 pl-[calc(var(--ws-track-mark)+var(--ws-track-mark-gap))] pr-4 text-foreground">
-                    {item.detail ? (
-                      <p className="m-0 [text-wrap:pretty]">
-                        <Rich text={item.detail} />
-                      </p>
-                    ) : null}
-                    {item.action ? (
-                      <p className="m-0 [text-wrap:pretty]">
-                        <span className="font-medium text-muted-foreground">
-                          {item.kind === "bug" ? "Fix: " : "Next: "}
-                        </span>
-                        <Rich text={item.action} />
-                      </p>
-                    ) : null}
-                    {sources.length > 0 ? (
-                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                        {sources.map((src, sIdx) => (
-                          <FindingSourceLink key={sIdx} source={src} />
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                </details>
-              ) : (
-                <MarkRow mark={markNode} className="py-2.5">
-                  {stackNode}
-                </MarkRow>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                )}
+              </li>
+            );
+          })}
+        </List>
+      </div>
     </div>
   );
 }
@@ -2158,6 +2314,8 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
                 <Rows block={mod} path={at} />
               </div>
             );
+          case "list":
+            return <ListModule key={i} mod={mod} path={at} />;
           case "findings":
             return <FindingsModule key={i} mod={mod} path={at} />;
           case "checks":

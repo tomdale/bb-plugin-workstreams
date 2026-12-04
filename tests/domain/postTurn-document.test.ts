@@ -906,6 +906,101 @@ describe("BriefDocument (version 2)", () => {
       );
     }
   });
+
+  it("validates brief list modules, titleless rows, expanded finding kinds, custom labels, and ordered findings", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "complete", headline: "Shipped queue durability" },
+      modules: [
+        {
+          type: "list",
+          title: "What changed",
+          items: [
+            {
+              text: ["Added ", { code: "pending_deliveries" }, " table."],
+              detail: "Survives worker restarts.",
+            },
+            "Drains persisted rows in FIFO order.",
+          ],
+        },
+        {
+          type: "list",
+          ordered: true,
+          items: ["Enqueue row", "Acquire worker slot", "Mark delivered"],
+        },
+        {
+          type: "rows",
+          items: [
+            { label: "Commit", text: "a1b2c3d4" },
+            { label: "Owner", text: "Platform" },
+          ],
+        },
+        {
+          type: "findings",
+          title: "Audit findings",
+          ordered: true,
+          items: [
+            {
+              kind: "fixed",
+              summary: "Expired cleanup now batches deletes.",
+            },
+            {
+              kind: "cause",
+              label: "Root cause",
+              summary: "Replay left child rows intact.",
+            },
+            {
+              kind: "gap",
+              label: "Test gap",
+              summary: "Concurrent refresh exchanges are untested.",
+            },
+            {
+              kind: "question",
+              label: "Decision",
+              summary: "Legacy CLI rollout policy remains open.",
+            },
+            {
+              kind: "change",
+              summary: "Token rotation defaults to enabled.",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("What changed");
+    expect(text).toContain("- Added `pending_deliveries` table.");
+    expect(text).toContain("1. Enqueue row");
+    expect(text).toContain("- Commit: a1b2c3d4");
+    expect(text).toContain("1. [fixed] Expired cleanup now batches deletes.");
+    expect(text).toContain("2. [Root cause] Replay left child rows intact.");
+
+    const longLabel = validateDocument({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "findings",
+          title: "Audit",
+          items: [
+            {
+              kind: "risk",
+              label: "x".repeat(BRIEF_LIMITS.findingLabel + 1),
+              summary: "Too long label",
+            },
+          ],
+        },
+      ],
+    });
+    expect(longLabel.ok).toBe(false);
+    if (!longLabel.ok) {
+      expect(longLabel.issues.map((i) => i.path)).toContain(
+        "modules[0].items[0].label",
+      );
+    }
+  });
 });
 
 describe("checkBriefCompleteness", () => {

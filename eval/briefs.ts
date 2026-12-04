@@ -3,9 +3,11 @@ import {
   documentText,
   excerptCopyText,
   isBriefDocument,
+  listItemParts,
   plainText,
   type BriefDocument,
   type BriefModule,
+  type FindingKind,
 } from "../src/domain/postTurn/document.ts";
 import { gatewayKey } from "../src/server/inference/gateway.ts";
 import { presentOnHost } from "../src/server/inference/presentation/host.ts";
@@ -42,6 +44,22 @@ function moduleVisibleText(mod: BriefModule): string {
             typeof cell === "number" ? String(cell) : plainText(cell),
           ),
         ),
+      ].join(" ");
+    case "rows":
+      return [
+        mod.title ? plainText(mod.title) : "",
+        ...mod.items.map(
+          (row) =>
+            `${plainText(row.label)} ${plainText(row.text)} ${row.detail ? plainText(row.detail) : ""}`,
+        ),
+      ].join(" ");
+    case "list":
+      return [
+        mod.title ? plainText(mod.title) : "",
+        ...mod.items.map((item) => {
+          const parts = listItemParts(item);
+          return `${plainText(parts.text)} ${parts.detail ? plainText(parts.detail) : ""}`;
+        }),
       ].join(" ");
     case "findings":
       return [
@@ -92,10 +110,12 @@ function checkBrief(
 
   if (exp.primaryModule) {
     const spec = exp.primaryModule;
+    const allowedTypes = spec.types ?? (spec.type ? [spec.type] : []);
+    const typeLabel = allowedTypes.join("|");
     const matches = nonSlack
       .map((mod, index) => ({ mod, index }))
       .filter(({ mod }) => {
-        if (mod.type !== spec.type) return false;
+        if (!allowedTypes.includes(mod.type as never)) return false;
         if (spec.format && mod.type === "excerpt") {
           return (mod.format ?? "code") === spec.format;
         }
@@ -105,13 +125,13 @@ function checkBrief(
     const minCount = spec.minCount ?? 1;
     if (matches.length < minCount) {
       problems.push(
-        `Expected at least ${minCount} ${spec.type}${spec.format ? `(${spec.format})` : ""} module(s), found ${matches.length} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+        `Expected at least ${minCount} ${typeLabel}${spec.format ? `(${spec.format})` : ""} module(s), found ${matches.length} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
       );
     } else {
       const firstIdx = matches[0]!.index;
       if (firstIdx > spec.maxIndex) {
         problems.push(
-          `Primary ${spec.type}${spec.format ? `(${spec.format})` : ""} module appeared at index ${firstIdx}, expected <= ${spec.maxIndex} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+          `Primary ${typeLabel}${spec.format ? `(${spec.format})` : ""} module appeared at index ${firstIdx}, expected <= ${spec.maxIndex} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
         );
       }
       if (spec.mustContain?.length) {
@@ -122,7 +142,7 @@ function checkBrief(
         for (const needle of spec.mustContain) {
           if (!combined.includes(needle.toLowerCase())) {
             problems.push(
-              `Primary ${spec.type} module did not include expected text "${needle}"`,
+              `Primary ${typeLabel} module did not include expected text "${needle}"`,
             );
           }
         }
@@ -172,6 +192,32 @@ function checkBrief(
     for (const forbidden of exp.forbidModuleTypes) {
       if (nonSlack.some((m) => m.type === forbidden)) {
         problems.push(`Disallowed module type "${forbidden}" was emitted`);
+      }
+    }
+  }
+
+  const emittedFindingKinds = new Set<FindingKind>();
+  for (const mod of nonSlack) {
+    if (mod.type !== "findings") continue;
+    for (const item of mod.items) emittedFindingKinds.add(item.kind);
+  }
+
+  if (exp.forbidFindingKinds?.length) {
+    for (const forbidden of exp.forbidFindingKinds) {
+      if (emittedFindingKinds.has(forbidden)) {
+        problems.push(
+          `Disallowed finding kind "${forbidden}" was emitted (kinds: ${[...emittedFindingKinds].join(", ")})`,
+        );
+      }
+    }
+  }
+
+  if (exp.requireFindingKinds?.length) {
+    for (const required of exp.requireFindingKinds) {
+      if (!emittedFindingKinds.has(required)) {
+        problems.push(
+          `Expected finding kind "${required}" was not emitted (kinds: ${[...emittedFindingKinds].join(", ") || "none"})`,
+        );
       }
     }
   }
@@ -243,9 +289,22 @@ for (let rep = 1; rep <= repetitions; rep++) {
       const problems = checkBrief(testCase, outcome);
       const modules =
         outcome.kind === "document" && isBriefDocument(outcome.document)
-          ? outcome.document.modules.map((m) =>
-              m.type === "excerpt" ? `excerpt(${m.format ?? "code"})` : m.type,
-            )
+          ? outcome.document.modules.map((m) => {
+              if (m.type === "excerpt") return `excerpt(${m.format ?? "code"})`;
+              if (m.type === "list")
+                return m.ordered ? "list(ordered)" : "list";
+              if (m.type === "findings") {
+                const kinds = [
+                  ...new Set(
+                    m.items.map((it) =>
+                      it.label ? `${it.kind}:${it.label}` : it.kind,
+                    ),
+                  ),
+                ].join(",");
+                return `findings${m.ordered ? "(ordered)" : ""}[${kinds}]`;
+              }
+              return m.type;
+            })
           : [];
       return {
         caseId: testCase.id,

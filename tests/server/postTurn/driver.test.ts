@@ -901,4 +901,99 @@ describe("runPresentation", () => {
       },
     ]);
   });
+
+  it("normalizes brief list modules, titleless rows, and finding semantic labels/order", async () => {
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Persisted queued deliveries across restarts",
+        lead: "Pending jobs survive worker restarts and drain in FIFO order.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "list",
+            title: "What changed",
+            ordered: true,
+            items: [
+              { text: "1. Added `pending_deliveries` table.", detail: "" },
+              {
+                text: "2. Drained rows on startup.",
+                detail: "Runs before polling.",
+              },
+            ],
+          },
+          {
+            type: "rows",
+            title: "",
+            items: [
+              { label: "Commit", text: "a1b2c3d4", detail: "" },
+              { label: "Owner", text: "Platform", detail: "" },
+            ],
+          },
+          {
+            type: "findings",
+            title: "Audit",
+            ordered: true,
+            items: [
+              {
+                kind: "gap",
+                label: "  Test gap ",
+                summary: "Concurrent retries lack coverage.",
+                glance: "",
+                detail: "Add a race test in `queue.test.ts`.",
+                action: "",
+                sources: [],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules).toEqual([
+      {
+        type: "list",
+        title: "What changed",
+        ordered: true,
+        items: [
+          ["Added ", { code: "pending_deliveries" }, " table."],
+          {
+            text: "Drained rows on startup.",
+            detail: "Runs before polling.",
+          },
+        ],
+      },
+      {
+        type: "rows",
+        items: [
+          { label: "Commit", text: "a1b2c3d4" },
+          { label: "Owner", text: "Platform" },
+        ],
+      },
+      {
+        type: "findings",
+        title: "Audit",
+        ordered: true,
+        items: [
+          {
+            kind: "gap",
+            label: "Test gap",
+            summary: "Concurrent retries lack coverage.",
+            detail: ["Add a race test in ", { code: "queue.test.ts" }, "."],
+          },
+        ],
+      },
+    ]);
+  });
 });
