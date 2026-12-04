@@ -51,6 +51,14 @@ function moduleVisibleText(mod: BriefModule): string {
             `${plainText(item.summary)} ${item.glance ? plainText(item.glance) : ""}`,
         ),
       ].join(" ");
+    case "rows":
+      return [
+        mod.title ? plainText(mod.title) : "",
+        ...mod.items.map(
+          (item) =>
+            `${plainText(item.label)} ${plainText(item.text)} ${item.detail ? plainText(item.detail) : ""}`,
+        ),
+      ].join(" ");
     case "images":
       return mod.items.map((item) => item.caption).join(" ");
     default:
@@ -134,6 +142,27 @@ function checkBrief(
           ) {
             problems.push("Quote excerpt copy text is wrapped in outer quotes");
           }
+        }
+      }
+    }
+  }
+
+  if (exp.requiredOpenModule) {
+    const spec = exp.requiredOpenModule;
+    const matches = nonSlack.filter((mod) =>
+      (spec.types as readonly string[]).includes(mod.type),
+    );
+    if (matches.length === 0) {
+      problems.push(
+        `Expected an open ${spec.types.join(" or ")} module on the surface (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+      );
+    } else if (spec.mustContainAny?.length) {
+      const combined = matches.map(moduleVisibleText).join("\n").toLowerCase();
+      for (const group of spec.mustContainAny) {
+        if (!group.some((needle) => combined.includes(needle.toLowerCase()))) {
+          problems.push(
+            `Open ${spec.types.join("/")} module did not include any of [${group.join(", ")}]`,
+          );
         }
       }
     }

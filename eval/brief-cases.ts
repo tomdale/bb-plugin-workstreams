@@ -19,6 +19,15 @@ export type BriefExpectation = {
     /** Must not wrap quote paragraphs in outer quotes or "Draft:" prefixes. */
     cleanCopyText?: boolean;
   };
+  /**
+   * Open surface module (e.g. `rows` or `comparison`) that must appear visibly
+   * rather than behind a collapsed disclosure. Each group in `mustContainAny`
+   * requires at least one matching substring (case-insensitive).
+   */
+  requiredOpenModule?: {
+    types: readonly ("rows" | "comparison")[];
+    mustContainAny?: readonly (readonly string[])[];
+  };
   /** Disallowed module types (e.g. historical PR checks on an already-merged PR). */
   forbidModuleTypes?: readonly string[];
   /** When `checks` is present, it must appear after index 0 (not before primary content). */
@@ -415,6 +424,67 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
         maxIndex: 0,
       },
       checksAfterPrimary: true,
+    },
+  },
+  {
+    id: "diagnosis-with-fix-alternatives",
+    description:
+      "Read-only bug diagnosis proposing two concrete fix alternatives under What's next alongside short recap.next buttons",
+    input: {
+      title: "Investigating noisy alert subtitles",
+      goal: "Make alert-feed subtitles concise instead of printing raw metric dumps.",
+      workstream: { name: "Observability", color: null },
+      userPrompt:
+        "why are the alert card subtitles in the feed so noisy and verbose?",
+      response: `Alert card subtitles render **\`alert.evidence[0]\` (the first raw metric line)** instead of **\`alert.summary\` (the short alert description)**.
+
+### Root cause
+In \`src/alerts/subtitle.ts:48-56\`, \`formatAlertSubtitle()\` picks \`alert.evidence[0]\` before \`alert.summary\`:
+
+\`\`\`ts
+export function formatAlertSubtitle(alert: AlertRecord): string {
+  return normalizeLine(alert.evidence[0] ?? alert.summary);
+}
+\`\`\`
+
+This preference dates back to when \`alert.summary\` held the static monitor name. Commit \`9c4e21ab\` changed \`summary\` to a 70-character description of the firing condition, but \`formatAlertSubtitle()\` kept preferring \`evidence[0]\`.
+
+### Compounding factor
+\`src/ui/AlertCard.tsx:112\` applies \`.alert-subtitle-clamp\` (\`-webkit-line-clamp: 3\` in \`src/ui/alerts.css:19-24\`), so 160-character metric payloads wrap across three full lines.
+
+### What's next
+No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/subtitle.ts\` to prefer \`alert.summary\` (falling back to \`evidence[0]\` only when empty) and update \`tests/alerts/subtitle.test.ts\`, or also tighten \`.alert-subtitle-clamp\` from 3 lines to 2.`,
+      recap: {
+        state: "complete",
+        headline: "Diagnosed why alert card subtitles show raw metric dumps",
+        latest: [
+          "`formatAlertSubtitle()` picks `alert.evidence[0]` before `alert.summary`",
+          "Leftover from before `9c4e21ab` turned `summary` into a short firing description",
+          "Three-line clamp lets 160-character metric strings fill the card",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [
+          "Use summary in subtitle: Switch formatAlertSubtitle() to alert.summary instead of evidence[0] and update tests",
+          "Use summary + 2-line clamp: Switch formatAlertSubtitle() to alert.summary and tighten the subtitle clamp to 2 lines",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "findings",
+        maxIndex: 1,
+      },
+      requiredOpenModule: {
+        types: ["rows", "comparison"],
+        mustContainAny: [
+          ["summary"],
+          ["2-line", "2 line", "two line", "two-line", "to 2", "to two"],
+        ],
+      },
+      forbidStatusEchoFindings: true,
     },
   },
   {
