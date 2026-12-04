@@ -69,6 +69,7 @@ const utilities = `@layer utilities {
   .font-\\[450\\] { font-weight: 450; }
   .font-medium { font-weight: 500; }
   .font-semibold { font-weight: 600; }
+  .leading-none { line-height: 1; }
   .leading-4 { line-height: 1rem; }
   .leading-5 { line-height: 1.25rem; }
   .leading-\\[1\\.2\\] { line-height: 1.2; }
@@ -469,6 +470,85 @@ describe.skipIf(browserUnavailable)(
         expect(hovered.actionsWidth).toBeGreaterThan(0);
         expect(hovered.titleWidth).toBeLessThan(rest.titleWidth);
         expect(hovered.subtitleWidth).toBe(rest.subtitleWidth);
+      },
+    );
+
+    browserTest(
+      "keeps a row's title vertically steady when a hover timestamp reveals",
+      async ({ page }) => {
+        const fontPath =
+          "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
+        const font = readFileSync(new URL(fontPath, import.meta.url)).toString(
+          "base64",
+        );
+        const thread = sidebarThread("hover-age", {
+          title: "Preparing the release checklist for Friday",
+          latestAttentionAt: Date.now() - 60 * 60 * 1000,
+        });
+        for (const subtitle of [
+          "Confirm whether to run the full staging verification suite",
+          null,
+        ]) {
+          const slot = renderSlot(
+            { component: Row },
+            {
+              thread,
+              depth: 0,
+              active: false,
+              placement: "pinned",
+              subtitle,
+              onNavigate: () => undefined,
+            },
+            {
+              sidebarThreads: {
+                status: "ready",
+                threads: [thread],
+                sections: [],
+                projects: [],
+              },
+              rpc: {
+                prefs: () => ({
+                  prefs: { sidebar: { timestamps: "hover" } },
+                }),
+              },
+            },
+          );
+          await waitFor(() =>
+            expect(
+              slot.container
+                .querySelector("[data-timestamp]")
+                ?.getAttribute("data-timestamp"),
+            ).toBe("hover"),
+          );
+          await page.setContent(
+            `<style>${theme}${utilities}${pluginStyles}@font-face { font-family: RowTest; font-weight: 100 900; src: url(data:font/woff2;base64,${font}); } * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 280px; font-family: RowTest; }</style>${slot.container.innerHTML}`,
+          );
+          slot.lifecycle.unmount();
+          await page.evaluate(() => document.fonts.ready);
+
+          const measureTitle = () =>
+            page.evaluate(() => {
+              const row = document.querySelector(".ws-row")!;
+              const title = row.querySelector(".ws-text-thread")!;
+              const age = row.querySelector("[data-timestamp]")!;
+              return {
+                titleY: title.getBoundingClientRect().y,
+                titleHeight: title.getBoundingClientRect().height,
+                rowHeight: row.getBoundingClientRect().height,
+                ageDisplay: getComputedStyle(age).display,
+              };
+            });
+
+          await page.mouse.move(0, 500);
+          const rest = await measureTitle();
+          expect(rest.ageDisplay).toBe("none");
+
+          await page.locator(".ws-row").hover();
+          const hovered = await measureTitle();
+          expect(hovered.ageDisplay).toBe("flex");
+          expect(hovered.titleY).toBe(rest.titleY);
+          expect(hovered.rowHeight).toBe(rest.rowHeight);
+        }
       },
     );
   },

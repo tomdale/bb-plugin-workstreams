@@ -247,6 +247,7 @@ export function Row({
             className={cn(
               "flex min-w-0 flex-1 items-baseline gap-1.5",
               leadingClass,
+              subtitle && "h-5",
               thread.isUnread && "font-medium",
               bright
                 ? "text-foreground"
@@ -271,14 +272,14 @@ export function Row({
               </span>
             </span>
             {context ? (
-              <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal tabular-nums text-muted-foreground/70">
+              <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
                 {context}
               </span>
             ) : null}
             {timestamp ? (
               <span
                 data-timestamp={timestamp.mode}
-                className="flex shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70"
+                className="flex shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
               >
                 {timestamp.text}
               </span>
