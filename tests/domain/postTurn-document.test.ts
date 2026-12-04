@@ -1467,4 +1467,75 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates and serializes pull_request brief modules", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Migration 0117 needs regeneration before merging",
+      },
+      modules: [
+        {
+          type: "pull_request",
+          repository: "northstar/ledger-db",
+          number: 4812,
+          url: "https://github.com/northstar/ledger-db/pull/4812",
+          title: "Add partial created_at index for recent invoice queries",
+          state: "open",
+          author: "nina-cho",
+          headBranch: "nina/invoice-created-index",
+          baseBranch: "main",
+          additions: 64,
+          deletions: 12,
+          changedFiles: 5,
+          labels: ["database", "performance"],
+          createdAt: "Dec 4, 2026",
+          body: "## Why\n\nSpeeds up recent invoice lookups.",
+        },
+      ],
+    };
+
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain(
+      "northstar/ledger-db#4812 (open): Add partial created_at index for recent invoice queries ([Open on GitHub](https://github.com/northstar/ledger-db/pull/4812))",
+    );
+    expect(text).toContain(
+      "nina-cho wants to merge `nina/invoice-created-index` into `main` on Dec 4, 2026 — +64 -12, 5 files",
+    );
+    expect(text).toContain("Labels: database, performance");
+    expect(text).toContain("> ## Why");
+
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "pull_request",
+            repository: "northstar/ledger-db",
+            number: 4812,
+            url: "javascript:alert(1)",
+            title: "Bad URL",
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "pull_request",
+            repository: "northstar/ledger-db",
+            number: 4812,
+            url: "https://github.com/northstar/ledger-db/pull/4812",
+            title: "Empty body",
+            body: "   ",
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
 });

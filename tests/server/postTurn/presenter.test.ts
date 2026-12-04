@@ -242,6 +242,9 @@ describe("PostTurnPresenter", () => {
       goal?: () => string | null;
       digest?: () => string | null;
       pullRequests?: () => readonly PresentationPullRequest[];
+      resolvePullRequestTriggers?: ConstructorParameters<
+        typeof PostTurnPresenter
+      >[0]["resolvePullRequestTriggers"];
       now?: () => number;
       retryDelayMs?: number;
       sdk?: () => ReturnType<typeof sdkFor>;
@@ -283,6 +286,9 @@ describe("PostTurnPresenter", () => {
         ...(options.goal ? { goal: options.goal } : {}),
         ...(options.digest ? { digest: options.digest } : {}),
         ...(options.pullRequests ? { pullRequests: options.pullRequests } : {}),
+        ...(options.resolvePullRequestTriggers
+          ? { resolvePullRequestTriggers: options.resolvePullRequestTriggers }
+          : {}),
         workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
         ...(options.recap ? { recap: options.recap } : {}),
         changed,
@@ -1226,6 +1232,108 @@ describe("PostTurnPresenter", () => {
       storedSecond &&
         "kind" in storedSecond &&
         storedSecond.modules.some((m) => m.type === "slack"),
+    ).toBe(false);
+  });
+
+  it("prepends task-context GitHub PR cards on the first turn only, even when not attached as a linked PR", async () => {
+    const briefFromModel = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Migration 0117 needs regeneration before merging",
+      },
+      modules: [
+        {
+          type: "list",
+          title: "Summary",
+          items: ["Regenerate migration as 0118 after rebasing."],
+        },
+      ],
+    };
+    const prPrompt = [
+      "Review https://github.com/northstar/ledger-db/pull/4812 using the review skill.",
+      "",
+      "Pull request details:",
+      "- Repository: northstar/ledger-db",
+      "- PR: #4812 — Add partial created_at index",
+      "- Author: nina-cho",
+      "- Base: `main`",
+      "- Head: `nina/invoice-index`",
+    ].join("\n");
+
+    const w = await setup({
+      resolvePullRequestTriggers: async (_threadId, refs) =>
+        refs.map((ref) => ({
+          type: "pull_request" as const,
+          repository: ref.repository,
+          number: ref.number,
+          url: ref.url,
+          title: ref.promptDetails?.title ?? "Add partial created_at index",
+          state: "open" as const,
+          author: ref.promptDetails?.author,
+          baseBranch: ref.promptDetails?.baseBranch,
+          headBranch: ref.promptDetails?.headBranch,
+          additions: 64,
+          deletions: 12,
+          changedFiles: 5,
+          body: "Speeds up recent invoice lookups.",
+        })),
+      compose: async () => ({ kind: "document", document: briefFromModel }),
+    });
+
+    // Turn 1: short plain reply still composes because a task-context PR was supplied.
+    const firstReply = "Looks good except migration 0117 needs rebasing.";
+    w.log.request(prPrompt);
+    w.log.turn("t1", firstReply);
+    expect(await w.presenter.present(THREAD, firstReply)).toEqual({
+      kind: "stored",
+      messageId: idOf("t1"),
+    });
+    const firstCompose = w.compose.mock.calls[0]?.[0];
+    expect(firstCompose?.isFirstTurn).toBe(true);
+    expect(firstCompose?.hasPullRequestTrigger).toBe(true);
+    expect(firstCompose?.pullRequests).toBeUndefined();
+    const storedFirst = w.store
+      .list(THREAD)
+      .find((entry) => entry.turnId === "t1")?.document;
+    expect(
+      storedFirst && "kind" in storedFirst && storedFirst.modules[0],
+    ).toEqual({
+      type: "pull_request",
+      repository: "northstar/ledger-db",
+      number: 4812,
+      url: "https://github.com/northstar/ledger-db/pull/4812",
+      title: "Add partial created_at index",
+      state: "open",
+      author: "nina-cho",
+      baseBranch: "main",
+      headBranch: "nina/invoice-index",
+      additions: 64,
+      deletions: 12,
+      changedFiles: 5,
+      body: "Speeds up recent invoice lookups.",
+    });
+
+    // Follow-up turn (turn 2) omits pull_request triggers even if prompt mentions a PR URL.
+    const secondReply =
+      "Updated the comment draft for `packages/db/drizzle/meta/_journal.json`.";
+    w.log.request(prPrompt);
+    w.log.turn("t2", secondReply);
+    expect(await w.presenter.present(THREAD, secondReply)).toEqual({
+      kind: "stored",
+      messageId: idOf("t2"),
+    });
+    const secondCompose = w.compose.mock.calls[1]?.[0];
+    expect(secondCompose?.isFirstTurn).toBeUndefined();
+    expect(secondCompose?.hasPullRequestTrigger).toBeUndefined();
+    const storedSecond = w.store
+      .list(THREAD)
+      .find((entry) => entry.turnId === "t2")?.document;
+    expect(
+      storedSecond &&
+        "kind" in storedSecond &&
+        storedSecond.modules.some((m) => m.type === "pull_request"),
     ).toBe(false);
   });
 });

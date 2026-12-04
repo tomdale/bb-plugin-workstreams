@@ -1626,6 +1626,27 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   text-underline-offset: 2px;
 }
 
+/* GitHub PR links use GitHub's blue accent; description expand toggles stay
+   muted at rest and brighten on hover. Unlayered so they override
+   INLINE_LINK_CLASS utilities. */
+.ws-ghpr-card :is(a, [data-doc-url]) {
+  color: var(--ws-gh-link);
+}
+.ws-ghpr-header-link :is(a, button, [data-doc-url]) {
+  color: var(--ws-gh-link);
+  text-decoration: none;
+}
+.ws-ghpr-header-link :is(a, button, [data-doc-url]):hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ws-ghpr-toggle {
+  color: var(--muted-foreground);
+}
+.ws-ghpr-toggle:hover {
+  color: var(--foreground);
+}
+
 /* Composer crown: fuses onto the top of BB's follow-up composer with one
    shared outline, zero gap, and a single internal hairline. Relevant links
    float above the crown so Next actions keep full width. */
@@ -2032,6 +2053,77 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       color-mix(in oklab, var(--muted-foreground) 45%, transparent); /* slop-ok: 3 Reproduces Slack's native blockquote bar */
     padding-left: var(--ws-space-2-5);
     color: var(--muted-foreground);
+  }
+
+  /* Task-context GitHub pull request rendered in Turn Briefs using GitHub PR
+     UI conventions: subtle header strip with GitHub mark, repo and #number,
+     Open on GitHub link, PR title, diffstat, state pill, branch ref chips,
+     labels, and collapsible Markdown description. */
+  .ws-ghpr-card {
+    border: 1px solid var(--ws-gh-border);
+    background: var(--ws-gh-surface);
+  }
+  .ws-ghpr-header {
+    border-bottom: 1px solid var(--ws-gh-header-border);
+    background: var(--ws-gh-header-bg);
+    color: var(--ws-gh-header-fg);
+  }
+  .ws-ghpr-state {
+    background: var(--ws-gh-state-open-bg);
+    color: var(--ws-gh-state-open-fg);
+  }
+  .ws-ghpr-state[data-pr-state="draft"] {
+    background: var(--ws-gh-state-draft-bg);
+    color: var(--ws-gh-state-draft-fg);
+  }
+  .ws-ghpr-state[data-pr-state="merged"] {
+    background: var(--ws-gh-state-merged-bg);
+    color: var(--ws-gh-state-merged-fg);
+  }
+  .ws-ghpr-state[data-pr-state="closed"] {
+    background: var(--ws-gh-state-closed-bg);
+    color: var(--ws-gh-state-closed-fg);
+  }
+  .ws-ghpr-branch {
+    border-radius: var(--ws-radius-inline);
+    padding: 1px 5px;
+    background: var(--ws-gh-branch-bg);
+    color: var(--ws-gh-branch-fg);
+    overflow-wrap: anywhere;
+  }
+  .ws-ghpr-diff-add {
+    color: var(--ws-gh-diff-add);
+  }
+  .ws-ghpr-diff-del {
+    color: var(--ws-gh-diff-del);
+  }
+  .ws-ghpr-label {
+    border: 1px solid var(--ws-gh-label-border);
+    background: var(--ws-gh-label-bg);
+    color: var(--ws-gh-label-fg);
+  }
+  .ws-ghpr-body-wrap {
+    border-top: 1px solid var(--ws-gh-header-border);
+  }
+  .ws-ghpr-code {
+    border-radius: var(--ws-radius-inline);
+    padding: 1px 4px;
+    background: var(--ws-gh-code-bg);
+    color: var(--foreground);
+    overflow-wrap: anywhere;
+  }
+  .ws-ghpr-quote {
+    margin: 0;
+    border-left: 3px solid var(--ws-gh-border); /* slop-ok: 3 Reproduces GitHub's native Markdown blockquote bar */
+    padding-left: var(--ws-space-2-5);
+    color: var(--muted-foreground);
+  }
+  .ws-ghpr-mention {
+    font-weight: var(--ws-w-semibold);
+    color: var(--foreground);
+  }
+  .ws-ghpr-check-done {
+    color: var(--ws-gh-check-done);
   }
 
   /* Layout, spacing, and grid primitives (src/app/layout/*).

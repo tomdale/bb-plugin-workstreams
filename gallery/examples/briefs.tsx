@@ -415,6 +415,150 @@ const shippedSummaryBrief: BriefDocument = {
   ],
 };
 
+const openPullRequestBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "review",
+    headline:
+      "Time-window query index needs a regenerated migration before merging",
+  },
+  lead: "The partial index shape accelerates recent lookups without breaking HOT updates, but migration 0117 collides with main.",
+  modules: [
+    {
+      type: "pull_request",
+      repository: "northstar/ledger-db",
+      number: 4812,
+      url: "https://github.com/northstar/ledger-db/pull/4812",
+      title: "Add partial created_at index for recent invoice queries",
+      state: "open",
+      author: "nina-cho",
+      headBranch: "nina/invoice-created-index",
+      baseBranch: "main",
+      additions: 64,
+      deletions: 12,
+      changedFiles: 5,
+      labels: ["database", "performance"],
+      createdAt: "Dec 4, 2026",
+      body: [
+        "## Why",
+        "",
+        "- Recent billing exports scan the full `invoices` table when filtering by `created_at` across active accounts.",
+        "- Adds a partial B-tree index on `invoices (created_at) WHERE status = 'settled'` built `CONCURRENTLY` outside the migration transaction.",
+        "",
+        "## Verification",
+        "",
+        "- [x] Verified `EXPLAIN (ANALYZE, BUFFERS)` uses the partial index on seeded dataset",
+        "- [x] Confirmed existing cursor pagination and row ordering stay unchanged",
+        "- [ ] Confirm build duration against production table size before deploy",
+        "",
+        "### Rollback",
+        "",
+        "Drop the index with `DROP INDEX CONCURRENTLY IF EXISTS invoices_settled_created_idx;`.",
+      ].join("\n"),
+    },
+    {
+      type: "findings",
+      title: "Review findings",
+      items: [
+        {
+          kind: "bug",
+          label: "Blocker",
+          summary:
+            "Migration 0117 collides with main and can be silently skipped in production.",
+          glance:
+            "Rebase and regenerate as 0118 so its journal timestamp is newer than main.",
+          detail: [
+            "Both branches forked from snapshot ",
+            { code: "0116" },
+            " with an earlier ",
+            { code: "when" },
+            " timestamp on this PR.",
+          ],
+        },
+        {
+          kind: "win",
+          summary:
+            "Partial index predicate avoids blocking HOT updates on invoice totals.",
+          glance:
+            "Neither indexed column changes after settlement, keeping write overhead minimal.",
+        },
+      ],
+    },
+  ],
+};
+
+const mergedReferencePrBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "complete",
+    headline:
+      "Webhook retries use bounded exponential backoff with per-endpoint circuit breakers",
+  },
+  lead: "The merged dispatch refactor isolates failing endpoints in a separate queue so healthy webhooks keep draining.",
+  modules: [
+    {
+      type: "pull_request",
+      repository: "northstar/webhooks",
+      number: 918,
+      url: "https://github.com/northstar/webhooks/pull/918",
+      title: "Isolate slow webhook destinations behind per-endpoint backoff",
+      state: "merged",
+      author: "devon-wu",
+      headBranch: "devon/endpoint-backoff",
+      baseBranch: "main",
+      additions: 412,
+      deletions: 185,
+      changedFiles: 14,
+      labels: ["reliability"],
+      createdAt: "Nov 28, 2026",
+      body: "Moves retry scheduling out of the shared delivery loop and opens a short circuit after 5 consecutive timeouts. Coordinate with @nina-cho before raising the concurrency cap.",
+    },
+  ],
+};
+
+const draftAndClosedPrBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "complete",
+    headline:
+      "Draft branch replaces the closed buffered approach with streaming token counters",
+  },
+  modules: [
+    {
+      type: "pull_request",
+      repository: "northstar/cli",
+      number: 304,
+      url: "https://github.com/northstar/cli/pull/304",
+      title: "Stream token counts incrementally during long runs",
+      state: "draft",
+      author: "samira-patel",
+      headBranch: "samira/stream-tokens",
+      baseBranch: "main",
+      additions: 128,
+      deletions: 19,
+      changedFiles: 6,
+      body: "Early draft splitting the usage accumulator from the final summary flush.",
+    },
+    {
+      type: "pull_request",
+      repository: "northstar/cli",
+      number: 289,
+      url: "https://github.com/northstar/cli/pull/289",
+      title: "Buffer usage events in memory until turn end",
+      state: "closed",
+      author: "samira-patel",
+      headBranch: "samira/buffer-usage",
+      baseBranch: "main",
+      additions: 94,
+      deletions: 41,
+      changedFiles: 4,
+    },
+  ],
+};
+
 function TurnBriefExample() {
   return (
     <div className="space-y-8">
@@ -450,6 +594,57 @@ function TurnBriefExample() {
               <DocumentView
                 document={mixedAuditBrief}
                 workstream={{ name: "Security", color: null }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+        </Variants>
+      </LiveExample>
+      <LiveExample
+        name="GitHub pull requests provided as task context"
+        sources={[
+          "src/app/postTurn/DocumentView.tsx",
+          "src/domain/postTurn/pullRequestTrigger.ts",
+          "src/domain/postTurn/githubMarkdown.ts",
+          "src/app/styles.css",
+          "src/app/theme/tokens.css",
+        ]}
+      >
+        <Variants minWidth="100%">
+          <Variant label="Open PR review with collapsible description">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={openPullRequestBrief}
+                workstream={{ name: "Pull Request Reviews", color: null }}
+                showVerdict
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Merged reference PR">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={mergedReferencePrBrief}
+                workstream={{ name: "Webhooks", color: { hue: 215, level: 0 } }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Draft and closed PRs">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={draftAndClosedPrBrief}
+                workstream={{ name: "CLI", color: null }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Open PR review, narrow width">
+            <div className="max-w-[360px]">
+              <DocumentView
+                document={openPullRequestBrief}
+                workstream={{ name: "Pull Request Reviews", color: null }}
+                showVerdict
                 copy={COPY}
               />
             </div>
@@ -516,7 +711,7 @@ export const briefExample: GalleryExample = {
   title: "Turn brief",
   group: "Components",
   description:
-    "Turn briefs with workstream accents, composable modules, and Slack message UI.",
+    "Turn briefs with workstream accents, composable modules, Slack messages, and GitHub pull request cards.",
   source: `import { DocumentView } from "../src/app/postTurn/DocumentView";\n\n<DocumentView document={brief} workstream={{ name: "Security", color: null }} copy={{ label: "Copy", icon: null }} />`,
   render: () => <TurnBriefExample />,
 };

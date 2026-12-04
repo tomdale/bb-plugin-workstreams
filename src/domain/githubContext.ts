@@ -36,6 +36,11 @@ export const githubItemContextSchema = z.object({
   isDraft: z.boolean().optional(),
   headRefName: z.string().max(255).nullable().optional(),
   baseRefName: z.string().max(255).nullable().optional(),
+  author: z.string().max(100).nullable().optional(),
+  additions: z.number().int().min(0).optional(),
+  deletions: z.number().int().min(0).optional(),
+  changedFiles: z.number().int().min(0).optional(),
+  createdAt: z.string().max(64).nullable().optional(),
   labels: z.array(z.string().max(120)).max(GITHUB_CONTEXT_LABELS_MAX),
   files: z.array(z.string().max(500)).max(GITHUB_CONTEXT_FILES_MAX).optional(),
 });

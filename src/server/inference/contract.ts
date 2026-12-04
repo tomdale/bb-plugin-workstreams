@@ -181,6 +181,7 @@ export const hostContract = defineRpcContract({
           .optional(),
         isFirstTurn: z.boolean().optional(),
         hasSlackTrigger: z.boolean().optional(),
+        hasPullRequestTrigger: z.boolean().optional(),
         recap: presentationRecapSchema.nullable().optional(),
       })
       .strict(),

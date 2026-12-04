@@ -45,6 +45,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const PR_FIELDS = oneLine(`
   number title body state isDraft headRefName baseRefName
+  additions deletions changedFiles createdAt
+  author { login }
   repository { nameWithOwner }
   labels(first: ${GITHUB_CONTEXT_LABELS_MAX}) { nodes { name } }
   files(first: ${GITHUB_CONTEXT_FILES_MAX}) { nodes { path } }
@@ -202,21 +204,43 @@ function decodeResource(url: string, node: Json): GitHubContextLookup {
     body: (str(node, "body") ?? "").slice(0, GITHUB_CONTEXT_BODY_MAX),
     state,
     ...(kind === "pull-request"
-      ? {
-          isDraft: node.isDraft === true,
-          headRefName: str(node, "headRefName")
-            ? plainText(str(node, "headRefName")!).slice(0, 255)
-            : null,
-          baseRefName: str(node, "baseRefName")
-            ? plainText(str(node, "baseRefName")!).slice(0, 255)
-            : null,
-          files: stringList(
-            asObject(node.files),
-            "path",
-            GITHUB_CONTEXT_FILES_MAX,
-            500,
-          ),
-        }
+      ? (() => {
+          const authorLogin = str(asObject(node.author), "login");
+          const additions = num(node, "additions");
+          const deletions = num(node, "deletions");
+          const changedFiles = num(node, "changedFiles");
+          const createdAt = str(node, "createdAt");
+          return {
+            isDraft: node.isDraft === true,
+            headRefName: str(node, "headRefName")
+              ? plainText(str(node, "headRefName")!).slice(0, 255)
+              : null,
+            baseRefName: str(node, "baseRefName")
+              ? plainText(str(node, "baseRefName")!).slice(0, 255)
+              : null,
+            ...(authorLogin
+              ? { author: plainText(authorLogin).slice(0, 100) }
+              : {}),
+            ...(additions !== null && additions >= 0
+              ? { additions: Math.trunc(additions) }
+              : {}),
+            ...(deletions !== null && deletions >= 0
+              ? { deletions: Math.trunc(deletions) }
+              : {}),
+            ...(changedFiles !== null && changedFiles >= 0
+              ? { changedFiles: Math.trunc(changedFiles) }
+              : {}),
+            ...(createdAt
+              ? { createdAt: plainText(createdAt).slice(0, 64) }
+              : {}),
+            files: stringList(
+              asObject(node.files),
+              "path",
+              GITHUB_CONTEXT_FILES_MAX,
+              500,
+            ),
+          };
+        })()
       : {}),
     labels: stringList(
       asObject(node.labels),

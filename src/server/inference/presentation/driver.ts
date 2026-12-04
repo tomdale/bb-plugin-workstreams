@@ -61,6 +61,7 @@ export type PresentationInput = {
   userPrompt?: string | null;
   isFirstTurn?: boolean;
   hasSlackTrigger?: boolean;
+  hasPullRequestTrigger?: boolean;
   recap?: PresentationRecap | null;
 };
 

@@ -223,6 +223,31 @@
   --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
   --ws-slack-code-fg: #c6174f;
 
+  /* GitHub pull request representation tokens (light theme). */
+  --ws-gh-surface: var(--background);
+  --ws-gh-border: color-mix(in oklab, #d0d7de 78%, var(--border));
+  --ws-gh-header-bg: color-mix(in oklab, #f6f8fa 85%, var(--background));
+  --ws-gh-header-border: color-mix(in oklab, #d0d7de 72%, var(--border));
+  --ws-gh-header-fg: var(--foreground);
+  --ws-gh-link: #0969da;
+  --ws-gh-state-open-bg: #1f883d;
+  --ws-gh-state-open-fg: #ffffff;
+  --ws-gh-state-draft-bg: #6e7781;
+  --ws-gh-state-draft-fg: #ffffff;
+  --ws-gh-state-merged-bg: #8250df;
+  --ws-gh-state-merged-fg: #ffffff;
+  --ws-gh-state-closed-bg: #cf222e;
+  --ws-gh-state-closed-fg: #ffffff;
+  --ws-gh-branch-bg: #ddf4ff;
+  --ws-gh-branch-fg: #0969da;
+  --ws-gh-diff-add: #1a7f37;
+  --ws-gh-diff-del: #cf222e;
+  --ws-gh-label-bg: color-mix(in oklab, #f6f8fa 85%, var(--background));
+  --ws-gh-label-border: color-mix(in oklab, #d0d7de 82%, var(--border));
+  --ws-gh-label-fg: #57606a;
+  --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --ws-gh-check-done: #1a7f37;
+
   /* Turn Brief typography scale — 13/20 reading body harmonized with BB's
      timeline prose (13px) and headings (18 / 15 / 13px) subordinate to the
      thread's sticky goal title, anchored to RecapCard's unchanged
@@ -397,4 +422,29 @@
   --ws-slack-code-bg: color-mix(in oklab, var(--foreground) 6%, transparent);
   --ws-slack-code-border: color-mix(in oklab, var(--border) 95%, transparent);
   --ws-slack-code-fg: #f2749a;
+
+  /* GitHub pull request representation tokens (dark theme). */
+  --ws-gh-surface: color-mix(in oklab, #0d1117 45%, var(--background));
+  --ws-gh-border: color-mix(in oklab, #30363d 78%, var(--border));
+  --ws-gh-header-bg: color-mix(in oklab, #161b22 72%, var(--background));
+  --ws-gh-header-border: color-mix(in oklab, #30363d 72%, var(--border));
+  --ws-gh-header-fg: var(--foreground);
+  --ws-gh-link: #58a6ff;
+  --ws-gh-state-open-bg: #238636;
+  --ws-gh-state-open-fg: #ffffff;
+  --ws-gh-state-draft-bg: #6e7681;
+  --ws-gh-state-draft-fg: #ffffff;
+  --ws-gh-state-merged-bg: #8957e5;
+  --ws-gh-state-merged-fg: #ffffff;
+  --ws-gh-state-closed-bg: #da3633;
+  --ws-gh-state-closed-fg: #ffffff;
+  --ws-gh-branch-bg: color-mix(in oklab, #388bfd 16%, transparent);
+  --ws-gh-branch-fg: #58a6ff;
+  --ws-gh-diff-add: #3fb950;
+  --ws-gh-diff-del: #f85149;
+  --ws-gh-label-bg: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --ws-gh-label-border: color-mix(in oklab, #30363d 85%, var(--border));
+  --ws-gh-label-fg: #8b949e;
+  --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --ws-gh-check-done: #3fb950;
 }

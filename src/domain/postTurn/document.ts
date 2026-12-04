@@ -117,6 +117,14 @@ export const BRIEF_LIMITS = {
   slackMessageText: 2_000,
   slackSelfHandles: 4,
   slackHandle: 60,
+  prRepository: 120,
+  prTitle: 200,
+  prAuthor: 80,
+  prBranch: 160,
+  prLabels: 8,
+  prLabel: 48,
+  prCreatedAt: 48,
+  prBody: 2_500,
   artifacts: 6,
   linkLabel: 80,
 } as const;
@@ -402,6 +410,14 @@ export const SLACK_CHANNEL_KINDS = [
 ] as const;
 export type SlackChannelKind = (typeof SLACK_CHANNEL_KINDS)[number];
 
+export const PULL_REQUEST_BRIEF_STATES = [
+  "open",
+  "draft",
+  "merged",
+  "closed",
+] as const;
+export type PullRequestBriefState = (typeof PULL_REQUEST_BRIEF_STATES)[number];
+
 const slackMessageItem = z.strictObject({
   author: z.string().min(1),
   bot: z.boolean().optional(),
@@ -491,9 +507,30 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     selfHandles: z.array(z.string().min(1)).min(1).optional(),
     messages: z.array(slackMessageItem).min(1),
   }),
+  z.strictObject({
+    type: z.literal("pull_request"),
+    repository: z.string().min(1),
+    number: z.number().int().min(1).max(10_000_000),
+    url: z.string().min(1),
+    title: z.string().min(1),
+    state: z.enum(PULL_REQUEST_BRIEF_STATES).optional(),
+    author: z.string().min(1).optional(),
+    baseBranch: z.string().min(1).optional(),
+    headBranch: z.string().min(1).optional(),
+    additions: count.optional(),
+    deletions: count.optional(),
+    changedFiles: count.optional(),
+    labels: z.array(z.string().min(1)).min(1).optional(),
+    createdAt: z.string().min(1).optional(),
+    body: z.string().min(1).optional(),
+  }),
 ]);
 export type BriefModule = z.infer<typeof briefModuleSchema>;
 export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
+export type PullRequestBriefModule = Extract<
+  BriefModule,
+  { type: "pull_request" }
+>;
 
 const LEGACY_BRIEF_STATES = [...RECAP_STATES, "review"] as const;
 
@@ -1407,6 +1444,60 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               add(`${where}.text`, "Message contains control characters.");
           });
           break;
+        case "pull_request":
+          checkPlainLabel(
+            mod.repository,
+            `${at}.repository`,
+            BRIEF_LIMITS.prRepository,
+          );
+          checkUrlTarget(mod.url, at);
+          checkPlainLabel(mod.title, `${at}.title`, BRIEF_LIMITS.prTitle);
+          if (mod.author !== undefined)
+            checkPlainLabel(mod.author, `${at}.author`, BRIEF_LIMITS.prAuthor);
+          if (mod.baseBranch !== undefined)
+            checkPlainLabel(
+              mod.baseBranch,
+              `${at}.baseBranch`,
+              BRIEF_LIMITS.prBranch,
+            );
+          if (mod.headBranch !== undefined)
+            checkPlainLabel(
+              mod.headBranch,
+              `${at}.headBranch`,
+              BRIEF_LIMITS.prBranch,
+            );
+          if (mod.labels) {
+            bounded(
+              mod.labels.length,
+              BRIEF_LIMITS.prLabels,
+              `${at}.labels`,
+              "labels",
+            );
+            mod.labels.forEach((label, j) =>
+              checkPlainLabel(
+                label,
+                `${at}.labels[${j}]`,
+                BRIEF_LIMITS.prLabel,
+              ),
+            );
+          }
+          if (mod.createdAt !== undefined)
+            checkPlainLabel(
+              mod.createdAt,
+              `${at}.createdAt`,
+              BRIEF_LIMITS.prCreatedAt,
+            );
+          if (mod.body !== undefined) {
+            if (!mod.body.trim()) add(`${at}.body`, "PR description is empty.");
+            if (mod.body.length > BRIEF_LIMITS.prBody)
+              add(
+                `${at}.body`,
+                `PR description is ${mod.body.length} characters; the limit is ${BRIEF_LIMITS.prBody}.`,
+              );
+            if (CONTROL.test(mod.body))
+              add(`${at}.body`, "PR description contains control characters.");
+          }
+          break;
       }
     });
     bounded(caveats, BRIEF_LIMITS.caveats, "modules", "caveats");
@@ -1999,6 +2090,54 @@ function briefText(brief: BriefDocument): string[] {
         out.push(blocks.join("\n\n"));
         break;
       }
+      case "pull_request": {
+        const ref = `${mod.repository}#${mod.number}`;
+        const stateTag = mod.state ? ` (${mod.state})` : "";
+        const header = `${ref}${stateTag}: ${mod.title} ([Open on GitHub](${mod.url}))`;
+        const metaParts: string[] = [];
+        if (mod.author && mod.headBranch && mod.baseBranch) {
+          const verb =
+            mod.state === "merged"
+              ? "merged"
+              : mod.state === "closed"
+                ? "proposed"
+                : "wants to merge";
+          metaParts.push(
+            `${mod.author} ${verb} \`${mod.headBranch}\` into \`${mod.baseBranch}\``,
+          );
+        } else if (mod.headBranch && mod.baseBranch) {
+          metaParts.push(`\`${mod.headBranch}\` into \`${mod.baseBranch}\``);
+        } else if (mod.author) {
+          metaParts.push(`Opened by ${mod.author}`);
+        }
+        if (mod.createdAt) metaParts.push(`on ${mod.createdAt}`);
+        const statParts: string[] = [];
+        if (mod.additions !== undefined || mod.deletions !== undefined) {
+          statParts.push(
+            `+${(mod.additions ?? 0).toLocaleString("en-US")} -${(mod.deletions ?? 0).toLocaleString("en-US")}`,
+          );
+        }
+        if (mod.changedFiles !== undefined) {
+          statParts.push(
+            `${mod.changedFiles.toLocaleString("en-US")} ${mod.changedFiles === 1 ? "file" : "files"}`,
+          );
+        }
+        const lines: string[] = [header];
+        const summaryLine = [metaParts.join(" "), statParts.join(", ")]
+          .filter(Boolean)
+          .join(" — ");
+        if (summaryLine) lines.push(summaryLine);
+        if (mod.labels?.length) lines.push(`Labels: ${mod.labels.join(", ")}`);
+        if (mod.body) {
+          const quoted = mod.body
+            .split("\n")
+            .map((line) => (line ? `> ${line}` : ">"))
+            .join("\n");
+          lines.push(quoted);
+        }
+        out.push(lines.join("\n\n"));
+        break;
+      }
     }
   }
   if (brief.artifacts?.length) {
@@ -2072,6 +2211,7 @@ function briefItemCount(document: BriefDocument): number {
       case "slack":
         count += mod.messages.length;
         break;
+      case "pull_request":
       case "excerpt":
       case "caveat":
         count += 1;

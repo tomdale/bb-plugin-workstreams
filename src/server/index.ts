@@ -123,6 +123,8 @@ import {
 import { PROVIDER, THINKING } from "./inference/gateway.ts";
 import { isBriefDocument } from "../domain/postTurn/document.ts";
 import { pullRequestSummary } from "../domain/postTurn/message.ts";
+import { buildPullRequestTriggerModules } from "../domain/postTurn/pullRequestTrigger.ts";
+import type { TrackedPullRequest } from "../domain/pullRequests.ts";
 import {
   PRESENTATION_HOST_TIMEOUT_MS,
   PRESENTATION_LIMITS,
@@ -1091,6 +1093,7 @@ export default async function plugin(bb: BbPluginApi) {
     userPrompt,
     isFirstTurn,
     hasSlackTrigger,
+    hasPullRequestTrigger,
     recap,
     prefs,
     signal,
@@ -1191,6 +1194,7 @@ export default async function plugin(bb: BbPluginApi) {
               userPrompt: userPrompt ?? null,
               ...(isFirstTurn ? { isFirstTurn: true } : {}),
               ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
+              ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
               recap: recap ?? null,
             }),
             input: boundedJson({
@@ -1207,6 +1211,7 @@ export default async function plugin(bb: BbPluginApi) {
               userPrompt: userPrompt ?? null,
               ...(isFirstTurn ? { isFirstTurn: true } : {}),
               ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
+              ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
               recap: recap ?? null,
               responseChars: response.length,
             }),
@@ -1260,6 +1265,7 @@ export default async function plugin(bb: BbPluginApi) {
           userPrompt: userPrompt ?? null,
           ...(isFirstTurn ? { isFirstTurn: true } : {}),
           ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
+          ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
           recap: recap ?? null,
         },
         {
@@ -1374,6 +1380,26 @@ export default async function plugin(bb: BbPluginApi) {
           ...(link?.role ? { role: link.role } : {}),
         };
       }),
+    resolvePullRequestTriggers: async (threadId, refs, signal) => {
+      const thread = service.threads().find((t) => t.id === threadId);
+      const preferredHostId = thread?.environmentId
+        ? await bb.sdk.environments
+            .get({ environmentId: thread.environmentId })
+            .then((env) => env?.hostId ?? null)
+            .catch(() => null)
+        : null;
+      const items = await githubContext.fetchForText(
+        refs.map((ref) => ref.url).join(" "),
+        { hostId: preferredHostId, signal },
+      );
+      const tracked = refs
+        .map((ref) => pullRequests?.forUrl(ref.url) ?? null)
+        .filter((pr): pr is TrackedPullRequest => pr !== null);
+      return buildPullRequestTriggerModules(refs, {
+        githubContext: items,
+        trackedPullRequests: tracked,
+      });
+    },
     workstream: documentWorkstream,
     workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
     recap: (threadId) => recaps.get(threadId)?.recap ?? null,

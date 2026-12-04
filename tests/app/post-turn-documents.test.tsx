@@ -1890,4 +1890,132 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       url: "https://github.com/acme/web/pull/42",
     });
   });
+
+  it("renders pull_request task-context modules with GitHub PR UI conventions and collapsible long descriptions", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Migration 0117 needs regeneration before merging",
+      },
+      modules: [
+        {
+          type: "pull_request",
+          repository: "northstar/ledger-db",
+          number: 4812,
+          url: "https://github.com/northstar/ledger-db/pull/4812",
+          title: "Add partial created_at index for recent invoice queries",
+          state: "open",
+          author: "nina-cho",
+          headBranch: "nina/invoice-created-index",
+          baseBranch: "main",
+          additions: 64,
+          deletions: 12,
+          changedFiles: 5,
+          labels: ["database", "performance"],
+          createdAt: "Dec 4, 2026",
+          body: [
+            "## Why",
+            "",
+            "Speeds up `invoices` lookups for @devon-wu.",
+            "",
+            "## Checklist",
+            "",
+            "- [x] Verified query plan",
+            "- [ ] Check production table size",
+            "",
+            "### Rollback",
+            "",
+            "Drop the index with `DROP INDEX CONCURRENTLY`.",
+          ].join("\n"),
+        },
+        {
+          type: "pull_request",
+          repository: "northstar/webhooks",
+          number: 918,
+          url: "https://github.com/northstar/webhooks/pull/918",
+          title: "Isolate slow webhook destinations",
+          state: "merged",
+          author: "devon-wu",
+          headBranch: "devon/endpoint-backoff",
+          baseBranch: "main",
+          body: "Moves retry scheduling into a per-endpoint queue.",
+        },
+      ],
+    };
+
+    const { slot } = mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-pull-request]").length).toBe(2),
+    );
+
+    const [openCard, mergedCard] = Array.from(
+      target.querySelectorAll<HTMLElement>("[data-doc-pull-request]"),
+    );
+
+    expect(openCard!.querySelector("[data-ghpr-mark]")).not.toBeNull();
+    expect(openCard!.textContent).toContain("northstar/ledger-db");
+    expect(openCard!.textContent).toContain("#4812");
+    expect(openCard!.querySelector("[data-ghpr-title]")?.textContent).toBe(
+      "Add partial created_at index for recent invoice queries",
+    );
+    const stateBadge =
+      openCard!.querySelector<HTMLElement>("[data-ghpr-state]");
+    expect(stateBadge?.dataset.prState).toBe("open");
+    expect(stateBadge?.textContent).toBe("Open");
+    expect(openCard!.querySelector("[data-ghpr-meta]")?.textContent).toContain(
+      "nina-cho",
+    );
+    expect(openCard!.querySelector("[data-ghpr-meta]")?.textContent).toContain(
+      "wants to merge",
+    );
+    expect(openCard!.querySelector("[data-ghpr-meta]")?.textContent).toContain(
+      "nina/invoice-created-index",
+    );
+    expect(
+      openCard!.querySelector("[data-ghpr-diffstat]")?.textContent,
+    ).toContain("+64");
+    expect(
+      openCard!.querySelector("[data-ghpr-diffstat]")?.textContent,
+    ).toContain("−12");
+    expect(
+      openCard!.querySelector("[data-ghpr-diffstat]")?.textContent,
+    ).toContain("5 files");
+    expect(
+      openCard!.querySelector("[data-ghpr-labels]")?.textContent,
+    ).toContain("database");
+
+    // Long description collapses initially and expands on toggle.
+    const toggle =
+      openCard!.querySelector<HTMLButtonElement>("[data-ghpr-toggle]");
+    expect(toggle).not.toBeNull();
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(openCard!.textContent).not.toContain("DROP INDEX CONCURRENTLY");
+    fireEvent.click(toggle!);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(openCard!.textContent).toContain("DROP INDEX CONCURRENTLY");
+
+    // Clicking Open on GitHub opens the canonical PR URL.
+    const openLink = openCard!.querySelector<HTMLAnchorElement>(
+      ".ws-ghpr-header-link a",
+    );
+    expect(openLink?.textContent).toBe("Open on GitHub");
+    fireEvent.click(openLink!);
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: "https://github.com/northstar/ledger-db/pull/4812",
+    });
+
+    // Merged PR renders "Merged" state, "merged" verb, and no toggle for short description.
+    const mergedState =
+      mergedCard!.querySelector<HTMLElement>("[data-ghpr-state]");
+    expect(mergedState?.dataset.prState).toBe("merged");
+    expect(mergedState?.textContent).toBe("Merged");
+    expect(
+      mergedCard!.querySelector("[data-ghpr-meta]")?.textContent,
+    ).toContain("merged");
+    expect(mergedCard!.querySelector("[data-ghpr-toggle]")).toBeNull();
+  });
 });

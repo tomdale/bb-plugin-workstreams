@@ -24,7 +24,14 @@ import {
   plainText,
   summarizeIssues,
   validateDocument,
+  type PullRequestBriefModule,
 } from "../../domain/postTurn/document.ts";
+import {
+  buildPullRequestTriggerModules,
+  extractPromptPullRequests,
+  prependPullRequestTriggers,
+  type PromptPullRequestReference,
+} from "../../domain/postTurn/pullRequestTrigger.ts";
 import {
   parseSlackTrigger,
   prependSlackTrigger,
@@ -174,6 +181,8 @@ export type ComposeRequest = {
   isFirstTurn?: boolean;
   /** True when the triggering Slack message(s) will be prepended automatically. */
   hasSlackTrigger?: boolean;
+  /** True when triggering GitHub PR card(s) will be prepended automatically. */
+  hasPullRequestTrigger?: boolean;
   /** This turn's recap card, when the agent reported one for the same turn. */
   recap?: PresentationRecap | null;
   prefs: PresentationPrefs;
@@ -249,6 +258,11 @@ export class PostTurnPresenter {
       goal?: (threadId: string) => string | null;
       digest?: (threadId: string) => string | null;
       pullRequests?: (threadId: string) => readonly PresentationPullRequest[];
+      resolvePullRequestTriggers?: (
+        threadId: string,
+        refs: readonly PromptPullRequestReference[],
+        signal: AbortSignal,
+      ) => Promise<PullRequestBriefModule[]>;
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
       recap?: (threadId: string) => Recap | null;
@@ -421,7 +435,14 @@ export class PostTurnPresenter {
       const slackTrigger = message.isFirstTurn
         ? parseSlackTrigger(message.userPrompt)
         : null;
-      const preSkip = this.preComposeSkipReason(message, slackTrigger);
+      const promptPrRefs = message.isFirstTurn
+        ? extractPromptPullRequests(message.userPrompt)
+        : [];
+      const preSkip = this.preComposeSkipReason(
+        message,
+        slackTrigger,
+        promptPrRefs.length > 0,
+      );
       if (preSkip !== null) {
         this.safeClearPending(message.messageId);
         return { kind: "skipped", reason: preSkip };
@@ -433,9 +454,12 @@ export class PostTurnPresenter {
         turnId: message.turnId,
         createdAt: this.now(),
       });
-      const work = this.composeQueued(message, slackTrigger, cancel).finally(
-        () => this.running.delete(message.messageId),
-      );
+      const work = this.composeQueued(
+        message,
+        slackTrigger,
+        promptPrRefs,
+        cancel,
+      ).finally(() => this.running.delete(message.messageId));
       this.running.set(message.messageId, work);
       return await work;
     } catch (error) {
@@ -464,6 +488,7 @@ export class PostTurnPresenter {
   private preComposeSkipReason(
     message: FinalMessage,
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
+    hasPromptPullRequests: boolean,
   ): string | null {
     if (message.text.length > PRESENTATION_LIMITS.responseChars)
       return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
@@ -477,7 +502,11 @@ export class PostTurnPresenter {
     if (handoffSkip) return handoffSkip;
     if (isSingleCodeFenceResponse(message.text))
       return "The response is a single fenced code block.";
-    if (!slackTrigger && isTrivialShortResponse(message.text))
+    if (
+      !slackTrigger &&
+      !hasPromptPullRequests &&
+      isTrivialShortResponse(message.text)
+    )
       return "The response is a short plain reply.";
     const turnRecap = this.turnRecapFor(message);
     if (
@@ -557,6 +586,7 @@ export class PostTurnPresenter {
   private async composeQueued(
     message: FinalMessage,
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
+    promptPrRefs: readonly PromptPullRequestReference[],
     cancel: AbortController,
   ): Promise<PresentOutcome> {
     const combined = AbortSignal.any([this.controller.signal, cancel.signal]);
@@ -659,6 +689,27 @@ export class PostTurnPresenter {
               }
             : {}),
         }));
+      let prTriggers: PullRequestBriefModule[] = [];
+      if (promptPrRefs.length > 0) {
+        try {
+          prTriggers = this.deps.resolvePullRequestTriggers
+            ? await this.deps.resolvePullRequestTriggers(
+                message.threadId,
+                promptPrRefs,
+                combined,
+              )
+            : buildPullRequestTriggerModules(promptPrRefs);
+        } catch (error) {
+          if (cancel.signal.aborted)
+            return { kind: "skipped", reason: "The thread is gone." };
+          if (this.controller.signal.aborted)
+            return { kind: "skipped", reason: "The plugin is shutting down." };
+          this.deps.log.warn(
+            `Pull request trigger lookup failed for ${message.threadId}: ${String(error)}`,
+          );
+          prTriggers = buildPullRequestTriggerModules(promptPrRefs);
+        }
+      }
       let result: ComposeResult;
       try {
         result = await this.deps.compose({
@@ -677,6 +728,7 @@ export class PostTurnPresenter {
           userPrompt,
           ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
           ...(slackTrigger ? { hasSlackTrigger: true } : {}),
+          ...(prTriggers.length > 0 ? { hasPullRequestTrigger: true } : {}),
           recap: turnRecap,
           prefs: this.deps.prefs(),
           signal: combined,
@@ -727,6 +779,12 @@ export class PostTurnPresenter {
           prependSlackTrigger(finalDocument, slackTrigger),
         );
         if (withSlack.ok) finalDocument = withSlack.document;
+      }
+      if (prTriggers.length > 0 && isBriefDocument(finalDocument)) {
+        const withPrs = validateDocument(
+          prependPullRequestTriggers(finalDocument, prTriggers),
+        );
+        if (withPrs.ok) finalDocument = withPrs.document;
       }
       const completenessIssue = checkBriefCompleteness(
         message.text,

@@ -44,8 +44,14 @@ import {
   type FindingLocation,
   type LinkItem,
   type Plan,
+  type PullRequestBriefState,
   type RichText,
 } from "../../domain/postTurn/document.ts";
+import {
+  parseGitHubMarkdown,
+  type GitHubBlock,
+  type GitHubInline,
+} from "../../domain/postTurn/githubMarkdown.ts";
 import {
   buildExcerptDiffRows,
   resolveHighlightFamily,
@@ -257,9 +263,7 @@ function PullRequestRefChip({
   );
 }
 
-function InlineUrlLink({ url, label }: { url: string; label: string }) {
-  const pr = parseExactPullRequestReferenceUrl(url);
-  if (pr) return <PullRequestRefChip pr={pr} />;
+function PlainExternalUrlLink({ url, label }: { url: string; label: string }) {
   const interactions = useContext(DocumentInteractionsContext);
   if (interactions?.url)
     return <>{interactions.url({ url, label, chip: false })}</>;
@@ -268,6 +272,12 @@ function InlineUrlLink({ url, label }: { url: string; label: string }) {
       {label}
     </span>
   );
+}
+
+function InlineUrlLink({ url, label }: { url: string; label: string }) {
+  const pr = parseExactPullRequestReferenceUrl(url);
+  if (pr) return <PullRequestRefChip pr={pr} />;
+  return <PlainExternalUrlLink url={url} label={label} />;
 }
 
 const BARE_URL = /https?:\/\/[^\s<>()]+/g;
@@ -2459,6 +2469,423 @@ function SlackModule({
   );
 }
 
+const GITHUB_MARK_PATH =
+  "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
+
+const PR_STATE_PATH: Readonly<Record<PullRequestBriefState, string>> = {
+  open: "M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z",
+  draft:
+    "M3.25 1A2.25 2.25 0 0 1 4 5.372v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 3.25 1Zm9.5 14a2.25 2.25 0 1 1 0-4.5 2.25 2.25 0 0 1 0 4.5ZM2.5 3.25a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0ZM3.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm9.5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM14 7.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm0-4.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z",
+  merged:
+    "M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.734 5.734 0 0 1 5 7.123v3.505a2.25 2.25 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.95-.218ZM4.25 13.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm8.5-4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5 3.25a.75.75 0 1 0 0 .005V3.25Z",
+  closed:
+    "M3.25 1A2.25 2.25 0 0 1 4 5.372v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 3.25 1Zm9.5 5.5a.75.75 0 0 1 .75.75v3.378a2.251 2.251 0 1 1-1.5 0V7.25a.75.75 0 0 1 .75-.75Zm-2.03-5.273a.75.75 0 0 1 1.06 0l.97.97.97-.97a.748.748 0 0 1 1.265.332.75.75 0 0 1-.205.729l-.97.97.97.97a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-.97-.97-.97.97a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734l.97-.97-.97-.97a.75.75 0 0 1 0-1.06ZM2.5 3.25a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0ZM3.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm9.5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z",
+};
+
+const PR_STATE_LABEL: Readonly<Record<PullRequestBriefState, string>> = {
+  open: "Open",
+  draft: "Draft",
+  merged: "Merged",
+  closed: "Closed",
+};
+
+const PR_BODY_PREVIEW_CHARS = 360;
+const PR_BODY_PREVIEW_BLOCKS = 3;
+const PR_BODY_PREVIEW_LIST_ITEMS = 4;
+
+function GitHubMark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden="true"
+      data-ghpr-mark=""
+      className={className}
+    >
+      <path d={GITHUB_MARK_PATH} />
+    </svg>
+  );
+}
+
+function GitHubInlineNodes({ nodes }: { nodes: readonly GitHubInline[] }) {
+  return (
+    <>
+      {nodes.map((node, i) => {
+        switch (node.type) {
+          case "text":
+            return <Fragment key={i}>{node.text}</Fragment>;
+          case "code":
+            return (
+              <code key={i} className="ws-ghpr-code ws-t-code">
+                {node.code}
+              </code>
+            );
+          case "link":
+            return <InlineUrlLink key={i} url={node.url} label={node.label} />;
+          case "mention":
+            return (
+              <span key={i} className="ws-ghpr-mention">
+                @{node.handle}
+              </span>
+            );
+          case "bold":
+            return (
+              <strong key={i} className="font-semibold text-foreground">
+                <GitHubInlineNodes nodes={node.children} />
+              </strong>
+            );
+          case "italic":
+            return (
+              <em key={i} className="italic">
+                <GitHubInlineNodes nodes={node.children} />
+              </em>
+            );
+          case "strike":
+            return (
+              <del key={i} className="line-through opacity-75">
+                <GitHubInlineNodes nodes={node.children} />
+              </del>
+            );
+        }
+      })}
+    </>
+  );
+}
+
+function GitHubBlockList({ blocks }: { blocks: readonly GitHubBlock[] }) {
+  return (
+    <div
+      data-ghpr-body=""
+      className="ws-t-body flex min-w-0 flex-col gap-2 text-foreground/90"
+    >
+      {blocks.map((block, i) => {
+        switch (block.type) {
+          case "heading":
+            return (
+              <div key={i} className="ws-t-body font-semibold text-foreground">
+                <GitHubInlineNodes nodes={block.children} />
+              </div>
+            );
+          case "paragraph":
+            return (
+              <p key={i} className="m-0 break-words">
+                {block.lines.map((line, j) => (
+                  <Fragment key={j}>
+                    {j > 0 ? <br /> : null}
+                    <GitHubInlineNodes nodes={line} />
+                  </Fragment>
+                ))}
+              </p>
+            );
+          case "list": {
+            const ListTag = block.ordered ? "ol" : "ul";
+            const hasTasks = block.items.some(
+              (item) => item.checked !== undefined,
+            );
+            return (
+              <ListTag
+                key={i}
+                className={`m-0 flex flex-col gap-1 ${
+                  hasTasks
+                    ? "list-none pl-0"
+                    : block.ordered
+                      ? "list-decimal pl-5"
+                      : "list-disc pl-5"
+                }`}
+              >
+                {block.items.map((item, j) => (
+                  <li
+                    key={j}
+                    className={
+                      item.checked !== undefined
+                        ? "flex items-start gap-2 break-words"
+                        : "break-words"
+                    }
+                  >
+                    {item.checked !== undefined ? (
+                      <span
+                        aria-label={item.checked ? "Completed" : "Incomplete"}
+                        className={`ws-t-micro mt-0.5 inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm border leading-none ${
+                          item.checked
+                            ? "ws-ghpr-check-done border-current"
+                            : "border-border text-transparent"
+                        }`}
+                      >
+                        {item.checked ? "✓" : ""}
+                      </span>
+                    ) : null}
+                    <span className="min-w-0">
+                      <GitHubInlineNodes nodes={item.children} />
+                    </span>
+                  </li>
+                ))}
+              </ListTag>
+            );
+          }
+          case "quote":
+            return (
+              <blockquote key={i} className="ws-ghpr-quote">
+                {block.lines.map((line, j) => (
+                  <Fragment key={j}>
+                    {j > 0 ? <br /> : null}
+                    <GitHubInlineNodes nodes={line} />
+                  </Fragment>
+                ))}
+              </blockquote>
+            );
+          case "code_block":
+            return (
+              <pre
+                key={i}
+                className="ws-t-code m-0 overflow-x-auto rounded-md border border-border/70 bg-surface-recessed px-2.5 py-2 text-foreground/90"
+              >
+                <code>{block.code}</code>
+              </pre>
+            );
+          case "rule":
+            return (
+              <hr key={i} className="my-1 border-0 border-t border-border/70" />
+            );
+        }
+      })}
+    </div>
+  );
+}
+
+function previewGitHubBlocks(blocks: readonly GitHubBlock[]): {
+  blocks: GitHubBlock[];
+  truncated: boolean;
+} {
+  const out: GitHubBlock[] = [];
+  let truncated = false;
+  for (const block of blocks) {
+    if (out.length >= PR_BODY_PREVIEW_BLOCKS) {
+      truncated = true;
+      break;
+    }
+    if (
+      block.type === "list" &&
+      block.items.length > PR_BODY_PREVIEW_LIST_ITEMS
+    ) {
+      out.push({
+        ...block,
+        items: block.items.slice(0, PR_BODY_PREVIEW_LIST_ITEMS),
+      });
+      truncated = true;
+      break;
+    }
+    out.push(block);
+  }
+  if (out.length < blocks.length) truncated = true;
+  // Never leave an orphan heading at the bottom of a collapsed preview.
+  while (truncated && out.length > 1 && out.at(-1)!.type === "heading") {
+    out.pop();
+  }
+  return { blocks: out, truncated };
+}
+
+function PullRequestModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "pull_request" }>;
+  path: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const parsedBody = mod.body ? parseGitHubMarkdown(mod.body) : [];
+  const preview = previewGitHubBlocks(parsedBody);
+  const longSingleBlock =
+    !preview.truncated && (mod.body?.length ?? 0) > PR_BODY_PREVIEW_CHARS;
+  const collapsible =
+    Boolean(mod.body) && (preview.truncated || longSingleBlock);
+  const shownBlocks =
+    preview.truncated && !expanded ? preview.blocks : parsedBody;
+
+  const hasDiffstat =
+    mod.additions !== undefined ||
+    mod.deletions !== undefined ||
+    mod.changedFiles !== undefined;
+  const hasMetaRow = Boolean(
+    mod.state ||
+    mod.author ||
+    (mod.headBranch && mod.baseBranch) ||
+    mod.createdAt,
+  );
+  const mergeVerb =
+    mod.state === "merged"
+      ? "merged"
+      : mod.state === "closed"
+        ? "proposed"
+        : "wants to merge";
+
+  return (
+    <section
+      {...{ [PATH]: path }}
+      data-doc-pull-request=""
+      aria-label={`${mod.repository}#${mod.number}: ${mod.title}`}
+      className="ws-ghpr-card mt-4 min-w-0 overflow-hidden rounded-lg"
+    >
+      <div className="ws-ghpr-header flex min-w-0 items-center justify-between gap-2 px-3.5 py-2">
+        <span className="ws-t-control flex min-w-0 items-center gap-2">
+          <GitHubMark className="size-3.5 shrink-0" />
+          <span className="truncate font-semibold">{mod.repository}</span>
+          <span className="shrink-0 font-normal tabular-nums text-muted-foreground">
+            #{mod.number}
+          </span>
+        </span>
+        <span className="ws-ghpr-header-link ws-t-label shrink-0">
+          <PlainExternalUrlLink url={mod.url} label="Open on GitHub" />
+        </span>
+      </div>
+
+      <div className="px-3.5 py-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <div
+            data-ghpr-title=""
+            className="ws-t-h2 min-w-0 flex-1 font-semibold text-foreground"
+          >
+            {mod.title}
+          </div>
+          {hasDiffstat ? (
+            <div
+              data-ghpr-diffstat=""
+              className="ws-t-label flex shrink-0 items-baseline gap-2 tabular-nums"
+            >
+              {mod.additions !== undefined ? (
+                <span className="ws-ghpr-diff-add font-medium">
+                  +{mod.additions.toLocaleString("en-US")}
+                </span>
+              ) : null}
+              {mod.deletions !== undefined ? (
+                <span className="ws-ghpr-diff-del font-medium">
+                  −{mod.deletions.toLocaleString("en-US")}
+                </span>
+              ) : null}
+              {mod.changedFiles !== undefined ? (
+                <span className="text-muted-foreground">
+                  {mod.changedFiles.toLocaleString("en-US")}{" "}
+                  {mod.changedFiles === 1 ? "file" : "files"}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        {hasMetaRow ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            {mod.state ? (
+              <span
+                data-ghpr-state=""
+                data-pr-state={mod.state}
+                className="ws-ghpr-state ws-t-label inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium" /* slop-ok: 3 Reproduces GitHub's native pull request state pill */
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="size-3 shrink-0"
+                >
+                  <path d={PR_STATE_PATH[mod.state]} />
+                </svg>
+                {PR_STATE_LABEL[mod.state]}
+              </span>
+            ) : null}
+            {mod.author ||
+            (mod.headBranch && mod.baseBranch) ||
+            mod.createdAt ? (
+              <div
+                data-ghpr-meta=""
+                className="ws-t-detail flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground"
+              >
+                {mod.author && mod.headBranch && mod.baseBranch ? (
+                  <>
+                    <strong className="font-semibold text-foreground">
+                      {mod.author}
+                    </strong>
+                    <span>{mergeVerb}</span>
+                    <code
+                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                    >
+                      {mod.headBranch}
+                    </code>
+                    <span>into</span>
+                    <code
+                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                    >
+                      {mod.baseBranch}
+                    </code>
+                  </>
+                ) : mod.headBranch && mod.baseBranch ? (
+                  <>
+                    <code
+                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                    >
+                      {mod.headBranch}
+                    </code>
+                    <span>into</span>
+                    <code
+                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                    >
+                      {mod.baseBranch}
+                    </code>
+                  </>
+                ) : mod.author ? (
+                  <>
+                    <span>Opened by</span>
+                    <strong className="font-semibold text-foreground">
+                      {mod.author}
+                    </strong>
+                  </>
+                ) : null}
+                {mod.createdAt ? <span>on {mod.createdAt}</span> : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {mod.labels?.length ? (
+          <div
+            data-ghpr-labels=""
+            className="mt-2 flex flex-wrap items-center gap-1.5"
+          >
+            {mod.labels.map((label, i) => (
+              <span
+                key={i}
+                className="ws-ghpr-label ws-t-micro rounded-full px-2 py-0.5 font-sans font-medium" /* slop-ok: 3 Reproduces GitHub's native PR label */
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {shownBlocks.length > 0 ? (
+        <div className="ws-ghpr-body-wrap px-3.5 py-2.5">
+          <div
+            className={
+              longSingleBlock && !expanded ? "line-clamp-4" : undefined
+            }
+          >
+            <GitHubBlockList blocks={shownBlocks} />
+          </div>
+          {collapsible ? (
+            <button
+              type="button"
+              data-ghpr-toggle=""
+              aria-expanded={expanded}
+              onClick={() => setExpanded((prev) => !prev)}
+              className="ws-ghpr-toggle ws-t-label mt-2 cursor-pointer border-0 bg-transparent p-0 font-medium"
+            >
+              {expanded ? "Show less" : "Show full description"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
   return (
     <>
@@ -2497,6 +2924,8 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
             return <ImagesModule key={i} mod={mod} path={at} />;
           case "slack":
             return <SlackModule key={i} mod={mod} path={at} />;
+          case "pull_request":
+            return <PullRequestModule key={i} mod={mod} path={at} />;
         }
       })}
     </>

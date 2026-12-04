@@ -1087,4 +1087,72 @@ describe("runPresentation", () => {
       "[acme/billing#482](https://github.com/acme/billing/pull/482)",
     );
   });
+
+  it("normalizes model-emitted pull_request modules and passes pullRequestTriggerIncluded in the prompt", async () => {
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Reviewed invoice index pull request",
+        lead: "The partial index looks solid.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "pull_request",
+            repository: "northstar/ledger-db",
+            number: 4812,
+            url: "https://github.com/northstar/ledger-db/pull/4812/files",
+            title: "Add partial created_at index",
+            state: "open",
+            author: "@nina-cho",
+            baseBranch: "main",
+            headBranch: "nina/invoice-index",
+            additions: 64,
+            deletions: 12,
+            changedFiles: 5,
+            labels: ["database", ""],
+            createdAt: "Dec 4, 2026",
+            body: "Speeds up invoice lookups.\n<!-- hidden -->",
+          },
+        ],
+      },
+    };
+    const { model, calls } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        isFirstTurn: true,
+        hasPullRequestTrigger: true,
+        response: "Reviewed the invoice index pull request.",
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(calls[0]!.messages[1]!.content).toContain(
+      '"pullRequestTriggerIncluded": true',
+    );
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules[0]).toEqual({
+      type: "pull_request",
+      repository: "northstar/ledger-db",
+      number: 4812,
+      url: "https://github.com/northstar/ledger-db/pull/4812",
+      title: "Add partial created_at index",
+      state: "open",
+      author: "nina-cho",
+      baseBranch: "main",
+      headBranch: "nina/invoice-index",
+      additions: 64,
+      deletions: 12,
+      changedFiles: 5,
+      labels: ["database"],
+      createdAt: "Dec 4, 2026",
+      body: "Speeds up invoice lookups.",
+    });
+  });
 });

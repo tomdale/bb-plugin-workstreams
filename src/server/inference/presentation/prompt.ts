@@ -29,6 +29,7 @@ import {
   type TextSpan,
 } from "../../../domain/postTurn/document.ts";
 import { parseInlineMarkdown } from "../../../domain/postTurn/inlineMarkdown.ts";
+import { cleanPullRequestBody } from "../../../domain/postTurn/githubMarkdown.ts";
 import {
   exactPullRequestMention,
   formatPullRequestRef,
@@ -60,14 +61,14 @@ Cold-reentry orientation (header):
 - Return \`{"kind":"none","brief":null,"plan":null}\` when the turn is a short confirmation, no-op status poll, interactive card open/reopen or reload retry, directory switch, or trivial reply with nothing substantive worth structuring. Never return \`kind: "brief"\` with an empty \`modules\` array.
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
-BB renders modules in the exact order you emit them (except first-turn \`slack\` triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
+BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\`, \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
 - Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
-Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact, supporting \`rows\`/\`list\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`discussion\`, \`links\`):
+Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact, supporting \`rows\`/\`list\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`discussion\`, \`links\`):
 1. Highlight front and center (first in \`modules\`, always expanded; never hide inside \`findings[].detail\` or \`discussion\`):
-   - Identify the turn's primary artifact or decision surface (the thing the reader came back to read, inspect, judge, or approve) and put it first, right after any \`slack\` trigger or a single urgent \`caveat\` (\`tone: "warning"\`) that must be weighed before acting.
+   - Identify the turn's primary artifact or decision surface (the thing the reader came back to read, inspect, judge, or approve) and put it first, right after any \`slack\` or \`pull_request\` trigger or a single urgent \`caveat\` (\`tone: "warning"\`) that must be weighed before acting.
    - Drafted outbound text awaiting approval (Slack reply/DM, email, PR review comment, Linear/issue update, announcement): ALWAYS emit verbatim in \`excerpt\` (\`format: "quote"\`) at the top with a clear target-naming \`label\` (e.g., "Draft Slack reply to Alex"). Do not wrap paragraphs in outer quotation marks or "Draft:" prefixes so Copy produces clean send-ready text. When the response offers distinct alternatives (e.g., Accept vs. Decline), emit one separate \`excerpt\` (\`format: "quote"\`) per draft so each is individually scannable and copyable.
    - Proposed diff, code snippet, SQL, config, or error stack that is the direct subject of review: put it up front in \`excerpt\` (\`format: "diff"\` or \`"code"\`) with inline \`annotations\` where helpful.
    - Decision matrix, option trade-offs, or benchmark: put \`comparison\` first.
@@ -140,6 +141,7 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 - \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
+- \`pull_request\`: GitHub pull request provided as task context, rendered in GitHub's PR UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`pullRequestTriggerIncluded\` is NOT true and the user started the thread with a GitHub pull request as task context (for example, a PR review request, CI investigation on a PR, or pasted PR title/description): place it at the front (after \`slack\` if both apply) with \`repository\` (\`owner/repo\`), \`number\`, \`url\`, \`title\`, optional \`state\` ("open"|"draft"|"merged"|"closed"), \`author\`, \`baseBranch\`, \`headBranch\`, \`additions\`/\`deletions\`/\`changedFiles\` (-1 when unknown), \`labels\`, \`createdAt\`, and \`body\`. When \`pullRequestTriggerIncluded: true\`, Workstreams already prepends the exact GitHub PR card(s) automatically, so omit \`pull_request\` and do not repeat the PR description in an \`excerpt\`. Never emit \`pull_request\` on follow-up turns, and never emit it merely because the thread opened, updated, or attached a PR during its work.
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change; \`summary\` says in one sentence why it is worth doing.
@@ -469,6 +471,47 @@ const BRIEF_MODULE_VARIANTS = [
           },
         },
       },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "type",
+      "repository",
+      "number",
+      "url",
+      "title",
+      "state",
+      "author",
+      "baseBranch",
+      "headBranch",
+      "additions",
+      "deletions",
+      "changedFiles",
+      "labels",
+      "createdAt",
+      "body",
+    ],
+    properties: {
+      type: { type: "string", const: "pull_request" },
+      repository: { type: "string" },
+      number: { type: "integer" },
+      url: { type: "string" },
+      title: { type: "string" },
+      state: {
+        type: "string",
+        enum: ["", "open", "draft", "merged", "closed"],
+      },
+      author: { type: "string" },
+      baseBranch: { type: "string" },
+      headBranch: { type: "string" },
+      additions: { type: "integer" },
+      deletions: { type: "integer" },
+      changedFiles: { type: "integer" },
+      labels: { type: "array", items: { type: "string" } },
+      createdAt: { type: "string" },
+      body: { type: "string" },
     },
   },
 ] as const;
@@ -1224,6 +1267,63 @@ function normalizeBriefModule(
         messages,
       };
     }
+    case "pull_request": {
+      const rawUrl = optString(m.url);
+      const parsedUrl = rawUrl ? parsePullRequestUrl(rawUrl) : null;
+      const repository =
+        optString(m.repository) ??
+        (parsedUrl?.ok ? parsedUrl.target.repository : undefined);
+      const number =
+        typeof m.number === "number" &&
+        Number.isInteger(m.number) &&
+        m.number > 0
+          ? m.number
+          : parsedUrl?.ok
+            ? parsedUrl.target.number
+            : undefined;
+      const url = parsedUrl?.ok ? parsedUrl.target.url : rawUrl;
+      const title = optString(m.title);
+      if (!repository || number === undefined || !url || !title) return null;
+      const state =
+        m.state === "open" ||
+        m.state === "draft" ||
+        m.state === "merged" ||
+        m.state === "closed"
+          ? m.state
+          : undefined;
+      const author = optString(m.author)?.replace(/^@/, "");
+      const baseBranch = optString(m.baseBranch);
+      const headBranch = optString(m.headBranch);
+      const additions = optCount(m.additions);
+      const deletions = optCount(m.deletions);
+      const changedFiles = optCount(m.changedFiles);
+      const labels = Array.isArray(m.labels)
+        ? m.labels
+            .filter((l): l is string => typeof l === "string")
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, BRIEF_LIMITS.prLabels)
+        : [];
+      const createdAt = optString(m.createdAt);
+      const body = cleanPullRequestBody(optString(m.body));
+      return {
+        type: "pull_request",
+        repository,
+        number,
+        url,
+        title,
+        ...(state ? { state } : {}),
+        ...(author ? { author } : {}),
+        ...(baseBranch ? { baseBranch } : {}),
+        ...(headBranch ? { headBranch } : {}),
+        ...(additions !== undefined ? { additions } : {}),
+        ...(deletions !== undefined ? { deletions } : {}),
+        ...(changedFiles !== undefined ? { changedFiles } : {}),
+        ...(labels.length > 0 ? { labels } : {}),
+        ...(createdAt ? { createdAt } : {}),
+        ...(body ? { body } : {}),
+      };
+    }
     default:
       return raw;
   }
@@ -1638,6 +1738,7 @@ export function presentationRequest(input: {
   userPrompt?: string | null;
   isFirstTurn?: boolean;
   hasSlackTrigger?: boolean;
+  hasPullRequestTrigger?: boolean;
   recap?: PresentationRecap | null;
 }): string {
   return `The finished turn as JSON data:\n${JSON.stringify(
@@ -1656,6 +1757,9 @@ export function presentationRequest(input: {
       ...(input.priorBriefs?.length ? { priorBriefs: input.priorBriefs } : {}),
       ...(input.isFirstTurn ? { isFirstTurn: true } : {}),
       ...(input.hasSlackTrigger ? { slackTriggerIncluded: true } : {}),
+      ...(input.hasPullRequestTrigger
+        ? { pullRequestTriggerIncluded: true }
+        : {}),
       ...(input.userPrompt ? { userPrompt: input.userPrompt } : {}),
       recap: input.recap ?? null,
       response: input.response,
