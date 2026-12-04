@@ -1934,13 +1934,11 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
 function BriefView({
   document,
   workstream,
-  copy,
   original,
   showVerdict = false,
 }: {
   document: BriefDocument;
   workstream: DocumentWorkstream | null;
-  copy: DocumentCopy;
   original?: DocumentAction;
   showVerdict?: boolean;
 }) {
@@ -1953,18 +1951,7 @@ function BriefView({
   const headline = document.verdict?.headline ?? null;
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
   const hasBody = document.modules.length > 0 || showArtifacts;
-  const tools = (
-    <div className="flex shrink-0 items-center gap-0.5">
-      {original ? <HeaderAction action={original} /> : null}
-      <button
-        type="button"
-        onClick={copy.onClick}
-        className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        {copy.label}
-      </button>
-    </div>
-  );
+  const hasTopRow = Boolean(stateWord || workstream?.name || original);
   const tone = state ?? "neutral";
   return (
     <section
@@ -1979,28 +1966,34 @@ function BriefView({
         data-tone={tone}
         className="ws-brief-header-card px-[18px] py-4"
       >
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          {stateWord ? (
-            <span
-              data-doc-verdict=""
-              className={`ws-t-label inline-flex items-center gap-1.5 whitespace-nowrap ${toneClass}`}
-            >
-              <span aria-hidden="true" className="ws-brief-state-dot" />
-              {stateWord}
-            </span>
-          ) : workstream?.name ? (
-            <span className="ws-workstream-name ws-t-label min-w-0 flex-1 truncate">
-              {workstream.name}
-            </span>
-          ) : (
-            <span />
-          )}
-          {tools}
-        </div>
+        {hasTopRow ? (
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            {stateWord ? (
+              <span
+                data-doc-verdict=""
+                className={`ws-t-label inline-flex items-center gap-1.5 whitespace-nowrap ${toneClass}`}
+              >
+                <span aria-hidden="true" className="ws-brief-state-dot" />
+                {stateWord}
+              </span>
+            ) : workstream?.name ? (
+              <span className="ws-workstream-name ws-t-label min-w-0 flex-1 truncate">
+                {workstream.name}
+              </span>
+            ) : (
+              <span />
+            )}
+            {original ? (
+              <div className="flex shrink-0 items-center gap-0.5">
+                <HeaderAction action={original} />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {headline ? (
           <h3
             data-doc-headline=""
-            className="ws-t-h1 m-0 mt-1.5 text-foreground [text-wrap:balance]"
+            className={`ws-t-h1 m-0 text-foreground [text-wrap:balance]${hasTopRow ? " mt-1.5" : ""}`}
           >
             {headline}
           </h3>
@@ -2009,7 +2002,7 @@ function BriefView({
           <p
             {...{ [PATH]: "lead" }}
             data-doc-lead=""
-            className="ws-t-lead m-0 mt-2 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+            className={`ws-t-lead m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]${hasTopRow || headline ? " mt-2" : ""}`}
           >
             <Rich text={document.lead} />
           </p>
@@ -2291,7 +2284,6 @@ export function DocumentView({
       <BriefView
         document={document}
         workstream={workstream}
-        copy={copy}
         original={original}
         showVerdict={showVerdict}
       />

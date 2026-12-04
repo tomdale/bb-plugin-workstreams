@@ -672,8 +672,15 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       target.querySelector('[data-doc-caveat="warning"]')?.textContent,
     ).toContain("Multi-tab offline recovery");
 
-    // Brief header omits the Original button; a subtle toggle below expands
-    // BB's original response directly beneath the brief without hiding it.
+    // Brief header omits both Copy and Original buttons; code excerpts keep
+    // their own copy button, and a subtle toggle below expands BB's original
+    // response directly beneath the brief without hiding it.
+    expect(
+      target.querySelectorAll("[data-doc-brief-header] button"),
+    ).toHaveLength(0);
+    expect(target.querySelectorAll("[data-doc-excerpt] button")).toHaveLength(
+      1,
+    );
     expect(
       [...target.querySelectorAll("button")].find(
         (b) => b.textContent?.trim() === "Original",

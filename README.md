@@ -1071,13 +1071,12 @@ it is on:
   24,000 characters.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
   A header card tinted by the turn's status (**Complete**, **Ready for review**,
-  or **Blocked**) frames the status label, headline, summary, and **Copy**
-  button. Every section below the header sits directly on BB's thread
-  background. A **Show agent response** toggle below the brief expands BB's
-  original Markdown underneath it without hiding the brief. If a brief arrives
-  after a message has already been visible for more than two seconds,
-  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
-  mid-read.
+  or **Blocked**) frames the status label, headline, and summary. Every section
+  below the header sits directly on BB's thread background. A **Show agent
+  response** toggle below the brief expands BB's original Markdown underneath it
+  without hiding the brief. If a brief arrives after a message has already been
+  visible for more than two seconds, Workstreams shows a **Turn brief ready ·
+  Show brief** bar so text never shifts mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
@@ -1097,9 +1096,7 @@ it is on:
   file links open BB's file preview (workspace-relative or host paths, with
   optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
   Copy button. BB's stored messages, the CLI, exports, notifications, forks, and
-  the agent's own context keep the original. **Copy** writes the document's
-  complete Markdown text, including folded checks, expanded finding details, and
-  collapsed Discussion paragraphs.
+  the agent's own context keep the original.
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
   deadline and no headless browser. The model receives the thread's title,
