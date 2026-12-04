@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
+import { useRegisterThreadPanel } from "../../src/app/commit/panel.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
 import { documentText } from "../../src/domain/postTurn/document.ts";
 import {
@@ -827,5 +828,139 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(discussion.querySelector("summary")?.textContent).toContain(
       "Discussion",
     );
+  });
+
+  it("opens file and URL links inside a brief through the thread surface navigator", async () => {
+    const target = row(T1);
+    function ThreadSurface({ threadId }: { threadId: string }) {
+      useRegisterThreadPanel(threadId);
+      return null;
+    }
+    const surface = renderSlot(
+      { component: ThreadSurface },
+      { threadId: "thr_a" },
+      {
+        openFilePreview: () => true,
+        openUrl: () => true,
+      },
+    );
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      items: [
+        {
+          messageId: T1,
+          workstream: null,
+          outcome: null,
+          document: {
+            version: 2,
+            kind: "brief",
+            verdict: {
+              state: "complete",
+              headline: "Listed design round mockups",
+            },
+            modules: [
+              {
+                type: "links",
+                title: "Design rounds",
+                items: [
+                  {
+                    label: "Round 1 mockup",
+                    file: "/tmp/design-rounds/round-1.html",
+                  },
+                  {
+                    label: "README excerpt",
+                    file: "README.md",
+                    line: 10,
+                    endLine: 12,
+                  },
+                  {
+                    label: "Design spec",
+                    url: "https://example.com/spec",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    }));
+    const overlay = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: { presentations } as never,
+        openFilePreview: () => false,
+        openUrl: () => false,
+        sdk: {
+          threads: {
+            get: async () => ({
+              id: "thr_a",
+              environmentId: "env_1",
+              environment: {
+                id: "env_1",
+                path: "/work/repo",
+                hostId: "host_1",
+              },
+            }),
+          },
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        target.querySelector<HTMLAnchorElement>(
+          '[title="/tmp/design-rounds/round-1.html"]',
+        ),
+      ).not.toBeNull(),
+    );
+
+    const hostLink = target.querySelector<HTMLAnchorElement>(
+      '[title="/tmp/design-rounds/round-1.html"]',
+    )!;
+    expect(hostLink.getAttribute("href")).toBeTruthy();
+    fireEvent.click(hostLink);
+
+    const workspaceLink = target.querySelector<HTMLAnchorElement>(
+      '[title="README.md"]',
+    )!;
+    expect(workspaceLink.getAttribute("href")).toBeTruthy();
+    fireEvent.click(workspaceLink);
+
+    const urlLink = target.querySelector<HTMLAnchorElement>(
+      'a[href="https://example.com/spec"]',
+    )!;
+    fireEvent.click(urlLink);
+
+    expect(surface.inspection.navigateCalls).toEqual([
+      {
+        method: "experimental_openFilePreview",
+        options: {
+          target: {
+            kind: "host",
+            hostId: "host_1",
+            path: "/tmp/design-rounds/round-1.html",
+          },
+          location: null,
+        },
+      },
+      {
+        method: "experimental_openFilePreview",
+        options: {
+          target: {
+            kind: "workspace",
+            environmentId: "env_1",
+            path: "README.md",
+          },
+          location: { kind: "range", startLine: 10, endLine: 12 },
+        },
+      },
+      {
+        method: "openUrl",
+        url: "https://example.com/spec",
+      },
+    ]);
+    // Because the thread surface handled each click and prevented default, the
+    // overlay's own no-op host was not invoked.
+    expect(overlay.inspection.navigateCalls).toEqual([]);
   });
 });

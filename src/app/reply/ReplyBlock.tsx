@@ -4,6 +4,7 @@ import type { ExperimentalMessageBlockProps } from "@get-bb/plugin-sdk/app";
 import { fileTarget } from "../../domain/recap.ts";
 import { recapHostFileLink } from "../../domain/recapFileLinks.ts";
 import { replySchema, type Reply } from "../../domain/reply.ts";
+import { openThreadFilePreview } from "../commit/panel.ts";
 import { useDebugMode } from "../debug/debug.ts";
 import { useGoalContext } from "../goalContext.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
@@ -106,10 +107,14 @@ export function ReplyBlock({
           : null;
         if (
           target &&
-          navigate.experimental_openFilePreview({
-            target,
-            location: link?.location ?? null,
-          })
+          openThreadFilePreview(
+            threadId,
+            {
+              target,
+              location: link?.location ?? null,
+            },
+            navigate,
+          )
         ) {
           event.preventDefault();
           event.stopPropagation();

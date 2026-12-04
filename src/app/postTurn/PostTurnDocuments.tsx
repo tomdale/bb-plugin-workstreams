@@ -59,7 +59,11 @@ import { mutationTargetElement } from "../mutationRecords.ts";
 import { ActivityThreadLink } from "../page/ActivityThreadLink.tsx";
 import { CHIP_CLASS } from "../recap/marks.tsx";
 import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
-import { openThreadCommitTab } from "../commit/panel.ts";
+import {
+  openThreadCommitTab,
+  openThreadFilePreview,
+  openThreadUrl,
+} from "../commit/panel.ts";
 import { useReplyWorkspace } from "../reply/workspace.ts";
 import { useDockedTurn } from "../reply/useDockedTurn.ts";
 import {
@@ -84,6 +88,24 @@ const EXPANDED = "data-ws-expanded-original";
  * mid-read. Opening a thread whose brief is already stored swaps immediately.
  */
 const LATE_ARRIVAL_MS = 2_000;
+
+function isPlainPrimaryClick(event: {
+  defaultPrevented: boolean;
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey
+  );
+}
 
 function hideHost(host: HTMLElement) {
   host.removeAttribute(EXPANDED);
@@ -289,6 +311,12 @@ function DocumentPanel({
               location={location}
               title={file}
               className={chip ? CHIP_CLASS : INLINE_LINK_CLASS}
+              onClick={(event) => {
+                if (!isPlainPrimaryClick(event)) return;
+                if (openThreadFilePreview(threadId, { target, location })) {
+                  event.preventDefault();
+                }
+              }}
             >
               {content}
             </FileLink>
@@ -304,13 +332,22 @@ function DocumentPanel({
         );
       },
       url: ({ url, label, chip }: DocumentUrlLinkProps) => (
-        <UrlLink href={url} className={chip ? CHIP_CLASS : INLINE_LINK_CLASS}>
+        <UrlLink
+          href={url}
+          className={chip ? CHIP_CLASS : INLINE_LINK_CLASS}
+          onClick={(event) => {
+            if (!isPlainPrimaryClick(event)) return;
+            if (openThreadUrl(threadId, url)) {
+              event.preventDefault();
+            }
+          }}
+        >
           {chip ? <UrlChipLabel label={label} /> : label}
         </UrlLink>
       ),
       copyCode: (code: string) => <CodeCopyButton code={code} />,
     }),
-    [files],
+    [files, threadId],
   );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);
