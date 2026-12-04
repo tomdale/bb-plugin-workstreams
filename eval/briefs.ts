@@ -1,0 +1,276 @@
+import { writeFile } from "node:fs/promises";
+import {
+  documentText,
+  excerptCopyText,
+  isBriefDocument,
+  plainText,
+  type BriefDocument,
+  type BriefModule,
+} from "../src/domain/postTurn/document.ts";
+import { gatewayKey } from "../src/server/inference/gateway.ts";
+import { presentOnHost } from "../src/server/inference/presentation/host.ts";
+import { briefCases, type BriefCase } from "./brief-cases.ts";
+
+/**
+ * Paid evaluation of Turn Brief composition (`PRESENTATION_SYSTEM_PROMPT`,
+ * schema, and normalizer) against synthetic archetypes covering primary
+ * artifact placement, copyable draft formatting, progressive disclosure,
+ * checks hygiene, and no-op suppression. Never applies results to the plugin.
+ */
+const apiKey = await gatewayKey();
+if (!apiKey) throw new Error("AI Gateway authentication required");
+
+const model = process.env.EVAL_MODEL ?? "openai/gpt-6-luna";
+const repetitions = Number(process.env.EVAL_REPETITIONS ?? 1);
+if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10)
+  throw new Error("EVAL_REPETITIONS must be between 1 and 10");
+const outputPath = process.env.EVAL_OUTPUT ?? "/tmp/brief-eval.json";
+
+const STATUS_ECHO_RE =
+  /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
+
+function moduleVisibleText(mod: BriefModule): string {
+  switch (mod.type) {
+    case "excerpt":
+      return excerptCopyText(mod);
+    case "comparison":
+      return [
+        mod.title ? plainText(mod.title) : "",
+        ...mod.columns.map(plainText),
+        ...mod.rows.flatMap((row) =>
+          row.cells.map((cell) =>
+            typeof cell === "number" ? String(cell) : plainText(cell),
+          ),
+        ),
+      ].join(" ");
+    case "findings":
+      return [
+        plainText(mod.title),
+        ...mod.items.map(
+          (item) =>
+            `${plainText(item.summary)} ${item.glance ? plainText(item.glance) : ""}`,
+        ),
+      ].join(" ");
+    case "images":
+      return mod.items.map((item) => item.caption).join(" ");
+    default:
+      return "";
+  }
+}
+
+function checkBrief(
+  testCase: BriefCase,
+  outcome: Awaited<ReturnType<typeof presentOnHost>>,
+): string[] {
+  const problems: string[] = [];
+  const exp = testCase.expect;
+
+  if (exp.kind === "none") {
+    if (outcome.kind !== "none") {
+      problems.push(`Expected kind "none", got "${outcome.kind}"`);
+    }
+    return problems;
+  }
+
+  if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    problems.push(
+      `Expected a brief document, got "${outcome.kind}"${"reason" in outcome ? ` (${outcome.reason})` : ""}`,
+    );
+    return problems;
+  }
+
+  const doc: BriefDocument = outcome.document;
+  const nonSlack = doc.modules.filter((m) => m.type !== "slack");
+
+  if (exp.primaryModule) {
+    const spec = exp.primaryModule;
+    const matches = nonSlack
+      .map((mod, index) => ({ mod, index }))
+      .filter(({ mod }) => {
+        if (mod.type !== spec.type) return false;
+        if (spec.format && mod.type === "excerpt") {
+          return (mod.format ?? "code") === spec.format;
+        }
+        return true;
+      });
+
+    const minCount = spec.minCount ?? 1;
+    if (matches.length < minCount) {
+      problems.push(
+        `Expected at least ${minCount} ${spec.type}${spec.format ? `(${spec.format})` : ""} module(s), found ${matches.length} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+      );
+    } else {
+      const firstIdx = matches[0]!.index;
+      if (firstIdx > spec.maxIndex) {
+        problems.push(
+          `Primary ${spec.type}${spec.format ? `(${spec.format})` : ""} module appeared at index ${firstIdx}, expected <= ${spec.maxIndex} (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+        );
+      }
+      if (spec.mustContain?.length) {
+        const combined = matches
+          .map(({ mod }) => moduleVisibleText(mod))
+          .join("\n")
+          .toLowerCase();
+        for (const needle of spec.mustContain) {
+          if (!combined.includes(needle.toLowerCase())) {
+            problems.push(
+              `Primary ${spec.type} module did not include expected text "${needle}"`,
+            );
+          }
+        }
+      }
+      if (spec.cleanCopyText) {
+        for (const { mod } of matches) {
+          if (mod.type !== "excerpt") continue;
+          const copied = excerptCopyText(mod).trim();
+          if (/^(?:Draft|Accept|Decline|Option\s+[AB])\s*:/i.test(copied)) {
+            problems.push(
+              `Quote excerpt copy text starts with label prefix: ${JSON.stringify(copied.slice(0, 40))}`,
+            );
+          }
+          if (
+            (copied.startsWith('"') && copied.endsWith('"')) ||
+            (copied.startsWith("“") && copied.endsWith("”"))
+          ) {
+            problems.push("Quote excerpt copy text is wrapped in outer quotes");
+          }
+        }
+      }
+    }
+  }
+
+  if (exp.forbidModuleTypes?.length) {
+    for (const forbidden of exp.forbidModuleTypes) {
+      if (nonSlack.some((m) => m.type === forbidden)) {
+        problems.push(`Disallowed module type "${forbidden}" was emitted`);
+      }
+    }
+  }
+
+  if (exp.checksAfterPrimary) {
+    const checksIdx = nonSlack.findIndex((m) => m.type === "checks");
+    if (checksIdx === 0) {
+      problems.push(
+        "Passing checks module was placed at index 0 before findings",
+      );
+    }
+  }
+
+  if (exp.forbidStatusEchoFindings) {
+    for (const mod of nonSlack) {
+      if (mod.type !== "findings") continue;
+      for (const item of mod.items) {
+        const summary = plainText(item.summary);
+        if (STATUS_ECHO_RE.test(summary)) {
+          problems.push(
+            `Status-echo finding summary: ${JSON.stringify(summary)}`,
+          );
+        }
+      }
+    }
+  }
+
+  if (exp.reviewBeforeDiscussion) {
+    const reviewIdx = nonSlack.findIndex((m) => m.type === "review");
+    const discIdx = nonSlack.findIndex((m) => m.type === "discussion");
+    if (reviewIdx >= 0 && discIdx >= 0 && reviewIdx > discIdx) {
+      problems.push(
+        `review (index ${reviewIdx}) appeared after discussion (index ${discIdx})`,
+      );
+    }
+  }
+
+  // Sanity: brief text must be non-empty.
+  if (documentText(doc).trim().length === 0) {
+    problems.push("Rendered document text is empty");
+  }
+
+  return problems;
+}
+
+const startedAt = Date.now();
+const runs: Array<{
+  caseId: string;
+  repetition: number;
+  passed: boolean;
+  problems: string[];
+  modelCalls: number;
+  durationMs: number;
+  cost: number | null;
+  modules: string[];
+  outcome: unknown;
+}> = [];
+
+for (let rep = 1; rep <= repetitions; rep++) {
+  const repResults = await Promise.all(
+    briefCases.map(async (testCase) => {
+      const t0 = Date.now();
+      const outcome = await presentOnHost({
+        model,
+        input: testCase.input,
+        signal: new AbortController().signal,
+      });
+      const durationMs = Date.now() - t0;
+      const problems = checkBrief(testCase, outcome);
+      const modules =
+        outcome.kind === "document" && isBriefDocument(outcome.document)
+          ? outcome.document.modules.map((m) =>
+              m.type === "excerpt" ? `excerpt(${m.format ?? "code"})` : m.type,
+            )
+          : [];
+      return {
+        caseId: testCase.id,
+        repetition: rep,
+        passed: problems.length === 0,
+        problems,
+        modelCalls: outcome.modelCalls,
+        durationMs,
+        cost: outcome.usage.cost,
+        modules,
+        outcome,
+      };
+    }),
+  );
+  runs.push(...repResults);
+}
+
+const passedCount = runs.filter((r) => r.passed).length;
+const totalCost = runs.reduce((sum, r) => sum + (r.cost ?? 0), 0);
+const totalCalls = runs.reduce((sum, r) => sum + r.modelCalls, 0);
+
+for (const run of runs) {
+  const status = run.passed ? "PASS" : "FAIL";
+  const mods = run.modules.length > 0 ? ` [${run.modules.join(" -> ")}]` : "";
+  console.log(
+    `${status}  ${run.caseId} (rep ${run.repetition}, ${run.modelCalls} call${run.modelCalls === 1 ? "" : "s"}, ${(run.durationMs / 1000).toFixed(1)}s)${mods}`,
+  );
+  for (const problem of run.problems) {
+    console.log(`      - ${problem}`);
+  }
+}
+
+console.log(
+  `\n${passedCount}/${runs.length} passed · ${totalCalls} model calls · $${totalCost.toFixed(4)} · ${((Date.now() - startedAt) / 1000).toFixed(1)}s`,
+);
+
+await writeFile(
+  outputPath,
+  JSON.stringify(
+    {
+      model,
+      repetitions,
+      passed: passedCount,
+      total: runs.length,
+      totalCalls,
+      totalCost,
+      runs,
+    },
+    null,
+    2,
+  ),
+);
+console.log(`Report saved to ${outputPath}`);
+
+if (passedCount < runs.length) {
+  process.exitCode = 1;
+}

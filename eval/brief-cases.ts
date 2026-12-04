@@ -1,0 +1,444 @@
+import type { PresentationInput } from "../src/server/inference/presentation/driver.ts";
+
+export type BriefExpectation = {
+  /** Expected outcome kind: "brief" or "none". */
+  kind: "brief" | "none";
+  /**
+   * Allowed module types for the first non-slack module (index 0, or index 1
+   * when an urgent caveat precedes the primary artifact).
+   */
+  primaryModule?: {
+    type: "excerpt" | "comparison" | "findings" | "images";
+    format?: "quote" | "code" | "diff";
+    /** Maximum allowed index in `modules` (0-based; allows 1 after a caveat). */
+    maxIndex: number;
+    /** Minimum number of matching modules expected (e.g. 2 for Accept/Decline). */
+    minCount?: number;
+    /** Substring that must appear in the primary module's visible text. */
+    mustContain?: readonly string[];
+    /** Must not wrap quote paragraphs in outer quotes or "Draft:" prefixes. */
+    cleanCopyText?: boolean;
+  };
+  /** Disallowed module types (e.g. historical PR checks on an already-merged PR). */
+  forbidModuleTypes?: readonly string[];
+  /** When `checks` is present, it must appear after index 0 (not before primary content). */
+  checksAfterPrimary?: boolean;
+  /** `findings[].summary` must not echo unsent/draft/no-op status already in the header. */
+  forbidStatusEchoFindings?: boolean;
+  /** If both `review` and `discussion` are emitted, `review` should precede `discussion`. */
+  reviewBeforeDiscussion?: boolean;
+};
+
+export type BriefCase = {
+  id: string;
+  description: string;
+  input: PresentationInput;
+  expect: BriefExpectation;
+};
+
+export const briefCases: readonly BriefCase[] = [
+  {
+    id: "draft-slack-reply",
+    description:
+      "Drafted Slack DM reply with policy background and historical PR checks on an already-merged PR",
+    input: {
+      title: "Clarifying automated PR approvals",
+      goal: "Answer who can approve automated spec-sync pull requests.",
+      workstream: { name: "Platform", color: null },
+      isFirstTurn: true,
+      hasSlackTrigger: true,
+      pullRequests: [
+        {
+          url: "https://github.com/acme/web/pull/412",
+          ref: "acme/web#412",
+          title: "[api-sync]: refresh OpenAPI client types",
+          summary:
+            "Hourly automated workflow updating generated OpenAPI types from the latest API schema.",
+          status: "merged",
+          draft: false,
+        },
+      ],
+      userPrompt:
+        "Incoming Slack DM from Samira Patel: who should I talk to about letting the review bot auto-approve our hourly OpenAPI sync PRs like acme/web#412?",
+      response: `You haven't replied to Samira yet in your [Slack DM](https://example.slack.com/archives/D01/p100).
+
+### What's happening on [acme/web#412](https://github.com/acme/web/pull/412)
+- The PR is an hourly automated OpenAPI type sync opened by \`sync-bot[bot]\` with **auto-merge enabled**. Samira approved and merged this specific run herself, and is asking how to get **recurring runs** auto-approved going forward.
+- **Auto Review** passed all 4 review checks and 2 preview checks on \`#412\`, then withheld approval with:
+  > Needs a human reviewer. Not approving bot-authored pull requests.
+- That hard rule lives in \`services/review-bot/src/approval-gate.ts:214\` (\`if (pr.author.endsWith('[bot]')) return 'author_bot'\`).
+- *(Side note for implementation later:)* \`approval-gate.ts\` also checks human repository write permission right after \`author_bot\`, and blocks runs that modify \`CODEOWNERS\`.
+
+### Who owns buy-in
+Because these PRs are bot-authored and set to auto-merge, allowing bot approval removes the last human checkpoint:
+1. **Compliance & Product Security (policy sign-off):**
+   - **Elena Morales** (Compliance) and **Devon Brooks** (Product Security) own the [Automated Approval Policy](https://docs.example.com/approval-policy).
+   - *Best case for an exception:* the sync PRs emit deterministic codegen from API PRs that were already reviewed and merged.
+2. **Review Bot engineering (implementation):**
+   - **Priya Nair** maintains the review bot's approval gate.
+
+### Draft Slack reply
+**Target:** 1:1 DM with Samira Patel
+
+> the blocker is that Auto Review hard-blocks approving bot-authored PRs, and since the hourly OpenAPI sync PRs also auto-merge, enabling it removes the last human checkpoint.
+>
+> for policy sign-off you'll want Elena Morales (Compliance) and Devon Brooks (Product Security), since they own the automated approval policy. the angle that helps your case is that these PRs are deterministic codegen from API changes that were already reviewed.
+>
+> once they sign off on a narrow exception for the sync bot, Priya Nair owns the review bot side and can help wire it up.
+
+Nothing has been sent to Slack. Let me know if you want me to send this as written or adjust the wording.`,
+      recap: {
+        state: "review",
+        headline: "Drafted Slack reply for Samira on bot-PR approvals",
+        latest: [
+          "Auto Review withheld approval on acme/web#412 under the bot-author rule",
+          "Identified Elena Morales, Devon Brooks, and Priya Nair as owners",
+          "Drafted a reply for Samira without sending it",
+        ],
+        review: [
+          "Review the drafted Slack reply and confirm the contacts named",
+          "Confirm whether to send as written or specify edits",
+        ],
+        unblock: [],
+        links: [
+          {
+            title: "Slack DM with Samira Patel",
+            location: "https://example.slack.com/archives/D01/p100",
+          },
+          {
+            title: "acme/web#412",
+            location: "https://github.com/acme/web/pull/412",
+          },
+        ],
+        next: [
+          "Send draft reply: Send the drafted reply to Samira",
+          "Add Slack mentions: Replace names with @-mentions before sending",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "excerpt",
+        format: "quote",
+        maxIndex: 0,
+        mustContain: ["Auto Review hard-blocks", "Elena Morales", "Priya Nair"],
+        cleanCopyText: true,
+      },
+      forbidModuleTypes: ["checks"],
+      forbidStatusEchoFindings: true,
+      reviewBeforeDiscussion: true,
+    },
+  },
+  {
+    id: "two-draft-options",
+    description:
+      "Rescheduled interview hosting request with calendar conflicts and separate Accept/Decline drafts",
+    input: {
+      title: "Deciding on Tuesday interview hosting",
+      goal: "Check calendar conflicts and draft accept/decline Slack replies.",
+      workstream: { name: "Recruiting", color: null },
+      isFirstTurn: true,
+      hasSlackTrigger: true,
+      userPrompt:
+        "Incoming Slack message from Hannah Kim: can you host Jordan Lee's full-day onsite on Tuesday Dec 8 instead of Monday?",
+      response: `I checked your Tuesday, Dec 8 calendar and have not replied to Hannah or changed any calendar events.
+
+### Calendar check (Tuesday, Dec 8)
+- **9:00 AM – 11:30 AM:** Open (covers arrival and the morning working session).
+- **12:00 PM – 1:00 PM:** Architecture Review (accepted).
+- **1:30 PM – 2:00 PM:** Platform Leads Sync (accepted).
+- **3:30 PM – 4:00 PM:** Weekly Recruiting Sync (accepted — directly overlaps the 3:30–4:30 PM candidate demo).
+- The expected 9:15 AM – 4:30 PM schedule comes from the original Dec 7 post and still needs confirmation for Dec 8.
+
+### Draft replies
+**Option A — Accept:**
+> yeah I can cover Tuesday! assuming the same 9:15-4:30 schedule in room 4B? let me know which track (frontend or backend) and send over the invites
+
+**Option B — Decline:**
+> sorry I'm packed with meetings Tuesday afternoon so I won't be able to host this one
+
+No Slack reply or calendar change has been sent.`,
+      recap: {
+        state: "review",
+        headline: "Drafted accept and decline replies for Tuesday onsite",
+        latest: [
+          "Morning is open until 11:30 AM, but afternoon meetings overlap the session and demo",
+          "Prepared accept and decline reply drafts without sending either",
+        ],
+        review: [
+          "Decide whether to move or skip Tuesday afternoon conflicts",
+          "Pick or edit one of the drafted replies before posting",
+        ],
+        unblock: [],
+        links: [
+          {
+            title: "Slack thread from Hannah Kim",
+            location: "https://example.slack.com/archives/C02/p200",
+          },
+        ],
+        next: [
+          "Send accept reply: Post the accept reply to Hannah's thread",
+          "Send decline reply: Post the decline reply to Hannah's thread",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "excerpt",
+        format: "quote",
+        maxIndex: 1,
+        minCount: 2,
+        mustContain: ["9:15-4:30", "Tuesday afternoon"],
+        cleanCopyText: true,
+      },
+      forbidStatusEchoFindings: true,
+    },
+  },
+  {
+    id: "pr-review-with-blockers-and-draft",
+    description:
+      "Active PR review with failing CI Lint check, security race bug, audit scope, and drafted Slack reply",
+    input: {
+      title: "Reviewing tunnel proxy reuse PR",
+      goal: "Verify whether acme/cli#819 is ready to approve.",
+      workstream: { name: "Security", color: null },
+      isFirstTurn: true,
+      hasSlackTrigger: true,
+      pullRequests: [
+        {
+          url: "https://github.com/acme/cli/pull/819",
+          ref: "acme/cli#819",
+          title: "Prevent tunnel reuse on public preview proxies",
+          summary:
+            "Closes SEC-404 by verifying deployment protection before reusing a cached tunnel proxy.",
+          status: "ready",
+          draft: false,
+        },
+      ],
+      userPrompt:
+        "Review acme/cli#819 and draft a quick reply for #security-reviews.",
+      response: `PR [acme/cli#819](https://github.com/acme/cli/pull/819) is not ready to approve yet.
+
+### Blocking issues
+1. **Lint job failed in CI:** \`biome format\` failed on \`packages/cli/test/tunnel-start.test.ts:104-109\` in the latest commit. Unit tests and E2E tests passed.
+2. **Exposure window during proxy replacement:** In \`packages/cli/src/tunnel/start.ts:132-137\`, \`startTunnel\` calls \`connectTunnel()\` and waits for \`tunnel.ready\` before \`proxyFor()\` checks whether the remembered proxy's own deployment URL has a protection exception. On renewal, the old reservation reuses \`serverToken\` and \`relayUrl\`, so traffic can hit the local server before the proxy is replaced.
+
+### Secondary notes
+- Developer-role tokens receive 403 from the protection-exceptions endpoint, so \`mayBePublic\` fails closed and skips 7-day proxy reuse for that role (noted as an expected trade-off in the PR description).
+- I inspected the PR diff, CI logs, and source files read-only. Linear ticket comments were not checked.
+
+### Draft reply for #security-reviews
+> took a quick look and this isn't ready yet. CI is failing Lint (biome formatting in tunnel-start.test.ts), and there is still a window during renewal where we connect the relay before checking or replacing a remembered proxy whose own deployment URL has a protection exception. happy to re-review once those two are fixed
+
+Nothing has been posted to Slack or GitHub.`,
+      recap: {
+        state: "review",
+        headline: "Found two blockers on acme/cli#819 and drafted Slack reply",
+        latest: [
+          "CI Lint fails on biome formatting in tunnel-start.test.ts",
+          "Renewal still connects the relay before checking the old proxy URL",
+          "Drafted reply for #security-reviews without posting",
+        ],
+        review: [
+          "Review the drafted #security-reviews reply before posting",
+          "Decide whether to submit a GitHub Request Changes review on acme/cli#819",
+        ],
+        unblock: [],
+        links: [
+          {
+            title: "acme/cli#819",
+            location: "https://github.com/acme/cli/pull/819",
+          },
+        ],
+        next: [
+          "Post Slack reply: Post the drafted reply in #security-reviews",
+          "Request changes on GitHub: Draft a GitHub review for acme/cli#819",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "excerpt",
+        format: "quote",
+        maxIndex: 1,
+        mustContain: ["biome formatting", "protection exception"],
+        cleanCopyText: true,
+      },
+      forbidStatusEchoFindings: true,
+    },
+  },
+  {
+    id: "proposed-diff-approval",
+    description:
+      "Proposed code patch awaiting user approval before editing files",
+    input: {
+      title: "Fixing webhook signature check",
+      goal: "Draft timing-safe verification patch for approval.",
+      workstream: { name: "Security", color: null },
+      userPrompt:
+        "Draft the exact fix for the webhook signature check and let me approve before editing.",
+      response: `I traced the timing-leak issue to \`src/webhooks/verify.ts:42\`, where string equality compares the HMAC hex digest directly.
+
+### Proposed patch (\`src/webhooks/verify.ts\`)
+\`\`\`diff
+-  if (expected !== signature) {
+-    return false;
+-  }
++  const a = Buffer.from(expected, "hex");
++  const b = Buffer.from(signature, "hex");
++  if (a.length !== b.length || !timingSafeEqual(a, b)) {
++    return false;
++  }
+\`\`\`
+
+### Caveat
+- Passing non-hex input to \`Buffer.from(signature, "hex")\` silently truncates; validating \`/^[0-9a-f]{64}$/i\` first keeps malformed headers from matching a shorter prefix.
+
+No files have been modified yet. Let me know if you want me to apply this patch and add a unit test.`,
+      recap: {
+        state: "review",
+        headline: "Drafted timing-safe webhook verification patch",
+        latest: ["Proposed timingSafeEqual patch for src/webhooks/verify.ts"],
+        review: [
+          "Confirm the proposed diff and whether to add strict hex validation before applying",
+        ],
+        unblock: [],
+        links: [],
+        next: ["Apply patch: Apply the timingSafeEqual fix and add tests"],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "excerpt",
+        format: "diff",
+        maxIndex: 1,
+        mustContain: ["timingSafeEqual"],
+      },
+      forbidStatusEchoFindings: true,
+    },
+  },
+  {
+    id: "options-comparison",
+    description:
+      "Technical options comparison with benchmark table and operational caveats",
+    input: {
+      title: "Choosing job queue library",
+      goal: "Pick a background job queue for webhook retries.",
+      workstream: { name: "Platform", color: null },
+      userPrompt:
+        "Compare pg-boss, Graphile Worker, and BullMQ for our Postgres stack.",
+      response: `We compared three queue libraries for webhook retries on our existing Postgres 16 cluster.
+
+### Options comparison
+| Library | Infrastructure | Throughput | At-least-once | Retry backoff |
+| --- | --- | --- | --- | --- |
+| pg-boss (Recommended) | Existing Postgres | ~1.2k jobs/s | Yes | Built-in exponential |
+| Graphile Worker | Existing Postgres | ~4k jobs/s | Yes | Built-in exponential |
+| BullMQ | Requires Redis | ~25k jobs/s | Yes | Built-in exponential |
+
+### Recommendation
+Use **pg-boss**. Peak webhook traffic is under 80 jobs/sec, so Postgres capacity covers our load and avoids running Redis.
+
+### Caveats to watch
+- Long-running jobs (>5 min) need \`expireIn\` or heartbeat tuning so workers do not reclaim them early.
+- Keep archive retention under 7 days so \`pgboss.archive\` does not bloat VACUUM cycles.
+
+### Methodology
+Throughput numbers come from published 2025 benchmarks and were cross-checked against our 40-connection staging pool limit; no production load test has run yet.`,
+      recap: {
+        state: "complete",
+        headline: "Recommended pg-boss for Postgres webhook retries",
+        latest: ["pg-boss covers peak load without provisioning Redis"],
+        review: [],
+        unblock: [],
+        links: [],
+        next: ["Prototype pg-boss: Build a small webhook retry prototype"],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "comparison",
+        maxIndex: 0,
+        mustContain: ["pg-boss", "BullMQ"],
+      },
+    },
+  },
+  {
+    id: "shipped-feature-with-checks",
+    description:
+      "Completed code change with passing local test suite — findings first, passing checks folded below",
+    input: {
+      title: "Persisting retry queue across restarts",
+      goal: "Keep queued webhook jobs durable across process restarts.",
+      workstream: { name: "Platform", color: null },
+      workspaceRoot: "/workspace/webhooks",
+      userPrompt: "Implement durable queue persistence and run all checks.",
+      response: `Implemented durable persistence for pending webhook deliveries in commit \`a1b2c3d4\`.
+
+### Changes
+- Added \`pending_deliveries\` SQLite table in \`src/db/schema.ts\` so queued jobs survive restarts.
+- Updated \`src/worker/queue.ts\` to write pending jobs before waiting on a concurrency slot and resume them in FIFO order on startup.
+- Added cancellation cleanup on tenant deletion without deleting historical delivery logs.
+
+### Verification
+- \`npm run typecheck\` passed.
+- \`npm test\` passed (42 files, 318 passed, 0 failed).
+- \`npm run build\` passed.
+- \`npx prettier --check\` passed on all 5 changed files.
+
+### Not done
+- No backfill script was added for deliveries dropped before this deploy.`,
+      recap: {
+        state: "complete",
+        headline: "Persisted pending webhook queue across restarts",
+        latest: [
+          "Queued deliveries now survive process restarts and resume in FIFO order",
+          "Typecheck, 318 tests, build, and prettier all passed",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [
+          "Add backfill script: Backfill deliveries dropped before deploy",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "findings",
+        maxIndex: 0,
+      },
+      checksAfterPrimary: true,
+    },
+  },
+  {
+    id: "noop-watcher-poll",
+    description: "No-op scheduled poll with zero new items",
+    input: {
+      title: "Watching incoming webhook alerts",
+      goal: "Poll incoming alerts every 5 minutes and route new ones.",
+      workstream: { name: "Ops", color: null },
+      userPrompt: "Run the scheduled alert check.",
+      response:
+        "No new unsettled alerts since watermark 1796411828 (0 routed, 0 skipped, 0 pending).",
+      recap: {
+        state: "complete",
+        headline: "No new alerts to route",
+        latest: ["0 routed, 0 skipped, watermark unchanged"],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [],
+      },
+    },
+    expect: {
+      kind: "none",
+    },
+  },
+];

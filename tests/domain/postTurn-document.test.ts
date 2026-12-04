@@ -1106,6 +1106,42 @@ describe("checkBriefCompleteness", () => {
         ],
       }).ok,
     ).toBe(false);
+
+    // Quote excerpts allow multi-paragraph drafts up to BRIEF_LIMITS.excerptQuoteParagraphs.
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Draft email",
+            paragraphs: Array.from(
+              { length: 8 },
+              (_, i) => `Paragraph ${i + 1}.`,
+            ),
+          },
+        ],
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Oversized draft",
+            paragraphs: Array.from(
+              { length: 9 },
+              (_, i) => `Paragraph ${i + 1}.`,
+            ),
+          },
+        ],
+      }).ok,
+    ).toBe(false);
   });
 
   it("validates inline verification images modules and rejects non-raster files", () => {
