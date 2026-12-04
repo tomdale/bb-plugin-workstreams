@@ -48,9 +48,18 @@ const utilities = `@layer utilities {
   .items-start { align-items: flex-start; }
   .items-baseline { align-items: baseline; }
   .min-w-0 { min-width: 0; }
+  .h-5 { height: 1.25rem; }
   .h-7 { height: 1.75rem; }
   .h-\\[21px\\] { height: 21px; }
+  .size-5 { width: 1.25rem; height: 1.25rem; }
+  .max-w-0 { max-width: 0; }
+  .overflow-hidden { overflow: hidden; }
+  .-ml-1\\.5 { margin-left: -0.375rem; }
+  .pr-2 { padding-right: 0.5rem; }
   .py-1\\.5 { padding-block: 0.375rem; }
+  .group\\/row:hover .group-hover\\/row\\:max-w-6 { max-width: 1.5rem; }
+  .group\\/row:hover .group-hover\\/row\\:ml-0 { margin-left: 0; }
+  .group\\/row:hover .group-hover\\/row\\:opacity-100 { opacity: 1; }
   .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .text-\\[11px\\] { font-size: 11px; }
@@ -405,6 +414,61 @@ describe.skipIf(browserUnavailable)(
             weight: "600",
             line: "20px",
           });
+      },
+    );
+
+    browserTest(
+      "keeps a two-line row's subtitle full width when hover actions reveal",
+      async ({ page }) => {
+        const thread = sidebarThread("two-line", {
+          title: "Preparing the release checklist for Friday",
+        });
+        const slot = renderSlot(
+          { component: Row },
+          {
+            thread,
+            depth: 0,
+            active: false,
+            placement: "pinned",
+            subtitle:
+              "Confirm whether to run the full staging verification suite before tagging",
+            onNavigate: () => undefined,
+          },
+          {
+            sidebarThreads: {
+              status: "ready",
+              threads: [thread],
+              sections: [],
+              projects: [],
+            },
+          },
+        );
+        await page.setContent(
+          `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 280px; }</style>${slot.container.innerHTML}`,
+        );
+        slot.lifecycle.unmount();
+
+        const measureWidths = () =>
+          page.evaluate(() => {
+            const row = document.querySelector(".ws-row")!;
+            const title = row.querySelector(".ws-text-thread")!;
+            const subtitle = row.querySelector("span.leading-4")!;
+            const actions = row.querySelector(".ws-row-actions")!;
+            return {
+              titleWidth: title.getBoundingClientRect().width,
+              subtitleWidth: subtitle.getBoundingClientRect().width,
+              actionsWidth: actions.getBoundingClientRect().width,
+            };
+          });
+
+        const rest = await measureWidths();
+        expect(rest.actionsWidth).toBe(0);
+
+        await page.locator(".ws-row").hover();
+        const hovered = await measureWidths();
+        expect(hovered.actionsWidth).toBeGreaterThan(0);
+        expect(hovered.titleWidth).toBeLessThan(rest.titleWidth);
+        expect(hovered.subtitleWidth).toBe(rest.subtitleWidth);
       },
     );
   },

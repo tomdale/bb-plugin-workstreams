@@ -1,8 +1,8 @@
 /* Isolate each row's stacking context so positioned descendants with a high
    z-index (such as BB's ThreadRowMetadata) stay beneath the sticky bands,
-   dragged rows, and moving slots. Grow the hover and selected fills equally
-   beyond the thread row; the pseudo-element does not participate in layout or
-   intercept pointers meant for adjacent rows. */
+   dragged rows, and moving slots. Keep hover and selected fills inside the
+   row's own box so adjacent rows never overlap and clipped slots never trim
+   them. */
 .ws-row {
   isolation: isolate;
 }
@@ -24,9 +24,15 @@
 .ws-row::before {
   content: "";
   position: absolute;
-  inset: -3px 0;
+  inset: 0;
   border-radius: 6px;
   pointer-events: none;
+}
+/* Two-line rows already have 6px vertical padding; stepping their fill 1px
+   inward leaves a 2px channel between adjacent highlighted rows while the row
+   anchor keeps full-bleed pointer hit-testing. */
+.ws-row[data-multiline]::before {
+  inset: 1px 0;
 }
 /* A band sets --ws-row-hover and --ws-row-active to tint its rows' fills
    against its own background. */
@@ -646,22 +652,6 @@ body:has([data-ws-suggestions])
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
   font-weight: 500;
-}
-/* Each Up Next slot (the `li` whose height the slot spring sets, with
-   `overflow: hidden` while it moves) holds a 3px pad above and below its row,
-   so the row's 3px fill outset stays inside the slot: the fill neither clips
-   while a slot moves nor jumps when it settles. The pads also keep adjacent
-   hover and selected fills from overlapping. The list and card take back
-   3px so the card's outer spacing is unchanged. */
-.ws-needs:not(.ws-home-up-next) > ul {
-  margin-top: -1px;
-}
-.ws-needs > ul > li > ul {
-  padding-block: 3px;
-}
-/* A slot holding an expanded tree spaces its rows as slots are spaced. */
-.ws-needs > ul > li > ul > li + li {
-  margin-top: 6px;
 }
 /* The shimmer's gradient is three card widths wide. Translating that layer
    keeps the sweep on the compositor; background-position would repaint it.

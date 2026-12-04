@@ -194,12 +194,12 @@ export function Section({
  */
 export const BOX_STYLES = {
   attention: {
-    section: "ws-needs mx-2 mt-0 px-1 pt-1.5 pb-[5px]", // slop-ok: 2 the Up Next band, an established product surface
+    section: "ws-needs mx-2 mt-0 px-1 pt-1.5 pb-1", // slop-ok: 2 the Up Next band, an established product surface
     heading: "ws-needs-heading py-0.5 text-[12px] font-semibold",
   },
   pinned: {
-    section: "ws-pinned mx-2 mt-0 px-1 pt-1.5 pb-2", // slop-ok: 2 the Pinned band, the Up Next card's quieter neighbor
-    heading: "pb-1 text-[12px] font-semibold text-muted-foreground",
+    section: "ws-pinned mx-2 mt-0 px-1 pt-1.5 pb-1", // slop-ok: 2 the Pinned band, the Up Next card's quieter neighbor
+    heading: "py-0.5 text-[12px] font-semibold text-muted-foreground",
   },
 } as const;
 

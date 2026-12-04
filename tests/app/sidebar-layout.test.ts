@@ -108,18 +108,25 @@ describe.skipIf(browserUnavailable)(
     );
 
     browserTest(
-      "extends the hover and selected fills equally without changing row layout",
+      "keeps hover and selected fills inside each row without overlapping adjacent rows",
       async ({ page }) => {
         await page.setContent(`<style>${styles}</style>
           <style>
             .ws-row { position: relative; display: flex; height: 21px; }
+            .ws-row[data-multiline] { height: 48px; }
           </style>
           <div class="ws-row" style="--sidebar-accent: rgb(100, 100, 100)">First</div>
           <div class="ws-row selected ws-row-active" style="--sidebar-accent: rgb(100, 100, 100)">Selected</div>
-          <div class="ws-row neighbor">Neighbor</div>`);
+          <div class="ws-row neighbor">Neighbor</div>
+          <section class="ws-pinned" style="--foreground: rgb(230, 230, 230)">
+            <div class="ws-row multi-active ws-row-active" data-multiline="">Pinned active</div>
+            <div class="ws-row multi-hover" data-multiline="">Pinned hover</div>
+          </section>`);
         const first = page.locator(".ws-row").first();
         const selected = page.locator(".selected");
         const neighbor = page.locator(".neighbor");
+        const multiActive = page.locator(".multi-active");
+        const multiHover = page.locator(".multi-hover");
         const geometry = async () => ({
           first: await first.boundingBox(),
           selected: await selected.boundingBox(),
@@ -128,6 +135,9 @@ describe.skipIf(browserUnavailable)(
         const fill = async (row: typeof first) =>
           row.evaluate((el) => {
             const style = getComputedStyle(el, "::before");
+            const rect = el.getBoundingClientRect();
+            const top = Number.parseFloat(style.top);
+            const bottom = Number.parseFloat(style.bottom);
             return {
               position: style.position,
               top: style.top,
@@ -135,6 +145,8 @@ describe.skipIf(browserUnavailable)(
               height: style.height,
               pointerEvents: style.pointerEvents,
               backgroundColor: style.backgroundColor,
+              paintTop: rect.top + top,
+              paintBottom: rect.bottom - bottom,
             };
           });
         const before = await geometry();
@@ -153,20 +165,38 @@ describe.skipIf(browserUnavailable)(
         ).toBe("auto");
         expect(hoverFill).toMatchObject({
           position: "absolute",
-          top: "-3px",
-          bottom: "-3px",
-          height: "27px",
+          top: "0px",
+          bottom: "0px",
+          height: "21px",
           pointerEvents: "none",
         });
         expect(selectedFill).toMatchObject({
           position: "absolute",
-          top: "-3px",
-          bottom: "-3px",
-          height: "27px",
+          top: "0px",
+          bottom: "0px",
+          height: "21px",
           pointerEvents: "none",
         });
+        expect(hoverFill.paintBottom).toBeLessThanOrEqual(
+          selectedFill.paintTop,
+        );
         expect(hoverFill.backgroundColor).toContain("0.6");
         expect(selectedFill.backgroundColor).toBe("rgb(100, 100, 100)");
+
+        await multiHover.hover();
+        const multiActiveFill = await fill(multiActive);
+        const multiHoverFill = await fill(multiHover);
+        expect(multiActiveFill).toMatchObject({
+          top: "1px",
+          bottom: "1px",
+          height: "46px",
+        });
+        expect(multiHoverFill).toMatchObject({
+          top: "1px",
+          bottom: "1px",
+          height: "46px",
+        });
+        expect(multiHoverFill.paintTop - multiActiveFill.paintBottom).toBe(2);
       },
     );
 
@@ -176,12 +206,12 @@ describe.skipIf(browserUnavailable)(
         await page.setContent(`<style>${styles}</style>
           <style>
             ul { margin: 0; padding: 0; list-style: none; }
-            .ws-row { position: relative; display: flex; height: 21px; }
+            .ws-row { position: relative; display: flex; height: 48px; }
             .slot { overflow: hidden; }
           </style>
           <section class="ws-needs"><ul>
-            <li class="slot"><ul><li><div class="ws-row selected ws-row-active">Selected</div></li><li><div class="ws-row child">Child</div></li></ul></li>
-            <li class="slot"><ul><li><div class="ws-row hovered">Hovered</div></li></ul></li>
+            <li class="slot"><ul><li><div class="ws-row selected ws-row-active" data-multiline="">Selected</div></li><li><div class="ws-row child" data-multiline="">Child</div></li></ul></li>
+            <li class="slot"><ul><li><div class="ws-row hovered" data-multiline="">Hovered</div></li></ul></li>
           </ul></section>`);
         const selected = page.locator(".selected");
         const hovered = page.locator(".hovered");
@@ -189,32 +219,35 @@ describe.skipIf(browserUnavailable)(
 
         const selectedBox = (await selected.boundingBox())!;
         const hoveredBox = (await hovered.boundingBox())!;
-        expect(hoveredBox.y - selectedBox.y).toBe(54);
         const childBox = (await page.locator(".child").boundingBox())!;
-        expect(childBox.y - selectedBox.y).toBe(27);
+        expect(childBox.y - selectedBox.y).toBe(48);
+        expect(hoveredBox.y - selectedBox.y).toBe(96);
 
         const fill = (row: typeof selected) =>
           row.evaluate((el) => {
             const style = getComputedStyle(el, "::before");
             const slot = el.closest(".slot")!.getBoundingClientRect();
             const rect = el.getBoundingClientRect();
+            const top = Number.parseFloat(style.top);
+            const bottom = Number.parseFloat(style.bottom);
             return {
               top: style.top,
               bottom: style.bottom,
               height: style.height,
               insideSlot:
-                rect.top - 3 >= slot.top && rect.bottom + 3 <= slot.bottom,
+                rect.top + top >= slot.top &&
+                rect.bottom - bottom <= slot.bottom,
             };
           });
-        const outset = {
-          top: "-3px",
-          bottom: "-3px",
-          height: "27px",
+        const inset = {
+          top: "1px",
+          bottom: "1px",
+          height: "46px",
           insideSlot: true,
         };
-        expect(await fill(selected)).toEqual(outset);
-        expect(await fill(hovered)).toEqual(outset);
-        expect(hoveredBox.y - 3).toBe(childBox.y + childBox.height + 3);
+        expect(await fill(selected)).toEqual(inset);
+        expect(await fill(hovered)).toEqual(inset);
+        expect(hoveredBox.y + 1 - (childBox.y + childBox.height - 1)).toBe(2);
       },
     );
 

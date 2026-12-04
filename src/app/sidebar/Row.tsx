@@ -151,12 +151,13 @@ export function Row({
         // Two-line rows give the title a 20px line and center the marks,
         // details, and hover buttons on it (`ws-row-aside`).
         subtitle
-          ? "items-start py-1.5 [&>.ws-row-aside]:h-5 [&>.ws-status-slot]:mt-[3px]"
+          ? "items-start py-1.5 [&_.ws-row-aside]:h-5 [&>.ws-status-slot]:mt-[3px]"
           : heightClass,
         active && "ws-row-active",
       )}
       style={{ paddingLeft }}
       data-row-location={placement}
+      data-multiline={subtitle ? "" : undefined}
     >
       {/* Must stay an anchor: BB's thread shortcuts find rows by these
             data attributes, and modifier-click opens a split. */}
@@ -179,7 +180,10 @@ export function Row({
       ) : null}
       {pinned ? (
         <span
-          className="pointer-events-none relative inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
+          className={cn(
+            "pointer-events-none relative inline-flex size-3.5 shrink-0 items-center justify-center text-muted-foreground",
+            subtitle && "mt-[3px]",
+          )}
           role="img"
           aria-label="Pinned"
         >
@@ -226,22 +230,13 @@ export function Row({
           </RowPressButton>
         ) : null}
       </span>
-      <span
-        className={cn(
-          "pointer-events-none relative flex min-w-0 flex-1 flex-col",
-          thread.isUnread && "font-medium",
-          bright
-            ? "text-foreground"
-            : "text-muted-foreground group-hover/row:text-foreground",
-        )}
-      >
-        {/* The band's or subgroup's context and the age follow the title
-            itself, so the row's trailing end is left to its marks and hover
-            buttons. */}
+      <span className="pointer-events-none relative flex min-w-0 flex-1 flex-col">
+        {/* The title line holds the title, context, age, metadata, hover
+            buttons, and shortcut so a two-line row's subtitle spans the full
+            width beneath without shifting when hover actions reveal. */}
         <span
           className={cn(
-            "flex min-w-0 items-baseline gap-1.5",
-            leadingClass,
+            "flex min-w-0 items-center gap-1.5",
             // The smaller context and age sit lower on the shared baseline
             // and would make the line 1px taller wherever they show, so a
             // two-line row fixes its title line's height.
@@ -250,32 +245,118 @@ export function Row({
         >
           <span
             className={cn(
-              "ws-text-thread min-w-0 truncate",
-              inlineDot && "flex items-center gap-1.5",
+              "flex min-w-0 flex-1 items-baseline gap-1.5",
+              leadingClass,
+              thread.isUnread && "font-medium",
+              bright
+                ? "text-foreground"
+                : "text-muted-foreground group-hover/row:text-foreground",
             )}
           >
-            {inlineDot ? (
-              <span
-                className="ws-unread-inline"
-                role="img"
-                aria-label="Unread"
-              />
-            ) : null}
-            <span className={inlineDot ? "min-w-0 truncate" : undefined}>
-              <ThreadTitle threadId={thread.id} />
-            </span>
-          </span>
-          {context ? (
-            <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal tabular-nums text-muted-foreground/70">
-              {context}
-            </span>
-          ) : null}
-          {timestamp ? (
             <span
-              data-timestamp={timestamp.mode}
-              className="flex shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70"
+              className={cn(
+                "ws-text-thread min-w-0 truncate",
+                inlineDot && "flex items-center gap-1.5",
+              )}
             >
-              {timestamp.text}
+              {inlineDot ? (
+                <span
+                  className="ws-unread-inline"
+                  role="img"
+                  aria-label="Unread"
+                />
+              ) : null}
+              <span className={inlineDot ? "min-w-0 truncate" : undefined}>
+                <ThreadTitle threadId={thread.id} />
+              </span>
+            </span>
+            {context ? (
+              <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal tabular-nums text-muted-foreground/70">
+                {context}
+              </span>
+            ) : null}
+            {timestamp ? (
+              <span
+                data-timestamp={timestamp.mode}
+                className="flex shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70"
+              >
+                {timestamp.text}
+              </span>
+            ) : null}
+          </span>
+          {/* Shown until the hover buttons take their place, as in BB's row. */}
+          <span
+            className={cn(
+              "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[40%] shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden",
+              ((traits.canPin && showRowPin) ||
+                (snoozeAction && showRowSnooze) ||
+                (traits.showArchive && showRowArchive)) &&
+                "group-hover/row:hidden",
+            )}
+            onClick={(event) => {
+              if (
+                !event.defaultPrevented &&
+                event.target instanceof Element &&
+                !event.target.closest('a, button, input, [role="button"]')
+              )
+                openThread(event);
+            }}
+          >
+            {rowStatus ? (
+              <span
+                aria-label={rowStatus.label}
+                role="img"
+                className="shrink-0"
+              >
+                <Icon name={rowStatus.icon} className="size-3" />
+              </span>
+            ) : hasUnsubmittedDraft ? (
+              <span aria-label="Unsent draft" role="img" className="shrink-0">
+                ✎
+              </span>
+            ) : null}
+            <ThreadRowMetadata thread={thread} />
+          </span>
+          {/* Pin, snooze (its menu opens on hover), then archive at the trailing
+              end, matching the thread title bar. */}
+          {(traits.canPin && showRowPin) ||
+          (snoozeAction && showRowSnooze) ||
+          (traits.showArchive && showRowArchive) ? (
+            <RowActions className="ws-row-aside pointer-events-auto">
+              {traits.canPin && showRowPin ? (
+                <HoverAction
+                  compact={compactActions}
+                  label={thread.isPinned ? "Unpin" : "Pin"}
+                  pressed={thread.isPinned}
+                  className={thread.isPinned ? "text-foreground" : undefined}
+                  onClick={() => toggleThreadPin(sdk, thread)}
+                >
+                  <Icon name="Pin" className="size-3.5" />
+                </HoverAction>
+              ) : null}
+              {snoozeAction && showRowSnooze ? (
+                <SnoozeAction {...snoozeAction} compact={compactActions} />
+              ) : null}
+              {traits.showArchive && showRowArchive ? (
+                <HoverAction
+                  compact={compactActions}
+                  label="Archive"
+                  onClick={() =>
+                    void threadRequests.requestArchive([thread.id])
+                  }
+                >
+                  <Icon name="Archive" className="size-3.5" />
+                </HoverAction>
+              ) : null}
+            </RowActions>
+          ) : null}
+          {shortcut ? (
+            // BB's jump key while its modifier is held, last so the keys line
+            // up down the list.
+            <span className="ws-row-aside pointer-events-none relative flex shrink-0 items-center text-[11px] tabular-nums text-muted-foreground/70">
+              <span className="rounded border border-border px-1 text-[10px]">
+                {shortcut.label}
+              </span>
             </span>
           ) : null}
         </span>
@@ -292,75 +373,6 @@ export function Row({
           </span>
         ) : null}
       </span>
-      {/* Shown until the hover buttons take their place, as in BB's row. */}
-      <span
-        className={cn(
-          "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[40%] shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground/70 empty:hidden",
-          ((traits.canPin && showRowPin) ||
-            (snoozeAction && showRowSnooze) ||
-            (traits.showArchive && showRowArchive)) &&
-            "group-hover/row:hidden",
-        )}
-        onClick={(event) => {
-          if (
-            !event.defaultPrevented &&
-            event.target instanceof Element &&
-            !event.target.closest('a, button, input, [role="button"]')
-          )
-            openThread(event);
-        }}
-      >
-        {rowStatus ? (
-          <span aria-label={rowStatus.label} role="img" className="shrink-0">
-            <Icon name={rowStatus.icon} className="size-3" />
-          </span>
-        ) : hasUnsubmittedDraft ? (
-          <span aria-label="Unsent draft" role="img" className="shrink-0">
-            ✎
-          </span>
-        ) : null}
-        <ThreadRowMetadata thread={thread} />
-      </span>
-      {/* Pin, snooze (its menu opens on hover), then archive at the trailing
-          end, matching the thread title bar. */}
-      {(traits.canPin && showRowPin) ||
-      (snoozeAction && showRowSnooze) ||
-      (traits.showArchive && showRowArchive) ? (
-        <RowActions className="ws-row-aside">
-          {traits.canPin && showRowPin ? (
-            <HoverAction
-              compact={compactActions}
-              label={thread.isPinned ? "Unpin" : "Pin"}
-              pressed={thread.isPinned}
-              className={thread.isPinned ? "text-foreground" : undefined}
-              onClick={() => toggleThreadPin(sdk, thread)}
-            >
-              <Icon name="Pin" className="size-3.5" />
-            </HoverAction>
-          ) : null}
-          {snoozeAction && showRowSnooze ? (
-            <SnoozeAction {...snoozeAction} compact={compactActions} />
-          ) : null}
-          {traits.showArchive && showRowArchive ? (
-            <HoverAction
-              compact={compactActions}
-              label="Archive"
-              onClick={() => void threadRequests.requestArchive([thread.id])}
-            >
-              <Icon name="Archive" className="size-3.5" />
-            </HoverAction>
-          ) : null}
-        </RowActions>
-      ) : null}
-      {shortcut ? (
-        // BB's jump key while its modifier is held, last so the keys line
-        // up down the list.
-        <span className="ws-row-aside pointer-events-none relative flex shrink-0 items-center text-[11px] tabular-nums text-muted-foreground/70">
-          <span className="rounded border border-border px-1 text-[10px]">
-            {shortcut.label}
-          </span>
-        </span>
-      ) : null}
     </div>
   );
 }
