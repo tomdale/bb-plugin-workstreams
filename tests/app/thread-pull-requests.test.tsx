@@ -150,7 +150,7 @@ describe("the thread's pull request strip", () => {
     ]);
     expect(chips.map((chip) => chip.getAttribute("data-tone"))).toEqual([
       "attention",
-      "muted",
+      "attention",
       "failing",
       "merged",
       "muted",
@@ -187,13 +187,13 @@ describe("the thread's pull request strip", () => {
     expect(list.textContent).toContain("#46");
   });
 
-  it("shows the shared lightweight PR popover on focus and closes on blur", async () => {
+  it("shows the shared lightweight PR popover on focus, links aria-describedby, and closes on blur", async () => {
     const { slot } = mount([
       pr({
         number: 46,
         title: "Serve the dial",
         status: "waiting",
-        reason: "Review required",
+        reason: "Behind the base branch",
         reviewDecision: "CHANGES_REQUESTED",
         checks: [check("build", "passed"), check("test", "running")],
         unresolvedReviewThreads: 2,
@@ -204,8 +204,10 @@ describe("the thread's pull request strip", () => {
       }),
     ]);
     const chip = within(await strip(slot)).getByRole("link");
+    expect(chip.getAttribute("aria-describedby")).toBeNull();
     fireEvent.focus(chip);
     const popover = await screen.findByRole("tooltip");
+    expect(chip.getAttribute("aria-describedby")).toBe(popover.id);
     expect(popover.textContent).toContain("Serve the dial");
     expect(popover.textContent).toContain("tidewater/harbor");
     expect(popover.textContent).toContain("#46");
@@ -213,18 +215,18 @@ describe("the thread's pull request strip", () => {
     expect(popover.textContent).toContain("5 files");
     expect(popover.textContent).toContain("+120");
     expect(popover.textContent).toContain("−14");
-    expect(popover.textContent).toContain("Waiting");
-    expect(popover.textContent).toContain("Review required");
-    expect(popover.textContent).toContain("1 of 2 checks passed");
     expect(popover.textContent).toContain("Changes requested");
+    expect(popover.textContent).toContain("Behind the base branch");
+    expect(popover.textContent).toContain("1 running, 1 passed");
     expect(popover.textContent).toContain("Review threads");
     expect(popover.textContent).toContain("2 unresolved");
     expect(popover.textContent).not.toContain("·");
     fireEvent.blur(chip);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+    expect(chip.getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("lists failing check names and conflicts inside the popover", async () => {
+  it("lists failing check names, tightened conflicts, stale age without raw error, and auto-merge", async () => {
     const { slot } = mount([
       pr({
         number: 58,
@@ -236,10 +238,14 @@ describe("the thread's pull request strip", () => {
           check("Run Evo evals", "failed"),
           check("Vercel CI", "failed"),
           check("Typecheck", "failed"),
+          check("Deploy preview", "running"),
         ],
+        reviewDecision: "REVIEW_REQUIRED",
         mergeable: "CONFLICTING",
         mergeStateStatus: "DIRTY",
         baseRefName: "main",
+        error: "host plugin worker exited (0)",
+        lastSuccessAt: NOW - 14 * 60_000,
         autoMerge: {
           enabledAt: new Date(NOW).toISOString(),
           mergeMethod: "SQUASH",
@@ -250,13 +256,41 @@ describe("the thread's pull request strip", () => {
     fireEvent.focus(chip);
     const popover = await screen.findByRole("tooltip");
     expect(popover.textContent).toContain("Checks failing");
-    expect(popover.textContent).toContain("1 of 4 checks passed");
+    expect(popover.textContent).toContain("3 failing, 1 running, 1 passed");
     expect(popover.textContent).toContain("Run Evo evals");
     expect(popover.textContent).toContain("Vercel CI");
     expect(popover.textContent).toContain("+1 more failing");
     expect(popover.textContent).not.toContain("3 checks failing");
-    expect(popover.textContent).toContain("Conflicts with main");
+    expect(popover.textContent).toContain("Required");
+    expect(popover.textContent).not.toContain("Review required");
+    expect(popover.textContent).toContain("With main");
+    expect(popover.textContent).not.toContain("Conflicts with main");
     expect(popover.textContent).toContain("Squash when ready");
+    expect(popover.textContent).toContain(
+      "Couldn’t refresh; status from 14 minutes ago.",
+    );
+    expect(popover.textContent).not.toContain("host plugin worker exited");
+  });
+
+  it("omits historical Checks and Review rows on settled PRs and notes the target branch", async () => {
+    const { slot } = mount([
+      pr({
+        number: 61,
+        title: "Shipped ledger fix",
+        status: "merged",
+        mergedAt: new Date(NOW - 30 * 60_000).toISOString(),
+        baseRefName: "main",
+        checks: [check("build", "passed")],
+        reviewDecision: "APPROVED",
+      }),
+    ]);
+    const chip = within(await strip(slot)).getByRole("link");
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Merged 30 minutes ago");
+    expect(popover.textContent).toContain("Merged into main");
+    expect(popover.textContent).not.toContain("Checks");
+    expect(popover.textContent).not.toContain("Approved");
   });
 
   it("hides above the composer while this pane's inline thread context card is visible and returns when unpinned or removed", async () => {
@@ -480,8 +514,8 @@ describe("the thread context card pull requests section", () => {
     fireEvent.focus(row);
     const popover = await screen.findByRole("tooltip");
     expect(popover.textContent).toContain("Serve the dial");
-    expect(popover.textContent).toContain("Waiting");
     expect(popover.textContent).toContain("Review required");
+    expect(popover.textContent).not.toContain("Waiting");
     fireEvent.blur(row);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
   });

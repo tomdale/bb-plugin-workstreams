@@ -34,13 +34,14 @@ export function RowPullRequestBadge({
       shape={badge.shape}
       tone={badge.tone}
       others={others}
-      side="top"
-      align="end"
+      side="right"
+      align="start"
       closeWhen={leaving}
     >
       {(trigger) => (
         <RowPressButton
           aria-label={badge.label}
+          aria-describedby={trigger["aria-describedby"]}
           data-tone={badge.tone}
           data-pr-badge=""
           className="ws-row-pr ws-pr-toned"

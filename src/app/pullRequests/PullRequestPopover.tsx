@@ -5,11 +5,13 @@
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored
  * element opens the pull request's GitHub URL directly without toggling the
- * popover. The popover body mounts only while open so closed badges and chips
- * do not subscribe to the shared clock.
+ * popover, and wires `aria-describedby` explicitly so screen readers receive
+ * the popover details. The popover body mounts only while open so closed
+ * triggers do not subscribe to the shared clock.
  */
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FocusEvent,
@@ -31,12 +33,13 @@ import {
   checkSummary,
   failingCheckNames,
   isSettled,
-  isStale,
   popoverReason,
   pullRequestShape,
   pullRequestTone,
   reReviewReason,
   reviewDecisionLabel,
+  reviewRowValue,
+  staleNotice,
   statusHeading,
   type PullRequestShape,
   type PullRequestTone,
@@ -45,14 +48,18 @@ import {
 const OPEN_DELAY_MS = 160;
 const CLOSE_DELAY_MS = 140;
 
-const isMouse = (event: { pointerType: string }) =>
-  event.pointerType === "mouse";
+const isHoverPointer = (event: { pointerType: string }) =>
+  event.pointerType === "mouse" || event.pointerType === "pen";
 
 const formatCount = (value: number) => value.toLocaleString("en-US");
+
+const normalize = (value: string) =>
+  value.trim().replace(/\.$/, "").toLowerCase();
 
 export type PullRequestPopoverTrigger = {
   readonly open: boolean;
   readonly close: () => void;
+  readonly "aria-describedby": string | undefined;
   readonly onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
   readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
@@ -81,6 +88,7 @@ export function PullRequestPopover({
   children: (trigger: PullRequestPopoverTrigger) => ReactNode;
 }) {
   const portalScope = usePortalScopeProps();
+  const popoverId = useId();
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancel = () => clearTimeout(timer.current);
@@ -104,11 +112,12 @@ export function PullRequestPopover({
   const trigger: PullRequestPopoverTrigger = {
     open,
     close,
+    "aria-describedby": open ? popoverId : undefined,
     onPointerEnter: (event) => {
-      if (isMouse(event)) schedule(true, open ? 0 : OPEN_DELAY_MS);
+      if (isHoverPointer(event)) schedule(true, open ? 0 : OPEN_DELAY_MS);
     },
     onPointerLeave: (event) => {
-      if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
+      if (isHoverPointer(event)) schedule(false, CLOSE_DELAY_MS);
     },
     onFocus: () => {
       cancel();
@@ -132,6 +141,7 @@ export function PullRequestPopover({
         <Popover.Portal>
           <Popover.Content
             {...portalScope}
+            id={popoverId}
             role="tooltip"
             side={side}
             align={align}
@@ -140,7 +150,7 @@ export function PullRequestPopover({
             className="ws-pr-popover"
             onPointerEnter={cancel}
             onPointerLeave={(event) => {
-              if (isMouse(event)) schedule(false, CLOSE_DELAY_MS);
+              if (isHoverPointer(event)) schedule(false, CLOSE_DELAY_MS);
             }}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
@@ -177,45 +187,82 @@ function PullRequestPopoverBody({
   others: readonly TrackedPullRequest[];
 }) {
   const heading = useClock((now) => statusHeading(pr, now));
+  const stale = useClock((now) => staleNotice(pr, now));
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const statusLine = reReviewReason(pr) ?? heading;
-  const reason = popoverReason(pr, statusLine);
+  const settled = isSettled(pr);
+  const reason = settled ? null : popoverReason(pr, statusLine);
   const failed = failingCheckNames(pr.checks, 2);
-  const reviewLabel = reviewDecisionLabel(pr.reviewDecision);
-  const conflicts = !isSettled(pr) && hasMergeConflicts(pr);
-  const autoMerge = !isSettled(pr) ? autoMergeLabel(pr.autoMerge) : null;
+
+  // Skip rows already stated by the top-right status verdict.
+  const normalizedStatus = normalize(statusLine);
+  const fullReview = reviewDecisionLabel(pr.reviewDecision);
+  const showReview =
+    !settled &&
+    Boolean(fullReview) &&
+    normalizedStatus !== normalize(fullReview!);
+  const reviewValue = showReview ? reviewRowValue(pr.reviewDecision) : null;
+
+  const showConflicts =
+    !settled &&
+    hasMergeConflicts(pr) &&
+    !normalizedStatus.startsWith("conflicts with ") &&
+    normalizedStatus !== "merge conflicts";
+
+  const showChecks = !settled && pr.checks.length > 0;
+  const showThreads = !settled && pr.unresolvedReviewThreads > 0;
+  const autoMerge = !settled ? autoMergeLabel(pr.autoMerge) : null;
+  const settledSummary =
+    settled && pr.status === "merged" && pr.baseRefName
+      ? `Merged into ${pr.baseRefName}`
+      : settled && pr.status === "closed"
+        ? "Closed without merging"
+        : null;
+
   const hasDiff = pr.changedFiles > 0 || pr.additions > 0 || pr.deletions > 0;
   const hasMeta = Boolean(pr.author) || hasDiff;
   const hasGridRows =
-    pr.checks.length > 0 ||
-    Boolean(reviewLabel) ||
-    conflicts ||
-    pr.unresolvedReviewThreads > 0 ||
+    showChecks ||
+    Boolean(reviewValue) ||
+    showConflicts ||
+    showThreads ||
     Boolean(autoMerge);
-  const hasReadiness = Boolean(reason) || hasGridRows;
+  const hasSecondary = Boolean(reason) || hasGridRows || others.length > 0;
+  const hasRowsAfterChecks =
+    Boolean(reviewValue) || showConflicts || showThreads || Boolean(autoMerge);
 
   return (
     <div className="ws-pr-toned" data-tone={tone}>
       <div className="px-3.5 pb-2.5 pt-3">
-        <div className="flex items-center justify-between gap-3 text-[12px] leading-[16px]">
-          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5 text-muted-foreground">
             <span className="ws-row-pr-icon shrink-0" aria-hidden>
               <Icon name={PULL_REQUEST_ICON[shape]} className="size-3.5" />
             </span>
             <span className="min-w-0 truncate">{pr.repository}</span>
             <span className="shrink-0 tabular-nums">#{pr.number}</span>
           </div>
-          <span className="ws-pr-pop-status shrink-0 font-medium tabular-nums">
+          <span className="ws-pr-pop-status ml-auto shrink-0 font-medium tabular-nums">
             {statusLine}
           </span>
         </div>
 
-        <p className="m-0 mt-1.5 line-clamp-3 text-[13px] font-semibold leading-[18px] text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
+        <p className="ws-pr-popover-title m-0 mt-1.5 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
           {title}
         </p>
 
+        {stale ? (
+          <p className="ws-pr-popover-wrap m-0 mt-1.5 text-warning-text">
+            {stale}
+          </p>
+        ) : null}
+
+        {settledSummary ? (
+          <p className="m-0 mt-1.5 text-muted-foreground">{settledSummary}</p>
+        ) : null}
+
         {hasMeta ? (
-          <div className="mt-2 flex items-center justify-between gap-3 text-[12px] leading-[16px] text-muted-foreground">
+          <div className="mt-2 flex items-center justify-between gap-3 text-muted-foreground">
             <span className="min-w-0 truncate">{pr.author ?? ""}</span>
             {hasDiff ? (
               <span className="flex shrink-0 items-center gap-2 tabular-nums">
@@ -225,13 +272,9 @@ function PullRequestPopoverBody({
                     {pr.changedFiles === 1 ? "file" : "files"}
                   </span>
                 ) : null}
-                <span className="flex items-center gap-1 font-medium">
-                  <span className="text-[color:var(--ws-complete-text)]">
-                    +{formatCount(pr.additions)}
-                  </span>
-                  <span className="text-[color:var(--ws-failed-text)]">
-                    −{formatCount(pr.deletions)}
-                  </span>
+                <span className="flex items-center gap-1">
+                  <span>+{formatCount(pr.additions)}</span>
+                  <span>−{formatCount(pr.deletions)}</span>
                 </span>
               </span>
             ) : null}
@@ -239,33 +282,28 @@ function PullRequestPopoverBody({
         ) : null}
       </div>
 
-      {hasReadiness ? (
-        <div className="ws-pr-popover-band px-3.5 py-2.5 text-[12px] leading-[16px]">
+      {hasSecondary ? (
+        <div className="ws-pr-popover-section flex flex-col gap-2 px-3.5 py-2.5">
           {reason ? (
-            <p
-              className={`m-0 text-muted-foreground${hasGridRows ? " mb-1.5" : ""}`}
-            >
+            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
               {reason}
             </p>
           ) : null}
+
           {hasGridRows ? (
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
-              {pr.checks.length > 0 ? (
+              {showChecks ? (
                 <>
                   <dt className="text-muted-foreground">Checks</dt>
-                  <dd
-                    className={
-                      failed.names.length > 0
-                        ? "m-0 text-right font-medium tabular-nums text-[color:var(--ws-failed-text)]"
-                        : "m-0 text-right tabular-nums text-foreground"
-                    }
-                  >
+                  <dd className="m-0 text-right tabular-nums text-foreground">
                     {checkSummary(pr.checks)}
                   </dd>
                   {failed.names.length > 0 ? (
-                    <dd className="col-span-2 m-0 flex flex-col gap-0.5 pl-3 text-[color:var(--ws-failed-text)]">
+                    <dd
+                      className={`col-span-2 m-0 flex flex-col items-end gap-0.5 text-[color:var(--ws-failed-text)]${hasRowsAfterChecks ? " mb-1" : ""}`}
+                    >
                       {failed.names.map((name, index) => (
-                        <span key={index} className="truncate">
+                        <span key={index} className="max-w-full truncate">
                           {name}
                         </span>
                       ))}
@@ -279,27 +317,27 @@ function PullRequestPopoverBody({
                 </>
               ) : null}
 
-              {reviewLabel ? (
+              {reviewValue ? (
                 <>
                   <dt className="text-muted-foreground">Review</dt>
                   <dd
                     className={`m-0 text-right ${REVIEW_VALUE_CLASS[pr.reviewDecision ?? ""] ?? "text-foreground"}`}
                   >
-                    {reviewLabel}
+                    {reviewValue}
                   </dd>
                 </>
               ) : null}
 
-              {conflicts ? (
+              {showConflicts ? (
                 <>
                   <dt className="text-muted-foreground">Conflicts</dt>
                   <dd className="m-0 truncate text-right font-medium text-warning-text">
-                    Conflicts with {pr.baseRefName || "base"}
+                    With {pr.baseRefName || "base"}
                   </dd>
                 </>
               ) : null}
 
-              {pr.unresolvedReviewThreads > 0 ? (
+              {showThreads ? (
                 <>
                   <dt className="text-muted-foreground">Review threads</dt>
                   <dd className="m-0 text-right tabular-nums text-foreground">
@@ -318,35 +356,27 @@ function PullRequestPopoverBody({
               ) : null}
             </dl>
           ) : null}
-        </div>
-      ) : null}
 
-      {isStale(pr) ? (
-        <div className="border-t border-border/70 px-3.5 py-2 text-[12px] leading-[16px] text-warning-text">
-          <p className="m-0 line-clamp-2 [overflow-wrap:anywhere]">
-            Can’t refresh: {pr.error}
-          </p>
-        </div>
-      ) : null}
-
-      {others.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border/70 px-3.5 py-2 text-[12px] leading-[16px] text-muted-foreground">
-          <span>Also linked</span>
-          {others.map((item) => (
-            <span
-              key={item.id}
-              data-tone={pullRequestTone(item)}
-              className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
-            >
-              <span className="ws-row-pr-icon" aria-hidden>
-                <Icon
-                  name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
-                  className="size-3"
-                />
-              </span>
-              <span>#{item.number}</span>
-            </span>
-          ))}
+          {others.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+              <span>Also linked</span>
+              {others.map((item) => (
+                <span
+                  key={item.id}
+                  data-tone={pullRequestTone(item)}
+                  className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
+                >
+                  <span className="ws-row-pr-icon" aria-hidden>
+                    <Icon
+                      name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
+                      className="size-3"
+                    />
+                  </span>
+                  <span>#{item.number}</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

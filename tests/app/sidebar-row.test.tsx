@@ -259,12 +259,13 @@ describe("a row's tracked pull request", () => {
     // Focusing the PR badge opens the floating details popover.
     fireEvent.focus(badge);
     const popover = await screen.findByRole("tooltip");
+    expect(badge.getAttribute("aria-describedby")).toBe(popover.id);
     expect(popover.textContent).toContain("Add graceful drain timeout");
     expect(popover.textContent).toContain("runtime-api");
     expect(popover.textContent).toContain("#46");
     expect(popover.textContent).toContain("Ready to merge");
     expect(popover.textContent?.match(/Ready to merge/g)).toHaveLength(1);
-    expect(popover.textContent).toContain("1 of 1 check passed");
+    expect(popover.textContent).toContain("1 passed");
     expect(popover.textContent).toContain("Approved");
     fireEvent.blur(badge);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());

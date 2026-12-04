@@ -304,6 +304,7 @@ const PullRequestChip = memo(function PullRequestChip({
               data-status={pr.status}
               data-tone={tone}
               aria-label={label}
+              aria-describedby={trigger["aria-describedby"]}
               className="ws-thread-pr-chip ws-pr-toned"
               onClick={trigger.close}
               onPointerEnter={trigger.onPointerEnter}

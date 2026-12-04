@@ -275,6 +275,7 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
                 data-status={tracked.status}
                 data-tone={tone}
                 aria-label={ariaLabel}
+                aria-describedby={trigger["aria-describedby"]}
                 className="ws-brief-pr-chip ws-pr-toned"
                 onClick={(event) => {
                   trigger.close();

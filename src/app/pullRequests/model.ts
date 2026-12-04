@@ -1,8 +1,8 @@
 /**
  * What sidebar thread row badges, thread chips, Info rows, Overview links, and
  * their shared hover popover say about a tracked pull request: urgency order,
- * status words, and which links are safe to open. Pure, so a test reads every
- * word without mounting anything.
+ * status words, check breakdowns, and which links are safe to open. Pure, so a
+ * test reads every word without mounting anything.
  */
 import {
   hasMergeConflicts,
@@ -38,7 +38,7 @@ export const pullRequestShape = (
     ? status
     : "open";
 
-/** The status as the popover's status line says it. */
+/** The status as a short heading says it. */
 export const STATUS_HEADING: Readonly<Record<PullRequestStatus, string>> = {
   ready: "Ready to merge",
   failing: "Checks failing",
@@ -80,12 +80,30 @@ export function comparePullRequests(
 export const failingChecks = (pr: Pick<TrackedPullRequest, "checks">) =>
   pr.checks.filter((check) => check.state === "failed").length;
 
-/** The popover's status line: the status, or for a settled one when it settled. */
+/**
+ * The popover's status verdict: for settled PRs, when it settled; for waiting
+ * PRs, the concrete blocker (conflicts, changes requested, behind base, review
+ * required) rather than generic "Waiting"; otherwise the status heading.
+ */
 export function statusHeading(pr: TrackedPullRequest, now: number): string {
-  const at = isSettled(pr) ? settledAt(pr) : null;
-  return at === null
-    ? STATUS_HEADING[pr.status]
-    : `${STATUS_HEADING[pr.status]} ${relativeAgeLabel(at, now)}`;
+  if (isSettled(pr)) {
+    const at = settledAt(pr);
+    return at === null
+      ? STATUS_HEADING[pr.status]
+      : `${STATUS_HEADING[pr.status]} ${relativeAgeLabel(at, now)}`;
+  }
+  if (pr.status === "waiting") {
+    if (hasMergeConflicts(pr))
+      return pr.baseRefName
+        ? `Conflicts with ${pr.baseRefName}`
+        : "Merge conflicts";
+    if (pr.reviewDecision === "CHANGES_REQUESTED") return "Changes requested";
+    if (pr.mergeStateStatus === "BEHIND")
+      return pr.baseRefName ? `Behind ${pr.baseRefName}` : "Behind base";
+    const reason = pr.reason?.trim();
+    if (reason) return reason;
+  }
+  return STATUS_HEADING[pr.status];
 }
 
 const normalizeLabel = (text: string) =>
@@ -118,6 +136,21 @@ export function statusReason(
 /** Whether the last read failed, so the status shown is the last one known. */
 export const isStale = (pr: Pick<TrackedPullRequest, "error">) =>
   pr.error !== null;
+
+/**
+ * Plain-language freshness notice when a pull request could not be refreshed,
+ * using `lastSuccessAt` so the reader can judge how old the cached status is
+ * without exposing raw worker or transport errors.
+ */
+export function staleNotice(
+  pr: Pick<TrackedPullRequest, "error" | "lastSuccessAt">,
+  now: number,
+): string | null {
+  if (!isStale(pr)) return null;
+  if (pr.lastSuccessAt > 0)
+    return `Couldn’t refresh; status from ${relativeAgeLabel(pr.lastSuccessAt, now)}.`;
+  return "Couldn’t refresh.";
+}
 
 /**
  * An `http` or `https` address without embedded credentials, or null. Clicks
@@ -191,7 +224,8 @@ export function popoverReason(
   if (
     !isSettled(pr) &&
     hasMergeConflicts(pr) &&
-    normalized === "merge conflicts"
+    (normalized === "merge conflicts" ||
+      normalizeLabel(heading).startsWith("conflicts with "))
   )
     return null;
   if (
@@ -200,18 +234,41 @@ export function popoverReason(
     normalized.endsWith("failing")
   )
     return null;
+  if (
+    pr.status === "running" &&
+    pr.checks.some((check) => check.state === "running") &&
+    normalized.endsWith("running")
+  )
+    return null;
   return reason;
 }
 
-/** `3 of 5 checks passed`, or `No checks` for a pull request without any. */
+/**
+ * Non-zero check counts in priority order (`2 failing, 1 running, 115 passed`,
+ * or `24 passed` when all pass), or `No checks` for a pull request without any.
+ */
 export function checkSummary(checks: readonly PullRequestCheck[]): string {
   if (checks.length === 0) return "No checks";
-  const passed = checks.filter((check) => check.state === "passed").length;
-  return `${passed} of ${checks.length} ${checks.length === 1 ? "check" : "checks"} passed`;
+  let failed = 0;
+  let running = 0;
+  let unknown = 0;
+  let passed = 0;
+  for (const check of checks) {
+    if (check.state === "failed") failed++;
+    else if (check.state === "running") running++;
+    else if (check.state === "passed") passed++;
+    else unknown++;
+  }
+  const parts: string[] = [];
+  if (failed > 0) parts.push(`${failed} failing`);
+  if (running > 0) parts.push(`${running} running`);
+  if (unknown > 0) parts.push(`${unknown} pending`);
+  if (passed > 0) parts.push(`${passed} passed`);
+  return parts.join(", ");
 }
 
 /**
- * The color a pull request's glyph and cue take: what can merge, what fails,
+ * The color a pull request's glyph and status take: what can merge, what fails,
  * what runs, what merged, what asks the viewer to act, and the rest muted.
  */
 export type PullRequestTone =
@@ -230,9 +287,19 @@ export function statusTone(status: PullRequestStatus): PullRequestTone {
   }
 }
 
-/** The status tone, or attention while the viewer owes a re-review. */
-export const pullRequestTone = (pr: TrackedPullRequest): PullRequestTone =>
-  needsReReview(pr) ? "attention" : statusTone(pr.status);
+/**
+ * The status tone, promoted to `attention` while the viewer owes a re-review
+ * or an open waiting pull request has merge conflicts, and `failing` when a
+ * waiting pull request has changes requested.
+ */
+export function pullRequestTone(pr: TrackedPullRequest): PullRequestTone {
+  if (needsReReview(pr)) return "attention";
+  if (!isSettled(pr) && pr.status === "waiting") {
+    if (hasMergeConflicts(pr)) return "attention";
+    if (pr.reviewDecision === "CHANGES_REQUESTED") return "failing";
+  }
+  return statusTone(pr.status);
+}
 
 /**
  * Short status label for accessible names on compact pull request badges,
@@ -286,6 +353,20 @@ export function reviewDecisionLabel(decision: string | null): string | null {
       return "Changes requested";
     case "REVIEW_REQUIRED":
       return "Review required";
+    default:
+      return null;
+  }
+}
+
+/** Short value for the Review row, avoiding repeating the word "Review". */
+export function reviewRowValue(decision: string | null): string | null {
+  switch (decision) {
+    case "APPROVED":
+      return "Approved";
+    case "CHANGES_REQUESTED":
+      return "Changes requested";
+    case "REVIEW_REQUIRED":
+      return "Required";
     default:
       return null;
   }

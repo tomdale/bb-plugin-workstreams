@@ -9,9 +9,12 @@ import {
   primaryPullRequest,
   pullRequestCue,
   pullRequestShape,
+  pullRequestTone,
   reReviewReason,
   reviewDecisionLabel,
+  reviewRowValue,
   safeExternalUrl,
+  staleNotice,
   statusHeading,
   statusReason,
   threadPullRequestBadge,
@@ -62,7 +65,7 @@ describe("pull request order", () => {
 });
 
 describe("status text and shapes", () => {
-  it("formats the status heading with settlement age when known", () => {
+  it("formats the status heading with settlement age or concrete waiting blocker", () => {
     const merged = pr({
       status: "merged",
       mergedAt: minutesAgo(14),
@@ -72,6 +75,74 @@ describe("status text and shapes", () => {
     expect(statusHeading(merged, NOW)).toBe("Merged 14 minutes ago");
     expect(statusHeading(pr({ status: "failing" }), NOW)).toBe(
       "Checks failing",
+    );
+    expect(
+      statusHeading(
+        pr({
+          status: "waiting",
+          mergeable: "CONFLICTING",
+          mergeStateStatus: "DIRTY",
+          baseRefName: "main",
+        }),
+        NOW,
+      ),
+    ).toBe("Conflicts with main");
+    expect(
+      statusHeading(
+        pr({ status: "waiting", reviewDecision: "CHANGES_REQUESTED" }),
+        NOW,
+      ),
+    ).toBe("Changes requested");
+    expect(
+      statusHeading(
+        pr({
+          status: "waiting",
+          mergeStateStatus: "BEHIND",
+          baseRefName: "main",
+        }),
+        NOW,
+      ),
+    ).toBe("Behind main");
+    expect(
+      statusHeading(pr({ status: "waiting", reason: "Review required" }), NOW),
+    ).toBe("Review required");
+  });
+
+  it("aligns pullRequestTone with conflicts and changes requested on waiting PRs", () => {
+    expect(
+      pullRequestTone(
+        pr({
+          status: "waiting",
+          mergeable: "CONFLICTING",
+          mergeStateStatus: "DIRTY",
+        }),
+      ),
+    ).toBe("attention");
+    expect(
+      pullRequestTone(
+        pr({ status: "waiting", reviewDecision: "CHANGES_REQUESTED" }),
+      ),
+    ).toBe("failing");
+    expect(
+      pullRequestTone(pr({ status: "merged", mergeable: "CONFLICTING" })),
+    ).toBe("merged");
+  });
+
+  it("formats stale notices with cached age and omits raw error text", () => {
+    expect(
+      staleNotice({ error: null, lastSuccessAt: NOW - 60_000 }, NOW),
+    ).toBeNull();
+    expect(
+      staleNotice(
+        {
+          error: "host plugin worker exited (0)",
+          lastSuccessAt: NOW - 14 * 60_000,
+        },
+        NOW,
+      ),
+    ).toBe("Couldn’t refresh; status from 14 minutes ago.");
+    expect(staleNotice({ error: "offline", lastSuccessAt: 0 }, NOW)).toBe(
+      "Couldn’t refresh.",
     );
   });
 
@@ -154,11 +225,22 @@ describe("external addresses", () => {
 });
 
 describe("checks and popover summaries", () => {
-  it("summarizes how many passed and caps failing check names", () => {
+  it("lists non-zero check counts in priority order and caps failing check names", () => {
     expect(checkSummary([])).toBe("No checks");
-    expect(checkSummary([check("a", "passed"), check("b", "running")])).toBe(
-      "1 of 2 checks passed",
+    expect(checkSummary([check("a", "passed"), check("b", "passed")])).toBe(
+      "2 passed",
     );
+    expect(checkSummary([check("a", "passed"), check("b", "running")])).toBe(
+      "1 running, 1 passed",
+    );
+    expect(
+      checkSummary([
+        check("a", "passed"),
+        check("b", "running"),
+        check("c", "failed"),
+        check("d", "unknown"),
+      ]),
+    ).toBe("1 failing, 1 running, 1 pending, 1 passed");
     expect(
       failingCheckNames([
         check("build", "passed"),
@@ -319,12 +401,17 @@ describe("what the viewer owes", () => {
 });
 
 describe("review words", () => {
-  it("names GitHub's review decisions", () => {
+  it("names GitHub's review decisions and short row values", () => {
     expect(
       ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(
         reviewDecisionLabel,
       ),
     ).toEqual(["Approved", "Changes requested", "Review required", null]);
+    expect(
+      ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED", null].map(
+        reviewRowValue,
+      ),
+    ).toEqual(["Approved", "Changes requested", "Required", null]);
   });
 });
 

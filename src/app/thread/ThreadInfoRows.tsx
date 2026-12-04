@@ -193,6 +193,7 @@ export function ThreadPullRequestsRow({
                           href={url}
                           data-tone={tone}
                           aria-label={label}
+                          aria-describedby={trigger["aria-describedby"]}
                           onClick={trigger.close}
                           onPointerEnter={trigger.onPointerEnter}
                           onPointerLeave={trigger.onPointerLeave}

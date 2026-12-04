@@ -1136,20 +1136,30 @@ button.ws-thread-chip:focus-visible {
 .ws-pr-popover {
   z-index: 50;
   width: min(20.5rem, calc(100vw - 1.5rem));
-  overflow: hidden;
+  max-height: min(var(--radix-popover-content-available-height, 26rem), 26rem);
+  overflow-x: hidden;
+  overflow-y: auto;
   border-radius: var(--ws-radius-surface, 8px);
   border: 1px solid var(--border);
   background: var(--popover);
   color: var(--popover-foreground);
+  font-size: var(--ws-t-label-size, 0.75rem);
+  line-height: var(--ws-t-label-lh, 1rem);
   box-shadow:
     0 12px 28px -6px color-mix(in oklab, black 26%, transparent),
     0 2px 6px color-mix(in oklab, black 12%, transparent);
   outline: none;
   animation: ws-pr-popover-in 110ms ease-out;
 }
-.ws-pr-popover-band {
+.ws-pr-popover-title {
+  font-size: var(--ws-t-body-size, 0.8125rem);
+  line-height: 1.125rem;
+}
+.ws-pr-popover-wrap {
+  line-height: 1.125rem;
+}
+.ws-pr-popover-section {
   border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-  background: color-mix(in oklab, var(--muted) 28%, transparent);
 }
 .ws-pr-pop-status {
   color: var(--ws-pr-tone);
