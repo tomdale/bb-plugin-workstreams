@@ -89,7 +89,7 @@ describe("turn-end call", () => {
       scopeShift: false,
     });
     expect(output.title).toBe("Adding viewer themes");
-    expect(output.status?.state).toBe("review");
+    expect(output.status?.state).toBe("complete");
   });
 
   it("refuses an invalid workstream without losing the description", () => {

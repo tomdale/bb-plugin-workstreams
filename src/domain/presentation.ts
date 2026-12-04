@@ -72,19 +72,17 @@ export function relativeAgeLabel(at: number, now: number): string {
  * - working: a turn is running.
  * - failed: the system errored (BB's thread status, or a queued message that
  *   failed to send), not the agent's judgment.
+ * - blocked: the agent likely cannot proceed unless the user intervenes.
  * - needs-input: an explicit ask, a BB pending interaction, or a turn that
  *   stopped with requested work left.
- * - blocked: the agent likely cannot proceed unless the user intervenes.
- * - review: a finished result awaits the user's inspection.
  * - waiting: the thread resumes on its own once an external task finishes.
- * - complete: the turn finished what was asked.
+ * - complete: the turn finished what was asked, including results ready for review.
  */
 export const THREAD_STATUSES = [
   "working",
   "failed",
-  "needs-input",
   "blocked",
-  "review",
+  "needs-input",
   "waiting",
   "complete",
 ] as const;
@@ -94,9 +92,8 @@ export type ThreadStatus = (typeof THREAD_STATUSES)[number];
 export const STATUS_LABEL: Record<ThreadStatus, string> = {
   working: "Working",
   failed: "Failed",
-  "needs-input": "Needs input",
   blocked: "Blocked",
-  review: "Ready for review",
+  "needs-input": "Needs input",
   waiting: "Waiting",
   complete: "Complete",
 };
@@ -127,16 +124,15 @@ export function threadStatus(
   if (role === "working") return "working";
   if (role === "error" || thread.status === "error") return "failed";
   const state = work.kind === "current" ? work.analysis?.state : undefined;
+  if (state === "blocked") return "blocked";
   if (
     role === "needs-input" ||
     thread.hasPendingInteraction ||
     state === "needs-input"
   )
     return "needs-input";
-  if (state === "blocked") return "blocked";
-  if (state === "review") return "review";
   if (role === "waiting" || state === "waiting") return "waiting";
-  if (state === "complete") return "complete";
+  if (state === "complete" || state === "review") return "complete";
   return null;
 }
 
@@ -158,7 +154,7 @@ export type SlotMark = {
 
 /** The marks drawn as a dot, whose fill says whether the row is unread. */
 export function dotMark(kind: SlotMarkKind): boolean {
-  return kind === "needs-input" || kind === "review" || kind === "complete";
+  return kind === "needs-input" || kind === "complete";
 }
 
 export function slotMarkFor(
@@ -173,6 +169,7 @@ export function slotMarkFor(
 
 /** A stored work state as words, for places that narrate rather than mark. */
 export function workStateLabel(state: string): string {
+  if (state === "review") return STATUS_LABEL.complete;
   return state in STATUS_LABEL
     ? STATUS_LABEL[state as ThreadStatus]
     : STATUS_LABEL["needs-input"];

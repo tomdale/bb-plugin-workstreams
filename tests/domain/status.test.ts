@@ -23,13 +23,14 @@ const analysis = (
   model: "test",
 });
 
-const recap = (state: "complete" | "review" | "waiting") =>
+const recap = (state: "complete" | "waiting" | "blocked", withReview = false) =>
   toRecap(
     recapInputSchema.parse({
       state,
       headline: "Reported goal",
       latest: state === "waiting" ? [] : ["Reported result"],
-      ...(state === "review" ? { review: "Check it" } : {}),
+      ...(withReview ? { review: "Check it" } : {}),
+      ...(state === "blocked" ? { unblock: ["Grant access"] } : {}),
       ...(state === "waiting" ? { timeout: 60 } : {}),
     }),
     { id: "r1", turnId: "turn-1", at: 100 },
@@ -88,37 +89,33 @@ describe("workView", () => {
     expect(workView(thread, stored, agent)).toBe(first);
     expect(reported).toHaveBeenCalledTimes(1);
 
-    expect(workView(thread, stored, recap("review"))).not.toBe(first);
+    expect(workView(thread, stored, recap("complete", true))).not.toBe(first);
     expect(workView(thread, analysis("needs-input"), agent)).not.toBe(first);
     expect(reported).toHaveBeenCalledTimes(3);
   });
 });
 
 describe("needsAttention", () => {
-  it.each(["complete", "review"] as const)(
-    "surfaces unread %s turns without treating them as decisions",
-    (state) => {
-      const thread = { ...idle, hasPendingInteraction: false, isUnread: true };
-      const work = workView(thread, analysis(state));
-      expect(needsAttention(thread, work)).toBe(true);
-      expect(needsYou(thread, work)).toBe(false);
-      expect(needsAttention({ ...thread, isUnread: false }, work)).toBe(false);
-      expect(
-        needsAttention(
-          thread,
-          workView({ ...thread, status: "active" }, analysis(state)),
-        ),
-      ).toBe(false);
-    },
-  );
+  it("surfaces unread complete turns without treating them as decisions", () => {
+    const thread = { ...idle, hasPendingInteraction: false, isUnread: true };
+    const work = workView(thread, analysis("complete"));
+    expect(needsAttention(thread, work)).toBe(true);
+    expect(needsYou(thread, work)).toBe(false);
+    expect(needsAttention({ ...thread, isUnread: false }, work)).toBe(false);
+    expect(
+      needsAttention(
+        thread,
+        workView({ ...thread, status: "active" }, analysis("complete")),
+      ),
+    ).toBe(false);
+  });
 });
 
 describe("needsYou", () => {
-  it("is a pending interaction or a current needs-input or blocked result", () => {
+  it("is a pending interaction or a current blocked or needs-input result", () => {
     const quiet = { hasPendingInteraction: false };
-    expect(needsYou(quiet, workView(idle, analysis("needs-input")))).toBe(true);
     expect(needsYou(quiet, workView(idle, analysis("blocked")))).toBe(true);
-    expect(needsYou(quiet, workView(idle, analysis("review")))).toBe(false);
+    expect(needsYou(quiet, workView(idle, analysis("needs-input")))).toBe(true);
     expect(needsYou(quiet, workView(idle, analysis("complete")))).toBe(false);
     expect(
       needsYou(
@@ -128,8 +125,12 @@ describe("needsYou", () => {
     ).toBe(true);
   });
 
-  it("clears an inferred ask once the agent reports the turn", () => {
-    const view = workView(idle, analysis("needs-input"), recap("review"));
+  it("clears an inferred ask once the agent reports the turn complete", () => {
+    const view = workView(
+      idle,
+      analysis("needs-input"),
+      recap("complete", true),
+    );
     expect(needsYou({ hasPendingInteraction: false }, view)).toBe(false);
   });
 });
@@ -138,21 +139,18 @@ describe("upNextKind", () => {
   const quiet = { hasPendingInteraction: false };
   const asking = { hasPendingInteraction: true };
 
-  it("is a question for a pending interaction or a needed decision", () => {
-    expect(upNextKind(asking, workView(idle, analysis("review")))).toBe(
-      "question",
+  it("ranks blocked above needs-input and pending interactions", () => {
+    expect(upNextKind(quiet, workView(idle, analysis("blocked")))).toBe(
+      "blocked",
+    );
+    expect(upNextKind(asking, workView(idle, analysis("blocked")))).toBe(
+      "blocked",
+    );
+    expect(upNextKind(asking, workView(idle, analysis("complete")))).toBe(
+      "needs-input",
     );
     expect(upNextKind(quiet, workView(idle, analysis("needs-input")))).toBe(
-      "question",
-    );
-  });
-
-  it("is a review for a reported or inferred review", () => {
-    expect(upNextKind(quiet, workView(idle, undefined, recap("review")))).toBe(
-      "review",
-    );
-    expect(upNextKind(quiet, workView(idle, analysis("review")))).toBe(
-      "review",
+      "needs-input",
     );
   });
 
@@ -162,25 +160,19 @@ describe("upNextKind", () => {
     );
   });
 
-  it("ranks a blocked turn with questions", () => {
-    expect(upNextKind(quiet, workView(idle, analysis("blocked")))).toBe(
-      "question",
-    );
-    expect(upNextKind(quiet, workView(idle, analysis("needs-input")))).toBe(
-      "question",
-    );
-  });
-
-  it("is other for complete, stale, and failed turns", () => {
+  it("is other for complete (with or without review steps), stale, and failed turns", () => {
     expect(
       upNextKind(quiet, workView(idle, undefined, recap("complete"))),
+    ).toBe("other");
+    expect(
+      upNextKind(quiet, workView(idle, undefined, recap("complete", true))),
     ).toBe("other");
     expect(
       upNextKind(
         quiet,
         workView(
           { status: "active", latestAttentionAt: 200 },
-          analysis("review"),
+          analysis("complete"),
         ),
       ),
     ).toBe("other");
@@ -189,7 +181,7 @@ describe("upNextKind", () => {
         quiet,
         workView(
           { status: "error", latestAttentionAt: 100 },
-          analysis("review"),
+          analysis("complete"),
         ),
       ),
     ).toBe("other");
@@ -201,6 +193,8 @@ describe("a cancelled Waiting recap", () => {
     const cancelled = { ...recap("waiting"), cancelled: true as const };
     const view = workView(idle, analysis("needs-input"), cancelled);
     expect(view).toMatchObject({ kind: "current", reported: false });
-    expect(upNextKind({ hasPendingInteraction: false }, view)).toBe("question");
+    expect(upNextKind({ hasPendingInteraction: false }, view)).toBe(
+      "needs-input",
+    );
   });
 });

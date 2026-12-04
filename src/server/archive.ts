@@ -62,9 +62,7 @@ export class RecapArchive {
 
   private hasOfferableRecap(threadId: string): boolean {
     const recap = this.deps.recaps.get(threadId)?.recap;
-    return Boolean(
-      recap && (recap.state === "complete" || recap.state === "review"),
-    );
+    return Boolean(recap && recap.state === "complete");
   }
 
   private ancestorsOf(threadId: string): string[] {

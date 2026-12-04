@@ -136,7 +136,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
               width: element.clientWidth,
               scroll: element.scrollWidth,
               token: getComputedStyle(element)
-                .getPropertyValue("--ws-review-border")
+                .getPropertyValue("--ws-blocked-border")
                 .trim(),
             })),
           );
@@ -677,7 +677,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           discussionSummary: px(
             "[data-ws-brief] [data-doc-discussion] summary",
           ),
-          verdictLabel: px("[data-ws-brief] [data-doc-verdict]"),
+          verdictLabel: px("[data-ws-brief] [data-doc-verdict-label]"),
           findingLabel: px("[data-ws-brief] [data-doc-finding-label]"),
           rowLabel: px("[data-ws-brief] [data-doc-rows] dt"),
           tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),

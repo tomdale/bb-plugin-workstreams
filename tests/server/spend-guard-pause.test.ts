@@ -129,7 +129,7 @@ describe("turn-end analysis during a pause", () => {
     await settle(0);
     expect(describing(w)).toHaveLength(1);
     expect(await analysisOf(w, "t1")).toMatchObject({
-      state: "review",
+      state: "complete",
       revision: 500,
     });
   });
@@ -242,7 +242,7 @@ describe("turn-end analysis during a pause", () => {
     // Analyzed before it had a workstream: only the choice is due.
     const stored = {
       recap: "Building the viewer.",
-      state: "review",
+      state: "complete",
       ask: null,
       title: null,
       goal: "Add themes to the markdown viewer.",

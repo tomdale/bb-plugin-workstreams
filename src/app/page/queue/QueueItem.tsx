@@ -245,7 +245,9 @@ function accentOf(card: QueueCard) {
   return card.kind === "recap"
     ? ACCENT[card.recap.state]
     : card.kind === "needs"
-      ? NEEDS
+      ? card.tone === "blocked"
+        ? BLOCKED
+        : NEEDS
       : card.kind === "failed"
         ? FAILED
         : NEUTRAL;
@@ -258,6 +260,10 @@ export const threadFrame = (card: QueueCard) => accentOf(card).card;
 export const SUGGESTION_FRAME = "border-border";
 
 const NEUTRAL = { card: "border-border", text: "text-muted-foreground" };
+const BLOCKED = {
+  card: "border-(--ws-blocked-border) bg-(--ws-blocked-surface)",
+  text: "text-(--ws-blocked-text)",
+};
 const NEEDS = {
   card: "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)",
   text: "text-(--ws-needs-input-text)",

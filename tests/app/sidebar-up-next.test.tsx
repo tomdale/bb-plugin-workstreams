@@ -211,7 +211,8 @@ it("marks the agent's reported state, which outranks analysis", async () => {
     state,
     headline: "Shipping",
     latest: [`Reported ${state}`],
-    review: state === "review" ? ["Try it"] : [],
+    review: [],
+    ...(state === "blocked" ? { unblock: ["Grant access"] } : {}),
     links: [],
   });
   const slot = await mountWithBands(
@@ -223,8 +224,8 @@ it("marks the agent's reported state, which outranks analysis", async () => {
       }),
     ],
     {
-      // Analysis read both turns as questions; the agent reported one ready
-      // for review and the other complete.
+      // Analysis read both turns as questions; the agent reported one blocked
+      // and the other complete.
       analysis: Object.fromEntries(
         ["asked", "finished"].map((id) => [
           id,
@@ -241,19 +242,19 @@ it("marks the agent's reported state, which outranks analysis", async () => {
           },
         ]),
       ),
-      recaps: { asked: recap("review"), finished: recap("complete") },
+      recaps: { asked: recap("blocked"), finished: recap("complete") },
     },
   );
   const group = await slot.findByRole("region", { name: "Other" });
   const band = await slot.findByRole("region", { name: "Up Next" });
   expect(
-    within(band).getByRole("link", { name: "Asked, Ready for review" }),
+    within(band).getByRole("link", { name: "Asked, Blocked" }),
   ).toBeTruthy();
   // Complete draws no mark, even over analysis that read a question.
   expect(within(band).getByRole("link", { name: "Finished" })).toBeTruthy();
-  expect(
-    within(group).getAllByRole("img", { name: "Ready for review" }),
-  ).toHaveLength(1);
+  expect(within(group).getAllByRole("img", { name: "Blocked" })).toHaveLength(
+    1,
+  );
   const finishedLink = within(group).getByRole("link", { name: "Finished" });
   expect(finishedLink.getAttribute("title")).toBeNull();
   expect(

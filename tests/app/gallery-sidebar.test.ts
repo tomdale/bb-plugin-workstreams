@@ -693,10 +693,10 @@ describe.skipIf(browserUnavailable)("gallery sidebar", () => {
                   "var(--ws-needs-input-text)",
                 ],
                 [
-                  ".ws-dot-review.ws-dot-ring",
-                  "--ws-review-mark",
-                  "borderTopColor",
-                  "var(--ws-review-text)",
+                  ".ws-blocked",
+                  "--ws-blocked-mark",
+                  "color",
+                  "var(--ws-blocked-text)",
                 ],
                 [
                   ".ws-dot-complete",

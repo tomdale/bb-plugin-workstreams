@@ -12,18 +12,21 @@ import { ThreadCard } from "../../../src/app/page/queue/QueueItem.tsx";
 import { ServerStateRealtime } from "../../../src/app/serverState.ts";
 import { emptyState, sidebarThread } from "../fixtures.ts";
 
-const recap = (state: Recap["state"]): Recap => ({
-  id: `recap-${state}`,
+const recap = (
+  state: Recap["state"],
+  options: { withReview?: boolean } = {},
+): Recap => ({
+  id: `recap-${state}${options.withReview ? "-review" : ""}`,
   turnId: "turn",
   at: Date.now(),
   state,
   headline: "Updated the card stack",
   latest: ["Question answers resume the tool"],
-  review: state === "review" ? ["Answer a question"] : [],
-  links:
-    state === "review"
-      ? [{ title: "Review changes", location: "https://example.com/review" }]
-      : [],
+  review: options.withReview ? ["Answer a question"] : [],
+  ...(state === "blocked" ? { unblock: ["Sign in"] } : {}),
+  links: options.withReview
+    ? [{ title: "Review changes", location: "https://example.com/review" }]
+    : [],
   next:
     state === "waiting"
       ? []
@@ -33,10 +36,14 @@ const recap = (state: Recap["state"]): Recap => ({
 
 afterEach(cleanup);
 
-it.each(["complete", "review", "waiting"] as const)(
-  "uses the shared %s recap content and actions",
-  async (state) => {
-    const value = recap(state);
+it.each([
+  { name: "complete", state: "complete" as const, withReview: false },
+  { name: "ready-for-review", state: "complete" as const, withReview: true },
+  { name: "waiting", state: "waiting" as const, withReview: false },
+])(
+  "uses the shared $name recap content and actions",
+  async ({ state, withReview }) => {
+    const value = recap(state, { withReview });
     const card = cardOf(
       sidebarThread("thread"),
       { kind: "none" },
@@ -51,7 +58,8 @@ it.each(["complete", "review", "waiting"] as const)(
       { rpc: { state: emptyState } },
     );
     expect(slot.getByText("Updated the card stack")).toBeTruthy();
-    if (state === "review") {
+    if (withReview) {
+      expect(slot.getByText("Ready for review")).toBeTruthy();
       expect(slot.getByText("Answer a question")).toBeTruthy();
       expect(
         slot.getByRole("link", { name: "Review changes" }).getAttribute("href"),
@@ -143,7 +151,12 @@ it.each<{ card: QueueCard; label: string; line: string }>([
     line: "Building the plugin",
   },
   {
-    card: { kind: "needs", label: "Needs input", line: "Choose a layout" },
+    card: {
+      kind: "needs",
+      tone: "needs-input",
+      label: "Needs input",
+      line: "Choose a layout",
+    },
     label: "Needs input",
     line: "Choose a layout",
   },

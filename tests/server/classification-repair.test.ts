@@ -121,7 +121,7 @@ describe("bounded classification repair", () => {
     expect(workstreamStore.assignment("t").workstreamId).toBe(p.id);
     const state = (await w.harness.behavior.callRpc("state", null)) as any;
     expect(state.analysis.t).toMatchObject({
-      state: "review",
+      state: "complete",
       title: "Release pipeline audit",
       workstreamError: expect.any(String),
     });

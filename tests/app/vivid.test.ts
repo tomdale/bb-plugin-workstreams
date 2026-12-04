@@ -51,11 +51,11 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
           document.documentElement.className = dark ? "dark" : "";
         }, dark);
       const blue =
-        ":root, .light { --timeline-accent: oklch(.55 .1 250); } .dark { --timeline-accent: oklch(.72 .09 250); }";
+        ":root, .light { --success: oklch(.55 .1 250); --success-foreground: oklch(.55 .1 250); } .dark { --success: oklch(.72 .09 250); --success-foreground: oklch(.72 .09 250); }";
       await setTheme(blue);
       const text = () =>
         page
-          .locator('[data-ws-color-preview="review"]')
+          .locator('[data-ws-color-preview="complete"]')
           .evaluate((el) => getComputedStyle(el).color);
       for (const dark of [false, true]) {
         await setAppearance(dark);
@@ -65,7 +65,7 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
             dark ? "oklch(0.828 0.111 230.318)" : "oklch(0.5 0.134 242.749)",
           );
         const pixels = await page
-          .locator('[data-ws-color-preview="review"]')
+          .locator('[data-ws-color-preview="complete"]')
           .evaluate((el, dark) => {
             const style = getComputedStyle(el),
               canvas = document.createElement("canvas");
@@ -132,12 +132,12 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
       await toggle.click();
       await expect.poll(text).toBe("oklch(0.5 0.134 242.749)");
 
-      await page.getByRole("button", { name: "Review color" }).click();
+      await page.getByRole("button", { name: "Complete color" }).click();
       await page
         .getByRole("radio", { name: "Custom color", exact: true })
         .locator("..")
         .click();
-      const hex = page.getByRole("textbox", { name: "Review hex color" });
+      const hex = page.getByRole("textbox", { name: "Complete hex color" });
       await hex.fill("#123456");
       await hex.press("Enter");
       await page.keyboard.press("Escape");
@@ -150,17 +150,17 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         .poll(() =>
           page.evaluate(
             () =>
-              JSON.parse(localStorage.getItem("colors")!).colors.review.color,
+              JSON.parse(localStorage.getItem("colors")!).colors.complete.color,
           ),
         )
         .toBe("#123456");
       await page.reload();
       await setTheme(blue);
       await toggle.waitFor();
-      await page.getByRole("button", { name: "Review color" }).click();
+      await page.getByRole("button", { name: "Complete color" }).click();
       await expect.poll(() => hex.inputValue()).toBe("#123456");
       await page
-        .getByRole("radio", { name: "Default (Timeline blue)", exact: true })
+        .getByRole("radio", { name: "Default (Success)", exact: true })
         .locator("..")
         .click();
       await page.keyboard.press("Escape");
@@ -174,13 +174,13 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         other.id = "other-theme";
         other.dataset.bbPlugin = "workstreams";
         const child = document.createElement("span");
-        child.style.color = "var(--ws-review-text)";
+        child.style.color = "var(--ws-complete-text)";
         other.append(child);
         scope.append(other);
         document.body.append(scope);
         const host = document.createElement("aside");
         host.id = "host";
-        host.style.color = "var(--timeline-accent)";
+        host.style.color = "var(--success)";
         document.body.append(host);
       });
       await expect.poll(text).toBe("oklch(0.5 0.134 242.749)");
@@ -196,7 +196,7 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         await page
           .locator("#host")
           .evaluate((el) =>
-            getComputedStyle(el).getPropertyValue("--ws-review-text"),
+            getComputedStyle(el).getPropertyValue("--ws-complete-text"),
           ),
       ).toBe("");
       for (const dark of [false, true]) {
@@ -216,14 +216,14 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
                 ]),
               ),
             );
-        const pair = (accent: string, success: string) =>
-          `:root, .light, .dark { --timeline-accent: ${accent}; --success: ${success}; --success-foreground: ${success}; }`;
+        const pair = (blocked: string, success: string) =>
+          `:root, .light, .dark { --destructive: ${blocked}; --destructive-text: ${blocked}; --success: ${success}; --success-foreground: ${success}; }`;
         await setTheme(pair("rgb(64 117 170)", "rgb(121 169 219)"));
         await expect
           .poll(async () => {
             const current = await snapshot();
             return (
-              JSON.stringify(current.review) !==
+              JSON.stringify(current.blocked) !==
               JSON.stringify(current.complete)
             );
           })
@@ -231,11 +231,11 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         const before = await snapshot();
         await setTheme(pair("rgb(121 169 219)", "rgb(64 117 170)"));
         await expect
-          .poll(async () => (await snapshot()).review)
+          .poll(async () => (await snapshot()).blocked)
           .toEqual(before.complete);
         await expect
           .poll(async () => (await snapshot()).complete)
-          .toEqual(before.review);
+          .toEqual(before.blocked);
       }
       expect(errors).toEqual([]);
     },
@@ -313,7 +313,7 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
 
       const text = () =>
         page
-          .locator('[data-ws-color-preview="review"]')
+          .locator('[data-ws-color-preview="complete"]')
           .evaluate((el) => getComputedStyle(el).color);
       const nextFrames = () =>
         page.evaluate(
@@ -336,7 +336,7 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         const theme = document.createElement("style");
         theme.id = "bb-app-theme";
         theme.textContent =
-          ":root, .light, .dark { --timeline-accent: rgb(64 117 170); }";
+          ":root, .light, .dark { --success: rgb(64 117 170); --success-foreground: rgb(64 117 170); }";
         document.head.append(theme);
       });
       await nextFrames();
@@ -440,7 +440,7 @@ describe.skipIf(browserUnavailable)("vivid settings in a browser", () => {
         .toBe(
           "oklch(from var(--ws-needs-input) clamp(var(--ws-text-min-l), l, var(--ws-text-max-l)) c h)",
         );
-      expect(await declared("--ws-review-text")).toMatch(/^oklch\(\d/);
+      expect(await declared("--ws-complete-text")).toMatch(/^oklch\(\d/);
     },
     60_000,
   );

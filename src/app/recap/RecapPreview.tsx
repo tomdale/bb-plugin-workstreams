@@ -52,7 +52,7 @@ const EXAMPLES: readonly Example[] = [
       id: "preview-review",
       turnId: "preview",
       at: 0,
-      state: "review",
+      state: "complete",
       headline: "Added dark mode to the Settings page",
       latest: [
         "Theme toggle saves to the user's preferences",

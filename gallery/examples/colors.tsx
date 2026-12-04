@@ -152,7 +152,10 @@ function recapFor(recapState: Recap["state"]): Recap {
       recapState === "waiting"
         ? []
         : ["Release notes include the publishing checklist"],
-    review: recapState === "review" ? ["Read the draft release notes"] : [],
+    review: [],
+    ...(recapState === "blocked"
+      ? { unblock: ["Add the release token to the environment"] }
+      : {}),
     links: [],
     next:
       recapState === "waiting"

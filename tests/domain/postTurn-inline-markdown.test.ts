@@ -288,7 +288,7 @@ describe("normalizePresentationOutput", () => {
         },
       },
       {
-        state: "review",
+        state: "complete",
         headline: "Reviewed #482",
         latest: [],
         review: [],
@@ -313,7 +313,6 @@ describe("normalizePresentationOutput", () => {
       label: "acme/billing#482",
     };
     expect(valid.document.verdict).toEqual({
-      state: "review",
       headline: [
         "Reviewed ",
         canonicalSpan,

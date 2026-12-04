@@ -395,7 +395,7 @@ describe("agent recaps", () => {
     const s = await world();
     s.w.turn("t1");
     await expect(s.report({ state: "complete" })).rejects.toThrow();
-    await expect(s.report({ ...RECAP, state: "review" })).rejects.toThrow();
+    await expect(s.report({ ...RECAP, state: "blocked" })).rejects.toThrow();
     await expect(
       s.report({ state: "continuing", headline: "Working" }),
     ).rejects.toThrow();
@@ -560,10 +560,9 @@ describe("agent recaps", () => {
     expect(output).toBe("**Complete** · Python 3.9 or newer is required");
   });
 
-  it("requires review steps for review, and real link locations", async () => {
+  it("accepts optional review steps and real link locations on complete, and normalizes legacy review calls", async () => {
     const s = await world();
     s.w.turn("t1");
-    await expect(s.report({ ...RECAP, state: "review" })).rejects.toThrow();
     await expect(
       s.report({
         ...RECAP,
@@ -573,23 +572,19 @@ describe("agent recaps", () => {
     await expect(
       s.report({
         ...RECAP,
+        state: "blocked",
+        unblock: ["Grant access"],
         links: [{ title: "Report", location: "/tmp/report.md" }],
       }),
-    ).rejects.toThrow("Links are review targets");
-    await expect(
-      s.report({ ...RECAP, state: "review", review: ["Check"], latest: [] }),
-    ).rejects.toThrow();
-    await expect(
-      s.report({ ...RECAP, state: "review", review: [] }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Links belong only in a complete recap.");
     const output = await s.report({
       ...RECAP,
-      state: "review",
+      state: "complete",
       review: ["Read the report.", "Check that each finding has evidence"],
       links: [{ title: "Report", location: "/tmp/report.md" }],
     });
     expect((await s.card()).recap).toMatchObject({
-      state: "review",
+      state: "complete",
       review: ["Read the report", "Check that each finding has evidence"],
     });
     // The call's output is the recap the timeline row keeps, and nothing
@@ -613,8 +608,10 @@ describe("agent recaps", () => {
       review: "Open the sidebar",
     });
     expect((await s.card()).recap).toMatchObject({
+      state: "complete",
       review: ["Open the sidebar"],
     });
+    expect(single).toContain("**Ready for review**");
     expect(single).toContain("**Review:** Open the sidebar");
     // A list sent as a JSON-encoded string still reads as steps.
     await s.report({

@@ -51,17 +51,25 @@
     var(--ws-complete-text) 16%,
     transparent
   );
-  --ws-review: var(--timeline-accent);
-  --ws-review-text: var(--timeline-accent);
-  --ws-review-strong: var(--ws-review-text);
-  --ws-review-on-strong: var(--canvas);
-  --ws-review-soft: var(--ws-review-text);
-  --ws-review-mark: var(--ws-review-text);
-  --ws-review-band: var(--ws-review);
-  --ws-review-border: color-mix(in oklab, var(--ws-review) 75%, transparent);
-  --ws-review-surface: color-mix(in oklab, var(--ws-review) 6%, transparent);
-  --ws-review-footer: color-mix(in oklab, var(--ws-review) 4%, transparent);
-  --ws-review-rule: color-mix(in oklab, var(--ws-review-text) 16%, transparent);
+  --ws-blocked: var(--destructive);
+  --ws-blocked-text: var(--destructive-text);
+  --ws-blocked-strong: var(--ws-blocked-text);
+  --ws-blocked-on-strong: var(--canvas);
+  --ws-blocked-soft: var(--ws-blocked-text);
+  --ws-blocked-mark: var(--ws-blocked-text);
+  --ws-blocked-band: var(--ws-blocked);
+  --ws-blocked-border: color-mix(in oklab, var(--ws-blocked) 75%, transparent);
+  --ws-blocked-surface: color-mix(in oklab, var(--ws-blocked) 6%, transparent);
+  --ws-blocked-footer: color-mix(in oklab, var(--ws-blocked) 4%, transparent);
+  --ws-blocked-rule: color-mix(
+    in oklab,
+    var(--ws-blocked-text) 16%,
+    transparent
+  );
+  --ws-info: var(--timeline-accent);
+  --ws-info-text: var(--timeline-accent);
+  --ws-info-border: color-mix(in oklab, var(--ws-info) 75%, transparent);
+  --ws-info-surface: color-mix(in oklab, var(--ws-info) 6%, transparent);
   --ws-waiting: var(--pr-merged);
   --ws-waiting-text: var(--pr-merged);
   --ws-waiting-strong: var(--ws-waiting-text);

@@ -737,7 +737,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       version: 2,
       kind: "brief",
       verdict: {
-        state: "review",
+        label: "Ready for review",
         headline: "Reconnect clears stale cache entries before resolving",
       },
       lead: "The agent moved cache clearing ahead of reconnect resolution and verified the suite.",
@@ -792,16 +792,15 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Turn Brief renders canvas-native with a status-tinted V6 neutral card
-    // around only the header (status, headline, summary).
+    // Turn Brief renders canvas-native with a calm header card (optional plain
+    // dynamic label, headline, lead) and no fixed status badge or dot.
     expect(briefEl.className).not.toContain("ws-brief-card");
-    expect(briefEl.getAttribute("data-tone")).toBe("review");
     const header = briefEl.querySelector("[data-doc-brief-header]")!;
     expect(header).not.toBeNull();
     expect(header.className).toContain("ws-brief-header-card");
-    expect(header.getAttribute("data-tone")).toBe("review");
-    expect(header.querySelector(".ws-brief-state-dot")).not.toBeNull();
-    expect(header.querySelector("[data-doc-verdict]")?.textContent).toBe(
+    expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
+    expect(header.querySelector("[data-doc-verdict]")).toBeNull();
+    expect(header.querySelector("[data-doc-verdict-label]")?.textContent).toBe(
       "Ready for review",
     );
     expect(header.querySelector("[data-doc-headline]")?.textContent).toBe(
@@ -1202,7 +1201,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     const brief = {
       version: 2,
       kind: "brief",
-      verdict: { state: "review", headline: "Light display brief title" },
+      verdict: { label: "Draft ready", headline: "Light display brief title" },
       lead: "Standfirst context using the reading lead role.",
       modules: [
         {
@@ -1238,9 +1237,9 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
     expect(briefEl.className).toContain("ws-t-body");
-    expect(briefEl.querySelector("[data-doc-verdict]")?.className).toContain(
-      "ws-t-label",
-    );
+    expect(
+      briefEl.querySelector("[data-doc-verdict-label]")?.className,
+    ).toContain("ws-t-label");
     expect(briefEl.querySelector("[data-doc-headline]")?.className).toContain(
       "ws-t-h1",
     );
@@ -1260,6 +1259,36 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     // Enforce 400/500/600 weight discipline and WCAG AA ink tokens (no bold/700 or subtle-foreground text).
     expect(briefEl.innerHTML).not.toContain("font-bold");
     expect(briefEl.innerHTML).not.toContain("subtle-foreground");
+  });
+
+  it("omits the brief header top row and status badge when verdict.label is absent, even on legacy briefs with verdict.state", async () => {
+    const target = row(T1);
+    const legacyBrief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "complete",
+        headline: "Legacy stored brief starts straight on its headline",
+      },
+      lead: "No fixed status badge or colored dot appears above the headline.",
+      modules: [
+        {
+          type: "list",
+          items: ["Headline sits directly at the top of the header card."],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: legacyBrief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+    const header = target.querySelector("[data-doc-brief-header]")!;
+    expect(header.querySelector("[data-doc-verdict]")).toBeNull();
+    expect(header.querySelector("[data-doc-verdict-label]")).toBeNull();
+    expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
+    expect(header.firstElementChild?.hasAttribute("data-doc-headline")).toBe(
+      true,
+    );
   });
 
   it("renders optional leadPoints as a bullet list inside the brief header", async () => {

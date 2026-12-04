@@ -43,7 +43,7 @@ const refresh = (w: World) => w.harness.behavior.callRpc("refresh", null);
 async function endTurn(
   w: World,
   id: string,
-  state: "complete" | "review" | "waiting",
+  state: "complete" | "blocked" | "waiting",
 ) {
   await w.harness.behavior.resolveAgentConfiguration(
     makePluginAgentConfigurationContext({
@@ -57,7 +57,7 @@ async function endTurn(
       state,
       headline: "Did the work",
       latest: state === "waiting" ? [] : ["Did it"],
-      ...(state === "review" ? { review: ["Look at it"] } : {}),
+      ...(state === "blocked" ? { unblock: ["Sign in"] } : {}),
       ...(state === "waiting" ? { timeout: 600 } : {}),
     },
     { threadId: id },
@@ -70,10 +70,10 @@ async function endTurn(
   await refresh(w);
 }
 
-it("wakes an On update snooze when the turn ends ready for review", async () => {
+it("wakes an On update snooze when the turn ends complete", async () => {
   const w = await world();
   await snooze(w, null);
-  await endTurn(w, "t1", "review");
+  await endTurn(w, "t1", "complete");
   expect(await snoozes(w)).toEqual({});
   expect(w.markedUnread).toContain("t1");
 });
@@ -133,13 +133,13 @@ it("wakes a snoozed thread when it or a child thread asks a question", async () 
   expect(Object.keys(await snoozes(w))).toEqual(["t1"]);
 });
 
-it("wakes a child thread's parent when the child's turn needs review", async () => {
+it("wakes a child thread's parent when the child's turn is blocked", async () => {
   const w = await world();
   await snooze(w, null);
   await endTurn(w, "d1", "complete");
   expect(Object.keys(await snoozes(w))).toEqual(["t1"]);
   w.threads.set("d1", { ...w.threads.get("d1")!, status: "active" });
-  await endTurn(w, "d1", "review");
+  await endTurn(w, "d1", "blocked");
   expect(await snoozes(w)).toEqual({});
 });
 

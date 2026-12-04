@@ -69,9 +69,14 @@ describe("thread key", () => {
   });
 
   it("draws a read thread's mark as a ring and its title in regular weight", () => {
-    const svg = threadKey(thread({ unread: false, mark: "review" }));
-    expect(svg).toMatch(/<circle[^>]*fill="none"[^>]*stroke="#4c9aff"/);
+    const svg = threadKey(thread({ unread: false, mark: "needs-input" }));
+    expect(svg).toMatch(/<circle[^>]*fill="none"[^>]*stroke="#f5a524"/);
     expect(svg).toContain('font-weight="400"');
+  });
+
+  it("draws a blocked thread's mark in red", () => {
+    const svg = threadKey(thread({ unread: true, mark: "blocked" }));
+    expect(svg).toContain('fill="#f85149"');
   });
 
   it("starts the title at the same height without a mark or workstream", () => {
@@ -98,6 +103,9 @@ it("counts Up Next threads that are unread or wait on you", () => {
   expect(waitingCount(value)).toBe(2);
   expect(texts(nextKey(value))).toEqual(["2", "Up Next"]);
   expect(nextKey(value)).toContain('fill="#f5a524"');
+  expect(
+    nextKey(snapshot([thread({ mark: "blocked", onYou: true })])),
+  ).toContain('fill="#f85149"');
   expect(texts(nextKey(snapshot([])))).toEqual(["0", "Up Next"]);
   expect(texts(nextKey(null))).toEqual(["–", "Up Next"]);
 });

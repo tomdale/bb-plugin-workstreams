@@ -25,25 +25,19 @@ export { redact };
 
 /**
  * How a thread's latest turn left things, as stored. `waiting` comes only from
- * the agent's recap; analysis infers the other four (`ANALYSIS_STATES`). The
+ * the agent's recap; analysis infers the other three (`ANALYSIS_STATES`). The
  * values match the status labels (see `threadStatus`).
  */
 export const WORK_STATES = [
-  "needs-input",
   "blocked",
-  "review",
+  "needs-input",
   "waiting",
   "complete",
 ] as const;
 export type WorkState = (typeof WORK_STATES)[number];
 
 /** The states analysis may infer for a turn the agent didn't report. */
-export const ANALYSIS_STATES = [
-  "needs-input",
-  "blocked",
-  "review",
-  "complete",
-] as const;
+export const ANALYSIS_STATES = ["blocked", "needs-input", "complete"] as const;
 
 export const RECAP_MAX = 140;
 /**
@@ -426,7 +420,7 @@ function conversationBlock(
 }
 
 const STATUS_FIELDS = `- recap: at most ${RECAP_MAX} characters. Where the work stands now, from <last_assistant_message>, whose claims are unverified: the latest concrete result, and what remains or what is being asked. Don't restate the title. Planned or proposed is not done. Don't invent blockers or next steps. If there's no assistant message, say what was asked.
-- state: "blocked" when the agent likely cannot proceed unless the user intervenes: missing access or credentials, a broken environment, or conflicting requirements. "review" when a finished deliverable waits on the user to review, test, merge, or ship. "complete" only when the thread has reached a natural end: the latest request is fully answered or completed, and there are no outstanding tasks, unfinished implementation, failing tests, pending follow-ups, or work left for the agent or user. An answered question can be complete. A completed intermediate step is not complete when the broader requested work remains. Otherwise "needs-input": the last message asks the user something specific (a question, a choice, permission, "want me to…?"), or the turn stopped with requested work left; closing boilerplate like "let me know" is not an ask.
+- state: "blocked" when the agent likely cannot proceed unless the user intervenes: missing access or credentials, a broken environment, or conflicting requirements. "complete" when the turn finished what was asked, including an answered question or a finished deliverable awaiting the user's review, testing, merge, or ship, with no unfinished implementation or failing tests left for the agent to continue. A completed intermediate step is not complete when the broader requested work remains. Otherwise "needs-input": the last message asks the user something specific (a question, a choice, permission, "want me to…?"), or the turn stopped with requested work left; closing boilerplate like "let me know" is not an ask.
 - ask: when state is "needs-input" or "blocked", what the user must answer or do, in at most 80 characters; otherwise null.`;
 
 /** The title field, by what the analysis may do with the current title. */
@@ -539,7 +533,13 @@ export function descriptionSchema(
 const fullOutputSchema = z.object({
   // An unknown state must not discard an otherwise good result.
   recap: clipped(RECAP_MAX).optional(),
-  state: z.enum(ANALYSIS_STATES).catch("needs-input").optional(),
+  state: z
+    .preprocess(
+      (value) => (value === "review" ? "complete" : value),
+      z.enum(ANALYSIS_STATES),
+    )
+    .catch("needs-input")
+    .optional(),
   ask: clipped(80).nullable().catch(null).optional(),
   title: titlePartsSchema.optional(),
   goal: z

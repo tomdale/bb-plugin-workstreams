@@ -106,7 +106,7 @@ Because these PRs are bot-authored and set to auto-merge, allowing bot approval 
 
 Nothing has been sent to Slack. Let me know if you want me to send this as written or adjust the wording.`,
       recap: {
-        state: "review",
+        state: "complete",
         headline: "Drafted Slack reply for Samira on bot-PR approvals",
         latest: [
           "Auto Review withheld approval on acme/web#412 under the bot-author rule",
@@ -178,7 +178,7 @@ Nothing has been sent to Slack. Let me know if you want me to send this as writt
 
 No Slack reply or calendar change has been sent.`,
       recap: {
-        state: "review",
+        state: "complete",
         headline: "Drafted accept and decline replies for Tuesday onsite",
         latest: [
           "Morning is open until 11:30 AM, but afternoon meetings overlap the session and demo",
@@ -252,7 +252,7 @@ No Slack reply or calendar change has been sent.`,
 
 Nothing has been posted to Slack or GitHub.`,
       recap: {
-        state: "review",
+        state: "complete",
         headline: "Found two blockers on acme/cli#819 and drafted Slack reply",
         latest: [
           "CI Lint fails on biome formatting in tunnel-start.test.ts",
@@ -317,7 +317,7 @@ Nothing has been posted to Slack or GitHub.`,
 
 No files have been modified yet. Let me know if you want me to apply this patch and add a unit test.`,
       recap: {
-        state: "review",
+        state: "complete",
         headline: "Drafted timing-safe webhook verification patch",
         latest: ["Proposed timingSafeEqual patch for src/webhooks/verify.ts"],
         review: [
@@ -544,7 +544,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
 3. **Test coverage gap — no concurrent exchange test:** \`tests/oauth/refresh.test.ts\` covers sequential rotation and replay, but does not exercise two simultaneous exchanges racing on the same token.
 4. **Open question — legacy CLI clients:** Should older CLI binaries (v1.x) stay exempt from rotation behind the \`allowStaticRefresh\` flag until v2 reaches 90% adoption, or rotate immediately?`,
       recap: {
-        state: "review",
+        state: "complete",
         headline:
           "Found 1 blocker, 1 risk, 1 test gap, and 1 open question on acme/auth#612",
         latest: [

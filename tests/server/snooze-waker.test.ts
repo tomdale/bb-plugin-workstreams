@@ -320,11 +320,11 @@ it("runs a check requested during one once it finishes", async () => {
   read([thread("t1", { environmentId: "env" })]);
   snooze("t1");
   const first = waker.check();
-  world.work.set("t1", "review");
+  world.work.set("t1", "complete");
   world.now = 2_000;
   read([thread("t1", { environmentId: "env", latestAttentionAt: 1_500 })]);
   await Promise.all([first, waker.check()]);
-  expect(world.woken.map((w) => w.event)).toEqual(["review"]);
+  expect(world.woken.map((w) => w.event)).toEqual(["complete"]);
 });
 
 it("doesn't end a snooze set again since the check began", () => {

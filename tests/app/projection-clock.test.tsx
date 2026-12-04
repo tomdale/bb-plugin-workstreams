@@ -132,9 +132,9 @@ it("rebuilds at the dormancy and Up Next staleness boundaries", async () => {
   const stale = sidebarThread("stale", { latestAttentionAt: staleAt });
   const stored = state();
   stored.analysis.stale = {
-    recap: "Review the result.",
-    state: "review",
-    ask: null,
+    recap: "Need your answer.",
+    state: "needs-input",
+    ask: "Approve?",
     title: null,
     revision: staleAt,
     at,
@@ -161,7 +161,7 @@ it("rebuilds at the dormancy and Up Next staleness boundaries", async () => {
     latest.projection.groups.some((group) => group.id === "sec_quiet"),
   ).toBe(true);
   expect(agedKind(stale, latest.upNextOptions.kindOf(stale), latest.now)).toBe(
-    "review",
+    "needs-input",
   );
 
   await act(async () => vi.advanceTimersByTimeAsync(1));
@@ -308,7 +308,7 @@ it("keeps a stale read thread with an open durable question in Up Next", async (
   expect(row.needsYou).toBe(true);
   expect(
     agedKind(row.thread, latest.upNextOptions.kindOf(row.thread), latest.now),
-  ).toBe("question");
+  ).toBe("needs-input");
   const selection = selectUpNext(latest.projection, {
     ...latest.upNextOptions,
     fill: false,

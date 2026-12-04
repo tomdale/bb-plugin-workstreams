@@ -64,6 +64,8 @@ export const BRIEF_LIMITS = {
   chars: 18_000,
   /** Composable modules per brief. */
   modules: 8,
+  /** Optional short plain-English result label above the headline. */
+  verdictLabel: 32,
   /** Declarative headline at the top of the brief. */
   verdictHeadline: 120,
   /** Optional 1–2 sentence plain-English context framing under the headline. */
@@ -493,8 +495,13 @@ const briefModuleSchema = z.discriminatedUnion("type", [
 export type BriefModule = z.infer<typeof briefModuleSchema>;
 export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
 
+const LEGACY_BRIEF_STATES = [...RECAP_STATES, "review"] as const;
+
 const briefVerdictSchema = z.strictObject({
-  state: z.enum(RECAP_STATES).optional(),
+  /** Legacy stored brief field; no longer emitted or rendered. */
+  state: z.enum(LEGACY_BRIEF_STATES).optional(),
+  /** Optional short plain-English result label shown above the headline. */
+  label: z.string().min(1).optional(),
   headline: richText,
 });
 export type BriefVerdict = z.infer<typeof briefVerdictSchema>;
@@ -931,6 +938,13 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       }
     };
     if (document.verdict) {
+      if (document.verdict.label !== undefined) {
+        checkPlainLabel(
+          document.verdict.label,
+          "verdict.label",
+          BRIEF_LIMITS.verdictLabel,
+        );
+      }
       text(
         document.verdict.headline,
         "verdict.headline",
@@ -1762,7 +1776,10 @@ export function documentText(
 
 function briefText(brief: BriefDocument): string[] {
   const out: string[] = [];
-  if (brief.verdict) out.push(richMarkdown(brief.verdict.headline));
+  if (brief.verdict) {
+    if (brief.verdict.label) out.push(brief.verdict.label);
+    out.push(richMarkdown(brief.verdict.headline));
+  }
   if (brief.lead) out.push(richMarkdown(brief.lead));
   if (brief.leadPoints?.length)
     out.push(brief.leadPoints.map((p) => `- ${richMarkdown(p)}`).join("\n"));

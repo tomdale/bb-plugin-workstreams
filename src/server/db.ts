@@ -959,6 +959,14 @@ export const MIGRATIONS = [
     created_at INTEGER NOT NULL
   )`,
   "CREATE INDEX ws_post_turn_pending_thread ON ws_post_turn_pending (thread_id)",
+  // "Ready for review" folded into "complete" as a thread status; stored
+  // analyses and recaps keep their review steps and links under state "complete".
+  `UPDATE ws_analysis
+     SET result = json_set(result, '$.state', 'complete')
+   WHERE json_valid(result) AND json_extract(result, '$.state') = 'review'`,
+  `UPDATE ws_agent_recap
+     SET recap = json_set(recap, '$.state', 'complete')
+   WHERE recap IS NOT NULL AND json_valid(recap) AND json_extract(recap, '$.state') = 'review'`,
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

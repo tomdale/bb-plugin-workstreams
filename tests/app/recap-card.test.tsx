@@ -401,17 +401,29 @@ it.each(["full", "minimal"])(
 );
 
 it.each(["full", "minimal"])(
-  "hides links on stored complete recaps in %s",
+  "shows links on complete recaps in %s and hides them on blocked recaps",
   async (layout) => {
-    const slot = await mount({
+    const completeSlot = await mount({
       layout,
       recap: {
         links: [{ title: "Source", location: "/work/src/settings.ts" }],
       },
     });
-    await slot.findByRole("region", { name: "Latest recap" });
-    expect(slot.queryByRole("list", { name: "Links" })).toBeNull();
-    expect(slot.queryByText("Source")).toBeNull();
+    await completeSlot.findByRole("region", { name: "Latest recap" });
+    expect(completeSlot.getByRole("list", { name: "Links" })).toBeTruthy();
+    expect(completeSlot.getByText("Source")).toBeTruthy();
+    completeSlot.lifecycle.unmount();
+
+    const blockedSlot = await mount({
+      layout,
+      recap: {
+        state: "blocked",
+        unblock: ["Grant access"],
+        links: [{ title: "Source", location: "/work/src/settings.ts" }],
+      },
+    });
+    await blockedSlot.findByRole("region", { name: "Latest recap" });
+    expect(blockedSlot.queryByRole("list", { name: "Links" })).toBeNull();
   },
 );
 
@@ -831,7 +843,7 @@ it("sets the card's text in BB's phone type tokens", async () => {
   const slot = await mount({
     layout: "minimal",
     archivable: true,
-    recap: { state: "review", review: ["Open Settings"] },
+    recap: { state: "complete", review: ["Open Settings"] },
   });
   const region = await slot.findByRole("region", { name: "Latest recap" });
   const primary = (text: string) =>
@@ -866,7 +878,7 @@ it("shows the goal and only the review steps in the compact review card", async 
   const slot = await mount({
     layout: "minimal",
     archivable: true,
-    recap: { state: "review", review: ["Open Settings"] },
+    recap: { state: "complete", review: ["Open Settings"] },
   });
   const region = await slot.findByRole("region", { name: "Latest recap" });
   expect(slot.getByRole("heading", { name: "Building the card" })).toBeTruthy();
@@ -881,7 +893,7 @@ it("shows the goal and only the review steps in the compact review card", async 
 it("resolves inline recap file links from the thread workspace root", async () => {
   const slot = await mount({
     recap: {
-      state: "review",
+      state: "complete",
       review: [
         "Inspect [README.md](/work/README.md) and [the guide](docs/guide.md)",
       ],
@@ -968,7 +980,7 @@ it("routes explicit file URLs through the host even when the workspace root is u
   const slot = await mount({
     files: { environmentId: "env_1", root: null, hostId: "host_1" },
     recap: {
-      state: "review",
+      state: "complete",
       review: ["Inspect [notes](file:///tmp/notes.md)"],
     },
   });
@@ -1070,7 +1082,7 @@ it.each(["full", "minimal"])(
     const slot = await mount({
       layout,
       recap: {
-        state: "review",
+        state: "complete",
         review: [
           'Inspect [the draft](docs/My Draft.md "Review ) abc1234"), [notes](<docs/My ) abc1234.md>), and `[example](docs/My Draft.md)`',
         ],
@@ -1129,7 +1141,7 @@ it.each([
 it("shows UI review steps without artifact links", async () => {
   const slot = await mount({
     recap: {
-      state: "review",
+      state: "complete",
       review: [
         "Open Settings → Appearance and choose Dark; expect dark panels",
       ],
@@ -1147,7 +1159,7 @@ it("shows UI review steps without artifact links", async () => {
 it("shows structured review steps with expected results", async () => {
   const slot = await mount({
     recap: {
-      state: "review",
+      state: "complete",
       review: [
         { text: "Open Appearance", detail: "Dark is available" },
         { text: "Reload Settings", detail: "Dark stays selected" },
@@ -1168,7 +1180,7 @@ it.each(["full"])(
       layout,
       archivable: true,
       recap: {
-        state: "review",
+        state: "complete",
         review: [
           "Review the pull request, report, and notes; expect matching findings",
         ],
@@ -1279,7 +1291,7 @@ it.each([
       id: recapId,
       turnId: "turn",
       at: 1,
-      state: "review",
+      state: "complete",
       headline: "Review the report",
       latest: [],
       review: ["Inspect the report"],
@@ -1300,7 +1312,7 @@ it.each([
 it("lists several review steps", async () => {
   const slot = await mount({
     recap: {
-      state: "review",
+      state: "complete",
       review: ["Open New work and type a request", "Expand Debug"],
     },
   });
@@ -2084,7 +2096,7 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
     send,
     archive,
     recap: {
-      state: "review",
+      state: "complete",
       headline: "Fast classifier reliably picks ready threads",
       latest: ["Ran 70 calls with zero errors"],
       review: ["Check the 8 surfaced items"],
@@ -2210,7 +2222,7 @@ it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting
     hasBrief: true,
     archivable: false,
     recap: {
-      state: "review",
+      state: "complete",
       headline: "Links ready",
       latest: ["Two PRs ready"],
       links: [

@@ -122,7 +122,6 @@ describe("slot content widths", () => {
     for (const shape of SPINNER_SHAPES)
       expect(slotContentWidth("working", shape)).toBe(SPINNER_WIDTH_PX[shape]);
     expect(slotContentWidth("needs-input", "spokes")).toBe(8);
-    expect(slotContentWidth("review", "arc")).toBe(8);
     expect(slotContentWidth("complete", "arc")).toBe(8);
     expect(slotContentWidth("disclosure", "spokes")).toBe(8);
     for (const kind of ["failed", "blocked"] as const)

@@ -26,7 +26,7 @@ describe("Workstreams prefs", () => {
           JSON.stringify({
             colors: {
               scheme,
-              review: { kind: "custom", color: "#123456" },
+              blocked: { kind: "custom", color: "#123456" },
               waiting: { kind: "theme", color: "warning" },
             },
             sidebar: { showRecent: false },
@@ -37,7 +37,7 @@ describe("Workstreams prefs", () => {
         expect(loadPrefs(db)).toMatchObject({
           colors: {
             vivid: !vivid,
-            review: { kind: "custom", color: "#123456" },
+            blocked: { kind: "custom", color: "#123456" },
             waiting: { kind: "theme", color: "warning" },
           },
           sidebar: { showRecent: false },

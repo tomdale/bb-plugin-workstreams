@@ -90,6 +90,11 @@ function deriveWorkView(
     : { kind: "pending", previous: analysis };
 }
 
+/** Blocked: the agent likely cannot proceed unless the user intervenes. */
+export function isBlocked(work: WorkView): boolean {
+  return work.kind === "current" && work.analysis.state === "blocked";
+}
+
 /** Needs input: a pending interaction, or a current needs-input result. */
 export function needsInput(
   thread: { readonly hasPendingInteraction: boolean },
@@ -102,20 +107,18 @@ export function needsInput(
 }
 
 /**
- * Needs you: Needs input or Blocked, the threads the header count counts.
- * A finished turn, even one with Next actions, is Complete and not counted.
+ * Needs you: Blocked or Needs input, the threads the header count counts.
+ * A finished turn, even one with review steps or Next actions, is Complete
+ * and not counted.
  */
 export function needsYou(
   thread: { readonly hasPendingInteraction: boolean },
   work: WorkView,
 ): boolean {
-  return (
-    needsInput(thread, work) ||
-    (work.kind === "current" && work.analysis.state === "blocked")
-  );
+  return isBlocked(work) || needsInput(thread, work);
 }
 
-/** Up Next also surfaces finished or reviewable turns the user has not read. */
+/** Up Next also surfaces finished turns the user has not read. */
 export function needsAttention(
   thread: {
     readonly hasPendingInteraction: boolean;
@@ -128,28 +131,26 @@ export function needsAttention(
     Boolean(
       thread.isUnread &&
       work.kind === "current" &&
-      (work.analysis.state === "complete" || work.analysis.state === "review"),
+      work.analysis.state === "complete",
     )
   );
 }
 
 /**
- * How a thread's latest turn left things, as Up Next ranks it: waiting on
- * the user (a pending question or approval, a turn that ended needing input,
- * or a blocked turn) or a review; still waiting on an external task (the
- * agent reported Waiting); or anything else, such as complete. A thread
- * asking a question is a `question` even when its latest turn is also ready
- * for review.
+ * How a thread's latest turn left things, as Up Next ranks it: blocked on the
+ * user (most urgent), needing user input (a pending question/approval or a
+ * turn that ended needing input), still waiting on an external task (the
+ * agent reported Waiting), or anything else, such as complete or failed.
  */
-export type UpNextKind = "question" | "review" | "waiting" | "other";
+export type UpNextKind = "blocked" | "needs-input" | "waiting" | "other";
 
 export function upNextKind(
   thread: { readonly hasPendingInteraction: boolean },
   work: WorkView,
 ): UpNextKind {
-  if (needsYou(thread, work)) return "question";
+  if (isBlocked(work)) return "blocked";
+  if (needsInput(thread, work)) return "needs-input";
   if (work.kind !== "current") return "other";
-  if (work.analysis.state === "review") return "review";
   return work.analysis.state === "waiting" ? "waiting" : "other";
 }
 

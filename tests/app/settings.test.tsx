@@ -821,9 +821,9 @@ it("lists every color token with what it draws with now", async () => {
   const slot = await mount("colors");
   for (const name of [
     "Complete",
-    "Review",
-    "Waiting",
+    "Blocked",
     "Needs input",
+    "Waiting",
     "Failed",
     "Automatic",
   ])
@@ -860,41 +860,39 @@ const setPrefsInputs = (slot: Awaited<ReturnType<typeof mount>>) =>
 
 it("picks a default, theme, or custom color from a token's swatches", async () => {
   const slot = await mount("colors");
-  let picker = await openPicker(slot, "Review");
+  let picker = await openPicker(slot, "Blocked");
   expect(
-    picker.getByRole("radio", { name: "Default (Timeline blue)" }),
+    picker.getByRole("radio", { name: "Default (Destructive)" }),
   ).toHaveProperty("checked", true);
-  fireEvent.click(picker.getByRole("radio", { name: "Destructive" }));
+  fireEvent.click(picker.getByRole("radio", { name: "Warning" }));
   await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(1));
   await waitFor(() =>
     expect(
-      slot.container.querySelector('[data-ws-color-caption="review"]')
+      slot.container.querySelector('[data-ws-color-caption="blocked"]')
         ?.textContent,
-    ).toBe("Destructive"),
+    ).toBe("Warning"),
   );
   fireEvent.click(picker.getByRole("radio", { name: "Custom color" }));
-  const hex = await screen.findByLabelText("Review hex color");
+  const hex = await screen.findByLabelText("Blocked hex color");
   fireEvent.change(hex, { target: { value: "AA3366" } });
   fireEvent.keyDown(hex, { key: "Enter" });
   fireEvent.change(hex, { target: { value: "#12" } });
   fireEvent.blur(hex);
   expect((hex as HTMLInputElement).value).toBe("#aa3366");
-  fireEvent.change(screen.getByLabelText("Review custom color"), {
+  fireEvent.change(screen.getByLabelText("Blocked custom color"), {
     target: { value: "#336699" },
   });
   await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(4));
-  picker = within(screen.getByRole("radiogroup", { name: "Review color" }));
-  fireEvent.click(
-    picker.getByRole("radio", { name: "Default (Timeline blue)" }),
-  );
+  picker = within(screen.getByRole("radiogroup", { name: "Blocked color" }));
+  fireEvent.click(picker.getByRole("radio", { name: "Default (Destructive)" }));
   await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(5));
   expect(setPrefsInputs(slot)).toEqual([
-    { patch: { colors: { review: { kind: "theme", color: "destructive" } } } },
+    { patch: { colors: { blocked: { kind: "theme", color: "warning" } } } },
     // jsdom can't paint, so the picker starts from the neutral fallback.
-    { patch: { colors: { review: { kind: "custom", color: "#808080" } } } },
-    { patch: { colors: { review: { kind: "custom", color: "#aa3366" } } } },
-    { patch: { colors: { review: { kind: "custom", color: "#336699" } } } },
-    { patch: { colors: { review: { kind: "default" } } } },
+    { patch: { colors: { blocked: { kind: "custom", color: "#808080" } } } },
+    { patch: { colors: { blocked: { kind: "custom", color: "#aa3366" } } } },
+    { patch: { colors: { blocked: { kind: "custom", color: "#336699" } } } },
+    { patch: { colors: { blocked: { kind: "default" } } } },
   ]);
 });
 
@@ -940,7 +938,7 @@ it("installs scoped theme colors and removes them on unmount", async () => {
   );
   await waitFor(() => expect(styles()).toHaveLength(1));
   expect(styles()[0]!.textContent).toContain(
-    "--ws-review: var(--timeline-accent);",
+    "--ws-blocked: var(--destructive);",
   );
   atDefaults.lifecycle.unmount();
 

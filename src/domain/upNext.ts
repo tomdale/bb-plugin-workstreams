@@ -8,28 +8,27 @@
  * Waiting thread (see `isRunning` and `upNextKind`) belongs in its workstream
  * until it asks for the user or finishes. The queue page takes those Waiting
  * threads too (`includeWaiting`), after everything else, because it is where a
- * Waiting recap's status check is watched and cancelled. A question or a review
- * is awaiting the user; anything else (done, failed) is not. A review or a
- * needed decision whose turn ended more than {@link UP_NEXT_STALE_AFTER_MS} ago
- * has gone stale and ranks as neither (see `agedKind`). While a focused
- * workstream has a thread awaiting the user, only focused workstreams'
- * threads are candidates; the threads awaiting the user elsewhere wait
- * outside Up Next.
+ * Waiting recap's status check is watched and cancelled. A blocked thread or
+ * one needing input is awaiting the user; anything else (complete, failed) is
+ * not. A blocked or needs-input turn that ended more than
+ * {@link UP_NEXT_STALE_AFTER_MS} ago has gone stale and ranks as `other` (see
+ * `agedKind`). While a focused workstream has a thread awaiting the user, only
+ * focused workstreams' threads are candidates; the threads awaiting the user
+ * elsewhere wait outside Up Next.
  *
  * Candidates rank by tier, then by latest attention (BB's turn-end time,
- * the one unread compares against), newest first. With "Prioritize unread
- * threads" on, every unread thread comes before every read thread, and the
- * unread threads rank by what their turn leaves the user with: a thread blocked
- * on the user first, then the rest, however the turn ended. Read threads follow
- * in their kind's order:
+ * the one unread compares against), newest first. Blocked threads outrank
+ * needs-input threads, which outrank complete/other threads. With "Prioritize
+ * unread threads" on, every unread thread comes before every read thread,
+ * keeping that same urgency order inside each half:
  *
- * 1. unread, awaiting the user   2. unread, other
- * 3. read questions   4. read reviews   5. other read
+ * 1. unread blocked   2. unread needs input   3. unread complete / other
+ * 4. read blocked     5. read needs input     6. read complete / other
  *
  * With that setting off (`unreadFirst`), each thread keeps its kind's tier and
- * unread only breaks ties, so a read question comes before an unread review:
+ * latest attention breaks ties:
  *
- * 1. questions  2. reviews  3. other
+ * 1. blocked   2. needs input   3. complete / other
  *
  * "Prioritize recent threads" (`freshWithinMs`) puts the threads whose turn
  * ended inside that window above every other thread, before any of this
@@ -151,9 +150,9 @@ export type UpNextOptions<T extends UpNextThread> = {
   readonly includeWaiting?: boolean;
 };
 
-/** A question (Needs input or Blocked) or a review: the thread waits on the user. */
+/** Blocked or Needs input: the thread waits on the user. */
 export function waitsOnUser(kind: UpNextKind): boolean {
-  return kind === "question" || kind === "review";
+  return kind === "blocked" || kind === "needs-input";
 }
 
 /**
@@ -224,8 +223,8 @@ type UpNextSelection<T extends WorkstreamThread> = {
 
 /** A kind's tier when unread threads rank with their kind. */
 const KIND_TIER: Record<UpNextKind, number> = {
-  question: 0,
-  review: 1,
+  blocked: 0,
+  "needs-input": 1,
   other: 2,
   waiting: 3,
 };
@@ -245,8 +244,7 @@ function tierOf(
   if (kind === "waiting") return WAITING_TIER;
   if (!unreadFirst) return KIND_TIER[kind];
   if (!unread) return KIND_TIER[kind] + READ_TIER_OFFSET;
-  // What an unread thread leaves the user with, most urgent first.
-  return waitsOnUser(kind) ? 0 : 1;
+  return KIND_TIER[kind];
 }
 
 const byAttention = (a: Row<WorkstreamThread>, b: Row<WorkstreamThread>) =>

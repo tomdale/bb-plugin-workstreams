@@ -32,9 +32,9 @@ const ids = (rows: readonly { thread: { id: string } }[]) =>
   rows.map((row) => row.thread.id);
 
 /**
- * A thread named for its tier: `q`uestion, `r`eview, `w`aiting, or `o`ther,
- * then `u`nread or `r`ead, then a suffix, e.g. `qu1`. `at` is its latest
- * attention.
+ * A thread named for its tier: `b`locked, `q`uestion (needs-input),
+ * `w`aiting, or `o`ther (complete), then `u`nread or `r`ead, then a suffix,
+ * e.g. `bu1`, `qu1`. `at` is its latest attention.
  */
 function t(id: string, at: number, overrides: Partial<TestThread> = {}) {
   return thread(id, {
@@ -45,8 +45,8 @@ function t(id: string, at: number, overrides: Partial<TestThread> = {}) {
   });
 }
 const KINDS: Record<string, UpNextKind> = {
-  q: "question",
-  r: "review",
+  b: "blocked",
+  q: "needs-input",
   w: "waiting",
 };
 const kindOf = (thread: { id: string }): UpNextKind =>
@@ -83,18 +83,16 @@ function upNext(
 }
 
 describe("selectUpNext", () => {
-  it("ranks unread threads first, newest first, whatever their kind", () => {
-    // A read question outranks no unread one, however recent, and among
-    // unread threads only recency counts, not question versus review.
+  it("ranks unread threads before read threads, with blocked > needs-input > complete", () => {
     expect(
       upNext([
-        t("rr1", 700),
-        t("qr1", 900),
-        t("ru1", 500),
-        t("qu1", 100),
-        t("qu2", 200),
+        t("qr1", 700),
+        t("br1", 900),
+        t("qu1", 500),
+        t("bu1", 100),
+        t("bu2", 200),
       ]),
-    ).toEqual(["ru1", "qu2", "qu1", "qr1", "rr1"]);
+    ).toEqual(["bu2", "bu1", "qu1", "br1", "qr1"]);
   });
 
   it("ranks an unread thread above a read question blocked on you", () => {
@@ -268,43 +266,43 @@ describe("selectUpNext", () => {
   it("fills the last rows from the read threads once the unread ones run out", () => {
     expect(
       upNext([
-        t("qr1", 10),
-        t("rr1", 9),
+        t("br1", 10),
+        t("qr1", 9),
         t("qu1", 8),
         t("or1", 99),
         t("ou1", 7),
         t("ou2", 6),
         t("ou3", 5),
       ]),
-    ).toEqual(["qu1", "ou1", "ou2", "ou3", "qr1"]);
+    ).toEqual(["qu1", "ou1", "ou2", "ou3", "br1"]);
   });
 
   it("never lists more than Threads shown, however many are blocked on you", () => {
     const threads = [
-      t("qu1", 10),
-      t("ru1", 9),
-      t("qr1", 8),
-      t("qr2", 7),
-      t("rr1", 6),
-      t("rr2", 5),
+      t("bu1", 10),
+      t("qu1", 9),
+      t("br1", 8),
+      t("br2", 7),
+      t("qr1", 6),
+      t("qr2", 5),
       t("ou1", 99),
       t("or1", 98),
     ];
     const projection = projectWorkstreams(threads, sections, { now });
     const selection = selectUpNext(projection, { kindOf, now: clock });
-    expect(ids(selection.rows)).toEqual(["qu1", "ru1", "ou1", "qr1", "qr2"]);
+    expect(ids(selection.rows)).toEqual(["bu1", "qu1", "ou1", "br1", "br2"]);
     // The read threads it cut still wait behind Show more, most urgent first.
-    expect(ids(selection.more)).toEqual(["rr1", "rr2"]);
+    expect(ids(selection.more)).toEqual(["qr1", "qr2"]);
   });
 
   it("lands read blocked threads past the count behind Show more", () => {
-    const unread = Array.from({ length: 6 }, (_, i) => t(`qu${i}`, 100 - i));
+    const unread = Array.from({ length: 6 }, (_, i) => t(`bu${i}`, 100 - i));
     const read = [
-      t("qr1", 50),
-      t("qr2", 49),
-      t("rr1", 200),
-      t("rr2", 48),
-      t("rr3", 47),
+      t("br1", 50),
+      t("br2", 49),
+      t("qr1", 200),
+      t("qr2", 48),
+      t("qr3", 47),
     ];
     const projection = projectWorkstreams(
       [...unread, ...read, t("ou1", 300)],
@@ -312,31 +310,30 @@ describe("selectUpNext", () => {
       { now },
     );
     const selection = selectUpNext(projection, { kindOf, now: clock });
-    expect(ids(selection.rows)).toEqual(["qu0", "qu1", "qu2", "qu3", "qu4"]);
+    expect(ids(selection.rows)).toEqual(["bu0", "bu1", "bu2", "bu3", "bu4"]);
     expect(ids(selection.more)).toEqual([
-      "qu5",
+      "bu5",
       "ou1",
+      "br1",
+      "br2",
       "qr1",
       "qr2",
-      "rr1",
-      "rr2",
-      "rr3",
+      "qr3",
     ]);
   });
 
   it("shows at most the ten the setting allows", () => {
-    // Unread threads rank newest first, so the newer reviews lead and the
-    // oldest questions leave.
+    // Unread blocked threads rank above unread needs-input threads.
     const questions = Array.from({ length: 8 }, (_, i) => t(`qu${i}`, 100 + i));
-    const reviews = Array.from({ length: 4 }, (_, i) => t(`ru${i}`, 200 + i));
-    const shown = upNext([...questions, ...reviews, t("qr1", 999)], {
+    const blocked = Array.from({ length: 4 }, (_, i) => t(`bu${i}`, 200 + i));
+    const shown = upNext([...questions, ...blocked, t("br1", 999)], {
       shown: UP_NEXT_MAX,
     });
     expect(shown).toEqual([
-      "ru3",
-      "ru2",
-      "ru1",
-      "ru0",
+      "bu3",
+      "bu2",
+      "bu1",
+      "bu0",
       "qu7",
       "qu6",
       "qu5",
@@ -425,10 +422,10 @@ describe("selectUpNext", () => {
   it("narrows to focused workstreams while one has a thread blocked on you", () => {
     const projection = projectWorkstreams(
       [
-        t("rr1", 1, { sectionId: "sec_b" }),
+        t("br1", 1, { sectionId: "sec_b" }),
         t("or1", 2, { sectionId: "sec_b" }),
         t("qu1", 9, { sectionId: "sec_a" }),
-        t("ru1", 8, { sectionId: "sec_a" }),
+        t("bu1", 8, { sectionId: "sec_a" }),
         t("ou1", 7, { sectionId: null }),
       ],
       sections,
@@ -441,7 +438,7 @@ describe("selectUpNext", () => {
     });
     expect(focused.focused).toBe(true);
     // The rules then apply to focused threads alone.
-    expect(ids(focused.rows)).toEqual(["rr1", "or1"]);
+    expect(ids(focused.rows)).toEqual(["br1", "or1"]);
   });
 
   it("doesn't narrow while focused workstreams have nothing blocked on you", () => {
@@ -487,10 +484,10 @@ describe("selectUpNext", () => {
       expect(
         more([
           ...Array.from({ length: 12 }, (_, i) => t(`qu${i}`, 100 + i)),
-          t("rr1", 999),
+          t("qr1", 999),
           t("or1", 998),
         ]),
-      ).toEqual(["qu6", "qu5", "qu4", "qu3", "qu2", "qu1", "qu0", "rr1"]);
+      ).toEqual(["qu6", "qu5", "qu4", "qu3", "qu2", "qu1", "qu0", "qr1"]);
     });
 
     it("stays within the focused workstreams", () => {
@@ -521,72 +518,74 @@ describe("selectUpNext", () => {
         focused,
       });
 
-    it("ranks a stale review or decision with the threads not blocked on you, keeping its read state", () => {
+    it("ranks a stale blocked or needs-input thread with other threads, keeping its read state", () => {
       expect(
         ids(
           select([
-            t("ru1", stale),
-            t("rr1", stale),
-            // Analysis's needed decision, not a live question card.
-            t("qr1", stale - DAY_MS),
+            t("qu1", stale),
+            t("qr1", stale),
+            // Analysis's blocked state, not a live question card.
+            t("br1", stale - DAY_MS),
             t("ou1", now - 1),
-            t("rr2", now - 2),
+            t("qr2", now - 2),
           ]).rows,
         ),
-      ).toEqual(["ou1", "ru1", "rr2", "rr1", "qr1"]);
+      ).toEqual(["ou1", "qu1", "qr2", "qr1", "br1"]);
     });
 
-    it("holds a stale unread review behind Show more, but not a stale read one", () => {
+    it("holds a stale unread thread behind Show more, but not a stale read one", () => {
       const selection = select([
         ...[1, 2, 3, 4, 5].map((n) => t(`ou${n}`, now - n)),
-        t("ru1", stale),
-        t("rr1", stale),
+        t("qu1", stale),
+        t("qr1", stale),
       ]);
       expect(ids(selection.rows)).toEqual(["ou1", "ou2", "ou3", "ou4", "ou5"]);
-      expect(ids(selection.more)).toEqual(["ru1"]);
+      expect(ids(selection.more)).toEqual(["qu1"]);
     });
 
     it("never ages a pending question card or approval", () => {
-      // A stale question with a live card still ranks as a question: it
-      // leads a fresh read review, which an aged-out decision would not.
+      // A stale question with a live card still ranks as needs-input: it leads
+      // a fresh read complete thread, which an aged-out decision would not.
       expect(
         ids(
           select([
             t("qr1", now - 30 * DAY_MS, { hasPendingInteraction: true }),
-            t("rr1", now - 1),
+            t("or1", now - 1),
           ]).rows,
         ),
-      ).toEqual(["qr1", "rr1"]);
+      ).toEqual(["qr1", "or1"]);
     });
 
     it("lets go of more than ten stale threads without a recency cut", () => {
       const threads = [
-        ...Array.from({ length: 12 }, (_, i) => t(`ru${i}`, stale - i)),
-        t("qu1", now - 1),
+        ...Array.from({ length: 12 }, (_, i) => t(`qu${i}`, stale - i)),
+        t("bu1", now - 1),
       ];
       // Once stale, they're trimmed as threads not blocked on you.
       expect(ids(select(threads).rows)).toEqual([
+        "bu1",
+        "qu0",
         "qu1",
-        "ru0",
-        "ru1",
-        "ru2",
-        "ru3",
+        "qu2",
+        "qu3",
       ]);
     });
 
     it("doesn't focus on a workstream whose only blocked thread is stale", () => {
       const selection = select(
-        [t("rr1", stale, { sectionId: "sec_b" }), t("qu1", now - 1)],
+        [t("br1", stale, { sectionId: "sec_b" }), t("qu1", now - 1)],
         new Set(["sec_b"]),
       );
       expect(selection.focused).toBe(false);
-      expect(ids(selection.rows)).toEqual(["qu1", "rr1"]);
+      expect(ids(selection.rows)).toEqual(["qu1", "br1"]);
     });
 
     it("ages a thread once more than the window has passed since its turn", () => {
       const quiet = { hasPendingInteraction: false, latestAttentionAt: 0 };
-      expect(agedKind(quiet, "review", UP_NEXT_STALE_AFTER_MS)).toBe("review");
-      expect(agedKind(quiet, "question", UP_NEXT_STALE_AFTER_MS + 1)).toBe(
+      expect(agedKind(quiet, "blocked", UP_NEXT_STALE_AFTER_MS)).toBe(
+        "blocked",
+      );
+      expect(agedKind(quiet, "needs-input", UP_NEXT_STALE_AFTER_MS + 1)).toBe(
         "other",
       );
       expect(UP_NEXT_STALE_AFTER_MS).toBe(7 * DAY_MS);
@@ -614,13 +613,13 @@ describe("selectUpNext", () => {
       expect(upNext(quiet, { shown: 2 })).toEqual(["qu1", "or1"]);
       // Threads blocked on you don't grow the list past that count.
       const blocked = [
-        t("qu1", 10),
-        t("qr1", 9),
-        t("qr2", 8),
-        t("rr1", 7),
+        t("bu1", 10),
+        t("br1", 9),
+        t("br2", 8),
+        t("qr1", 7),
         t("or1", 6),
       ];
-      expect(upNext(blocked, { shown: 2 })).toEqual(["qu1", "qr1"]);
+      expect(upNext(blocked, { shown: 2 })).toEqual(["bu1", "br1"]);
     });
 
     it("leaves the trimmed unread threads behind Show more", () => {
@@ -647,16 +646,15 @@ describe("selectUpNext", () => {
     });
 
     it("ranks by kind alone when unread threads don't lead", () => {
-      const threads = [t("ou1", 200), t("ru1", 100), t("qr1", 90)];
-      // Unread leads every read thread by default, and a thread blocked on you
-      // leads the unread ones.
-      expect(upNext(threads)).toEqual(["ru1", "ou1", "qr1"]);
-      // Turned off, kind alone decides, so a read question comes before an
-      // unread review and unread only breaks a kind's tie. A Waiting thread
-      // stays out either way.
+      const threads = [t("ou1", 200), t("qu1", 100), t("br1", 90)];
+      // Unread leads every read thread by default, and blocked/needs-input
+      // lead complete within unread.
+      expect(upNext(threads)).toEqual(["qu1", "ou1", "br1"]);
+      // Turned off, kind alone decides, so a read blocked thread comes before
+      // an unread needs-input thread. A Waiting thread stays out either way.
       expect(
         upNext([...threads, t("wu1", 300)], { unreadFirst: false }),
-      ).toEqual(["qr1", "ru1", "ou1"]);
+      ).toEqual(["br1", "qu1", "ou1"]);
     });
 
     it("holds trimmed unread threads behind Show more even when they don't lead", () => {
@@ -676,14 +674,14 @@ describe("selectUpNext", () => {
     });
 
     it("moves threads whose turn ended within the window above older ones", () => {
-      const threads = [t("qr1", ago(30)), t("rr1", ago(2)), t("or1", ago(1))];
-      // Without a window the read question leads on kind alone.
-      expect(upNext(threads)).toEqual(["qr1", "rr1", "or1"]);
+      const threads = [t("br1", ago(30)), t("qr1", ago(2)), t("or1", ago(1))];
+      // Without a window the read blocked thread leads on kind alone.
+      expect(upNext(threads)).toEqual(["br1", "qr1", "or1"]);
       // A day and a quarter old, it falls behind both fresh threads, which
       // keep the usual order between them.
       expect(
         upNext(threads, { freshWithinMs: UP_NEXT_FRESH_WINDOWS["1d"] }),
-      ).toEqual(["rr1", "or1", "qr1"]);
+      ).toEqual(["qr1", "or1", "br1"]);
     });
 
     it("counts a thread still inside its window as fresh", () => {
@@ -837,13 +835,13 @@ describe("withPendingQuestions", () => {
     const raw = [stale, plain];
 
     // Without durable pending questions, the 8-day-old read thread ages out.
-    expect(agedKind(stale, "question", now)).toBe("other");
+    expect(agedKind(stale, "needs-input", now)).toBe("other");
 
     // With its id in pendingQuestions, it stays pending and never ages out.
     const enriched = withPendingQuestions(raw, ["qr1"]);
     expect(enriched[0]!.hasPendingInteraction).toBe(true);
     expect(enriched[1]).toBe(plain);
-    expect(agedKind(enriched[0]!, "question", now)).toBe("question");
+    expect(agedKind(enriched[0]!, "needs-input", now)).toBe("needs-input");
 
     // Structural sharing: repeated enrichment reuses the same wrapper object.
     const again = withPendingQuestions(raw, ["qr1"]);
@@ -855,7 +853,7 @@ describe("withPendingQuestions", () => {
 
     const projection = projectWorkstreams(enriched, sections, { now });
     const selection = selectUpNext(projection, {
-      kindOf: (item) => (item.hasPendingInteraction ? "question" : "other"),
+      kindOf: (item) => (item.hasPendingInteraction ? "needs-input" : "other"),
       now,
       fill: false,
     });

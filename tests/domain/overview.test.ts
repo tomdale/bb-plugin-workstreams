@@ -32,23 +32,25 @@ const analysis = (state: StoredAnalysis["state"]): StoredAnalysis => ({
 });
 
 const recap = (
-  state: "complete" | "review" | "waiting",
-  next: { title: string; message: string }[] = [],
+  state: "complete" | "waiting" | "blocked",
+  options: {
+    next?: { title: string; message: string }[];
+    review?: string[];
+  } = {},
 ) =>
   toRecap(
     recapInputSchema.parse({
       state,
       headline: "Shipped `abc1234`",
       latest: state === "waiting" ? [] : ["Reported result"],
-      ...(state === "review"
-        ? { review: ["Open the page", "Click Save"] }
-        : {}),
+      ...(options.review ? { review: options.review } : {}),
+      ...(state === "blocked" ? { unblock: ["Grant access"] } : {}),
       ...(state === "waiting"
         ? {
             timeout: 60,
             waitingAgents: [{ threadId: "w1", task: "Run evals" }],
           }
-        : { next }),
+        : { next: options.next ?? [] }),
     }),
     { id: "r1", turnId: "turn-1", at: 100 },
   );
@@ -70,7 +72,7 @@ describe("overviewStatus", () => {
 
   it("puts a failed turn ahead of its stored result", () => {
     const failed = thread({ status: "error" });
-    expect(overviewStatus(failed, workView(failed, analysis("review")))).toBe(
+    expect(overviewStatus(failed, workView(failed, analysis("complete")))).toBe(
       "failed",
     );
   });
@@ -98,15 +100,18 @@ describe("overviewStatus", () => {
 });
 
 describe("overviewRow", () => {
-  it("shows a review recap's headline, steps, and follow-ups", () => {
+  it("shows a complete recap's headline, optional review steps, and follow-ups", () => {
     const result = row(
       thread(),
       undefined,
-      recap("review", [{ title: "Ship it", message: "Ship it to main" }]),
+      recap("complete", {
+        review: ["Open the page", "Click Save"],
+        next: [{ title: "Ship it", message: "Ship it to main" }],
+      }),
     );
     expect(result).toMatchObject({
-      status: "review",
-      label: "Ready for review",
+      status: "complete",
+      label: "Complete",
       summary: "Shipped `abc1234`",
       recapId: "r1",
     });
@@ -126,7 +131,9 @@ describe("overviewRow", () => {
       row(
         thread(),
         undefined,
-        recap("complete", [{ title: "Next", message: "Do the next thing" }]),
+        recap("complete", {
+          next: [{ title: "Next", message: "Do the next thing" }],
+        }),
       ).next.archive,
     ).toBe(false);
     expect(
@@ -177,7 +184,7 @@ describe("overviewRow", () => {
 });
 
 describe("sortOverviewRows", () => {
-  it("lists rows by what they need, newest turn first within a status", () => {
+  it("lists rows by what they need, blocked before needs-input, newest turn first within a status", () => {
     const rows = sortOverviewRows([
       row(
         thread({ id: "done-old", latestAttentionAt: 1 }),
@@ -189,13 +196,13 @@ describe("sortOverviewRows", () => {
         analysis("complete"),
       ),
       row(thread({ id: "failed", status: "error" })),
-      row(thread({ id: "review" }), analysis("review")),
       row(thread({ id: "needs" }), analysis("needs-input")),
+      row(thread({ id: "blocked" }), analysis("blocked")),
       row(thread({ id: "waiting" }), undefined, recap("waiting")),
     ]);
     expect(rows.map((r) => r.thread.id)).toEqual([
+      "blocked",
       "needs",
-      "review",
       "failed",
       "working",
       "waiting",
@@ -211,14 +218,11 @@ describe("overviewCounts", () => {
   ) => statuses.map((status) => ({ status }));
 
   it("counts the threads and the ones waiting on the user", () => {
-    expect(
-      overviewCounts(rows("needs-input", "review", "review", "complete")),
-    ).toBe("4 threads. 1 needs you and 2 are ready for review.");
-    expect(overviewCounts(rows("needs-input", "needs-input"))).toBe(
-      "2 threads. 2 need you.",
+    expect(overviewCounts(rows("needs-input", "complete", "complete"))).toBe(
+      "3 threads. 1 needs you.",
     );
-    expect(overviewCounts(rows("review"))).toBe(
-      "1 thread. 1 is ready for review.",
+    expect(overviewCounts(rows("blocked", "needs-input"))).toBe(
+      "2 threads. 2 need you.",
     );
     expect(overviewCounts(rows("complete", "working"))).toBe("2 threads.");
   });

@@ -639,8 +639,8 @@ export class PostTurnPresenter {
                     ),
                   }
                 : {}),
-              ...(entry.document.verdict?.state
-                ? { state: entry.document.verdict.state }
+              ...(entry.document.verdict?.label
+                ? { label: entry.document.verdict.label }
                 : {}),
             },
           ];

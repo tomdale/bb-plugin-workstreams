@@ -91,7 +91,7 @@ async function mount(
               id: "r1",
               turnId: "t1",
               at: now,
-              state: "review",
+              state: "complete",
               headline: "Built the feed",
               latest: ["Tests pass"],
               review: ["Open the page"],
@@ -137,9 +137,7 @@ it("lists a workstream's top-level threads by status with summary and next steps
   const slot = await mount();
   await slot.findByRole("table", { name: "Threads in Alpha" });
   expect(slot.getByRole("heading", { level: 1 }).textContent).toBe("Alpha");
-  expect(
-    slot.getByText("4 threads. 1 needs you and 1 is ready for review."),
-  ).toBeTruthy();
+  expect(slot.getByText("4 threads. 1 needs you.")).toBeTruthy();
   expect(
     rows(slot).map(([status, title]) => [
       status!.textContent,
@@ -147,8 +145,8 @@ it("lists a workstream's top-level threads by status with summary and next steps
     ]),
   ).toEqual([
     ["Needs input", "Needs a decision"],
-    ["Ready for review", "Feed ready"],
     ["Working", "Still running"],
+    ["Complete", "Feed ready"],
     ["Complete", "Finished work"],
   ]);
   const asks = within(rowOf(slot, "Needs a decision"));

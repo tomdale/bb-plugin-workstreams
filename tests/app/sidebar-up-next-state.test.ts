@@ -32,7 +32,7 @@ function view(
     projection,
     {
       now,
-      kindOf: (t) => (t.hasPendingInteraction ? "question" : "other"),
+      kindOf: (t) => (t.hasPendingInteraction ? "needs-input" : "other"),
       focused,
     },
     active,

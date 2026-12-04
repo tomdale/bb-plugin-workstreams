@@ -41,9 +41,6 @@ describe("turnOutcome", () => {
     expect(turnOutcome(thread({ ...ended, work: "needs-input" }), AT)).toBe(
       "needs-input",
     );
-    expect(turnOutcome(thread({ ...ended, work: "review" }), AT)).toBe(
-      "review",
-    );
     expect(turnOutcome(thread({ ...ended, work: "complete" }), AT)).toBe(
       "complete",
     );
@@ -150,14 +147,14 @@ describe("wakeEvent", () => {
   const facts = { snooze, thread: thread(), children: [], now: AT + 1 };
 
   it("names the first enabled event, in settings order", () => {
-    const reviewed = thread({ latestAttentionAt: AT + 1, work: "review" });
-    expect(wakeEvent({ ...facts, thread: reviewed }, DEFAULT_WAKE_EVENTS)).toBe(
-      "review",
-    );
+    const completed = thread({ latestAttentionAt: AT + 1, work: "complete" });
+    expect(
+      wakeEvent({ ...facts, thread: completed }, DEFAULT_WAKE_EVENTS),
+    ).toBe("complete");
     expect(
       wakeEvent(
-        { ...facts, thread: reviewed },
-        { ...DEFAULT_WAKE_EVENTS, review: false },
+        { ...facts, thread: completed },
+        { ...DEFAULT_WAKE_EVENTS, complete: false },
       ),
     ).toBe(null);
   });
@@ -167,12 +164,15 @@ describe("wakeEvent", () => {
       thread({ id: "d", latestAttentionAt: AT + 1, work });
     expect(
       wakeEvent(
-        { ...facts, children: [child("needs-input")] },
+        { ...facts, children: [child("blocked")] },
         DEFAULT_WAKE_EVENTS,
       ),
     ).toBe("child-needs-input");
     expect(
-      wakeEvent({ ...facts, children: [child("review")] }, DEFAULT_WAKE_EVENTS),
+      wakeEvent(
+        { ...facts, children: [child("needs-input")] },
+        DEFAULT_WAKE_EVENTS,
+      ),
     ).toBe("child-needs-input");
     expect(
       wakeEvent(

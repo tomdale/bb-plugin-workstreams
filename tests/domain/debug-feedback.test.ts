@@ -41,7 +41,7 @@ function snapshot(
       digest: "User reported uneven row heights in compact mode.",
       recap: "Tightened sidebar row padding",
       revision: 1,
-      state: "review",
+      state: "complete",
       ask: "Check the screenshot in dark mode",
       reported: true,
       at: Date.parse("2026-04-10T18:25:00.000Z"),
@@ -53,7 +53,7 @@ function snapshot(
         id: "rec_1",
         turnId: "turn_1",
         at: Date.parse("2026-04-10T18:25:00.000Z"),
-        state: "review",
+        state: "complete",
         headline: "Tightened sidebar row padding",
         latest: ["Reduced vertical padding by 2px"],
         review: ["Inspect compact sidebar in dark mode"],
@@ -182,7 +182,7 @@ describe("debugFeedbackMessage", () => {
     );
     expect(body).toContain("- Settled title: Fix sidebar spacing");
     expect(body).toContain(
-      "- Latest recap: review: Tightened sidebar row padding",
+      "- Latest recap: complete: Tightened sidebar row padding",
     );
     expect(body).toContain(
       "[acme/web#42](https://github.com/acme/web/pull/42)",

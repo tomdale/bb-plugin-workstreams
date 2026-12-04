@@ -9,7 +9,7 @@ const channelThreadBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "review",
+    label: "PR review",
     headline:
       "Webhook relay PR patches one route and leaves the shared proxy exposed",
   },
@@ -101,7 +101,7 @@ const multiMessageDmBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "complete",
+    label: "Root cause",
     headline: "Identified why mention routing falls back to the support bot",
   },
   lead: "The workspace alias table maps the short handle to the older support integration before checking the engineering bot.",
@@ -140,7 +140,7 @@ const privateChannelBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "review",
+    label: "Audit",
     headline: "Scoped the feature flag audit to three remaining views",
   },
   lead: "Only three components still read the legacy preview flag after last month's cleanup.",
@@ -167,7 +167,6 @@ const multiModuleBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "complete",
     headline:
       "Migrated session cache invalidation to publish on commit instead of request end",
   },
@@ -222,7 +221,7 @@ const mixedAuditBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "review",
+    label: "Ready for review",
     headline:
       "Refresh-token rotation leaves child sessions active on token reuse",
   },
@@ -335,7 +334,6 @@ const shippedSummaryBrief: BriefDocument = {
   version: 2,
   kind: "brief",
   verdict: {
-    state: "complete",
     headline: "Persisted queued webhook deliveries across worker restarts",
   },
   lead: "Pending webhook jobs now write to SQLite before waiting on a concurrency slot and resume in arrival order on startup.",

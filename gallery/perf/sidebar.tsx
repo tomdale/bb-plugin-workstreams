@@ -48,7 +48,7 @@ const statuses: {
 }[] = [
   {},
   { thread: { status: "active", indicator: "runtime" } },
-  { state: "review", recap: "Opened a pull request with the new shortcuts" },
+  { state: "complete", recap: "Opened a pull request with the new shortcuts" },
   { state: "complete", recap: "Cut startup work from 420 ms to 180 ms" },
   { thread: { indicator: "waiting-for-input", hasPendingInteraction: true } },
   { thread: { status: "error", indicator: "unread-error" } },

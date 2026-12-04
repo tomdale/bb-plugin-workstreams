@@ -1059,7 +1059,7 @@ describe("PostTurnPresenter", () => {
         version: 2,
         kind: "brief",
         verdict: {
-          state: "complete",
+          label: "PR review",
           headline: "Approved frontend PR acme/web#41 with eight comments",
         },
         lead: "Submitted an APPROVE review on acme/web#41.",
@@ -1102,7 +1102,7 @@ describe("PostTurnPresenter", () => {
           {
             headline: "Approved frontend PR acme/web#41 with eight comments",
             lead: "Submitted an APPROVE review on acme/web#41.",
-            state: "complete",
+            label: "PR review",
           },
         ],
         pullRequests: [

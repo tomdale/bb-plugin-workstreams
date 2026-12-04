@@ -217,7 +217,7 @@ describe("runPresentation", () => {
 
   it("normalizes kind='brief', carries threadGoal, preserves review steps & artifacts, and strips duplicate recap links", async () => {
     const recap = {
-      state: "review" as const,
+      state: "complete" as const,
       headline: "Fixed retry ordering",
       latest: ["Moved clear() ahead of resume"],
       review: ["Confirm reconnect behavior"],
@@ -232,6 +232,7 @@ describe("runPresentation", () => {
       kind: "brief",
       plan: null,
       brief: {
+        verdictLabel: "Ready for review",
         verdictHeadline:
           "Reconnect now clears stale cache entries before resolving",
         lead: "To explain stale reads after fast reconnects, the agent audited the sync client and moved cache clearing ahead of resume.",
@@ -308,7 +309,7 @@ describe("runPresentation", () => {
       version: 2,
       kind: "brief",
       verdict: {
-        state: "review",
+        label: "Ready for review",
         headline: "Reconnect now clears stale cache entries before resolving",
       },
       lead: "To explain stale reads after fast reconnects, the agent audited the sync client and moved cache clearing ahead of resume.",
@@ -317,6 +318,9 @@ describe("runPresentation", () => {
         { label: "PR", url: "https://github.com/org/repo/pull/5" },
       ],
     });
+    expect(
+      (outcome.document as { verdict?: { state?: unknown } }).verdict?.state,
+    ).toBeUndefined();
     if (!isBriefDocument(outcome.document)) throw new Error("expected brief");
     // Missing review steps from recap.review are inserted right before Discussion.
     expect(outcome.document.modules.map((m) => m.type)).toEqual([
@@ -753,7 +757,7 @@ describe("runPresentation", () => {
         {
           headline: "Approved frontend PR acme/web#41",
           lead: "Submitted eight inline comments.",
-          state: "complete",
+          label: "PR review",
         },
       ],
       pullRequests: [

@@ -22,16 +22,12 @@ export const RECAP_TOOL = "WorkstreamsRecap";
 export const RECAP_REMINDER = `Your turn ended without a recap. Any answer you already gave is visible to the user: do not repeat it and do not add a reply block. Finish any remaining authorized work, then call ${RECAP_TOOL}, which the app draws as the card above the composer, and end the turn with one short line. Everything else belongs in the recap's fields, not in that line. Call ${RECAP_TOOL} once: calling it again with the same arguments means you are stuck, not finishing. If you need the user's input instead, ask through the available question-card tool; the question ends the turn.`;
 
 /**
- * How a turn's result stands: complete, awaiting review, waiting on an async
- * task, or blocked until the user intervenes. A turn that needs the user's
- * answer to a specific choice ends with a question card instead.
+ * How a turn's result stands: complete (including finished results ready for
+ * review), waiting on an async task, or blocked until the user intervenes. A
+ * turn that needs the user's answer to a specific choice ends with a question
+ * card instead.
  */
-export const RECAP_STATES = [
-  "complete",
-  "review",
-  "waiting",
-  "blocked",
-] as const;
+export const RECAP_STATES = ["complete", "waiting", "blocked"] as const;
 export type RecapState = (typeof RECAP_STATES)[number];
 
 /**
@@ -180,7 +176,7 @@ const recapFields = z
   .object({
     state: z.enum(RECAP_STATES),
     headline: line(80).describe(
-      "What this turn did, in past tense for complete and review, -ing for waiting, and naming the blocker for blocked; at most 80 characters",
+      "What this turn did, in past tense for complete, -ing for waiting, and naming the blocker for blocked; at most 80 characters",
     ),
     waitingAgents: z
       .array(waitingAgentSchema)
@@ -194,7 +190,7 @@ const recapFields = z
       .max(3)
       .default([])
       .describe(
-        "Completed results: required for review, optional for complete (a short answer needs none). Items can be strings or { text, detail } objects with optional secondary text. At most 120 characters each.",
+        "Completed results: optional for complete (a short answer needs none), optional for blocked to note what was tried. Items can be strings or { text, detail } objects with optional secondary text. At most 120 characters each.",
       ),
     timeout: z
       .number()
@@ -212,7 +208,7 @@ const recapFields = z
       .nullable()
       .optional()
       .describe(
-        "Required for review. Send each distinct action as its own array item; separate items render as a numbered list. Items can be strings or { text, detail } objects with optional secondary text. At most 160 characters each.",
+        "Complete state only: optional steps when a finished result awaits user inspection, testing, merging, or shipping. Send each distinct action as its own array item; separate items render as a numbered list. Items can be strings or { text, detail } objects with optional secondary text. At most 160 characters each.",
       ),
     unblock: z
       .array(unblockStepSchema)
@@ -226,14 +222,14 @@ const recapFields = z
       .max(8)
       .default([])
       .describe(
-        "Review state only: optional links to artifacts or pages explicitly being reviewed, as absolute file paths or HTTPS URLs. When a preview deployment covers the changes, include deep links to specific examples of the change on that preview deployment.",
+        "Complete state only: optional links to artifacts or pages explicitly being reviewed or handed off, as absolute file paths or HTTPS URLs. When a preview deployment covers the changes, include deep links to specific examples of the change on that preview deployment.",
       ),
     next: z
       .array(nextActionSchema)
       .max(3)
       .default([])
       .describe(
-        "Complete, review, and blocked only: one to three future requests or questions shown as buttons. Required except for a short factual answer that leaves nothing open; optional when blocked, where they resume the work once the user clears the blocker, such as a retry. Name a pull request that is unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision the user still owns; a step the reply names but nobody did; an optional improvement or unauthorized change the reply recommends; and for a handoff, how the destination reports back. Use { title, message, description? }: title is a short sentence-case button label of at most 28 characters, message supplies the follow-up request, and optional description holds longer context shown on hover and in the action menu. Keep button labels very short. Strings remain supported as the same short label and sent message.",
+        "Complete and blocked only: one to three future requests or questions shown as buttons. Required on complete except for a short factual answer that leaves nothing open; optional when blocked, where they resume the work once the user clears the blocker, such as a retry. Name a pull request that is unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision the user still owns; a step the reply names but nobody did; an optional improvement or unauthorized change the reply recommends; and for a handoff, how the destination reports back. Use { title, message, description? }: title is a short sentence-case button label of at most 28 characters, message supplies the follow-up request, and optional description holds longer context shown on hover and in the action menu. Keep button labels very short. Strings remain supported as the same short label and sent message.",
       ),
   })
   .strict();
@@ -260,11 +256,13 @@ const fullWaitingAgentSchema = waitingAgentSchema.extend({ task: line() });
  * State-specific requirements are enforced by recapInputSchema at execution.
  *
  * BB checks a call against this schema, which allows no other fields, while a
- * running session keeps the tool list it started with. A session started when
- * the headline was called `goal` still sends `goal`, so the advertised schema
- * accepts either name and `withHeadline` requires one of them at execution.
+ * running session keeps the tool list it started with. Sessions started before
+ * `goal` became `headline` or before `review` folded into `complete` still send
+ * those values, so the advertised schema accepts them and `withHeadline`
+ * normalizes them at execution.
  */
 export const recapToolSchema = recapFields.extend({
+  state: z.enum([...RECAP_STATES, "review"]),
   headline: recapFields.shape.headline.optional(),
   goal: line(80)
     .optional()
@@ -272,20 +270,26 @@ export const recapToolSchema = recapFields.extend({
 });
 
 /**
- * Sessions started before the headline had its name still call the tool with
- * the field they were given, `goal`; a running session keeps its tool list
- * until it restarts.
+ * Normalizes legacy tool inputs from already-running sessions: `goal` maps to
+ * `headline` and `state: "review"` maps to `state: "complete"`.
  */
 export function withHeadline(input: unknown): unknown {
   if (!input || typeof input !== "object" || Array.isArray(input)) return input;
-  const { goal, ...rest } = input as Record<string, unknown>;
-  if (goal === undefined || "headline" in rest) return input;
-  return { ...rest, headline: goal };
+  const record = input as Record<string, unknown>;
+  const hasLegacyGoal = record.goal !== undefined && !("headline" in record);
+  const hasLegacyState = record.state === "review";
+  if (!hasLegacyGoal && !hasLegacyState) return input;
+  const { goal, ...rest } = record;
+  return {
+    ...rest,
+    ...(hasLegacyGoal ? { headline: goal } : {}),
+    ...(hasLegacyState ? { state: "complete" } : {}),
+  };
 }
 
 /**
- * The state-specific contract checked before accepting a recap. A review
- * recap needs at least one result alongside its steps.
+ * The state-specific contract checked before accepting a recap. Completed
+ * turns may include optional review steps and artifact links.
  */
 export const recapInputSchema = z
   .discriminatedUnion("state", [
@@ -293,28 +297,11 @@ export const recapInputSchema = z
       state: z.literal("complete"),
       timeout: z.null().optional(),
       waitingAgents: z.array(z.never()).max(0).default([]),
-      review: z
-        .union([z.array(z.never()).max(0), z.literal("")])
-        .nullable()
-        .optional(),
+      review: recapFields.shape.review,
       // A short answer's headline states the answer and needs no results.
       latest: recapFields.shape.latest,
       unblock: z.array(z.never()).max(0).optional(),
-      links: z
-        .array(linkSchema)
-        .max(0, "Links are review targets and belong only in a review recap.")
-        .default([]),
-    }),
-    recapFields.extend({
-      state: z.literal("review"),
-      timeout: z.null().optional(),
-      waitingAgents: z.array(z.never()).max(0).default([]),
-      latest: recapFields.shape.latest.removeDefault().min(1),
-      review: z.union([
-        z.array(recapItemSchema(160)).min(1).max(3),
-        z.string().trim().min(1),
-      ]),
-      unblock: z.array(z.never()).max(0).optional(),
+      links: recapFields.shape.links,
     }),
     recapFields.extend({
       state: z.literal("waiting"),
@@ -327,7 +314,7 @@ export const recapInputSchema = z
         .optional(),
       links: z
         .array(linkSchema)
-        .max(0, "Links are review targets and belong only in a review recap.")
+        .max(0, "Links belong only in a complete recap.")
         .default([]),
       unblock: z.array(z.never()).max(0).optional(),
     }),
@@ -342,14 +329,14 @@ export const recapInputSchema = z
         .optional(),
       links: z
         .array(linkSchema)
-        .max(0, "Links are review targets and belong only in a review recap.")
+        .max(0, "Links belong only in a complete recap.")
         .default([]),
     }),
   ])
   .refine(
     (recap) => {
       const steps = reviewSteps(
-        recap.state === "review" ? recap.review : undefined,
+        recap.state === "complete" ? recap.review : undefined,
       );
       return (
         steps.length <= 3 && steps.every((step) => recapItemWithin(step, 160))
@@ -368,12 +355,15 @@ export const recapSchema = z
     id: z.string(),
     turnId: z.string(),
     at: z.number(),
-    state: z.enum(RECAP_STATES),
+    state: z.preprocess(
+      (value) => (value === "review" ? "complete" : value),
+      z.enum(RECAP_STATES),
+    ),
     headline: z.string(),
     waitingAgents: z.array(fullWaitingAgentSchema).optional(),
     latest: z.array(storedRecapItemSchema).default([]),
     timeout: z.number().optional(),
-    /** Review steps; empty unless the state is review. */
+    /** Optional review steps on a completed turn. */
     review: z.preprocess(
       (value) => storedRecapItems(value),
       z.array(storedRecapItemSchema),
@@ -411,9 +401,12 @@ function recapItemWithin(item: RecapItem, max: number): boolean {
   return visibleLength(text) <= max && visibleLength(detail ?? "") <= max;
 }
 
-function reviewSteps(review: string | ReviewStep[] | undefined): ReviewStep[] {
-  if (review === undefined) return [];
+function reviewSteps(
+  review: string | ReviewStep[] | null | undefined,
+): ReviewStep[] {
+  if (review === undefined || review === null) return [];
   if (Array.isArray(review)) return review;
+  if (!review.trim()) return [];
   if (review.startsWith("[")) {
     try {
       const parsed: unknown = JSON.parse(review);
@@ -451,14 +444,14 @@ export function toRecap(
         }
       : { waitingAgents: [] }),
     review:
-      input.state === "review"
+      input.state === "complete"
         ? reviewSteps(input.review).map(tidyRecapItem)
         : [],
     ...(input.state === "blocked"
       ? { unblock: input.unblock.map(tidyRecapItem) }
       : {}),
     links:
-      input.state === "review"
+      input.state === "complete"
         ? input.links.map((item) => ({ ...item, title: tidy(item.title) }))
         : [],
     next:
@@ -505,13 +498,25 @@ function tidyRecapItem(item: RecapItem): StoredRecapItem {
 /** Each recap state's status label (see `STATUS_LABEL`). */
 export const RECAP_STATE_LABEL: Record<RecapState, string> = {
   complete: "Complete",
-  review: "Ready for review",
   waiting: "Waiting",
   blocked: "Blocked",
 };
 
+/**
+ * The heading label a recap card shows. A completed turn that supplies review
+ * steps uses the Ready for review template label; every other recap uses its
+ * state label.
+ */
+export function recapDisplayLabel(
+  recap: Pick<Recap, "state" | "review">,
+): string {
+  if (recap.state === "complete" && recap.review.length > 0)
+    return "Ready for review";
+  return RECAP_STATE_LABEL[recap.state];
+}
+
 export function recapMarkdown(recap: Recap): string {
-  const state = RECAP_STATE_LABEL[recap.state];
+  const state = recapDisplayLabel(recap);
   const markdown = [
     `**${state}** · ${recap.headline}`,
     ...(recap.state === "waiting"
@@ -530,7 +535,7 @@ export function recapMarkdown(recap: Recap): string {
       : recap.review.length
         ? `\n**Review:**\n${recap.review.map((step) => `- ${reviewStepText(step)}`).join("\n")}`
         : null,
-    recap.state === "review" && recap.links.length
+    recap.state === "complete" && recap.links.length
       ? `\n${recap.links.map((link) => `[${link.title}](${link.location})`).join(" · ")}`
       : null,
     recap.next.length
@@ -560,14 +565,15 @@ export const RECAP_TOOL_DESCRIPTION =
  * register rather than reaching agents cut short.
  */
 export const RECAP_INSTRUCTIONS = `Finish authorized work, then report it with ${RECAP_TOOL} before you write the reply: the card comes from that call, so make it the turn's last tool call. The reply follows as the turn's last text, with nothing written after it. When required input or approval is missing, use the available question-card tool and wait instead, with the explanation in the reply before that card. Keep collaborating while requested work remains; an intermediate step is not completion.
-State describes the responsibilities this thread owns under the user's request. Work continuing elsewhere affects this recap only while this thread owns follow-up; a route that leaves the destination owning the follow-up is complete, and its next names how the destination reports back. Use complete when all work this thread owns is finished; review for a finished result awaiting inspection, testing, merging, or shipping; waiting only for an async task whose result this thread needs to resume owned work; blocked when you likely cannot continue unless the user intervenes, such as missing access, a broken environment, or conflicting requirements.
+State describes what this thread owns under the user's request. Work continuing elsewhere affects this recap only while this thread owns follow-up; a route that leaves the destination owning follow-up is complete, and its next names how the destination reports back. Use complete when owned work is finished, including results awaiting inspection, testing, merging, or shipping (add review steps and links then); waiting only for an async task whose result this thread needs to resume owned work; blocked when you likely cannot continue unless the user intervenes, such as missing access, a broken environment, or conflicting requirements.
 Write terse sentence-case inline Markdown without closing periods. Limits count visible text, not link targets. @thread:<id> mentions render as chips; lowercase commit hashes render as shortened commit links when bare or alone in backticks, not Markdown links.
-headline: purpose in past tense for complete/review, -ing for waiting, the blocker for blocked, at most 80 characters; a short factual answer states the answer itself and omits latest, review, links, and next.
-latest: 1–3 concrete results, most important first, about 12 words each; omit for a short answer. Advice states the recommendation itself, not an implemented change, and offers the action it proposes as Next. review: required for review state, 1–3 distinct steps to inspect or try the result and what to expect; UI steps include how to reach and exercise it. Items may be strings or { text, detail } with optional secondary detail; keep separate items, not semicolon-joined steps.
+headline: purpose in past tense for complete, -ing for waiting, the blocker for blocked, at most 80 characters; a short factual answer states the answer itself and omits latest, review, links, and next.
+latest: 1–3 concrete results, most important first, about 12 words each; omit for a short answer. Advice states the recommendation itself, not an implemented change, and offers the action it proposes as Next.
+review: optional on complete for results to inspect, test, merge, or ship; 1–3 distinct steps and what to expect (UI steps include how to reach and exercise it). Items may be strings or { text, detail }; keep separate items, not semicolon-joined.
 waiting: headline names the awaited task; timeout is required, a realistic polling interval in seconds. The card prompts a status check at expiry if the turn is still current. Add { threadId, task } per awaited agent in waitingAgents; with several, headline names their shared outcome. Omit latest, review, links, and next.
 blocked: unblock is required, 1–3 steps only the user can take; latest may say what was tried. Omit review and links. next is optional: requests that resume the work once the user clears the blocker, such as retrying.
-links: review targets only (absolute paths or HTTPS URLs); when a preview deployment covers the changes, link to specific examples on it; source files only for requested source review.
-next: required for complete and review; only a short factual answer with nothing left open omits it. Next names each thing the recap leaves open: a pull request unopened, unmerged, or awaiting review; a result only the user can check on their own machine or display; a decision they still own; a step named but not done; an optional improvement or unauthorized change you recommended; for a handoff, how the destination reports back. These are optional future requests, not blocking approval or automatic execution; an unauthorized action belongs here, not in a question card, unless the recap cannot stand without the answer. Do authorized continuations yourself. Prefer { title, message, description? }: a 2–4-word button label of at most 28 characters, the self-contained plain-text request it sends, at most 120 characters, and optional hover context of at most 120. A string is both label and request. Whitespace and closing periods are normalized. The user decides whether to archive the thread.
+links: complete only, for artifacts or pages being reviewed or handed off (absolute paths or HTTPS URLs); when a preview deployment covers the changes, link to specific examples on it; source files only for requested source review.
+next: required on complete; only a short factual answer with nothing left open omits it. Name each open item: a PR unopened, unmerged, or awaiting review; a result only the user can check locally; a decision they still own; a named step not done; an optional improvement or unauthorized change recommended; for a handoff, how the destination reports back. These are optional future requests, not blocking approval or automatic execution; an unauthorized action belongs here, not in a question card, unless the recap cannot stand without the answer. Do authorized continuations yourself. Prefer { title, message, description? }: 2–4-word label (<= 28 chars), self-contained plain-text request (<= 120 chars), optional hover context (<= 120). Strings remain supported. Whitespace and closing periods are normalized. The user decides whether to archive.
 Advice-only example: {"state":"complete","headline":"Recommended renaming the label","latest":["Renaming matches the stored value without changing execution"],"next":[{"title":"Rename the label","message":"Rename the setting label and add a regression test"}]}.`;
 
 /** How the agent's report of a turn reads as a status. */

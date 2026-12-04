@@ -28,13 +28,11 @@ describe("next-action instruction contract", () => {
   it.each([["recap tool", RECAP_INSTRUCTIONS]])(
     "requires optional follow-ups after completed work in the %s",
     (_, text) => {
-      expect(text).toMatch(/required for complete and review/);
+      expect(text).toMatch(/required on complete/);
       expect(text).toMatch(
         /only a short factual answer with nothing left open omits it/,
       );
-      expect(text).toMatch(
-        /a pull request unopened, unmerged, or awaiting review/,
-      );
+      expect(text).toMatch(/a PR unopened, unmerged, or awaiting review/);
       expect(text).toMatch(/a result only the user can check/);
       expect(text).toMatch(/a decision they still own/);
       expect(text).toMatch(/an optional improvement or unauthorized change/);
@@ -50,7 +48,7 @@ describe("next-action instruction contract", () => {
     "treats a route as complete in the %s",
     (_, text) => {
       expect(text).toContain(
-        "a route that leaves the destination owning the follow-up is complete",
+        "a route that leaves the destination owning follow-up is complete",
       );
       expect(text).toContain("how the destination reports back");
     },
@@ -318,8 +316,8 @@ describe("configure", () => {
       else expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
 
       const recap = !options.sideChat && !options.noRecap;
-      if (recap) expect(text).toContain("required for complete and review");
-      else expect(text).not.toContain("required for complete and review");
+      if (recap) expect(text).toContain("required on complete");
+      else expect(text).not.toContain("required on complete");
       if (recap) expect(text).toContain(RECAP_INSTRUCTIONS);
       else expect(text).not.toContain(RECAP_INSTRUCTIONS);
       expect(selected.includes("WorkstreamsRecap")).toBe(recap);

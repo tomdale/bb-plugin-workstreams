@@ -57,7 +57,12 @@ browserTest.skipIf(browserUnavailable)(
               return layout === "queue" ? (
                 <div data-test-card>
                   <ThreadCard
-                    card={{ kind: "needs", label: "Needs input", line: null }}
+                    card={{
+                      kind: "needs",
+                      tone: "needs-input",
+                      label: "Needs input",
+                      line: null,
+                    }}
                     threadId="thread"
                     files={null}
                     age="now"

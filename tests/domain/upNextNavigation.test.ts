@@ -14,7 +14,7 @@ const sections = [
   { id: "elsewhere", name: "Elsewhere" },
 ];
 const kindOf = (thread: { hasPendingInteraction: boolean }) =>
-  thread.hasPendingInteraction ? ("question" as const) : ("other" as const);
+  thread.hasPendingInteraction ? ("needs-input" as const) : ("other" as const);
 /** Up Next options; open questions never age, so the clock doesn't matter. */
 const options = { kindOf, now: 0 };
 const asking = (latestAttentionAt: number, sectionId = "ws") => ({

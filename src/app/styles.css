@@ -239,7 +239,7 @@
   color: var(--ws-failed-mark);
 }
 .ws-blocked {
-  color: var(--ws-needs-input-mark);
+  color: var(--ws-blocked-mark);
 }
 
 /* Dots: one per mark, solid while the row is unread and an open ring once
@@ -262,9 +262,6 @@
 }
 .ws-dot-needs-input {
   --ws-dot: var(--ws-needs-input-mark);
-}
-.ws-dot-review {
-  --ws-dot: var(--ws-review-mark);
 }
 .ws-dot-complete {
   --ws-dot: var(--ws-complete-mark);
@@ -1555,34 +1552,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 
 /* Header card for Turn Briefs: calm lifted surface and border tinted by the
-   thread's workstream accent when assigned (falling back to status tint or
-   neutral when unassigned). Only the header (status, headline, summary) sits
-   in the card; all modules below sit directly on BB's thread canvas. */
+   thread's workstream accent when assigned (neutral when unassigned). Only the
+   header (optional dynamic label, headline, summary) sits in the card; all
+   modules below sit directly on BB's thread canvas. */
 .ws-brief-header-card {
   --ws-brief-base: color-mix(in oklab, var(--foreground) 3%, var(--background));
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--ws-brief-base);
-}
-.ws-brief-header-card[data-tone="complete"] {
-  --ws-brief-accent: var(--ws-complete);
-}
-.ws-brief-header-card[data-tone="review"] {
-  --ws-brief-accent: var(--ws-review);
-}
-.ws-brief-header-card[data-tone="blocked"] {
-  --ws-brief-accent: var(--ws-needs-input);
-}
-.ws-brief-header-card[data-tone="waiting"] {
-  --ws-brief-accent: var(--ws-waiting);
-}
-.ws-brief-header-card[data-tone]:not([data-tone="neutral"]) {
-  border-color: color-mix(in oklab, var(--ws-brief-accent) 22%, var(--border));
-  background: color-mix(
-    in oklab,
-    var(--ws-brief-accent) 4.5%,
-    var(--ws-brief-base)
-  );
 }
 [data-ws-brief][data-ws-accented] .ws-brief-header-card {
   border-color: color-mix(in oklab, var(--ws-brief-ws) 24%, var(--border));
@@ -1591,13 +1568,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     var(--ws-brief-ws) 4.5%,
     var(--ws-brief-base)
   );
-}
-.ws-brief-state-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: currentColor;
-  flex-shrink: 0;
 }
 [data-ws-expanded-original] {
   margin-top: 8px;
@@ -2151,9 +2121,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     border-color: var(--ws-needs-input-border);
     background: var(--ws-needs-input-surface);
   }
-  .ws-surface[data-tone="review"] {
-    border-color: var(--ws-review-border);
-    background: var(--ws-review-surface);
+  .ws-surface[data-tone="blocked"] {
+    border-color: var(--ws-blocked-border);
+    background: var(--ws-blocked-surface);
   }
   .ws-surface[data-tone="complete"] {
     border-color: var(--ws-complete-border);

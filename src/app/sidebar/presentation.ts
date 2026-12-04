@@ -53,8 +53,8 @@ export function presentRow(
  * thread that its title doesn't already say, or null when nothing is known
  * and the row stays one line.
  *
- * - Needs input or Blocked: what the turn asks of the user.
- * - Ready for review, Waiting, or Complete: the turn's one-line result.
+ * - Blocked or Needs input: what the turn asks of the user.
+ * - Waiting or Complete: the turn's one-line result.
  * - Working, or a turn not yet analyzed: the thread's goal, which holds
  *   across turns, since the last turn's result no longer describes it.
  *

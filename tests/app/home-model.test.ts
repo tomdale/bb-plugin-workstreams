@@ -19,7 +19,7 @@ import { DAY_MS, projectWorkstreams } from "../../src/domain/project.ts";
 import { thread } from "../domain/fixtures.ts";
 
 const kindOf = (thread: { hasPendingInteraction: boolean }) =>
-  thread.hasPendingInteraction ? ("question" as const) : ("other" as const);
+  thread.hasPendingInteraction ? ("needs-input" as const) : ("other" as const);
 
 const now = 100 * DAY_MS;
 const sections = [

@@ -44,22 +44,6 @@ const recaps: Record<Recap["state"], Recap> = {
       { title: "Review the copy", message: "Review the release summary copy" },
     ],
   },
-  review: {
-    ...recapBase,
-    state: "review",
-    headline: "Prepared the release summary for review",
-    latest: ["The summary covers the receipt and discount changes"],
-    review: [
-      {
-        text: "Review the package list and migration instructions",
-        detail: "Confirm that each renamed option includes its replacement",
-      },
-      "Approve the release scope before publishing",
-    ],
-    next: [
-      { title: "Inspect the summary", message: "Inspect the release summary" },
-    ],
-  },
   waiting: {
     ...recapBase,
     state: "waiting",
@@ -84,7 +68,14 @@ const recaps: Record<Recap["state"], Recap> = {
 };
 
 type Preset =
-  "summary" | "goal-only" | "long" | "artifacts" | "hashes" | "next" | "agents";
+  | "summary"
+  | "review"
+  | "goal-only"
+  | "long"
+  | "artifacts"
+  | "hashes"
+  | "next"
+  | "agents";
 type AgentState = "all" | AgentView["tone"];
 
 const agentStates = [
@@ -120,6 +111,26 @@ function recapFor(
 ): Recap {
   const recap = recaps[state];
   switch (preset) {
+    case "review":
+      return {
+        ...recapBase,
+        state: "complete",
+        headline: "Prepared the release summary for review",
+        latest: ["The summary covers the receipt and discount changes"],
+        review: [
+          {
+            text: "Review the package list and migration instructions",
+            detail: "Confirm that each renamed option includes its replacement",
+          },
+          "Approve the release scope before publishing",
+        ],
+        next: [
+          {
+            title: "Inspect the summary",
+            message: "Inspect the release summary",
+          },
+        ],
+      };
     case "goal-only":
       return {
         ...recapBase,
@@ -173,7 +184,7 @@ function recapFor(
       };
     case "artifacts":
       return {
-        ...recap,
+        ...recapFor("review", "complete", waitingAgents),
         links: [
           {
             title: "Design system",
@@ -213,7 +224,7 @@ function recapFor(
       };
     case "next":
       return {
-        ...recap,
+        ...recapFor("review", "complete", waitingAgents),
         next: [
           {
             title: "Review the summary",
@@ -243,24 +254,28 @@ const variants: readonly {
   state: Recap["state"];
   note?: string;
 }[] = [
-  { label: "Release summary, review", preset: "summary", state: "review" },
+  {
+    label: "Release summary, ready for review",
+    preset: "review",
+    state: "complete",
+  },
   { label: "Release summary, complete", preset: "summary", state: "complete" },
   { label: "Release summary, waiting", preset: "summary", state: "waiting" },
   { label: "Release summary, blocked", preset: "summary", state: "blocked" },
   { label: "Goal only", preset: "goal-only", state: "complete" },
-  { label: "Long results and review", preset: "long", state: "review" },
+  { label: "Long results and review", preset: "long", state: "complete" },
   {
     label: "Artifacts and file locations",
     preset: "artifacts",
-    state: "review",
+    state: "complete",
   },
   {
     label: "Commit hashes",
     preset: "hashes",
-    state: "review",
+    state: "complete",
     note: "Shortened commit hashes open the Commit side-panel tab in BB.",
   },
-  { label: "Multiple next actions", preset: "next", state: "review" },
+  { label: "Multiple next actions", preset: "next", state: "complete" },
   { label: "Awaited agent states", preset: "agents", state: "waiting" },
 ];
 
@@ -357,7 +372,7 @@ export const recapExample: GalleryExample = {
   source: `import { RecapCardPreview } from "../../src/app/composer/RecapCard";
 import type { Recap } from "../../src/domain/recap";
 
-const recap: Recap = ${JSON.stringify(recapFor("hashes", "review", []), null, 2)};
+const recap: Recap = ${JSON.stringify(recapFor("hashes", "complete", []), null, 2)};
 
 <RecapCardPreview recap={recap} layout="full" showArchive={false} />
 

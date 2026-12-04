@@ -136,12 +136,17 @@ it("marks a decision as needs you everywhere, Up Next included", () => {
   );
 });
 
-it("marks a review verdict as ready for review", () => {
-  const work = workView(thread, analysis("review"));
+it("treats a blocked verdict as Blocked ahead of needs-input", () => {
+  const work = workView(thread, analysis("blocked"));
   expect(hasStatusMark(thread, work)).toBe(true);
   expect(presentRow(thread, work, options).slotMark).toEqual({
-    kind: "review",
-    label: "Ready for review",
+    kind: "blocked",
+    label: "Blocked",
+  });
+  const pendingWithBlocked = { ...thread, hasPendingInteraction: true };
+  expect(presentRow(pendingWithBlocked, work, options).slotMark).toEqual({
+    kind: "blocked",
+    label: "Blocked",
   });
 });
 
@@ -163,7 +168,7 @@ it("marks a waiting turn as Waiting and a blocked one as Blocked", () => {
 });
 
 it("marks a failed turn over a verdict, and working over everything", () => {
-  const work = workView(thread, analysis("review"));
+  const work = workView(thread, analysis("blocked"));
   const failed = sidebarThread("f", {
     title: "Task",
     indicator: "unread-error",
@@ -216,7 +221,7 @@ it("gives a Full row the most useful line for the thread's status", () => {
     expect(rowDetail(thread, stored(state))).toBe("Shipped it");
   }
   // The turn's result once it finished, wherever the thread stands.
-  for (const state of ["review", "waiting", "complete"] as const)
+  for (const state of ["waiting", "complete"] as const)
     expect(rowDetail(thread, stored(state, { ask: "Pick a region" }))).toBe(
       "Shipped it",
     );
@@ -250,8 +255,8 @@ it("names the status of a Full row with nothing else to say", () => {
     "Failed",
   );
   expect(
-    rowDetail(thread, workView(thread, { ...analysis("review"), recap: "" })),
-  ).toBe("Ready for review");
+    rowDetail(thread, workView(thread, { ...analysis("complete"), recap: "" })),
+  ).toBe("Complete");
 });
 
 it("leaves a Full row one line when nothing is known", () => {

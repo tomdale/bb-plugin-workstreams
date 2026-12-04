@@ -128,7 +128,7 @@ describe("debug mode on", () => {
     expect(summary).toMatchObject({
       status: "ok",
       label: "Alpha parser",
-      summary: "review · no workstream",
+      summary: "complete · no workstream",
       threads: ["t1"],
     });
     // The same call settles the workstream: there is no separate

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export type SurfacePadding = "none" | "compact" | "card";
 export type SurfaceTone =
-  "neutral" | "recessed" | "failed" | "needsInput" | "review" | "complete";
+  "neutral" | "recessed" | "failed" | "blocked" | "needsInput" | "complete";
 export type SurfaceElement = "div" | "section" | "article" | "aside";
 
 export interface SurfaceProps extends HTMLAttributes<HTMLElement> {

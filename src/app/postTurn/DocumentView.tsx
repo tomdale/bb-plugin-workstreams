@@ -60,7 +60,6 @@ import {
   slackCompactTime,
   type SlackInline,
 } from "../../domain/postTurn/slackMrkdwn.ts";
-import { RECAP_STATE_LABEL } from "../../domain/recap.ts";
 import {
   exactPullRequestMention,
   isPullRequestRefLabel,
@@ -823,10 +822,10 @@ function Blocks({
                 mark={
                   <Glyph
                     path={INFO}
-                    className={`${MARK_CLASS} text-(--ws-review-text)`}
+                    className={`${MARK_CLASS} text-(--ws-info-text)`}
                   />
                 }
-                className="rounded-lg border border-(--ws-review-border) bg-(--ws-review-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered note in the C07 design */
+                className="rounded-lg border border-(--ws-info-border) bg-(--ws-info-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered note in the C07 design */
               >
                 <p className="m-0 [text-wrap:pretty]">
                   <Rich text={block.text} />
@@ -839,11 +838,11 @@ function Blocks({
                 key={i}
                 {...data}
                 data-doc-callout=""
-                className="rounded-lg border border-(--ws-review-border) bg-(--ws-review-surface) px-4 py-3" /* slop-ok: 1 Tom approved this bordered callout in the C11 design */
+                className="rounded-lg border border-(--ws-info-border) bg-(--ws-info-surface) px-4 py-3" /* slop-ok: 1 Tom approved this bordered callout in the C11 design */
               >
                 {block.label ? (
                   <p
-                    className={`m-0 font-medium text-(--ws-review-text) ${SECONDARY_CLASS}`}
+                    className={`m-0 font-medium text-(--ws-info-text) ${SECONDARY_CLASS}`}
                   >
                     <Rich text={block.label} />
                   </p>
@@ -903,7 +902,7 @@ const FINDING_SEMANTICS: Record<FindingKind, { label: string; tone: string }> =
   {
     bug: { label: "Defect", tone: "text-(--ws-failed-text)" },
     risk: { label: "Risk", tone: "text-(--ws-needs-input-text)" },
-    question: { label: "Question", tone: "text-(--ws-review-text)" },
+    question: { label: "Question", tone: "text-(--ws-info-text)" },
     fixed: { label: "Fixed", tone: "text-(--ws-complete-text)" },
     win: { label: "Verified", tone: "text-(--ws-complete-text)" },
     cause: { label: "Cause", tone: "text-muted-foreground" },
@@ -933,16 +932,6 @@ function headingRepeatsLabel(title: string, label: string): boolean {
   const stems = HEADING_LABEL_STEMS[normalizedLabel];
   return Boolean(stems?.some((stem) => normalizedTitle.includes(stem)));
 }
-
-const BRIEF_STATE_TEXT: Record<
-  NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
-  string
-> = {
-  complete: "text-(--ws-complete-text)",
-  review: "text-(--ws-review-text)",
-  waiting: "text-(--ws-waiting-text)",
-  blocked: "text-(--ws-needs-input-text)",
-};
 
 export type DocumentAction = {
   label: string;
@@ -1101,7 +1090,7 @@ function FindingsModule({
             );
             const stackNode = (
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-review-text))">
+                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-info-text))">
                   <Rich text={item.summary} />
                 </span>
                 {item.glance ? (
@@ -1405,7 +1394,7 @@ function ComparisonModule({
                 data-recommended={row.recommended ? "" : undefined}
                 className={
                   row.recommended
-                    ? "bg-[color-mix(in_oklab,var(--ws-brief-ws,var(--ws-review))_8%,transparent)]"
+                    ? "bg-[color-mix(in_oklab,var(--ws-brief-ws,var(--ws-info))_8%,transparent)]"
                     : undefined
                 }
               >
@@ -1553,9 +1542,9 @@ const EXCERPT_ANNOTATION_STYLE: Record<
     glyph: "!",
   },
   info: {
-    lineBg: "bg-(--ws-review-surface)",
-    bandBg: "bg-(--ws-review-surface) text-foreground/90",
-    marker: "text-(--ws-review-text)",
+    lineBg: "bg-(--ws-info-surface)",
+    bandBg: "bg-(--ws-info-surface) text-foreground/90",
+    marker: "text-(--ws-info-text)",
     glyph: "·",
   },
   win: {
@@ -1902,14 +1891,14 @@ function CaveatModule({
         <Glyph
           path={warning ? WARNING : INFO}
           className={`${MARK_CLASS} ${
-            warning ? "text-(--ws-needs-input-text)" : "text-(--ws-review-text)"
+            warning ? "text-(--ws-needs-input-text)" : "text-(--ws-info-text)"
           }`}
         />
       }
       className={`mt-4 rounded-lg border px-3.5 py-2.5 ${
         warning
           ? "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)"
-          : "border-(--ws-review-border) bg-(--ws-review-surface)"
+          : "border-(--ws-info-border) bg-(--ws-info-surface)"
       }`} /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
     >
       <div className="ws-t-detail min-w-0">
@@ -2574,41 +2563,31 @@ function BriefView({
   const style = (
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
-  const state = document.verdict?.state;
-  const stateWord = state ? RECAP_STATE_LABEL[state] : null;
-  const toneClass = state ? BRIEF_STATE_TEXT[state] : "text-(--ws-review-text)";
+  const label = document.verdict?.label?.trim() || null;
   const headline = document.verdict?.headline ?? null;
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
   const hasBody = document.modules.length > 0 || showArtifacts;
-  const hasTopRow = Boolean(stateWord || workstream?.name || original);
-  const tone = state ?? "neutral";
+  const hasTopRow = Boolean(label || original);
   return (
     <section
       data-ws-document=""
       data-ws-brief=""
       data-ws-accented={accented ? "" : undefined}
-      data-tone={tone}
       style={style}
       className="ws-t-body @container/doc min-w-0 text-foreground [overflow-wrap:anywhere]"
     >
       <header
         data-doc-brief-header=""
-        data-tone={tone}
         className="ws-brief-header-card px-4 py-3.5"
       >
         {hasTopRow ? (
           <div className="flex min-w-0 items-center justify-between gap-3">
-            {stateWord ? (
+            {label ? (
               <span
-                data-doc-verdict=""
-                className={`ws-t-label inline-flex items-center gap-1.5 whitespace-nowrap ${toneClass}`}
+                data-doc-verdict-label=""
+                className="ws-t-label min-w-0 flex-1 truncate text-muted-foreground"
               >
-                <span aria-hidden="true" className="ws-brief-state-dot" />
-                {stateWord}
-              </span>
-            ) : workstream?.name ? (
-              <span className="ws-workstream-name ws-t-label min-w-0 flex-1 truncate">
-                {workstream.name}
+                {label}
               </span>
             ) : (
               <span />

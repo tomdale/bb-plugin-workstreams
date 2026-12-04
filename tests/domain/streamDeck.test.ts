@@ -9,7 +9,7 @@ const thread = {
   id: "thr_1",
   title: "Choosing key layout",
   workstream: { name: "Workstreams › Stream Deck", color: "#7fb4ff" },
-  mark: "review",
+  mark: "blocked",
   unread: false,
   onYou: true,
 };

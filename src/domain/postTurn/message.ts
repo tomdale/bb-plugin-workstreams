@@ -80,7 +80,7 @@ export const presentationPriorBriefSchema = z
   .object({
     headline: z.string().min(1).max(200),
     lead: z.string().max(400).optional(),
-    state: z.enum(RECAP_STATES).optional(),
+    label: z.string().max(60).optional(),
   })
   .strict();
 export type PresentationPriorBrief = z.infer<

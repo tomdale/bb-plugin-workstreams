@@ -199,7 +199,7 @@ export function mountThread(
   const status = kind === "error" ? "error" : "idle";
   const state = (
     {
-      review: "review",
+      review: "complete",
       complete: "complete",
       decision: "needs-input",
       blocked: "blocked",

@@ -12,7 +12,11 @@ const sections = [
 const ids = (rows: readonly { thread: { id: string } }[]) =>
   rows.map((row) => row.thread.id);
 const kindOf = (t: { id: string }): UpNextKind =>
-  t.id.startsWith("q") ? "question" : t.id.startsWith("r") ? "review" : "other";
+  t.id.startsWith("b")
+    ? "blocked"
+    : t.id.startsWith("q")
+      ? "needs-input"
+      : "other";
 
 function plan(threads: TestThread[], snoozed: string[] = []) {
   const projection = projectWorkstreams(threads, sections, {

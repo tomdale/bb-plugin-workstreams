@@ -187,7 +187,7 @@ describe("idle analysis", () => {
     expect(analyses(w)[0]!.prompt).toContain("Fixed; tests pass.");
     expect(analyses(w)[0]!.model).toBe("openai/gpt-6.2-sol");
     const { analysis } = await state(w);
-    expect(analysis.t1).toMatchObject({ state: "review", revision: 500 });
+    expect(analysis.t1).toMatchObject({ state: "complete", revision: 500 });
   });
 
   it("drops a scheduled run when a new turn starts first", async () => {
@@ -395,7 +395,7 @@ describe("idle analysis", () => {
     const { analysis } = await state(w);
     expect(analysis.t1).toMatchObject({
       recap: "Fixed the parser.",
-      state: "review",
+      state: "complete",
       title: "Make onboarding easier to complete",
     });
     // A current result without an independent outcome is backfilled even

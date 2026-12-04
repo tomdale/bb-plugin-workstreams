@@ -11,7 +11,12 @@ export type QueueCard =
   | { kind: "recap"; recap: Recap }
   | { kind: "sent"; sent: Sent }
   | { kind: "working"; line: string | null }
-  | { kind: "needs"; label: string; line: string | null }
+  | {
+      kind: "needs";
+      tone: "blocked" | "needs-input";
+      label: string;
+      line: string | null;
+    }
   | { kind: "failed" }
   | { kind: "line"; label: string; line: string | null };
 
@@ -43,6 +48,7 @@ export function cardOf(
   if (status === "needs-input" || (status === "blocked" && !shown))
     return {
       kind: "needs",
+      tone: status,
       label: STATUS_LABEL[status],
       line:
         (work.kind === "current" ? work.analysis.ask : null) ??

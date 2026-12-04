@@ -4,9 +4,9 @@ import { colorCss, vividPalette, type Palette } from "./vivid.ts";
 
 export const COLOR_TOKENS = [
   "complete",
-  "review",
-  "waiting",
+  "blocked",
   "needsInput",
+  "waiting",
   "failed",
   "automatic",
 ] as const;
@@ -15,9 +15,9 @@ export type ColorToken = (typeof COLOR_TOKENS)[number];
 /** Each token's name in settings. */
 export const COLOR_TOKEN_LABEL: Record<ColorToken, string> = {
   complete: "Complete",
-  review: "Review",
-  waiting: "Waiting",
+  blocked: "Blocked",
   needsInput: "Needs input",
+  waiting: "Waiting",
   failed: "Failed",
   automatic: "Automatic",
 };
@@ -25,9 +25,9 @@ export const COLOR_TOKEN_LABEL: Record<ColorToken, string> = {
 /** The CSS custom property that carries each token. */
 export const COLOR_TOKEN_VAR: Record<ColorToken, string> = {
   complete: "--ws-complete",
-  review: "--ws-review",
-  waiting: "--ws-waiting",
+  blocked: "--ws-blocked",
   needsInput: "--ws-needs-input",
+  waiting: "--ws-waiting",
   failed: "--ws-failed",
   automatic: "--ws-automatic",
 };
@@ -98,9 +98,9 @@ export type ColorChoice = z.infer<typeof colorChoiceSchema>;
 /** Each default follows its matching BB semantic color. */
 export const DEFAULT_COLORS = {
   complete: { kind: "default" },
-  review: { kind: "default" },
-  waiting: { kind: "default" },
+  blocked: { kind: "default" },
   needsInput: { kind: "default" },
+  waiting: { kind: "default" },
   failed: { kind: "default" },
   automatic: { kind: "default" },
 } as const satisfies Record<ColorToken, ColorChoice>;
@@ -108,9 +108,9 @@ export const DEFAULT_COLORS = {
 /** The semantic BB theme color for each default token. */
 export const THEME_MATCH: Record<ColorToken, ThemeColor> = {
   complete: "success",
-  review: "timeline-accent",
-  waiting: "pr-merged",
+  blocked: "destructive",
   needsInput: "attention",
+  waiting: "pr-merged",
   failed: "destructive",
   automatic: "pr-merged",
 };

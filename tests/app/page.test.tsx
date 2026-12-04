@@ -104,7 +104,7 @@ async function mount(
               id: "r1",
               turnId: "t1",
               at: now,
-              state: "review",
+              state: "complete",
               headline: "Built the feed",
               latest: ["Tests pass"],
               review: ["Open the page"],

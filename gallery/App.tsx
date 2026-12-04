@@ -102,7 +102,7 @@ function IntroductionPreview() {
           id: "gallery-introduction",
           turnId: "gallery-local",
           at: 0,
-          state: "review",
+          state: "complete",
           headline: "Prepared the release summary",
           latest: [{ text: "Grouped results with their review steps" }],
           review: [

@@ -72,7 +72,12 @@ export type { StoredAnalysis } from "../domain/analysis.ts";
 
 function readResult(json: string): StoredAnalysis | undefined {
   try {
-    return JSON.parse(json) as StoredAnalysis;
+    const parsed = JSON.parse(json) as Omit<StoredAnalysis, "state"> & {
+      state?: string;
+    };
+    if (parsed && parsed.state === "review")
+      return { ...parsed, state: "complete" };
+    return parsed as StoredAnalysis;
   } catch {
     return undefined;
   }

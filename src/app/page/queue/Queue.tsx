@@ -648,7 +648,12 @@ export function Queue({
             key: id,
             frame: threadFrame(
               id === thread?.id && pendingQuestion
-                ? { kind: "needs", label: "Needs input", line: null }
+                ? {
+                    kind: "needs",
+                    tone: "needs-input",
+                    label: "Needs input",
+                    line: null,
+                  }
                 : shownCard,
             ),
             node: (

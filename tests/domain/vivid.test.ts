@@ -116,7 +116,7 @@ describe("vivid colors", () => {
       ...DEFAULT_COLORS,
       vivid: true,
       complete: { kind: "theme", color: "timeline-accent" },
-      review: { kind: "theme", color: "success" },
+      blocked: { kind: "theme", color: "success" },
       failed: { kind: "custom", color: "#123456" },
     };
     for (const dark of [false, true]) {
@@ -127,7 +127,7 @@ describe("vivid colors", () => {
       const palettes = { [dark ? "dark" : "light"]: paints };
       const css = colorTokenCss(colors, palettes);
       const swapped = colorTokenCss(
-        { ...colors, complete: colors.review, review: colors.complete },
+        { ...colors, complete: colors.blocked, blocked: colors.complete },
         palettes,
       );
       const declarations = (text: string, token: string) =>
@@ -140,9 +140,9 @@ describe("vivid colors", () => {
             `${m[1] ?? ""}: ${m[2]!.replaceAll(`--ws-${token}`, "--TOKEN")}`,
         );
       expect(declarations(css, "complete")).toEqual(
-        declarations(swapped, "review"),
+        declarations(swapped, "blocked"),
       );
-      expect(declarations(css, "review")).toEqual(
+      expect(declarations(css, "blocked")).toEqual(
         declarations(swapped, "complete"),
       );
       expect(declarations(css, "failure")).toEqual(

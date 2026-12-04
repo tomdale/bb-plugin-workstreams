@@ -46,9 +46,8 @@ export function isStreamDeckCommand(
 /** The sidebar marks a Stream Deck key draws, in the sidebar's precedence. */
 export const STREAM_DECK_MARKS = [
   "failed",
-  "needs-input",
   "blocked",
-  "review",
+  "needs-input",
   "complete",
 ] as const;
 export type StreamDeckMark = (typeof STREAM_DECK_MARKS)[number];
@@ -64,7 +63,7 @@ export type StreamDeckThread = {
   /** The mark the sidebar row shows before the title, or null for none. */
   readonly mark: StreamDeckMark | null;
   readonly unread: boolean;
-  /** A question, blocker, or review waits on the user (see `waitsOnUser`). */
+  /** Blocked or needing input: waits on the user (see `waitsOnUser`). */
   readonly onYou: boolean;
 };
 

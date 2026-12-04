@@ -241,9 +241,9 @@ const GROUPS = {
   colors: {
     vivid: [z.boolean(), true],
     complete: [colorChoiceSchema, DEFAULT_COLORS.complete],
-    review: [colorChoiceSchema, DEFAULT_COLORS.review],
-    waiting: [colorChoiceSchema, DEFAULT_COLORS.waiting],
+    blocked: [colorChoiceSchema, DEFAULT_COLORS.blocked],
     needsInput: [colorChoiceSchema, DEFAULT_COLORS.needsInput],
+    waiting: [colorChoiceSchema, DEFAULT_COLORS.waiting],
     failed: [colorChoiceSchema, DEFAULT_COLORS.failed],
     automatic: [colorChoiceSchema, DEFAULT_COLORS.automatic],
   },

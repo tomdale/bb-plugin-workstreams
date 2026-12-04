@@ -31,9 +31,8 @@ const NOTICE_TEXT: Record<Notice, string> = {
 
 /** The sidebar's mark colors, as they read on a black key. */
 export const MARK_COLOR: Record<StreamDeckMark, string> = {
+  blocked: "#f85149",
   "needs-input": "#f5a524",
-  blocked: "#f5a524",
-  review: "#4c9aff",
   complete: "#3fb950",
   failed: "#f85149",
 };
@@ -295,16 +294,23 @@ export function waitingCount(snapshot: StreamDeckSnapshot): number {
 }
 
 /**
- * The Next key: how many Up Next threads are unread or wait on you, amber
- * when one is blocked on you, over the words "Up Next". A dash stands in for
- * the count until the first snapshot arrives.
+ * The Next key: how many Up Next threads are unread or wait on you, red when
+ * one is blocked, amber when one needs input, over the words "Up Next". A dash
+ * stands in for the count until the first snapshot arrives.
  */
 export function nextKey(snapshot: StreamDeckSnapshot | null): string {
   const count = snapshot ? waitingCount(snapshot) : 0;
-  const blocked =
-    snapshot !== null && upNextThreads(snapshot).some((thread) => thread.onYou);
+  const threads = snapshot ? upNextThreads(snapshot) : [];
+  const hasBlocked = threads.some((thread) => thread.mark === "blocked");
+  const hasOnYou = threads.some((thread) => thread.onYou);
   const fill =
-    count === 0 ? "#4a4f57" : blocked ? MARK_COLOR["needs-input"] : "#ffffff";
+    count === 0
+      ? "#4a4f57"
+      : hasBlocked
+        ? MARK_COLOR.blocked
+        : hasOnYou
+          ? MARK_COLOR["needs-input"]
+          : "#ffffff";
   return svg(
     KEY,
     KEY,

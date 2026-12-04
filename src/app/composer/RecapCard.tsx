@@ -38,7 +38,7 @@ import { useSharedServerStateSelector } from "../serverState.ts";
 import {
   fileTarget,
   itemParts,
-  RECAP_STATE_LABEL,
+  recapDisplayLabel,
   recapSegments,
   type Recap,
   type RecapFiles,
@@ -106,12 +106,6 @@ export const ACCENT: Record<
     rules: "[&>section+section]:border-(--ws-waiting-rule)",
     footer: "border-(--ws-waiting-rule) bg-(--ws-waiting-footer)",
   },
-  review: {
-    card: "border-(--ws-review-border) bg-(--ws-review-surface)",
-    text: "text-(--ws-review-text)",
-    rules: "[&>section+section]:border-(--ws-review-rule)",
-    footer: "border-(--ws-review-rule) bg-(--ws-review-footer)",
-  },
   complete: {
     card: "border-(--ws-complete-border) bg-(--ws-complete-surface)",
     text: "text-(--ws-complete-text)",
@@ -119,10 +113,10 @@ export const ACCENT: Record<
     footer: "border-(--ws-complete-rule) bg-(--ws-complete-footer)",
   },
   blocked: {
-    card: "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)",
-    text: "text-(--ws-needs-input-text)",
-    rules: "[&>section+section]:border-(--ws-needs-input-rule)",
-    footer: "border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer)",
+    card: "border-(--ws-blocked-border) bg-(--ws-blocked-surface)",
+    text: "text-(--ws-blocked-text)",
+    rules: "[&>section+section]:border-(--ws-blocked-rule)",
+    footer: "border-(--ws-blocked-rule) bg-(--ws-blocked-footer)",
   },
 };
 
@@ -590,7 +584,7 @@ function StateLine({
         ACCENT[state].text,
       )}
     >
-      {RECAP_STATE_LABEL[state]}
+      {recapDisplayLabel(recap)}
       {age ? (
         <span className="ml-1 font-normal text-muted-foreground">{age}</span>
       ) : null}
@@ -801,17 +795,15 @@ export const RecapSummary = memo(function RecapSummary({
   const navigate = useBbNavigate();
   const compact = layout === "minimal";
   const body = compact ? COMPACT_BODY_CLASS : BODY_CLASS;
-  const review = recap.state === "review" && recap.review.length > 0;
+  const review = recap.state === "complete" && recap.review.length > 0;
   const unblock = recap.state === "blocked" ? (recap.unblock ?? []) : [];
   const blocked = unblock.length > 0;
   const working = recap.state === "waiting";
   // A short answer's complete recap has no results: the card is its title.
   const results = recap.latest.length > 0;
+  const hasLinks = recap.state === "complete" && recap.links.length > 0;
   const accent = ACCENT[recap.state];
-  const links =
-    review && recap.links.length > 0 ? (
-      <Links links={recap.links} files={files} />
-    ) : null;
+  const links = hasLinks ? <Links links={recap.links} files={files} /> : null;
   let rows: ReactNode;
   if (compact) {
     rows = working ? null : review ? (
@@ -823,12 +815,13 @@ export const RecapSummary = memo(function RecapSummary({
       <Row accent={accent.text}>
         <Steps items={unblock} />
       </Row>
-    ) : results ? (
+    ) : results || hasLinks ? (
       <Row accent={accent.text}>
-        <Results done={recap.latest} accent={accent.text} />
+        {results ? <Results done={recap.latest} accent={accent.text} /> : null}
+        {links}
       </Row>
     ) : null;
-  } else if (!working && !review && !blocked && !results) {
+  } else if (!working && !review && !blocked && !results && !hasLinks) {
     rows = null;
   } else {
     rows = (
@@ -840,8 +833,12 @@ export const RecapSummary = memo(function RecapSummary({
             accent={accent.text}
           >
             <Results done={recap.latest} accent={accent.text} />
+            {!review ? links : null}
           </Row>
         )}
+        {!working && !results && !review && hasLinks ? (
+          <Row accent={accent.text}>{links}</Row>
+        ) : null}
         {blocked ? (
           <Row label="To unblock" wide accent={accent.text}>
             <Steps items={unblock} />
@@ -1138,9 +1135,8 @@ const CROWN_BUTTON = `h-[26px] max-w-none shrink-0 whitespace-nowrap rounded-md 
 
 const NEXT_ACTION_ACCENT: Record<Recap["state"], string> = {
   waiting: "text-(--ws-waiting-text)",
-  review: "text-(--ws-review-text)",
   complete: "text-(--ws-complete-text)",
-  blocked: "text-(--ws-needs-input-text)",
+  blocked: "text-(--ws-blocked-text)",
 };
 
 function NextActionItem({

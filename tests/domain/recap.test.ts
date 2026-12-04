@@ -76,9 +76,9 @@ it("distinguishes recap selection from required user input", () => {
 
 it("scopes the attached recap policy to owned work and real completion", () => {
   expect(RECAP_INSTRUCTIONS).toContain(
-    "responsibilities this thread owns under the user's request",
+    "what this thread owns under the user's request",
   );
-  expect(RECAP_INSTRUCTIONS).toContain("all work this thread owns is finished");
+  expect(RECAP_INSTRUCTIONS).toContain("owned work is finished");
   expect(RECAP_INSTRUCTIONS).toContain(
     "Work continuing elsewhere affects this recap only while this thread owns follow-up",
   );
@@ -127,44 +127,38 @@ it("validates state-specific fields at execution", () => {
     required: string[];
     additionalProperties: boolean;
   }>;
-  expect(variants).toHaveLength(4);
+  expect(variants).toHaveLength(3);
   const branch = (state: string) =>
     variants.find((variant) => variant.properties.state?.const === state)!;
-  for (const state of ["complete", "review"]) {
-    expect(branch(state).properties).toHaveProperty("timeout");
-    expect(branch(state).properties).not.toHaveProperty("task");
-    expect(branch(state).additionalProperties).toBe(false);
-  }
-  // Review needs results; a short answer's complete recap may have none.
-  expect(branch("review").properties.latest?.minItems).toBe(1);
-  expect(branch("review").required).toContain("latest");
+  expect(branch("complete").properties).toHaveProperty("timeout");
+  expect(branch("complete").properties).not.toHaveProperty("task");
+  expect(branch("complete").additionalProperties).toBe(false);
   expect(branch("complete").properties.latest?.minItems).toBeUndefined();
   expect(branch("complete").required).not.toContain("latest");
-  expect(branch("review").required).toContain("review");
   expect(branch("waiting").required).not.toContain("task");
   expect(branch("waiting").required).toContain("timeout");
   expect(branch("waiting").properties).toHaveProperty("review");
   expect(branch("complete").properties).toHaveProperty("review");
   expect(branch("blocked").required).toContain("unblock");
   expect(branch("blocked").properties.unblock?.minItems).toBe(1);
-  const review = {
-    state: "review",
+  const completeWithReview = {
+    state: "complete",
     headline: "Finished work",
     latest: ["Tests passed"],
     review: "Check navigation",
   };
-  expect(recapInputSchema.safeParse(review).success).toBe(true);
+  expect(recapInputSchema.safeParse(completeWithReview).success).toBe(true);
 });
 
 it.each([undefined, null, []])("accepts empty unused arrays: %j", (empty) => {
-  for (const state of ["complete", "review", "waiting"] as const) {
+  for (const state of ["complete", "waiting"] as const) {
     const input = {
       state,
       headline:
         state === "waiting" ? "Running checks" : "Fixed recap validation",
       latest: state === "waiting" ? [] : ["Tests passed"],
       timeout: state === "waiting" ? 60 : undefined,
-      review: state === "review" ? ["Inspect the fix"] : empty,
+      review: empty,
     };
     expect(recapToolSchema.safeParse(input).success).toBe(true);
     const recap = toRecap(recapInputSchema.parse(input), {
@@ -175,18 +169,17 @@ it.each([undefined, null, []])("accepts empty unused arrays: %j", (empty) => {
     expect(recap.headline).toBe(
       state === "waiting" ? "Running checks" : "Fixed recap validation",
     );
-    if (state !== "review") expect(recap.review).toEqual([]);
+    expect(recap.review).toEqual([]);
   }
 });
 
-it.each(["complete", "review"] as const)(
-  "accepts ordinary recap input in the %s state",
-  (state) => {
+it("accepts ordinary recap input in the complete state, with or without review steps", () => {
+  for (const review of [undefined, "Inspect the result"] as const) {
     const input = {
-      state,
+      state: "complete" as const,
       headline: "Finished work",
       latest: ["Tests passed"],
-      ...(state === "review" ? { review: "Inspect the result" } : {}),
+      ...(review ? { review } : {}),
     };
     expect(recapInputSchema.safeParse(input).success).toBe(true);
     expect(recapToolSchema.safeParse(input).success).toBe(true);
@@ -196,12 +189,12 @@ it.each(["complete", "review"] as const)(
         turnId: "t",
         at: 1,
         ...input,
-        review: [],
+        review: review ? [review] : [],
         links: [],
       }).success,
     ).toBe(true);
-  },
-);
+  }
+});
 
 it("accepts empty review strings only when review is not required", () => {
   for (const state of ["complete", "waiting"] as const) {
@@ -215,16 +208,6 @@ it("accepts empty review strings only when review is not required", () => {
       }).success,
     ).toBe(true);
   }
-  for (const review of [undefined, null, [], "", "   "]) {
-    expect(
-      recapInputSchema.safeParse({
-        state: "review",
-        headline: "Fixed validation",
-        latest: ["Tests passed"],
-        review,
-      }).success,
-    ).toBe(false);
-  }
 });
 
 it("rejects substantive unused fields and unknown keys", () => {
@@ -235,11 +218,22 @@ it("rejects substantive unused fields and unknown keys", () => {
   };
   for (const patch of [
     { timeout: 60 },
-    { review: ["Inspect the fix"] },
-    { review: "Inspect the fix" },
+    { unblock: ["Fix credentials"] },
     { extra: [] },
   ])
     expect(recapInputSchema.safeParse({ ...complete, ...patch }).success).toBe(
+      false,
+    );
+  const blocked = {
+    state: "blocked",
+    headline: "Missing credentials",
+    unblock: ["Sign in"],
+  };
+  for (const patch of [
+    { review: ["Inspect the fix"] },
+    { review: "Inspect the fix" },
+  ])
+    expect(recapInputSchema.safeParse({ ...blocked, ...patch }).success).toBe(
       false,
     );
 });
@@ -387,28 +381,47 @@ it("opens paths inside the workspace there, and others through the host", () => 
   expect(fileTarget("/tmp/a.md", null)).toBeNull();
 });
 
-it("accepts links only for review recaps", () => {
-  const input = {
-    state: "complete",
-    headline: "Writing a report",
-    latest: ["Report is ready"],
-    links: [{ title: "Report", location: "/work/report.md" }],
-  };
-  expect(recapInputSchema.safeParse(input).success).toBe(false);
-  expect(recapInputSchema.parse({ ...input, links: [] }).links).toEqual([]);
+it("accepts links only for complete recaps", () => {
+  const links = [{ title: "Report", location: "/work/report.md" }];
   expect(
     recapInputSchema.parse({
-      ...input,
-      state: "review",
-      review: ["Read the report and check that the findings cover each risk"],
+      state: "complete",
+      headline: "Wrote a report",
+      latest: ["Report is ready"],
+      links,
     }).links,
-  ).toEqual(input.links);
+  ).toEqual(links);
+  expect(
+    recapInputSchema.parse({
+      state: "complete",
+      headline: "Wrote a report",
+      latest: ["Report is ready"],
+      review: ["Read the report and check that the findings cover each risk"],
+      links,
+    }).links,
+  ).toEqual(links);
+  expect(
+    recapInputSchema.safeParse({
+      state: "blocked",
+      headline: "Missing access",
+      unblock: ["Grant access"],
+      links,
+    }).success,
+  ).toBe(false);
+  expect(
+    recapInputSchema.safeParse({
+      state: "waiting",
+      headline: "Running checks",
+      timeout: 60,
+      links,
+    }).success,
+  ).toBe(false);
 });
 
-it("omits complete links from normalization and stored recap Markdown", () => {
+it("keeps complete links in normalization and renders them in recap Markdown", () => {
   const input = {
     state: "complete" as const,
-    headline: "Writing a report",
+    headline: "Wrote a report",
     latest: ["Report is ready"],
     links: [{ title: "Report", location: "/work/report.md" }],
   };
@@ -416,10 +429,8 @@ it("omits complete links from normalization and stored recap Markdown", () => {
     { ...input, next: [], waitingAgents: [] },
     { id: "r", turnId: "t", at: 1 },
   );
-  expect(recap.links).toEqual([]);
-  expect(recapMarkdown({ ...recap, links: input.links })).not.toContain(
-    "/work/report.md",
-  );
+  expect(recap.links).toEqual(input.links);
+  expect(recapMarkdown(recap)).toContain("/work/report.md");
 });
 
 it("enforces short sentence-case labels and keeps longer context in descriptions", () => {
@@ -462,14 +473,14 @@ it("enforces short sentence-case labels and keeps longer context in descriptions
   );
 });
 
-it("accepts next actions for complete and review, never for waiting", () => {
+it("accepts next actions for complete and blocked, never for waiting", () => {
   const next = ["Run the full test suite", "Open a pull request"];
-  for (const state of ["complete", "review"] as const) {
+  for (const review of [undefined, ["Try the theme toggle"]] as const) {
     const parsed = recapInputSchema.parse({
-      state,
+      state: "complete",
       headline: "Added dark mode",
       latest: ["Theme toggle works"],
-      ...(state === "review" ? { review: ["Try the theme toggle"] } : {}),
+      ...(review ? { review } : {}),
       next,
     });
     expect(parsed.next).toEqual(next);
@@ -558,9 +569,9 @@ it("reads a stored single review line as one step", () => {
   expect(recapSchema.parse({ ...stored, review: null }).review).toEqual([]);
 });
 
-it("keeps structured review steps and writes their expectations", () => {
+it("keeps structured review steps and labels them Ready for review in Markdown", () => {
   const input = recapInputSchema.parse({
-    state: "review",
+    state: "complete",
     headline: "Adding dark mode",
     latest: ["Theme toggle works"],
     review: [
@@ -573,6 +584,9 @@ it("keeps structured review steps and writes their expectations", () => {
     { text: "Open Appearance", detail: "Dark should be available" },
     "Reload Settings",
   ]);
+  expect(recapMarkdown(recap)).toContain(
+    "**Ready for review** · Adding dark mode",
+  );
   expect(recapMarkdown(recap)).toContain(
     "- Open Appearance\n  - Dark should be available",
   );
@@ -593,7 +607,7 @@ it("uses the goal as the single Waiting title", () => {
 
 it("rejects the retired step/expect item shape", () => {
   const parsed = recapInputSchema.safeParse({
-    state: "review",
+    state: "complete",
     headline: "Compatibility check",
     latest: [{ step: "Implemented generic items", expect: "Kept working" }],
     review: [{ step: "Run tests", expect: "All tests pass" }],
@@ -715,4 +729,34 @@ it("accepts a headline under either name, from sessions on either tool list", ()
   expect(
     recapInputSchema.safeParse(withHeadline({ state: "complete" })).success,
   ).toBe(false);
+});
+
+it("accepts legacy state: review from already-running sessions and stored recaps", () => {
+  const legacyCall = {
+    state: "review",
+    headline: "Built the preview",
+    latest: ["Rendered the card"],
+    review: ["Open the preview and verify layout"],
+    links: [{ title: "Preview", location: "https://example.com/preview" }],
+  };
+  expect(recapToolSchema.safeParse(legacyCall).success).toBe(true);
+  const parsed = recapInputSchema.parse(withHeadline(legacyCall));
+  expect(parsed.state).toBe("complete");
+  const recap = toRecap(parsed, { id: "r", turnId: "t", at: 1 });
+  expect(recap.state).toBe("complete");
+  expect(recap.review).toEqual(["Open the preview and verify layout"]);
+  expect(recap.links).toEqual(legacyCall.links);
+  expect(
+    recapSchema.parse({
+      id: "r",
+      turnId: "t",
+      at: 1,
+      state: "review",
+      headline: "Old stored review",
+      latest: [],
+      review: ["Check it"],
+      links: [],
+      next: [],
+    }).state,
+  ).toBe("complete");
 });

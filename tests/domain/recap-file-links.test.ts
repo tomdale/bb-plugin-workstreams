@@ -118,7 +118,7 @@ it("normalizes links in the recap's timeline Markdown as well as the card", () =
     id: "r1",
     turnId: "turn",
     at: 1,
-    state: "review",
+    state: "complete",
     headline: "Wrote [the plan](docs/My Plan.md)",
     latest: [
       {

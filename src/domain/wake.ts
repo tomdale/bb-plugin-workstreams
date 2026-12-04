@@ -20,9 +20,8 @@ import type { ThreadSnooze } from "./snooze.ts";
 
 /** Every wake event, grouped and ordered as settings lists them. */
 export const WAKE_EVENTS = [
-  { id: "needs-input", group: "thread", label: "Needs input" },
   { id: "blocked", group: "thread", label: "Blocked" },
-  { id: "review", group: "thread", label: "Ready for review" },
+  { id: "needs-input", group: "thread", label: "Needs input" },
   { id: "complete", group: "thread", label: "Complete" },
   { id: "failed", group: "thread", label: "Failed" },
   { id: "send-failed", group: "thread", label: "Message fails to send" },
@@ -115,7 +114,7 @@ const isRunning = (thread: WakeThread) => RUNNING.has(thread.status);
 export function turnOutcome(
   thread: WakeThread,
   since: number,
-): "needs-input" | "blocked" | "review" | "complete" | null {
+): "blocked" | "needs-input" | "complete" | null {
   if (thread.status !== "idle" || thread.latestAttentionAt <= since)
     return null;
   if (thread.work === null || thread.work === "waiting") return null;
@@ -240,9 +239,7 @@ export function wakeEvent(
   if (
     children.some((child) => {
       const ended = turnOutcome(child, since);
-      return (
-        ended === "needs-input" || ended === "blocked" || ended === "review"
-      );
+      return ended === "blocked" || ended === "needs-input";
     })
   )
     raised.add("child-needs-input");

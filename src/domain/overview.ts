@@ -15,9 +15,8 @@ import { isRunning } from "./upNext.ts";
 
 /** A row's status, in the order rows are listed. */
 export const OVERVIEW_STATUSES = [
-  "needs-input",
   "blocked",
-  "review",
+  "needs-input",
   "failed",
   "working",
   "waiting",
@@ -150,7 +149,7 @@ export function overviewRow<T extends OverviewThread>(
     next: {
       prompt: null,
       steps:
-        shown.state === "review"
+        shown.state === "complete"
           ? shown.review.map(itemParts)
           : shown.state === "blocked"
             ? (shown.unblock ?? []).map(itemParts)
@@ -160,6 +159,7 @@ export function overviewRow<T extends OverviewThread>(
       archive:
         shown.state === "complete" &&
         actions.length === 0 &&
+        shown.review.length === 0 &&
         !hasActiveWork(thread),
     },
   };
@@ -177,20 +177,17 @@ export function sortOverviewRows<T extends OverviewThread>(
   );
 }
 
-/** The line under the workstream's name: "17 threads. 1 needs you and 3 are ready for review." Needs you counts Needs input and Blocked, as the header count does. */
+/** The line under the workstream's name: "17 threads. 1 needs you." Needs you counts Blocked and Needs input, as the header count does. */
 export function overviewCounts(
   rows: readonly { readonly status: OverviewStatus }[],
 ): string {
   const count = (status: OverviewStatus) =>
     rows.filter((row) => row.status === status).length;
   const total = `${rows.length} ${rows.length === 1 ? "thread" : "threads"}.`;
-  const needs = count("needs-input") + count("blocked");
-  const review = count("review");
-  const parts = [
-    needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : null,
-    review ? `${review} ${review === 1 ? "is" : "are"} ready for review` : null,
-  ].filter((part) => part !== null);
-  return parts.length ? `${total} ${parts.join(" and ")}.` : total;
+  const needs = count("blocked") + count("needs-input");
+  return needs
+    ? `${total} ${needs} ${needs === 1 ? "needs" : "need"} you.`
+    : total;
 }
 
 /** The message a next action sends, and the label its button shows. */

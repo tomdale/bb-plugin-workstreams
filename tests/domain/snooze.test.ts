@@ -237,10 +237,10 @@ describe("preferences", () => {
     const prefs = parseSnoozePrefs({
       presets: [preset("a")],
       default: "a",
-      events: { complete: false, review: "yes" },
+      events: { complete: false, blocked: "yes" },
     });
     expect(prefs.events.complete).toBe(false);
-    expect(prefs.events.review).toBe(true);
+    expect(prefs.events.blocked).toBe(true);
     expect(prefs.events["checks-failed"]).toBe(true);
     // A change names only the events it turns on or off.
     const changed = applySnoozePrefsPatch(prefs, { events: { failed: false } });

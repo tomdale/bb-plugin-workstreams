@@ -73,12 +73,12 @@ describe("color choices", () => {
   it("validates color patches at the preferences boundary", () => {
     expect(
       prefsPatchSchema.safeParse({
-        colors: { review: { kind: "custom", color: "#336699" } },
+        colors: { blocked: { kind: "custom", color: "#336699" } },
       }).success,
     ).toBe(true);
     expect(
       prefsPatchSchema.safeParse({
-        colors: { review: { kind: "custom", color: "red;}" } },
+        colors: { blocked: { kind: "custom", color: "red;}" } },
       }).success,
     ).toBe(false);
     expect(
@@ -93,11 +93,13 @@ describe("color choices", () => {
       colors: {
         complete: { kind: "custom", color: "url(x)" },
         failed: { kind: "custom", color: "#aa0000" },
+        review: { kind: "custom", color: "#123456" },
       },
     });
     expect(prefs.colors.complete).toEqual(DEFAULT_COLORS.complete);
     expect(prefs.colors.failed).toEqual({ kind: "custom", color: "#aa0000" });
-    expect(prefs.colors.review).toEqual(DEFAULT_COLORS.review);
+    expect(prefs.colors.blocked).toEqual(DEFAULT_COLORS.blocked);
+    expect(prefs.colors).not.toHaveProperty("review");
     expect(prefs.colors.vivid).toBe(true);
     expect(parsePrefs({ colors: { vivid: "neon" } }).colors.vivid).toBe(true);
   });
@@ -107,13 +109,13 @@ describe("color choices", () => {
       colors: { waiting: { kind: "theme", color: "muted-foreground" } },
     });
     const next = mergePrefs(base, {
-      colors: { review: { kind: "custom", color: "#336699" } },
+      colors: { blocked: { kind: "custom", color: "#336699" } },
     });
     expect(next.colors.waiting).toEqual({
       kind: "theme",
       color: "muted-foreground",
     });
-    expect(next.colors.review).toEqual({ kind: "custom", color: "#336699" });
+    expect(next.colors.blocked).toEqual({ kind: "custom", color: "#336699" });
   });
 });
 
@@ -139,17 +141,17 @@ describe("colorTokenCss", () => {
       "--ws-complete-text: oklch(from var(--ws-complete) clamp(",
     );
     for (const step of STEPS) expect(css).toContain(`--ws-complete-${step}:`);
-    expect(css).toContain("--ws-review: var(--timeline-accent);");
+    expect(css).toContain("--ws-blocked: var(--destructive);");
   });
 
   it("uses BB's text twin for a theme color that has one, else derives", () => {
     const css = colorTokenCss({
       ...defaults,
-      review: { kind: "theme", color: "destructive" },
+      blocked: { kind: "theme", color: "destructive" },
       complete: { kind: "theme", color: "attention" },
     });
-    expect(css).toContain("--ws-review: var(--destructive);");
-    expect(css).toContain("--ws-review-text: var(--destructive-text);");
+    expect(css).toContain("--ws-blocked: var(--destructive);");
+    expect(css).toContain("--ws-blocked-text: var(--destructive-text);");
     expect(css).toContain("--ws-complete: var(--attention);");
     expect(css).toContain("--ws-complete-text: oklch(from var(--ws-complete)");
   });
@@ -162,7 +164,7 @@ describe("colorTokenCss", () => {
     });
     expect(css).toContain("--ws-complete: var(--success);");
     expect(css).toContain("--ws-complete-text: var(--success-foreground);");
-    expect(css).toContain("--ws-review: var(--timeline-accent);");
+    expect(css).toContain("--ws-blocked: var(--destructive);");
     expect(css).toContain("--ws-needs-input: var(--attention);");
     // A token the user set keeps that choice.
     expect(css).toContain("--ws-failed: #aa0000;");
@@ -172,14 +174,14 @@ describe("colorTokenCss", () => {
   it("resolves what each token draws with for its caption", () => {
     const colors: ColorPrefs = {
       ...defaults,
-      review: { kind: "theme", color: "warning" },
+      blocked: { kind: "theme", color: "warning" },
     };
     expect(resolveColor(colors, "complete")).toEqual({
       kind: "theme",
       color: "success",
       byDefault: true,
     });
-    expect(resolveColor(colors, "review")).toEqual({
+    expect(resolveColor(colors, "blocked")).toEqual({
       kind: "theme",
       color: "warning",
       byDefault: false,
@@ -195,20 +197,20 @@ describe("colorTokenCss", () => {
   });
 
   it("writes each appearance's vivid paints for every root in it", () => {
-    const blue = (L: number) => ({ L, C: 0.1, h: 250, alpha: 1 });
+    const green = (L: number) => ({ L, C: 0.1, h: 150, alpha: 1 });
     const css = colorTokenCss(defaults, {
       light: {
-        "timeline-accent": {
-          text: blue(0.5),
-          border: blue(0.5),
-          surface: blue(0.5),
+        success: {
+          text: green(0.5),
+          border: green(0.5),
+          surface: green(0.5),
         },
       },
       dark: {
-        "timeline-accent": {
-          text: blue(0.8),
-          border: blue(0.8),
-          surface: blue(0.8),
+        success: {
+          text: green(0.8),
+          border: green(0.8),
+          surface: green(0.8),
         },
       },
     });
@@ -220,31 +222,31 @@ describe("colorTokenCss", () => {
     const [every, dark] = rules.map((rule) => rule[2]!);
     // The first rule declares each step once, light's vivid paints in place of
     // the normal ones; the dark rule replaces only the vivid steps.
-    expect(every!.match(/--ws-review-text:/g)).toHaveLength(1);
-    expect(every).toMatch(/--ws-review-text: oklch\(/);
-    expect(every).toContain("--ws-review-strong: var(--ws-review-text);");
+    expect(every!.match(/--ws-complete-text:/g)).toHaveLength(1);
+    expect(every).toMatch(/--ws-complete-text: oklch\(/);
+    expect(every).toContain("--ws-complete-strong: var(--ws-complete-text);");
     expect(dark!.trim().split("\n")).toHaveLength(4);
-    expect(dark).toMatch(/--ws-review-text: oklch\(/);
+    expect(dark).toMatch(/--ws-complete-text: oklch\(/);
     expect(dark).not.toBe(every);
     // The text band is static in `tokens.css`, not in the token sheet.
     expect(css).not.toMatch(/--ws-text-m(in|ax)-l:/);
     // Normal colors write no vivid paints and no dark rule.
     const normal = colorTokenCss({ ...defaults, vivid: false }, { light: {} });
-    expect(normal).not.toMatch(/--ws-review-text: oklch\(/);
+    expect(normal).not.toMatch(/--ws-complete-text: oklch\(/);
     expect(normal).not.toContain(".dark");
   });
 
   it("keeps normal steps in an appearance whose theme color did not resolve", () => {
-    const blue = { L: 0.5, C: 0.1, h: 250, alpha: 1 };
+    const green = { L: 0.5, C: 0.1, h: 150, alpha: 1 };
     const css = colorTokenCss(defaults, {
-      light: { "timeline-accent": { text: blue, border: blue, surface: blue } },
+      light: { success: { text: green, border: green, surface: green } },
       dark: {},
     });
     const dark = css.slice(css.indexOf(".dark"));
-    expect(dark).toContain("--ws-review: var(--timeline-accent);");
-    expect(dark).toContain("--ws-review-text: var(--timeline-accent);");
+    expect(dark).toContain("--ws-complete: var(--success);");
+    expect(dark).toContain("--ws-complete-text: var(--success-foreground);");
     expect(dark).toContain(
-      "--ws-review-border: color-mix(in oklab, var(--ws-review) 75%, transparent);",
+      "--ws-complete-border: color-mix(in oklab, var(--ws-complete) 75%, transparent);",
     );
   });
 
@@ -268,7 +270,7 @@ describe("colorTokenCss", () => {
     const css = colorTokenCss({
       ...defaults,
       failed: { kind: "custom", color: "red; } * { color: red" },
-      review: { kind: "theme", color: "nope" },
+      blocked: { kind: "theme", color: "nope" },
     } as unknown as ColorPrefs);
     expect(css).not.toContain("red; }");
     expect(css).not.toContain("nope");
@@ -313,12 +315,12 @@ describe("vivid preference migration", () => {
       const colors = parsePrefs({
         colors: {
           scheme,
-          review: { kind: "custom", color: "#123456" },
+          blocked: { kind: "custom", color: "#123456" },
           waiting: { kind: "theme", color: "warning" },
         },
       }).colors;
       expect(colors.vivid).toBe(vivid);
-      expect(colors.review).toEqual({ kind: "custom", color: "#123456" });
+      expect(colors.blocked).toEqual({ kind: "custom", color: "#123456" });
       expect(colors.waiting).toEqual({ kind: "theme", color: "warning" });
       expect(colors).not.toHaveProperty("scheme");
     }

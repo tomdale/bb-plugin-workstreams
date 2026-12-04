@@ -53,6 +53,7 @@ Cold-reentry orientation (header):
 - Explain what the PR, request, or change actually does and why it exists before diving into findings or bugs. Never reduce orientation to vague filler like "checked the storage and routes". When \`response\` includes an Orientation, Scope, Background, or Overview section (or \`linkedPullRequests[].summary\` explains the motivation), preserve those concrete facts up front.
 - \`threadTitle\` and \`threadGoal\` can lag when a thread finishes one PR or phase and pivots to another (for example, approving a frontend PR and then reviewing a companion backend PR). Trust \`recentUserRequests\`, \`priorBriefs\`, \`linkedPullRequests\`, and \`response\` when they show the thread moved on; never invent a "mismatch" warning just because \`threadGoal\` still names an earlier phase or PR.
 - When \`linkedPullRequests\` gives a PR's title or draft state, name its subject in plain English alongside the canonical PR link (for example, \`[acme/billing#482](https://github.com/acme/billing/pull/482)\`) rather than writing \`PR #482\`, \`PR 482\`, or \`#482\`.
+- \`verdictLabel\`: optional (<= ${BRIEF_LIMITS.verdictLabel} chars; pass \`""\` to omit). A crisp 1–3 word plain-English label above the headline naming what kind of result this turn produced when it speeds up scanning (for example, "Ready for review", "Draft ready", "PR review", "Root cause", "Proposal", "Blocked", "Audit findings", or "Trade-offs"). Pass \`""\` when the headline already stands on its own; never write generic filler such as "Complete", "Done", "Update", "Summary", or "Result".
 - \`verdictHeadline\`: required (<= ${BRIEF_LIMITS.verdictHeadline} chars). One crisp subject-first declarative sentence stating the outcome grounded in the real subject (for example, "Fast System One model reliably picks threads that need your action" or "No blocking issues survived verification on the billing webhook API PR"). Never write an abstract noun label.
 - \`lead\`: one short plain-English framing sentence (<= ${BRIEF_LIMITS.lead} chars; prefer 15–28 words) directly under the headline stating what the work or request is about and the turn's bottom line (including unsent/draft/read-only status when relevant). Do not chain clauses with semicolons or cram multiple facts into one long compound sentence.
 - \`leadPoints\`: optional (${BRIEF_LIMITS.leadPoints} max, each <= ${BRIEF_LIMITS.leadPointText} chars) concise bullets directly beneath \`lead\`. Use 2–3 bullets (max ${BRIEF_LIMITS.leadPoints}) ONLY for orientation context that is NOT already carried by the modules below (for example: on a PR review or multi-phase thread, stating what the PR changes, why it exists from \`linkedPullRequests[].summary\`, and key scope boundaries such as "no production caller yet"). Pass \`[]\` when \`lead\` plus the modules below already orient the reader cleanly without repeating them (for example: a focused answer or drafted reply where the primary artifact and 1–2 concise modules tell the story). Never repeat the same points in \`leadPoints\` and again in \`findings\`.
@@ -133,7 +134,7 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
   - \`action\`: optional concrete fix or next step shown inside the expanded row (<= ${BRIEF_LIMITS.findingAction} chars).
   - \`sources\`: clickable file+line/endLine or URL links shown inside the expanded row (up to ${BRIEF_LIMITS.findingSources}).
 - \`checks\`: ONLY verification commands actually executed during the turn (\`scope: "local"\`) or live CI checks on a PR the user is actively reviewing, approving, or shipping (\`scope: "CI"\`), 1–${BRIEF_LIMITS.checks} items. NEVER list "files I read", "code inspection", "manual review", or historical checks on an already-approved or already-merged PR cited only as background. Use short human names (never a full shell command), set \`passed\`/\`failed\`/\`skipped\` ONLY when numeric test counts were reported (otherwise -1), short \`detail\` (<= ${BRIEF_LIMITS.checkDetail}), and leave \`title\` "" so the folded summary derives from results.
-- \`review\`: numbered review steps on \`review\` turns (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
+- \`review\`: numbered review steps on completed turns with review steps (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 - \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
@@ -473,8 +474,15 @@ const BRIEF_MODULE_VARIANTS = [
 const BRIEF_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["verdictHeadline", "lead", "leadPoints", "modules"],
+  required: [
+    "verdictLabel",
+    "verdictHeadline",
+    "lead",
+    "leadPoints",
+    "modules",
+  ],
   properties: {
+    verdictLabel: { type: "string" },
     verdictHeadline: { type: "string" },
     lead: { type: "string" },
     leadPoints: { type: "array", items: { type: "string" } },
@@ -1398,11 +1406,12 @@ function recapArtifacts(
 /**
  * Converts a model's structured-output envelope into a candidate
  * `EnhancedDocument` (parsing safe inline Markdown into typed `TextSpan[]`).
- * When `recap` is supplied, `BriefDocument.verdict` carries its state,
- * `artifacts` carry `recap.links` for dismissed/history rendering, duplicate
- * `recap.links` targets are stripped from `links` modules, and any missing
- * review/unblock steps are preserved before Discussion so the slim Composer
- * Crown never hides actionable review steps.
+ * When `recap` is supplied, `BriefDocument.verdict` uses its headline as
+ * fallback (never stamping a fixed status badge), `artifacts` carry
+ * `recap.links` for dismissed/history rendering, duplicate `recap.links`
+ * targets are stripped from `links` modules, and any missing review/unblock
+ * steps are preserved before Discussion so the slim Composer Crown never hides
+ * actionable review steps.
  * The caller must still run `validateDocument` on `candidate`.
  */
 export function normalizePresentationOutput(
@@ -1466,7 +1475,7 @@ export function normalizePresentationOutput(
     );
     if (!hasReviewModule && recap && modules.length < BRIEF_LIMITS.modules) {
       const steps =
-        recap.state === "review"
+        recap.state === "complete"
           ? recap.review
           : recap.state === "blocked"
             ? recap.unblock
@@ -1503,15 +1512,17 @@ export function normalizePresentationOutput(
           .filter((p) => typeof p !== "string" || p.trim() !== "")
           .map((p) => (typeof p === "string" ? parse(p) : p))
       : [];
+    const modelLabel = optString(b.verdictLabel);
+    const label = modelLabel
+      ? modelLabel.slice(0, BRIEF_LIMITS.verdictLabel)
+      : undefined;
     const modelVerdict = optString(b.verdictHeadline);
     const rawHeadline = modelVerdict ?? recap?.headline ?? null;
     const headline = rawHeadline
       ? clipRichText(parse(rawHeadline), BRIEF_LIMITS.verdictHeadline)
       : null;
     const verdict = headline
-      ? recap
-        ? { state: recap.state, headline }
-        : { headline }
+      ? { ...(label ? { label } : {}), headline }
       : undefined;
     const artifacts = recapArtifacts(recap);
     return {
