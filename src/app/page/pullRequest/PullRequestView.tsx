@@ -41,7 +41,7 @@ export function PullRequestView({
 }) {
   const pr = usePullRequest(id);
   const status = usePullRequestSelector((state) => state.status);
-  useReadOnOpen(id);
+  useReadOnOpen(pr && pr.status !== "merged" ? pr.id : null);
 
   if (!pr) {
     const message =

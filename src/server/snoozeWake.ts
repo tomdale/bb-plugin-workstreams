@@ -275,7 +275,7 @@ export class SnoozeWaker {
       enabled["changes-requested"] ||
       enabled["checks-failed"] ||
       enabled["ready-to-merge"];
-    if (!wanted || !thread.environmentId) return null;
+    if (!wanted || !thread.environmentId || snooze.pr === "merged") return null;
     const key = `${id}@${snooze.at}`;
     const last = this.prCheckedAt.get(key);
     if (

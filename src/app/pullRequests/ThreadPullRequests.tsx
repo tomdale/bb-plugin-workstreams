@@ -1,9 +1,9 @@
 /**
  * The pull requests a thread links, as a quiet row of chips just above its
- * composer: each chip's glyph, number, and title, and a word when the pull
- * request asks for something (a re-review, conflicts, failing checks) or has
- * settled. A chip opens its pull request in the thread's side panel. A thread
- * that links none draws nothing, so the composer keeps its place.
+ * composer: each chip's status-colored glyph, number, and title, with full
+ * status details on hover. A chip opens its pull request in the thread's side
+ * panel. A thread that links none draws nothing, so the composer keeps its
+ * place.
  */
 import { memo } from "react";
 import {
@@ -21,9 +21,9 @@ import {
   pullRequestCue,
   pullRequestShape,
   pullRequestSubPath,
+  pullRequestTone,
   reReviewReason,
   reviewDecisionLabel,
-  statusTone,
   unresolvedThreadsNote,
 } from "./model.ts";
 import { openPullRequestTab } from "./panel.ts";
@@ -74,7 +74,7 @@ const PullRequestChip = memo(function PullRequestChip({
       <button
         type="button"
         data-status={pr.status}
-        data-tone={statusTone(pr.status)}
+        data-tone={pullRequestTone(pr)}
         aria-label={`Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`}
         className="ws-thread-pr-chip ws-pr-toned"
         onClick={() => {
@@ -98,15 +98,6 @@ const PullRequestChip = memo(function PullRequestChip({
         <span className="ws-thread-pr-title" aria-hidden>
           {title}
         </span>
-        {cue ? (
-          <span
-            className="ws-thread-pr-cue ws-pr-toned"
-            data-tone={cue.tone}
-            aria-hidden
-          >
-            {cue.text}
-          </span>
-        ) : null}
       </button>
     </Hint>
   );

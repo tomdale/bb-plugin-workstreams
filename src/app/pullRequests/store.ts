@@ -234,9 +234,10 @@ export function usePullRequestsReload(): () => Promise<void> {
 }
 
 /**
- * Opening a pull request asks the server to read it now, so a view starts
- * from the freshest status rather than the last poll's. A failed ask leaves
- * the last read on screen.
+ * Opening an open or closed pull request asks the server to read it now, so a
+ * view starts from the freshest status rather than the last poll's. Callers
+ * pass `null` for merged pull requests, which never re-read automatically. A
+ * failed ask leaves the last read on screen.
  */
 export function useReadOnOpen(id: string | null): void {
   const refresh = usePullRequestRefresh();

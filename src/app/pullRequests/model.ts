@@ -250,10 +250,10 @@ export const STATUS_TONE_CLASS: Readonly<Record<PullRequestTone, string>> = {
 };
 
 /**
- * The short word a thread's pull request chip ends with, when the pull
- * request asks for something or has settled: a re-review the viewer owes,
- * conflicts, a failed read, or the status. Null for a draft or one waiting
- * on others, where the glyph says enough.
+ * Short status label for accessible names on compact pull request badges,
+ * thread chips, and overview links when the pull request asks for something or
+ * has settled: a re-review the viewer owes, conflicts, a failed read, or the
+ * status. Null for a draft or one waiting on others.
  */
 export function pullRequestCue(
   pr: TrackedPullRequest,

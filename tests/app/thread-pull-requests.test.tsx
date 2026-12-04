@@ -70,7 +70,7 @@ describe("the thread's pull request strip", () => {
     expect(slot.container.innerHTML).toBe("");
   });
 
-  it("shows one chip with its glyph, number, title, and status word", async () => {
+  it("shows one chip with its glyph, number, and title without a literal status label", async () => {
     const slot = mount([
       pr({ number: 46, title: "Serve the dial", status: "ready" }),
     ]);
@@ -79,12 +79,12 @@ describe("the thread's pull request strip", () => {
     expect(chip.getAttribute("aria-label")).toBe(
       "Pull request 46: Serve the dial, Ready",
     );
-    expect(chip.textContent).toBe("#46Serve the dialReady");
+    expect(chip.textContent).toBe("#46Serve the dial");
     expect(chip.getAttribute("data-tone")).toBe("ready");
     expect(list.hasAttribute("data-multiple")).toBe(false);
   });
 
-  it("orders several chips as the thread linked them and names what each asks for", async () => {
+  it("orders several chips as the thread linked them, conveys tone via icon color, and omits literal status labels", async () => {
     const slot = mount([
       pr({
         number: 50,
@@ -123,25 +123,42 @@ describe("the thread's pull request strip", () => {
     ]);
     const list = await strip(slot);
     expect(list.hasAttribute("data-multiple")).toBe(true);
-    expect(
-      within(list)
-        .getAllByRole("button")
-        .map((chip) => chip.getAttribute("aria-label")),
-    ).toEqual([
+    const chips = within(list).getAllByRole("button");
+    expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
       "Pull request 48: Paint the buoys, Re-review",
       "Pull request 49: Dredge the channel, Conflicts",
       "Pull request 50: Fix the gangway, 2 failing",
       "Pull request 51: Old harbor sign, Merged",
       "Pull request 52: Draft lighthouse",
     ]);
+    expect(chips.map((chip) => chip.textContent)).toEqual([
+      "#48Paint the buoys",
+      "#49Dredge the channel",
+      "#50Fix the gangway",
+      "#51Old harbor sign",
+      "#52Draft lighthouse",
+    ]);
+    expect(chips.map((chip) => chip.getAttribute("data-tone"))).toEqual([
+      "attention",
+      "muted",
+      "failing",
+      "merged",
+      "muted",
+    ]);
   });
 
-  it("says when a pull request can't refresh", async () => {
+  it("keeps refresh error details in aria-label and tooltip without showing a status label on the chip", async () => {
     const slot = mount([
-      pr({ number: 60, status: "running", error: "gh isn’t signed in" }),
+      pr({
+        number: 60,
+        title: "Check the beacon",
+        status: "running",
+        error: "gh isn’t signed in",
+      }),
     ]);
     const chip = within(await strip(slot)).getByRole("button");
-    expect(chip.textContent).toContain("Can’t refresh");
+    expect(chip.textContent).toBe("#60Check the beacon");
+    expect(chip.getAttribute("aria-label")).toContain("Can’t refresh");
   });
 
   it("opens a chip's pull request in the thread's side panel", async () => {

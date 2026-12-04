@@ -271,9 +271,11 @@ describe("pull request watch lifecycle", () => {
     const watch = await w.watch();
     await w.service.onSnapshot(w.update({ status: "merged" }));
     expect(w.store.get(watch.id)?.status).toBe("cancelled");
+    w.tracker.refresh.mockClear();
     await expect(
       w.service.watch({ threadId, urls: [url], events: ["state_changed"] }),
     ).rejects.toThrow("already merged");
+    expect(w.tracker.refresh).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
   it("distinguishes a drained private watch wake from a fresh user message", () => {

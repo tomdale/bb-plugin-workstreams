@@ -100,7 +100,7 @@ export class PrWatchService {
               allowCachedFallback: false,
             })
           ).item;
-        } else {
+        } else if (pr.status !== "merged") {
           pr = await tracker.refresh(pr.id);
         }
         if (!pr || pr.error)

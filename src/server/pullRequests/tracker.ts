@@ -123,10 +123,14 @@ export class PullRequestTracker {
 
   constructor(private readonly deps: TrackerDeps) {}
 
-  /** Drops rows no thread links, then starts the schedule. */
+  /** Drops rows no thread links and clears any stale poll times on ended rows, then starts the schedule. */
   start(ready?: Promise<unknown>, timeoutMs = STARTUP_READY_TIMEOUT_MS): void {
-    this.notBefore = this.deps.now() + STARTUP_GRACE_MS;
+    const now = this.deps.now();
+    this.notBefore = now + STARTUP_GRACE_MS;
     if (this.deps.store.pruneUnlinked() > 0) this.deps.changed();
+    for (const stored of this.deps.store.all())
+      if (isTerminalStatus(stored.item.status) && stored.nextPollAt !== null)
+        this.deps.store.put({ ...stored, nextPollAt: null }, now);
     if (!ready) return this.schedule();
     this.starting = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -159,7 +163,12 @@ export class PullRequestTracker {
       const now = this.deps.now();
       for (const id of this.deps.store.idsForThread(threadId)) {
         const stored = this.deps.store.get(id);
-        if (stored && stored.nextPollAt !== null && stored.nextPollAt > now)
+        if (
+          stored &&
+          !isTerminalStatus(stored.item.status) &&
+          stored.nextPollAt !== null &&
+          stored.nextPollAt > now
+        )
           this.deps.store.put({ ...stored, nextPollAt: now }, now);
       }
     }
@@ -368,6 +377,7 @@ export class PullRequestTracker {
   private polled(stored: StoredPullRequest): boolean {
     return (
       stored.nextPollAt !== null &&
+      !isTerminalStatus(stored.item.status) &&
       stored.item.links.some((link) => this.deps.isThreadActive(link.threadId))
     );
   }
@@ -416,7 +426,7 @@ export class PullRequestTracker {
       if (this.disposed) return;
       for (const row of due) {
         const current = this.deps.store.get(row.item.id);
-        if (current)
+        if (current && !isTerminalStatus(current.item.status))
           this.deps.store.put(
             { ...current, nextPollAt: now + PULL_REQUEST_FAST_POLL_MS },
             now,
@@ -599,7 +609,13 @@ export class PullRequestTracker {
 
   reschedulePr(prId: string): void {
     const row = this.deps.store.get(prId);
-    if (!row || row.nextPollAt === null || row.item.error) return;
+    if (
+      !row ||
+      isTerminalStatus(row.item.status) ||
+      row.nextPollAt === null ||
+      row.item.error
+    )
+      return;
     const next = this.nextPoll(row.item, row.item.lastSuccessAt);
     if (next !== null && next < row.nextPollAt) {
       this.deps.store.put({ ...row, nextPollAt: next }, this.deps.now());

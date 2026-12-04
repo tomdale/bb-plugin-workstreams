@@ -289,6 +289,31 @@ it("takes a fresh pull request baseline when a thread is snoozed again", async (
   expect(world.woken.map((w) => w.event)).toEqual(["ready-to-merge"]);
 });
 
+it("stops polling a snoozed thread's pull request once it is merged", async () => {
+  const { world, make, read, snooze, snoozes } = setup();
+  const waker = make();
+  read([thread("t1", { environmentId: "env" })]);
+  world.pr.set("env", "checks_pending");
+  snooze("t1");
+  await waker.check();
+  expect(world.prLookups).toBe(1);
+  expect(snoozes.get("t1")?.pr).toBe("checks_pending");
+
+  world.now += PR_POLL_MS;
+  world.pr.set("env", "merged");
+  await waker.check();
+  expect(world.prLookups).toBe(2);
+  expect(snoozes.get("t1")?.pr).toBe("merged");
+
+  // Once merged, subsequent poll intervals do not look up the PR again.
+  world.now += PR_POLL_MS;
+  await waker.check();
+  world.now += PR_POLL_MS;
+  await waker.check();
+  expect(world.prLookups).toBe(2);
+  expect(world.woken).toEqual([]);
+});
+
 it("runs a check requested during one once it finishes", async () => {
   const { world, make, read, snooze } = setup();
   const waker = make();

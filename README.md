@@ -716,18 +716,15 @@ closed pull request, the view shows when it leaves the sidebar. When a read
 fails, a banner shows the machine that reads the pull request and the reason.
 
 Inside a thread, the pull requests it links appear as a row of chips above the
-composer, and a thread that links none has no row. A chip shows the branch
-glyph, the number, the title, and a word when the pull request needs something
-or has settled: **Re-review**, **Conflicts**, **Ready**, **2 failing**,
-**Running**, **Merged**, **Closed**, or **Can't refresh**. Hover over a chip to
-see the repository, title, reason, checks, review decision, and unresolved
-review threads. Press a chip to open its pull request in the thread's side
-panel, in a **Pull request** tab with the same view as the Workstreams page.
-When the thread links several, the buttons along the top of the tab switch
-between them. **Link pull request** takes a pull request URL and links it to the
-thread, as `pr track` does, and shows why when the URL isn't a pull request or
-the machine can't read it. In the side panel, **Unlink** removes only this
-thread's link.
+composer, and a thread that links none has no row. Each chip shows the
+status-colored branch glyph, the number, and the title. Hover over a chip to see
+the repository, title, reason, checks, review decision, and unresolved review
+threads. Press a chip to open its pull request in the thread's side panel, in a
+**Pull request** tab with the same view as the Workstreams page. When the thread
+links several, the buttons along the top of the tab switch between them. **Link
+pull request** takes a pull request URL and links it to the thread, as
+`pr track` does, and shows why when the URL isn't a pull request or the machine
+can't read it. In the side panel, **Unlink** removes only this thread's link.
 
 A thread's Info tab lists its pull requests under **Pull requests**. Press one
 to open it in the side panel, or press **Link pull request** to link another. A
@@ -751,8 +748,10 @@ mergeability.
 Merged and closed pull requests stop polling and leave the sidebar one hour
 after GitHub’s merge or close time. Workstreams does not delete their last read
 or their thread links, so `bb workstreams pr list --include-ended` and the view
-still show them. To notice a closed pull request reopened, open its view or
-track it again. Deleting a thread removes its links.
+still show them. Opening a merged pull request's view does not poll GitHub again
+(use **Refresh** to fetch new comments), while opening a closed pull request's
+view or tracking it again checks whether it reopened. Deleting a thread removes
+its links.
 
 ```sh
 bb workstreams pr track <url> [--thread <id>] [--role author|review|related] [--json]
@@ -1706,12 +1705,12 @@ returns marked unread.
 
 A turn that ends **Waiting** on an external task, a turn starting, an automatic
 retry, a background job, a retitle or move, and Workstreams re-summarizing a
-thread never wake it: a turn counts by how it first read. A snoozed thread's
-pull request is looked up when you snooze and then every `5` minutes, while the
-snooze wakes on events and a pull request event is on. Only a change counts: a
-pull request already failing its checks when you snooze doesn't wake the thread.
-Likewise a question, failed send, or machine wait already there when you snooze
-never wakes it.
+thread never wake it: a turn counts by how it first read. Workstreams checks a
+snoozed thread's pull request when you snooze and then every `5` minutes while
+the snooze wakes on events and a pull request event is on, stopping once the
+pull request is merged. Only a change counts: a pull request already failing its
+checks when you snooze doesn't wake the thread. Likewise a question, failed
+send, or machine wait already there when you snooze never wakes it.
 
 - Snoozing a thread removes it and all of its child threads from its workstream
   and from **Up Next** / **Recents**, placing them in the **Snoozed** section

@@ -352,33 +352,44 @@ describe("a pull request that can't refresh", () => {
 });
 
 describe("a merged or closed pull request", () => {
-  it("says when it settled and when it leaves the sidebar", async () => {
-    const { slot } = mount(
-      pr({
-        status: "merged",
-        mergedAt: minutesAgo(14),
-        expiresAt: NOW + 46 * 60_000,
-        reason: "Merged by a maintainer",
-        checks: [check("build", "passed")],
-      }),
-    );
+  it("says when it settled and when it leaves the sidebar, without auto-refreshing a merged pull request", async () => {
+    const merged = pr({
+      status: "merged",
+      mergedAt: minutesAgo(14),
+      expiresAt: NOW + 46 * 60_000,
+      reason: "Merged by a maintainer",
+      checks: [check("build", "passed")],
+    });
+    const { slot } = mount(merged);
     const view = await slot.findByRole("article");
     expect(view.textContent).toContain("Merged 14 minutes ago");
     expect(view.textContent).toContain("Leaves the sidebar in 46 minutes.");
     expect(within(view).queryByText("Checked")).toBeNull();
+    expect(
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === "pullRequestRefresh",
+      ),
+    ).toEqual([]);
   });
 
-  it("reads a closed one the same way", async () => {
-    const { slot } = mount(
-      pr({
-        status: "closed",
-        closedAt: minutesAgo(41),
-        expiresAt: NOW + 19 * 60_000,
-      }),
-    );
+  it("reads a closed one on open to notice if it reopened", async () => {
+    const closed = pr({
+      status: "closed",
+      closedAt: minutesAgo(41),
+      expiresAt: NOW + 19 * 60_000,
+    });
+    const { slot } = mount(closed);
     const view = await slot.findByRole("article");
     expect(view.textContent).toContain("Closed 41 minutes ago");
     expect(view.textContent).toContain("Leaves the sidebar in 19 minutes.");
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls).toContainEqual(
+        expect.objectContaining({
+          method: "pullRequestRefresh",
+          input: { id: closed.id },
+        }),
+      ),
+    );
   });
 });
 

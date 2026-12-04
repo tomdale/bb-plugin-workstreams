@@ -386,7 +386,7 @@ export class WaitingWatchdog implements WaitingWatchdogService {
     if (refresh) {
       current = await Promise.all(
         matched.map(async (pr) => {
-          if (signal.aborted) return pr;
+          if (signal.aborted || pr.status === "merged") return pr;
           try {
             return (await tracker.refresh(pr.id)) ?? pr;
           } catch (error) {

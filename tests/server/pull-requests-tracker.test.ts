@@ -502,4 +502,86 @@ describe("polling", () => {
     w.make().start();
     expect(w.store.get(item.id)).toBeNull();
   });
+
+  it("stops polling as soon as an open pull request merges", async () => {
+    const w = world();
+    w.github.set(url(1), { read: pr() });
+    const { item } = await track(w, 1);
+    expect(w.reads).toHaveLength(1);
+    w.github.set(url(1), {
+      read: pr({
+        state: "MERGED",
+        mergedAt: new Date(T0 + MINUTE).toISOString(),
+      }),
+    });
+    await vi.advanceTimersByTimeAsync(PULL_REQUEST_QUIET_POLL_MS);
+    expect(w.reads).toHaveLength(2);
+    expect(w.tracker.get(item.id)?.status).toBe("merged");
+    expect(w.store.get(item.id)?.nextPollAt).toBeNull();
+    // Subsequent intervals and thread activity changes never poll it again.
+    await vi.advanceTimersByTimeAsync(10 * PULL_REQUEST_QUIET_POLL_MS);
+    w.archived.add("t_a");
+    w.tracker.onThreadActivityChanged("t_a");
+    w.archived.delete("t_a");
+    w.tracker.onThreadActivityChanged("t_a");
+    w.tracker.reschedulePr(item.id);
+    await vi.advanceTimersByTimeAsync(PULL_REQUEST_QUIET_POLL_MS);
+    expect(w.reads).toHaveLength(2);
+  });
+
+  it("clears stale poll times on merged pull requests at startup and never polls them", async () => {
+    const w = world();
+    w.github.set(url(1), {
+      read: pr({ state: "MERGED", mergedAt: new Date(T0).toISOString() }),
+    });
+    const { item } = await track(w, 1);
+    w.tracker.dispose();
+    // Simulate a stale next_poll_at left in the database on a merged PR.
+    const stored = w.store.get(item.id)!;
+    w.store.put({ ...stored, nextPollAt: T0 + 1_000 }, T0);
+    const restarted = w.make();
+    restarted.start();
+    expect(w.store.get(item.id)?.nextPollAt).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * PULL_REQUEST_QUIET_POLL_MS);
+    expect(w.reads).toHaveLength(1);
+    restarted.dispose();
+  });
+
+  it("does not re-arm polling on a newly merged pull request if another row in the pass throws", async () => {
+    const w = world();
+    w.github.set(url(1), { read: pr({ number: 1 }) });
+    w.github.set(url(2), { read: pr({ number: 2 }) });
+    const first = await track(w, 1, { hostId: "host_a" });
+    const second = await track(w, 2, { hostId: "host_b" });
+    w.tracker.dispose();
+
+    let failSecondApply = false;
+    const realPut = w.store.put.bind(w.store);
+    const putSpy = vi
+      .spyOn(w.store, "put")
+      .mockImplementation((stored, now) => {
+        if (failSecondApply && stored.item.id === second.item.id) {
+          failSecondApply = false;
+          throw new Error("disk busy");
+        }
+        return realPut(stored, now);
+      });
+    const tracker = w.make();
+    tracker.start();
+    w.github.set(url(1), {
+      read: pr({
+        number: 1,
+        state: "MERGED",
+        mergedAt: new Date(T0 + PULL_REQUEST_QUIET_POLL_MS).toISOString(),
+      }),
+    });
+    failSecondApply = true;
+    await vi.advanceTimersByTimeAsync(PULL_REQUEST_QUIET_POLL_MS);
+    putSpy.mockRestore();
+    // Row 1 merged and stayed unscheduled; row 2 was rescheduled for retry.
+    expect(w.store.get(first.item.id)?.item.status).toBe("merged");
+    expect(w.store.get(first.item.id)?.nextPollAt).toBeNull();
+    expect(w.store.get(second.item.id)?.nextPollAt).not.toBeNull();
+    tracker.dispose();
+  });
 });

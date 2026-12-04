@@ -129,6 +129,21 @@ describe("the thread's Pull request tab", () => {
     expect(document.activeElement).not.toBe(heading);
   });
 
+  it("does not auto-refresh a merged pull request when the tab opens", async () => {
+    const merged = pr({
+      number: 55,
+      title: "Already shipped",
+      status: "merged",
+    });
+    const { slot } = mount([merged], { params: { id: merged.id } });
+    expect((await title(slot)).textContent).toBe("Already shipped");
+    expect(
+      slot.inspection.rpcCalls.filter(
+        (call) => call.method === "pullRequestRefresh",
+      ),
+    ).toEqual([]);
+  });
+
   it("switches between the thread's pull requests, each in its own tab", async () => {
     const { slot } = mount([first, second], { params: { id: first.id } });
     await title(slot);

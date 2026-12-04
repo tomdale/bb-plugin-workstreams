@@ -470,6 +470,64 @@ describe("server-side waiting watchdog", () => {
     expect(input[0]!.text).toContain("acme/web#42 checks failed");
     expect(input[0]!.text).toContain("unit-tests");
   });
+
+  it("wakes immediately without polling GitHub when a matched PR is already merged", async () => {
+    const readPullRequests = vi.fn(() => []);
+    const s = await setup({ readPullRequests });
+    vi.useFakeTimers();
+    const db = openDatabase(s.w.bb);
+    const store = new PullRequestStore(db);
+    store.put(
+      {
+        item: {
+          id: "pr_99",
+          url: "https://github.com/acme/web/pull/99",
+          hostname: "github.com",
+          repository: "acme/web",
+          number: 99,
+          title: "Already merged fix",
+          body: "",
+          ...TRACKED_DETAILS,
+          links: [],
+          hostId: "host_1",
+          status: "merged",
+          reason: "Merged",
+          checks: [],
+          headRefName: "merged-fix",
+          baseRefName: "main",
+          additions: 1,
+          deletions: 0,
+          changedFiles: 1,
+          lastSuccessAt: Date.now(),
+          error: null,
+          expiresAt: Date.now() + 60 * 60_000,
+          closedAt: null,
+          mergedAt: new Date(Date.now()).toISOString(),
+        },
+        nextPollAt: null,
+        failures: 0,
+      },
+      Date.now(),
+    );
+    store.link(
+      "pr_99",
+      { threadId: "t1", source: "explicit", role: null },
+      Date.now(),
+    );
+
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #99",
+      timeout: 10,
+    });
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readPullRequests).not.toHaveBeenCalled();
+    expect(s.nudges()).toHaveLength(1);
+    const input = s.nudges()[0]!.input as { text: string }[];
+    expect(input[0]!.text).toContain("acme/web#99 is now merged");
+  });
 });
 
 describe("recap reminder bug fixes", () => {

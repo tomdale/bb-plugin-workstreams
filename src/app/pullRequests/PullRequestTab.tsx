@@ -48,7 +48,7 @@ export function ThreadPullRequestTab({
     ? (linked.find((item) => item.id === chosen) ?? null)
     : (linked[0] ?? null);
   const missing = chosen !== null && pr === null && status === "ready";
-  useReadOnOpen(pr?.id ?? null);
+  useReadOnOpen(pr && pr.status !== "merged" ? pr.id : null);
 
   // Each pull request has its own tab, titled by its number; a BB without a
   // side panel to open one in flips this tab instead.
