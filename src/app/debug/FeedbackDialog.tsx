@@ -3,8 +3,9 @@
  * thread header button or keyboard shortcut (Cmd/Ctrl+Alt+B) while Debug UI
  * is enabled. Lets the user describe an issue or ask a clarification, clip one
  * or more screenshots from the current BB window (or paste/attach images), and
- * starts a new thread in a fresh worktree of `bb-plugin-workstreams` assigned
- * to the Workstreams workstream with rich diagnostic context attached.
+ * starts a background thread in a fresh worktree of `bb-plugin-workstreams`
+ * assigned to the Workstreams workstream with rich diagnostic context attached,
+ * keeping the user on the current thread.
  */
 import {
   useCallback,
@@ -324,7 +325,17 @@ export function FeedbackDialog({
 
       clearDraft();
       onOpenChange(false);
-      navigate.toThread(createdThreadId);
+      toast("Feedback thread started", {
+        description: resolvedTarget.workstreamName
+          ? `Running in ${resolvedTarget.workstreamName}`
+          : resolvedTarget.projectName
+            ? `Running in ${resolvedTarget.projectName}`
+            : undefined,
+        action: {
+          label: "Open",
+          onClick: () => navigate.toThread(createdThreadId),
+        },
+      });
     } catch (cause) {
       const text = errorText(cause);
       setError(text);
@@ -549,7 +560,9 @@ export function FeedbackDialog({
             ) : (
               <p className="text-xs text-muted-foreground">
                 Includes thread state, recent traces, and workstream info.
-                {destinationLabel ? ` Starts in ${destinationLabel}.` : ""}
+                {destinationLabel
+                  ? ` Starts a background thread in ${destinationLabel}.`
+                  : " Starts a background thread."}
               </p>
             )}
 

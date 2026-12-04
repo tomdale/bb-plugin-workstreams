@@ -168,7 +168,7 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
     },
   };
 
-  it("clips a window region, attaches the screenshot, uploads on submit, and navigates to the new thread", async () => {
+  it("clips a window region, attaches the screenshot, uploads on submit, and starts the thread in the background", async () => {
     const upload = vi.fn(
       async ({
         projectId,
@@ -302,6 +302,22 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
     });
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(slot.inspection.navigateCalls).toEqual([]);
+    expect(toast).toHaveBeenCalledWith(
+      "Feedback thread started",
+      expect.objectContaining({
+        description: "Running in Workstreams Plugin",
+        action: expect.objectContaining({
+          label: "Open",
+          onClick: expect.any(Function),
+        }),
+      }),
+    );
+
+    const toastOptions = toast.mock.calls[0]?.[1] as {
+      action?: { onClick?: () => void };
+    };
+    toastOptions.action?.onClick?.();
     expect(slot.inspection.navigateCalls).toContainEqual(
       expect.objectContaining({ threadId: "thr_feedback_new" }),
     );

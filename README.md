@@ -1934,12 +1934,14 @@ What the UI shows:
   (`Ctrl+Alt+B`) to open a feedback dialog for the current thread. Type a bug
   report or question, optionally click **Clip window** to drag-select a region
   or capture the full BB window as a PNG screenshot (or paste and attach images
-  directly), and submit. Workstreams uploads the screenshots, starts a new
-  thread in a fresh git worktree of the **debug threads project** (defaulting to
-  `bb-plugin-workstreams`) assigned to the **debug threads workstream**, and
-  sends your message along with the source thread's BB state, workstream
-  assignment, latest analysis and recap, linked pull requests, recent activity,
-  recent model trace IDs, and client viewport details.
+  directly), and submit. Workstreams uploads the screenshots, starts a
+  background thread in a fresh git worktree of the **debug threads project**
+  (defaulting to `bb-plugin-workstreams`) assigned to the **debug threads
+  workstream**, and leaves you on the current thread with a toast button to open
+  the new one. The opening message includes your text along with the source
+  thread's BB state, workstream assignment, latest analysis and recap, linked
+  pull requests, recent activity, recent model trace IDs, and client viewport
+  details.
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
