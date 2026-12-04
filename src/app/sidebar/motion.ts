@@ -1,15 +1,22 @@
 /**
- * Motion for the sidebar and phone Home. Up Next's rows own slots that open
- * and close on one spring, so the card, Show more, Pinned, and everything
- * below follow through layout, and a re-ranked row travels to its new slot
- * on the same spring (see `useSlotList`). Elsewhere in the sidebar, rows,
- * bands, and group folds open and close their height over a fixed duration
- * and curve, so everything below slides, and workstreams glide to their new
- * place when a priority change reorders them.
+ * Unified critically-damped spring motion for the sidebar and phone Home.
  *
- * Motion is skipped where Web Animations are unavailable (tests, old
- * engines) and under reduced motion; there every change applies at once,
- * with nothing waiting, moving, or fading.
+ * One shared `SpringScheduler` drives every animation in a single
+ * `requestAnimationFrame` loop:
+ * - `useSpringList` (and its Up Next alias `useSlotList`) animates slot
+ *   heights, reorder travel, cross-over clip paths, and content fades.
+ * - `useSpringCollapse` (and its fold alias `useFold`) animates collapsible
+ *   folds, bands, and presence blocks from live content height, closing any
+ *   associated flex gap in lockstep and re-targeting live if inner contents
+ *   change size mid-flight.
+ * - `useSpringMarginTop` animates a workstream group's own `margin-top` gap
+ *   when the group above folds or unfolds, without mutating sibling DOM.
+ * - `useSpringFlip` glides top-level sections when focus changes reorder them.
+ *
+ * Every spring preserves position and velocity on mid-flight interrupts and
+ * clears its inline styles on settle so CSS owns layout at rest. Motion is
+ * skipped cleanly under `prefers-reduced-motion` and where Web Animations are
+ * unavailable (jsdom/tests).
  */
 import {
   useCallback,
@@ -21,22 +28,15 @@ import {
   type RefObject,
 } from "react";
 
-/**
- * How long a row or band takes to open, and to close (`.ws-presence` in
- * styles.css). One duration and curve for both, so a row closing while
- * another opens nets out without the list bobbing.
- */
+/** Nominal settle window for a fold or presence transition, in milliseconds. */
 export const ENTER_MS = 260;
-const LEAVE_MS = 260;
-const FLIP_MS = 320;
-const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 
 /**
- * Up Next's motion (see `useSlotList`). Every slot height and every travel
- * runs on one critically damped spring at mass 1: stiffness (2π/response)²
- * and damping coefficient 4π·damping/response. Travel time therefore does
- * not depend on distance, and a change that lands mid-flight keeps each
- * value's velocity. Contents fade on {@link EASE_OUT}.
+ * Up Next's motion parameters (see `useSpringList` / `useSlotList`). Every
+ * slot height and travel runs on one critically damped spring at mass 1:
+ * stiffness (2π/response)² and damping coefficient 4π·damping/response.
+ * Travel time therefore does not depend on distance, and a change that lands
+ * mid-flight keeps each value's velocity. Contents fade on {@link easeOut}.
  */
 export const UP_NEXT_MOTION = {
   responseMs: 340,
@@ -58,6 +58,17 @@ export const UP_NEXT_MOTION = {
   settleWindowMs: 2000,
   /** Rearrangement waits until the pointer has been still this long. */
   pointerIdleMs: 500,
+} as const;
+
+/** Critically-damped spring presets for folds, gaps, and focus glides. */
+export const SIDEBAR_SPRING = {
+  collapseResponseMs: 240,
+  collapseEnterFadeMs: 180,
+  collapseLeaveFadeMs: 140,
+  flipResponseMs: 280,
+  flipFadeDelayMs: 90,
+  flipFadeMs: 200,
+  damping: 1,
 } as const;
 
 /** Whether motion runs here and now: it needs Web Animations and is off under reduced motion. */
@@ -96,10 +107,6 @@ const easeOut = cubicBezier(0.23, 1, 0.32, 1);
 /** One sprung number, in pixels. */
 export type Spring = { value: number; velocity: number; target: number };
 
-const RESPONSE_S = UP_NEXT_MOTION.responseMs / 1000;
-const STIFFNESS = ((2 * Math.PI) / RESPONSE_S) ** 2;
-const DAMPING = (4 * Math.PI * UP_NEXT_MOTION.damping) / RESPONSE_S;
-
 const springMoving = (spring: Spring) =>
   spring.value !== spring.target || spring.velocity !== 0;
 
@@ -108,12 +115,21 @@ const springMoving = (spring: Spring) =>
  * to its target once it is within `epsilon` pixels and nearly still. Returns
  * whether it is still moving.
  */
-export function stepSpring(spring: Spring, ms: number, epsilon: number) {
+export function stepSpring(
+  spring: Spring,
+  ms: number,
+  epsilon: number,
+  responseMs: number = UP_NEXT_MOTION.responseMs,
+  damping: number = UP_NEXT_MOTION.damping,
+) {
+  const responseS = responseMs / 1000;
+  const stiffness = ((2 * Math.PI) / responseS) ** 2;
+  const dampingCoeff = (4 * Math.PI * damping) / responseS;
   for (let left = ms; left > 0 && springMoving(spring); left -= 1) {
     const h = Math.min(1, left) / 1000;
     spring.velocity +=
-      (-STIFFNESS * (spring.value - spring.target) -
-        DAMPING * spring.velocity) *
+      (-stiffness * (spring.value - spring.target) -
+        dampingCoeff * spring.velocity) *
       h;
     spring.value += spring.velocity * h;
     if (
@@ -127,6 +143,60 @@ export function stepSpring(spring: Spring, ms: number, epsilon: number) {
   return springMoving(spring);
 }
 
+/** One active animated task driven by {@link SpringScheduler}. */
+export type SpringTask = {
+  /** Advances and draws at `now`. Returns true while still animating. */
+  step(now: number): boolean;
+};
+
+/**
+ * One shared `requestAnimationFrame` driver for every sidebar spring so folds,
+ * list slots, margin gaps, and focus glides advance on the same frame clock
+ * and stop immediately when everything is at rest.
+ */
+export class SpringScheduler {
+  private readonly tasks = new Set<SpringTask>();
+  private frame: number | null = null;
+
+  /** Registers `task` and ensures the shared frame loop is running. */
+  add(task: SpringTask) {
+    this.tasks.add(task);
+    this.schedule();
+  }
+
+  /** Stops driving `task` and cancels the loop when no tasks remain. */
+  remove(task: SpringTask) {
+    this.tasks.delete(task);
+    if (this.tasks.size === 0 && this.frame !== null) {
+      cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+  }
+
+  /** Number of currently active tasks (used by tests and diagnostics). */
+  get activeCount() {
+    return this.tasks.size;
+  }
+
+  private schedule() {
+    if (this.frame !== null || this.tasks.size === 0) return;
+    this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private readonly tick = (time: number) => {
+    this.frame = null;
+    // Snapshot so a task settling and adding/removing tasks is safe.
+    for (const task of [...this.tasks]) {
+      if (!this.tasks.has(task)) continue;
+      if (!task.step(time)) this.tasks.delete(task);
+    }
+    this.schedule();
+  };
+}
+
+/** Shared sidebar spring scheduler instance. */
+export const springScheduler = new SpringScheduler();
+
 /** An opacity fade on {@link easeOut}, in document time. */
 type Fade = {
   readonly from: number;
@@ -134,12 +204,42 @@ type Fade = {
   readonly start: number;
   readonly duration: number;
 };
+
 function fadeAt(fade: Fade, now: number): number {
   const progress = (now - fade.start) / fade.duration;
   if (progress <= 0) return fade.from;
   if (progress >= 1) return fade.to;
   return fade.from + (fade.to - fade.from) * easeOut(progress);
 }
+
+function fadeActive(fade: Fade | null, now: number): boolean {
+  return fade !== null && now < fade.start + fade.duration;
+}
+
+/** Measures an element's intrinsic vertical content height without forcing a flash. */
+function measureCollapseNatural(el: HTMLElement): number {
+  const child = el.firstElementChild as HTMLElement | null;
+  if (child) {
+    const rectHeight = child.getBoundingClientRect().height;
+    if (rectHeight > 0) {
+      const style =
+        typeof getComputedStyle === "function" ? getComputedStyle(child) : null;
+      const mt = style ? Number.parseFloat(style.marginTop) || 0 : 0;
+      const mb = style ? Number.parseFloat(style.marginBottom) || 0 : 0;
+      return rectHeight + mt + mb;
+    }
+  }
+  const prevHeight = el.style.height;
+  el.style.height = "";
+  const rect = el.getBoundingClientRect().height;
+  const natural = rect > 0 ? rect : el.scrollHeight;
+  el.style.height = prevHeight;
+  return natural;
+}
+
+// ============================================================================
+// SpringList / SlotSprings (Up Next, Pinned rows, Recents rows, Home Up Next)
+// ============================================================================
 
 type Slot = {
   /** The contents' own height, measured without the slot's inline height. */
@@ -211,20 +311,14 @@ const SLOT_STYLES = [
 ] as const;
 
 /**
- * Drives one list of slots: stacked siblings, each a box around its whole
- * contents, with no margin between them (a slot pads its own row). A slot's
- * height, travel offset, opacity, and clip are written as inline styles while
- * it moves and cleared once it rests, so a resting slot is laid out by CSS
- * alone. Positions come from the slots' heights in order; nothing is
- * measured per frame.
- *
- * Slots are measured when an arrangement is committed and when a slot's
- * contents change size. A ResizeObserver watches each slot's contents, its
- * element's children, rather than the slot, whose height the springs own.
- * A contents size change seen while slots move is measured once they come
- * to rest, since a moving slot's contents can follow its height.
+ * Drives one list of slots on {@link springScheduler}: stacked siblings, each
+ * a box around its whole contents, with no margin between them (a slot pads
+ * its own row). A slot's height, travel offset, opacity, and clip are written
+ * as inline styles while it moves and cleared once it rests, so a resting slot
+ * is laid out by CSS alone. Positions come from the slots' heights in order;
+ * nothing is measured per frame.
  */
-class SlotSprings {
+class SlotSprings implements SpringTask {
   private readonly slots = new Map<string, Slot>();
   private readonly elements = new Map<string, HTMLElement>();
   private order: string[] = [];
@@ -234,12 +328,22 @@ class SlotSprings {
       : null;
   /** A contents size change seen while slots moved, measured at rest. */
   private resizedWhileMoving = false;
-  private frame: number | null = null;
+  private active = false;
   private last = 0;
   /** A contents height change waiting for its burst to end (see `remeasure`). */
   private resize: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly closed: (keys: string[]) => void) {}
+  constructor(
+    private readonly closed: (keys: string[]) => void,
+    private readonly config: {
+      readonly responseMs: number;
+      readonly burstMs: number;
+      readonly enterDelayMs: number;
+      readonly enterMs: number;
+      readonly leaveMs: number;
+      readonly scheduler: SpringScheduler;
+    },
+  ) {}
 
   attach(key: string, element: HTMLElement | null) {
     const previous = this.elements.get(key);
@@ -253,7 +357,7 @@ class SlotSprings {
   }
 
   private resized() {
-    if (this.frame !== null) {
+    if (this.active) {
       this.resizedWhileMoving = true;
       return;
     }
@@ -300,7 +404,7 @@ class SlotSprings {
                 from: opacity,
                 to: 0,
                 start: now,
-                duration: UP_NEXT_MOTION.leaveMs,
+                duration: this.config.leaveMs,
               };
         }
         continue;
@@ -313,8 +417,8 @@ class SlotSprings {
           : {
               from,
               to: 1,
-              start: now + UP_NEXT_MOTION.enterDelayMs,
-              duration: UP_NEXT_MOTION.enterMs,
+              start: now + this.config.enterDelayMs,
+              duration: this.config.enterMs,
             };
       if (!slot) {
         const opening = !change.first;
@@ -369,9 +473,9 @@ class SlotSprings {
 
   /**
    * Picks up a change in a slot's contents height, such as a row gaining a
-   * second line, without a change in arrangement. Like an arrangement, the
-   * new height waits until changes have been quiet for `burstMs`, so a row
-   * that loses its second line as it leaves keeps its slot until it closes.
+   * second line or wrapping, without a change in arrangement. When `burstMs`
+   * is positive, the new height waits until changes have been quiet so a row
+   * losing its subtitle as it leaves keeps its slot until it closes.
    */
   private remeasure(now: number) {
     const keys = this.order.filter((key) => !this.slots.get(key)!.leaving);
@@ -381,14 +485,14 @@ class SlotSprings {
     for (const key of keys) {
       const slot = this.slots.get(key)!;
       const natural = naturals.get(key);
-      if (natural === undefined || Math.abs(natural - slot.natural) < 0.01)
+      if (natural === undefined || Math.abs(natural - slot.natural) < 0.5)
         continue;
       changed = true;
       slot.natural = natural;
     }
     if (!changed) return;
     if (this.resize !== null) clearTimeout(this.resize);
-    this.resize = setTimeout(() => {
+    const apply = () => {
       this.resize = null;
       const at = performance.now();
       this.advance(at);
@@ -396,15 +500,20 @@ class SlotSprings {
         if (!slot.leaving) slot.height.target = slot.natural;
       this.draw(at);
       this.schedule();
-    }, UP_NEXT_MOTION.burstMs);
+    };
+    if (this.config.burstMs <= 0) {
+      apply();
+      return;
+    }
+    this.resize = setTimeout(apply, this.config.burstMs);
     // Hold the slot at its height until then.
     this.draw(now);
   }
 
   destroy() {
     this.contents?.disconnect();
-    if (this.frame !== null) cancelAnimationFrame(this.frame);
-    this.frame = null;
+    this.active = false;
+    this.config.scheduler.remove(this);
     if (this.resize !== null) clearTimeout(this.resize);
     this.resize = null;
   }
@@ -463,7 +572,7 @@ class SlotSprings {
         if (ms > 250) {
           spring.value = spring.target;
           spring.velocity = 0;
-        } else stepSpring(spring, ms, epsilon);
+        } else stepSpring(spring, ms, epsilon, this.config.responseMs);
       }
     }
   }
@@ -472,9 +581,7 @@ class SlotSprings {
    * Where a row crossing others hides them. Rows paint in `stackLevel`
    * order, and each is clipped to the part no solid row above it covers, so
    * two titles never show in the same pixels and the row on top draws on the
-   * card itself, shimmer included, with no surface of its own. Returns, for
-   * each slot with something above it, a `clip-path` showing the rest, from
-   * the slots' heights and offsets in painting order.
+   * card itself, shimmer included, with no surface of its own.
    */
   private clips(now: number) {
     const boxes = [...this.layout()].map(([key, laid], index) => {
@@ -485,7 +592,6 @@ class SlotSprings {
         top,
         height: Math.max(0, slot.height.value),
         order: stackLevel(slot.offset.value) * this.order.length + index,
-        // A row fading in or out lets what is beneath it show through.
         solid: !slot.leaving && this.opacityOf(slot, now) >= 1,
       };
     });
@@ -510,12 +616,18 @@ class SlotSprings {
     const clips = this.clips(now);
     for (const [key, slot] of this.slots) {
       const opacity = this.opacityOf(slot, now);
+      const fading = fadeActive(slot.fade, now);
       const moving =
         springMoving(slot.height) ||
         springMoving(slot.offset) ||
         slot.fade !== null ||
         clips.has(key);
-      if (slot.leaving && !springMoving(slot.height) && !slot.closed) {
+      if (
+        slot.leaving &&
+        !springMoving(slot.height) &&
+        !fading &&
+        !slot.closed
+      ) {
         slot.closed = true;
         closed.push(key);
       }
@@ -545,29 +657,31 @@ class SlotSprings {
   private busy(now: number) {
     for (const slot of this.slots.values()) {
       if (springMoving(slot.height) || springMoving(slot.offset)) return true;
-      if (slot.fade && now < slot.fade.start + slot.fade.duration) return true;
+      if (fadeActive(slot.fade, now)) return true;
     }
     return false;
   }
 
   private schedule() {
-    if (this.frame !== null) return;
-    this.frame = requestAnimationFrame(this.tick);
+    if (this.active) return;
+    this.active = true;
+    this.config.scheduler.add(this);
   }
 
-  private readonly tick = (time: number) => {
-    this.frame = null;
+  step(time: number): boolean {
     this.advance(time);
     this.draw(time);
-    if (this.busy(time)) this.schedule();
-    else if (this.resizedWhileMoving) {
+    if (this.busy(time)) return true;
+    this.active = false;
+    if (this.resizedWhileMoving) {
       this.resizedWhileMoving = false;
       this.remeasure(time);
     }
-  };
+    return this.active;
+  }
 }
 
-/** A slot in a {@link useSlotList} list, and the ref its element takes. */
+/** A slot in a {@link useSpringList} list, and the ref its element takes. */
 export type SlotEntry<T> = {
   readonly key: string;
   readonly item: T;
@@ -584,51 +698,55 @@ type ShownSlots<T> = {
   readonly trimmed: ReadonlySet<string>;
 };
 
+const EMPTY_TRIMMED: ReadonlySet<string> = new Set();
+
+export type SpringListOptions<T> = {
+  readonly trimmed?: ReadonlySet<string>;
+  readonly edge?: string;
+  readonly immediate?: string;
+  readonly arranged?: (item: T) => boolean;
+  /**
+   * Changes when the user switches threads; a removal or reorder within
+   * `settleWindowMs` of that waits `settleMs` (see {@link UP_NEXT_MOTION}).
+   */
+  readonly settleKey?: string | null;
+  /**
+   * The time, on the `performance.now` clock, before which a rearrangement
+   * must wait: the pointer moving over the list holds it (see
+   * {@link usePointerHold}). Read when the wait ends.
+   */
+  readonly holdUntil?: () => number;
+  /**
+   * Debounce before committing list changes. Defaults to
+   * `UP_NEXT_MOTION.burstMs` (120ms); pass `0` for immediate list springs
+   * (such as Pinned and Recents rows).
+   */
+  readonly burstMs?: number;
+  /** Spring response time in ms; defaults to `UP_NEXT_MOTION.responseMs`. */
+  readonly responseMs?: number;
+  /** Enter fade delay in ms; defaults to `UP_NEXT_MOTION.enterDelayMs`. */
+  readonly enterDelayMs?: number;
+};
+
 /**
- * Up Next's rows as slots that open and close on one spring (see
- * {@link UP_NEXT_MOTION} and {@link SlotSprings}). Render each entry's
- * element with its `ref` and `presenceProps`, in order, as stacked siblings
- * with no style prop of their own: the hook owns their inline styles.
- *
- * A change in which rows show, or their order, waits until the burst it
- * belongs to has been quiet for `burstMs`, then animates once to the newest
- * state; meanwhile each shown row renders its newest item, so selection and
- * marks update at once. A change in `immediate`, such as the user toggling
- * Show more, applies without waiting.
- *
- * `trimmed` names the rows the row limit keeps out and `edge` the Show more
- * entry. A row the limit pushes out closes without fading, so Show more
- * rises over it, and rows arriving at the end that the limit kept out
- * before open without fading, rising from under Show more.
- *
- * `arranged` marks an item whose contents belong to the arrangement, such as
- * Show more's count, so it changes only when the arrangement does.
+ * Animates a list of sibling slots on the shared {@link springScheduler}:
+ * entering rows open smoothly from 0, leaving rows close and fade before
+ * unmounting, and reordered rows travel on critically-damped springs with
+ * overlap clip-paths.
  *
  * Under reduced motion, and without Web Animations (tests), every change
  * applies at once: nothing waits, moves, or fades.
  */
-export function useSlotList<T>(
+export function useSpringList<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
-  options: {
-    readonly trimmed: ReadonlySet<string>;
-    readonly edge?: string;
-    readonly immediate?: string;
-    readonly arranged?: (item: T) => boolean;
-    /**
-     * Changes when the user switches threads; a removal or reorder within
-     * `settleWindowMs` of that waits `settleMs` (see {@link UP_NEXT_MOTION}).
-     */
-    readonly settleKey?: string | null;
-    /**
-     * The time, on the `performance.now` clock, before which a rearrangement
-     * must wait: the pointer moving over the list holds it (see
-     * {@link usePointerHold}). Read when the wait ends.
-     */
-    readonly holdUntil?: () => number;
-  },
+  options: SpringListOptions<T> = {},
 ): SlotEntry<T>[] {
   const animate = canAnimate();
+  const trimmed = options.trimmed ?? EMPTY_TRIMMED;
+  const burstMs = options.burstMs ?? UP_NEXT_MOTION.burstMs;
+  const responseMs = options.responseMs ?? UP_NEXT_MOTION.responseMs;
+  const enterDelayMs = options.enterDelayMs ?? UP_NEXT_MOTION.enterDelayMs;
   const keys = items.map(keyOf);
   const signature = keys.join("\n");
   const shown = useRef<ShownSlots<T> | null>(null);
@@ -641,10 +759,15 @@ export function useSlotList<T>(
     keys,
     items: byKey,
     signature,
-    trimmed: options.trimmed,
+    trimmed,
   };
   let display = shown.current;
-  if (display === null || !animate || options.immediate !== immediate.current)
+  if (
+    display === null ||
+    !animate ||
+    burstMs <= 0 ||
+    options.immediate !== immediate.current
+  )
     display = live;
   const displayItems = display.keys.flatMap((key) => {
     const held = display.items.get(key);
@@ -665,13 +788,23 @@ export function useSlotList<T>(
 
   const springs = useRef<SlotSprings | null>(null);
   if (springs.current === null)
-    springs.current = new SlotSprings((closedKeys) => {
-      const gone = new Set(closedKeys);
-      committed.current = (committed.current ?? []).filter(
-        (entry) => entry.phase !== "leave" || !gone.has(entry.key),
-      );
-      redraw();
-    });
+    springs.current = new SlotSprings(
+      (closedKeys) => {
+        const gone = new Set(closedKeys);
+        committed.current = (committed.current ?? []).filter(
+          (entry) => entry.phase !== "leave" || !gone.has(entry.key),
+        );
+        redraw();
+      },
+      {
+        responseMs,
+        burstMs,
+        enterDelayMs,
+        enterMs: UP_NEXT_MOTION.enterMs,
+        leaveMs: UP_NEXT_MOTION.leaveMs,
+        scheduler: springScheduler,
+      },
+    );
   const engine = springs.current;
   const refs = useRef(new Map<string, (element: HTMLElement | null) => void>());
   const refFor = (key: string) => {
@@ -710,10 +843,7 @@ export function useSlotList<T>(
       .join("\n");
     const now = performance.now();
     const previous = arranged.current;
-    // A slot whose contents changed size reports it (see `SlotSprings`).
     if (previous?.signature === arrangement) return;
-    // Rows arriving at the end that the limit kept out come up from under
-    // Show more; the rows it pushes out go back under it.
     const rise = new Set<string>();
     const order = display.keys.filter((key) => key !== options.edge);
     for (let i = order.length - 1; i >= 0; i--) {
@@ -729,8 +859,6 @@ export function useSlotList<T>(
     engine.commit(
       {
         entries,
-        // Rows arriving in an empty list appear with it: the list's own
-        // container opens around them.
         first: previous === null || previous.present === 0,
         rise,
         sink,
@@ -762,7 +890,6 @@ export function useSlotList<T>(
       timer.current = null;
       return;
     }
-    // A burst restarts the wait on each change.
     if (timer.current?.signature === signature) return;
     if (timer.current) clearTimeout(timer.current.id);
     const arrival = keys.some((key) => !display.keys.includes(key));
@@ -781,10 +908,7 @@ export function useSlotList<T>(
     };
     timer.current = {
       signature,
-      id: setTimeout(
-        apply,
-        settling ? UP_NEXT_MOTION.settleMs : UP_NEXT_MOTION.burstMs,
-      ),
+      id: setTimeout(apply, settling ? UP_NEXT_MOTION.settleMs : burstMs),
     };
   });
   useEffect(
@@ -804,11 +928,13 @@ export function useSlotList<T>(
   }));
 }
 
+/** Alias preserving compatibility for Up Next callers (`Home` and tests). */
+export const useSlotList = useSpringList;
+
 /**
  * Holds a list's rearrangement while the pointer moves over it and for
  * `pointerIdleMs` after it stops, so rows never shift under a pointer that is
- * aiming at one. Spread `onPointerMove` on the list's container and pass
- * `holdUntil` to {@link useSlotList}.
+ * aiming at one.
  */
 export function usePointerHold() {
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
@@ -822,6 +948,10 @@ export function usePointerHold() {
     [],
   );
 }
+
+// ============================================================================
+// Pure Presence & Fold State Transitions
+// ============================================================================
 
 export type PresencePhase = "enter" | "idle" | "leave";
 export type PresenceEntry<T> = {
@@ -872,98 +1002,9 @@ export function mergePresence<T>(
 }
 
 /**
- * `items` with entering and leaving phases (see {@link mergePresence}). The
- * first render enters nothing, so the list appears as it is, and neither does
- * a render with `animate` false. Each phase ends on a timer rather than an
- * animation event, so a missed event never strands a row.
- */
-export function usePresence<T>(
-  items: readonly T[],
-  keyOf: (item: T) => string,
-  animate = true,
-): PresenceEntry<T>[] {
-  const committed = useRef<PresenceEntry<T>[] | null>(null);
-  const timers = useRef(
-    new Map<string, { phase: PresencePhase; due: number }>(),
-  );
-  const timeout = useRef<{
-    due: number;
-    id: ReturnType<typeof setTimeout>;
-  } | null>(null);
-  const [, settle] = useReducer((n: number) => n + 1, 0);
-  const entries = mergePresence(
-    committed.current ?? [],
-    items,
-    keyOf,
-    animate && committed.current !== null && canAnimate(),
-  );
-  useLayoutEffect(() => {
-    committed.current = entries;
-  });
-  useEffect(() => {
-    const live = new Set(entries.map((entry) => entry.key));
-    for (const [key, timer] of timers.current)
-      if (!live.has(key)) timers.current.delete(key);
-    for (const entry of entries) {
-      const timer = timers.current.get(entry.key);
-      if (timer?.phase === entry.phase) continue;
-      timers.current.delete(entry.key);
-      if (entry.phase === "idle") continue;
-      timers.current.set(entry.key, {
-        phase: entry.phase,
-        due: Date.now() + (entry.phase === "enter" ? ENTER_MS : LEAVE_MS),
-      });
-    }
-    const first = Math.min(
-      ...[...timers.current.values()].map((timer) => timer.due),
-    );
-    if (!Number.isFinite(first)) {
-      if (timeout.current) clearTimeout(timeout.current.id);
-      timeout.current = null;
-      return;
-    }
-    if (timeout.current?.due === first) return;
-    if (timeout.current) clearTimeout(timeout.current.id);
-    timeout.current = {
-      due: first,
-      id: setTimeout(
-        () => {
-          timeout.current = null;
-          const settling = new Map<string, PresencePhase>();
-          for (const [key, timer] of timers.current)
-            if (timer.due <= first) {
-              settling.set(key, timer.phase);
-              timers.current.delete(key);
-            }
-          committed.current = (committed.current ?? []).flatMap((entry) => {
-            const phase = settling.get(entry.key);
-            if (!phase || entry.phase !== phase) return [entry];
-            return phase === "leave"
-              ? []
-              : [{ ...entry, phase: "idle" as const }];
-          });
-          // Entries that share a deadline settle in one React commit.
-          settle();
-        },
-        Math.max(0, first - Date.now()),
-      ),
-    };
-  });
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      if (timeout.current) clearTimeout(timeout.current.id);
-      timeout.current = null;
-      pending.clear();
-    };
-  }, []);
-  return entries;
-}
-
-/**
- * Props for an element that opens and closes with its phase (`.ws-presence`
- * in styles.css). A leaving element is inert and hidden from assistive
- * technology, so it can't be clicked or read while it closes.
+ * Props for an element that opens and closes with its phase. A leaving element
+ * is inert and hidden from assistive technology, so it can't be clicked or
+ * read while it closes.
  */
 export function presenceProps(phase: PresencePhase) {
   return {
@@ -1004,168 +1045,496 @@ export function settleFold(state: FoldState): FoldState {
   return { render: state.open, phase: "idle", open: state.open };
 }
 
+// ============================================================================
+// SpringCollapse (replaces WAAPI useFold and CSS grid-row usePresence)
+// ============================================================================
+
+const COLLAPSE_STYLES = [
+  "height",
+  "overflow",
+  "opacity",
+  "marginBottom",
+] as const;
+
+class CollapseSpring implements SpringTask {
+  private element: HTMLElement | null = null;
+  private observedChild: Element | null = null;
+  private readonly height: Spring = { value: 0, velocity: 0, target: 0 };
+  private natural = 0;
+  private fade: Fade | null = null;
+  private phase: PresencePhase = "idle";
+  private active = false;
+  private last = 0;
+  private gap = 0;
+  private readonly responseMs: number;
+  private readonly observer =
+    typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => this.onContentResize())
+      : null;
+
+  constructor(
+    private readonly onSettled: () => void,
+    responseMs: number,
+    private readonly scheduler: SpringScheduler,
+  ) {
+    this.responseMs = responseMs;
+  }
+
+  attach(element: HTMLElement | null) {
+    if (this.element === element) return;
+    if (this.observedChild) {
+      this.observer?.unobserve(this.observedChild);
+      this.observedChild = null;
+    }
+    this.element = element;
+    if (element) {
+      this.syncObserver();
+    } else {
+      this.stop();
+      this.phase = "idle";
+    }
+  }
+
+  private syncObserver() {
+    const child = this.element?.firstElementChild ?? null;
+    if (child === this.observedChild) return;
+    if (this.observedChild) this.observer?.unobserve(this.observedChild);
+    this.observedChild = child;
+    if (child) this.observer?.observe(child);
+  }
+
+  private onContentResize() {
+    if (!this.active || this.phase !== "enter" || !this.element) return;
+    const next = measureCollapseNatural(this.element);
+    if (Math.abs(next - this.natural) < 0.5) return;
+    this.natural = next;
+    this.height.target = next;
+  }
+
+  transition(phase: PresencePhase, gap: number, now: number) {
+    this.gap = gap;
+    if (phase === this.phase) return;
+    const el = this.element;
+    const was = this.phase;
+    this.phase = phase;
+    if (!el) return;
+    this.syncObserver();
+
+    if (phase === "idle") {
+      this.stop();
+      this.clearStyles(el);
+      return;
+    }
+
+    if (this.active) this.advance(now);
+    else this.last = now;
+
+    const currentOpacity = this.fade
+      ? fadeAt(this.fade, now)
+      : was === "leave"
+        ? 0
+        : was === "enter"
+          ? 1
+          : phase === "enter"
+            ? 0
+            : 1;
+
+    const measured = measureCollapseNatural(el);
+    this.natural = measured;
+
+    if (phase === "enter") {
+      if (was !== "leave") {
+        this.height.value = 0;
+        this.height.velocity = 0;
+      }
+      this.height.target = measured;
+      this.fade = {
+        from: currentOpacity,
+        to: 1,
+        start: now,
+        duration: SIDEBAR_SPRING.collapseEnterFadeMs,
+      };
+    } else {
+      if (was !== "enter") {
+        this.height.value = measured;
+        this.height.velocity = 0;
+      }
+      this.height.target = 0;
+      this.fade = {
+        from: currentOpacity,
+        to: 0,
+        start: now,
+        duration: SIDEBAR_SPRING.collapseLeaveFadeMs,
+      };
+    }
+
+    this.draw(now);
+    this.start();
+  }
+
+  private advance(now: number) {
+    const ms = now - this.last;
+    this.last = now;
+    if (ms <= 0) return;
+    if (ms > 250) {
+      this.height.value = this.height.target;
+      this.height.velocity = 0;
+    } else {
+      stepSpring(
+        this.height,
+        ms,
+        0.05,
+        this.responseMs,
+        SIDEBAR_SPRING.damping,
+      );
+    }
+  }
+
+  private draw(now: number) {
+    const el = this.element;
+    if (!el) return;
+    const opacity = this.fade ? fadeAt(this.fade, now) : 1;
+    const h = Math.max(0, this.height.value);
+    const progress =
+      this.natural > 0 ? Math.min(1, Math.max(0, h / this.natural)) : opacity;
+    el.style.overflow = "hidden";
+    el.style.height = `${h}px`;
+    el.style.opacity = opacity < 1 ? String(opacity) : "";
+    if (this.gap > 0) {
+      const offset = -this.gap * (1 - progress);
+      el.style.marginBottom = Math.abs(offset) >= 0.05 ? `${offset}px` : "";
+    }
+  }
+
+  private clearStyles(el: HTMLElement) {
+    for (const name of COLLAPSE_STYLES) el.style[name] = "";
+  }
+
+  private start() {
+    if (this.active) return;
+    this.active = true;
+    this.scheduler.add(this);
+  }
+
+  private stop() {
+    this.active = false;
+    this.scheduler.remove(this);
+  }
+
+  step(time: number): boolean {
+    if (!this.element || this.phase === "idle") {
+      this.active = false;
+      return false;
+    }
+    this.advance(time);
+    this.draw(time);
+    const busy = springMoving(this.height) || fadeActive(this.fade, time);
+    if (busy) return true;
+    this.active = false;
+    if (this.phase === "enter") this.clearStyles(this.element);
+    this.fade = null;
+    this.phase = "idle";
+    this.onSettled();
+    return false;
+  }
+
+  destroy() {
+    this.stop();
+    this.observer?.disconnect();
+    this.observedChild = null;
+    this.element = null;
+  }
+}
+
 /**
- * A fold's state (see {@link foldState}) and the ref its contents take. The
- * contents are one element whose height the fold animates in pixels, so the
- * space it gives up and the part of its contents still showing are the same
- * edge; a grid track, by contrast, shrinks ahead of the box inside it and
- * leaves a group's tail empty while it closes.
- *
- * Like `usePresence`, the first render enters nothing, so a group that starts
- * folded stays unmounted, and each phase ends on a timer rather than an
- * animation event, so a missed event never strands the contents.
+ * Spring-driven vertical collapse for folds, bands, and presence blocks.
+ * Runs on the shared {@link springScheduler} with live `ResizeObserver`
+ * re-targeting, mid-flight velocity preservation, and exact pixel flex-gap
+ * closure. Settles when the spring itself finishes—never via a competing
+ * `setTimeout`.
  */
-export function useFold(
+export function useSpringCollapse(
   open: boolean,
-  animate = true,
+  options: {
+    readonly animate?: boolean;
+    /** Flex gap after this element (in px) that closes in lockstep with height. */
+    readonly gap?: number;
+    readonly responseMs?: number;
+  } = {},
 ): FoldState & { readonly ref: (element: HTMLElement | null) => void } {
+  const animate = options.animate ?? true;
+  const gap = options.gap ?? 0;
+  const responseMs = options.responseMs ?? SIDEBAR_SPRING.collapseResponseMs;
   const committed = useRef<FoldState | null>(null);
-  const timer = useRef<{
-    phase: PresencePhase;
-    id: ReturnType<typeof setTimeout>;
-  } | null>(null);
-  const [, settle] = useReducer((n: number) => n + 1, 0);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+
   const state = foldState(
     committed.current ?? { render: open, phase: "idle", open },
     open,
     animate && committed.current !== null && canAnimate(),
   );
+
+  const engineRef = useRef<CollapseSpring | null>(null);
+  if (engineRef.current === null) {
+    engineRef.current = new CollapseSpring(
+      () => {
+        if (!committed.current) return;
+        committed.current = settleFold(committed.current);
+        redraw();
+      },
+      responseMs,
+      springScheduler,
+    );
+  }
+  const engine = engineRef.current;
+
   useLayoutEffect(() => {
     committed.current = state;
+    engine.transition(state.phase, gap, performance.now());
   });
-  useEffect(() => {
-    if (state.phase === "idle") {
-      if (timer.current) clearTimeout(timer.current.id);
-      timer.current = null;
-      return;
-    }
-    if (timer.current?.phase === state.phase) return;
-    if (timer.current) clearTimeout(timer.current.id);
-    const phase = state.phase;
-    timer.current = {
-      phase,
-      id: setTimeout(
-        () => {
-          timer.current = null;
-          committed.current = settleFold(committed.current ?? state);
-          settle();
-        },
-        phase === "enter" ? ENTER_MS : LEAVE_MS,
-      ),
-    };
-  });
-  useEffect(() => {
-    return () => {
-      if (timer.current) clearTimeout(timer.current.id);
-    };
-  }, []);
-  /** The contents, and the phase they were last drawn in. */
-  const element = useRef<HTMLElement | null>(null);
-  const drawn = useRef<PresencePhase>("idle");
-  useLayoutEffect(() => {
-    const el = element.current;
-    const phase = state.phase;
-    if (el === null || phase === drawn.current) return;
-    const was = drawn.current;
-    drawn.current = phase;
-    if (phase === "idle") {
-      el.style.height = "";
-      el.style.overflow = "";
-      el.style.opacity = "";
-      return;
-    }
-    // The contents are still at their natural height here, so that is what
-    // the fold opens to and closes from.
-    const natural = el.scrollHeight;
-    const open = phase === "enter";
-    // Opening starts from nothing unless the fold is still closing, in which
-    // case its contents are partway out and it picks them up there.
-    const from = open
-      ? was === "leave"
-        ? el.getBoundingClientRect().height
-        : 0
-      : natural;
-    const to = open ? natural : 0;
-    el.style.overflow = "hidden";
-    el.style.height = `${to}px`;
-    el.style.opacity = open ? "" : "0";
-    if (!canAnimate() || from === to) return;
-    el.animate(
-      [
-        { height: `${from}px`, opacity: open ? 0 : 1 },
-        { height: `${to}px`, opacity: open ? 1 : 0 },
-      ],
-      {
-        duration: open ? ENTER_MS : LEAVE_MS,
-        easing: EASE_OUT,
-      },
-    );
-  });
-  const ref = useCallback((next: HTMLElement | null) => {
-    element.current = next;
-    // The contents unmount once they finish closing; a fold opened later
-    // starts from nothing rather than from where the last one ended.
-    if (next === null) drawn.current = "idle";
-  }, []);
+
+  useEffect(() => () => engine.destroy(), [engine]);
+
+  const ref = useCallback(
+    (next: HTMLElement | null) => {
+      engine.attach(next);
+    },
+    [engine],
+  );
+
   return { ...state, ref };
 }
 
-/**
- * Glides the gap below a fold while the fold moves. The gap is the next
- * sibling's `margin-top`, which changes the instant the fold's state does, so
- * without this the list below jumps by that gap before the fold has moved.
- * The gap is remembered while the fold holds still, then animated from it to
- * the new one over the fold's own duration and curve; a reversal mid-motion
- * picks the gap up from wherever it is.
- */
-export function useFoldGap(
-  section: RefObject<HTMLElement | null>,
-  phase: PresencePhase,
-): void {
-  const settled = useRef<string | null>(null);
-  const previous = useRef<PresencePhase>("idle");
-  useLayoutEffect(() => {
-    const next = section.current?.nextElementSibling;
-    const was = previous.current;
-    previous.current = phase;
-    if (!(next instanceof HTMLElement) || !next.style.marginTop) {
-      settled.current = null;
+/** Alias for fold call sites (`WorkstreamGroup`, `Bands`). */
+export function useFold(
+  open: boolean,
+  animate = true,
+): FoldState & { readonly ref: (element: HTMLElement | null) => void } {
+  return useSpringCollapse(open, { animate });
+}
+
+// ============================================================================
+// SpringMarginTop (replaces sibling-mutating useFoldGap)
+// ============================================================================
+
+class MarginTopSpring implements SpringTask {
+  private element: HTMLElement | null = null;
+  private readonly spring: Spring = { value: 0, velocity: 0, target: 0 };
+  private initialized = false;
+  private active = false;
+  private last = 0;
+
+  constructor(private readonly scheduler: SpringScheduler) {}
+
+  sync(element: HTMLElement | null, target: number, animate: boolean) {
+    this.element = element;
+    if (!element) {
+      this.stop();
       return;
     }
-    const to = next.style.marginTop;
-    if (phase !== was && canAnimate()) {
-      const running =
-        typeof next.getAnimations === "function" &&
-        next
-          .getAnimations()
-          .some((animation) => animation.playState === "running");
-      const from = running ? getComputedStyle(next).marginTop : settled.current;
-      if (from !== null && from !== to)
-        next.animate([{ marginTop: from }, { marginTop: to }], {
-          duration: ENTER_MS,
-          easing: EASE_OUT,
-        });
+    if (!this.initialized || !animate) {
+      this.initialized = true;
+      this.stop();
+      this.spring.value = target;
+      this.spring.velocity = 0;
+      this.spring.target = target;
+      element.style.marginTop = target ? `${target}px` : "";
+      return;
     }
-    if (phase === "idle") settled.current = to;
+    if (this.spring.target === target && !this.active) return;
+    const now = performance.now();
+    if (this.active) this.advance(now);
+    else this.last = now;
+    this.spring.target = target;
+    if (!springMoving(this.spring)) {
+      element.style.marginTop = target ? `${target}px` : "";
+      this.stop();
+      return;
+    }
+    this.draw();
+    this.start();
+  }
+
+  private advance(now: number) {
+    const ms = now - this.last;
+    this.last = now;
+    if (ms <= 0) return;
+    if (ms > 250) {
+      this.spring.value = this.spring.target;
+      this.spring.velocity = 0;
+    } else {
+      stepSpring(
+        this.spring,
+        ms,
+        0.05,
+        SIDEBAR_SPRING.collapseResponseMs,
+        SIDEBAR_SPRING.damping,
+      );
+    }
+  }
+
+  private draw() {
+    if (!this.element) return;
+    const v = Math.max(0, this.spring.value);
+    this.element.style.marginTop = v >= 0.05 ? `${v}px` : "";
+  }
+
+  private start() {
+    if (this.active) return;
+    this.active = true;
+    this.scheduler.add(this);
+  }
+
+  private stop() {
+    this.active = false;
+    this.scheduler.remove(this);
+  }
+
+  step(time: number): boolean {
+    if (!this.element) {
+      this.active = false;
+      return false;
+    }
+    this.advance(time);
+    this.draw();
+    if (springMoving(this.spring)) return true;
+    this.active = false;
+    const t = this.spring.target;
+    this.element.style.marginTop = t ? `${t}px` : "";
+    return false;
+  }
+
+  destroy() {
+    this.stop();
+    this.element = null;
+  }
+}
+
+/**
+ * Animates an element's own `margin-top` on the shared {@link springScheduler}
+ * when its spacing prop changes (for example, when the workstream above folds
+ * or unfolds). Never touches sibling DOM.
+ */
+export function useSpringMarginTop(
+  ref: RefObject<HTMLElement | null>,
+  marginTop: number,
+): void {
+  const engineRef = useRef<MarginTopSpring | null>(null);
+  if (engineRef.current === null)
+    engineRef.current = new MarginTopSpring(springScheduler);
+  const engine = engineRef.current;
+
+  useLayoutEffect(() => {
+    engine.sync(ref.current, marginTop, canAnimate());
   });
+
+  useEffect(() => () => engine.destroy(), [engine]);
+}
+
+// ============================================================================
+// SpringFlip (replaces WAAPI useFlip)
+// ============================================================================
+
+type FlipItem = {
+  readonly element: HTMLElement;
+  readonly offset: Spring;
+  readonly fade: Fade | null;
+};
+
+class FlipSprings implements SpringTask {
+  private items: FlipItem[] = [];
+  private active = false;
+  private last = 0;
+
+  constructor(private readonly scheduler: SpringScheduler) {}
+
+  start(items: FlipItem[], now: number) {
+    this.clear();
+    if (items.length === 0) return;
+    this.items = items;
+    this.last = now;
+    this.draw(now);
+    this.active = true;
+    this.scheduler.add(this);
+  }
+
+  private advance(now: number) {
+    const ms = now - this.last;
+    this.last = now;
+    if (ms <= 0) return;
+    for (const item of this.items) {
+      if (ms > 250) {
+        item.offset.value = item.offset.target;
+        item.offset.velocity = 0;
+      } else {
+        stepSpring(
+          item.offset,
+          ms,
+          0.05,
+          SIDEBAR_SPRING.flipResponseMs,
+          SIDEBAR_SPRING.damping,
+        );
+      }
+    }
+  }
+
+  private draw(now: number) {
+    for (const item of this.items) {
+      const y = item.offset.value;
+      item.element.style.transform =
+        Math.abs(y) >= 0.05 ? `translateY(${y}px)` : "";
+      if (item.fade) {
+        const opacity = fadeAt(item.fade, now);
+        item.element.style.opacity = opacity < 1 ? String(opacity) : "";
+      }
+    }
+  }
+
+  private clear() {
+    for (const item of this.items) {
+      item.element.style.transform = "";
+      if (item.fade) item.element.style.opacity = "";
+    }
+    this.items = [];
+    this.active = false;
+    this.scheduler.remove(this);
+  }
+
+  step(time: number): boolean {
+    this.advance(time);
+    this.draw(time);
+    const busy = this.items.some(
+      (item) => springMoving(item.offset) || fadeActive(item.fade, time),
+    );
+    if (busy) return true;
+    this.clear();
+    return false;
+  }
+
+  destroy() {
+    this.clear();
+  }
 }
 
 /**
  * Glides the list's top-level `[data-flip-key]` children from where they
- * were at `capture()` to where they are once `token` changes. Positions are
- * captured across the whole list, so an item that comes out of a fold starts
- * from its place inside it.
- *
- * `moved` names the item the change is about. It would slide across its
- * neighbors, so instead it fades in at its new place once they have mostly
- * made room.
+ * were at `capture()` to where they are once `token` changes, on the shared
+ * {@link springScheduler}. `moved` names the item the change is about: it
+ * fades in at its new place once its neighbors have made room.
  */
-export function useFlip(
+export function useSpringFlip(
   container: RefObject<HTMLElement | null>,
   token: string,
 ): (moved?: string) => void {
   const before = useRef<Map<string, number> | null>(null);
   const movedKey = useRef<string | undefined>(undefined);
+  const engineRef = useRef<FlipSprings | null>(null);
+  if (engineRef.current === null)
+    engineRef.current = new FlipSprings(springScheduler);
+  const engine = engineRef.current;
+
+  useEffect(() => () => engine.destroy(), [engine]);
+
   const capture = useCallback(
     (moved?: string) => {
       const root = container.current;
@@ -1181,12 +1550,15 @@ export function useFlip(
     },
     [container],
   );
+
   useLayoutEffect(() => {
     const rects = before.current;
     const root = container.current;
     before.current = null;
     if (!rects || !root) return;
+    const now = performance.now();
     const top = root.getBoundingClientRect().top;
+    const items: FlipItem[] = [];
     for (const el of root.querySelectorAll<HTMLElement>(
       ":scope > [data-flip-key]",
     )) {
@@ -1196,27 +1568,29 @@ export function useFlip(
       const dy = from - (el.getBoundingClientRect().top - top);
       if (Math.abs(dy) < 1) continue;
       if (key === movedKey.current) {
-        el.animate(
-          [
-            { opacity: 0, transform: `translateY(${Math.sign(dy) * 6}px)` },
-            {
-              opacity: 0,
-              transform: `translateY(${Math.sign(dy) * 6}px)`,
-              offset: 0.35,
-            },
-            { opacity: 1, transform: "none" },
-          ],
-          { duration: FLIP_MS + 80, easing: EASE_OUT },
-        );
-        continue;
+        items.push({
+          element: el,
+          offset: { value: Math.sign(dy) * 6, velocity: 0, target: 0 },
+          fade: {
+            from: 0,
+            to: 1,
+            start: now + SIDEBAR_SPRING.flipFadeDelayMs,
+            duration: SIDEBAR_SPRING.flipFadeMs,
+          },
+        });
+      } else {
+        items.push({
+          element: el,
+          offset: { value: dy, velocity: 0, target: 0 },
+          fade: null,
+        });
       }
-      el.animate(
-        [{ transform: `translateY(${dy}px)` }, { transform: "none" }],
-        { duration: FLIP_MS, easing: EASE_OUT },
-      );
     }
-    // Runs only when the arrangement token changes; other renders keep any
-    // capture for the change it was taken for.
-  }, [container, token]);
+    engine.start(items, now);
+  }, [container, token, engine]);
+
   return capture;
 }
+
+/** Alias preserving compatibility for call sites importing `useFlip`. */
+export const useFlip = useSpringFlip;

@@ -18,7 +18,7 @@ import {
   type BandSortOption,
 } from "./useBandOptions.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
-import { useFold } from "./motion.ts";
+import { useSpringCollapse } from "./motion.ts";
 import { FoldBody, FoldChevron, useFoldFocusRestore } from "./Fold.tsx";
 import { RadioMenuGroup, CheckSlot } from "../primitives/RadioMenuGroup.tsx";
 import { rowActionClass } from "./HoverActions.tsx";
@@ -46,7 +46,7 @@ export function BandGroup({
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const fold = useFold(!collapsed);
+  const fold = useSpringCollapse(!collapsed);
   const section = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLUListElement | null>(null);
   useFoldFocusRestore({
@@ -155,7 +155,7 @@ export function Section({
   style?: CSSProperties;
   children: ReactNode;
 }) {
-  const fold = useFold(open);
+  const fold = useSpringCollapse(open);
   const root = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLElement | null>(null);
   useFoldFocusRestore({
@@ -247,7 +247,7 @@ export function Band({
         <div className="flex items-center gap-1">
           <h2
             className={cn(
-              "flex min-w-0 flex-1 items-center gap-1 pr-1.5",
+              "ws-band-heading flex min-w-0 flex-1 items-center gap-1 pr-1.5 transition-[padding-left] duration-[180ms] ease-out motion-reduce:transition-none",
               styles.heading,
               markless ? "pl-3.5" : "pl-1.5",
             )}

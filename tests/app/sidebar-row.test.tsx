@@ -234,9 +234,19 @@ describe("a row's tracked pull request", () => {
   const linked = (overrides: Partial<TrackedPullRequest>) =>
     trackedPullRequest({ links: [link("t1")], ...overrides });
 
-  it("shows the pull request's glyph and number in place of BB's row metadata", async () => {
-    const slot = await mountLinked([linked({ number: 46, status: "ready" })]);
-    const badge = await slot.findByRole("img", {
+  it("shows the pull request's glyph and number as a clickable button in place of BB's row metadata", async () => {
+    const slot = await mountLinked([
+      linked({
+        id: "pr_46",
+        number: 46,
+        title: "Add graceful drain timeout",
+        repository: "acme/runtime-api",
+        status: "ready",
+        checks: [check("build", "passed")],
+        reviewDecision: "APPROVED",
+      }),
+    ]);
+    const badge = await slot.findByRole("button", {
       name: "Pull request 46, Ready",
     });
     expect(badge.textContent).toBe("#46");
@@ -244,6 +254,28 @@ describe("a row's tracked pull request", () => {
     expect(
       slot.container.querySelector("[data-thread-row-metadata]"),
     ).toBeNull();
+
+    // Focusing the PR badge opens the floating details popover.
+    fireEvent.focus(badge);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Add graceful drain timeout");
+    expect(popover.textContent).toContain("runtime-api");
+    expect(popover.textContent).toContain("#46");
+    expect(popover.textContent).toContain("Ready to merge");
+    expect(popover.textContent).toContain("1 of 1 check passed");
+    expect(popover.textContent).toContain("Approved");
+    fireEvent.blur(badge);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    // Clicking the PR badge opens the PR view without navigating to the thread.
+    fireEvent.click(badge);
+    expect(slot.inspection.navigateCalls).toEqual([
+      {
+        method: "toPluginPanel",
+        path: "home",
+        options: { subPath: "pull-request/pr_46" },
+      },
+    ]);
   });
 
   it("shows the most urgent of several and how many more", async () => {
@@ -256,7 +288,7 @@ describe("a row's tracked pull request", () => {
       }),
       linked({ number: 42, status: "merged" }),
     ]);
-    const badge = await slot.findByRole("img", {
+    const badge = await slot.findByRole("button", {
       name: "Pull request 41, 1 failing, and 2 more",
     });
     expect(badge.textContent).toBe("#41+2");
@@ -273,7 +305,7 @@ describe("a row's tracked pull request", () => {
         reviewRequests: ["reviewer"],
       }),
     ]);
-    const badge = await slot.findByRole("img", {
+    const badge = await slot.findByRole("button", {
       name: "Pull request 51, Re-review, and 1 more",
     });
     expect(badge.dataset.tone).toBe("attention");
@@ -294,7 +326,7 @@ describe("a row's tracked pull request", () => {
         links: [link("t1", { position: 1 })],
       }),
     ]);
-    const badge = await slot.findByRole("img", {
+    const badge = await slot.findByRole("button", {
       name: "Pull request 71, Closed",
     });
     expect(badge.textContent).toBe("#71");
@@ -309,7 +341,7 @@ describe("a row's tracked pull request", () => {
         slot.container.querySelector("[data-thread-row-metadata]"),
       ).not.toBeNull(),
     );
-    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+    expect(slot.queryByRole("button", { name: /Pull request/ })).toBeNull();
   });
 
   it("keeps BB's row metadata for a thread without one", async () => {
@@ -319,7 +351,7 @@ describe("a row's tracked pull request", () => {
     expect(
       slot.container.querySelector("[data-thread-row-metadata]"),
     ).not.toBeNull();
-    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+    expect(slot.queryByRole("button", { name: /Pull request/ })).toBeNull();
   });
 
   it("keeps BB's row metadata while Sidebar hides pull requests", async () => {
@@ -331,6 +363,69 @@ describe("a row's tracked pull request", () => {
         slot.container.querySelector("[data-thread-row-metadata]"),
       ).not.toBeNull(),
     );
-    expect(slot.queryByRole("img", { name: /Pull request/ })).toBeNull();
+    expect(slot.queryByRole("button", { name: /Pull request/ })).toBeNull();
+  });
+});
+
+describe("Micro-Dense Eyebrow row layout", () => {
+  it("renders a two-tone Owner › Area eyebrow on overlay rows and omits it for unfiled rows", async () => {
+    const thread = sidebarThread("t_over", {
+      title: "Fix connection pool leak",
+      isUnread: true,
+    });
+    const slot = renderSlot(
+      { component: LiveRow },
+      {
+        thread,
+        depth: 0,
+        active: false,
+        placement: "up-next",
+        multiline: true,
+        subtitle: "Approve the 30s drain timeout before tagging 2.4",
+        workstream: {
+          name: "Platform Runtime › Builds",
+          color: { hue: 48, level: 0 },
+          prefixColor: { hue: 48, level: 0 },
+        },
+        onNavigate: vi.fn(),
+      },
+      {
+        sidebarThreads: {
+          status: "ready",
+          threads: [thread],
+          sections: [],
+          projects: [],
+        },
+      },
+    );
+    const row = slot.container.querySelector(".ws-row")!;
+    expect(row.hasAttribute("data-eyebrow")).toBe(true);
+    const eyebrow = row.querySelector(".ws-row-eyebrow")!;
+    expect(eyebrow.textContent).toContain("Platform Runtime ›");
+    expect(eyebrow.textContent).toContain("Builds");
+    // Up Next description wraps up to 3 lines.
+    expect(row.querySelector(".ws-row-sub")?.className).toContain(
+      "ws-upnext-clamp",
+    );
+
+    // Unfiled overlay thread omits the eyebrow completely (no empty line above title).
+    slot.rerender(
+      <LiveRow
+        thread={thread}
+        depth={0}
+        active={false}
+        placement="pinned"
+        multiline
+        subtitle="Added migration notes"
+        onNavigate={vi.fn()}
+      />,
+    );
+    expect(row.hasAttribute("data-eyebrow")).toBe(false);
+    expect(row.querySelector(".ws-row-eyebrow")).toBeNull();
+    // Pinned description truncates to a single line.
+    expect(row.querySelector(".ws-row-sub")?.className).toContain("truncate");
+    expect(row.querySelector(".ws-row-sub")?.className).not.toContain(
+      "ws-upnext-clamp",
+    );
   });
 });

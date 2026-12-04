@@ -7,8 +7,8 @@ export const SIDEBAR_GEOMETRY = {
   sectionHeading: { height: 13, topMargin: 8, bottomMargin: 9, leftInset: 10 },
   workstreamHeader: { height: 22, indent: 10 },
   row: {
-    rootHeight: 21,
-    childHeight: 28,
+    rootHeight: 24,
+    childHeight: 24,
     rootInset: 5,
     /** A row's left padding in a band over the workstream list. */
     overlayInset: 6,

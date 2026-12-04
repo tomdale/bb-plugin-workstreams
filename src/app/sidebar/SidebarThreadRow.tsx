@@ -7,7 +7,7 @@ import { useClock } from "../clock.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { usePrefsSelector } from "../prefs.ts";
 import { rowDetail } from "./presentation.ts";
-import { Row, type RowSnoozeAction } from "./Row.tsx";
+import { Row, type RowSnoozeAction, type RowWorkstream } from "./Row.tsx";
 import {
   foldKey,
   foldDefault,
@@ -32,6 +32,7 @@ export type SidebarThreadRowProps = {
   thread: PluginSidebarThread;
   depth: number;
   context?: string;
+  workstream?: RowWorkstream;
   placement: RowLocation;
   slotWidth?: number;
   snoozePrefs: ServerState["snoozePrefs"];
@@ -74,6 +75,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   thread,
   depth,
   context,
+  workstream,
   placement,
   slotWidth,
   snoozePrefs,
@@ -137,16 +139,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           depth={depth}
           active={active}
           context={placement === "snoozed" ? wakeTime : context}
+          workstream={workstream}
           placement={placement}
           work={work}
           slotWidth={slotWidth}
-          subtitle={
-            full
-              ? rowDetail(thread, work)
-              : traits.subtitle && work.kind === "current"
-                ? work.analysis.ask
-                : null
-          }
+          multiline={full || traits.subtitle}
+          subtitle={full || traits.subtitle ? rowDetail(thread, work) : null}
           snoozeAction={snoozeAction}
           disclosure={
             disclosureExpanded === undefined

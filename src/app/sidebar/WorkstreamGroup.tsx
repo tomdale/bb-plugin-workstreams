@@ -9,7 +9,7 @@ import { HeaderMenu } from "./RowMenu.tsx";
 import { IncomingThread, type DragHandle } from "./dnd.tsx";
 import { SnoozeAction } from "./SnoozeAction.tsx";
 import { WorkstreamName } from "../WorkstreamName.tsx";
-import { useFold, useFoldGap } from "./motion.ts";
+import { useSpringCollapse, useSpringMarginTop } from "./motion.ts";
 import { FocusIcon } from "./FocusIcon.tsx";
 import { FoldBody, FoldChevron, useFoldFocusRestore } from "./Fold.tsx";
 import {
@@ -52,6 +52,8 @@ export type GroupProps = {
   color?: WorkstreamColor;
   /** The color of the container the label's prefix names, when it has one. */
   prefixColor?: WorkstreamColor;
+  /** Top gap separating this group from the group above, animated by spring. */
+  marginTop?: number;
   style?: CSSProperties;
   handle?: DragHandle;
   children: ReactNode;
@@ -71,6 +73,7 @@ export function WorkstreamGroup({
   sectionRef,
   color,
   prefixColor,
+  marginTop = 0,
   style,
   handle,
   children,
@@ -78,7 +81,6 @@ export function WorkstreamGroup({
   const { prefs } = usePrefs();
   const overviewOpen = useOverviewOpen(group.id) && Boolean(onOpenOverview);
   const bodyRef = useRef<HTMLUListElement | null>(null);
-  /** The section, for the gap the fold moves below it (see `useFoldGap`). */
   const section = useRef<HTMLElement>(null);
   useFoldFocusRestore({
     open: !collapsed,
@@ -88,14 +90,14 @@ export function WorkstreamGroup({
   const label = group.label;
   const isWorkstream = group.hasSection;
   const counts = headerCounts(group, collapsed, prefs?.sidebar);
-  const fold = useFold(!collapsed);
+  const fold = useSpringCollapse(!collapsed);
   const refSection = useRef(sectionRef);
   refSection.current = sectionRef;
   const setSection = useCallback((element: HTMLElement | null) => {
     section.current = element;
     refSection.current?.(element);
   }, []);
-  useFoldGap(section, fold.phase);
+  useSpringMarginTop(section, marginTop);
   // Positioned so the row's fill (a positioned pseudo-element) paints beneath it.
   const headingClass = "relative flex min-w-0 flex-1 items-center gap-1";
   const heading = (

@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { createElement, useRef } from "react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  SpringScheduler,
   foldState,
   mergePresence,
   settleFold,
+  useSpringCollapse,
+  useSpringMarginTop,
   type FoldState,
-  usePresence,
   type PresenceEntry,
 } from "../../src/app/sidebar/motion.ts";
 
@@ -95,66 +98,225 @@ describe("settleFold", () => {
   });
 });
 
-describe("usePresence", () => {
+describe("SpringScheduler", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    Object.defineProperty(Element.prototype, "animate", {
-      configurable: true,
-      value: () => ({}),
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("drives multiple tasks on one shared rAF loop and stops when all settle", () => {
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame");
+    const scheduler = new SpringScheduler();
+    const seenA: number[] = [];
+    const seenB: number[] = [];
+    scheduler.add({
+      step(now) {
+        seenA.push(now);
+        return seenA.length < 2;
+      },
+    });
+    scheduler.add({
+      step(now) {
+        seenB.push(now);
+        return seenB.length < 3;
+      },
+    });
+    expect(scheduler.activeCount).toBe(2);
+    expect(raf).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(16);
+    expect(seenA).toHaveLength(1);
+    expect(seenB).toHaveLength(1);
+    expect(seenA[0]).toBe(seenB[0]);
+
+    vi.advanceTimersByTime(16);
+    expect(scheduler.activeCount).toBe(1);
+
+    vi.advanceTimersByTime(16);
+    expect(scheduler.activeCount).toBe(0);
+
+    const callsAtRest = raf.mock.calls.length;
+    vi.advanceTimersByTime(100);
+    expect(raf.mock.calls.length).toBe(callsAtRest);
+  });
+});
+
+describe("useSpringCollapse", () => {
+  const step = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  beforeEach(() => {
+    Element.prototype.animate ??= () => ({}) as Animation;
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
     });
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
-    delete (Element.prototype as { animate?: unknown }).animate;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("settles entries with the same deadline in one timeout and commit", async () => {
-    const timeout = vi.spyOn(globalThis, "setTimeout");
-    let commits = 0;
-    const { result, rerender } = renderHook(
-      ({ items }: { items: string[] }) => {
-        commits++;
-        return usePresence(items, String);
+  function CollapseBox({ open, gap = 0 }: { open: boolean; gap?: number }) {
+    const collapse = useSpringCollapse(open, { gap });
+    if (!collapse.render) return null;
+    return createElement(
+      "div",
+      {
+        ref: collapse.ref,
+        "data-testid": "box",
+        "data-phase": collapse.phase,
       },
-      { initialProps: { items: ["a", "b"] } },
+      createElement("div", { "data-testid": "inner" }, "content"),
     );
-    timeout.mockClear();
-    rerender({ items: ["c", "d"] });
-    expect(view(result.current)).toEqual([
-      "a:leave",
-      "b:leave",
-      "c:enter",
-      "d:enter",
-    ]);
-    expect(
-      timeout.mock.calls.filter(([, delay]) => delay === 260),
-    ).toHaveLength(1);
-    commits = 0;
-    await act(async () => vi.advanceTimersByTimeAsync(259));
-    expect(view(result.current)).toEqual([
-      "a:leave",
-      "b:leave",
-      "c:enter",
-      "d:enter",
-    ]);
-    await act(async () => vi.advanceTimersByTimeAsync(1));
-    expect(view(result.current)).toEqual(["c:idle", "d:idle"]);
-    expect(commits).toBe(1);
+  }
+
+  it("springs height and gap closed without snap, then unmounts on settle", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const h = this.dataset.testid === "inner" ? 80 : 80;
+        return { top: 0, height: h, bottom: h } as DOMRect;
+      },
+    );
+    const view = render(createElement(CollapseBox, { open: true, gap: 10 }));
+    const box = () => view.queryByTestId("box");
+    expect(box()?.dataset.phase).toBe("idle");
+    expect(box()?.style.height).toBe("");
+
+    view.rerender(createElement(CollapseBox, { open: false, gap: 10 }));
+    expect(box()?.dataset.phase).toBe("leave");
+    expect(box()?.style.height).toBe("80px");
+
+    step(64);
+    const midHeight = Number.parseFloat(box()!.style.height);
+    const midMargin = Number.parseFloat(box()!.style.marginBottom);
+    expect(midHeight).toBeGreaterThan(0);
+    expect(midHeight).toBeLessThan(80);
+    // Negative margin closes the exact 10px gap proportionally to height.
+    expect(midMargin).toBeLessThan(0);
+    expect(midMargin).toBeGreaterThan(-10);
+
+    step(1000);
+    expect(box()).toBeNull();
   });
 
-  it("keeps a later leave's full duration when replacing an enter", async () => {
-    const { result, rerender } = renderHook(
-      ({ items }: { items: string[] }) => usePresence(items, String),
-      { initialProps: { items: ["a", "b"] } },
+  it("preserves height when reversing mid-close and re-targets on live resize", () => {
+    let innerHeight = 60;
+    const callbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          callbacks.push(cb);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
     );
-    rerender({ items: ["a", "b", "c"] });
-    await act(async () => vi.advanceTimersByTimeAsync(100));
-    rerender({ items: ["a", "b"] });
-    expect(view(result.current)).toEqual(["a:idle", "b:idle", "c:leave"]);
-    await act(async () => vi.advanceTimersByTimeAsync(259));
-    expect(view(result.current)).toEqual(["a:idle", "b:idle", "c:leave"]);
-    await act(async () => vi.advanceTimersByTimeAsync(1));
-    expect(view(result.current)).toEqual(["a:idle", "b:idle"]);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const h = this.dataset.testid === "inner" ? innerHeight : 0;
+        return { top: 0, height: h, bottom: h } as DOMRect;
+      },
+    );
+
+    const view = render(createElement(CollapseBox, { open: true }));
+    view.rerender(createElement(CollapseBox, { open: false }));
+    step(48);
+    const heightAtInterrupt = Number.parseFloat(
+      view.getByTestId("box").style.height,
+    );
+    expect(heightAtInterrupt).toBeGreaterThan(0);
+    expect(heightAtInterrupt).toBeLessThan(60);
+
+    // Reverse mid-close: does not snap back to 0.
+    view.rerender(createElement(CollapseBox, { open: true }));
+    const heightAfterReverse = Number.parseFloat(
+      view.getByTestId("box").style.height,
+    );
+    expect(heightAfterReverse).toBeCloseTo(heightAtInterrupt, 0);
+
+    // Inner content grows mid-open: spring re-targets to 120 without clipping.
+    innerHeight = 120;
+    act(() => {
+      for (const cb of callbacks) cb([], {} as ResizeObserver);
+    });
+    step(80);
+    expect(
+      Number.parseFloat(view.getByTestId("box").style.height),
+    ).toBeGreaterThan(60);
+
+    step(1000);
+    expect(view.getByTestId("box").dataset.phase).toBe("idle");
+    expect(view.getByTestId("box").style.height).toBe("");
+  });
+
+  it("skips motion cleanly under prefers-reduced-motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+    }));
+    const view = render(createElement(CollapseBox, { open: true }));
+    view.rerender(createElement(CollapseBox, { open: false }));
+    expect(view.queryByTestId("box")).toBeNull();
+  });
+});
+
+describe("useSpringMarginTop", () => {
+  const step = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+
+  beforeEach(() => {
+    Element.prototype.animate ??= () => ({}) as Animation;
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function Spaced({ marginTop }: { marginTop: number }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useSpringMarginTop(ref, marginTop);
+    return createElement("div", { ref, "data-testid": "spaced" });
+  }
+
+  it("springs its own marginTop smoothly without touching siblings", () => {
+    const view = render(createElement(Spaced, { marginTop: 22 }));
+    const el = view.getByTestId("spaced");
+    expect(el.style.marginTop).toBe("22px");
+
+    view.rerender(createElement(Spaced, { marginTop: 4 }));
+    step(48);
+    const mid = Number.parseFloat(el.style.marginTop);
+    expect(mid).toBeLessThan(22);
+    expect(mid).toBeGreaterThan(4);
+
+    step(1000);
+    expect(el.style.marginTop).toBe("4px");
+
+    view.rerender(createElement(Spaced, { marginTop: 0 }));
+    step(1000);
+    expect(el.style.marginTop).toBe("");
   });
 });

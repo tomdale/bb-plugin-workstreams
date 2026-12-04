@@ -53,6 +53,7 @@ export function WorkstreamName({
   prefixColor,
   muted = false,
   accent = false,
+  showSeparator = false,
 }: {
   name: string;
   className?: string;
@@ -60,6 +61,8 @@ export function WorkstreamName({
   prefixColor?: WorkstreamColor;
   muted?: boolean;
   accent?: boolean;
+  /** Show the `›` separator visibly between owner and area (used in row eyebrows). */
+  showSeparator?: boolean;
 }) {
   const parts = splitWorkstreamName(name);
   if (!parts)
@@ -82,8 +85,13 @@ export function WorkstreamName({
     <span className={cn("truncate font-[450] leading-[1.2]", className)}>
       <span className="ws-text-prefix" style={prefixColors(prefixColor)}>
         {parts.owner}
+        {showSeparator ? " ›" : ""}
       </span>{" "}
-      <span className="sr-only">›</span>{" "}
+      {showSeparator ? null : (
+        <>
+          <span className="sr-only">›</span>{" "}
+        </>
+      )}
       <span
         className={cn(
           "ws-text-inline-workstream",

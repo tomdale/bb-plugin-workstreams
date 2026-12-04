@@ -5,7 +5,6 @@
 // that opening contents re-enter.
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ENTER_MS } from "../../src/app/sidebar/motion.ts";
 import { sidebarThread } from "./fixtures.ts";
 import { mount } from "./sidebar-fixture.tsx";
 
@@ -20,8 +19,6 @@ const contents = (slot: Awaited<ReturnType<typeof mount>>, name: string) =>
 
 beforeEach(() => {
   window.localStorage.clear();
-  // `canAnimate` asks only whether Web Animations exist; the CSS keyframes do
-  // the moving, so a stub is enough to turn motion on.
   Element.prototype.animate ??= () => ({}) as Animation;
 });
 afterEach(() => {
@@ -29,7 +26,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Mounts with real timers, then steps time, so a phase ends when it should. */
+/** Mounts with real timers, then steps rAF frames so the spring settles. */
 const stepTime = async (ms: number) => {
   await act(async () => {
     vi.advanceTimersByTime(ms);
@@ -44,7 +41,9 @@ describe("workstream fold motion", () => {
     const alpha = within(await slot.findByRole("region", { name: "Alpha" }));
     const collapse = alpha.getByRole("button", { name: "Collapse Alpha" });
 
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
     fireEvent.click(collapse);
 
     const closing = contents(slot, "Alpha");
@@ -52,7 +51,7 @@ describe("workstream fold motion", () => {
     expect(closing?.getAttribute("aria-hidden")).toBe("true");
     expect(closing?.hasAttribute("inert")).toBe(true);
 
-    await stepTime(ENTER_MS);
+    await stepTime(500);
 
     expect(contents(slot, "Alpha")).toBeNull();
     slot.lifecycle.unmount();
@@ -63,9 +62,11 @@ describe("workstream fold motion", () => {
       settings: { showRecent: false, showUpNext: false },
     });
     const alpha = within(await slot.findByRole("region", { name: "Alpha" }));
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
     fireEvent.click(alpha.getByRole("button", { name: "Collapse Alpha" }));
-    await stepTime(ENTER_MS);
+    await stepTime(500);
 
     fireEvent.click(alpha.getByRole("button", { name: "Expand Alpha" }));
 
@@ -73,7 +74,7 @@ describe("workstream fold motion", () => {
     expect(opening?.getAttribute("data-presence")).toBe("enter");
     expect(opening?.getAttribute("aria-hidden")).toBeNull();
 
-    await stepTime(ENTER_MS);
+    await stepTime(500);
 
     expect(contents(slot, "Alpha")?.hasAttribute("data-presence")).toBe(false);
     slot.lifecycle.unmount();

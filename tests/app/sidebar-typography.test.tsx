@@ -44,19 +44,28 @@ const utilities = `@layer utilities {
   .flex-1 { flex: 1; }
   .shrink-0 { flex-shrink: 0; }
   .gap-1\\.5 { gap: 0.375rem; }
+  .gap-x-1\\.5 { column-gap: 0.375rem; }
+  .gap-y-\\[1px\\] { row-gap: 1px; }
   .items-center { align-items: center; }
   .items-start { align-items: flex-start; }
   .items-baseline { align-items: baseline; }
   .min-w-0 { min-width: 0; }
+  .min-h-\\[15px\\] { min-height: 15px; }
   .h-5 { height: 1.25rem; }
+  .h-6 { height: 1.5rem; }
   .h-7 { height: 1.75rem; }
+  .h-\\[15px\\] { height: 15px; }
+  .h-\\[17px\\] { height: 17px; }
   .h-\\[21px\\] { height: 21px; }
   .size-5 { width: 1.25rem; height: 1.25rem; }
   .max-w-0 { max-width: 0; }
   .overflow-hidden { overflow: hidden; }
   .-ml-1\\.5 { margin-left: -0.375rem; }
+  .ml-auto { margin-left: auto; }
   .pr-2 { padding-right: 0.5rem; }
   .py-1\\.5 { padding-block: 0.375rem; }
+  .pt-\\[5px\\] { padding-top: 5px; }
+  .pb-\\[6px\\] { padding-bottom: 6px; }
   .group\\/row:hover .group-hover\\/row\\:max-w-6 { max-width: 1.5rem; }
   .group\\/row:hover .group-hover\\/row\\:ml-0 { margin-left: 0; }
   .group\\/row:hover .group-hover\\/row\\:opacity-100 { opacity: 1; }
@@ -70,6 +79,8 @@ const utilities = `@layer utilities {
   .font-medium { font-weight: 500; }
   .font-semibold { font-weight: 600; }
   .leading-none { line-height: 1; }
+  .leading-\\[14px\\] { line-height: 14px; }
+  .leading-\\[15px\\] { line-height: 15px; }
   .leading-4 { line-height: 1rem; }
   .leading-5 { line-height: 1.25rem; }
   .leading-\\[1\\.2\\] { line-height: 1.2; }
@@ -189,17 +200,18 @@ describe.skipIf(browserUnavailable)(
         slot.lifecycle.unmount();
 
         for (const name of ["unread", "read", "active", "child", "twoLine"])
-          expect(type[name]!.size, name).toBe("13px");
-        expect(type.unread!.weight).toBe("500");
+          expect(type[name]!.size, name).toBe("12px");
+        expect(type.unread!.weight).toBe("600");
         expect(type.active!.weight).toBe("400");
         expect(type.read!.weight).toBe("400");
         expect(type.child!.weight).toBe("400");
-        expect(type.read!.line).toBe("15.6px");
-        expect(type.unread!.line).toBe("15.6px");
-        expect(type.child!.line).toBe("20px");
-        expect(type.twoLine!.line).toBe("20px");
+        expect(type.read!.line).toBe("16px");
+        expect(type.unread!.line).toBe("16px");
+        expect(type.child!.line).toBe("16px");
+        expect(type.twoLine!.line).toBe("16px");
         expect(type.rootRow!.height).toBe(SIDEBAR_GEOMETRY.row.rootHeight);
         expect(type.childRow!.height).toBe(SIDEBAR_GEOMETRY.row.childHeight);
+        expect(type.rootRow!.height).toBe(type.childRow!.height);
       },
     );
 
@@ -419,8 +431,9 @@ describe.skipIf(browserUnavailable)(
     );
 
     browserTest(
-      "keeps a two-line row's subtitle full width when hover actions reveal",
+      "keeps a multi-line row's title and subtitle completely unshifted when floating hover actions reveal",
       async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
         const thread = sidebarThread("two-line", {
           title: "Preparing the release checklist for Friday",
         });
@@ -453,22 +466,27 @@ describe.skipIf(browserUnavailable)(
           page.evaluate(() => {
             const row = document.querySelector(".ws-row")!;
             const title = row.querySelector(".ws-text-thread")!;
-            const subtitle = row.querySelector("span.leading-4")!;
+            const subtitle = row.querySelector(".ws-row-sub")!;
             const actions = row.querySelector(".ws-row-actions")!;
+            const actionStyle = getComputedStyle(actions);
             return {
               titleWidth: title.getBoundingClientRect().width,
               subtitleWidth: subtitle.getBoundingClientRect().width,
-              actionsWidth: actions.getBoundingClientRect().width,
+              actionsOpacity: actionStyle.opacity,
+              actionsPointerEvents: actionStyle.pointerEvents,
             };
           });
 
         const rest = await measureWidths();
-        expect(rest.actionsWidth).toBe(0);
+        expect(rest.actionsOpacity).toBe("0");
+        expect(rest.actionsPointerEvents).toBe("none");
 
         await page.locator(".ws-row").hover();
         const hovered = await measureWidths();
-        expect(hovered.actionsWidth).toBeGreaterThan(0);
-        expect(hovered.titleWidth).toBeLessThan(rest.titleWidth);
+        expect(hovered.actionsOpacity).toBe("1");
+        expect(hovered.actionsPointerEvents).toBe("auto");
+        // Floating overlay hover actions cause zero width reflow on both title and subtitle.
+        expect(hovered.titleWidth).toBe(rest.titleWidth);
         expect(hovered.subtitleWidth).toBe(rest.subtitleWidth);
       },
     );

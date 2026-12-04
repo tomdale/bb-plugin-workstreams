@@ -8,7 +8,12 @@ import {
 } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { presenceProps, type FoldState, type PresencePhase } from "./motion.ts";
+import {
+  presenceProps,
+  useSpringCollapse,
+  type FoldState,
+  type PresencePhase,
+} from "./motion.ts";
 
 /**
  * A fold's chevron: one arrow that turns a quarter turn as the fold opens,
@@ -163,36 +168,39 @@ function focusInsideFold(
 }
 
 /**
- * An element that opens and closes its height with its presence phase (see
- * `usePresence`, `.ws-presence` in styles.css). `gap` is the flex gap after
- * it that closes with it, which sibling blocks in a stack need.
+ * A collapsible block driven by the shared spring engine (`useSpringCollapse`).
+ * Keeps contents mounted and inert while closing, unmounts once the spring
+ * settles at 0, and closes any trailing flex `gap` (in pixels) in lockstep.
  */
-export function Presence({
-  phase,
-  as: Tag = "div",
-  gap = false,
+export function SpringCollapse({
+  open,
+  animate = true,
+  gap = 0,
   className,
   children,
   ...rest
 }: {
-  phase: PresencePhase;
-  as?: "div" | "li";
-  gap?: boolean;
+  open: boolean;
+  animate?: boolean;
+  /** Flex gap after this block (in pixels) that closes with its height. */
+  gap?: number;
   className?: string;
-  children: ReactNode;
+  children: ReactNode | (() => ReactNode);
   "data-flip-key"?: string;
 }) {
+  const collapse = useSpringCollapse(open, { animate, gap });
+  const enclosing = useFoldPhase();
+  if (!collapse.render) return null;
   return (
-    <Tag
+    <div
       {...rest}
-      className={cn(
-        "ws-presence",
-        gap && "[--ws-presence-gap:0.5rem]",
-        className,
-      )}
-      {...presenceProps(phase)}
+      ref={collapse.ref}
+      className={cn("ws-collapse min-w-0", className)}
+      {...presenceProps(collapse.phase)}
     >
-      {children}
-    </Tag>
+      <FoldPhase.Provider value={rowsPhase(collapse.phase, enclosing)}>
+        {typeof children === "function" ? children() : children}
+      </FoldPhase.Provider>
+    </div>
   );
 }

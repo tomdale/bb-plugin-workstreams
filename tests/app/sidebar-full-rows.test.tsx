@@ -56,19 +56,27 @@ async function mountRows(rows: "compact" | "full") {
   return { slot, group: await slot.findByRole("region", { name: "Alpha" }) };
 }
 
-it("adds a second line to every row with something to say when rows are Full", async () => {
+it("adds a description line in Full mode and keeps consistent row height when detail is empty", async () => {
   const { slot, group } = await mountRows("full");
   expect(within(group).getByText("Shipped the checkout", shown)).toBeTruthy();
   expect(within(group).getByText("Which region?", shown)).toBeTruthy();
-  // The title line keeps one height whether or not the row's age shows, so
-  // an age revealed on hover does not move the rows below.
-  expect(
-    within(group).getByText("Which region?", shown).previousElementSibling
-      ?.className,
-  ).toMatch(/(^|\s)h-5(\s|$)/);
-  // Nothing is known about the third thread, so its row stays one line.
-  const fresh = group.querySelector('[data-sidebar-thread-id="fresh"]');
-  expect(fresh?.closest(".ws-row")?.className).toContain("items-center");
+  // The title line keeps one locked height whether or not the row's age shows,
+  // so an age revealed on hover does not move the rows below.
+  const askingRow = group
+    .querySelector('[data-sidebar-thread-id="asks"]')!
+    .closest(".ws-row")!;
+  expect(askingRow.querySelector(".ws-row-title-line")?.className).toMatch(
+    /(^|\s)h-\[17px\](\s|$)/,
+  );
+  // Workstream group rows omit the redundant workstream eyebrow.
+  expect(askingRow.hasAttribute("data-eyebrow")).toBe(false);
+  // Even a fresh thread with no detail stays multi-line in Full mode so rows
+  // never collapse and jump when analysis clears.
+  const fresh = group
+    .querySelector('[data-sidebar-thread-id="fresh"]')!
+    .closest(".ws-row")!;
+  expect(fresh.hasAttribute("data-multiline")).toBe(true);
+  expect(fresh.querySelector(".ws-row-sub")).not.toBeNull();
   slot.lifecycle.unmount();
 });
 
@@ -110,7 +118,7 @@ it("names a mentioned thread by its title instead of its id", async () => {
   const row = group
     .querySelector('[data-sidebar-thread-id="asks"]')!
     .closest(".ws-row")!;
-  const line = row.querySelector("span.leading-4")!;
+  const line = row.querySelector(".ws-row-sub")!;
   expect(line.textContent).toBe("Other task owns the fix;  is done");
   // A thread the sidebar doesn't hold has no title; CSS names it instead.
   const mentions = line.querySelectorAll(".ws-row-mention");

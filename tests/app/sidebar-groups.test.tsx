@@ -660,15 +660,15 @@ describe("small groups", () => {
     expect(chevron.className).toContain("transition-transform");
     expect(chevron.className).toContain("rotate-90");
 
-    // Thread row heights: top-level thread is 21px, child thread is 28px (h-7)
+    // Thread row heights: compact root and nested child rows share one uniform 24px height (h-6)
     const rootRow = within(studioApp)
       .getByRole("link", { name: "Studio App thread" })
       .closest(".ws-row") as HTMLElement;
-    expect(rootRow.className).toContain("h-[21px]");
+    expect(rootRow.className).toContain("h-6");
     const childRow = within(studioApp)
       .getByRole("link", { name: "Studio App child" })
       .closest(".ws-row") as HTMLElement;
-    expect(childRow.className).toContain("h-7");
+    expect(childRow.className).toContain("h-6");
 
     // Workstream gaps (alphabetical order: Prompting, Quality, Studio: App, Studio: Workstreams, Tools: CLI):
     const prompting = slot.getByRole("region", { name: "Prompting" });

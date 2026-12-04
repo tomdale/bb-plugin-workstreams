@@ -1308,9 +1308,14 @@ body[data-embedded="true"] .playground {
   letter-spacing: inherit;
 }
 .row .ws-text-thread {
-  font: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
   letter-spacing: inherit;
   color: inherit;
+}
+.row[data-custom-weight="true"] .ws-text-thread {
+  font-weight: inherit;
 }
 .row .ws-status-slot {
   width: var(--row-status-width);

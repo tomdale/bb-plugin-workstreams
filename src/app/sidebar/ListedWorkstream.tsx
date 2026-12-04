@@ -110,10 +110,6 @@ export const ListedWorkstream = memo(function ListedWorkstream({
     [other, prefixColorOf, group],
   );
   const snooze = useMemo(() => groupSnoozeOf(group), [groupSnoozeOf, group]);
-  const style = useMemo<CSSProperties | undefined>(
-    () => (marginTop ? { marginTop } : undefined),
-    [marginTop],
-  );
   const header = useCallback(
     (wiring: Pick<GroupProps, "handle" | "sectionRef">) => (
       <WorkstreamGroup
@@ -127,7 +123,7 @@ export const ListedWorkstream = memo(function ListedWorkstream({
         color={color}
         prefixColor={prefixColor}
         snooze={snooze}
-        style={style}
+        marginTop={marginTop}
         {...wiring}
       >
         <GroupBody
@@ -158,7 +154,7 @@ export const ListedWorkstream = memo(function ListedWorkstream({
       color,
       prefixColor,
       snooze,
-      style,
+      marginTop,
       renderRow,
       pullRequests,
       choosingWorkstream,
@@ -187,9 +183,9 @@ export const ListedWorkstream = memo(function ListedWorkstream({
     }) =>
       cloneElement(children as ReactElement<GroupProps>, {
         sectionRef: ref,
-        style: { ...sortableStyle, ...style },
+        style: sortableStyle,
       }),
-    [style],
+    [],
   );
   if (other)
     return (

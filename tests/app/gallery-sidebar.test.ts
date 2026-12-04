@@ -277,7 +277,7 @@ describe.skipIf(browserUnavailable)("gallery sidebar", () => {
       expect(Math.abs(lineHeight.trial - lineHeight.app)).toBeLessThan(0.05);
       const unreadWeight = await page.evaluate(() => {
         const row = document.querySelector(
-          "#after .row:has(.font-medium) .ws-row",
+          "#after .row:has(.font-semibold) .ws-row",
         )!;
         const reference = row.cloneNode(true) as HTMLElement;
         document.getElementById("after")!.append(reference);

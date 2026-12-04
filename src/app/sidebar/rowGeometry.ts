@@ -14,14 +14,17 @@ type RowHeight =
  * run time; a token value without an entry here fails the typecheck.
  */
 const ROW_HEIGHT_CLASS = {
-  21: "h-[21px]",
-  28: "h-7",
+  24: "h-6",
 } as const satisfies Record<RowHeight, string>;
 
 /**
  * The layout values a sidebar row derives from its depth and location: its left
  * padding, its height and line-height classes, and whether its hover actions
- * draw at the compact (top-level) size.
+ * draw at the compact size.
+ *
+ * Compact 1-line rows share one uniform height (`24px`) and title line height
+ * (`16px`) for both root and nested child rows. Multi-line Micro-Dense rows
+ * size themselves cleanly from their content lines.
  */
 export function rowGeometry(options: {
   depth: number;
@@ -29,6 +32,7 @@ export function rowGeometry(options: {
   slotWidth?: number;
   inGroup?: boolean;
   hasSubtitle?: boolean;
+  multiline?: boolean;
 }): {
   paddingLeft: number;
   heightClass: string;
@@ -45,10 +49,8 @@ export function rowGeometry(options: {
     Math.min(options.depth, MAX_INDENT) *
       childIndent(options.slotWidth ?? FULL_SLOT_PX);
 
-  // A one-line row takes its height token; a two-line row sizes itself from
-  // its content, so it carries no height class (the `items-start` layout in
-  // Row.tsx centers its marks on the title's 20px line).
-  const heightClass = options.hasSubtitle
+  const isMultiline = Boolean(options.multiline || options.hasSubtitle);
+  const heightClass = isMultiline
     ? ""
     : `${
         ROW_HEIGHT_CLASS[
@@ -58,13 +60,11 @@ export function rowGeometry(options: {
         ]
       } items-center`;
 
-  // Nested and two-line rows give their titles a 20px (`leading-5`) line so the
-  // aside stays centered on it; a top-level title sits on a tighter 1.2 line to
-  // fit its 21px row.
-  const leadingClass =
-    options.hasSubtitle || options.depth > 0 ? "leading-5" : "leading-[1.2]";
+  // Micro-Dense type scale: 12px title on a 16px (`leading-4`) line across
+  // root, nested, and multi-line rows.
+  const leadingClass = "leading-4";
 
-  const compactActions = options.depth === 0;
+  const compactActions = true;
 
   return { paddingLeft, heightClass, leadingClass, compactActions };
 }

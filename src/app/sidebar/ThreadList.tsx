@@ -109,19 +109,20 @@ import { CustomSnoozeDialog } from "../snooze/CustomSnoozeDialog.tsx";
 
 import {
   presenceProps,
-  useFlip,
-  usePresence,
+  useSpringFlip,
   usePointerHold,
-  useSlotList,
-  type PresenceEntry,
+  useSpringList,
 } from "./motion.ts";
 import { FocusIcon } from "./FocusIcon.tsx";
-import { Presence } from "./Fold.tsx";
+import { SpringCollapse } from "./Fold.tsx";
 import { colorForWorkstream } from "../../domain/workstreamColor.ts";
+import { PATH_SEPARATOR } from "../../domain/workstream-path.ts";
+import { splitWorkstreamName } from "../WorkstreamName.tsx";
 import { Hint } from "../Hint.tsx";
 import { usePrefs } from "../prefs.ts";
 import { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { ActiveThreadProvider } from "./activeThread.tsx";
+import { type RowWorkstream } from "./Row.tsx";
 import { SidebarThreadRow } from "./SidebarThreadRow.tsx";
 import type { PullRequestPlacement } from "./PullRequestList.tsx";
 import {
@@ -355,7 +356,7 @@ function ThreadList({
     (id) => listedIds?.has(id) ?? false,
     experimental_scrollElement,
   );
-  const captureLayout = useFlip(listRef, [...focused].sort().join(" "));
+  const captureLayout = useSpringFlip(listRef, [...focused].sort().join(" "));
   /** Focus covers a whole top-level group, so it names every section in it. */
   const toggleFocus = useStableCallback((group: ThreadNode) => {
     setError(null);
@@ -461,9 +462,9 @@ function ThreadList({
     [ws.showForYou, shownNeedsRows, showMoreControl, moreCount],
   );
   // Up Next's rows and Show more, as drawn: a change in which rows show
-  // waits out its burst, then every slot moves at once (see `useSlotList`).
+  // waits out its burst, then every slot moves at once (see `useSpringList`).
   const upNextPointer = usePointerHold();
-  const upNextSlots = useSlotList(upNextItems, upNextItemKey, {
+  const upNextSlots = useSpringList(upNextItems, upNextItemKey, {
     trimmed: trimmedNeeds,
     edge: UP_NEXT_MORE_KEY,
     immediate: String(showMore),
@@ -480,16 +481,44 @@ function ThreadList({
     [pinnedRows, ws.server.analysis, ws.server.recaps, spinnerShape],
   );
   const showPinned = pinnedRows.length > 0;
-  // The sticky plate holds both bands: it enters and leaves as one, while each
-  // band inside opens and closes on its own.
-  const stackPresence = usePresence(
-    showBand || showPinned ? ["stack"] : [],
-    String,
-  );
-  const bandPresence = usePresence(showBand ? ["band"] : [], String);
-  const pinnedBandPresence = usePresence(showPinned ? ["pinned"] : [], String);
-  const pinnedRowPresence = usePresence(pinnedRows, rowKey);
+  const pinnedRowSlots = useSpringList(pinnedRows, rowKey, {
+    burstMs: 0,
+    enterDelayMs: 0,
+    responseMs: 240,
+  });
   const snoozes = ws.server.snoozes;
+  // Colors and eyebrow identities read only the workstream tree's section
+  // bindings and stored colors, so moving a thread leaves the renderers alone.
+  const treeWorkstreams = ws.server.tree?.workstreams;
+  const colorBindings = ws.server.tree?.groups;
+  const storedColors = ws.server.tree?.colors;
+  const workstreamBySection = useMemo(() => {
+    const byId = new Map((treeWorkstreams ?? []).map((w) => [w.id, w]));
+    const treeColors = colorBindings
+      ? { groups: colorBindings, colors: storedColors }
+      : undefined;
+    const out = new Map<string, RowWorkstream>();
+    for (const section of sections) {
+      const workstreamId = colorBindings?.[section.id];
+      const color = colorForWorkstream(section.id, treeColors, workstreamId);
+      const node = workstreamId ? byId.get(workstreamId) : undefined;
+      let name = section.name;
+      let prefixColor: ReturnType<typeof colorForWorkstream> | undefined;
+      if (node?.parentId) {
+        prefixColor = colorForWorkstream(
+          node.parentId,
+          treeColors,
+          node.parentId,
+        );
+        if (!splitWorkstreamName(name)) {
+          const parent = byId.get(node.parentId);
+          if (parent) name = `${parent.name}${PATH_SEPARATOR}${name}`;
+        }
+      }
+      out.set(section.id, { name, color, prefixColor });
+    }
+    return out;
+  }, [sections, treeWorkstreams, colorBindings, storedColors]);
   /**
    * Draws one row. Each row selects its own analysis, recap, and snooze (see
    * `SidebarThreadRow`), so a server change leaves this renderer, and every
@@ -500,17 +529,17 @@ function ThreadList({
       { row, depth, key, disclosureExpanded },
       { placement, handle, slotWidth, label },
     ) => {
-      let context = label;
-      if (
-        context === undefined &&
+      const groupedBand =
+        (placement === "recent" && bandOptions.recent.grouped) ||
+        (placement === "snoozed" && bandOptions.snoozed.grouped) ||
+        (placement === "archived" && bandOptions.archived.grouped);
+      const workstream =
+        label === undefined &&
         placement !== "group" &&
-        !(placement === "archived" && bandOptions.archived.grouped)
-      )
-        // A snoozed row names its wake time itself, which changes with the clock.
-        context =
-          placement !== "snoozed" && row.workstreamId
-            ? nameOf.get(row.workstreamId)
-            : undefined;
+        !groupedBand &&
+        row.workstreamId
+          ? workstreamBySection.get(row.workstreamId)
+          : undefined;
       return (
         <SidebarThreadRow
           key={key}
@@ -518,7 +547,8 @@ function ThreadList({
           handleListeners={handle?.listeners}
           thread={row.thread}
           depth={depth}
-          context={context}
+          context={label}
+          workstream={workstream}
           placement={placement}
           slotWidth={slotWidth}
           snoozePrefs={snoozePrefs}
@@ -531,11 +561,13 @@ function ThreadList({
     },
     [
       bandOptions.archived.grouped,
+      bandOptions.recent.grouped,
+      bandOptions.snoozed.grouped,
       handlers,
-      nameOf,
       onNavigate,
       snoozePrefs,
       toggle,
+      workstreamBySection,
     ],
   );
   const planningSnoozeOf = useMemo(
@@ -553,9 +585,9 @@ function ThreadList({
       ),
     [recentRows, bandOptions.recent, planningSnoozeOf, nameOf],
   );
-  // The Recents section opens and closes, and its rows enter and leave, as
-  // Pinned's do. Grouped by workstream, its rows sit in folded sections
-  // instead (see `GroupedBand`).
+  // The Recents section opens and closes, and its rows enter and leave, on
+  // the shared spring engine. Grouped by workstream, its rows sit in folded
+  // sections instead (see `GroupedBand`).
   const recentSlot = useMemo(
     () => slotWidthOf(recentRows),
     [recentRows, ws.server.analysis, ws.server.recaps, spinnerShape],
@@ -567,11 +599,11 @@ function ThreadList({
         : recentPlan[0]!.trees.map((tree) => tree[0]!),
     [bandOptions.recent.grouped, recentPlan],
   );
-  const recentBandPresence = usePresence(
-    ws.showRecent && recentRows.length > 0 ? ["recent"] : [],
-    String,
-  );
-  const recentRowPresence = usePresence(sortedRecentRows, rowKey);
+  const recentRowSlots = useSpringList(sortedRecentRows, rowKey, {
+    burstMs: 0,
+    enterDelayMs: 0,
+    responseMs: 240,
+  });
   const snoozedPlan = useMemo(
     () =>
       planBandRows(
@@ -652,11 +684,6 @@ function ThreadList({
     () => ({ scopes: pullRequestScopes, open: openPullRequest }),
     [pullRequestScopes, openPullRequest],
   );
-  // Colors read only the workstream tree's section bindings and stored colors,
-  // so moving a thread, which changes only threads' workstreams, leaves the
-  // group renderers alone.
-  const colorBindings = ws.server.tree?.groups;
-  const storedColors = ws.server.tree?.colors;
   const colorOf = useCallback(
     (group: ThreadNode) =>
       colorForWorkstream(
@@ -690,13 +717,6 @@ function ThreadList({
   useLayoutEffect(() => {
     wasTiered.current = tiered;
   });
-  // Entering or leaving tiers rearranges the whole list, which the focus
-  // glide covers; only the toggle opens and closes the hidden block.
-  const lowerPresence = usePresence(
-    hasLower && (!tiered || showLower) ? ["lower"] : [],
-    String,
-    wasTiered.current === tiered,
-  );
   const toggleLower = () => {
     if (showLower) setLowerExpanded(new Set());
     setShowLower(!showLower);
@@ -754,12 +774,6 @@ function ThreadList({
         listed
       );
     });
-  /** An item that opens and closes with its presence phase. */
-  const present = (entry: PresenceEntry<unknown>, children: ReactNode) => (
-    <Presence key={entry.key} as="li" phase={entry.phase} className="list-none">
-      <ul>{children}</ul>
-    </Presence>
-  );
   // Left edge matches the row titles in Up Next (see `bandTitleInset`).
   const bandControlClass = (tone: string) =>
     cn(
@@ -773,89 +787,104 @@ function ThreadList({
     ? SIDEBAR_GEOMETRY.sectionHeading.leftInset
     : bandTitleInset(recentSlot);
   const recentCollapsed = isCollapsed(RECENT_FOLD, false);
-  const recentBlock = recentBandPresence.map((band) => (
-    <Presence key={band.key} data-flip-key="recent" phase={band.phase}>
-      <Band
-        title={BAND_LABELS.recent}
-        count={recentRows.length}
-        collapsed={recentCollapsed}
-        toggle={() => toggle(RECENT_FOLD, false)}
-        // Recents sits above the workstreams, or below them when some are
-        // focused; the gap separates it from them either way.
-        style={
-          tiered
-            ? { marginTop: SIDEBAR_GEOMETRY.gaps.betweenSections }
-            : { marginBottom: SIDEBAR_GEOMETRY.gaps.betweenSections }
-        }
-        menu={
-          <BandOptionsMenu
-            section="recent"
-            options={bandOptions.recent}
-            onChange={(change) => updateBandOptions("recent", change)}
-          />
-        }
-      >
-        {bandOptions.recent.grouped
-          ? bandBody("recent", recentRows, recentPlan)
-          : recentRowPresence.map((entry) =>
-              present(
-                entry,
-                entriesOf([entry.item], "recent").map((row) =>
-                  renderRow(row, {
-                    placement: "recent",
-                    slotWidth: recentSlot,
-                  }),
-                ),
-              ),
-            )}
-        {hasMoreRecent || recent.expanded ? (
-          <li className="flex list-none items-center gap-1">
-            {hasMoreRecent ? (
-              <button
-                ref={recentMoreRef}
-                type="button"
-                onClick={() => {
-                  if (
-                    recent.remaining <= recent.nextCount &&
-                    document.activeElement === recentMoreRef.current
-                  )
-                    pendingRecentFocus.current = "less";
-                  setRecentPages((pages) => pages + 1);
-                }}
-                className={recentControlClass}
-                style={{ paddingLeft: recentControlInset }}
-              >
-                {`Show ${recent.nextCount} more`}
-              </button>
-            ) : null}
-            {recent.expanded ? (
-              <button
-                ref={recentLessRef}
-                type="button"
-                onClick={() => {
-                  if (document.activeElement === recentLessRef.current)
-                    pendingRecentFocus.current = "more";
-                  setRecentPages(1);
-                }}
-                className={
-                  hasMoreRecent
-                    ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
-                    : recentControlClass
-                }
-                style={
-                  hasMoreRecent
-                    ? undefined
-                    : { paddingLeft: recentControlInset }
-                }
-              >
-                Show less
-              </button>
-            ) : null}
-          </li>
-        ) : null}
-      </Band>
-    </Presence>
-  ));
+  const recentBlock = (
+    <SpringCollapse
+      key="recent"
+      open={ws.showRecent && recentRows.length > 0}
+      data-flip-key="recent"
+    >
+      {() => (
+        <Band
+          title={BAND_LABELS.recent}
+          count={recentRows.length}
+          collapsed={recentCollapsed}
+          toggle={() => toggle(RECENT_FOLD, false)}
+          // Recents sits above the workstreams, or below them when some are
+          // focused; the gap separates it from them either way.
+          style={
+            tiered
+              ? { marginTop: SIDEBAR_GEOMETRY.gaps.betweenSections }
+              : { marginBottom: SIDEBAR_GEOMETRY.gaps.betweenSections }
+          }
+          menu={
+            <BandOptionsMenu
+              section="recent"
+              options={bandOptions.recent}
+              onChange={(change) => updateBandOptions("recent", change)}
+            />
+          }
+        >
+          {bandOptions.recent.grouped
+            ? bandBody("recent", recentRows, recentPlan)
+            : recentRowSlots.map((slot) => (
+                <li
+                  key={slot.key}
+                  ref={slot.ref}
+                  className="list-none rounded-md"
+                  {...presenceProps(slot.leaving ? "leave" : "idle")}
+                >
+                  <ul>
+                    {entriesOf(
+                      [currentRows.get(slot.item.thread.id) ?? slot.item],
+                      "recent",
+                    ).map((row) =>
+                      renderRow(row, {
+                        placement: "recent",
+                        slotWidth: recentSlot,
+                      }),
+                    )}
+                  </ul>
+                </li>
+              ))}
+          {hasMoreRecent || recent.expanded ? (
+            <li className="flex list-none items-center gap-1">
+              {hasMoreRecent ? (
+                <button
+                  ref={recentMoreRef}
+                  type="button"
+                  onClick={() => {
+                    if (
+                      recent.remaining <= recent.nextCount &&
+                      document.activeElement === recentMoreRef.current
+                    )
+                      pendingRecentFocus.current = "less";
+                    setRecentPages((pages) => pages + 1);
+                  }}
+                  className={recentControlClass}
+                  style={{ paddingLeft: recentControlInset }}
+                >
+                  {`Show ${recent.nextCount} more`}
+                </button>
+              ) : null}
+              {recent.expanded ? (
+                <button
+                  ref={recentLessRef}
+                  type="button"
+                  onClick={() => {
+                    if (document.activeElement === recentLessRef.current)
+                      pendingRecentFocus.current = "more";
+                    setRecentPages(1);
+                  }}
+                  className={
+                    hasMoreRecent
+                      ? "shrink-0 cursor-pointer rounded-md px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
+                      : recentControlClass
+                  }
+                  style={
+                    hasMoreRecent
+                      ? undefined
+                      : { paddingLeft: recentControlInset }
+                  }
+                >
+                  Show less
+                </button>
+              ) : null}
+            </li>
+          ) : null}
+        </Band>
+      )}
+    </SpringCollapse>
+  );
   const hasWorkstreams =
     focusedGroups.length +
       populatedGroups.length +
@@ -902,43 +931,50 @@ function ThreadList({
     </SuggestionsChip>
   ) : null;
   /** Everything below the focused workstreams, as one opening block. */
-  const lowerBlock = lowerPresence.map((entry) => (
-    <Presence key="lower" data-flip-key="lower" phase={entry.phase} gap>
-      <div className="flex flex-col">
-        <SortableContext
-          items={populatedGroupItems}
-          strategy={verticalListSortingStrategy}
-        >
-          {renderGroupList(populatedGroups, "populated")}
-        </SortableContext>
-        {other.total > 0
-          ? listedGroup(
-              other,
-              "other",
-              populatedGroups.length > 0
-                ? [populatedGroups.at(-1)!, "populated"]
-                : null,
-            )
-          : null}
-        {dormantGroups.length > 0 ? (
-          <Band
-            title="Dormant"
-            flipKey="dormant"
-            count={dormantGroups.length}
-            collapsed={groupCollapsed(DORMANT_BAND, DORMANT_SCOPE)}
-            toggle={() => toggleGroup(DORMANT_BAND, DORMANT_SCOPE)}
+  const lowerBlock = (
+    <SpringCollapse
+      key="lower"
+      open={hasLower && (!tiered || showLower)}
+      animate={wasTiered.current === tiered}
+      data-flip-key="lower"
+    >
+      {() => (
+        <div className="flex flex-col">
+          <SortableContext
+            items={populatedGroupItems}
+            strategy={verticalListSortingStrategy}
           >
-            <SortableContext
-              items={dormantGroupItems}
-              strategy={verticalListSortingStrategy}
+            {renderGroupList(populatedGroups, "populated")}
+          </SortableContext>
+          {other.total > 0
+            ? listedGroup(
+                other,
+                "other",
+                populatedGroups.length > 0
+                  ? [populatedGroups.at(-1)!, "populated"]
+                  : null,
+              )
+            : null}
+          {dormantGroups.length > 0 ? (
+            <Band
+              title="Dormant"
+              flipKey="dormant"
+              count={dormantGroups.length}
+              collapsed={groupCollapsed(DORMANT_BAND, DORMANT_SCOPE)}
+              toggle={() => toggleGroup(DORMANT_BAND, DORMANT_SCOPE)}
             >
-              {renderGroupList(dormantGroups, "dormant")}
-            </SortableContext>
-          </Band>
-        ) : null}
-      </div>
-    </Presence>
-  ));
+              <SortableContext
+                items={dormantGroupItems}
+                strategy={verticalListSortingStrategy}
+              >
+                {renderGroupList(dormantGroups, "dormant")}
+              </SortableContext>
+            </Band>
+          ) : null}
+        </div>
+      )}
+    </SpringCollapse>
+  );
   /**
    * The workstreams under their heading, folding with it. Not a region: each
    * workstream inside is one. With no workstream there is no heading, and
@@ -1009,17 +1045,15 @@ function ThreadList({
             Choosing a workstream in the destination group…
           </p>
         ) : null}
-        {stackPresence.map((stack) => (
-          <Presence
-            key={stack.key}
-            data-flip-key="up-next"
-            phase={stack.phase}
-            gap
-            className="ws-up-next-sticky"
-          >
+        <SpringCollapse
+          open={showBand || showPinned}
+          data-flip-key="up-next"
+          className="ws-up-next-sticky"
+        >
+          {() => (
             <div className="flex flex-col gap-[10px]">
-              {bandPresence.map((band) => (
-                <Presence key={band.key} phase={band.phase} gap>
+              <SpringCollapse open={showBand} gap={10}>
+                {() => (
                   <div onPointerMove={upNextPointer.onPointerMove}>
                     <Band
                       title={UP_NEXT}
@@ -1076,10 +1110,10 @@ function ThreadList({
                       ))}
                     </Band>
                   </div>
-                </Presence>
-              ))}
-              {pinnedBandPresence.map((band) => (
-                <Presence key={band.key} phase={band.phase} gap>
+                )}
+              </SpringCollapse>
+              <SpringCollapse open={showPinned} gap={10}>
+                {() => (
                   <div>
                     <Band
                       title={PINNED}
@@ -1091,19 +1125,29 @@ function ThreadList({
                         </span>
                       }
                     >
-                      {pinnedRowPresence.map((entry) =>
-                        present(
-                          entry,
-                          renderOverlayTree(entry.item, "pinned", pinnedSlot),
-                        ),
-                      )}
+                      {pinnedRowSlots.map((slot) => (
+                        <li
+                          key={slot.key}
+                          ref={slot.ref}
+                          className="list-none rounded-md"
+                          {...presenceProps(slot.leaving ? "leave" : "idle")}
+                        >
+                          <ul>
+                            {renderOverlayTree(
+                              currentRows.get(slot.item.thread.id) ?? slot.item,
+                              "pinned",
+                              pinnedSlot,
+                            )}
+                          </ul>
+                        </li>
+                      ))}
                     </Band>
                   </div>
-                </Presence>
-              ))}
+                )}
+              </SpringCollapse>
             </div>
-          </Presence>
-        ))}
+          )}
+        </SpringCollapse>
         {tiered
           ? [
               workstreamsSection([
@@ -1125,11 +1169,11 @@ function ThreadList({
                       />,
                     ]
                   : []),
-                ...lowerBlock,
+                lowerBlock,
               ]),
               recentBlock,
             ]
-          : [recentBlock, workstreamsSection([...lowerBlock])]}
+          : [recentBlock, workstreamsSection([lowerBlock])]}
         {showArchivedBand ? (
           <Band
             title="Archived"
