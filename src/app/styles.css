@@ -837,7 +837,14 @@ body:has([data-ws-suggestions])
 
 /* The thread's linked pull requests above its composer, in the composer's
    pull request chips' grammar (route-picker.css): status-colored glyph,
-   number, and clipped title. */
+   number, and clipped title. Hidden immediately while this pane's inline
+   thread context card is visible (where Pull requests render instead). */
+[data-thread-window]:has(
+    [data-scroll-overlay] > [data-thread-context-card]:not([hidden])
+  )
+  .ws-thread-prs {
+  display: none;
+}
 .ws-thread-prs {
   display: flex;
   flex-wrap: wrap;

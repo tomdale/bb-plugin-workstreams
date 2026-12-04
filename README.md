@@ -695,12 +695,16 @@ Turn off **Pull requests** in **Settings → Workstreams → Sidebar** to hide
 tracked pull request badges from sidebar thread rows; tracking, polling, CLI
 commands, the thread's chips, and the Info row continue to run.
 
-Inside a thread, linked pull requests appear as a row of chips above the
-composer, while threads with none omit the row. Each chip shows the
-status-colored branch glyph, the number, and the title. Hovering or focusing a
-chip opens the same lightweight popover as the sidebar badge, showing the title,
-repository, number, status, checks, review decision, and unresolved review
-threads; clicking opens the pull request on GitHub in the browser.
+Inside a thread, Workstreams lists linked pull requests under **Pull requests**
+in the thread context card beside the transcript when that card is visible, and
+hides the composer strip so they do not appear twice. When the card is hidden or
+unpinned (for example in a narrow pane or side panel), the pull requests appear
+as a row of chips above the composer. Threads with no linked pull requests omit
+both surfaces. Each entry shows the status-colored branch glyph, the title, and
+the pull request number. Hovering or focusing an entry opens the same
+lightweight popover as the sidebar badge, showing the title, repository, number,
+status, checks, review decision, and unresolved review threads; clicking opens
+the pull request on GitHub in the browser.
 
 A thread's Info tab lists its linked pull requests under **Pull requests**.
 Hovering or focusing one shows the same popover, clicking opens it on GitHub in

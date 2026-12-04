@@ -160,6 +160,8 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     await import("../../src/app/thread/ThreadInfoRows.tsx");
   const { ThreadContextDebugSection, ThreadInfoDebugSection } =
     await import("../../src/app/debug/ThreadContextDebug.tsx");
+  const { ThreadPullRequestsCardSection } =
+    await import("../../src/app/pullRequests/ThreadPullRequests.tsx");
   const slots = {
     experimental_threadInfoRow: vi.fn(),
     experimental_threadInfoSection: vi.fn(),
@@ -206,6 +208,15 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     ],
   ]);
   expect(slots.experimental_threadContextItem.mock.calls).toEqual([
+    [
+      {
+        id: "pull-requests",
+        title: "Pull requests",
+        group: "1_related",
+        order: 5,
+        card: { section: ThreadPullRequestsCardSection },
+      },
+    ],
     [
       {
         id: "workstreams-debug",

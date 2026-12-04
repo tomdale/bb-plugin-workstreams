@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -8,7 +9,10 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThreadPullRequests } from "../../src/app/pullRequests/ThreadPullRequests.tsx";
+import {
+  ThreadPullRequests,
+  ThreadPullRequestsCardSection,
+} from "../../src/app/pullRequests/ThreadPullRequests.tsx";
 import { PullRequestsRealtime } from "../../src/app/pullRequests/store.ts";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
 import {
@@ -209,5 +213,242 @@ describe("the thread's pull request strip", () => {
     expect(popover.textContent).not.toContain("·");
     fireEvent.blur(chip);
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("hides above the composer while this pane's inline thread context card is visible and returns when unpinned or removed", async () => {
+    const target = pr({ number: 46, title: "Serve the dial", status: "ready" });
+    const slot = renderSlot(
+      {
+        component: () => (
+          <div data-thread-window="">
+            <div data-scroll-footer="">
+              <ThreadPullRequests />
+            </div>
+            <div data-scroll-overlay="">
+              <div data-thread-context-card="" />
+            </div>
+            <PullRequestsRealtime />
+          </div>
+        ),
+      },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: "t1",
+          },
+        },
+        rpc: { pullRequests: () => ({ items: [target] }) } as never,
+      },
+    );
+
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls).toContainEqual(
+        expect.objectContaining({ method: "pullRequests" }),
+      ),
+    );
+    await Promise.resolve();
+    expect(
+      slot.queryByRole("list", { name: "Linked pull requests" }),
+    ).toBeNull();
+
+    // Unpinning the thread context card hides it; composer chips appear.
+    const card = slot.container.querySelector<HTMLElement>(
+      "[data-thread-context-card]",
+    )!;
+    act(() => {
+      card.hidden = true;
+    });
+    const list = await strip(slot);
+    expect(within(list).getByRole("link").textContent).toBe(
+      "#46Serve the dial",
+    );
+
+    // Pinning the card again hides the composer chips.
+    act(() => {
+      card.hidden = false;
+    });
+    await waitFor(() =>
+      expect(
+        slot.queryByRole("list", { name: "Linked pull requests" }),
+      ).toBeNull(),
+    );
+
+    // Narrowing the pane unmounts the inline card; composer chips appear again.
+    const overlay = slot.container.querySelector<HTMLElement>(
+      "[data-scroll-overlay]",
+    )!;
+    act(() => {
+      card.remove();
+    });
+    await strip(slot);
+
+    // Widening the pane remounts the inline card; composer chips hide again.
+    act(() => {
+      const remounted = document.createElement("div");
+      remounted.setAttribute("data-thread-context-card", "");
+      overlay.appendChild(remounted);
+    });
+    await waitFor(() =>
+      expect(
+        slot.queryByRole("list", { name: "Linked pull requests" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("ignores thread context cards outside this pane (header popover or sibling split pane)", async () => {
+    const target = pr({ number: 46, title: "Serve the dial", status: "ready" });
+    const popoverCard = document.createElement("div");
+    popoverCard.setAttribute("data-thread-context-card", "");
+    document.body.appendChild(popoverCard);
+    try {
+      const slot = renderSlot(
+        {
+          component: () => (
+            <>
+              <div data-thread-window="">
+                <div data-scroll-footer="">
+                  <ThreadPullRequests />
+                </div>
+                <div data-scroll-overlay="" />
+              </div>
+              <div data-thread-window="">
+                <div data-scroll-overlay="">
+                  <div data-thread-context-card="" />
+                </div>
+              </div>
+              <PullRequestsRealtime />
+            </>
+          ),
+        },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              projectId: "proj_1",
+              environmentId: null,
+              threadId: "t1",
+            },
+          },
+          rpc: { pullRequests: () => ({ items: [target] }) } as never,
+        },
+      );
+      const list = await strip(slot);
+      expect(within(list).getByRole("link").textContent).toBe(
+        "#46Serve the dial",
+      );
+    } finally {
+      popoverCard.remove();
+    }
+  });
+});
+
+describe("the thread context card pull requests section", () => {
+  function mountCard(
+    items: TrackedPullRequest[],
+    options: { threadId?: string; openUrl?: (url: string) => boolean } = {},
+  ) {
+    const openUrl = vi.fn(options.openUrl ?? (() => true));
+    const slot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ThreadPullRequestsCardSection
+              threadId={options.threadId ?? "t1"}
+              projectId="proj_1"
+              environment={null}
+            />
+            <PullRequestsRealtime />
+          </>
+        ),
+      },
+      {},
+      {
+        openUrl,
+        rpc: { pullRequests: () => ({ items }) } as never,
+      },
+    );
+    return { slot, openUrl };
+  }
+
+  it("renders nothing when the thread links no pull requests", async () => {
+    const { slot } = mountCard([
+      pr({ number: 7, links: [link("someone_else")] }),
+    ]);
+    await waitFor(() =>
+      expect(slot.inspection.rpcCalls).toContainEqual(
+        expect.objectContaining({ method: "pullRequests" }),
+      ),
+    );
+    await Promise.resolve();
+    expect(slot.container.innerHTML).toBe("");
+  });
+
+  it("lists linked pull requests in link order inside a Pull requests section and opens GitHub on click", async () => {
+    const first = pr({
+      number: 46,
+      title: "Serve the dial",
+      status: "ready",
+      links: [link("t1", { position: 0 })],
+    });
+    const second = pr({
+      number: 47,
+      title: "Fix the gangway",
+      status: "failing",
+      checks: [check("test", "failed")],
+      links: [link("t1", { position: 1 })],
+    });
+    const { slot, openUrl } = mountCard([second, first]);
+    const section = await slot.findByRole("region", {
+      name: /Pull requests/,
+    });
+    expect(section.textContent).toContain("Pull requests");
+    expect(section.textContent).toContain("2");
+
+    const rows = within(section).getAllByRole("button");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "Serve the dial#46, Ready",
+      "Fix the gangway#47, 1 failing",
+    ]);
+    const tones = [...section.querySelectorAll("[data-tone]")].map((el) =>
+      el.getAttribute("data-tone"),
+    );
+    expect(tones).toEqual(["ready", "failing"]);
+
+    fireEvent.click(rows[0]!);
+    expect(openUrl).toHaveBeenCalledWith(first.url);
+    expect(slot.inspection.experimental_panelCalls).toEqual([]);
+  });
+
+  it("shows the shared PR popover on focus and closes on blur", async () => {
+    const target = pr({
+      number: 46,
+      title: "Serve the dial",
+      status: "waiting",
+      reason: "Review required",
+    });
+    const { slot } = mountCard([target]);
+    const row = await slot.findByRole("button", { name: /Serve the dial/ });
+    fireEvent.focus(row);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Serve the dial");
+    expect(popover.textContent).toContain("Waiting");
+    expect(popover.textContent).toContain("Review required");
+    fireEvent.blur(row);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("renders a non-interactive row for an unsafe URL", async () => {
+    const { slot } = mountCard([
+      pr({ number: 46, title: "Serve the dial", url: "javascript:alert(1)" }),
+    ]);
+    const section = await slot.findByRole("region", { name: /Pull requests/ });
+    expect(within(section).queryByRole("button")).toBeNull();
+    expect(section.textContent).toContain("Serve the dial");
+    expect(section.textContent).toContain("#46");
   });
 });

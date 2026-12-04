@@ -68,7 +68,10 @@ import {
   ThreadPullRequestsRow,
   ThreadWorkstreamRow,
 } from "./thread/ThreadInfoRows.tsx";
-import { ThreadPullRequests } from "./pullRequests/ThreadPullRequests.tsx";
+import {
+  ThreadPullRequests,
+  ThreadPullRequestsCardSection,
+} from "./pullRequests/ThreadPullRequests.tsx";
 import { GIT_COMMIT_ICON, WORKSTREAM_ICON } from "./workstream-icon.ts";
 import "./theme/tokens.css";
 import "./styles.css";
@@ -121,6 +124,13 @@ export default definePluginApp((app) => {
     group: "4_debug",
     order: 10,
     component: ThreadInfoDebugSection,
+  });
+  app.slots.experimental_threadContextItem?.({
+    id: "pull-requests",
+    title: "Pull requests",
+    group: "1_related",
+    order: 5,
+    card: { section: ThreadPullRequestsCardSection },
   });
   app.slots.experimental_threadContextItem?.({
     id: "workstreams-debug",
