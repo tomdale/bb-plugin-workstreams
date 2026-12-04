@@ -1782,68 +1782,72 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 
 /* Turn Brief & Plan typography roles (Geist static 400/500/600 & Inter wght-only).
-   RecapCard keeps its own unchanged 11 / 12 / 13 / 17px baseline. */
-[data-ws-document] {
-  font-synthesis-small-caps: none;
-}
-.ws-t-h1 {
-  font-size: var(--ws-t-h1-size);
-  line-height: var(--ws-t-h1-lh);
-  letter-spacing: var(--ws-t-h1-track);
-  font-weight: var(--ws-w-display);
-}
-.ws-t-h2 {
-  font-size: var(--ws-t-h2-size);
-  line-height: var(--ws-t-h2-lh);
-  letter-spacing: var(--ws-t-h2-track);
-  font-weight: var(--ws-w-display);
-}
-.ws-t-h3 {
-  font-size: var(--ws-t-h3-size);
-  line-height: var(--ws-t-h3-lh);
-  letter-spacing: var(--ws-t-h3-track);
-  font-weight: var(--ws-w-medium);
-}
-.ws-t-lead {
-  font-size: var(--ws-t-lead-size);
-  line-height: var(--ws-t-lead-lh);
-  letter-spacing: var(--ws-t-lead-track);
-  font-weight: var(--ws-w-display);
-}
-.ws-t-body {
-  font-size: var(--ws-t-body-size);
-  line-height: var(--ws-t-body-lh);
-}
-.ws-t-detail {
-  font-size: var(--ws-t-detail-size);
-  line-height: var(--ws-t-detail-lh);
-}
-.ws-t-control {
-  font-size: var(--ws-t-control-size);
-  line-height: var(--ws-t-control-lh);
-  font-weight: var(--ws-w-medium);
-  text-box: trim-both cap alphabetic;
-}
-.ws-t-code {
-  font-family: var(--font-mono);
-  font-size: var(--ws-t-code-size);
-  line-height: var(--ws-t-code-lh);
-  font-variant-numeric: slashed-zero tabular-nums;
-}
-.ws-t-label {
-  font-size: var(--ws-t-label-size);
-  line-height: var(--ws-t-label-lh);
-  font-weight: var(--ws-w-medium);
-}
-.ws-t-code-dense {
-  font-family: var(--font-mono);
-  font-size: var(--ws-t-code-dense-size);
-  line-height: var(--ws-t-code-dense-lh);
-  font-variant-numeric: slashed-zero tabular-nums;
-}
-.ws-t-micro {
-  font-family: var(--font-mono);
-  font-size: var(--ws-t-micro-size);
-  line-height: var(--ws-t-micro-lh);
-  font-variant-numeric: tabular-nums;
+   RecapCard keeps its own unchanged 11 / 12 / 13 / 17px baseline.
+   Layered under components so Tailwind weight and line-height utilities (such as
+   font-semibold on group headings) override role defaults cleanly. */
+@layer components {
+  [data-ws-document] {
+    font-synthesis-small-caps: none;
+  }
+  .ws-t-h1 {
+    font-size: var(--ws-t-h1-size);
+    line-height: var(--ws-t-h1-lh);
+    letter-spacing: var(--ws-t-h1-track);
+    font-weight: var(--ws-w-display);
+  }
+  .ws-t-h2 {
+    font-size: var(--ws-t-h2-size);
+    line-height: var(--ws-t-h2-lh);
+    letter-spacing: var(--ws-t-h2-track);
+    font-weight: var(--ws-w-display);
+  }
+  .ws-t-h3 {
+    font-size: var(--ws-t-h3-size);
+    line-height: var(--ws-t-h3-lh);
+    letter-spacing: var(--ws-t-h3-track);
+    font-weight: var(--ws-w-medium);
+  }
+  .ws-t-lead {
+    font-size: var(--ws-t-lead-size);
+    line-height: var(--ws-t-lead-lh);
+    letter-spacing: var(--ws-t-lead-track);
+    font-weight: var(--ws-w-display);
+  }
+  .ws-t-body {
+    font-size: var(--ws-t-body-size);
+    line-height: var(--ws-t-body-lh);
+  }
+  .ws-t-detail {
+    font-size: var(--ws-t-detail-size);
+    line-height: var(--ws-t-detail-lh);
+  }
+  .ws-t-control {
+    font-size: var(--ws-t-control-size);
+    line-height: var(--ws-t-control-lh);
+    font-weight: var(--ws-w-medium);
+    text-box: trim-both cap alphabetic;
+  }
+  .ws-t-code {
+    font-family: var(--font-mono);
+    font-size: var(--ws-t-code-size);
+    line-height: var(--ws-t-code-lh);
+    font-variant-numeric: slashed-zero tabular-nums;
+  }
+  .ws-t-label {
+    font-size: var(--ws-t-label-size);
+    line-height: var(--ws-t-label-lh);
+    font-weight: var(--ws-w-medium);
+  }
+  .ws-t-code-dense {
+    font-family: var(--font-mono);
+    font-size: var(--ws-t-code-dense-size);
+    line-height: var(--ws-t-code-dense-lh);
+    font-variant-numeric: slashed-zero tabular-nums;
+  }
+  .ws-t-micro {
+    font-family: var(--font-mono);
+    font-size: var(--ws-t-micro-size);
+    line-height: var(--ws-t-micro-lh);
+    font-variant-numeric: tabular-nums;
+  }
 }
