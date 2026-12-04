@@ -1370,6 +1370,11 @@ export default async function plugin(bb: BbPluginApi) {
           pr.body,
           PRESENTATION_LIMITS.pullRequestSummaryChars,
         );
+        const cached = githubContext.peek(pr.url);
+        const files = cached?.files?.slice(
+          0,
+          PRESENTATION_LIMITS.pullRequestFiles,
+        );
         return {
           url: pr.url,
           ref: `${pr.repository}#${pr.number}`,
@@ -1378,6 +1383,17 @@ export default async function plugin(bb: BbPluginApi) {
           status: pr.status,
           ...(pr.isDraft !== undefined ? { draft: pr.isDraft } : {}),
           ...(link?.role ? { role: link.role } : {}),
+          ...(pr.author ? { author: pr.author } : {}),
+          ...(pr.baseRefName ? { baseBranch: pr.baseRefName } : {}),
+          ...(pr.headRefName ? { headBranch: pr.headRefName } : {}),
+          ...(pr.additions > 0 || pr.deletions > 0 || pr.changedFiles > 0
+            ? {
+                additions: pr.additions,
+                deletions: pr.deletions,
+                changedFiles: pr.changedFiles,
+              }
+            : {}),
+          ...(files?.length ? { files } : {}),
         };
       }),
     resolvePullRequestTriggers: async (threadId, refs, signal) => {

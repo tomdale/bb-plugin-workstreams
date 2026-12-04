@@ -49,6 +49,8 @@ export type BriefExpectation = {
   forbidStatusEchoFindings?: boolean;
   /** If both `review` and `discussion` are emitted, `review` should precede `discussion`. */
   reviewBeforeDiscussion?: boolean;
+  /** On a PR review with change orientation, a walkthrough module (`rows`/`list`) should precede `findings`. */
+  walkthroughBeforeFindings?: boolean;
 };
 
 export type BriefCase = {
@@ -575,7 +577,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
       kind: "brief",
       primaryModule: {
         type: "findings",
-        maxIndex: 0,
+        maxIndex: 1,
       },
       requireFindingKinds: ["bug", "risk"],
       forbidFindingKinds: ["win"],
@@ -719,6 +721,98 @@ No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/su
     },
     expect: {
       kind: "none",
+    },
+  },
+  {
+    id: "pr-review-walkthrough-and-findings",
+    description:
+      "Full PR review with change orientation, migration blocker, deploy risk, open question, and CI checks",
+    input: {
+      title: "Reviewing invoice lookup index PR",
+      goal: "Review the ledger DB partial index pull request and identify issues before merging.",
+      workstream: { name: "Pull Request Reviews", color: null },
+      isFirstTurn: true,
+      hasPullRequestTrigger: true,
+      pullRequests: [
+        {
+          url: "https://github.com/northstar/ledger-db/pull/4812",
+          ref: "northstar/ledger-db#4812",
+          title: "Add partial created_at index for recent invoice queries",
+          summary:
+            "Adds a partial created_at index on settled invoices to speed up the 12-hour billing usage view without changing pagination or result ordering.",
+          status: "failing",
+          draft: false,
+          author: "nina-cho",
+          baseBranch: "main",
+          headBranch: "nina/invoice-created-index",
+          additions: 64,
+          deletions: 12,
+          changedFiles: 5,
+          files: [
+            "packages/ledger-db/src/schema.ts",
+            "packages/ledger-db/drizzle/0117_add-invoices-settled-created-index.sql",
+            "packages/ledger-db/drizzle/meta/0117_snapshot.json",
+            "packages/ledger-db/drizzle/meta/_journal.json",
+            "apps/billing/src/queries/invoice-usage.ts",
+          ],
+        },
+      ],
+      userPrompt:
+        "Review https://github.com/northstar/ledger-db/pull/4812 using the review-pr skill.",
+      response: `## Review brief — [northstar/ledger-db#4812](https://github.com/northstar/ledger-db/pull/4812)
+
+**Orientation.** This is a read-path performance change for Billing → Usage, not a behavior change:
+- **Schema (\`packages/ledger-db/src/schema.ts:637\`):** adds one partial index \`invoices (created_at) WHERE status = 'settled'\`.
+- **Migration (\`packages/ledger-db/drizzle/0117_add-invoices-settled-created-index.sql\`):** builds the index \`CONCURRENTLY\` outside the migration transaction via \`COMMIT\`/\`BEGIN\`, with Drizzle snapshot and journal bookkeeping.
+- **Query (\`apps/billing/src/queries/invoice-usage.ts:113-115\`):** adds an invariant comment tying the query's \`status = 'settled'\` filter to the index predicate. No query logic, result rows, ordering, or cursors change, and rollback is a single \`DROP INDEX\`.
+
+**Recommended disposition: Request changes** — regenerate the migration on current \`main\`.
+
+### Blocking
+- **Migration 0117 clashes with main:** \`origin/main\` already merged its own \`0117_add-audit-lookup-indexes\` migration with a newer journal timestamp. Because Drizzle skips any migration whose \`when\` is older than the newest applied row, hand-merging \`_journal.json\` would silently skip creating this index in production even while fresh-database CI passes. Fix: rebase onto \`main\`, delete this PR's 0117 files, run \`pnpm --filter @northstar/ledger-db db:generate\`, and reapply the \`COMMIT\`/\`DROP\`/\`CREATE\`/\`BEGIN\` wrapper as \`0118\`.
+
+### Non-blocking
+- **Unconditional DROP defeats manual prebuild advice:** Line 4 of the SQL runs \`DROP INDEX CONCURRENTLY IF EXISTS\`, which deletes a manually prebuilt index and rebuilds it during deploy. Either drop the prebuild advice or ship \`CREATE INDEX CONCURRENTLY IF NOT EXISTS\` after verifying \`indisvalid\`.
+
+### Questions
+- **Small-account query plan:** The index spans settled invoices across all accounts in the time window. Run \`EXPLAIN (ANALYZE, BUFFERS)\` on a small account over 30 days on the seeded database to confirm the planner does not abandon the account-driven plan.
+
+### Checks
+- CI: DB migrations, Build, and Static Checks passed; Advisory eval comment failed on a GitHub API rate limit (unrelated).
+- Not checked: no live Postgres \`EXPLAIN\` ran here; production table size is unknown. Nothing was posted to GitHub.`,
+      recap: {
+        state: "complete",
+        headline:
+          "Reviewed northstar/ledger-db#4812: request changes to regenerate migration as 0118",
+        latest: [
+          "Blocking: hand-merging migration 0117 would silently skip the index in production",
+          "Index shape is sound; unconditional DROP undoes manual prebuild advice",
+        ],
+        review: [
+          "Inspect the migration conflict finding and regeneration steps",
+          "Choose which non-blocking items and questions to take to pr-feedback",
+        ],
+        unblock: [],
+        links: [
+          {
+            title: "northstar/ledger-db#4812",
+            location: "https://github.com/northstar/ledger-db/pull/4812",
+          },
+        ],
+        next: ["Take findings to pr-feedback"],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        types: ["rows", "list"],
+        maxIndex: 1,
+        mustContain: ["index", "migration"],
+      },
+      walkthroughBeforeFindings: true,
+      requireFindingKinds: ["bug"],
+      forbidModuleTypes: ["pull_request"],
+      reviewBeforeDiscussion: true,
     },
   },
 ];

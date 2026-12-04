@@ -87,7 +87,7 @@ export type PresentationPriorBrief = z.infer<
   typeof presentationPriorBriefSchema
 >;
 
-/** One tracked pull request linked to this thread, so briefs name real PR titles and why they exist. */
+/** One tracked or task-context pull request supplied for brief orientation and PR walkthroughs. */
 export const presentationPullRequestSchema = z
   .object({
     url: z.string().min(1).max(2_048),
@@ -97,6 +97,13 @@ export const presentationPullRequestSchema = z
     status: z.string().max(40).optional(),
     draft: z.boolean().optional(),
     role: z.string().max(40).nullable().optional(),
+    author: z.string().max(100).optional(),
+    baseBranch: z.string().max(160).optional(),
+    headBranch: z.string().max(160).optional(),
+    additions: z.number().int().min(0).optional(),
+    deletions: z.number().int().min(0).optional(),
+    changedFiles: z.number().int().min(0).optional(),
+    files: z.array(z.string().max(200)).max(20).optional(),
   })
   .strict();
 export type PresentationPullRequest = z.infer<

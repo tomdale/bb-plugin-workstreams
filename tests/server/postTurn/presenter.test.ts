@@ -1293,7 +1293,21 @@ describe("PostTurnPresenter", () => {
     const firstCompose = w.compose.mock.calls[0]?.[0];
     expect(firstCompose?.isFirstTurn).toBe(true);
     expect(firstCompose?.hasPullRequestTrigger).toBe(true);
-    expect(firstCompose?.pullRequests).toBeUndefined();
+    expect(firstCompose?.pullRequests).toEqual([
+      {
+        url: "https://github.com/northstar/ledger-db/pull/4812",
+        ref: "northstar/ledger-db#4812",
+        title: "Add partial created_at index",
+        summary: "Speeds up recent invoice lookups.",
+        status: "open",
+        author: "nina-cho",
+        baseBranch: "main",
+        headBranch: "nina/invoice-index",
+        additions: 64,
+        deletions: 12,
+        changedFiles: 5,
+      },
+    ]);
     const storedFirst = w.store
       .list(THREAD)
       .find((entry) => entry.turnId === "t1")?.document;

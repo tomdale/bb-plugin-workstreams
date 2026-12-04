@@ -1053,12 +1053,13 @@ repository, `#number`, **Open on GitHub** link, title, diffstat, state pill,
 author and branch flow, labels, and a collapsible Markdown description; unlike
 attached pull requests in the composer strip and sidebar, these cards capture
 only the pull requests given as opening task context and do not appear on
-follow-up turns. The renderer also supports existing `version: 1` block
-documents and approval `plan` documents. The validator rejects unknown fields,
-unsafe URL schemes, directory paths, HTML in text, oversized fields, and Turn
-Briefs over 18,000 characters or 8 modules, pointing to the field at fault. The
-composing model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick)
-that supports structured JSON Schema outputs.
+follow-up turns. On pull request reviews, Turn Briefs orient and walk through
+what the pull request changes before listing review findings. The renderer also
+supports existing `version: 1` block documents and approval `plan` documents.
+The validator rejects unknown fields, unsafe URL schemes, directory paths, HTML
+in text, oversized fields, and Turn Briefs over 18,000 characters or 8 modules,
+pointing to the field at fault. The composing model must be an AI Gateway model
+(a Pi `vercel-ai-gateway/…` pick) that supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

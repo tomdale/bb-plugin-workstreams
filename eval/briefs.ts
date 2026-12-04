@@ -69,14 +69,8 @@ function moduleVisibleText(mod: BriefModule): string {
             `${plainText(item.summary)} ${item.glance ? plainText(item.glance) : ""}`,
         ),
       ].join(" ");
-    case "rows":
-      return [
-        mod.title ? plainText(mod.title) : "",
-        ...mod.items.map(
-          (item) =>
-            `${plainText(item.label)} ${plainText(item.text)} ${item.detail ? plainText(item.detail) : ""}`,
-        ),
-      ].join(" ");
+    case "pull_request":
+      return `${mod.repository}#${mod.number} ${mod.title} ${mod.body ?? ""}`;
     case "images":
       return mod.items.map((item) => item.caption).join(" ");
     default:
@@ -106,7 +100,9 @@ function checkBrief(
   }
 
   const doc: BriefDocument = outcome.document;
-  const nonSlack = doc.modules.filter((m) => m.type !== "slack");
+  const nonSlack = doc.modules.filter(
+    (m) => m.type !== "slack" && m.type !== "pull_request",
+  );
 
   if (exp.primaryModule) {
     const spec = exp.primaryModule;
@@ -253,6 +249,26 @@ function checkBrief(
           );
         }
       }
+    }
+  }
+
+  if (exp.walkthroughBeforeFindings) {
+    const walkthroughIdx = nonSlack.findIndex(
+      (m) => m.type === "rows" || m.type === "list",
+    );
+    const findingsIdx = nonSlack.findIndex((m) => m.type === "findings");
+    if (walkthroughIdx < 0) {
+      problems.push(
+        `Expected a PR walkthrough module (rows or list) before findings, found none (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+      );
+    } else if (findingsIdx < 0) {
+      problems.push(
+        `Expected a findings module after the PR walkthrough, found none (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+      );
+    } else if (walkthroughIdx > findingsIdx) {
+      problems.push(
+        `PR walkthrough (${nonSlack[walkthroughIdx]!.type} at index ${walkthroughIdx}) appeared after findings (index ${findingsIdx})`,
+      );
     }
   }
 

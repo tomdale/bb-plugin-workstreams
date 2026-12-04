@@ -28,6 +28,8 @@ export const PRESENTATION_LIMITS = {
   pullRequests: 6,
   pullRequestTitleChars: 160,
   pullRequestSummaryChars: 500,
+  pullRequestFiles: 20,
+  pullRequestFileChars: 200,
   titleChars: 300,
 } as const;
 

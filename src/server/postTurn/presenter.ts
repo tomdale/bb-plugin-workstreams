@@ -44,7 +44,10 @@ import type {
   PresentationRecap,
   StoredPresentation,
 } from "../../domain/postTurn/message.ts";
-import { toPresentationRecap } from "../../domain/postTurn/message.ts";
+import {
+  pullRequestSummary,
+  toPresentationRecap,
+} from "../../domain/postTurn/message.ts";
 import type { PresentationPrefs } from "../../domain/postTurn/prefs.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { splitThreadMentions } from "../../domain/threadMentions.ts";
@@ -688,6 +691,15 @@ export class PostTurnPresenter {
                 ),
               }
             : {}),
+          ...(pr.files?.length
+            ? {
+                files: pr.files
+                  .slice(0, PRESENTATION_LIMITS.pullRequestFiles)
+                  .map((file) =>
+                    file.slice(0, PRESENTATION_LIMITS.pullRequestFileChars),
+                  ),
+              }
+            : {}),
         }));
       let prTriggers: PullRequestBriefModule[] = [];
       if (promptPrRefs.length > 0) {
@@ -709,6 +721,47 @@ export class PostTurnPresenter {
           );
           prTriggers = buildPullRequestTriggerModules(promptPrRefs);
         }
+      }
+      // Supply resolved task-context PR metadata to the composer too (even when
+      // the PR is not attached/linked), so PR review briefs can orient and walk
+      // through the PR accurately.
+      const seenPrUrls = new Set(
+        pullRequests.map((pr) => pr.url.toLowerCase()),
+      );
+      for (const trigger of prTriggers) {
+        if (pullRequests.length >= PRESENTATION_LIMITS.pullRequests) break;
+        const key = trigger.url.toLowerCase();
+        if (seenPrUrls.has(key)) continue;
+        seenPrUrls.add(key);
+        const summary = trigger.body
+          ? pullRequestSummary(
+              trigger.body,
+              PRESENTATION_LIMITS.pullRequestSummaryChars,
+            )
+          : "";
+        pullRequests.push({
+          url: trigger.url,
+          ref: `${trigger.repository}#${trigger.number}`,
+          title: trigger.title.slice(
+            0,
+            PRESENTATION_LIMITS.pullRequestTitleChars,
+          ),
+          ...(summary ? { summary } : {}),
+          ...(trigger.state ? { status: trigger.state } : {}),
+          ...(trigger.state === "draft" ? { draft: true } : {}),
+          ...(trigger.author ? { author: trigger.author } : {}),
+          ...(trigger.baseBranch ? { baseBranch: trigger.baseBranch } : {}),
+          ...(trigger.headBranch ? { headBranch: trigger.headBranch } : {}),
+          ...(trigger.additions !== undefined
+            ? { additions: trigger.additions }
+            : {}),
+          ...(trigger.deletions !== undefined
+            ? { deletions: trigger.deletions }
+            : {}),
+          ...(trigger.changedFiles !== undefined
+            ? { changedFiles: trigger.changedFiles }
+            : {}),
+        });
       }
       let result: ComposeResult;
       try {

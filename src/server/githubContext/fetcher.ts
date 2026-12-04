@@ -113,6 +113,12 @@ export class GitHubContextFetcher {
     this.inFlight.clear();
   }
 
+  /** Returns cached GitHub metadata for `url` when fresh, without issuing a fetch. */
+  peek(url: string): GitHubItemContext | null {
+    const lookup = this.getCached(url, this.now());
+    return lookup?.outcome === "found" ? lookup.item : null;
+  }
+
   /**
    * Extracts GitHub PR and issue URLs from `text` and returns fetched metadata
    * for each URL that `gh` resolved. Never throws on `gh`, host, or network
