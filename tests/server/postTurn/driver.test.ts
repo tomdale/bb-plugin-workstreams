@@ -200,7 +200,7 @@ describe("runPresentation", () => {
     expect("invalid" in outcome && outcome.invalid).toBeFalsy();
   });
 
-  it("normalizes kind='brief', injects recap verdict, and strips duplicate recap links", async () => {
+  it("normalizes kind='brief', carries threadGoal, preserves review steps & artifacts, and strips duplicate recap links", async () => {
     const recap = {
       state: "review" as const,
       headline: "Fixed retry ordering",
@@ -217,23 +217,38 @@ describe("runPresentation", () => {
       kind: "brief",
       plan: null,
       brief: {
-        verdictHeadline: "",
-        lead: "Fast reconnect skipped cache reset.",
+        verdictHeadline:
+          "Reconnect now clears stale cache entries before resolving",
+        lead: "To explain stale reads after fast reconnects, the agent audited the sync client and moved cache clearing ahead of resume.",
         modules: [
           {
+            type: "beforeAfter",
+            title: "",
+            beforeLabel: "",
+            afterLabel: "",
+            before:
+              "Fast reconnects returned stale rows for up to five seconds.",
+            after: "Every reconnect clears stale entries before resolving.",
+          },
+          {
             type: "findings",
-            title: "Diagnosis",
+            title: "Root causes",
             items: [
               {
-                severity: "high",
-                summary: "Resume returned before `clear()`",
-                file: "src/client.ts",
-                line: 42,
-                endLine: 48,
-                url: "",
-                locationLabel: "client.ts:42-48",
-                detail: "Affected reconnects under 500ms.",
+                kind: "bug",
+                summary: "Socket resume bypassed cache reset",
+                glance: "Fast reconnects resolved before clearing cached state",
+                detail: "Affected reconnects under 500ms in `src/client.ts`.",
                 action: "Call `clear()` before resolving.",
+                sources: [
+                  {
+                    file: "src/client.ts",
+                    line: 42,
+                    endLine: 48,
+                    url: "",
+                    label: "client.ts:42-48",
+                  },
+                ],
               },
             ],
           },
@@ -257,6 +272,13 @@ describe("runPresentation", () => {
               },
             ],
           },
+          {
+            type: "discussion",
+            title: "",
+            paragraphs: [
+              "Multi-tab offline recovery was outside the scope of this change.",
+            ],
+          },
         ],
       },
     };
@@ -266,6 +288,7 @@ describe("runPresentation", () => {
     const outcome = await runPresentation({
       input: {
         ...input,
+        goal: "Keep reconnect state consistent across short network drops.",
         userPrompt: "Why did reconnect keep stale entries?",
         recap,
       },
@@ -278,17 +301,38 @@ describe("runPresentation", () => {
     expect(outcome.document).toMatchObject({
       version: 2,
       kind: "brief",
-      verdict: { state: "review", headline: "Fixed retry ordering" },
-      lead: "Fast reconnect skipped cache reset.",
+      verdict: {
+        state: "review",
+        headline: "Reconnect now clears stale cache entries before resolving",
+      },
+      lead: "To explain stale reads after fast reconnects, the agent audited the sync client and moved cache clearing ahead of resume.",
+      artifacts: [
+        { label: "Report", file: "/tmp/report.md" },
+        { label: "PR", url: "https://github.com/org/repo/pull/5" },
+      ],
     });
     if (!isBriefDocument(outcome.document)) throw new Error("expected brief");
-    expect(outcome.document.modules).toHaveLength(2);
-    expect(outcome.document.modules[1]).toEqual({
+    // Missing review steps from recap.review are inserted right before Discussion.
+    expect(outcome.document.modules.map((m) => m.type)).toEqual([
+      "beforeAfter",
+      "findings",
+      "links",
+      "review",
+      "discussion",
+    ]);
+    expect(outcome.document.modules[2]).toEqual({
       type: "links",
       title: "Artifacts",
       items: [{ label: "Extra screenshot", file: "/tmp/extra.png" }],
     });
+    expect(outcome.document.modules[3]).toEqual({
+      type: "review",
+      items: ["Confirm reconnect behavior"],
+    });
     const userMsg = calls[0]!.messages[1]!.content as string;
+    expect(userMsg).toContain(
+      "Keep reconnect state consistent across short network drops.",
+    );
     expect(userMsg).toContain("Why did reconnect keep stale entries?");
     expect(userMsg).toContain("Fixed retry ordering");
   });

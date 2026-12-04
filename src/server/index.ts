@@ -778,6 +778,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
   );
   const presentations = new PresentationStore(db);
+  let presentationEnabled = loadPresentationPrefs(db).enabled;
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
    * cap pauses calls the response gets no document and nothing is sent. A
@@ -789,6 +790,7 @@ export default async function plugin(bb: BbPluginApi) {
     threadId,
     response,
     title,
+    goal,
     workstream,
     workspaceRoot,
     userPrompt,
@@ -824,6 +826,7 @@ export default async function plugin(bb: BbPluginApi) {
           model,
           response,
           title,
+          goal: goal ?? null,
           workstream,
           workspaceRoot: workspaceRoot ?? null,
           userPrompt: userPrompt ?? null,
@@ -892,6 +895,7 @@ export default async function plugin(bb: BbPluginApi) {
       const thread = service.threads().find((t) => t.id === threadId);
       return thread ? displayTitle(thread) : "";
     },
+    goal: (threadId) => analyzer.get(threadId)?.goal ?? null,
     workstream: (threadId) => {
       const { workstreamId } = workstreamStore.assignment(threadId);
       if (!workstreamId) return null;
@@ -908,7 +912,10 @@ export default async function plugin(bb: BbPluginApi) {
     },
     workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
     recap: (threadId) => recaps.get(threadId)?.recap ?? null,
-    changed: (threadId) => bb.realtime.publish("presentations", { threadId }),
+    changed: (threadId) => {
+      bb.realtime.publish("presentations", { threadId });
+      notify({ slices: ["recaps"], threadIds: [threadId] });
+    },
     log: bb.log,
   });
   bb.onDispose(() => presenter.dispose());
@@ -1534,10 +1541,22 @@ export default async function plugin(bb: BbPluginApi) {
   /** The slices of the client snapshot (`state`), each read on its own. */
   const readSlice = {
     analysis: () => ({ analysis: analyzer.all() }),
-    recaps: () => ({
-      recaps: recaps.visible(),
-      dismissedRecaps: recaps.visibleDismissedIds(),
-    }),
+    recaps: () => {
+      const visible = recaps.visible();
+      const briefRecaps: string[] = [];
+      if (presentationEnabled) {
+        const keys = presentations.briefTurnKeys();
+        for (const [threadId, recap] of Object.entries(visible)) {
+          if (keys.has(`${threadId}:${recap.turnId}`))
+            briefRecaps.push(recap.id);
+        }
+      }
+      return {
+        recaps: visible,
+        dismissedRecaps: recaps.visibleDismissedIds(),
+        briefRecaps,
+      };
+    },
     order: () => ({ order: loadOrder(db) }),
     snoozes: () => ({
       snoozes: snoozes.all(),
@@ -1702,6 +1721,11 @@ export default async function plugin(bb: BbPluginApi) {
         recap,
         dismissed: stored?.dismissed ?? false,
         waitingCancelled: stored?.waitingCancelled ?? false,
+        hasBrief: Boolean(
+          recap &&
+          loadPresentationPrefs(db).enabled &&
+          presentations.hasBriefForTurn(threadId, recap.turnId),
+        ),
         capped: capped && thread.status === "idle",
         reminders,
         assignment: workstreamStore.assignment(threadId, topThreadId),
@@ -2013,7 +2037,9 @@ export default async function plugin(bb: BbPluginApi) {
     presentationPrefs: async () => ({ prefs: loadPresentationPrefs(db) }),
     setPresentationPrefs: async ({ patch }) => {
       const prefs = savePresentationPrefs(db, patch);
+      presentationEnabled = prefs.enabled;
       bb.realtime.publish("presentationPrefs", { prefs });
+      notify({ slices: ["recaps"] });
       return { prefs };
     },
     presentations: async ({ threadId }) => {

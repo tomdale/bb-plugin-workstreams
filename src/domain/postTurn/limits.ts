@@ -13,6 +13,8 @@ export const PRESENTATION_LIMITS = {
   responseChars: 24_000,
   /** User prompt excerpt supplied as turn context. */
   userPromptChars: 1_500,
+  /** Thread goal supplied as turn context. */
+  goalChars: 600,
   titleChars: 300,
 } as const;
 

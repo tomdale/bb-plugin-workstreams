@@ -383,6 +383,8 @@ const stateFields = {
   recaps: z.record(z.string(), recapSchema),
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps: z.array(z.string()),
+  /** Ids of the recaps above whose turn has a stored Canvas brief. */
+  briefRecaps: z.array(z.string()),
   /** The sidebar's drag-and-drop order. */
   order: orderSchema,
   /** Snoozed threads, by id (see domain/snooze.ts). */
@@ -402,6 +404,7 @@ const stateSchema = z.object({
   ...stateFields,
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
+  briefRecaps: stateFields.briefRecaps.default([]),
   snoozes: stateFields.snoozes.default({}),
   pendingSuggestions: stateFields.pendingSuggestions.default(0),
   tree: stateFields.tree.default({
@@ -521,6 +524,8 @@ export const rpcContract = defineRpcContract({
       recap: recapSchema.nullable(),
       dismissed: z.boolean(),
       waitingCancelled: z.boolean(),
+      /** True when a Canvas brief is stored for this recap's turn and briefs are enabled. */
+      hasBrief: z.boolean().optional(),
       capped: z.boolean(),
       reminders: z.number(),
       /** The thread's workstream, for threads outside the `state` snapshot. */

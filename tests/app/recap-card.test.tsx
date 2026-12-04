@@ -4,6 +4,11 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import {
+  resetActiveBriefsForTest,
+  setDeferredLateBrief,
+  setThreadBriefTurns,
+} from "../../src/app/postTurn/activeBriefs.ts";
+import {
   recapInputSchema,
   recapSchema,
   toRecap,
@@ -110,6 +115,7 @@ afterEach(() => {
   markdownRendering.fileUrls = false;
   sendingOverride.value = null;
   interactionOverride.value = null;
+  resetActiveBriefsForTest();
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -151,6 +157,7 @@ async function mount(
     layout?: string;
     composer?: { text?: string };
     recap?: Record<string, unknown> | null;
+    hasBrief?: boolean;
     capped?: boolean;
     files?: RecapFiles | null;
     archivable?: boolean;
@@ -213,6 +220,7 @@ async function mount(
           recap,
           dismissed,
           waitingCancelled,
+          hasBrief: options.hasBrief ?? false,
           capped: options.capped ?? false,
           reminders: 3,
           files:
@@ -1785,4 +1793,118 @@ it("re-reads its recap only for changes that can concern its thread", async () =
   // A write that names no threads may have changed this one.
   await slot.behavior.emitRealtime("changed", changes);
   await waitFor(() => expect(reads()).toBe(before + 2));
+});
+
+it("switches to the slim Composer Crown when the active turn has a live Canvas brief", async () => {
+  const send = vi.fn(async () => ({ ok: true }));
+  const archive = vi.fn(async () => ({ ok: true }));
+  const slot = await mount({
+    hasBrief: true,
+    archivable: true,
+    send,
+    archive,
+    recap: {
+      state: "review",
+      headline: "Fast classifier reliably picks ready threads",
+      latest: ["Ran 70 calls with zero errors"],
+      review: ["Check the 8 surfaced items"],
+      links: [
+        { title: "Full probe report", location: "https://example.com/report" },
+      ],
+      next: [
+        {
+          title: "Test narrow checks",
+          message: "Run the narrow factual check probe",
+        },
+        "Design Up Next scoring",
+      ],
+    },
+  });
+  const region = await slot.findByRole("region", { name: "Latest recap" });
+  expect(region.hasAttribute("data-ws-composer-crown")).toBe(true);
+  // Slim crown shows state word, document-style link, Next actions, Archive, and dismiss —
+  // never duplicating the brief's headline or latest bullets.
+  expect(region.textContent).toContain("Ready for review");
+  expect(region.textContent).toContain("Full probe report");
+  expect(region.textContent).not.toContain("Fast classifier reliably picks");
+  expect(region.textContent).not.toContain("Ran 70 calls with zero errors");
+  expect(
+    region.querySelector('a[href="https://example.com/report"]'),
+  ).not.toBeNull();
+
+  // Archive is visible and wired before drafting.
+  const archiveBtn = await slot.findByRole("button", { name: "Archive" });
+  fireEvent.click(archiveBtn);
+  await waitFor(() => expect(archive).toHaveBeenCalledTimes(1));
+
+  // Click sends, Shift-click inserts into composer without sending.
+  const narrowBtn = slot.getByRole("button", { name: "Test narrow checks" });
+  fireEvent.click(narrowBtn);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "Run the narrow factual check probe" }),
+    ),
+  );
+  fireEvent.click(narrowBtn, { shiftKey: true });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(slot.inspection.composer.text).toBe(
+    "Run the narrow factual check probe",
+  );
+  expect(slot.inspection.composer.focusCount).toBe(1);
+
+  // Dismiss remains wired in the crown.
+  fireEvent.click(slot.getByRole("button", { name: "Dismiss recap" }));
+  await waitFor(() =>
+    expect(slot.queryByRole("region", { name: "Latest recap" })).toBeNull(),
+  );
+});
+
+it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting Show brief", async () => {
+  // Waiting turns never collapse into the slim crown.
+  const waitingSlot = await mount({
+    hasBrief: true,
+    recap: {
+      state: "waiting",
+      headline: "Waiting on CI build",
+      timeout: 120,
+      latest: [],
+      review: [],
+      links: [],
+      next: [],
+    },
+  });
+  const waitingRegion = await waitingSlot.findByRole("region", {
+    name: "Latest recap",
+  });
+  expect(waitingRegion.hasAttribute("data-ws-composer-crown")).toBe(false);
+  expect(waitingRegion.textContent).toContain("Waiting on CI build");
+  waitingSlot.unmount();
+
+  // Late-arrival brief paused behind "Show brief" keeps the full RecapCard until clicked.
+  setThreadBriefTurns("t1", ["turn"]);
+  setDeferredLateBrief("t1", "turn", true);
+  const lateSlot = await mount({
+    hasBrief: true,
+    recap: {
+      state: "complete",
+      headline: "Finished indexing files",
+      latest: ["Indexed 12 modules"],
+    },
+  });
+  const lateRegion = await lateSlot.findByRole("region", {
+    name: "Latest recap",
+  });
+  expect(lateRegion.hasAttribute("data-ws-composer-crown")).toBe(false);
+  expect(lateRegion.textContent).toContain("Finished indexing files");
+
+  act(() => {
+    setDeferredLateBrief("t1", "turn", false);
+  });
+  await waitFor(() =>
+    expect(
+      lateSlot
+        .getByRole("region", { name: "Latest recap" })
+        .hasAttribute("data-ws-composer-crown"),
+    ).toBe(true),
+  );
 });

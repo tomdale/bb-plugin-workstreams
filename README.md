@@ -1001,8 +1001,8 @@ it is on:
 - Agents in top-level threads write each final response as plain Markdown: the
   answer first, qualifications beside the claims they limit, exact source names,
   what was checked and where, and who acts next. They get no `:::reply`
-  contract, and the recap tool, recap card, waiting checks, and question cards
-  work as before. Child threads and side chats keep their usual contract.
+  contract, and the recap tool, waiting checks, and question cards work as
+  before. Child threads and side chats keep their usual contract.
 - When a turn in a visible top-level thread finishes, Workstreams reads the
   thread's events to find that turn's final assistant message by its turn and
   item ids, then composes a Turn Brief for it on the analysis machine.
@@ -1012,35 +1012,48 @@ it is on:
   450 characters with no links, paths, commits, mentions, code, lists, tables,
   or questions, and responses over 24,000 characters.
 - Workstreams replaces the assistant message column in place with the Turn
-  Brief, with an **Original** toggle beside **Copy** to switch back to BB's
-  original Markdown (collapsing the brief to a single bar while showing the
-  original). If a brief arrives after a message has already been visible for
-  more than two seconds, Workstreams shows a **Turn brief ready · Show brief**
-  bar instead of shifting text mid-read. While the turn's recap card is docked
-  below, the brief hides its verdict header to avoid repeating the card; once
-  the card is dismissed or a newer turn starts, the brief shows a one-line state
-  and verdict header for scrollback history. Interactive elements match the
-  recap card: `@thread:<id>` mentions (including code-wrapped ones) draw as
-  clickable thread chips, lowercase commit hashes open BB's Commit side-panel
-  tab (or copy the hash without a Git workspace), file links open BB's file
-  preview (workspace-relative or host paths, with optional line ranges), HTTP(S)
-  URLs open directly, and code excerpts include a Copy button. BB's stored
-  messages, the CLI, exports, notifications, forks, and the agent's own context
-  keep the original. **Copy** copies the document's complete Markdown text,
-  folded check rows included.
+  Brief, drawn directly on BB's thread background without an outer box. An
+  **Original** toggle beside **Copy** switches back to BB's original Markdown
+  and collapses the brief to a single bar while showing the original. If a brief
+  arrives after a message has already been visible for more than two seconds,
+  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
+  mid-read.
+- When the current turn has a live Turn Brief on screen (and is not in the
+  **Waiting** state), the recap card switches to a slim composer crown fused
+  onto the top of BB's composer box with a single internal hairline and zero
+  gap. The crown shows the turn's state word (**Ready for review**,
+  **Complete**, or **Blocked**), document-style artifact links from
+  `recap.links`, **Next actions** buttons (click to send, `Shift+Click` to edit
+  in the composer), **Archive**, and dismiss (`×`). A soft upward gradient fade
+  appears above the crown only while scrolled content sits beneath it and
+  vanishes when scrolled flush to the bottom. Once the crown is dismissed or a
+  newer turn starts, the state word moves to the top of the Turn Brief and
+  artifact links appear at its bottom for scrollback history. Turns without a
+  brief, **Waiting** turns, and late-arriving briefs waiting on **Show brief**
+  render the full recap card.
+- Interactive elements match the recap card: `@thread:<id>` mentions (including
+  code-wrapped ones) draw as clickable thread chips, lowercase commit hashes
+  open BB's Commit side-panel tab (or copy the hash without a Git workspace),
+  file links open BB's file preview (workspace-relative or host paths, with
+  optional line ranges), HTTP(S) URLs open directly, and code excerpts include a
+  Copy button. BB's stored messages, the CLI, exports, notifications, forks, and
+  the agent's own context keep the original. **Copy** writes the document's
+  complete Markdown text, including folded checks, expanded finding details, and
+  collapsed Discussion paragraphs.
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
-  deadline and no headless browser. The model receives the user prompt, the
-  turn's recap card (when reported for the same turn), the response, the
-  thread's title, its workstream, and its checkout root when known, and answers
+  deadline and no headless browser. The model receives the thread's title,
+  thread goal, workstream, checkout root when known, user prompt, the turn's
+  recap card (when reported for the same turn), and the response, and answers
   with a composable Turn Brief (`version: 2`, `kind: "brief"`), a plan, or
-  `none`. When the recap card already covers the turn, the model returns `none`,
-  and the normalizer strips duplicate `recap.links` entries before validation.
-  Inline text fields accept only `` `code` `` and `[label](target)` Markdown,
-  which Workstreams parses into typed code, file, and URL spans before running
-  `validateDocument` on both the analysis machine and the server. The renderer
-  draws every string as React text, and the validator checks every link's URL
-  scheme and file path before Workstreams stores the document.
+  `none`. The normalizer preserves `recap.links` as artifact links, strips
+  duplicates from `links` modules, and keeps `recap.review` or `recap.unblock`
+  steps on the brief when omitted by the model. Inline text fields accept only
+  `` `code` `` and `[label](target)` Markdown, which Workstreams parses into
+  typed code, file, and URL spans before running `validateDocument` on both the
+  analysis machine and the server. The renderer draws every string as React
+  text, and the validator checks every link's URL scheme and file path before
+  Workstreams stores the document.
 - One document is stored per assistant message, so a repeated turn end, a second
   pane, a scroll, or a reload reads it without another model call. A document
   composed after a newer turn started still appears under the response it was
@@ -1061,18 +1074,21 @@ it is on:
   sends the thread a message, its **Approve** and replies are gone. Recap
   reminders and waiting checks leave it open.
 
-The Turn Brief format (`version: 2`, `kind: "brief"`) holds an optional verdict
-for scrollback history, an optional short causal lead, and 1–6 composable
-modules: labelled `rows`, severity-marked `findings` with locations and fixes,
-`checks` with reported test totals, `comparison` tables with an optional
-recommended row, copyable code `excerpt` blocks with optional source links,
-`caveat` notices, and extra `links` pill strips (all supporting inline code,
-file-link, and URL spans). Existing `version: 1` block documents and approval
-`plan` documents keep rendering. The validator rejects unknown fields, unsafe
-URL schemes, directory paths, HTML in text, oversized fields, and Turn Briefs
-over 12,000 characters or 6 modules, pointing to the field at fault. The
-composing model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick)
-that supports structured JSON Schema outputs.
+A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
+and declarative headline), an optional plain-English context sentence, optional
+`artifacts` links, and 1–8 composable modules: grouped single-column `findings`
+with typed marks (`win`, `risk`, `bug`, `note`), plain-English glance lines, and
+expandable technical detail and sources; unboxed `beforeAfter` contrasts;
+`comparison` tables with an optional recommended row; `checks` folded when
+passing and expanded on failure with reported test totals; numbered `review` or
+unblock steps; `discussion` paragraphs collapsed by default behind a disclosure;
+labelled `rows`; copyable code `excerpt` blocks with optional source links;
+`caveat` notices; and extra `links` strips. The renderer also supports existing
+`version: 1` block documents and approval `plan` documents. The validator
+rejects unknown fields, unsafe URL schemes, directory paths, HTML in text,
+oversized fields, and Turn Briefs over 14,000 characters or 8 modules, pointing
+to the field at fault. The composing model must be an AI Gateway model (a Pi
+`vercel-ai-gateway/…` pick) that supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

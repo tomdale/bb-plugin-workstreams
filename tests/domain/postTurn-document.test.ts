@@ -717,11 +717,9 @@ describe("BriefDocument (version 2)", () => {
           type: "links",
           items: [{ label: "Bad", url: "javascript:alert(1)" }],
         },
-        {
-          type: "excerpt",
-          label: "Log",
-          code: "ok",
-        },
+        { type: "excerpt", label: "Log", code: "ok" },
+        { type: "discussion", paragraphs: ["Background note."] },
+        { type: "review", items: ["Check staging logs"] },
       ],
     });
     const paths = tooMany.map((issue) => issue.path);
@@ -730,5 +728,107 @@ describe("BriefDocument (version 2)", () => {
     expect(paths).toContain("modules[0].rows");
     expect(paths).toContain("modules[4].items[0].detail");
     expect(paths).toContain("modules[5].items[0].url");
+  });
+
+  it("validates Canvas brief modules (grouped typed findings, beforeAfter, review, discussion, artifacts)", () => {
+    const canvasBrief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Queue worker recovers pending jobs without duplicates",
+      },
+      lead: "The worker now stores claim leases inside Postgres so rolling restarts never schedule duplicate runs.",
+      modules: [
+        {
+          type: "comparison",
+          columns: ["Backend", "New infra", "Restart safety"],
+          rows: [
+            {
+              cells: ["Postgres queue", "None", "Transactional"],
+              recommended: true,
+            },
+            { cells: ["In-memory poller", "None", "Single-node only"] },
+          ],
+        },
+        {
+          type: "beforeAfter",
+          before:
+            "Two replicas could run the same scheduled sweep simultaneously.",
+          after:
+            "Postgres lease rows ensure one replica claims each scheduled sweep.",
+        },
+        {
+          type: "findings",
+          title: "What worked",
+          items: [
+            {
+              kind: "win",
+              summary:
+                "Lease claims commit in the same transaction as schedule updates",
+              glance:
+                "A crash right after scheduling can no longer leave an orphaned job row",
+              detail: [
+                "Moved ",
+                { code: "claimLease()" },
+                " inside the schedule transaction.",
+              ],
+              sources: [
+                { file: "src/worker/queue.ts", line: 44, endLine: 68 },
+                {
+                  url: "https://example.com/queue-design",
+                  label: "Queue spec",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "findings",
+          title: "Trade-off to watch",
+          items: [
+            {
+              kind: "risk",
+              summary: "Polling interval sets a one-second floor",
+              glance:
+                "Interactive sub-second jobs would require a push broker later",
+              detail: "Current sweeps run on minute boundaries.",
+              action: "Keep the backend behind the QueueAdapter interface.",
+            },
+          ],
+        },
+        {
+          type: "review",
+          items: [
+            "Confirm Postgres lease retention window matches operations policy",
+          ],
+        },
+        {
+          type: "discussion",
+          paragraphs: [
+            "SQLite was ruled out because rolling deploys run two API replicas in parallel.",
+          ],
+        },
+      ],
+      artifacts: [
+        { label: "Queue benchmark report", file: "docs/queue-report.md" },
+      ],
+    };
+    expect(validateDocument(canvasBrief)).toEqual({
+      ok: true,
+      document: canvasBrief,
+    });
+    const text = documentText(canvasBrief);
+    expect(text).toContain(
+      "Queue worker recovers pending jobs without duplicates",
+    );
+    expect(text).toContain("- Before: Two replicas could run");
+    expect(text).toContain("- After: Postgres lease rows ensure");
+    expect(text).toContain(
+      "- [win] Lease claims commit in the same transaction",
+    );
+    expect(text).toContain("1. Confirm Postgres lease retention window");
+    expect(text).toContain("SQLite was ruled out because rolling deploys");
+    expect(text).toContain("- [Queue benchmark report](docs/queue-report.md)");
   });
 });

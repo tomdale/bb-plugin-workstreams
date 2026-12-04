@@ -233,6 +233,7 @@ describe("PostTurnPresenter", () => {
       compose?: Compose;
       prefs?: Partial<PresentationPrefs>;
       recap?: () => Recap | null;
+      goal?: () => string | null;
     } = {},
   ) {
     const host = await createInitializedTestPluginHost();
@@ -259,6 +260,7 @@ describe("PostTurnPresenter", () => {
       }),
       compose,
       title: () => "Summary model check",
+      ...(options.goal ? { goal: options.goal } : {}),
       workstream: () => ({ name: "Evals", color: { hue: 200, level: 0 } }),
       ...(options.recap ? { recap: options.recap } : {}),
       changed,
@@ -564,7 +566,10 @@ describe("PostTurnPresenter", () => {
       links: [{ title: "Report", location: "/tmp/report.md" }],
       next: [{ title: "Merge PR", message: "Merge the retry PR" }],
     };
-    const w = await setup({ recap: () => currentRecap });
+    const w = await setup({
+      recap: () => currentRecap,
+      goal: () => "Keep client cache consistent after short reconnects.",
+    });
     w.log.request("Why did reconnect keep stale entries?");
     w.log.turn("t1", ANSWER);
     expect(await w.presenter.present(THREAD, ANSWER)).toEqual({
@@ -573,6 +578,7 @@ describe("PostTurnPresenter", () => {
     });
     expect(w.compose).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        goal: "Keep client cache consistent after short reconnects.",
         userPrompt: "Why did reconnect keep stale entries?",
         recap: expect.objectContaining({
           state: "complete",

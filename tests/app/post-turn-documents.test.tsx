@@ -11,8 +11,11 @@ import {
   SETTINGS_PLAN,
 } from "../fixtures/postTurn.ts";
 
+import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
+
 afterEach(() => {
   cleanup();
+  resetActiveBriefsForTest();
   document.body.innerHTML = "";
 });
 
@@ -691,5 +694,116 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     slot.unmount();
     expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
     expect(column.style.display).toBe("");
+  });
+
+  it("renders a borderless Canvas brief with V1 stacked findings, before/after, single-encoding checks, and Discussion collapsed by default", async () => {
+    const target = row(T1);
+    const canvasBrief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Reconnect clears stale cache entries before resolving",
+      },
+      lead: "The agent moved cache clearing ahead of reconnect resolution and verified the suite.",
+      modules: [
+        {
+          type: "beforeAfter",
+          before: "Fast reconnects served cached rows for five seconds.",
+          after: "Every reconnect clears stale entries before resolving.",
+        },
+        {
+          type: "checks",
+          items: [
+            {
+              name: "tests/sync/client.test.ts",
+              result: "failed",
+              detail: "Timed out after 3s",
+            },
+            { name: "Typecheck", result: "passed", detail: "0 errors" },
+          ],
+        },
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [
+            {
+              kind: "bug",
+              summary: "Socket resume bypassed cache reset",
+              glance: "Fast reconnects returned before clearing stored state",
+              detail: [
+                "Returned early before calling ",
+                { code: "clear()" },
+                ".",
+              ],
+              action: "Clear cache before resolving resume.",
+              sources: [{ file: "src/sync/client.ts", line: 88 }],
+            },
+          ],
+        },
+        {
+          type: "review",
+          items: ["Verify reconnect traces in staging"],
+        },
+        {
+          type: "discussion",
+          paragraphs: [
+            "Multi-tab offline recovery uses a separate broadcast channel.",
+          ],
+        },
+      ],
+      artifacts: [
+        { label: "Reconnect report", url: "https://example.com/report" },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: canvasBrief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+    );
+
+    const briefEl = target.querySelector("[data-ws-brief]")!;
+    // Borderless Canvas brief has no outer card box wrapper.
+    expect(briefEl.querySelector("[data-doc-body]")).toBeNull();
+    // Headline always shows at top.
+    expect(briefEl.querySelector("[data-doc-headline]")?.textContent).toBe(
+      "Reconnect clears stale cache entries before resolving",
+    );
+    // Unboxed Before / After renders both columns.
+    expect(
+      briefEl.querySelector("[data-doc-before-after]")?.textContent,
+    ).toContain("Fast reconnects served cached rows");
+    expect(
+      briefEl.querySelector("[data-doc-before-after]")?.textContent,
+    ).toContain("Every reconnect clears stale entries");
+    // Failing checks auto-open with neutral outer border (no redundant red border).
+    const checks =
+      briefEl.querySelector<HTMLDetailsElement>("[data-doc-checks]")!;
+    expect(checks.open).toBe(true);
+    expect(checks.className).toContain("border-border");
+    expect(checks.className).not.toContain("ws-failed-border");
+    // V1 stacked finding starts collapsed behind native <details> with summary + glance visible.
+    const findingDetails = briefEl.querySelector<HTMLDetailsElement>(
+      "[data-doc-findings] details",
+    )!;
+    expect(findingDetails.open).toBe(false);
+    expect(findingDetails.querySelector("summary")?.textContent).toContain(
+      "Socket resume bypassed cache reset",
+    );
+    expect(findingDetails.querySelector("summary")?.textContent).toContain(
+      "Fast reconnects returned before clearing stored state",
+    );
+    // Review steps render cleanly.
+    expect(briefEl.querySelector("[data-doc-review]")?.textContent).toContain(
+      "Verify reconnect traces in staging",
+    );
+    // Discussion MUST be collapsed by default.
+    const discussion = briefEl.querySelector<HTMLDetailsElement>(
+      "[data-doc-discussion]",
+    )!;
+    expect(discussion).not.toBeNull();
+    expect(discussion.open).toBe(false);
+    expect(discussion.querySelector("summary")?.textContent).toContain(
+      "Discussion",
+    );
   });
 });

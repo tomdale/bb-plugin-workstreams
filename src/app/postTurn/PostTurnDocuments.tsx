@@ -38,10 +38,16 @@ import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   documentText,
+  isBriefDocument,
   isPlanDocument,
   validateDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
+import {
+  clearAllBriefTurns,
+  setDeferredLateBrief,
+  setThreadBriefTurns,
+} from "./activeBriefs.ts";
 import {
   parseAssistantRowId,
   type DocumentWorkstream,
@@ -213,9 +219,18 @@ function DocumentPanel({
   const panel = experimental_useAppPanel();
   const ref = parseAssistantRowId(item.messageId);
   const threadId = ref?.threadId ?? null;
-  const docked = useDockedTurn(threadId, ref?.turnId ?? null);
+  const turnId = ref?.turnId ?? null;
+  const docked = useDockedTurn(threadId, turnId);
   const [showOriginal, setShowOriginal] = useState(lateArrival);
   const [toggled, setToggled] = useState(false);
+  const brief = isBriefDocument(item.document);
+  const deferredLate = brief && lateArrival && !toggled && showOriginal;
+
+  useEffect(() => {
+    if (!threadId || !turnId || !brief) return;
+    setDeferredLateBrief(threadId, turnId, deferredLate);
+    return () => setDeferredLateBrief(threadId, turnId, false);
+  }, [threadId, turnId, brief, deferredLate]);
 
   useLayoutEffect(() => {
     if (!showOriginal) {
@@ -319,9 +334,11 @@ function DocumentPanel({
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-post-turn=""
-      // A plan has no surface of its own, so its text lines up with the
-      // response's, which BB insets by its message column's padding.
-      className={isPlanDocument(item.document) ? "mt-2 mb-2 px-2" : "mt-1 mb-2"}
+      // Canvas briefs and plans sit directly on BB's thread background, so
+      // their text lines up with BB's prose column (`px-2`).
+      className={
+        isPlanDocument(item.document) || brief ? "mt-2 mb-3 px-2" : "mt-1 mb-2"
+      }
     >
       <CommitOpenerContext.Provider value={openCommit}>
         <DocumentInteractionsContext.Provider value={interactions}>
@@ -393,17 +410,27 @@ export function PostTurnDocuments() {
           .call("presentations", { threadId })
           .then(({ enabled, items }) => {
             const byId = new Map<string, Item>();
-            if (!enabled) return byId;
+            const briefTurnIds = new Set<string>();
+            if (!enabled) {
+              setThreadBriefTurns(threadId, []);
+              return byId;
+            }
             for (const entry of items) {
               const valid = validateDocument(entry.document);
-              if (valid.ok)
+              if (valid.ok) {
                 byId.set(entry.messageId, {
                   messageId: entry.messageId,
                   workstream: entry.workstream,
                   document: valid.document,
                   outcome: entry.outcome ?? null,
                 });
+                if (isBriefDocument(valid.document)) {
+                  const parsed = parseAssistantRowId(entry.messageId);
+                  if (parsed) briefTurnIds.add(parsed.turnId);
+                }
+              }
             }
+            setThreadBriefTurns(threadId, briefTurnIds);
             return byId;
           });
         const settled = list;
@@ -520,8 +547,12 @@ export function PostTurnDocuments() {
     });
     observer.observe(document.body, { subtree: true, childList: true });
     invalidate.current = (threadId) => {
-      if (threadId === null) lists.clear();
-      else lists.delete(threadId);
+      if (threadId === null) {
+        lists.clear();
+        clearAllBriefTurns();
+      } else {
+        lists.delete(threadId);
+      }
       let changed = false;
       for (const [row, target] of [...drawn])
         if (

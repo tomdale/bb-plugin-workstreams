@@ -52,6 +52,8 @@ export type ServerState = {
   recaps: Record<string, Recap>;
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps?: string[];
+  /** Ids of the recaps above whose turn has a stored Canvas brief. */
+  briefRecaps?: string[];
   order: ManualOrder;
   snoozes: Record<string, ThreadSnooze>;
   snoozePrefs: SnoozePrefs;

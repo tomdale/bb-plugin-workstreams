@@ -1336,6 +1336,55 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
+/* Composer crown: fuses onto the top of BB's follow-up composer with one
+   shared outline, zero gap, and a single internal hairline. */
+[data-app-composer]:has([data-ws-composer-crown])
+  > [data-follow-up-composer-anchor] {
+  margin-top: 0;
+}
+[data-app-composer]:has([data-ws-composer-crown]) [data-promptbox] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: color-mix(in oklab, var(--border) 65%, transparent);
+  box-shadow: none;
+}
+/* Upward scroll fade above the crown appears only while timeline content sits
+   beneath it and vanishes when scrolled flush to the bottom. */
+[data-scroll-footer]:has([data-ws-composer-crown="false"])
+  [data-overflow-fade="above"] {
+  opacity: 0;
+}
+[data-scroll-footer]:has([data-ws-composer-crown])
+  [data-overflow-fade="above"] {
+  transition: opacity 160ms ease;
+}
+.ws-composer-crown::before {
+  content: "";
+  position: absolute;
+  right: -1px;
+  bottom: 100%;
+  left: -1px;
+  height: 32px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to top,
+    var(--background),
+    transparent
+  ); /* slop-ok: 1 requested upward scroll fade above the composer crown */
+  transition: opacity 160ms ease;
+}
+.ws-composer-crown[data-ws-composer-crown="true"]::before {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-scroll-footer]:has([data-ws-composer-crown])
+    [data-overflow-fade="above"],
+  .ws-composer-crown::before {
+    transition: none;
+  }
+}
+
 /* The portal is a direct child of the delivery row, outside BB's clipped
    message body. Keep host DOM for reconciliation and restore it on unmount. */
 .ws-delivered-question-row > :not([data-ws-delivered-anchor]),

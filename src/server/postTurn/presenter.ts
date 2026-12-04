@@ -99,6 +99,8 @@ export type ComposeRequest = {
   threadId: string;
   response: string;
   title: string;
+  /** The thread's broad goal from analysis, when available. */
+  goal?: string | null;
   workstream: DocumentWorkstream | null;
   /** Thread checkout root when known, so repo files become relative links. */
   workspaceRoot?: string | null;
@@ -147,6 +149,7 @@ export class PostTurnPresenter {
       prefs: () => PresentationPrefs;
       compose: Compose;
       title: (threadId: string) => string;
+      goal?: (threadId: string) => string | null;
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
       recap?: (threadId: string) => Recap | null;
@@ -291,6 +294,10 @@ export class PostTurnPresenter {
     const userPrompt = message.userPrompt
       ? message.userPrompt.slice(0, PRESENTATION_LIMITS.userPromptChars)
       : null;
+    const rawGoal = this.deps.goal?.(message.threadId);
+    const goal = rawGoal
+      ? rawGoal.slice(0, PRESENTATION_LIMITS.goalChars)
+      : null;
     const result: ComposeResult =
       injected !== undefined
         ? { kind: "document", document: injected }
@@ -300,6 +307,7 @@ export class PostTurnPresenter {
             title: this.deps
               .title(message.threadId)
               .slice(0, PRESENTATION_LIMITS.titleChars),
+            goal,
             workstream,
             workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
             userPrompt,

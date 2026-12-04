@@ -33,7 +33,9 @@ import {
   type BriefDocument,
   type BriefModule,
   type EnhancedDocument,
-  type FindingSeverity,
+  type FindingItem,
+  type FindingKind,
+  type FindingLocation,
   type LinkItem,
   type Plan,
   type RichText,
@@ -779,19 +781,43 @@ function Blocks({
 
 const WARNING = "M8 2.5 14 13H2L8 2.5Z M8 6.5v3 M8 11.25v.01";
 
-const SEVERITY_DOT: Record<FindingSeverity, string> = {
-  high: "bg-(--ws-failed-text)",
-  medium: "bg-(--ws-needs-input-text)",
-  low: "bg-muted-foreground/60",
-  info: "bg-muted-foreground/40",
+const FINDING_MARK: Record<
+  FindingKind,
+  { glyph: string; label: string; className: string }
+> = {
+  win: {
+    glyph: "✓",
+    label: "Worked",
+    className: "text-[12px] font-bold text-(--ws-complete-text)",
+  },
+  risk: {
+    glyph: "!",
+    label: "Watch",
+    className: "text-[12px] font-bold text-(--ws-needs-input-text)",
+  },
+  bug: {
+    glyph: "●",
+    label: "Defect",
+    className: "text-[9px] font-bold text-(--ws-failed-text)",
+  },
+  note: {
+    glyph: "·",
+    label: "Note",
+    className: "text-[14px] font-bold text-muted-foreground",
+  },
 };
 
-const SEVERITY_LABEL: Record<FindingSeverity, string> = {
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-  info: "Info",
-};
+function resolveFindingKind(item: FindingItem): FindingKind {
+  if (item.kind) return item.kind;
+  switch (item.severity) {
+    case "high":
+      return "bug";
+    case "medium":
+      return "risk";
+    default:
+      return "note";
+  }
+}
 
 const VERDICT_STATE_TEXT: Record<
   NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
@@ -834,10 +860,33 @@ function HeaderAction({ action }: { action: DocumentAction }) {
     <button
       type="button"
       onClick={action.onClick}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[12px] leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {action.label}
     </button>
+  );
+}
+
+function FindingSourceLink({ source }: { source: FindingLocation }) {
+  if ("url" in source) {
+    return (
+      <span className="text-[11.5px]">
+        <InlineUrlLink url={source.url} label={source.label} />
+      </span>
+    );
+  }
+  return (
+    <span className="font-mono text-[11.5px]">
+      <InlineFileLink
+        file={source.file}
+        label={
+          source.label ??
+          fileDisplayLabel(source.file, source.line, source.endLine)
+        }
+        line={source.line}
+        endLine={source.endLine}
+      />
+    </span>
   );
 }
 
@@ -849,73 +898,232 @@ function FindingsModule({
   path: string;
 }) {
   return (
-    <div {...{ [PATH]: path }} data-doc-findings="" className="min-w-0">
-      <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
+    <div {...{ [PATH]: path }} data-doc-findings="" className="mt-4 min-w-0">
+      <p className="m-0 mb-1 text-[12px] font-semibold leading-[18px] text-muted-foreground">
         <Rich text={mod.title} />
       </p>
-      <ul className="m-0 list-none divide-y divide-border/60 p-0">
-        {mod.items.map((item, i) => (
-          <li
-            key={i}
-            {...{ [PATH]: `${path}.items[${i}]` }}
-            className="grid grid-cols-[12px_minmax(0,1fr)] gap-x-2.5 py-2 first:pt-0 last:pb-0"
-          >
+      <ul className="m-0 list-none border-t border-border/60 p-0">
+        {mod.items.map((item, i) => {
+          const kind = resolveFindingKind(item);
+          const mark = FINDING_MARK[kind];
+          const sources: FindingLocation[] = [
+            ...(item.location ? [item.location] : []),
+            ...(item.sources ?? []),
+          ];
+          const hasExpand = Boolean(
+            item.detail || item.action || sources.length > 0,
+          );
+          const markNode = (
             <span
-              aria-label={SEVERITY_LABEL[item.severity]}
-              className={`mt-[7px] size-1.5 justify-self-center rounded-full ${SEVERITY_DOT[item.severity]}`}
-            />
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="font-medium text-foreground [text-wrap:pretty]">
-                  <Rich text={item.summary} />
+              role="img"
+              aria-label={mark.label}
+              className={`leading-[19px] text-center ${mark.className}`}
+            >
+              {mark.glyph}
+            </span>
+          );
+          const stackNode = (
+            <span className="flex min-w-0 flex-col gap-px">
+              <span className="text-[13px] font-semibold leading-[19px] text-foreground [text-wrap:pretty]">
+                <Rich text={item.summary} />
+              </span>
+              {item.glance ? (
+                <span className="text-[12.5px] leading-[18px] text-muted-foreground [text-wrap:pretty]">
+                  <Rich text={item.glance} />
                 </span>
-                {item.location ? (
-                  <span className={`shrink-0 ${SECONDARY_CLASS}`}>
-                    {"url" in item.location ? (
-                      <InlineUrlLink
-                        url={item.location.url}
-                        label={item.location.label}
-                      />
-                    ) : (
-                      <InlineFileLink
-                        file={item.location.file}
-                        label={
-                          item.location.label ??
-                          fileDisplayLabel(
-                            item.location.file,
-                            item.location.line,
-                            item.location.endLine,
-                          )
-                        }
-                        line={item.location.line}
-                        endLine={item.location.endLine}
-                      />
-                    )}
+              ) : null}
+            </span>
+          );
+          return (
+            <li
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              className="border-b border-border/60 last:border-b-0"
+            >
+              {hasExpand ? (
+                <details className="group/finding">
+                  <summary className="-mx-1.5 grid cursor-pointer list-none grid-cols-[14px_minmax(0,1fr)_14px] items-start gap-x-2.5 rounded-[6px] px-1.5 py-[9px] hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                    {markNode}
+                    {stackNode}
+                    <span
+                      aria-hidden="true"
+                      className="text-center text-[13px] leading-[19px] text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
+                    >
+                      ›
+                    </span>
+                  </summary>
+                  <div className="flex flex-col gap-1.5 px-6 pb-[11px] text-[12.5px] leading-[19px] text-foreground/85">
+                    {item.detail ? (
+                      <p className="m-0 [text-wrap:pretty]">
+                        <Rich text={item.detail} />
+                      </p>
+                    ) : null}
+                    {item.action ? (
+                      <p className="m-0 [text-wrap:pretty]">
+                        <span className="font-medium text-muted-foreground">
+                          {kind === "bug" ? "Fix: " : "Next: "}
+                        </span>
+                        <Rich text={item.action} />
+                      </p>
+                    ) : null}
+                    {sources.length > 0 ? (
+                      <div className="flex flex-wrap gap-x-3.5 gap-y-1">
+                        {sources.map((src, sIdx) => (
+                          <FindingSourceLink key={sIdx} source={src} />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
+              ) : (
+                <div className="grid grid-cols-[14px_minmax(0,1fr)] items-start gap-x-2.5 py-[9px]">
+                  {markNode}
+                  {stackNode}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function BeforeAfterModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "beforeAfter" }>;
+  path: string;
+}) {
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-before-after=""
+      className="mt-3.5 mb-0.5 min-w-0"
+    >
+      {mod.title ? (
+        <p className="m-0 mb-2 text-[12px] font-semibold leading-[18px] text-muted-foreground">
+          <Rich text={mod.title} />
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 gap-6 @max-[28rem]/doc:grid-cols-1 @max-[28rem]/doc:gap-3.5">
+        <div className="border-t border-border pt-2">
+          <p className="m-0 mb-1 text-[12px] font-semibold text-muted-foreground">
+            {mod.beforeLabel ? <Rich text={mod.beforeLabel} /> : "Before"}
+          </p>
+          <p className="m-0 text-[12.5px] leading-[18px] text-foreground/85 [text-wrap:pretty]">
+            <Rich text={mod.before} />
+          </p>
+        </div>
+        <div className="border-t border-(--ws-complete)/55 pt-2">
+          <p className="m-0 mb-1 text-[12px] font-semibold text-(--ws-complete-text)">
+            {mod.afterLabel ? <Rich text={mod.afterLabel} /> : "After"}
+          </p>
+          <p className="m-0 text-[12.5px] leading-[18px] text-foreground/85 [text-wrap:pretty]">
+            <Rich text={mod.after} />
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BriefChecksModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "checks" }>;
+  path: string;
+}) {
+  const failing = mod.items.some((item) => reportsFailure(item.result));
+  const qualifier = scopeQualifier(mod.scope);
+  const summary = mod.title
+    ? plainText(mod.title)
+    : checksSummary(mod.items, qualifier);
+  const folded = foldedTotals(mod.items);
+  return (
+    <details
+      {...{ [PATH]: path }}
+      data-doc-checks=""
+      open={failing || undefined}
+      className="group/checks mt-3.5 mb-0.5 min-w-0 overflow-hidden rounded-lg border border-border"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[12.5px] font-medium hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span
+          aria-hidden="true"
+          className="text-center text-[13px] leading-[18px] text-muted-foreground transition-transform duration-150 group-open/checks:rotate-90"
+        >
+          ›
+        </span>
+        <span
+          className={`min-w-0 flex-1 ${
+            failing ? "text-(--ws-failed-text)" : "text-foreground"
+          }`}
+        >
+          {summary}
+        </span>
+        {folded ? (
+          <span
+            data-doc-folded-totals=""
+            className="shrink-0 text-[12px] font-normal text-muted-foreground"
+          >
+            {folded}
+          </span>
+        ) : null}
+      </summary>
+      {mod.scope && !qualifier ? (
+        <p className="m-0 px-3 pb-1.5 text-[12px] text-muted-foreground">
+          <Rich text={mod.scope} />
+        </p>
+      ) : null}
+      <ul className="m-0 list-none border-t border-border/60 p-0">
+        {mod.items.map((item, i) => {
+          const passed = item.result === "passed";
+          const failed = item.result === "failed";
+          const blocked = item.result === "blocked";
+          const glyph = passed ? "✓" : failed ? "✕" : blocked ? "!" : "–";
+          const glyphClass = passed
+            ? "text-(--ws-complete-text) font-semibold"
+            : failed
+              ? "text-(--ws-failed-text) font-semibold"
+              : blocked
+                ? "text-(--ws-needs-input-text) font-semibold"
+                : "text-muted-foreground";
+          const ariaLabel = CHECK_STATUS[item.result].word;
+          return (
+            <li
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              className="grid grid-cols-[14px_minmax(0,1fr)] gap-2 border-b border-border/60 px-3 py-[7px] text-[12px] leading-[17px] last:border-b-0"
+            >
+              <span
+                role="img"
+                aria-label={ariaLabel}
+                className={`text-center ${glyphClass}`}
+              >
+                {glyph}
+              </span>
+              <div className="min-w-0">
+                <strong className="font-semibold text-foreground">
+                  <Rich text={item.name} />
+                </strong>
+                {item.totals ? (
+                  <span className="mt-0.5 block tabular-nums text-muted-foreground">
+                    {totalsText(item.totals)}
+                  </span>
+                ) : null}
+                {item.detail ? (
+                  <span className="mt-0.5 block text-muted-foreground [text-wrap:pretty]">
+                    <Rich text={item.detail} />
                   </span>
                 ) : null}
               </div>
-              {item.detail ? (
-                <div
-                  className={`mt-0.5 text-muted-foreground [text-wrap:pretty] ${SECONDARY_CLASS}`}
-                >
-                  <Rich text={item.detail} />
-                </div>
-              ) : null}
-              {item.action ? (
-                <div
-                  className={`mt-1 text-foreground/90 [text-wrap:pretty] ${SECONDARY_CLASS}`}
-                >
-                  <span className="font-medium text-muted-foreground">
-                    Fix:{" "}
-                  </span>
-                  <Rich text={item.action} />
-                </div>
-              ) : null}
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </details>
   );
 }
 
@@ -926,16 +1134,18 @@ function ComparisonModule({
   mod: Extract<BriefModule, { type: "comparison" }>;
   path: string;
 }) {
-  const label = plainText(mod.title);
+  const label = mod.title ? plainText(mod.title) : "Comparison";
   return (
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
-      className="m-0 min-w-0"
+      className="m-0 mt-3.5 mb-0.5 min-w-0"
     >
-      <figcaption className="mb-2 text-[12px] font-semibold leading-[18px] text-foreground">
-        <Rich text={mod.title} />
-      </figcaption>
+      {mod.title ? (
+        <figcaption className="mb-1.5 text-[12px] font-semibold leading-[18px] text-muted-foreground">
+          <Rich text={mod.title} />
+        </figcaption>
+      ) : null}
       <div
         role="region"
         aria-label={label}
@@ -943,14 +1153,14 @@ function ComparisonModule({
         data-doc-scroll=""
         className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        <table className="w-full border-collapse text-left">
+        <table className="w-full border-collapse text-left text-[12px] leading-[17px]">
           <thead>
             <tr>
               {mod.columns.map((column, i) => (
                 <th
                   key={i}
                   scope="col"
-                  className="border-b border-border py-1.5 pr-4 align-bottom text-[11px] font-medium whitespace-nowrap text-muted-foreground last:pr-0"
+                  className="border-b border-border pb-1.5 pr-3 align-bottom text-[11.5px] font-medium whitespace-nowrap text-muted-foreground first:pl-2 last:pr-2"
                 >
                   <Rich text={column} />
                 </th>
@@ -970,12 +1180,12 @@ function ComparisonModule({
                 {row.cells.map((value, j) => (
                   <td
                     key={j}
-                    className={`border-b border-border/60 py-2 pr-4 align-top tabular-nums last:pr-0 ${
-                      j === 0 && row.recommended
-                        ? "pl-2 font-medium text-(--ws-review-text)"
-                        : j === 0
-                          ? "font-medium"
-                          : ""
+                    className={`border-b border-border/60 py-[7px] pr-3 align-top tabular-nums first:pl-2 last:pr-2 ${
+                      i === mod.rows.length - 1 ? "border-b-0" : ""
+                    } ${
+                      row.recommended
+                        ? "font-semibold text-foreground first:rounded-l-[5px] last:rounded-r-[5px]"
+                        : "text-foreground/85"
                     } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
                   >
                     {typeof value === "number" ? (
@@ -991,11 +1201,81 @@ function ComparisonModule({
         </table>
       </div>
       {mod.note ? (
-        <p className={`m-0 mt-2 text-muted-foreground ${SECONDARY_CLASS}`}>
+        <p className={`m-0 mt-1.5 text-muted-foreground ${SECONDARY_CLASS}`}>
           <Rich text={mod.note} />
         </p>
       ) : null}
     </figure>
+  );
+}
+
+function ReviewModule({
+  mod,
+  path,
+  toneClass,
+}: {
+  mod: Extract<BriefModule, { type: "review" }>;
+  path: string;
+  toneClass: string;
+}) {
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-review=""
+      className="mt-4 grid grid-cols-[64px_minmax(0,1fr)] gap-2.5 border-t border-border/60 pt-2.5 text-[13px] leading-[20px] @max-[24rem]/doc:grid-cols-1 @max-[24rem]/doc:gap-1"
+    >
+      <span className={`text-[12px] font-semibold ${toneClass}`}>
+        {mod.title ? <Rich text={mod.title} /> : "Review"}
+      </span>
+      <ol className="m-0 list-decimal space-y-0.5 pl-4 text-foreground/85">
+        {mod.items.map((step, i) => (
+          <li
+            key={i}
+            {...{ [PATH]: `${path}.items[${i}]` }}
+            className="[text-wrap:pretty]"
+          >
+            <Rich text={step} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function DiscussionModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "discussion" }>;
+  path: string;
+}) {
+  return (
+    <details
+      {...{ [PATH]: path }}
+      data-doc-discussion=""
+      className="group/discussion mt-4 border-t border-border/60 pt-2.5"
+    >
+      <summary className="-mx-1.5 flex cursor-pointer list-none items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-[12px] font-semibold leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span
+          aria-hidden="true"
+          className="text-center text-[13px] leading-[18px] transition-transform duration-150 group-open/discussion:rotate-90"
+        >
+          ›
+        </span>
+        <span>{mod.title ? <Rich text={mod.title} /> : "Discussion"}</span>
+      </summary>
+      <div className="mt-2 flex max-w-[640px] flex-col gap-2.5 text-[13px] leading-[20px] text-foreground/85">
+        {mod.paragraphs.map((paragraph, i) => (
+          <p
+            key={i}
+            {...{ [PATH]: `${path}.paragraphs[${i}]` }}
+            className="m-0 [text-wrap:pretty]"
+          >
+            <Rich text={paragraph} />
+          </p>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -1013,7 +1293,7 @@ function ExcerptModule({
       {...{ [PATH]: path }}
       data-doc-code=""
       data-doc-excerpt=""
-      className="min-w-0 overflow-hidden rounded-md bg-surface-recessed"
+      className="mt-3.5 min-w-0 overflow-hidden rounded-md bg-surface-recessed"
     >
       <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
         <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground">
@@ -1061,7 +1341,7 @@ function CaveatModule({
     <div
       {...{ [PATH]: path }}
       data-doc-caveat={mod.tone}
-      className={`grid grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 rounded-lg border px-3.5 py-2.5 ${
+      className={`mt-3.5 grid grid-cols-[14px_minmax(0,1fr)] gap-x-2.5 rounded-lg border px-3.5 py-2.5 ${
         warning
           ? "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)"
           : "border-(--ws-review-border) bg-(--ws-review-surface)"
@@ -1087,45 +1367,97 @@ function CaveatModule({
   );
 }
 
-function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
+function BriefModules({
+  modules,
+  toneClass,
+}: {
+  modules: readonly BriefModule[];
+  toneClass: string;
+}) {
   return (
     <>
       {modules.map((mod, i) => {
         const at = `modules[${i}]`;
-        const divider = i > 0 ? "border-t border-border/60 pt-3" : "";
-        let content: ReactNode;
         switch (mod.type) {
           case "rows":
-            content = <Rows block={mod} path={at} />;
-            break;
+            return (
+              <div key={i} className="mt-4">
+                <Rows block={mod} path={at} />
+              </div>
+            );
           case "findings":
-            content = <FindingsModule mod={mod} path={at} />;
-            break;
+            return <FindingsModule key={i} mod={mod} path={at} />;
+          case "beforeAfter":
+            return <BeforeAfterModule key={i} mod={mod} path={at} />;
           case "checks":
-            content = <Checks block={mod} path={at} />;
-            break;
+            return <BriefChecksModule key={i} mod={mod} path={at} />;
           case "comparison":
-            content = <ComparisonModule mod={mod} path={at} />;
-            break;
+            return <ComparisonModule key={i} mod={mod} path={at} />;
           case "excerpt":
-            content = <ExcerptModule mod={mod} path={at} />;
-            break;
+            return <ExcerptModule key={i} mod={mod} path={at} />;
           case "caveat":
-            content = <CaveatModule mod={mod} path={at} />;
-            break;
+            return <CaveatModule key={i} mod={mod} path={at} />;
+          case "review":
+            return (
+              <ReviewModule key={i} mod={mod} path={at} toneClass={toneClass} />
+            );
+          case "discussion":
+            return <DiscussionModule key={i} mod={mod} path={at} />;
           case "links":
-            content = <LinksBlock block={mod} path={at} />;
-            break;
+            return (
+              <div key={i} className="mt-4">
+                <LinksBlock block={mod} path={at} />
+              </div>
+            );
         }
-        return divider ? (
-          <div key={i} className={divider}>
-            {content}
-          </div>
-        ) : (
-          <div key={i}>{content}</div>
-        );
       })}
     </>
+  );
+}
+
+function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
+  const interactions = useContext(DocumentInteractionsContext);
+  return (
+    <div
+      data-doc-artifacts=""
+      className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5"
+    >
+      {artifacts.map((item, i) => {
+        const isUrl = "url" in item;
+        const icon = (
+          <Glyph
+            path={isUrl ? LINK : FILE}
+            className="size-[13px] shrink-0 text-muted-foreground"
+          />
+        );
+        const linkNode = isUrl ? (
+          interactions?.url ? (
+            interactions.url({ url: item.url, label: item.label, chip: false })
+          ) : (
+            <span data-doc-url={item.url}>{item.label}</span>
+          )
+        ) : interactions?.file ? (
+          interactions.file({
+            file: item.file,
+            label: item.label,
+            line: item.line,
+            endLine: item.endLine,
+            chip: false,
+          })
+        ) : (
+          <span data-doc-file={item.file}>{item.label}</span>
+        );
+        return (
+          <span
+            key={i}
+            className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-[12px] font-medium leading-[18px] text-foreground [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border [&_a]:underline-offset-[3px] [&_a:hover]:decoration-current [&_button]:text-foreground [&_button]:underline [&_button]:decoration-border [&_button]:underline-offset-[3px] [&_button:hover]:decoration-current"
+          >
+            {icon}
+            <span className="truncate">{linkNode}</span>
+          </span>
+        );
+      })}
+    </div>
   );
 }
 
@@ -1145,56 +1477,84 @@ function BriefView({
   const style = (
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
-  const verdict = showVerdict ? document.verdict : undefined;
+  const state = document.verdict?.state;
+  const stateWord = state ? RECAP_STATE_LABEL[state] : null;
+  const toneClass = state
+    ? VERDICT_STATE_TEXT[state]
+    : "text-(--ws-review-text)";
+  const headline = document.verdict?.headline ?? null;
+  const showStateTop = showVerdict && stateWord !== null;
+  const tools = (
+    <div className="flex shrink-0 items-center gap-0.5">
+      {original ? <HeaderAction action={original} /> : null}
+      <button
+        type="button"
+        onClick={copy.onClick}
+        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-1.5 py-0.5 text-[12px] leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        {copy.label}
+      </button>
+    </div>
+  );
   return (
     <section
       data-ws-document=""
       data-ws-brief=""
       style={style}
-      className="min-w-0 text-[13px] leading-[21px] text-foreground"
+      className="@container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
     >
-      <header className="flex min-w-0 items-center gap-2 pb-1.5">
-        {verdict ? (
+      {showStateTop ? (
+        <>
           <div
             data-doc-verdict=""
-            className="flex min-w-0 flex-1 items-baseline gap-2"
+            className="mb-1 flex min-w-0 items-center justify-between gap-3"
           >
-            {verdict.state ? (
-              <span
-                className={`shrink-0 text-[11px] font-medium leading-[16px] ${VERDICT_STATE_TEXT[verdict.state]}`}
-              >
-                {RECAP_STATE_LABEL[verdict.state]}
-              </span>
-            ) : null}
-            <span className="min-w-0 truncate text-[12px] font-semibold leading-[18px] text-foreground">
-              {verdict.headline}
+            <span
+              className={`text-[12px] font-semibold leading-[18px] whitespace-nowrap ${toneClass}`}
+            >
+              {stateWord}
             </span>
+            {tools}
           </div>
-        ) : (
-          <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
-            {workstream?.name}
-          </span>
-        )}
-        <div className="flex shrink-0 items-center gap-1">
-          {original ? <HeaderAction action={original} /> : null}
-          <CopyButton copy={copy} />
+          {headline ? (
+            <h3
+              data-doc-headline=""
+              className="m-0 mb-1.5 text-[16px] font-semibold leading-[23px] tracking-[-0.015em] text-foreground [text-wrap:balance]"
+            >
+              {headline}
+            </h3>
+          ) : null}
+        </>
+      ) : (
+        <div className="mb-1.5 flex min-w-0 items-start justify-between gap-4">
+          {headline ? (
+            <h3
+              data-doc-headline=""
+              className="m-0 min-w-0 flex-1 text-[16px] font-semibold leading-[23px] tracking-[-0.015em] text-foreground [text-wrap:balance]"
+            >
+              {headline}
+            </h3>
+          ) : (
+            <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
+              {workstream?.name}
+            </span>
+          )}
+          <div className="mt-px shrink-0">{tools}</div>
         </div>
-      </header>
-      <div
-        data-doc-body=""
-        className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
-      >
-        {document.lead ? (
-          <p
-            {...{ [PATH]: "lead" }}
-            data-doc-lead=""
-            className="m-0 [text-wrap:pretty]"
-          >
-            <Rich text={document.lead} />
-          </p>
-        ) : null}
-        <BriefModules modules={document.modules} />
-      </div>
+      )}
+      {document.lead ? (
+        <p
+          {...{ [PATH]: "lead" }}
+          data-doc-lead=""
+          className="m-0 max-w-[640px] text-[13px] leading-[20px] text-foreground/85 [text-wrap:pretty]"
+        >
+          <Rich text={document.lead} />
+        </p>
+      ) : null}
+      <BriefModules modules={document.modules} toneClass={toneClass} />
+      {showVerdict && document.artifacts?.length ? (
+        <BriefArtifactLinks artifacts={document.artifacts} />
+      ) : null}
     </section>
   );
 }

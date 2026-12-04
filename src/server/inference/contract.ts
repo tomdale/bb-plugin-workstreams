@@ -120,6 +120,11 @@ export const hostContract = defineRpcContract({
           .max(100),
         response: z.string().min(1).max(PRESENTATION_LIMITS.responseChars),
         title: z.string().max(PRESENTATION_LIMITS.titleChars),
+        goal: z
+          .string()
+          .max(PRESENTATION_LIMITS.goalChars)
+          .nullable()
+          .optional(),
         workstream: documentWorkstreamSchema.nullable(),
         workspaceRoot: z.string().max(1_024).nullable().optional(),
         userPrompt: z

@@ -41,6 +41,7 @@ export type PresentationModel = (request: {
 export type PresentationInput = {
   response: string;
   title: string;
+  goal?: string | null;
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
   userPrompt?: string | null;

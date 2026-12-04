@@ -44,13 +44,23 @@ export default experimental_defineHostEntry({
       ),
     }),
     present: async (
-      { model, response, title, workstream, workspaceRoot, userPrompt, recap },
+      {
+        model,
+        response,
+        title,
+        goal,
+        workstream,
+        workspaceRoot,
+        userPrompt,
+        recap,
+      },
       ctx,
     ) => {
       const outcome = await presentOnHost({
         input: {
           response,
           title,
+          goal: goal ?? null,
           workstream,
           workspaceRoot: workspaceRoot ?? null,
           userPrompt: userPrompt ?? null,

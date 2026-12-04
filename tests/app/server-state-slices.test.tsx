@@ -49,6 +49,7 @@ function server() {
       analysis: {},
       recaps: {},
       dismissedRecaps: [],
+      briefRecaps: [],
       pendingSuggestions: 1,
       order: { workstreams: [], threads: {}, focused: [] },
       snoozes: {},
@@ -60,9 +61,12 @@ function server() {
         revision: 1,
       },
     } as Required<
-      Omit<ServerState, "ready" | "loaded" | "tree" | "dismissedRecaps">
+      Omit<
+        ServerState,
+        "ready" | "loaded" | "tree" | "dismissedRecaps" | "briefRecaps"
+      >
     > &
-      Pick<ServerState, "dismissedRecaps"> & {
+      Pick<ServerState, "dismissedRecaps" | "briefRecaps"> & {
         tree: NonNullable<ServerState["tree"]>;
       },
   };

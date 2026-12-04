@@ -4,7 +4,10 @@
  * every later view, so a reload or a scroll never calls a model again. A plan
  * document's outcome is kept beside it. Rows leave with their thread.
  */
-import { validateDocument } from "../../domain/postTurn/document.ts";
+import {
+  isBriefDocument,
+  validateDocument,
+} from "../../domain/postTurn/document.ts";
 import {
   documentWorkstreamSchema,
   planOutcomeSchema,
@@ -42,7 +45,20 @@ const outcomeOf = (row: OutcomeRow): PlanOutcome | null => {
 const THREAD_LIMIT = 200;
 
 export class PresentationStore {
-  constructor(private readonly db: Database) {}
+  /** In-memory index of `${threadId}:${turnId}` keys for stored Canvas briefs. */
+  private readonly briefTurns: Set<string>;
+
+  constructor(private readonly db: Database) {
+    this.briefTurns = new Set<string>();
+    const rows = this.db
+      .prepare(
+        `SELECT thread_id, turn_id FROM ws_post_turn_document
+         WHERE json_extract(document, '$.kind') = 'brief'`,
+      )
+      .all() as { thread_id: string; turn_id: string }[];
+    for (const row of rows)
+      this.briefTurns.add(`${row.thread_id}:${row.turn_id}`);
+  }
 
   has(messageId: string): boolean {
     return !!this.db
@@ -65,7 +81,31 @@ export class PresentationStore {
         JSON.stringify(entry.document),
         entry.createdAt,
       );
+    if (result.changes > 0 && isBriefDocument(entry.document)) {
+      this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
+    }
     return result.changes > 0;
+  }
+
+  /** True when a valid `BriefDocument` (`kind: "brief"`) is stored for this turn. */
+  hasBriefForTurn(threadId: string, turnId: string): boolean {
+    if (!this.briefTurns.has(`${threadId}:${turnId}`)) return false;
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM ws_post_turn_document
+         WHERE thread_id = ? AND turn_id = ?
+           AND json_extract(document, '$.kind') = 'brief'`,
+      )
+      .all(threadId, turnId) as Row[];
+    return rows.some((row) => this.parse(row) !== null);
+  }
+
+  /**
+   * `${threadId}:${turnId}` keys for stored `BriefDocument` (`kind: "brief"`)
+   * rows. Served from memory so `stateSlices(["recaps"])` adds no SQL queries.
+   */
+  briefTurnKeys(): ReadonlySet<string> {
+    return this.briefTurns;
   }
 
   /** One message's document, validated like `list`. */
@@ -177,6 +217,10 @@ export class PresentationStore {
 
   /** Removes a thread's documents and plan outcomes; the documents removed. */
   forget(threadId: string): number {
+    const prefix = `${threadId}:`;
+    for (const key of [...this.briefTurns]) {
+      if (key.startsWith(prefix)) this.briefTurns.delete(key);
+    }
     this.db
       .prepare("DELETE FROM ws_plan_outcome WHERE thread_id = ?")
       .run(threadId);

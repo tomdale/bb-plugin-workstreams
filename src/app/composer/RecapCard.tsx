@@ -84,6 +84,7 @@ import {
   useRegisterThreadPanel,
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { useTurnHasLiveBrief } from "../postTurn/activeBriefs.ts";
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -926,6 +927,7 @@ type RecapResponse = {
   recap: Recap | null;
   dismissed: boolean;
   waitingCancelled: boolean;
+  hasBrief?: boolean;
   capped: boolean;
   reminders: number;
   files: RecapFiles | null;
@@ -934,6 +936,7 @@ const EMPTY: RecapResponse = {
   recap: null,
   dismissed: false,
   waitingCancelled: false,
+  hasBrief: false,
   capped: false,
   reminders: 0,
   files: null,
@@ -968,6 +971,12 @@ function useSnapshotRecap(threadId: string | null): RecapResponse | null {
       !!server.recaps[threadId] &&
       (server.dismissedRecaps ?? []).includes(server.recaps[threadId].id),
   );
+  const hasBrief = useSharedServerStateSelector(
+    (server) =>
+      !!threadId &&
+      !!server.recaps[threadId] &&
+      (server.briefRecaps ?? []).includes(server.recaps[threadId].id),
+  );
   return useMemo(() => {
     if (!stored) return null;
     const { cancelled, ...recap } = stored;
@@ -980,8 +989,9 @@ function useSnapshotRecap(threadId: string | null): RecapResponse | null {
       waitingCancelled:
         cancelled === true ||
         (effectiveDismissed && stored.state === "waiting"),
+      hasBrief,
     };
-  }, [stored, dismissed]);
+  }, [stored, dismissed, hasBrief]);
 }
 
 function useRecap(threadId: string | null) {
@@ -1078,6 +1088,7 @@ type CardProps = {
   layout: RecapLayout;
   files: RecapFiles | null;
   threadId: string | null;
+  crown?: boolean;
   showArchive: boolean;
   archiveBusy: boolean;
   archiveError: string | null;
@@ -1097,6 +1108,9 @@ function nextActionTitle(action: NextAction): string {
 /** Footer buttons (suggested actions and Archive) share one size and style. */
 const FOOTER_BUTTON = `h-7 max-w-none shrink-0 whitespace-nowrap border-border bg-transparent px-2.5 text-[11.5px] font-medium text-foreground hover:bg-transparent hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:h-9`;
 
+/** Crown buttons sit inside the slim fused composer crown. */
+const CROWN_BUTTON = `h-[26px] max-w-none shrink-0 whitespace-nowrap rounded-md border-border bg-transparent px-2.5 text-[12px] font-medium text-foreground hover:bg-state-hover hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:h-9`;
+
 const NEXT_ACTION_ACCENT: Record<Recap["state"], string> = {
   waiting: "text-(--ws-waiting-text)",
   review: "text-(--ws-review-text)",
@@ -1109,11 +1123,13 @@ function NextActionItem({
   onSend,
   onCompose,
   disabled,
+  crown = false,
 }: {
   action: NextAction;
   onSend?: (message: string) => Promise<void>;
   onCompose?: (message: string) => void;
   disabled: boolean;
+  crown?: boolean;
 }) {
   const message = nextActionMessage(action);
   const title = nextActionTitle(action);
@@ -1127,7 +1143,7 @@ function NextActionItem({
       type="button"
       variant="outline"
       size="sm"
-      className={FOOTER_BUTTON}
+      className={crown ? CROWN_BUTTON : FOOTER_BUTTON}
       disabled={disabled || (!onSend && !onCompose)}
       onClick={(event) => {
         if (event.shiftKey) onCompose?.(message);
@@ -1237,11 +1253,13 @@ const NextActions = memo(function NextActions({
   onSend,
   onCompose,
   state,
+  crown = false,
 }: {
   actions: NextAction[];
   onSend?: (message: string) => Promise<void>;
   onCompose?: (message: string) => void;
   state: Recap["state"];
+  crown?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -1298,7 +1316,7 @@ const NextActions = memo(function NextActions({
       >
         {actions.map((action, index) => (
           <li key={index} className="shrink-0">
-            <NextActionItem action={action} disabled />
+            <NextActionItem action={action} disabled crown={crown} />
           </li>
         ))}
       </ul>
@@ -1309,7 +1327,11 @@ const NextActions = memo(function NextActions({
               type="button"
               variant="outline"
               size="sm"
-              className={`h-7 border-border bg-transparent px-2.5 text-[11.5px] font-medium text-foreground hover:bg-transparent hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:h-9`}
+              className={
+                crown
+                  ? CROWN_BUTTON
+                  : `h-7 border-border bg-transparent px-2.5 text-[11.5px] font-medium text-foreground hover:bg-transparent hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:h-9`
+              }
               disabled={pending || !onSend}
               aria-label="Next actions"
             >
@@ -1372,6 +1394,7 @@ const NextActions = memo(function NextActions({
                 onSend={send}
                 onCompose={onCompose}
                 disabled={pending}
+                crown={crown}
               />
             </li>
           ))}
@@ -1517,6 +1540,157 @@ export const CardBody = memo(function CardBody({
   );
 });
 
+const CROWN_LINK_CLASS =
+  "inline-flex min-w-0 max-w-[14rem] shrink items-center gap-1.5 rounded-[5px] px-1 py-0.5 mr-1 text-[12px] font-medium leading-[18px] text-foreground underline decoration-border underline-offset-[3px] hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+function CrownLinks({
+  links,
+  files,
+}: {
+  links: RecapLink[];
+  files: RecapFiles | null;
+}) {
+  return (
+    <>
+      {links.map((link, index) => {
+        const web = link.location.startsWith("https://");
+        const target = web ? null : fileTarget(link.location, files);
+        const label = (
+          <>
+            <Glyph
+              path={web ? LINK : FILE}
+              className="size-[13px] shrink-0 text-muted-foreground"
+            />
+            <span className="truncate">{link.title}</span>
+          </>
+        );
+        if (web) {
+          return (
+            <UrlLink
+              key={index}
+              href={link.location}
+              className={CROWN_LINK_CLASS}
+            >
+              {label}
+            </UrlLink>
+          );
+        }
+        if (target) {
+          return (
+            <FileLink
+              key={index}
+              target={target}
+              title={link.location}
+              className={CROWN_LINK_CLASS}
+            >
+              {label}
+            </FileLink>
+          );
+        }
+        return (
+          <span key={index} title={link.location} className={CROWN_LINK_CLASS}>
+            {label}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Slim integrated dock fused onto BB's composer when the active turn has a
+ * Canvas brief in the timeline: state word, document-style artifact link(s),
+ * Next action buttons, Archive, and dismiss.
+ */
+const CrownBody = memo(function CrownBody({
+  recap,
+  files,
+  showArchive,
+  archiveBusy,
+  archiveError,
+  onArchive,
+  onDismiss,
+  onSend,
+  onCompose,
+}: CardProps & {
+  onArchive?: () => void;
+  onDismiss?: () => void;
+  onSend?: (action: string) => Promise<void>;
+  onCompose?: (message: string) => void;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 py-1.5 pl-3.5 pr-2 @max-[32rem]/crown:flex-wrap @max-[32rem]/crown:gap-y-1.5">
+      <span
+        data-ws-crown-state=""
+        className={cn(
+          "mr-1.5 shrink-0 whitespace-nowrap text-[12px] font-semibold leading-[18px]",
+          PHONE_SECONDARY,
+          ACCENT[recap.state].text,
+        )}
+      >
+        {RECAP_STATE_LABEL[recap.state]}
+      </span>
+      {recap.links.length > 0 ? (
+        <CrownLinks links={recap.links} files={files} />
+      ) : null}
+      {recap.next.length > 0 ? (
+        <NextActions
+          actions={recap.next}
+          onSend={onSend}
+          onCompose={onCompose}
+          state={recap.state}
+          crown
+        />
+      ) : null}
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {archiveError ? (
+          <p
+            role="alert"
+            className={cn(
+              "m-0 max-w-[14rem] truncate text-[11px] text-(--ws-failed-text)",
+              PHONE_SECONDARY,
+            )}
+          >
+            {archiveError}
+          </p>
+        ) : null}
+        {showArchive ? (
+          <button
+            type="button"
+            disabled={archiveBusy}
+            onClick={onArchive}
+            className={cn(
+              "cursor-pointer rounded-md px-2 py-1 text-[12px] font-medium leading-4 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50 max-md:pointer-coarse:h-9",
+              PHONE_SECONDARY,
+            )}
+          >
+            Archive
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
+          aria-label="Dismiss recap"
+          title="Dismiss recap"
+          onClick={onDismiss}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 12 12"
+            className="size-3 max-md:pointer-coarse:size-3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          >
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+});
+
 /**
  * A recap card as it appears above the composer, for showing outside a
  * thread. It is inert: dismiss, Archive, and links do nothing.
@@ -1546,6 +1720,7 @@ export function RecapCardPreview({
           layout={layout}
           files={null}
           threadId={null}
+          crown={false}
           showArchive={showArchive}
           archiveBusy={false}
           archiveError={null}
@@ -1575,6 +1750,51 @@ let holdCount = 0;
  * content fills the slot; first, it only ever borders the thread.
  */
 const FIRST = { order: -1 } as const;
+/** The fused composer crown sits last in the banner stack, flush against the composer. */
+const CROWN_ORDER = { order: 10 } as const;
+
+/**
+ * True while the thread timeline has scrollable content below the current
+ * viewport bottom, so the upward fade above the composer crown appears only
+ * when scrolled content sits beneath it and vanishes when flush to the bottom.
+ */
+function useScrollBelow(
+  slotRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+): boolean {
+  const [below, setBelow] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setBelow(false);
+      return;
+    }
+    const slot = slotRef.current;
+    const footer = slot?.closest("[data-scroll-footer]");
+    const content = footer?.parentElement;
+    const scroller = content?.parentElement;
+    if (!scroller || !(scroller instanceof HTMLElement)) {
+      setBelow(false);
+      return;
+    }
+    const update = () => {
+      const next =
+        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 2;
+      setBelow((prev) => (prev === next ? prev : next));
+    };
+    update();
+    scroller.addEventListener("scroll", update, { passive: true });
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    observer?.observe(scroller);
+    if (content?.firstElementChild instanceof HTMLElement)
+      observer?.observe(content.firstElementChild);
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      observer?.disconnect();
+    };
+  }, [slotRef, active]);
+  return below;
+}
 
 /** Appearances this soon after mount are the thread loading, not news. */
 const ENTRANCE_AFTER_MS = 1_000;
@@ -1676,6 +1896,7 @@ export function RecapCard() {
     capped,
     files,
     waitingCancelled,
+    hasBrief,
     dismiss,
     restore,
     sendNext,
@@ -1685,6 +1906,14 @@ export function RecapCard() {
   const isPhone = useIsCompactViewport();
   const layout: RecapLayout = isPhone ? "minimal" : (prefs?.layout ?? "full");
   const visibleRecap = dismissed ? null : recap;
+  const hasLiveBrief = useTurnHasLiveBrief(
+    threadId,
+    visibleRecap?.turnId ?? null,
+    Boolean(hasBrief),
+  );
+  const isCrown = Boolean(
+    visibleRecap && visibleRecap.state !== "waiting" && hasLiveBrief,
+  );
   const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
   const archiveAction = useRef(archive.archive);
   archiveAction.current = archive.archive;
@@ -1738,12 +1967,14 @@ export function RecapCard() {
           threadId,
           layout,
           files,
+          crown: isCrown,
           showArchive: archive.visible,
           archiveBusy: archive.busy,
           archiveError: archive.error,
           waitingCancelled,
         }
       : null;
+  const crownStuck = useScrollBelow(slotRef, Boolean(frame?.crown));
 
   // Hide and return transitions are derived during render, so the card's DOM
   // is never removed in a commit that doesn't also add its held slot; any
@@ -1833,24 +2064,49 @@ export function RecapCard() {
       <div ref={markerRef} className="contents">
         {frame ? (
           // flow-root keeps the card's bottom margin inside the measured slot.
-          <div key="shown" ref={slotRef} className="flow-root" style={FIRST}>
-            <div
-              ref={cardRef}
-              className={cardClass(frame.recap.state, frame.layout)}
-              role="region"
-              aria-label="Latest recap"
-            >
-              {/* The card's only in-flow child, so its height drives resizes. */}
-              <div ref={bodyRef}>
-                <CardBody
-                  {...frame}
-                  onArchive={onArchive}
-                  onDismiss={onDismiss}
-                  onSend={onSend}
-                  onCompose={composeNext}
-                />
+          <div
+            key="shown"
+            ref={slotRef}
+            className="flow-root"
+            style={frame.crown ? CROWN_ORDER : FIRST}
+          >
+            {frame.crown ? (
+              <div
+                ref={cardRef}
+                data-ws-composer-crown={crownStuck ? "true" : "false"}
+                className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground shadow-lift"
+                role="region"
+                aria-label="Latest recap"
+              >
+                <div ref={bodyRef}>
+                  <CrownBody
+                    {...frame}
+                    onArchive={onArchive}
+                    onDismiss={onDismiss}
+                    onSend={onSend}
+                    onCompose={composeNext}
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <div
+                ref={cardRef}
+                className={cardClass(frame.recap.state, frame.layout)}
+                role="region"
+                aria-label="Latest recap"
+              >
+                {/* The card's only in-flow child, so its height drives resizes. */}
+                <div ref={bodyRef}>
+                  <CardBody
+                    {...frame}
+                    onArchive={onArchive}
+                    onDismiss={onDismiss}
+                    onSend={onSend}
+                    onCompose={composeNext}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         ) : hold ? (
           <div
@@ -1861,7 +2117,7 @@ export function RecapCard() {
             // Clip only the top edge: content filling the slot from above
             // covers the dissolving card, while its blur and drift stay whole.
             style={{
-              ...FIRST,
+              ...(hold.ghost?.crown ? CROWN_ORDER : FIRST),
               height: hold.height,
               clipPath: "inset(0 -3rem -3rem -3rem)",
             }}
@@ -1872,14 +2128,20 @@ export function RecapCard() {
                 inert
                 className="pointer-events-none absolute inset-x-0 bottom-0"
               >
-                <div
-                  className={cardClass(
-                    hold.ghost.recap.state,
-                    hold.ghost.layout,
-                  )}
-                >
-                  <CardBody {...hold.ghost} />
-                </div>
+                {hold.ghost.crown ? (
+                  <div className="@container/crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground">
+                    <CrownBody {...hold.ghost} />
+                  </div>
+                ) : (
+                  <div
+                    className={cardClass(
+                      hold.ghost.recap.state,
+                      hold.ghost.layout,
+                    )}
+                  >
+                    <CardBody {...hold.ghost} />
+                  </div>
+                )}
               </div>
             ) : null}
           </div>
