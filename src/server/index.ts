@@ -64,7 +64,11 @@ import { boundedJson, TraceStore } from "./trace.ts";
 import { AgentRecaps } from "./recap.ts";
 import { WaitingWatchdog } from "./waitingWatchdog.ts";
 import { ChangeFeed } from "./changes.ts";
-import { archiveChannel, type StateSlice } from "../domain/changes.ts";
+import {
+  ARCHIVE_REFRESH_CHANNEL,
+  archiveChannel,
+  type StateSlice,
+} from "../domain/changes.ts";
 import { registerQuestionTool } from "./questions/tool.ts";
 import {
   PR_REVIEW_RENDERER_ID,
@@ -3176,8 +3180,10 @@ export default async function plugin(bb: BbPluginApi) {
   });
 
   // Clients that stayed connected while the plugin restarted hold the old
-  // process's snapshot; this signal's new epoch has them read all of it.
+  // process's snapshot; this signal's new epoch has them read all of it, and
+  // open recap cards re-check archive eligibility against the new process.
   notify();
+  bb.realtime.publish(ARCHIVE_REFRESH_CHANNEL, {});
 
   registerCli(bb, {
     pullRequests: {

@@ -9,7 +9,10 @@ import {
   setDeferredLateBrief,
   setThreadBriefTurns,
 } from "../../src/app/postTurn/activeBriefs.ts";
-import { archiveChannel } from "../../src/domain/changes.ts";
+import {
+  ARCHIVE_REFRESH_CHANNEL,
+  archiveChannel,
+} from "../../src/domain/changes.ts";
 import {
   recapInputSchema,
   recapSchema,
@@ -1413,6 +1416,80 @@ it("does not re-check archiveStatus after the user declined Archive by drafting"
     slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
   ).toHaveLength(before);
   expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+});
+
+it("still offers Archive if the user drafted while the turn was running and cleared it", async () => {
+  sendingOverride.value = true;
+  const slot = await mount({
+    archivable: true,
+    composer: { text: "Queued thought" },
+    recap: { id: "r-midturn-draft" },
+  });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "recap_get"),
+    ).toBe(true),
+  );
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+
+  await slot.setComposerText("");
+  sendingOverride.value = false;
+  slot.lifecycle.rerender(<RecapCard />);
+  expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+});
+
+it("does not permanently decline Archive from initial composer text cleared before continuing", async () => {
+  const slot = await mount({
+    archivable: true,
+    composer: { text: "Stale draft from previous thread" },
+    recap: { id: "r-stale-draft" },
+  });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "recap_get"),
+    ).toBe(true),
+  );
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+
+  await slot.setComposerText("");
+  expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+});
+
+it("retries archiveStatus after a transient RPC failure", async () => {
+  let attempts = 0;
+  const slot = await mount({
+    recap: { id: "r-retry" },
+    archiveStatus: () => {
+      attempts += 1;
+      if (attempts === 1) return Promise.reject(new Error("plugin reloading"));
+      return { recapId: "r-retry" };
+    },
+  });
+  expect(
+    await slot.findByRole("button", { name: "Archive" }, { timeout: 3_000 }),
+  ).toBeTruthy();
+  expect(attempts).toBe(2);
+});
+
+it("re-checks archiveStatus when the plugin server broadcasts a startup refresh", async () => {
+  let eligible: string | null = null;
+  const slot = await mount({
+    recap: { id: "r-reload" },
+    archiveStatus: () => ({ recapId: eligible }),
+  });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+    ).toHaveLength(1),
+  );
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+
+  eligible = "r-reload";
+  await slot.behavior.emitRealtime(ARCHIVE_REFRESH_CHANNEL, {});
+  expect(await slot.findByRole("button", { name: "Archive" })).toBeTruthy();
+  expect(
+    slot.inspection.rpcCalls.filter((c) => c.method === "archiveStatus"),
+  ).toHaveLength(2);
 });
 
 it("restores a dismissed recap without archiving", async () => {

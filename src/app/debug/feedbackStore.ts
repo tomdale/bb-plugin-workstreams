@@ -70,7 +70,10 @@ export function collectClientContext(): FeedbackClientContext {
 
   const surfaceChecks: readonly [string, string][] = [
     ["sticky-goal-header", ".ws-goal-overlay, [data-ws-goal-header]"],
-    ["recap-card", "[data-ws-recap-card], .ws-recap-card"],
+    [
+      "recap-card",
+      '[data-ws-recap-card], .ws-recap-card, [data-ws-composer-crown], [aria-label="Latest recap"]',
+    ],
     ["reply-block", "[data-ws-reply-block], .ws-reply-block"],
     ["post-turn-brief", "[data-ws-post-turn-brief], [data-ws-document]"],
     ["question-card", "[data-ws-question-card]"],

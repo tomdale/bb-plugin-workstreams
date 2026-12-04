@@ -3,7 +3,10 @@ import {
   useRealtime,
   useRealtimeConnectionState,
 } from "@get-bb/plugin-sdk/app";
-import { archiveChannel } from "../../domain/changes.ts";
+import {
+  ARCHIVE_REFRESH_CHANNEL,
+  archiveChannel,
+} from "../../domain/changes.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { useSharedServerActions } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -15,12 +18,16 @@ import { clearRecapArchive, markRecapArchive } from "./actions.ts";
  */
 const declined = new Set<string>();
 
+/** Backoff delays (ms) when `archiveStatus` fails transiently (e.g. plugin reload). */
+const RETRY_DELAYS_MS = [500, 1_500, 4_000] as const;
+
 /**
  * Archive on the recap card: offered once the server confirms the thread has
  * no outstanding work, and hidden while the user continues the thread or a
- * turn is running. Only user continuation (drafting or submitting) declines
- * the recap for the session; an active turn finishing never declines the
- * recap it just produced.
+ * turn is running. Only user continuation (drafting or submitting) after the
+ * thread is idle and settled on this recap declines the recap for the session;
+ * an active turn finishing or stale composer state during a thread transition
+ * never declines the recap.
  */
 export function useArchiveOffer(
   threadId: string | null,
@@ -45,7 +52,29 @@ export function useArchiveOffer(
       thread.queuedWork !== "none" ||
       thread.hasPendingInteraction ||
       Object.values(thread.activity).some((count) => count > 0));
-  if (recapId && continuing && !busy) declined.add(recapId);
+  // Track which (threadId, recapId) has settled into an idle, non-continuing
+  // state so only deliberate continuation on that recap declines Archive.
+  // Drafting while a turn is running (mid-turn recap) or transient stale
+  // composer state across a thread switch does not permanently decline it.
+  const armedRef = useRef<{ threadId: string; recapId: string } | null>(null);
+  useEffect(() => {
+    if (!threadId || !recapId) {
+      armedRef.current = null;
+      return;
+    }
+    if (running || activeWork || busy) return;
+    if (!continuing) {
+      armedRef.current = { threadId, recapId };
+      return;
+    }
+    if (
+      armedRef.current?.threadId === threadId &&
+      armedRef.current?.recapId === recapId
+    ) {
+      declined.add(recapId);
+    }
+  }, [threadId, recapId, continuing, running, activeWork, busy]);
+
   const offered =
     threadId !== null &&
     recapId !== null &&
@@ -55,11 +84,14 @@ export function useArchiveOffer(
     !activeWork;
 
   // Re-check when the server signals this thread's eligibility may have
-  // changed (for example, a child or lifecycle dependent settled) or when the
-  // realtime link reconnects after a disconnect.
+  // changed (for example, a child or lifecycle dependent settled), when the
+  // plugin server restarts, or when the realtime link reconnects.
   const offeredRef = useRef(offered);
   offeredRef.current = offered;
   useRealtime(archiveChannel(threadId ?? ""), () => {
+    if (threadId && offeredRef.current) setRevision((n) => n + 1);
+  });
+  useRealtime(ARCHIVE_REFRESH_CHANNEL, () => {
     if (threadId && offeredRef.current) setRevision((n) => n + 1);
   });
   const connection = useRealtimeConnectionState();
@@ -82,15 +114,29 @@ export function useArchiveOffer(
 
   useEffect(() => {
     let canceled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     if (!offered) return;
-    void rpc
-      .call("archiveStatus", { threadId })
-      .then((status) => {
-        if (!canceled) setEligible(status.recapId);
-      })
-      .catch(() => {});
+    const check = (attempt: number) => {
+      void rpc
+        .call("archiveStatus", { threadId })
+        .then((status) => {
+          if (!canceled) setEligible(status.recapId);
+        })
+        .catch(() => {
+          if (canceled) return;
+          const delay = RETRY_DELAYS_MS[attempt];
+          if (delay !== undefined) {
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              if (!canceled) check(attempt + 1);
+            }, delay);
+          }
+        });
+    };
+    check(0);
     return () => {
       canceled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
     };
   }, [
     offered,

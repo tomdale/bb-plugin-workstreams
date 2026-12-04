@@ -11,6 +11,7 @@ import {
   FeedbackDialog,
 } from "../../src/app/debug/FeedbackDialog.tsx";
 import {
+  collectClientContext,
   isDebugFeedbackAvailable,
   openDebugFeedback,
   type FeedbackOpenRequest,
@@ -93,6 +94,17 @@ describe("Debug feedback thread action & command bridge", () => {
     );
     expect(isDebugFeedbackAvailable()).toBe(false);
     expect(openDebugFeedback("thr_1")).toBe(false);
+  });
+
+  it("detects the composer crown in visible Workstreams surfaces", () => {
+    const crown = document.createElement("div");
+    crown.setAttribute("data-ws-composer-crown", "false");
+    document.body.appendChild(crown);
+    try {
+      expect(collectClientContext().visibleSurfaces).toContain("recap-card");
+    } finally {
+      crown.remove();
+    }
   });
 
   it("opens the composer when the header thread action runs while enabled", async () => {

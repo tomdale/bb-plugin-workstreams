@@ -91,3 +91,10 @@ export const prReviewChannel = (threadId: string) => `pr-review:${threadId}`;
  * new work). Only that thread's views listen to it.
  */
 export const archiveChannel = (threadId: string) => `archive:${threadId}`;
+
+/**
+ * Broadcast once when the plugin server starts (including reloads) so open
+ * threads re-check archive eligibility even when the realtime socket stayed
+ * connected across the reload.
+ */
+export const ARCHIVE_REFRESH_CHANNEL = "archive:refresh";

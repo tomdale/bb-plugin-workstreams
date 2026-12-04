@@ -256,7 +256,11 @@ function preserveScrollOffset(original: Element, clone: HTMLElement): void {
   wrapper.style.boxSizing = "border-box";
   wrapper.style.minWidth = "100%";
   wrapper.style.minHeight = "100%";
-  wrapper.style.transform = `translate3d(${-scrollLeft}px, ${-scrollTop}px, 0)`;
+  // Offset with relative positioning rather than transform so `position: fixed`
+  // sticky snapshots inside the wrapper stay anchored to the viewport.
+  wrapper.style.position = "relative";
+  wrapper.style.top = `${-scrollTop}px`;
+  wrapper.style.left = `${-scrollLeft}px`;
 
   while (clone.firstChild) {
     wrapper.appendChild(clone.firstChild);
@@ -267,6 +271,30 @@ function preserveScrollOffset(original: Element, clone: HTMLElement): void {
   clone.style.overflow = "hidden";
 }
 
+function freezeStickyElement(original: Element, clone: HTMLElement): void {
+  const rect = original.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const parent = clone.parentNode;
+  if (parent) {
+    const spacer = document.createElement("div");
+    spacer.setAttribute("aria-hidden", "true");
+    spacer.style.width = `${rect.width}px`;
+    spacer.style.height = `${rect.height}px`;
+    spacer.style.visibility = "hidden";
+    spacer.style.pointerEvents = "none";
+    spacer.style.flexShrink = "0";
+    parent.insertBefore(spacer, clone);
+  }
+  clone.style.position = "fixed";
+  clone.style.top = `${rect.top}px`;
+  clone.style.left = `${rect.left}px`;
+  clone.style.width = `${rect.width}px`;
+  clone.style.height = `${rect.height}px`;
+  clone.style.margin = "0";
+  clone.style.bottom = "auto";
+  clone.style.right = "auto";
+}
+
 async function cloneNodeWithLiveState(
   root: HTMLElement,
   cache: Map<string, string | null>,
@@ -274,8 +302,14 @@ async function cloneNodeWithLiveState(
   const cloned = root.cloneNode(true) as HTMLElement;
   const imageTasks: Promise<void>[] = [];
   const scrollPairs: [Element, HTMLElement][] = [];
+  const stickyPairs: [Element, HTMLElement][] = [];
 
-  const walk = (orig: Element, copy: Element): void => {
+  const walk = (
+    orig: Element,
+    copy: Element,
+    inScrolled: boolean,
+    inSticky: boolean,
+  ): void => {
     const origChildren = Array.from(orig.children);
     const copyChildren = Array.from(copy.children);
 
@@ -319,24 +353,42 @@ async function cloneNodeWithLiveState(
         imageTasks.push(inlineImageElement(origChild, copyChild, cache));
       }
 
-      if (
-        copyChild instanceof HTMLElement &&
-        (origChild.scrollTop > 0 || origChild.scrollLeft > 0)
-      ) {
+      const scrolled = origChild.scrollTop > 0 || origChild.scrollLeft > 0;
+      if (copyChild instanceof HTMLElement && scrolled) {
         scrollPairs.push([origChild, copyChild]);
       }
 
-      walk(origChild, copyChild);
+      let sticky = false;
+      if (inScrolled && !inSticky && copyChild instanceof HTMLElement) {
+        if (window.getComputedStyle(origChild).position === "sticky") {
+          stickyPairs.push([origChild, copyChild]);
+          sticky = true;
+        }
+      }
+
+      walk(
+        origChild,
+        copyChild,
+        inScrolled || scrolled,
+        scrolled ? false : inSticky || sticky,
+      );
     }
   };
 
-  walk(root, cloned);
+  walk(root, cloned, false, false);
   await Promise.all(imageTasks);
 
   // Preserve inner scroll offsets deepest-first so nested scrollers wrap cleanly.
   for (let i = scrollPairs.length - 1; i >= 0; i--) {
     const [orig, copy] = scrollPairs[i]!;
     preserveScrollOffset(orig, copy);
+  }
+
+  // Pin sticky elements inside scrolled containers (e.g. composer footer,
+  // sidebar Up Next) to their live viewport coordinates so scroll offsets
+  // do not push them out of frame.
+  for (const [orig, copy] of stickyPairs) {
+    freezeStickyElement(orig, copy);
   }
 
   return cloned;

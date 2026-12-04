@@ -3,7 +3,10 @@ import {
   makeMessageDispatchHookContext,
   makePluginAgentConfigurationContext,
 } from "@get-bb/plugin-sdk/testing";
-import { archiveChannel } from "../../src/domain/changes.ts";
+import {
+  ARCHIVE_REFRESH_CHANNEL,
+  archiveChannel,
+} from "../../src/domain/changes.ts";
 import { RECAP_TOOL } from "../../src/domain/recap.ts";
 import { fakeWorld } from "./fake-bb.ts";
 
@@ -333,4 +336,13 @@ it("coalesces bursty dependent settles and skips threads without an offerable re
   expect(
     signals.filter((s) => s.channel === archiveChannel("waiting-parent")),
   ).toEqual([]);
+});
+
+it("broadcasts archive refresh once when the plugin server starts", async () => {
+  const w = await world();
+  expect(
+    w.harness.inspection.realtimeSignals.filter(
+      (s) => s.channel === ARCHIVE_REFRESH_CHANNEL,
+    ),
+  ).toHaveLength(1);
 });
