@@ -669,30 +669,41 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       target.querySelector('[data-doc-caveat="warning"]')?.textContent,
     ).toContain("Multi-tab offline recovery");
 
-    // Clicking Original restores the original column and collapses the Brief to a 1-line bar.
-    const originalButton = [...target.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Original",
-    )!;
-    fireEvent.click(originalButton);
-    expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
-    expect(column.style.display).toBe("");
-    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+    // Brief header omits the Original button; a subtle toggle below expands
+    // BB's original response directly beneath the brief without hiding it.
     expect(
-      target.querySelector("[data-ws-original-bar]")?.textContent,
-    ).toContain("Showing original response");
-
-    // Clicking Show brief switches back to the Brief and hides the original column again.
-    const showBriefButton = [...target.querySelectorAll("button")].find(
-      (b) => b.textContent?.trim() === "Show brief",
+      [...target.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Original",
+      ),
+    ).toBeUndefined();
+    const toggleButton = target.querySelector<HTMLButtonElement>(
+      "[data-ws-toggle-original]",
     )!;
-    fireEvent.click(showBriefButton);
+    expect(toggleButton.textContent).toContain("Show agent response");
+    expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggleButton);
+    expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
+    expect(column.hasAttribute("data-ws-expanded-original")).toBe(true);
+    expect(column.style.display).toBe("");
+    // Brief stays visible above the expanded original column.
+    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(
+      target.querySelector("[data-ws-post-turn-anchor]")?.nextElementSibling,
+    ).toBe(column);
+    expect(toggleButton.textContent).toContain("Hide agent response");
+    expect(toggleButton.getAttribute("aria-expanded")).toBe("true");
+
+    // Clicking Hide agent response collapses the original column again.
+    fireEvent.click(toggleButton);
     expect(column.hasAttribute("data-ws-replaced-original")).toBe(true);
+    expect(column.hasAttribute("data-ws-expanded-original")).toBe(false);
     expect(column.style.display).toBe("none");
     expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
 
     // Unmounting always restores the original column.
     slot.unmount();
     expect(column.hasAttribute("data-ws-replaced-original")).toBe(false);
+    expect(column.hasAttribute("data-ws-expanded-original")).toBe(false);
     expect(column.style.display).toBe("");
   });
 
@@ -762,12 +773,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Borderless Canvas brief has no outer card box wrapper, and opens with an inline recap-styled header.
-    expect(briefEl.querySelector("[data-doc-body]")).toBeNull();
+    // Turn Brief renders inside a subtle unified state-tinted card with a recap-style header band.
+    expect(briefEl.className).toContain("ws-brief-card");
+    expect(briefEl.getAttribute("data-tone")).toBe("review");
     const header = briefEl.querySelector("[data-doc-brief-header]")!;
     expect(header).not.toBeNull();
-    expect(header.className).toContain("ws-review-border");
-    expect(header.className).toContain("ws-review-surface");
+    expect(header.className).toContain("ws-brief-header");
     expect(header.querySelector("[data-doc-verdict]")?.textContent).toBe(
       "Ready for review",
     );

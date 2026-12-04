@@ -819,26 +819,14 @@ function resolveFindingKind(item: FindingItem): FindingKind {
   }
 }
 
-const BRIEF_HEADER_ACCENT: Record<
+const BRIEF_STATE_TEXT: Record<
   NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
-  { card: string; text: string }
+  string
 > = {
-  complete: {
-    card: "border-(--ws-complete-border) bg-(--ws-complete-surface)",
-    text: "text-(--ws-complete-text)",
-  },
-  review: {
-    card: "border-(--ws-review-border) bg-(--ws-review-surface)",
-    text: "text-(--ws-review-text)",
-  },
-  waiting: {
-    card: "border-(--ws-waiting-border) bg-(--ws-waiting-surface)",
-    text: "text-(--ws-waiting-text)",
-  },
-  blocked: {
-    card: "border-(--ws-needs-input-border) bg-(--ws-needs-input-surface)",
-    text: "text-(--ws-needs-input-text)",
-  },
+  complete: "text-(--ws-complete-text)",
+  review: "text-(--ws-review-text)",
+  waiting: "text-(--ws-waiting-text)",
+  blocked: "text-(--ws-needs-input-text)",
 };
 
 export type DocumentAction = {
@@ -1499,10 +1487,11 @@ function BriefView({
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
   const state = document.verdict?.state;
-  const accent = state ? BRIEF_HEADER_ACCENT[state] : null;
   const stateWord = state ? RECAP_STATE_LABEL[state] : null;
-  const toneClass = accent ? accent.text : "text-(--ws-review-text)";
+  const toneClass = state ? BRIEF_STATE_TEXT[state] : "text-(--ws-review-text)";
   const headline = document.verdict?.headline ?? null;
+  const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
+  const hasBody = document.modules.length > 0 || showArtifacts;
   const tools = (
     <div className="flex shrink-0 items-center gap-0.5">
       {original ? <HeaderAction action={original} /> : null}
@@ -1519,14 +1508,13 @@ function BriefView({
     <section
       data-ws-document=""
       data-ws-brief=""
+      data-tone={state ?? "neutral"}
       style={style}
-      className="@container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
+      className="ws-brief-card @container/doc min-w-0 text-[13px] leading-[20px] text-foreground [overflow-wrap:break-word]"
     >
       <header
         data-doc-brief-header=""
-        className={`rounded-lg border px-4 py-3 ${
-          accent ? accent.card : "border-border bg-surface-raised"
-        }`} /* slop-ok: 1 user asked for the recap card style as the inline brief header */
+        className={`px-4 py-3 ${hasBody ? "ws-brief-header" : "ws-brief-header-only"}`}
       >
         <div className="flex min-w-0 items-center justify-between gap-3">
           {stateWord ? (
@@ -1563,9 +1551,13 @@ function BriefView({
           </p>
         ) : null}
       </header>
-      <BriefModules modules={document.modules} toneClass={toneClass} />
-      {showVerdict && document.artifacts?.length ? (
-        <BriefArtifactLinks artifacts={document.artifacts} />
+      {hasBody ? (
+        <div className="px-4 pb-3.5">
+          <BriefModules modules={document.modules} toneClass={toneClass} />
+          {showArtifacts && document.artifacts ? (
+            <BriefArtifactLinks artifacts={document.artifacts} />
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

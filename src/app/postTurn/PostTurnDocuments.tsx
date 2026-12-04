@@ -77,6 +77,7 @@ import {
 const ROW = "[data-timeline-row-id]";
 const ANCHOR = "data-ws-post-turn-anchor";
 const REPLACED = "data-ws-replaced-original";
+const EXPANDED = "data-ws-expanded-original";
 /**
  * When a brief arrives for a row that has already been visible on screen for
  * longer than this, offer a quiet "Show brief" bar instead of yanking text
@@ -85,12 +86,15 @@ const REPLACED = "data-ws-replaced-original";
 const LATE_ARRIVAL_MS = 2_000;
 
 function hideHost(host: HTMLElement) {
+  host.removeAttribute(EXPANDED);
   host.setAttribute(REPLACED, "");
   host.style.display = "none";
 }
 
-function restoreHost(host: HTMLElement) {
+function restoreHost(host: HTMLElement, expanded = false) {
   host.removeAttribute(REPLACED);
+  if (expanded) host.setAttribute(EXPANDED, "");
+  else host.removeAttribute(EXPANDED);
   host.style.display = "";
 }
 
@@ -209,10 +213,12 @@ function usePlanControls(item: Item): PlanControls {
 function DocumentPanel({
   item,
   host,
+  anchor,
   lateArrival,
 }: {
   item: Item;
   host: HTMLElement;
+  anchor: HTMLElement;
   lateArrival: boolean;
 }) {
   const scope = usePortalScopeProps();
@@ -233,12 +239,23 @@ function DocumentPanel({
   }, [threadId, turnId, brief, deferredLate]);
 
   useLayoutEffect(() => {
+    // Briefs sit above the original response so "Show agent response" reveals
+    // the original message directly beneath the brief. Deferred late-arrivals
+    // keep the "Turn brief ready" bar below the original message until clicked.
+    if (brief && !deferredLate) {
+      if (anchor.nextElementSibling !== host && host.parentNode) {
+        host.parentNode.insertBefore(anchor, host);
+      }
+    } else if (host.nextElementSibling !== anchor && host.parentNode) {
+      host.after(anchor);
+    }
     if (!showOriginal) {
       hideHost(host);
       return () => restoreHost(host);
     }
-    restoreHost(host);
-  }, [host, showOriginal]);
+    restoreHost(host, brief && !deferredLate);
+    return () => restoreHost(host);
+  }, [anchor, brief, deferredLate, host, showOriginal]);
 
   const workspace = useReplyWorkspace(threadId);
   const files = workspace?.files ?? null;
@@ -302,7 +319,7 @@ function DocumentPanel({
     const timer = setTimeout(() => setCopied(false), 1_500);
     return () => clearTimeout(timer);
   }, [copied]);
-  if (showOriginal) {
+  if (deferredLate || (!brief && showOriginal)) {
     return (
       <div
         data-bb-plugin-root=""
@@ -334,10 +351,9 @@ function DocumentPanel({
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-post-turn=""
-      // Canvas briefs and plans sit directly on BB's thread background, so
-      // their text lines up with BB's prose column (`px-2`).
+      // Briefs and plans align with BB's prose column (`px-2`).
       className={
-        isPlanDocument(item.document) || brief ? "mt-2 mb-3 px-2" : "mt-1 mb-2"
+        isPlanDocument(item.document) || brief ? "mt-2 mb-2 px-2" : "mt-1 mb-2"
       }
     >
       <CommitOpenerContext.Provider value={openCommit}>
@@ -347,13 +363,17 @@ function DocumentPanel({
             workstream={item.workstream}
             plan={isPlanDocument(item.document) ? plan : undefined}
             showVerdict={docked === false}
-            original={{
-              label: "Original",
-              onClick: () => {
-                setToggled(true);
-                setShowOriginal(true);
-              },
-            }}
+            original={
+              brief
+                ? undefined
+                : {
+                    label: "Original",
+                    onClick: () => {
+                      setToggled(true);
+                      setShowOriginal(true);
+                    },
+                  }
+            }
             copy={{
               label: copied ? "Copied" : "Copy",
               icon: (
@@ -372,6 +392,27 @@ function DocumentPanel({
           />
         </DocumentInteractionsContext.Provider>
       </CommitOpenerContext.Provider>
+      {brief ? (
+        <div className="mt-1.5 flex items-center">
+          <button
+            type="button"
+            data-ws-toggle-original=""
+            aria-expanded={showOriginal}
+            onClick={() => {
+              setToggled(true);
+              setShowOriginal((v) => !v);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <Icon
+              name={showOriginal ? "ChevronDown" : "ChevronRight"}
+              aria-hidden
+              className="size-3.5 shrink-0 opacity-75"
+            />
+            {showOriginal ? "Hide agent response" : "Show agent response"}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -581,6 +622,7 @@ export function PostTurnDocuments() {
         <DocumentPanel
           item={target.item}
           host={target.host}
+          anchor={target.anchor}
           lateArrival={target.lateArrival}
         />
       </Boundary>,

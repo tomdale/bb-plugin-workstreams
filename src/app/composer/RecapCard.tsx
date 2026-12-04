@@ -1543,17 +1543,15 @@ export const CardBody = memo(function CardBody({
   );
 });
 
-const CROWN_LINK_CLASS =
-  "inline-flex min-w-0 max-w-[12rem] shrink items-center gap-1.5 rounded-[5px] px-1 py-0.5 text-[12px] font-medium leading-[18px] text-foreground underline decoration-border underline-offset-[3px] hover:decoration-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const FLOATING_LINK_CLASS =
+  "ws-floating-link inline-flex min-w-0 max-w-[16rem] items-center gap-1.5 rounded-md border border-border/80 px-2.5 py-1 text-[12px] font-medium leading-4 text-foreground/90 no-underline transition-colors hover:border-foreground/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
-function CrownLinkItem({
+function FloatingLinkItem({
   link,
   files,
-  className = CROWN_LINK_CLASS,
 }: {
   link: RecapLink;
   files: RecapFiles | null;
-  className?: string;
 }) {
   const web = link.location.startsWith("https://");
   const target = web ? null : fileTarget(link.location, files);
@@ -1568,73 +1566,60 @@ function CrownLinkItem({
   );
   if (web) {
     return (
-      <UrlLink href={link.location} className={className}>
+      <UrlLink href={link.location} className={FLOATING_LINK_CLASS}>
         {label}
       </UrlLink>
     );
   }
   if (target) {
     return (
-      <FileLink target={target} title={link.location} className={className}>
+      <FileLink
+        target={target}
+        title={link.location}
+        className={FLOATING_LINK_CLASS}
+      >
         {label}
       </FileLink>
     );
   }
   return (
-    <span title={link.location} className={className}>
+    <span title={link.location} className={FLOATING_LINK_CLASS}>
       {label}
     </span>
   );
 }
 
-function CrownLinks({
+/**
+ * Relevant files, PRs, and URLs float cleanly above the composer crown so many
+ * resources stay visible without squeezing or collapsing Next actions below.
+ */
+function FloatingLinks({
   links,
   files,
+  onDismiss,
 }: {
   links: RecapLink[];
   files: RecapFiles | null;
+  onDismiss?: () => void;
 }) {
-  const portalScope = usePortalScopeProps();
   if (links.length === 0) return null;
-  const primary = links[0]!;
-  const extra = links.slice(1);
   return (
-    <div className="mr-1 flex min-w-0 shrink items-center gap-0.5">
-      <CrownLinkItem link={primary} files={files} />
-      {extra.length > 0 ? (
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button
-              type="button"
-              aria-label={`Show ${extra.length} more ${extra.length === 1 ? "link" : "links"}`}
-              className="inline-flex h-5 shrink-0 cursor-pointer items-center rounded px-1 text-[11.5px] font-medium tabular-nums text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              +{extra.length}
-            </button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              {...portalScope}
-              align="start"
-              sideOffset={4}
-              className={menuSurfaceClass("60")}
-            >
-              {links.map((link, index) => (
-                <DropdownMenu.Item
-                  key={index}
-                  asChild
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground outline-none data-[highlighted]:bg-accent"
-                >
-                  <CrownLinkItem
-                    link={link}
-                    files={files}
-                    className="flex w-full min-w-0 items-center gap-2 text-xs text-foreground no-underline"
-                  />
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+    <div
+      data-ws-floating-links=""
+      className="relative z-[1] flex flex-wrap items-center gap-1.5 px-0.5 pb-2"
+    >
+      {links.map((link, index) => (
+        <FloatingLinkItem key={index} link={link} files={files} />
+      ))}
+      {onDismiss ? (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Hide recap"
+          className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <Icon name="X" aria-hidden className="size-3.5" />
+        </button>
       ) : null}
     </div>
   );
@@ -1642,13 +1627,12 @@ function CrownLinks({
 
 /**
  * Slim integrated action dock fused onto BB's composer when the active turn
- * has a Canvas brief in the timeline: document-style artifact link(s), Next
- * action buttons, Archive, and dismiss. The turn's state word lives in the
- * brief's inline recap-styled header rather than here.
+ * has a Turn Brief in the timeline: Next action buttons, Archive, and dismiss.
+ * The state word lives in the brief's inline header and relevant links float
+ * directly above this bar.
  */
 const CrownBody = memo(function CrownBody({
   recap,
-  files,
   showArchive,
   archiveBusy,
   archiveError,
@@ -1664,9 +1648,6 @@ const CrownBody = memo(function CrownBody({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 py-1.5 pl-2.5 pr-2 @max-[32rem]/crown:flex-wrap @max-[32rem]/crown:gap-y-1.5">
-      {recap.links.length > 0 ? (
-        <CrownLinks links={recap.links} files={files} />
-      ) : null}
       {recap.next.length > 0 ? (
         <NextActions
           actions={recap.next}
@@ -2145,18 +2126,39 @@ export function RecapCard() {
               <div
                 ref={cardRef}
                 data-ws-composer-crown={crownStuck ? "true" : "false"}
-                className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift"
+                className="ws-crown-stack relative w-full min-w-0"
                 role="region"
                 aria-label="Latest recap"
               >
                 <div ref={bodyRef}>
-                  <CrownBody
-                    {...frame}
-                    onArchive={onArchive}
-                    onDismiss={onDismiss}
-                    onSend={onSend}
-                    onCompose={composeNext}
-                  />
+                  {(() => {
+                    const hasCrownActions =
+                      frame.recap.next.length > 0 ||
+                      Boolean(frame.showArchive) ||
+                      Boolean(frame.archiveError);
+                    return (
+                      <>
+                        {frame.recap.links.length > 0 ? (
+                          <FloatingLinks
+                            links={frame.recap.links}
+                            files={frame.files}
+                            onDismiss={!hasCrownActions ? onDismiss : undefined}
+                          />
+                        ) : null}
+                        {hasCrownActions ? (
+                          <div className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
+                            <CrownBody
+                              {...frame}
+                              onArchive={onArchive}
+                              onDismiss={onDismiss}
+                              onSend={onSend}
+                              onCompose={composeNext}
+                            />
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             ) : (
@@ -2200,8 +2202,20 @@ export function RecapCard() {
                 className="pointer-events-none absolute inset-x-0 bottom-0"
               >
                 {hold.ghost.crown ? (
-                  <div className="@container/crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground">
-                    <CrownBody {...hold.ghost} />
+                  <div className="ws-crown-stack relative w-full min-w-0">
+                    {hold.ghost.recap.links.length > 0 ? (
+                      <FloatingLinks
+                        links={hold.ghost.recap.links}
+                        files={hold.ghost.files}
+                      />
+                    ) : null}
+                    {hold.ghost.recap.next.length > 0 ||
+                    hold.ghost.showArchive ||
+                    hold.ghost.archiveError ? (
+                      <div className="@container/crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground">
+                        <CrownBody {...hold.ghost} />
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <div

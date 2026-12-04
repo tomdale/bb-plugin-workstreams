@@ -1336,16 +1336,67 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
+/* Subtle unified card for Turn Briefs: calm state-tinted outer border and
+   surface with a slightly richer recap-style header band separated by a soft
+   tinted hairline. */
+.ws-brief-card {
+  --ws-brief-accent: var(--border);
+  --ws-brief-tint: transparent;
+  --ws-brief-header-tint: transparent;
+  --ws-brief-rule: var(--border);
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid
+    color-mix(in oklab, var(--ws-brief-accent) 42%, var(--border));
+  background: color-mix(in oklab, var(--ws-brief-tint) 65%, var(--background));
+}
+.ws-brief-card[data-tone="complete"] {
+  --ws-brief-accent: var(--ws-complete);
+  --ws-brief-tint: var(--ws-complete-footer);
+  --ws-brief-header-tint: var(--ws-complete-surface);
+  --ws-brief-rule: var(--ws-complete-rule);
+}
+.ws-brief-card[data-tone="review"] {
+  --ws-brief-accent: var(--ws-review);
+  --ws-brief-tint: var(--ws-review-footer);
+  --ws-brief-header-tint: var(--ws-review-surface);
+  --ws-brief-rule: var(--ws-review-rule);
+}
+.ws-brief-card[data-tone="blocked"] {
+  --ws-brief-accent: var(--ws-needs-input);
+  --ws-brief-tint: var(--ws-needs-input-footer);
+  --ws-brief-header-tint: var(--ws-needs-input-surface);
+  --ws-brief-rule: var(--ws-needs-input-rule);
+}
+.ws-brief-card[data-tone="waiting"] {
+  --ws-brief-accent: var(--ws-waiting);
+  --ws-brief-tint: var(--ws-waiting-footer);
+  --ws-brief-header-tint: var(--ws-waiting-surface);
+  --ws-brief-rule: var(--ws-waiting-rule);
+}
+.ws-brief-header {
+  background: var(--ws-brief-header-tint);
+  border-bottom: 1px solid var(--ws-brief-rule);
+}
+.ws-brief-header-only {
+  background: var(--ws-brief-header-tint);
+}
+[data-ws-expanded-original] {
+  margin-top: 8px;
+  border-left: 2px solid var(--border);
+  padding-left: 12px;
+}
+
 /* Composer crown: fuses onto the top of BB's follow-up composer with one
-   shared outline, zero gap, and a single internal hairline. */
-[data-app-composer]:has([data-ws-composer-crown]) > :not(:last-child) {
+   shared outline, zero gap, and a single internal hairline. Relevant links
+   float above the crown so Next actions keep full width. */
+[data-app-composer]:has(.ws-composer-crown) > :not(:last-child) {
   margin-bottom: 0;
 }
-[data-app-composer]:has([data-ws-composer-crown])
-  > [data-follow-up-composer-anchor] {
+[data-app-composer]:has(.ws-composer-crown) > [data-follow-up-composer-anchor] {
   margin-top: 0;
 }
-[data-app-composer]:has([data-ws-composer-crown]) [data-promptbox] {
+[data-app-composer]:has(.ws-composer-crown) [data-promptbox] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
   border-top-color: color-mix(in oklab, var(--border) 65%, transparent);
@@ -1353,6 +1404,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 .ws-composer-crown {
   background-color: var(--ws-crown-bg, var(--background));
+}
+.ws-floating-link {
+  background-color: color-mix(
+    in oklab,
+    var(--ws-crown-bg, var(--background)) 92%,
+    transparent
+  );
+  backdrop-filter: blur(8px);
 }
 /* Upward scroll fade above the crown appears only while timeline content sits
    beneath it and vanishes when scrolled flush to the bottom. Offset by 1px
@@ -1368,7 +1427,8 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   right: -1px;
   bottom: calc(100% + 1px);
   left: -1px;
-  height: 32px;
+  height: 44px;
+  z-index: 0;
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(
@@ -1378,13 +1438,36 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   ); /* slop-ok: 1 requested upward scroll fade above the composer crown */
   transition: opacity 160ms ease;
 }
-.ws-composer-crown[data-ws-composer-crown="true"]::before {
+[data-ws-composer-crown="true"] .ws-composer-crown::before {
+  opacity: 1;
+}
+.ws-crown-stack:not(:has(.ws-composer-crown))::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 48px;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to top,
+    var(--background),
+    transparent
+  ); /* slop-ok: 1 requested upward scroll fade behind floating links */
+  transition: opacity 160ms ease;
+}
+.ws-crown-stack[data-ws-composer-crown="true"]:not(
+    :has(.ws-composer-crown)
+  )::before {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-scroll-footer]:has([data-ws-composer-crown])
     [data-overflow-fade="above"],
-  .ws-composer-crown::before {
+  .ws-composer-crown::before,
+  .ws-crown-stack:not(:has(.ws-composer-crown))::before {
     transition: none;
   }
 }

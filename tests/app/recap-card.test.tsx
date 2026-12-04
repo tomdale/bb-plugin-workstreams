@@ -1823,19 +1823,26 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   });
   const region = await slot.findByRole("region", { name: "Latest recap" });
   expect(region.hasAttribute("data-ws-composer-crown")).toBe(true);
-  // Slim crown shows actionable items only (links, Next actions, Archive, dismiss) —
-  // state word, headline, and latest bullets live inside the brief's inline header.
+  // Slim crown holds Next actions + Archive + dismiss; links float above it
+  // and state word + headline live inside the brief's inline header.
   expect(region.textContent).not.toContain("Ready for review");
-  expect(region.textContent).toContain("Full probe report");
+  const floatingLinks = region.querySelector("[data-ws-floating-links]")!;
+  expect(floatingLinks).not.toBeNull();
+  expect(floatingLinks.textContent).toContain("Full probe report");
+  const crownBar = region.querySelector(".ws-composer-crown")!;
+  expect(crownBar).not.toBeNull();
+  expect(crownBar.textContent).not.toContain("Full probe report");
   expect(region.textContent).not.toContain("Fast classifier reliably picks");
   expect(region.textContent).not.toContain("Ran 70 calls with zero errors");
   expect(
     region.querySelector('a[href="https://example.com/report"]'),
   ).not.toBeNull();
-  // Additional links collapse into a +N overflow menu so Next actions keep their room.
+  // All links float above the crown without hiding behind a +N overflow menu.
+  expect(floatingLinks.textContent).toContain("PR #42");
   expect(
-    slot.getByRole("button", { name: "Show 1 more link" }).textContent,
-  ).toBe("+1");
+    region.querySelector('a[href="https://example.com/pr/42"]'),
+  ).not.toBeNull();
+  expect(slot.queryByRole("button", { name: "Show 1 more link" })).toBeNull();
 
   // Archive is visible and wired before drafting.
   const archiveBtn = await slot.findByRole("button", { name: "Archive" });
@@ -1914,6 +1921,34 @@ it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting
     ).toBe(true),
   );
   lateSlot.unmount();
+
+  // A live brief with links only (no Next actions or Archive) floats the links
+  // above the composer without rendering an empty fused crown bar.
+  const linksOnlySlot = await mount({
+    hasBrief: true,
+    archivable: false,
+    recap: {
+      state: "review",
+      headline: "Links ready",
+      latest: ["Two PRs ready"],
+      links: [
+        { title: "PR #1", location: "https://example.com/1" },
+        { title: "PR #2", location: "https://example.com/2" },
+      ],
+      next: [],
+    },
+  });
+  const linksOnlyRegion = await linksOnlySlot.findByRole("region", {
+    name: "Latest recap",
+  });
+  expect(
+    linksOnlyRegion.querySelector("[data-ws-floating-links]")?.textContent,
+  ).toContain("PR #1");
+  expect(
+    linksOnlyRegion.querySelector("[data-ws-floating-links]")?.textContent,
+  ).toContain("PR #2");
+  expect(linksOnlyRegion.querySelector(".ws-composer-crown")).toBeNull();
+  linksOnlySlot.unmount();
 
   // A live brief with no links, next actions, or Archive offer hides the empty crown.
   const emptyCrownSlot = await mount({
