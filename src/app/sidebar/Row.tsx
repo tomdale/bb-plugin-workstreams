@@ -443,11 +443,11 @@ export function Row({
         <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
           {pinBadgeEl}
           {statusSlotEl}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
             {titleEl}
             {workstream ? (
               <span
-                className="ws-row-workstream flex max-w-[45%] shrink-0 items-center"
+                className="ws-row-workstream ml-auto flex min-w-0 items-center justify-end"
                 style={workstreamColorStyle(workstream.color) as CSSProperties}
               >
                 <WorkstreamName
@@ -460,7 +460,7 @@ export function Row({
               </span>
             ) : null}
             {!workstream && !isSnoozed && context ? (
-              <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
+              <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
                 {context}
               </span>
             ) : null}
@@ -528,7 +528,7 @@ export function Row({
           {titleEl}
           {workstream ? (
             <span
-              className="flex max-w-28 shrink-0 self-center items-center"
+              className="ws-row-workstream ml-auto flex min-w-0 self-center items-center justify-end"
               style={workstreamColorStyle(workstream.color) as CSSProperties}
             >
               <WorkstreamName

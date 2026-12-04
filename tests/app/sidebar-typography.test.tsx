@@ -703,5 +703,101 @@ describe.skipIf(browserUnavailable)(
         expect(hovered.sub.width).toBe(rest.sub.width);
       },
     );
+
+    browserTest(
+      "right-aligns workstream labels and lets a long label use remaining title-line space",
+      async ({ page }) => {
+        const thread = sidebarThread("ws-wide", {
+          title: "Reviewing billing",
+          latestAttentionAt: Date.now(),
+        });
+        const slot = renderSlot(
+          { component: Row },
+          {
+            thread,
+            depth: 0,
+            active: false,
+            placement: "up-next",
+            work: { kind: "none" },
+            workstream: {
+              name: "Platform › Compliance and Audit",
+              color: { hue: 28, level: 0 },
+              prefixColor: { hue: 28, level: 0 },
+            },
+            multiline: true,
+            subtitle: "Checked retention rules",
+            onNavigate: () => undefined,
+          },
+          {
+            sidebarThreads: {
+              status: "ready",
+              threads: [thread],
+              sections: [],
+              projects: [],
+            },
+            rpc: {
+              prefs: () => ({
+                prefs: { sidebar: { timestamps: "hover" } },
+              }),
+            } as never,
+          },
+        );
+        await waitFor(() =>
+          expect(
+            slot.container
+              .querySelector("[data-timestamp]")
+              ?.getAttribute("data-timestamp"),
+          ).toBe("hover"),
+        );
+        await page.setContent(
+          `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 380px; }</style>${slot.container.innerHTML}`,
+        );
+        slot.lifecycle.unmount();
+
+        const measure = () =>
+          page.evaluate(() => {
+            const row = document.querySelector(".ws-row")!;
+            const titleLine = row
+              .querySelector(".ws-row-title-line")!
+              .getBoundingClientRect();
+            const title = row
+              .querySelector(".ws-text-thread")!
+              .getBoundingClientRect();
+            const ws = row.querySelector(".ws-row-workstream")!;
+            const wsRect = ws.getBoundingClientRect();
+            const wsText = ws.firstElementChild as HTMLElement;
+            const age = row.querySelector("[data-timestamp]") as HTMLElement;
+            const ageRect = age.getBoundingClientRect();
+            return {
+              titleLineRight: titleLine.right,
+              titleRight: title.right,
+              wsLeft: wsRect.left,
+              wsRight: wsRect.right,
+              wsTruncated: wsText.scrollWidth > wsText.clientWidth + 1,
+              ageLeft: ageRect.left,
+              ageVisible: getComputedStyle(age).display !== "none",
+            };
+          });
+
+        const rest = await measure();
+        // Workstream is right-aligned to the title line's right edge at rest,
+        // with empty breathing room between the short title and the label,
+        // and uses the remaining width instead of truncating at 45%.
+        expect(rest.ageVisible).toBe(false);
+        expect(rest.wsLeft - rest.titleRight).toBeGreaterThan(20);
+        expect(
+          Math.abs(rest.titleLineRight - rest.wsRight),
+        ).toBeLessThanOrEqual(1);
+        expect(rest.wsTruncated).toBe(false);
+
+        // Hover reveals the timestamp on the right; the label sits beside it
+        // without needlessly truncating while space remains.
+        await page.locator(".ws-row").hover();
+        const hovered = await measure();
+        expect(hovered.ageVisible).toBe(true);
+        expect(hovered.wsRight).toBeLessThanOrEqual(hovered.ageLeft);
+        expect(hovered.wsTruncated).toBe(false);
+      },
+    );
   },
 );
