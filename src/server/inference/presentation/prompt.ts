@@ -495,7 +495,7 @@ function normalizeBriefModule(
         const s = src as Record<string, unknown>;
         const url = optString(s.url);
         const file = optString(s.file);
-        const label = optString(s.label) ?? optString(s.locationLabel);
+        const label = optString(s.label);
         const line = optLine(s.line);
         const endLine = optLine(s.endLine);
         if (url) return { url, label: label ?? url };
@@ -513,24 +513,7 @@ function normalizeBriefModule(
             if (!item || typeof item !== "object" || Array.isArray(item))
               return item;
             const f = item as Record<string, unknown>;
-            const kind = optString(f.kind);
-            const severity = optString(f.severity);
             const glance = optString(f.glance);
-            const url = optString(f.url);
-            const file = optString(f.file);
-            const locLabel = optString(f.locationLabel);
-            const line = optLine(f.line);
-            const endLine = optLine(f.endLine);
-            const location = url
-              ? { url, label: locLabel ?? url }
-              : file
-                ? {
-                    file,
-                    ...(locLabel ? { label: locLabel } : {}),
-                    ...(line !== undefined ? { line } : {}),
-                    ...(endLine !== undefined ? { endLine } : {}),
-                  }
-                : undefined;
             const rawSources = Array.isArray(f.sources)
               ? f.sources
                   .map(normalizeSource)
@@ -539,14 +522,12 @@ function normalizeBriefModule(
             const detail = optString(f.detail);
             const action = optString(f.action);
             return {
-              ...(kind ? { kind } : {}),
-              ...(severity ? { severity } : {}),
+              kind: f.kind,
               summary:
                 typeof f.summary === "string"
                   ? parseInlineMarkdown(f.summary)
                   : f.summary,
               ...(glance ? { glance: parseInlineMarkdown(glance) } : {}),
-              ...(location ? { location } : {}),
               ...(rawSources.length > 0 ? { sources: rawSources } : {}),
               ...(detail ? { detail: parseInlineMarkdown(detail) } : {}),
               ...(action ? { action: parseInlineMarkdown(action) } : {}),

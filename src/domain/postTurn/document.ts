@@ -289,9 +289,6 @@ const planSchema = z.strictObject({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export const FINDING_SEVERITIES = ["high", "medium", "low", "info"] as const;
-export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
-
 export const FINDING_KINDS = ["win", "risk", "bug", "note"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
@@ -299,11 +296,9 @@ const findingLocation = z.union([fileSpan, urlSpan]);
 export type FindingLocation = z.infer<typeof findingLocation>;
 
 const findingItem = z.strictObject({
-  kind: z.enum(FINDING_KINDS).optional(),
-  severity: z.enum(FINDING_SEVERITIES).optional(),
+  kind: z.enum(FINDING_KINDS),
   summary: richText,
   glance: richText.optional(),
-  location: findingLocation.optional(),
   sources: z.array(findingLocation).min(1).optional(),
   detail: richText.optional(),
   action: richText.optional(),
@@ -881,8 +876,6 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               `${where}.glance`,
               BRIEF_LIMITS.findingGlance,
             );
-            if (finding.location)
-              checkFindingLocation(finding.location, `${where}.location`);
             if (finding.sources) {
               bounded(
                 finding.sources.length,
@@ -1421,18 +1414,13 @@ function briefText(brief: BriefDocument): string[] {
       case "findings": {
         const lines = [richMarkdown(mod.title), ""];
         for (const item of mod.items) {
-          const tag = item.kind ?? item.severity;
-          const prefix = tag ? `[${tag}] ` : "";
-          const sources = [
-            ...(item.location ? [item.location] : []),
-            ...(item.sources ?? []),
-          ];
+          const sources = item.sources ?? [];
           const loc =
             sources.length > 0
               ? ` (${sources.map((src) => richMarkdown([src])).join(", ")})`
               : "";
           lines.push(
-            `- ${prefix}${richMarkdown(item.summary)}${loc}${
+            `- [${item.kind}] ${richMarkdown(item.summary)}${loc}${
               item.glance ? `\n  ${richMarkdown(item.glance)}` : ""
             }${item.detail ? `\n  ${richMarkdown(item.detail)}` : ""}${
               item.action ? `\n  Fix: ${richMarkdown(item.action)}` : ""

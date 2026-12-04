@@ -33,7 +33,6 @@ import {
   type BriefDocument,
   type BriefModule,
   type EnhancedDocument,
-  type FindingItem,
   type FindingKind,
   type FindingLocation,
   type LinkItem,
@@ -807,18 +806,6 @@ const FINDING_MARK: Record<
   },
 };
 
-function resolveFindingKind(item: FindingItem): FindingKind {
-  if (item.kind) return item.kind;
-  switch (item.severity) {
-    case "high":
-      return "bug";
-    case "medium":
-      return "risk";
-    default:
-      return "note";
-  }
-}
-
 const BRIEF_STATE_TEXT: Record<
   NonNullable<NonNullable<BriefDocument["verdict"]>["state"]>,
   string
@@ -904,12 +891,8 @@ function FindingsModule({
       </p>
       <ul className="m-0 list-none border-t border-border/60 p-0">
         {mod.items.map((item, i) => {
-          const kind = resolveFindingKind(item);
-          const mark = FINDING_MARK[kind];
-          const sources: FindingLocation[] = [
-            ...(item.location ? [item.location] : []),
-            ...(item.sources ?? []),
-          ];
+          const mark = FINDING_MARK[item.kind];
+          const sources = item.sources ?? [];
           const hasExpand = Boolean(
             item.detail || item.action || sources.length > 0,
           );
@@ -961,7 +944,7 @@ function FindingsModule({
                     {item.action ? (
                       <p className="m-0 [text-wrap:pretty]">
                         <span className="font-medium text-muted-foreground">
-                          {kind === "bug" ? "Fix: " : "Next: "}
+                          {item.kind === "bug" ? "Fix: " : "Next: "}
                         </span>
                         <Rich text={item.action} />
                       </p>

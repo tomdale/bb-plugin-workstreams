@@ -607,13 +607,15 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
           title: "Root causes",
           items: [
             {
-              severity: "high",
+              kind: "bug",
               summary: "Early return skipped cache reset",
-              location: {
-                file: "src/sync/client.ts",
-                label: "client.ts:88",
-                line: 88,
-              },
+              sources: [
+                {
+                  file: "src/sync/client.ts",
+                  label: "client.ts:88",
+                  line: 88,
+                },
+              ],
               detail: "Triggered whenever reconnect finished under 500ms.",
               action: "Invoke clear() before resolving resume.",
             },

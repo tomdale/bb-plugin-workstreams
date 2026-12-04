@@ -618,14 +618,16 @@ describe("BriefDocument (version 2)", () => {
           title: "Root causes",
           items: [
             {
-              severity: "high",
+              kind: "bug",
               summary: "Socket resume bypassed cache reset",
-              location: {
-                file: "src/sync/client.ts",
-                label: "client.ts:88-94",
-                line: 88,
-                endLine: 94,
-              },
+              sources: [
+                {
+                  file: "src/sync/client.ts",
+                  label: "client.ts:88-94",
+                  line: 88,
+                  endLine: 94,
+                },
+              ],
               detail: "Fast reconnect returned early before calling clear().",
               action: "Reset cache before resolving the reconnect promise.",
             },
@@ -678,7 +680,7 @@ describe("BriefDocument (version 2)", () => {
     const md = documentText(brief);
     expect(md).toContain("Diagnosed stale cache invalidation on reconnect");
     expect(md).toContain(
-      "- [high] Socket resume bypassed cache reset ([client.ts:88-94](src/sync/client.ts#L88-L94))",
+      "- [bug] Socket resume bypassed cache reset ([client.ts:88-94](src/sync/client.ts#L88-L94))",
     );
     expect(md).toContain("| Clear on resume (recommended) | 2ms | High |");
     expect(md).toContain("Untested path: Multi-tab offline recovery");
@@ -830,5 +832,40 @@ describe("BriefDocument (version 2)", () => {
     expect(text).toContain("1. Confirm Postgres lease retention window");
     expect(text).toContain("SQLite was ruled out because rolling deploys");
     expect(text).toContain("- [Queue benchmark report](docs/queue-report.md)");
+  });
+
+  it("requires kind on finding items and rejects unknown severity or location fields", () => {
+    const missingKind = validateDocument({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [{ summary: "Missing kind" }],
+        },
+      ],
+    });
+    expect(missingKind.ok).toBe(false);
+
+    const withSeverityAndLocation = validateDocument({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "findings",
+          title: "Root causes",
+          items: [
+            {
+              kind: "bug",
+              severity: "high",
+              location: { file: "src/sync/client.ts", line: 88 },
+              summary: "Extra fields rejected",
+            },
+          ],
+        },
+      ],
+    });
+    expect(withSeverityAndLocation.ok).toBe(false);
   });
 });
