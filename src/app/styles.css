@@ -962,7 +962,7 @@ button.ws-brief-pr-chip:focus-visible {
   align-items: center;
   color: var(--ws-pr-tone);
 }
-.ws-brief-pr-icon svg {
+.ws-brief-pr-icon > * {
   width: 0.95em;
   height: 0.95em;
 }

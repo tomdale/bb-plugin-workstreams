@@ -266,7 +266,11 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
         }}
       >
         <span className="ws-brief-pr-icon" aria-hidden="true">
-          <Icon name={PULL_REQUEST_ICON[shape]} aria-hidden />
+          <Icon
+            name={PULL_REQUEST_ICON[shape]}
+            aria-hidden
+            className="size-[0.95em]"
+          />
         </span>
         <span className="min-w-0 truncate">
           <span className="ws-brief-pr-repo">{repository}</span>
