@@ -2062,7 +2062,10 @@ export default async function plugin(bb: BbPluginApi) {
         briefRecaps,
       };
     },
-    questions: () => ({ pendingQuestions: questions.pendingThreadIds() }),
+    questions: () => ({
+      pendingQuestions: questions.pendingThreadIds(),
+      pendingQuestionPrompts: questions.pendingPrompts(),
+    }),
     order: () => ({ order: loadOrder(db) }),
     snoozes: () => ({
       snoozes: snoozes.all(),

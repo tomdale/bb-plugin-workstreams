@@ -169,6 +169,7 @@ function HomeScreen({
               work={ws.work}
               analysis={server.analysis}
               recaps={server.recaps}
+              pendingQuestionPrompts={server.pendingQuestionPrompts}
               workstreamOf={(row) => {
                 const name = row.workstreamId
                   ? nameOf.get(row.workstreamId)

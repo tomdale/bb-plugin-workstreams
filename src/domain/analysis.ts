@@ -421,7 +421,7 @@ function conversationBlock(
 
 const STATUS_FIELDS = `- recap: at most ${RECAP_MAX} characters. Where the work stands now, from <last_assistant_message>, whose claims are unverified: the latest concrete result, and what remains or what is being asked. Don't restate the title. Planned or proposed is not done. Don't invent blockers or next steps. If there's no assistant message, say what was asked.
 - state: "blocked" when the agent likely cannot proceed unless the user intervenes: missing access or credentials, a broken environment, or conflicting requirements. "complete" when the turn finished what was asked, including an answered question or a finished deliverable awaiting the user's review, testing, merge, or ship, with no unfinished implementation or failing tests left for the agent to continue. A completed intermediate step is not complete when the broader requested work remains. Otherwise "needs-input": the last message asks the user something specific (a question, a choice, permission, "want me to…?"), or the turn stopped with requested work left; closing boilerplate like "let me know" is not an ask.
-- ask: when state is "needs-input" or "blocked", what the user must answer or do, in at most 80 characters; otherwise null.`;
+- ask: when state is "needs-input", what the user must answer or decide; when state is "blocked", what the agent is blocked on; in at most 80 characters, otherwise null.`;
 
 /** The title field, by what the analysis may do with the current title. */
 function titleField(titledBy: TitledBy): string {

@@ -87,7 +87,7 @@ describe("focused workstreams", () => {
         turnId: "turn",
         at: 50,
         state: "complete",
-        goal: "Finished",
+        headline: "Finished",
         latest: ["Ready"],
         review: [],
         links: [],

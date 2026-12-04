@@ -5,6 +5,7 @@ import { openDatabase } from "../../../src/server/db.ts";
 import { QuestionStore } from "../../../src/server/questions/store.ts";
 import { registerQuestionTool } from "../../../src/server/questions/tool.ts";
 import { buildInteractionPayload } from "../../../src/server/questions/translate.ts";
+import { describePendingInteraction } from "../../../src/server/questions/pending-contracts.ts";
 
 const input = {
   questions: [
@@ -832,3 +833,158 @@ it.each([false, true])(
     await host.harness.lifecycle.dispose();
   },
 );
+
+describe("pendingPrompts", () => {
+  it("summarizes question, PR approval, and PR review payloads and refreshes on supersede", async () => {
+    const onPendingChange = vi.fn();
+    const host = createTestPluginHost({ pluginId: "workstreams" });
+    const store = new QuestionStore(
+      openDatabase(host.bb),
+      host.bb,
+      onPendingChange,
+    );
+
+    // Single question -> prompt text
+    store.open("t-q1", buildInteractionPayload(input));
+    expect(store.pendingPrompts()).toEqual({ "t-q1": "Ship it?" });
+    expect(onPendingChange).toHaveBeenCalledTimes(1);
+
+    // Superseding an already-open card still notifies so the prompt updates.
+    store.open(
+      "t-q1",
+      buildInteractionPayload({
+        questions: [
+          {
+            question: "Pick a branch?",
+            header: "Branch",
+            options: [],
+            multiSelect: false,
+          },
+          {
+            question: "Run smoke test?",
+            header: "Smoke",
+            options: [],
+            multiSelect: false,
+          },
+        ],
+      }),
+    );
+    expect(store.pendingPrompts()["t-q1"]).toBe("Pick a branch? (+1 more)");
+    expect(onPendingChange).toHaveBeenCalledTimes(2);
+
+    // PR approval: create, draft, update, and stacked
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-approval",
+        pullRequests: [
+          {
+            id: "pr0",
+            action: "create",
+            repository: "acme/web",
+            head: "feat",
+            base: "main",
+            title: "Add export command",
+            body: "",
+            draft: false,
+          },
+        ],
+      }),
+    ).toBe("Approve PR: Add export command");
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-approval",
+        pullRequests: [
+          {
+            id: "pr0",
+            action: "create",
+            repository: "acme/web",
+            head: "feat",
+            base: "main",
+            title: "WIP export",
+            body: "",
+            draft: true,
+          },
+        ],
+      }),
+    ).toBe("Approve draft PR: WIP export");
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-approval",
+        pullRequests: [
+          {
+            id: "pr0",
+            action: "update",
+            repository: "acme/web",
+            head: "feat",
+            base: "main",
+            number: 42,
+            title: "Add export command",
+            body: "",
+          },
+        ],
+      }),
+    ).toBe("Approve update to PR #42");
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-approval",
+        pullRequests: [
+          {
+            id: "pr0",
+            action: "create",
+            repository: "acme/web",
+            head: "a",
+            base: "main",
+            title: "Part 1",
+            body: "",
+            draft: false,
+          },
+          {
+            id: "pr1",
+            action: "create",
+            repository: "acme/web",
+            head: "b",
+            base: "a",
+            title: "Part 2",
+            body: "",
+            draft: false,
+          },
+        ],
+      }),
+    ).toBe("Approve 2 pull requests");
+
+    // PR review: 0, 1, and multiple findings
+    const pr = {
+      repository: "acme/web",
+      number: 99,
+      headSha: "abcdef1234567",
+    };
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-review",
+        session: "s1",
+        pullRequest: pr,
+        findingCount: 0,
+      }),
+    ).toBe("Approve review on acme/web#99");
+    expect(
+      describePendingInteraction({
+        kind: "pull-request-review",
+        session: "s1",
+        pullRequest: pr,
+        findingCount: 1,
+      }),
+    ).toBe("Review 1 finding on acme/web#99");
+    store.open("t-review", {
+      kind: "pull-request-review",
+      session: "s2",
+      pullRequest: pr,
+      findingCount: 4,
+    });
+    expect(store.pendingPrompts()).toEqual({
+      "t-q1": "Pick a branch? (+1 more)",
+      "t-review": "Review 4 findings on acme/web#99",
+    });
+
+    await host.harness.lifecycle.dispose();
+  });
+});

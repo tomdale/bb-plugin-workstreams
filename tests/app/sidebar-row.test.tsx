@@ -436,7 +436,7 @@ describe("Multi-line row layout", () => {
     expect(titleLine.querySelector("[data-pr-badge]")).toBeNull();
     expect(bottomRow.querySelector(".ws-row-floating-actions")).not.toBeNull();
     expect(titleLine.querySelector(".ws-row-floating-actions")).toBeNull();
-    // Up Next description wraps up to 3 lines.
+    // Up Next description wraps up to 2 lines.
     expect(bottomRow.querySelector(".ws-row-sub")?.className).toContain(
       "ws-upnext-clamp",
     );

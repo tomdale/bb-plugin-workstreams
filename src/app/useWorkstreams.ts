@@ -58,6 +58,8 @@ export type ServerState = {
   briefRecaps?: string[];
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions?: string[];
+  /** Concise prompt text for each thread with an open durable card. */
+  pendingQuestionPrompts?: Record<string, string>;
   order: ManualOrder;
   snoozes: Record<string, ThreadSnooze>;
   snoozePrefs: SnoozePrefs;

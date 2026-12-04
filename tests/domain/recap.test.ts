@@ -679,9 +679,9 @@ it("reports a blocker with the steps only the user can take", () => {
   expect(recapMarkdown(recap)).toContain("**Blocked**");
   expect(recapMarkdown(recap)).toContain("**To unblock:**");
   expect(reportedStatus(recap)).toEqual({
-    recap: "The migration is written and committed",
+    recap: "Blocked on the missing staging credential",
     state: "blocked",
-    ask: "Add QUARRY_STAGING_DB_URL to the environment",
+    ask: "Blocked on the missing staging credential",
   });
   expect(() =>
     recapInputSchema.parse({ state: "blocked", headline: "Blocked" }),
@@ -759,4 +759,35 @@ it("accepts legacy state: review from already-running sessions and stored recaps
       next: [],
     }).state,
   ).toBe("complete");
+});
+
+it("derives status lines from headline instead of latest[0] or unblock[0]", () => {
+  const completed = toRecap(
+    recapInputSchema.parse({
+      state: "complete",
+      headline: "Pushed retry fixes to PR #412",
+      latest: [
+        {
+          text: "Pushed abc1234 skipping retry backoff when disabled and updating docs",
+          detail: "Added retry unit tests and ran the full suite",
+        },
+      ],
+      next: ["Merge PR #412"],
+    }),
+    { id: "r1", turnId: "t1", at: 1 },
+  );
+  expect(reportedStatus(completed)).toEqual({
+    recap: "Pushed retry fixes to PR #412",
+    state: "complete",
+    ask: null,
+  });
+
+  // Blank headline falls back to latest[0].text without gluing its detail subrow.
+  const blankHeadline = { ...completed, headline: "   " };
+  expect(reportedStatus(blankHeadline)).toEqual({
+    recap:
+      "Pushed abc1234 skipping retry backoff when disabled and updating docs",
+    state: "complete",
+    ask: null,
+  });
 });

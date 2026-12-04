@@ -49,12 +49,13 @@ export function presentRow(
 }
 
 /**
- * The second line of a Full row: the most useful thing known about the
- * thread that its title doesn't already say, or null when nothing is known
- * and the row stays one line.
+ * The second line of a Full or Up Next row: a concise summary of what the
+ * agent needs from the user, what it is blocked on, or the result of the
+ * completed turn — or null when nothing is known and the row stays one line.
  *
- * - Blocked or Needs input: what the turn asks of the user.
- * - Waiting or Complete: the turn's one-line result.
+ * - Needs input: the open interaction card's prompt, else what the turn asks.
+ * - Blocked: what the agent is blocked on.
+ * - Waiting or Complete: the turn's headline result.
  * - Working, or a turn not yet analyzed: the thread's goal, which holds
  *   across turns, since the last turn's result no longer describes it.
  *
@@ -64,10 +65,15 @@ export function presentRow(
 export function rowDetail(
   thread: PluginSidebarThread,
   work: WorkView | undefined,
+  pendingPrompt?: string | null,
 ): string | null {
   const view = work ?? { kind: "none" };
   const status = threadStatus(thread, view);
   const text = (value: string | null | undefined) => value?.trim() || null;
+  if (status === "needs-input") {
+    const prompt = text(pendingPrompt);
+    if (prompt) return prompt;
+  }
   let known: string | null = null;
   if (view.kind === "pending") known = text(view.previous.goal);
   else if (view.kind === "current") {

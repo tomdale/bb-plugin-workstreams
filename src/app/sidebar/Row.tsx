@@ -409,7 +409,7 @@ export function Row({
     // Multi-line row:
     // - Line 1: status mark + title + inline workstream (on overlay rows) +
     //   right-aligned age and jump shortcut.
-    // - Line 2: description (1 line truncated, or up to 3 lines in Up Next) +
+    // - Line 2: description (1 line truncated, or up to 2 lines in Up Next) +
     //   bottom-right floating hover actions beside the clickable PR badge.
     return (
       <div

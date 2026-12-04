@@ -9,6 +9,7 @@ import {
   toolInputSchema,
 } from "./contracts.ts";
 import {
+  describePendingInteraction,
   isPrApprovalPayload,
   isPrReviewPayload,
   pendingInteractionPayloadSchema,
@@ -339,7 +340,7 @@ export class QuestionStore {
       .run(id, threadId, JSON.stringify(payload), Date.now(), turnId);
     this.live.add(id);
     this.changed(threadId);
-    if (!prior) this.onPendingChange?.(threadId);
+    this.onPendingChange?.(threadId);
     if (prior?.wasLive)
       void this.cancelSupersededInteraction(threadId, prior.id);
     return id;
@@ -443,6 +444,30 @@ export class QuestionStore {
         )
         .all() as { thread_id: string }[]
     ).map((row) => row.thread_id);
+  }
+
+  /** Concise prompt text for each thread with an open durable card. */
+  pendingPrompts(): Record<string, string> {
+    const rows = this.db
+      .prepare(
+        "SELECT thread_id, payload FROM ws_question WHERE status IN ('pending', 'sending') ORDER BY rowid DESC",
+      )
+      .all() as { thread_id: string; payload: string }[];
+    const prompts: Record<string, string> = {};
+    for (const row of rows) {
+      if (row.thread_id in prompts) continue;
+      try {
+        const parsed = pendingInteractionPayloadSchema.safeParse(
+          JSON.parse(row.payload),
+        );
+        if (!parsed.success) continue;
+        const prompt = describePendingInteraction(parsed.data);
+        if (prompt) prompts[row.thread_id] = prompt;
+      } catch {
+        // Ignore malformed legacy payloads rather than breaking the questions slice.
+      }
+    }
+    return prompts;
   }
 
   pending(threadId: string) {

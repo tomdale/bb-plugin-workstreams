@@ -91,6 +91,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   const work = useSharedServerStateSelector((server) =>
     workView(thread, server.analysis[thread.id], server.recaps[thread.id]),
   );
+  const pendingPrompt = useSharedServerStateSelector(
+    (server) => server.pendingQuestionPrompts?.[thread.id],
+  );
   const active = useIsActiveThread(thread.id);
   const snooze = useHeldSnooze(thread.id);
   // A snoozed row's wake time follows the clock, so the row reads it itself.
@@ -144,7 +147,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           work={work}
           slotWidth={slotWidth}
           multiline={full || traits.subtitle}
-          subtitle={full || traits.subtitle ? rowDetail(thread, work) : null}
+          subtitle={
+            full || traits.subtitle
+              ? rowDetail(thread, work, pendingPrompt)
+              : null
+          }
           snoozeAction={snoozeAction}
           disclosure={
             disclosureExpanded === undefined

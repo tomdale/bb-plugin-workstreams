@@ -227,3 +227,18 @@ describe("overviewCounts", () => {
     expect(overviewCounts(rows("complete", "working"))).toBe("2 threads.");
   });
 });
+
+describe("overviewRow pendingPrompt", () => {
+  it("shows the open card prompt for needs-input rows over analysis.ask", () => {
+    const t = thread({ id: "q", hasPendingInteraction: true });
+    const row = overviewRow(
+      t,
+      workView(t, { ...analysis("needs-input"), ask: "Old ask" }),
+      undefined,
+      undefined,
+      "Which layout should we ship?",
+    );
+    expect(row.status).toBe("needs-input");
+    expect(row.next.prompt).toBe("Which layout should we ship?");
+  });
+});

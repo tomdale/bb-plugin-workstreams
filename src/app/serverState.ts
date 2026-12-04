@@ -34,6 +34,7 @@ function emptyState(): ServerState {
     dismissedRecaps: [],
     briefRecaps: [],
     pendingQuestions: [],
+    pendingQuestionPrompts: {},
     order: { workstreams: [], threads: {}, focused: [] },
     snoozes: {},
     snoozePrefs: DEFAULT_SNOOZE_PREFS,
@@ -50,7 +51,7 @@ function emptyState(): ServerState {
 const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   analysis: ["analysis"],
   recaps: ["recaps", "dismissedRecaps", "briefRecaps", "pullRequestWatches"],
-  questions: ["pendingQuestions"],
+  questions: ["pendingQuestions", "pendingQuestionPrompts"],
   order: ["order"],
   snoozes: ["snoozes", "snoozePrefs"],
   tree: ["tree"],

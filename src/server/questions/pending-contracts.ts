@@ -92,3 +92,40 @@ export function isPrReviewHistory(
 ): record is PrReviewHistory {
   return "kind" in record && record.kind === "pull-request-review";
 }
+
+const compactLine = (text: string | undefined): string =>
+  (text ?? "").replace(/\s+/g, " ").trim();
+
+/**
+ * Concise summary of what an open durable interaction card asks of the user,
+ * for the sidebar, Up Next, and Overview status lines.
+ */
+export function describePendingInteraction(
+  payload: PendingInteractionPayload,
+): string | null {
+  if (isPrReviewPayload(payload)) {
+    const target = `${payload.pullRequest.repository}#${payload.pullRequest.number}`;
+    if (payload.findingCount <= 0) return `Approve review on ${target}`;
+    return `Review ${payload.findingCount} ${payload.findingCount === 1 ? "finding" : "findings"} on ${target}`;
+  }
+  if (isPrApprovalPayload(payload)) {
+    const count = payload.pullRequests.length;
+    if (count > 1) return `Approve ${count} pull requests`;
+    const [first] = payload.pullRequests;
+    if (!first) return "Approve pull request";
+    const title = compactLine(first.title);
+    if (first.action === "update") {
+      if (first.number !== undefined)
+        return `Approve update to PR #${first.number}`;
+      return title ? `Approve PR update: ${title}` : "Approve PR update";
+    }
+    const label = first.draft ? "Approve draft PR" : "Approve PR";
+    return title ? `${label}: ${title}` : label;
+  }
+  const [first] = payload.questions;
+  if (!first) return null;
+  const prompt = compactLine(first.prompt) || compactLine(first.shortLabel);
+  if (!prompt) return null;
+  const extra = payload.questions.length - 1;
+  return extra > 0 ? `${prompt} (+${extra} more)` : prompt;
+}

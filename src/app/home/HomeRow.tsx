@@ -35,6 +35,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   thread,
   analysis,
   recap,
+  pendingPrompt,
   now,
   variant,
   depth = 0,
@@ -55,6 +56,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   thread: PluginSidebarThread;
   analysis?: ServerState["analysis"][string];
   recap?: ServerState["recaps"][string];
+  pendingPrompt?: string;
   now: number;
   variant: "attention" | "group" | "snoozed";
   depth?: number;
@@ -96,8 +98,9 @@ export const HomeThreadRow = memo(function HomeThreadRow({
           : null
       }
       ask={
-        variant === "attention" && work.kind === "current"
-          ? work.analysis.ask
+        variant === "attention"
+          ? pendingPrompt?.trim() ||
+            (work.kind === "current" ? work.analysis.ask : null)
           : null
       }
       showPin={showPin}

@@ -52,6 +52,7 @@ function server() {
       dismissedRecaps: [],
       briefRecaps: [],
       pendingQuestions: [],
+      pendingQuestionPrompts: {},
       pendingSuggestions: 1,
       order: { workstreams: [], threads: {}, focused: [] },
       snoozes: {},
@@ -76,7 +77,7 @@ function server() {
   const fields: Record<StateSlice, (keyof typeof world.state)[]> = {
     analysis: ["analysis"],
     recaps: ["recaps", "dismissedRecaps"],
-    questions: ["pendingQuestions"],
+    questions: ["pendingQuestions", "pendingQuestionPrompts"],
     order: ["order"],
     snoozes: ["snoozes", "snoozePrefs"],
     tree: ["tree"],

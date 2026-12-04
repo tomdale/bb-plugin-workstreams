@@ -582,13 +582,15 @@ export function reportedStatus(recap: Recap): {
   state: WorkState;
   ask: string | null;
 } {
+  const headline = recap.headline ? plainText(recap.headline) : "";
+  const firstResult = recap.latest[0]
+    ? plainText(itemParts(recap.latest[0]).text)
+    : "";
+  const summary = headline || firstResult;
   return {
-    recap: plainText(recapItemText(recap.latest[0] ?? recap.headline)),
+    recap: summary,
     state: recap.state,
-    ask:
-      recap.state === "blocked" && recap.unblock?.[0]
-        ? plainText(itemParts(recap.unblock[0]).text)
-        : null,
+    ask: recap.state === "blocked" ? summary || null : null,
   };
 }
 
@@ -603,7 +605,7 @@ export function agentReport(recap: Recap): AgentReport {
 
 /**
  * A thread's work as its agent reported it, in analysis's shape: the recap's
- * state and first result over `base`, a current analysis that still supplies
+ * state and headline over `base`, a current analysis that still supplies
  * the title and goal. The agent's report outranks analysis for the turn it describes.
  */
 export function reportedAnalysis(

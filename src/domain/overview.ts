@@ -114,6 +114,7 @@ export function overviewRow<T extends OverviewThread>(
   work: WorkView,
   recap: Recap | undefined,
   sent?: string,
+  pendingPrompt?: string | null,
 ): OverviewRow<T> {
   const status = overviewStatus(thread, work, sent !== undefined);
   const base = { thread, status, label: STATUS_LABEL[status] };
@@ -134,7 +135,13 @@ export function overviewRow<T extends OverviewThread>(
     return {
       ...base,
       summary,
-      next: { ...NO_NEXT, prompt: analysis?.ask ?? null },
+      next: {
+        ...NO_NEXT,
+        prompt:
+          (status === "needs-input" ? pendingPrompt?.trim() || null : null) ??
+          analysis?.ask ??
+          null,
+      },
       recapId: null,
     };
   // A stored recap describes the latest turn only while the thread is idle.

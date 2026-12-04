@@ -159,7 +159,7 @@ export function Overview({
   );
   const topRows = useMemo(() => (group ? threadRows(group) : []), [group]);
   const other = group?.id === OTHER_ID;
-  const { recaps } = ws.server;
+  const { recaps, pendingQuestionPrompts } = ws.server;
   const work = ws.work;
 
   const rows = useMemo(
@@ -171,12 +171,13 @@ export function Overview({
             work(row.thread),
             recaps[row.thread.id],
             sent.get(row.thread.id)?.text,
+            pendingQuestionPrompts?.[row.thread.id],
           ),
         ),
       ),
     // `work` reads the analysis and recaps the projection was derived from.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [topRows, recaps, ws.server.analysis, sent],
+    [topRows, recaps, ws.server.analysis, pendingQuestionPrompts, sent],
   );
   // An archived row leaves at once; its thread leaves the list when BB reports it.
   const shown = rows.filter(

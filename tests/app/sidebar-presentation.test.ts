@@ -263,3 +263,48 @@ it("leaves a Full row one line when nothing is known", () => {
   expect(rowDetail(thread, undefined)).toBeNull();
   expect(rowDetail(thread, workView(thread, undefined))).toBeNull();
 });
+
+it("prefers the open card prompt for needs-input rows over stale goal or ask", () => {
+  const pendingCardThread = sidebarThread("q", {
+    title: "Shipping",
+    hasPendingInteraction: true,
+    latestAttentionAt: 200,
+  });
+  const stale = {
+    ...analysis("complete"),
+    goal: "Ship the release",
+    revision: 100,
+  };
+  // Even while the latest turn's analysis is pending or missing, the open card's prompt wins.
+  expect(
+    rowDetail(
+      pendingCardThread,
+      workView(pendingCardThread, stale),
+      "Approve PR: Add billing export",
+    ),
+  ).toBe("Approve PR: Add billing export");
+  expect(
+    rowDetail(pendingCardThread, undefined, "Which region should we target?"),
+  ).toBe("Which region should we target?");
+  // Current analysis ask is still preferred when no open card prompt is provided.
+  const currentAsk = workView(pendingCardThread, {
+    ...analysis("needs-input"),
+    ask: "Confirm rollout region",
+    revision: 200,
+  });
+  expect(
+    rowDetail(pendingCardThread, currentAsk, "Which region should we target?"),
+  ).toBe("Which region should we target?");
+  expect(rowDetail(pendingCardThread, currentAsk, null)).toBe(
+    "Confirm rollout region",
+  );
+  // Non-needs-input rows ignore any stray pendingPrompt.
+  const working = sidebarThread("w", {
+    title: "Shipping",
+    indicator: "runtime",
+    latestAttentionAt: 200,
+  });
+  expect(
+    rowDetail(working, workView(working, stale), "Stale question prompt"),
+  ).toBe("Ship the release");
+});

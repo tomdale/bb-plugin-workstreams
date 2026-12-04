@@ -32,6 +32,7 @@ export function UpNextBlock({
   work,
   analysis,
   recaps,
+  pendingQuestionPrompts,
   workstreamOf,
   now,
   showAge,
@@ -48,6 +49,7 @@ export function UpNextBlock({
   work: (thread: PluginSidebarThread) => WorkView;
   analysis: ServerState["analysis"];
   recaps: ServerState["recaps"];
+  pendingQuestionPrompts?: ServerState["pendingQuestionPrompts"];
   workstreamOf: (row: Row<PluginSidebarThread>) => {
     name: string;
     color: WorkstreamColor;
@@ -132,6 +134,7 @@ export function UpNextBlock({
               thread={row.thread}
               analysis={analysis[row.thread.id]}
               recap={recaps[row.thread.id]}
+              pendingPrompt={pendingQuestionPrompts?.[row.thread.id]}
               now={showAge ? now : HIDDEN_NOW}
               variant="attention"
               showMarkSlot={marks}

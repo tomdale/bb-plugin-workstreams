@@ -209,8 +209,8 @@ it("marks the agent's reported state, which outranks analysis", async () => {
     turnId: "turn",
     at,
     state,
-    headline: "Shipping",
-    latest: [`Reported ${state}`],
+    headline: `Reported ${state}`,
+    latest: [`Detail for ${state}`],
     review: [],
     ...(state === "blocked" ? { unblock: ["Grant access"] } : {}),
     links: [],
@@ -304,5 +304,43 @@ it("keeps Up Next open and names each row's workstream", async () => {
   expect(within(band).getByRole("heading", { name: /Up Next/ })).toBeTruthy();
   expect(within(band).queryByRole("button", { name: /Up Next/ })).toBeNull();
   expect(within(band).queryByText(/via/)).toBeNull();
+  slot.lifecycle.unmount();
+});
+
+it("shows the open card prompt on Up Next rows waiting for input", async () => {
+  const slot = await mountWithBands(
+    [
+      sidebarThread("card", {
+        sectionId: "sec_a",
+        title: "Reviewing rollout",
+        latestAttentionAt: 200,
+      }),
+    ],
+    {
+      activeThreadId: null,
+      pendingQuestions: ["card"],
+      pendingQuestionPrompts: {
+        card: "Approve PR: Roll out status line cleanup",
+      },
+      analysis: {
+        card: {
+          recap: "Old turn detail that should not show",
+          state: "complete",
+          ask: null,
+          goal: "Keep Up Next status lines short",
+          revision: 100,
+          at: 100,
+          model: "m",
+        },
+      },
+    },
+  );
+  const band = await slot.findByRole("region", { name: "Up Next" });
+  expect(
+    within(band).getByText("Approve PR: Roll out status line cleanup"),
+  ).toBeTruthy();
+  expect(
+    within(band).queryByText("Keep Up Next status lines short"),
+  ).toBeNull();
   slot.lifecycle.unmount();
 });

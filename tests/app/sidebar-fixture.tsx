@@ -73,6 +73,8 @@ export async function mount(
     realtime?: boolean;
     analysis?: Record<string, unknown>;
     recaps?: Record<string, unknown>;
+    pendingQuestions?: string[];
+    pendingQuestionPrompts?: Record<string, string>;
     pendingSuggestions?: number;
     /** Extra RPC handlers, such as the organizing suggestions'. */
     rpc?: Record<string, (input: unknown) => unknown>;
@@ -214,6 +216,8 @@ export async function mount(
         ...emptyState(),
         analysis: options.analysis ?? {},
         pendingSuggestions: options.pendingSuggestions ?? 0,
+        pendingQuestions: options.pendingQuestions ?? [],
+        pendingQuestionPrompts: options.pendingQuestionPrompts ?? {},
         recaps: options.recaps ?? {},
         order: {
           workstreams: [...order.workstreams],
