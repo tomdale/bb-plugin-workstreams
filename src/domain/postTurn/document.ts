@@ -1861,7 +1861,7 @@ function briefText(brief: BriefDocument): string[] {
             .map((p) =>
               richMarkdown(p)
                 .split("\n")
-                .map((l) => `> ${l}`)
+                .map((l) => (l ? `> ${l}` : ">"))
                 .join("\n"),
             )
             .join("\n>\n");

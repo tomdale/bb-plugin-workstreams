@@ -38,6 +38,19 @@ const channelThreadBrief: BriefDocument = {
       ],
     },
     {
+      type: "excerpt",
+      format: "quote",
+      label: "Draft Slack reply in #security-triage",
+      paragraphs: [
+        [
+          "Took a look at PR #482 before merging:\n• Webhook route strips bypass cookies cleanly\n• Catch-all proxy route still calls ",
+          { code: "forwardRequest" },
+          " directly\n  • Caller bypass headers and upstream cookies still pass through",
+        ],
+        "Happy to approve once header stripping moves into the shared helper.",
+      ],
+    },
+    {
       type: "findings",
       title: "Blocking exposure",
       items: [

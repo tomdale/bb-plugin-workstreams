@@ -1693,7 +1693,7 @@ function ExcerptModule({
             <p
               key={i}
               {...{ [PATH]: `${path}.paragraphs[${i}]` }}
-              className="m-0 max-w-[58ch] [text-wrap:pretty]"
+              className="m-0 max-w-[58ch] whitespace-pre-wrap [text-wrap:pretty]"
             >
               <Rich text={paragraph} />
             </p>

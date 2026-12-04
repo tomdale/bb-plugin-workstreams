@@ -704,4 +704,54 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "renders single-newline lines and nested indentation on separate visual lines in quote excerpts",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      const quoteParagraph = page
+        .locator('[data-doc-excerpt-format="quote"] [data-doc-excerpt-quote] p')
+        .first();
+      await quoteParagraph.waitFor();
+      const layout = await quoteParagraph.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const lineHeight = parseFloat(cs.lineHeight);
+        const rectOfSubstring = (needle: string) => {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let node: Node | null;
+          while ((node = walker.nextNode())) {
+            const text = node.textContent ?? "";
+            const idx = text.indexOf(needle);
+            if (idx === -1) continue;
+            const range = document.createRange();
+            range.setStart(node, idx);
+            range.setEnd(node, idx + needle.length);
+            const rect = range.getBoundingClientRect();
+            return { x: rect.left, y: rect.top };
+          }
+          return null;
+        };
+        return {
+          whiteSpace: cs.whiteSpace,
+          height: el.getBoundingClientRect().height,
+          lineHeight,
+          intro: rectOfSubstring("Took a look"),
+          bullet1: rectOfSubstring("• Webhook route"),
+          bullet2: rectOfSubstring("• Catch-all proxy"),
+          nested: rectOfSubstring("• Caller bypass"),
+        };
+      });
+      expect(layout.whiteSpace).toBe("pre-wrap");
+      expect(layout.height).toBeGreaterThanOrEqual(layout.lineHeight * 4 - 1);
+      expect(layout.intro).not.toBeNull();
+      expect(layout.bullet1).not.toBeNull();
+      expect(layout.bullet2).not.toBeNull();
+      expect(layout.nested).not.toBeNull();
+      expect(layout.bullet1!.y).toBeGreaterThan(layout.intro!.y + 10);
+      expect(layout.bullet2!.y).toBeGreaterThan(layout.bullet1!.y + 10);
+      expect(layout.nested!.y).toBeGreaterThan(layout.bullet2!.y + 10);
+      expect(layout.nested!.x).toBeGreaterThan(layout.bullet2!.x + 3);
+    },
+    60_000,
+  );
 });

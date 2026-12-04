@@ -1075,6 +1075,71 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     ).not.toBeNull();
   });
 
+  it("preserves single newlines in quote excerpts and copies clean multi-line text", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { state: "review", headline: "Drafted multi-line Slack reply" },
+      modules: [
+        {
+          type: "excerpt",
+          format: "quote",
+          label: "Draft Slack reply in #ops",
+          paragraphs: [
+            [
+              "Quick status update:\n• Shipped ",
+              { code: "retry()" },
+              "\n  • Backoff capped at 30s\n• Watching metrics",
+            ],
+            "Ping me if anything looks off.",
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(
+        target.querySelector('[data-doc-excerpt-format="quote"]'),
+      ).not.toBeNull(),
+    );
+
+    const quoteExcerpt = target.querySelector(
+      '[data-doc-excerpt-format="quote"]',
+    )!;
+    const paragraphs = quoteExcerpt.querySelectorAll(
+      "[data-doc-excerpt-quote] p",
+    );
+    expect(paragraphs).toHaveLength(2);
+    for (const p of paragraphs) {
+      expect(p.classList.contains("whitespace-pre-wrap")).toBe(true);
+    }
+    expect(paragraphs[0]!.textContent).toBe(
+      "Quick status update:\n• Shipped retry()\n  • Backoff capped at 30s\n• Watching metrics",
+    );
+    expect(paragraphs[0]!.querySelector("code")?.textContent).toBe("retry()");
+    expect(paragraphs[1]!.textContent).toBe("Ping me if anything looks off.");
+
+    const copyButton = quoteExcerpt.querySelector<HTMLButtonElement>("button");
+    expect(copyButton).not.toBeNull();
+    fireEvent.click(copyButton!);
+    expect(writeText).toHaveBeenCalledWith(
+      [
+        "Quick status update:",
+        "• Shipped `retry()`",
+        "  • Backoff capped at 30s",
+        "• Watching metrics",
+        "",
+        "Ping me if anything looks off.",
+      ].join("\n"),
+    );
+  });
+
   it("renders inline verification images strip with lightbox and error fallback", async () => {
     const target = row(T1);
     const brief = {

@@ -6,6 +6,7 @@ import {
   checksSummary,
   DOCUMENT_LIMITS,
   documentText,
+  excerptCopyText,
   foldedTotals,
   isBriefDocument,
   validateDocument,
@@ -1228,6 +1229,54 @@ describe("checkBriefCompleteness", () => {
         ],
       }).ok,
     ).toBe(false);
+  });
+
+  it("preserves single newlines and nested indentation in quote excerpt copy and markdown text", () => {
+    const quoteMod = {
+      type: "excerpt" as const,
+      format: "quote" as const,
+      label: "Draft Slack reply",
+      paragraphs: [
+        [
+          "Quick update on the rollout:\n• Shipped ",
+          { code: "migrate()" },
+          "\n  • Backfill finishes tonight\n• Monitoring error rates",
+        ],
+        "Let me know if anything looks off.\n\nThanks!",
+      ],
+    };
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [quoteMod],
+    };
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    expect(excerptCopyText(quoteMod)).toBe(
+      [
+        "Quick update on the rollout:",
+        "• Shipped `migrate()`",
+        "  • Backfill finishes tonight",
+        "• Monitoring error rates",
+        "",
+        "Let me know if anything looks off.",
+        "",
+        "Thanks!",
+      ].join("\n"),
+    );
+    expect(documentText(brief)).toBe(
+      [
+        "Draft Slack reply",
+        "",
+        "> Quick update on the rollout:",
+        "> • Shipped `migrate()`",
+        ">   • Backfill finishes tonight",
+        "> • Monitoring error rates",
+        ">",
+        "> Let me know if anything looks off.",
+        ">",
+        "> Thanks!",
+      ].join("\n"),
+    );
   });
 
   it("validates inline verification images modules and rejects non-raster files", () => {
