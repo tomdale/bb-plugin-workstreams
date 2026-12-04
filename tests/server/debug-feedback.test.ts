@@ -1,0 +1,219 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeWorld } from "./fake-bb.ts";
+import type { PrefsPatch } from "../../src/domain/prefs.ts";
+
+type World = Awaited<ReturnType<typeof fakeWorld>>;
+let world: World | null = null;
+afterEach(async () => {
+  await world?.harness.lifecycle.dispose();
+  world = null;
+});
+
+async function setup(options: Parameters<typeof fakeWorld>[0] = {}) {
+  world = await fakeWorld(options);
+  const w = world;
+  const rpc = <T>(method: string, input: unknown = null) =>
+    w.harness.behavior.callRpc(method, input) as Promise<T>;
+  return { w, rpc };
+}
+
+describe("debug feedback RPCs", () => {
+  it("auto-selects bb-plugin-workstreams project and Workstreams Plugin workstream and spawns a new worktree", async () => {
+    const pluginProject = {
+      id: "proj_ws_plugin",
+      name: "bb-plugin-workstreams",
+      kind: "standard" as const,
+      gitRemoteUrl: null,
+      createdAt: 1,
+      updatedAt: 1,
+      sources: [
+        {
+          id: "src_1",
+          projectId: "proj_ws_plugin",
+          hostId: "host_mac",
+          type: "local_path" as const,
+          path: "/Users/tom/Code/Repos/bb-plugin-workstreams/main",
+          isDefault: true,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      ],
+    };
+
+    const { w, rpc } = await setup({
+      extraProjects: [pluginProject],
+    });
+
+    const source = w.addThread("thr_source", {
+      title: "Debugging sidebar overlap",
+      projectId: "proj_1",
+    });
+    const ws = await rpc<{ workstream: { id: string } }>("workstreamCreate", {
+      name: "Workstreams Plugin",
+      description: "BB Workstreams plugin",
+    });
+    await rpc("workstreamUpdate", {
+      workstreamId: ws.workstream.id,
+      projectId: "proj_ws_plugin",
+    });
+
+    const target = await rpc<{
+      projectId: string | null;
+      projectName: string | null;
+      workstreamId: string | null;
+      workstreamName: string | null;
+      error: string | null;
+    }>("debugFeedbackTarget");
+    expect(target).toEqual({
+      projectId: "proj_ws_plugin",
+      projectName: "bb-plugin-workstreams",
+      workstreamId: ws.workstream.id,
+      workstreamName: "Workstreams Plugin",
+      error: null,
+    });
+
+    const result = await rpc<{
+      threadId: string;
+      projectId: string;
+      workstreamId: string | null;
+    }>("debugFeedback", {
+      threadId: source.id,
+      message: "The sticky goal header overlaps the top banner.",
+      screenshots: [
+        {
+          path: ".bb/attachments/proj_ws_plugin/clip.png",
+          name: "workstreams-clip.png",
+          width: 800,
+          height: 500,
+          kind: "clip",
+          sourceProjectId: "proj_ws_plugin",
+        },
+      ],
+      clientContext: {
+        pathname: "/threads/thr_source",
+        viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+        theme: "dark",
+        visibleSurfaces: ["sticky-goal-header", "recap-card"],
+      },
+    });
+
+    expect(result).toEqual({
+      threadId: "spawn1",
+      projectId: "proj_ws_plugin",
+      workstreamId: ws.workstream.id,
+    });
+
+    expect(w.spawned).toHaveLength(1);
+    const spawned = w.spawned[0]!;
+    expect(spawned).toMatchObject({
+      projectId: "proj_ws_plugin",
+      title: "Feedback: The sticky goal header overlaps the top banner.",
+      environment: {
+        type: "host",
+        hostId: "host_mac",
+        workspace: {
+          type: "managed-worktree",
+          baseBranch: { kind: "default" },
+        },
+      },
+    });
+
+    const input = spawned.input as {
+      type: string;
+      text?: string;
+      path?: string;
+    }[];
+    expect(input).toHaveLength(2);
+    expect(input[0]!.type).toBe("text");
+    expect(input[0]!.text).toContain(
+      "The sticky goal header overlaps the top banner.",
+    );
+    expect(input[0]!.text).toContain("@thread:thr_source");
+    expect(input[0]!.text).toContain("sticky-goal-header, recap-card");
+    expect(input[0]!.text).toContain(
+      "workstreams-clip.png (window clip, 800×500)",
+    );
+    expect(input[1]).toEqual({
+      type: "localImage",
+      path: ".bb/attachments/proj_ws_plugin/clip.png",
+    });
+
+    const tree = await rpc<{
+      assignments: Record<
+        string,
+        { workstreamId: string | null; provenance: string }
+      >;
+    }>("tree");
+    expect(tree.assignments.spawn1).toMatchObject({
+      workstreamId: ws.workstream.id,
+      provenance: "manual",
+    });
+  });
+
+  it("respects explicit debugProjectId and debugWorkstreamId overrides and falls back to project-default when no source host exists", async () => {
+    const prefs: PrefsPatch = {
+      advanced: { debugProjectId: "proj_other" },
+    };
+    const { w, rpc } = await setup({ prefs });
+
+    const chosenWs = await rpc<{ workstream: { id: string } }>(
+      "workstreamCreate",
+      { name: "Custom Debug Queue", description: "" },
+    );
+    await rpc("setPrefs", {
+      patch: { advanced: { debugWorkstreamId: chosenWs.workstream.id } },
+    });
+
+    w.addThread("thr_src", { title: "Some thread", projectId: "proj_1" });
+
+    const res = await rpc<{
+      threadId: string;
+      projectId: string;
+      workstreamId: string | null;
+    }>("debugFeedback", {
+      threadId: "thr_src",
+      message: "Why was this thread not auto-titled?",
+    });
+
+    expect(res.projectId).toBe("proj_other");
+    expect(res.workstreamId).toBe(chosenWs.workstream.id);
+    expect(w.spawned[0]).toMatchObject({
+      projectId: "proj_other",
+      environment: { type: "project-default" },
+    });
+  });
+
+  it("returns an actionable error from debugFeedbackTarget when no debug project can be resolved", async () => {
+    const { rpc } = await setup();
+    const target = await rpc<{
+      projectId: string | null;
+      error: string | null;
+    }>("debugFeedbackTarget");
+    expect(target.projectId).toBeNull();
+    expect(target.error).toMatch(/debug threads project/i);
+  });
+
+  it("refuses feedback thread spawn while a spend cap is active", async () => {
+    const { w, rpc } = await setup({
+      prefs: {
+        advanced: { debugProjectId: "proj_other" },
+        usage: { hourCallsCap: 1 },
+      },
+    });
+    w.addThread("thr_src", { title: "Some thread", projectId: "proj_1" });
+
+    await rpc("debugFeedback", {
+      threadId: "thr_src",
+      message: "First report",
+    });
+    expect(w.spawned).toHaveLength(1);
+
+    await expect(
+      rpc("debugFeedback", {
+        threadId: "thr_src",
+        message: "Second report",
+      }),
+    ).rejects.toThrow();
+    expect(w.spawned).toHaveLength(1);
+  });
+});

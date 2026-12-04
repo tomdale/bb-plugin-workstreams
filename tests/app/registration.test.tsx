@@ -229,7 +229,7 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     slots.experimental_threadHeaderAction.mock.calls.map(
       ([action]) => action.id,
     ),
-  ).toEqual(["pin", "snooze", "archive"]);
+  ).toEqual(["debug-feedback", "pin", "snooze", "archive"]);
   expect(
     slots.experimental_threadAction.mock.calls.map(([action]) => action.id),
   ).toEqual([

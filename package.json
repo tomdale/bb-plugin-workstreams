@@ -22,7 +22,8 @@
         "pr-closed": "./assets/pr-closed.svg",
         "check-passed": "./assets/check-passed.svg",
         "check-failed": "./assets/check-failed.svg",
-        "git-commit": "./assets/git-commit.svg"
+        "git-commit": "./assets/git-commit.svg",
+        "crop": "./assets/crop.svg"
       }
     },
     "server": "./src/server/index.ts",

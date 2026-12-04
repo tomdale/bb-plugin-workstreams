@@ -24,6 +24,8 @@ import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
 /** What the debug UI shows, each with its own switch. */
 const SURFACES = [
   "Inspect buttons",
+  "Debug thread buttons",
+  "Feedback composer",
   "Show model traces",
   "Composer routing diagnostics",
   "Reply diagnostics",

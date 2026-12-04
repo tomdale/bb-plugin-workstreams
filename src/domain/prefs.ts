@@ -298,10 +298,21 @@ const GROUPS = {
      */
     debugDiscuss: [z.boolean(), true],
     /**
+     * The thread header button and shortcut that open the feedback composer
+     * for reporting or diagnosing a Workstreams issue from any thread.
+     */
+    debugFeedback: [z.boolean(), true],
+    /**
      * The project a debug thread starts in, so its agent can read the prompts
-     * and code it is asked about; "" uses the home project.
+     * and code it is asked about; "" uses `bb-plugin-workstreams` when present,
+     * else the worker project.
      */
     debugProjectId: [z.string(), ""],
+    /**
+     * The workstream a debug or feedback thread starts in; "" picks the
+     * workstream associated with the debug project, else Workstreams Plugin.
+     */
+    debugWorkstreamId: [z.string(), ""],
   },
 } as const satisfies Record<
   string,

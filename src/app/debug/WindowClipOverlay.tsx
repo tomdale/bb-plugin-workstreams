@@ -1,0 +1,145 @@
+/**
+ * Full-window crosshair overlay for clipping a screenshot of the current BB
+ * window. Drag to select a region, click "Full window" to capture the whole
+ * viewport, or press Escape to cancel and return to the feedback composer.
+ */
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { usePortalScopeProps } from "@/lib/portal-scope";
+import type { ClipRect } from "./windowClip.ts";
+
+const MIN_SELECTION_PX = 12;
+
+type Point = { x: number; y: number };
+
+function normalizeRect(start: Point, current: Point): ClipRect {
+  const x = Math.min(start.x, current.x);
+  const y = Math.min(start.y, current.y);
+  const width = Math.abs(current.x - start.x);
+  const height = Math.abs(current.y - start.y);
+  return { x, y, width, height };
+}
+
+export function WindowClipOverlay({
+  onSelect,
+  onFullWindow,
+  onCancel,
+}: {
+  onSelect: (rect: ClipRect) => void;
+  onFullWindow: () => void;
+  onCancel: () => void;
+}) {
+  const portalScope = usePortalScopeProps();
+  const [start, setStart] = useState<Point | null>(null);
+  const [current, setCurrent] = useState<Point | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onCancel]);
+
+  const rect = start && current ? normalizeRect(start, current) : null;
+
+  const content = (
+    <div
+      {...portalScope}
+      data-ws-feedback-capture-ignore="true"
+      data-ws-clip-overlay=""
+      role="region"
+      aria-label="Clip window screenshot"
+      className="fixed inset-0 z-[70] cursor-crosshair select-none touch-none"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        if (toolbarRef.current?.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        const point = { x: event.clientX, y: event.clientY };
+        setStart(point);
+        setCurrent(point);
+      }}
+      onPointerMove={(event) => {
+        if (!start) return;
+        setCurrent({ x: event.clientX, y: event.clientY });
+      }}
+      onPointerUp={(event) => {
+        if (!start) return;
+        const end = { x: event.clientX, y: event.clientY };
+        const finalRect = normalizeRect(start, end);
+        setStart(null);
+        setCurrent(null);
+        if (
+          finalRect.width >= MIN_SELECTION_PX &&
+          finalRect.height >= MIN_SELECTION_PX
+        ) {
+          onSelect(finalRect);
+        }
+      }}
+    >
+      {/* Dimmed backdrop while idle; while dragging, the cutout's box-shadow dims everything outside it. */}
+      {!rect ? (
+        <div className="pointer-events-none fixed inset-0 bg-foreground/20 dark:bg-background/60" />
+      ) : null}
+
+      {rect ? (
+        <div
+          data-ws-clip-selection=""
+          className="pointer-events-none fixed rounded-[2px] border border-ring shadow-[0_0_0_9999px_color-mix(in_oklab,var(--foreground)_22%,transparent)] dark:shadow-[0_0_0_9999px_color-mix(in_oklab,var(--background)_65%,transparent)] ring-1 ring-background/70"
+          style={{
+            left: rect.x,
+            top: rect.y,
+            width: rect.width,
+            height: rect.height,
+          }}
+        >
+          {rect.width >= 44 && rect.height >= 24 ? (
+            <span className="absolute -bottom-6 right-0 rounded bg-popover/95 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-popover-foreground shadow-sm border border-border">
+              {Math.round(rect.width)} × {Math.round(rect.height)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Compact top HUD matching BB popover chrome */}
+      <div
+        ref={toolbarRef}
+        className="fixed top-4 left-1/2 z-10 flex -translate-x-1/2 cursor-default items-center gap-2 rounded-lg border border-border bg-popover/95 px-3 py-1.5 text-xs text-popover-foreground shadow-lg backdrop-blur-sm"
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className="text-muted-foreground">Drag to clip a region</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-6 px-2 text-xs"
+          onClick={() => onFullWindow()}
+        >
+          Full window
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+          aria-label="Cancel window clip"
+          onClick={() => onCancel()}
+        >
+          <Icon name="Close" className="size-3.5" aria-hidden />
+          <span>Cancel</span>
+        </Button>
+      </div>
+    </div>
+  );
+
+  if (typeof document === "undefined") return null;
+  return createPortal(content, document.body);
+}

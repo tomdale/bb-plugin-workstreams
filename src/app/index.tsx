@@ -58,6 +58,12 @@ import {
 import { PullRequestsRealtime } from "./pullRequests/store.ts";
 import { StreamDeckBridge } from "./upNext/StreamDeckBridge.tsx";
 import { DebugCommandBridge, toggleDebugUi } from "./debug/DebugCommand.tsx";
+import { DebugFeedbackOverlay } from "./debug/FeedbackDialog.tsx";
+import { FeedbackHeaderAction } from "./debug/FeedbackHeaderAction.tsx";
+import {
+  isDebugFeedbackAvailable,
+  openDebugFeedback,
+} from "./debug/feedbackStore.ts";
 import {
   ThreadContextDebugSection,
   ThreadInfoDebugSection,
@@ -187,6 +193,10 @@ export default definePluginApp((app) => {
     component: DebugCommandBridge,
   });
   app.slots.experimental_appOverlay({
+    id: "debug-feedback",
+    component: DebugFeedbackOverlay,
+  });
+  app.slots.experimental_appOverlay({
     id: "trace-inspector",
     component: TraceInspectorOverlay,
   });
@@ -229,6 +239,11 @@ export default definePluginApp((app) => {
     component: HomeSection,
   });
   app.slots.experimental_threadHeaderAction?.({
+    id: "debug-feedback",
+    title: "Workstreams feedback",
+    component: FeedbackHeaderAction,
+  });
+  app.slots.experimental_threadHeaderAction?.({
     id: "pin",
     title: "Pin",
     component: PinHeaderAction,
@@ -266,6 +281,16 @@ export default definePluginApp((app) => {
     id: "toggle-debug-mode",
     title: "Workstreams: toggle debug UI",
     run: () => toggleDebugUi(),
+  });
+  app.commands.register({
+    id: "debug-feedback",
+    title: "Workstreams: report feedback for this thread",
+    defaultShortcut: { key: "b", mod: true, alt: true },
+    isAvailable: ({ threadId }) =>
+      threadId !== null && isDebugFeedbackAvailable(),
+    run: ({ threadId }) => {
+      if (threadId !== null) openDebugFeedback(threadId);
+    },
   });
   app.commands.register({
     id: "wake-thread",

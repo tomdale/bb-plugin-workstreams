@@ -1794,18 +1794,20 @@ Workstreams → Usage** or on the Usage page, or when you raise the threshold;
 Workstreams then catches up on what it deferred, except enhanced responses for
 messages that arrived meanwhile.
 
-| Section      | Setting                          | Default          | Details                                                                                                                                                 |
-| ------------ | -------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Advanced** | **Worker project**               | `First project`  | Where Workstreams' own background threads run when a model call runs as a BB thread. **First project** uses the first project BB lists.                 |
-| **Advanced** | **Record model traces**          | `On`             | Saves each model call's prompt, reasoning, and response as a redacted model trace (`7` days / `1,000` records), whether or not the debug UI is showing. |
-| **Advanced** | **Debug UI**                     | `Off`            | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                  |
-| **Advanced** | **Inspect buttons**              | `On`             | The bug button on rows and banners that opens the model traces behind a decision.                                                                       |
-| **Advanced** | **Debug thread buttons**         | `On`             | The beaker button beside an AI-generated result: it starts a thread carrying that result and the model calls behind it.                                 |
-| **Advanced** | **Show model traces**            | `On`             | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
-| **Advanced** | **Composer routing diagnostics** | `On`             | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                |
-| **Advanced** | **Reply diagnostics**            | `On`             | **Raw agent output** and reply syntax diagnosis on assistant replies.                                                                                   |
-| **Advanced** | **Thread Info and context card** | `On`             | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                            |
-| **Advanced** | **Debug threads project**        | `Worker project` | Where those debug threads start, so their agent can read the prompts and code behind the result.                                                        |
+| Section      | Setting                          | Default         | Details                                                                                                                                                 |
+| ------------ | -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Advanced** | **Worker project**               | `First project` | Where Workstreams' own background threads run when a model call runs as a BB thread. **First project** uses the first project BB lists.                 |
+| **Advanced** | **Record model traces**          | `On`            | Saves each model call's prompt, reasoning, and response as a redacted model trace (`7` days / `1,000` records), whether or not the debug UI is showing. |
+| **Advanced** | **Debug UI**                     | `Off`           | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                  |
+| **Advanced** | **Inspect buttons**              | `On`            | The bug button on rows and banners that opens the model traces behind a decision.                                                                       |
+| **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread carrying that result and the model calls behind it.                                 |
+| **Advanced** | **Feedback composer**            | `On`            | The bug button in any thread's title bar and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.                 |
+| **Advanced** | **Show model traces**            | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
+| **Advanced** | **Composer routing diagnostics** | `On`            | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                |
+| **Advanced** | **Reply diagnostics**            | `On`            | **Raw agent output** and reply syntax diagnosis on assistant replies.                                                                                   |
+| **Advanced** | **Thread Info and context card** | `On`            | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                            |
+| **Advanced** | **Debug threads project**        | `Automatic`     | Where debug and feedback threads start. **Automatic** picks `bb-plugin-workstreams` when BB knows it, else the worker project.                          |
+| **Advanced** | **Debug threads workstream**     | `Automatic`     | Which workstream a feedback thread starts in. **Automatic** picks the workstream linked to the debug project.                                           |
 
 ### Gateway vs. provider worker models
 
@@ -2026,6 +2028,17 @@ What the UI shows:
   suggestion becomes a conversation with the context to name the prompt or code
   change, and `bb workstreams trace <id>` reprints any call it names. The thread
   starts a turn at once, so it spends tokens like any other thread.
+- **Feedback composer:** Click the bug button in any thread's title bar, run
+  **Workstreams: report feedback for this thread**, or press `⌘⌥B`
+  (`Ctrl+Alt+B`) to open a feedback dialog for the current thread. Type a bug
+  report or question, optionally click **Clip window** to drag-select a region
+  or capture the full BB window as a PNG screenshot (or paste and attach images
+  directly), and submit. Workstreams uploads the screenshots, starts a new
+  thread in a fresh git worktree of the **debug threads project** (defaulting to
+  `bb-plugin-workstreams`) assigned to the **debug threads workstream**, and
+  sends your message along with the source thread's BB state, workstream
+  assignment, latest analysis and recap, linked pull requests, recent activity,
+  recent model trace IDs, and client viewport details.
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.

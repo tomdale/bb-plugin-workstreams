@@ -149,6 +149,12 @@ export async function fakeWorld(
     beforeActivate?: (
       host: Awaited<ReturnType<typeof createInitializedTestPluginHost>>,
     ) => void;
+    /** Extra BB projects visible to `sdk.projects.list()` in addition to the default four. */
+    extraProjects?: {
+      id: string;
+      name: string;
+      sources?: readonly Record<string, unknown>[];
+    }[];
     /** Preferences the world starts with, as the settings view would save them. */
     prefs?: PrefsPatch;
     send?: (args: Record<string, unknown>) => Promise<void>;
@@ -205,9 +211,18 @@ export async function fakeWorld(
   const hostStatuses = new Map<string, string>();
   /** The machine each environment runs on; absent: `host_1`. */
   const environmentHosts = new Map<string, string>();
-  const projects = ["proj_1", "proj_home", "proj_other", "proj_personal"].map(
-    (id) => ({ id, name: "Zebracorn", sources: [] }),
-  );
+  const projects = [
+    ...["proj_1", "proj_home", "proj_other", "proj_personal"].map((id) => ({
+      id,
+      name: "Zebracorn",
+      sources: [] as readonly Record<string, unknown>[],
+    })),
+    ...(options.extraProjects ?? []).map((project) => ({
+      id: project.id,
+      name: project.name,
+      sources: project.sources ?? [],
+    })),
+  ];
   const workerCalls: Record<string, unknown>[] = [];
   const markedUnread: string[] = [];
   /** Each environment's pull request attention; null or absent: none. */

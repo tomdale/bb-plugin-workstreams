@@ -4,6 +4,9 @@
  * made elsewhere.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { registerCli } from "./cli.ts";
@@ -34,8 +37,15 @@ import { WorkstreamStore, workstreamBasis } from "./workstreams.ts";
 import { WorkstreamColors } from "./workstreamColors.ts";
 import { ComposedDrafts, type ComposedIdentity } from "./composed-drafts.ts";
 import {
+  debugFeedbackMessage,
+  debugFeedbackTitle,
+  type FeedbackDiagnosticSnapshot,
+  type FeedbackScreenshot,
+} from "../domain/debug-feedback.ts";
+import {
   workstreamAncestors,
   takesThreads,
+  type Workstream,
   type WorkstreamAssignment,
 } from "../domain/workstreams.ts";
 import { assignmentEvidence, threadEvidence } from "./evidence.ts";
@@ -458,24 +468,170 @@ export default async function plugin(bb: BbPluginApi) {
   const projectName = async (projectId: string): Promise<string | null> =>
     (await bb.sdk.projects.list()).find((p) => p.id === projectId)?.name ??
     null;
+  const pluginVersion = (() => {
+    try {
+      const pkgPath = resolve(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../package.json",
+      );
+      const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as {
+        version?: unknown;
+      };
+      return typeof parsed.version === "string" ? parsed.version : "unknown";
+    } catch {
+      return "unknown";
+    }
+  })();
+
+  type ListedProject = Awaited<ReturnType<typeof bb.sdk.projects.list>>[number];
+
+  const isWorkstreamsPluginProject = (project: ListedProject): boolean => {
+    if (project.name.trim().toLowerCase() === "bb-plugin-workstreams")
+      return true;
+    const sources = (
+      project as { sources?: readonly { path?: string }[] | undefined }
+    ).sources;
+    return (
+      sources?.some((source) =>
+        /(?:^|[\\/])bb-plugin-workstreams(?:[\\/]main)?$/i.test(
+          source.path?.trim() ?? "",
+        ),
+      ) ?? false
+    );
+  };
+
   /**
    * The project a debug thread starts in: the one chosen for debug threads,
-   * else the worker project, else the only project there is.
+   * else `bb-plugin-workstreams` when BB knows it, else the worker project,
+   * else the only project there is.
    * The thread's agent reads the prompts and code the brief asks about, so a
    * project holding that source is the point of the setting.
    */
-  const debugProject = async (): Promise<string> => {
+  const resolveDebugProject = async (): Promise<ListedProject> => {
     const projects = await bb.sdk.projects.list();
     const prefs = currentPrefs();
     const debugProjectId = prefs.advanced.debugProjectId.trim();
-    for (const id of [debugProjectId, prefs.advanced.workerProjectId.trim()])
-      if (id && projects.some((project) => project.id === id)) return id;
-    if (projects.length === 1 && projects[0]) return projects[0].id;
+    if (debugProjectId) {
+      const chosen = projects.find((project) => project.id === debugProjectId);
+      if (chosen) return chosen;
+    } else {
+      const pluginProject = projects.find(isWorkstreamsPluginProject);
+      if (pluginProject) return pluginProject;
+    }
+    const workerProjectId = prefs.advanced.workerProjectId.trim();
+    if (workerProjectId) {
+      const worker = projects.find((project) => project.id === workerProjectId);
+      if (worker) return worker;
+    }
+    if (projects.length === 1 && projects[0]) return projects[0];
     throw new UserError(
       debugProjectId
         ? "That project isn't one BB knows. Choose another debug threads project in Settings → Workstreams → Advanced."
         : "Choose a debug threads project in Settings → Workstreams → Advanced, so a debug thread knows where to start.",
     );
+  };
+
+  /**
+   * The leaf workstream a debug or feedback thread starts in: the explicit
+   * setting, else a leaf workstream associated with the debug project, else a
+   * leaf workstream named for Workstreams.
+   */
+  const resolveDebugWorkstream = (projectId: string): Workstream | null => {
+    const all = workstreamStore.list();
+    const leaves = all.filter((ws) => takesThreads(ws.id, all));
+    const configured = currentPrefs().advanced.debugWorkstreamId.trim();
+    if (configured) {
+      const explicit = leaves.find((ws) => ws.id === configured);
+      if (explicit) return explicit;
+    }
+    const byProject = leaves.filter((ws) => ws.projectId === projectId);
+    if (byProject.length === 1 && byProject[0]) return byProject[0];
+    if (byProject.length > 1) {
+      const matching = byProject.find((ws) => /workstreams/i.test(ws.name));
+      if (matching) return matching;
+      return byProject[0] ?? null;
+    }
+    return (
+      leaves.find((ws) => /^workstreams\s+plugin$/i.test(ws.name.trim())) ??
+      leaves.find((ws) => /^workstreams$/i.test(ws.name.trim())) ??
+      leaves.find((ws) => /workstreams/i.test(ws.name)) ??
+      null
+    );
+  };
+
+  const sectionIdForWorkstream = (workstreamId: string): string | null => {
+    for (const [sectionId, boundId] of workstreamStore.sectionBindings()) {
+      if (boundId === workstreamId) return sectionId;
+    }
+    return null;
+  };
+
+  const spawnDebugThread = async (options: {
+    project: ListedProject;
+    title: string;
+    prompt?: string;
+    input?: Parameters<typeof bb.sdk.threads.spawn>[0]["input"];
+    worktree?: boolean;
+    workstream?: Workstream | null;
+  }): Promise<string> => {
+    usageGate.admit("debug-thread");
+    const started = Date.now();
+    let threadId: string | null = null;
+    try {
+      const sources = (
+        options.project as {
+          sources?: readonly { hostId?: string; isDefault?: boolean }[];
+        }
+      ).sources;
+      const defaultSource =
+        sources?.find((source) => source.isDefault) ?? sources?.[0];
+      const environment: Parameters<
+        typeof bb.sdk.threads.spawn
+      >[0]["environment"] =
+        options.worktree && defaultSource?.hostId
+          ? {
+              type: "host",
+              hostId: defaultSource.hostId,
+              workspace: {
+                type: "managed-worktree",
+                baseBranch: { kind: "default" },
+              },
+            }
+          : { type: "project-default" };
+      const sectionId = options.workstream
+        ? sectionIdForWorkstream(options.workstream.id)
+        : null;
+      const spawnBase = {
+        projectId: options.project.id,
+        environment,
+        title: options.title,
+        ...(sectionId ? { sectionId } : {}),
+      };
+      const thread = await bb.sdk.threads.spawn(
+        options.input !== undefined
+          ? { ...spawnBase, input: options.input }
+          : { ...spawnBase, prompt: options.prompt ?? "" },
+      );
+      threadId = thread.id;
+      if (options.workstream) {
+        workstreamStore.assign(threadId, options.workstream.id, {
+          provenance: "manual",
+        });
+        triggerOrganizer(0);
+        notify();
+      }
+      return threadId;
+    } finally {
+      usageGate.record(
+        threadTurnUsage({
+          at: started,
+          source: "debug-thread",
+          threadId,
+          status: threadId === null ? "failed" : "ok",
+          durationMs: Date.now() - started,
+        }),
+      );
+    }
   };
   /**
    * A workstream one of the analyses chose, applied under the source priority;
@@ -2786,30 +2942,189 @@ export default async function plugin(bb: BbPluginApi) {
      */
     debugThread: ({ title, message }) =>
       userFacing(async () => {
-        const projectId = await debugProject();
-        usageGate.admit("debug-thread");
-        const started = Date.now();
-        let threadId: string | null = null;
-        try {
-          const thread = await bb.sdk.threads.spawn({
-            projectId,
-            environment: { type: "project-default" },
-            title,
-            prompt: message,
-          });
-          threadId = thread.id;
-          return { threadId };
-        } finally {
-          usageGate.record(
-            threadTurnUsage({
-              at: started,
-              source: "debug-thread",
-              threadId,
-              status: threadId === null ? "failed" : "ok",
-              durationMs: Date.now() - started,
-            }),
-          );
+        const project = await resolveDebugProject();
+        const threadId = await spawnDebugThread({
+          project,
+          title,
+          prompt: message,
+        });
+        return { threadId };
+      }),
+    debugFeedbackTarget: async () => {
+      try {
+        const project = await resolveDebugProject();
+        const workstream = resolveDebugWorkstream(project.id);
+        const all = workstreamStore.list();
+        return {
+          projectId: project.id,
+          projectName: project.name,
+          workstreamId: workstream?.id ?? null,
+          workstreamName: workstream
+            ? workstreamPath(workstream.id, all)
+            : null,
+          error: null,
+        };
+      } catch (error) {
+        return {
+          projectId: null,
+          projectName: null,
+          workstreamId: null,
+          workstreamName: null,
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    debugFeedback: ({ threadId, message, screenshots, clientContext }) =>
+      userFacing(async () => {
+        const project = await resolveDebugProject();
+        const targetWorkstream = resolveDebugWorkstream(project.id);
+        const allWorkstreams = workstreamStore.list();
+        const liveThread = await bb.sdk.threads
+          .get({ threadId })
+          .catch(() => null);
+        const sourceProjectName = liveThread?.projectId
+          ? await projectName(liveThread.projectId)
+          : null;
+        const assignment = workstreamStore.assignment(
+          threadId,
+          liveThread?.parentThreadId ?? undefined,
+        );
+        const assignedWsPath = assignment.workstreamId
+          ? workstreamPath(assignment.workstreamId, allWorkstreams)
+          : null;
+        const assignedSectionId = assignment.workstreamId
+          ? sectionIdForWorkstream(assignment.workstreamId)
+          : (liveThread?.sectionId ?? null);
+        const analysis = analyzer.get(threadId) ?? null;
+        const storedRecap = recaps.get(threadId);
+        const snoozeRow = snoozes.all()[threadId];
+        const linkedPrs = tracker
+          .list()
+          .filter((pr) => pr.links.some((link) => link.threadId === threadId));
+        const activeWatches = prWatchStore.activeSummaries(threadId);
+        const pendingInteractions: string[] = [];
+        if (questions.pendingThreadIds().includes(threadId)) {
+          pendingInteractions.push("AskUserQuestion pending");
         }
+        const recentEntries = journal
+          .list({ threadId, external: true, limit: 8 })
+          .map((entry) => ({
+            id: entry.id,
+            at: entry.at,
+            action: entry.action,
+            source: entry.source,
+            status: entry.status,
+            rationale: entry.rationale,
+            detail: entry.detail ?? null,
+          }));
+        const recentTraces = traces.list({
+          link: { kind: "thread", ref: threadId },
+          limit: 10,
+        });
+        const prefs = currentPrefs();
+        const recapPrefs = loadRecapPrefs(db);
+        const prefsSummary = [
+          {
+            label: "Auto-title / suggestions",
+            value: `${prefs.threads.autoTitle ? "on" : "off"} / ${prefs.organize.suggestions ? "on" : "off"}`,
+          },
+          {
+            label: "Recap",
+            value: `required=${recapPrefs.required ? "on" : "off"}, layout=${recapPrefs.layout}`,
+          },
+          {
+            label: "Debug recording / UI",
+            value: `${prefs.advanced.debugRecord ? "on" : "off"} / ${prefs.advanced.debugUi ? "on" : "off"}`,
+          },
+          {
+            label: "Models (start / turn-end / organize)",
+            value: `${prefs.analysis.newThreadModel.model} / ${prefs.analysis.turnEndModel.model} / ${prefs.organize.suggestionModel.model}`,
+          },
+        ];
+        const envRecord = liveThread?.environmentId
+          ? await bb.sdk.environments
+              .get({ environmentId: liveThread.environmentId })
+              .catch(() => null)
+          : null;
+        const shots: readonly FeedbackScreenshot[] = screenshots ?? [];
+        const snapshot: FeedbackDiagnosticSnapshot = {
+          capturedAt: Date.now(),
+          pluginVersion,
+          thread: {
+            id: threadId,
+            title: liveThread ? displayTitle(liveThread) : null,
+            projectId: liveThread?.projectId ?? null,
+            projectName: sourceProjectName,
+            parentThreadId: liveThread?.parentThreadId ?? null,
+            status: liveThread?.status ?? null,
+            pinned: liveThread ? liveThread.pinnedAt !== null : null,
+            archived: liveThread ? liveThread.archivedAt !== null : null,
+            branchName: envRecord?.branchName ?? null,
+            environmentPath: envRecord?.path ?? null,
+          },
+          assignment,
+          workstreamPath: assignedWsPath,
+          sectionId: assignedSectionId,
+          analysis,
+          recap: storedRecap
+            ? {
+                recap: storedRecap.recap,
+                source: analysis?.reported ? "reported" : "inferred",
+                at: analysis?.at ?? Date.now(),
+                dismissed: storedRecap.dismissed,
+              }
+            : null,
+          snooze: snoozeRow
+            ? {
+                until: snoozeRow.until,
+                label: snoozeRow.until === null ? "Indefinitely" : "Until time",
+                reason: snoozeRow.pr ? `PR ${snoozeRow.pr}` : null,
+              }
+            : null,
+          pendingInteractions,
+          pullRequests: linkedPrs.map((pr) => ({
+            label: `${pr.repository}#${pr.number}`,
+            title: pr.title || `PR #${pr.number}`,
+            status: pr.status,
+            url: pr.url,
+          })),
+          watches: activeWatches.map((watch) => ({
+            prLabel: watch.url,
+            events: watch.events,
+            note: watch.note,
+          })),
+          recentEntries,
+          recentTraces,
+          prefsSummary,
+          client: clientContext ?? null,
+          screenshots: shots,
+        };
+
+        const title = debugFeedbackTitle(message, snapshot.thread.title);
+        const promptText = debugFeedbackMessage(message, snapshot);
+        const input: Parameters<typeof bb.sdk.threads.spawn>[0]["input"] = [
+          { type: "text", text: promptText, mentions: [] },
+          ...shots.map((shot) => ({
+            type: "localImage" as const,
+            path: shot.path,
+            ...(shot.sourceProjectId && shot.sourceProjectId !== project.id
+              ? { sourceProjectId: shot.sourceProjectId }
+              : {}),
+          })),
+        ];
+
+        const createdThreadId = await spawnDebugThread({
+          project,
+          title,
+          input,
+          worktree: true,
+          workstream: targetWorkstream,
+        });
+        return {
+          threadId: createdThreadId,
+          projectId: project.id,
+          workstreamId: targetWorkstream?.id ?? null,
+        };
       }),
     usage: async ({ range }) =>
       buildUsageReport(usageReportDeps, range, Date.now()),

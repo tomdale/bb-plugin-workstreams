@@ -1,0 +1,376 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
+vi.mock("sonner", () => ({ toast }));
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import {
+  DebugFeedbackOverlay,
+  FeedbackDialog,
+} from "../../src/app/debug/FeedbackDialog.tsx";
+import { FeedbackHeaderAction } from "../../src/app/debug/FeedbackHeaderAction.tsx";
+import {
+  isDebugFeedbackAvailable,
+  openDebugFeedback,
+  type FeedbackOpenRequest,
+} from "../../src/app/debug/feedbackStore.ts";
+
+beforeEach(() => {
+  window.localStorage.clear();
+  toast.mockClear();
+  toast.error.mockClear();
+  if (!URL.createObjectURL) {
+    URL.createObjectURL = vi.fn(() => "blob:mock-preview");
+  }
+  if (!URL.revokeObjectURL) {
+    URL.revokeObjectURL = vi.fn();
+  }
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+const prefs = (advanced: Record<string, unknown>) => ({
+  prefs: {
+    sidebar: { showUpNext: true, showRecent: true, recentLimit: 5 },
+    threads: { autoTitle: true },
+    newWork: { organizeAsYouWrite: true },
+    advanced: {
+      hostId: "",
+      debugUi: false,
+      debugFeedback: true,
+      ...advanced,
+    },
+  },
+});
+
+const targetResponse = {
+  projectId: "proj_ws_plugin",
+  projectName: "bb-plugin-workstreams",
+  workstreamId: "ws_plugin",
+  workstreamName: "Workstreams Plugin",
+  error: null,
+};
+
+describe("FeedbackHeaderAction & command bridge", () => {
+  it("hides the header button when Debug UI or Feedback composer is off", async () => {
+    const off = renderSlot(
+      { component: FeedbackHeaderAction },
+      { threadId: "thr_1", projectId: "proj_1", isCompactViewport: false },
+      {
+        settings: {},
+        rpc: {
+          prefs: () => prefs({ debugUi: false, debugFeedback: true }),
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(off.inspection.rpcCalls.some((c) => c.method === "prefs")).toBe(
+        true,
+      ),
+    );
+    expect(
+      off.queryByRole("button", { name: "Workstreams feedback" }),
+    ).toBeNull();
+    off.unmount();
+
+    const narrowed = renderSlot(
+      { component: FeedbackHeaderAction },
+      { threadId: "thr_1", projectId: "proj_1", isCompactViewport: false },
+      {
+        settings: {},
+        rpc: {
+          prefs: () => prefs({ debugUi: true, debugFeedback: false }),
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        narrowed.inspection.rpcCalls.some((c) => c.method === "prefs"),
+      ).toBe(true),
+    );
+    expect(
+      narrowed.queryByRole("button", { name: "Workstreams feedback" }),
+    ).toBeNull();
+  });
+
+  it("shows the header button when Debug UI and Feedback composer are on and opens the composer", async () => {
+    function Harness() {
+      return (
+        <>
+          <FeedbackHeaderAction
+            threadId="thr_42"
+            projectId="proj_1"
+            isCompactViewport={false}
+          />
+          <DebugFeedbackOverlay />
+        </>
+      );
+    }
+
+    const slot = renderSlot(
+      { component: Harness },
+      {},
+      {
+        settings: {},
+        rpc: {
+          prefs: () => prefs({ debugUi: true, debugFeedback: true }),
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    const button = await slot.findByRole("button", {
+      name: "Workstreams feedback",
+    });
+    expect(isDebugFeedbackAvailable()).toBe(true);
+
+    fireEvent.click(button);
+
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByText(/Workstreams Plugin · bb-plugin-workstreams/),
+    ).toBeTruthy();
+  });
+
+  it("can be opened via the command helper when enabled", async () => {
+    const slot = renderSlot(
+      { component: DebugFeedbackOverlay },
+      {},
+      {
+        settings: {},
+        rpc: {
+          prefs: () => prefs({ debugUi: true, debugFeedback: true }),
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    await waitFor(() => expect(isDebugFeedbackAvailable()).toBe(true));
+    expect(openDebugFeedback("thr_cmd")).toBe(true);
+    expect(
+      await screen.findByRole("heading", { name: "Workstreams feedback" }),
+    ).toBeTruthy();
+    slot.unmount();
+  });
+});
+
+describe("FeedbackDialog composer, window clipping, and submission", () => {
+  const baseRequest: FeedbackOpenRequest = {
+    threadId: "thr_99",
+    clientContext: {
+      pathname: "/threads/thr_99",
+      viewport: { width: 1280, height: 800, devicePixelRatio: 2 },
+      theme: "dark",
+      visibleSurfaces: ["recap-card"],
+    },
+  };
+
+  it("clips a window region, attaches the screenshot, uploads on submit, and navigates to the new thread", async () => {
+    const upload = vi.fn(
+      async ({
+        projectId,
+        clientFile,
+      }: {
+        projectId: string;
+        clientFile: File;
+      }) => ({
+        type: "localImage" as const,
+        path: `.bb/attachments/${projectId}/${clientFile.name}`,
+        name: clientFile.name,
+        mimeType: "image/png",
+        sizeBytes: 1024,
+      }),
+    );
+
+    const capture = vi.fn(async (rect) => ({
+      file: new File(
+        [new Uint8Array([137, 80, 78, 71])],
+        "workstreams-clip.png",
+        {
+          type: "image/png",
+        },
+      ),
+      previewUrl: "blob:clip-1",
+      width: rect ? Math.round(rect.width) : 1280,
+      height: rect ? Math.round(rect.height) : 800,
+      kind: rect ? ("clip" as const) : ("full-window" as const),
+    }));
+
+    const onOpenChange = vi.fn();
+
+    const slot = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange,
+        capture,
+      },
+      {
+        settings: {},
+        sdk: {
+          projects: {
+            attachments: { upload },
+          },
+        } as never,
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+          debugFeedback: () => ({
+            threadId: "thr_feedback_new",
+            projectId: "proj_ws_plugin",
+            workstreamId: "ws_plugin",
+          }),
+        } as never,
+      },
+    );
+
+    const textarea = await screen.findByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, {
+      target: { value: "Recap card overlaps the reply block" },
+    });
+
+    // Open the interactive window clip overlay.
+    fireEvent.click(screen.getByRole("button", { name: "Clip window" }));
+    const overlay = await screen.findByRole("region", {
+      name: "Clip window screenshot",
+    });
+
+    // Drag a 240x160 selection rectangle.
+    fireEvent.pointerDown(overlay, { button: 0, clientX: 100, clientY: 120 });
+    fireEvent.pointerMove(overlay, { clientX: 340, clientY: 280 });
+    fireEvent.pointerUp(overlay, { clientX: 340, clientY: 280 });
+
+    await waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    expect(capture).toHaveBeenCalledWith({
+      x: 100,
+      y: 120,
+      width: 240,
+      height: 160,
+    });
+
+    // Dialog returns with screenshot thumbnail attached and message preserved.
+    expect(
+      await screen.findByRole("button", { name: "Preview screenshot 1" }),
+    ).toBeTruthy();
+    expect(
+      (
+        screen.getByRole("textbox", {
+          name: "Feedback or question",
+        }) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Recap card overlaps the reply block");
+
+    // Submit the feedback.
+    fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
+
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+      ).toBe(true),
+    );
+
+    expect(upload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: "proj_ws_plugin",
+      }),
+    );
+
+    const call = slot.inspection.rpcCalls.find(
+      (c) => c.method === "debugFeedback",
+    );
+    expect(call?.input).toEqual({
+      threadId: "thr_99",
+      message: "Recap card overlaps the reply block",
+      screenshots: [
+        {
+          path: ".bb/attachments/proj_ws_plugin/workstreams-clip.png",
+          name: "workstreams-clip.png",
+          mimeType: "image/png",
+          sizeBytes: 1024,
+          sourceProjectId: "proj_ws_plugin",
+          width: 240,
+          height: 160,
+          kind: "clip",
+        },
+      ],
+      clientContext: baseRequest.clientContext,
+    });
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(slot.inspection.navigateCalls).toContainEqual(
+      expect.objectContaining({ threadId: "thr_feedback_new" }),
+    );
+  });
+
+  it("supports Full window capture and Escape to cancel clipping without losing the draft", async () => {
+    const capture = vi.fn(async () => ({
+      file: new File([new Uint8Array([1])], "workstreams-window.png", {
+        type: "image/png",
+      }),
+      previewUrl: "blob:full-window",
+      width: 1280,
+      height: 800,
+      kind: "full-window" as const,
+    }));
+
+    renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange: vi.fn(),
+        capture,
+      },
+      {
+        settings: {},
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+        } as never,
+      },
+    );
+
+    const textarea = await screen.findByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, { target: { value: "Draft text" } });
+
+    // Start clipping, then hit Escape — should cancel cleanly with draft intact.
+    fireEvent.click(screen.getByRole("button", { name: "Clip window" }));
+    await screen.findByRole("region", { name: "Clip window screenshot" });
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(
+      (
+        (await screen.findByRole("textbox", {
+          name: "Feedback or question",
+        })) as HTMLTextAreaElement
+      ).value,
+    ).toBe("Draft text");
+    expect(capture).not.toHaveBeenCalled();
+
+    // Now clip the full window.
+    fireEvent.click(screen.getByRole("button", { name: "Clip window" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Full window" }));
+
+    await waitFor(() => expect(capture).toHaveBeenCalledWith(null));
+    expect(
+      await screen.findByRole("button", { name: "Preview screenshot 1" }),
+    ).toBeTruthy();
+
+    // Remove the screenshot.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove screenshot 1" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Preview screenshot 1" }),
+    ).toBeNull();
+  });
+});

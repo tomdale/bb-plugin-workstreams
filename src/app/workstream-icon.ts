@@ -38,3 +38,6 @@ export const CHECK_FAILED_ICON = "workstreams/check-failed";
 
 /** A git commit mark for the Commit side-panel tab. */
 export const GIT_COMMIT_ICON = "workstreams/git-commit";
+
+/** A viewfinder mark for clipping a screenshot of the current BB window. */
+export const CROP_ICON = "workstreams/crop";

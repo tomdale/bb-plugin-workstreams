@@ -24,6 +24,10 @@ import {
   previewPullRequestSchema,
 } from "../domain/githubContext.ts";
 import { prefsPatchSchema, prefsSchema } from "../domain/prefs.ts";
+import {
+  feedbackClientContextSchema,
+  feedbackScreenshotSchema,
+} from "../domain/debug-feedback.ts";
 import { recapPrefsSchema } from "../domain/recapPrefs.ts";
 import { presentationPrefsSchema } from "../domain/postTurn/prefs.ts";
 import {
@@ -1111,6 +1115,47 @@ export const rpcContract = defineRpcContract({
       message: z.string().min(1).max(400_000),
     }),
     output: z.object({ threadId: z.string() }),
+  },
+  /**
+   * Resolves where a Workstreams debug feedback thread will start (project and
+   * workstream) so the composer can display the destination and upload
+   * screenshots directly to the target project.
+   */
+  debugFeedbackTarget: {
+    input: z.null(),
+    output: z.object({
+      projectId: z.string().nullable(),
+      projectName: z.string().nullable(),
+      workstreamId: z.string().nullable(),
+      workstreamName: z.string().nullable(),
+      error: z.string().nullable(),
+    }),
+  },
+  /**
+   * Starts a debug feedback thread about the given thread in a new worktree of
+   * Workstreams' project (assigned to the Workstreams workstream), carrying the
+   * user's message, attached screenshots, and diagnostic context gathered from
+   * Workstreams and BB.
+   */
+  debugFeedback: {
+    input: z
+      .object({
+        threadId: z.string().min(1),
+        message: z.string().max(50_000),
+        screenshots: z.array(feedbackScreenshotSchema).max(10).optional(),
+        clientContext: feedbackClientContextSchema.nullable().optional(),
+      })
+      .refine(
+        (value) =>
+          value.message.trim().length > 0 ||
+          (value.screenshots?.length ?? 0) > 0,
+        "Provide a message or at least one screenshot.",
+      ),
+    output: z.object({
+      threadId: z.string(),
+      projectId: z.string(),
+      workstreamId: z.string().nullable(),
+    }),
   },
   /**
    * Aggregate provider usage for the Usage page: totals, buckets, groupings,

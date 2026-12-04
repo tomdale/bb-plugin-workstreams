@@ -12,6 +12,8 @@ import {
   UP_NEXT_FRESH_WINDOWS,
   type UpNextFreshWindow,
 } from "../../domain/upNext.ts";
+import { workstreamPath } from "../../domain/workstream-path.ts";
+import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { usePrefs } from "../prefs.ts";
 import { SnoozeIcon } from "../snooze/icons.tsx";
 import { ModelField } from "./ModelField.tsx";
@@ -652,6 +654,24 @@ export function ModelsSettings() {
 export function AdvancedSettings() {
   const { prefs, update, error } = useFeaturePrefs();
   const { status: projectStatus, projects } = experimental_useSidebarThreads();
+  const rpc = useRpc<RpcContract>();
+  const [workstreams, setWorkstreams] = useState<readonly Workstream[] | null>(
+    null,
+  );
+  useEffect(() => {
+    let active = true;
+    void rpc
+      .call("tree", null)
+      .then((result) => {
+        if (active) setWorkstreams(result.workstreams);
+      })
+      .catch(() => {
+        if (active) setWorkstreams([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [rpc]);
   if (!prefs) return <Loading />;
   /**
    * What the debug UI shows, one row per surface. Each switch is a `debug*`
@@ -666,11 +686,13 @@ export function AdvancedSettings() {
       | "debugRecord"
       | "debugUi"
       | "debugProjectId"
+      | "debugWorkstreamId"
     >;
     label: string;
   }[] = [
     { key: "debugInspect", label: "Inspect buttons" },
     { key: "debugDiscuss", label: "Debug thread buttons" },
+    { key: "debugFeedback", label: "Feedback composer" },
     { key: "debugActivity", label: "Show model traces" },
     { key: "debugComposer", label: "Composer routing diagnostics" },
     { key: "debugReplies", label: "Reply diagnostics" },
@@ -683,10 +705,22 @@ export function AdvancedSettings() {
       .map((project) => ({ value: project.id, label: project.name })),
   ];
   const debugProjectOptions = [
-    { value: "", label: "Worker project" },
+    { value: "", label: "Automatic" },
     ...projects
       .filter((project) => !project.isPersonal)
       .map((project) => ({ value: project.id, label: project.name })),
+  ];
+  const leafWorkstreams = (workstreams ?? []).filter((ws) =>
+    takesThreads(ws.id, workstreams ?? []),
+  );
+  const debugWorkstreamOptions = [
+    { value: "", label: "Automatic" },
+    ...leafWorkstreams
+      .map((ws) => ({
+        value: ws.id,
+        label: workstreamPath(ws.id, workstreams ?? []),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   return (
     <div className="space-y-3">
@@ -757,7 +791,7 @@ export function AdvancedSettings() {
             ))}
             <SettingRow
               label="Debug threads project"
-              description="Where a debug thread starts, so its agent can read the prompts and code behind the result you asked about."
+              description="Where a debug or feedback thread starts, so its agent can read Workstreams' code. Automatic picks bb-plugin-workstreams when present, else the worker project."
               control={
                 <SettingsPicker
                   label="Debug threads project"
@@ -772,6 +806,27 @@ export function AdvancedSettings() {
                     update({ advanced: { debugProjectId } })
                   }
                   disabled={projectStatus !== "ready"}
+                  className="w-56"
+                />
+              }
+            />
+            <SettingRow
+              label="Debug threads workstream"
+              description="Which workstream a feedback thread is placed in. Automatic picks the workstream linked to the debug project."
+              control={
+                <SettingsPicker
+                  label="Debug threads workstream"
+                  value={prefs.advanced.debugWorkstreamId}
+                  options={debugWorkstreamOptions}
+                  placeholder={
+                    workstreams === null
+                      ? "Loading workstreams…"
+                      : "Choose a workstream"
+                  }
+                  onChange={(debugWorkstreamId) =>
+                    update({ advanced: { debugWorkstreamId } })
+                  }
+                  disabled={workstreams === null}
                   className="w-56"
                 />
               }

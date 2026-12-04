@@ -20,7 +20,9 @@ export type DebugSurface =
   /** The Workstreams debug section in a thread's Info tab and context card. */
   | "threadInfo"
   /** The button that starts a thread about an AI-generated result. */
-  | "discuss";
+  | "discuss"
+  /** The thread header button and shortcut that open the feedback composer. */
+  | "feedback";
 
 const SWITCHES = {
   activity: "debugActivity",
@@ -29,6 +31,7 @@ const SWITCHES = {
   replies: "debugReplies",
   threadInfo: "debugThreadInfo",
   discuss: "debugDiscuss",
+  feedback: "debugFeedback",
 } as const satisfies Record<DebugSurface, keyof Prefs["advanced"]>;
 
 /**
