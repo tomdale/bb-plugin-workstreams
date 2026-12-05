@@ -8,7 +8,8 @@ import {
 } from "node:stream/web";
 import { compile } from "tailwindcss";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { cleanup, fireEvent } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect } from "vitest";
 import { ThreadCard } from "../../../src/app/page/queue/QueueItem.tsx";
 import { QuestionForm } from "../../../src/app/question/question-form.tsx";
@@ -77,7 +78,7 @@ browserTest.skipIf(browserUnavailable)(
             }
             const slot = renderSlot({ component: Card }, {});
             if (step === "last")
-              fireEvent.click(slot.getByRole("button", { name: "Notes" }));
+              await userEvent.click(slot.getByRole("tab", { name: "Notes" }));
             const classes = [
               ...slot.container.querySelectorAll("[class]"),
             ].flatMap((element) => [...element.classList]);
