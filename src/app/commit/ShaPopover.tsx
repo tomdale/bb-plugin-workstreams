@@ -4,9 +4,10 @@
  * `ThreadPopover`'s two-band hovercard layout.
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored
- * chip opens the Commit tab or copies the SHA immediately without toggling the
- * popover. The body mounts only while open so closed SHA chips issue no
- * `commitMetadata` RPCs and do not subscribe to the shared clock.
+ * chip opens the Commit tab, GitHub link, or copies the SHA immediately
+ * without toggling the popover. The body mounts only while open so closed SHA
+ * chips issue no `commitMetadata` RPCs and do not subscribe to the shared
+ * clock.
  */
 import {
   useEffect,
@@ -50,17 +51,23 @@ export type ShaPopoverTrigger = {
 
 export function ShaPopover({
   sha,
+  url,
+  repository,
   environmentId,
   canOpen,
   copied,
+  onAvailability,
   side = "top",
   align = "start",
   children,
 }: {
   sha: string;
+  url?: string;
+  repository?: string;
   environmentId: string | null;
   canOpen: boolean;
   copied: boolean;
+  onAvailability?: (found: boolean | null) => void;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   children: (trigger: ShaPopoverTrigger) => ReactNode;
@@ -128,9 +135,12 @@ export function ShaPopover({
           >
             <ShaPopoverBody
               sha={sha}
+              url={url}
+              repository={repository}
               environmentId={environmentId}
               canOpen={canOpen}
               copied={copied}
+              onAvailability={onAvailability}
             />
           </Popover.Content>
         </Popover.Portal>
@@ -142,14 +152,20 @@ export function ShaPopover({
 /** Mounted only while the popover is open so closed chips stay lightweight. */
 function ShaPopoverBody({
   sha,
+  url,
+  repository,
   environmentId,
   canOpen,
   copied,
+  onAvailability,
 }: {
   sha: string;
+  url?: string;
+  repository?: string;
   environmentId: string | null;
   canOpen: boolean;
   copied: boolean;
+  onAvailability?: (found: boolean | null) => void;
 }) {
   const lookup = useCommitMetadata(environmentId, sha);
   const commit = lookup.status === "ready" ? lookup.commit : null;
@@ -159,8 +175,16 @@ function ShaPopoverBody({
     formatCommitRelativeDate(authorDateIso, now),
   );
 
+  useEffect(() => {
+    if (!onAvailability) return;
+    if (lookup.status === "ready") {
+      onAvailability(commit ? commit.found : null);
+    }
+  }, [lookup.status, commit, onAvailability]);
+
   const short = (found?.sha ?? sha).slice(0, 7);
-  const repoLabel = commitRepositoryLabel(commit?.githubUrl ?? null);
+  const repoLabel =
+    repository ?? commitRepositoryLabel(commit?.githubUrl ?? null);
   const headerLabel = repoLabel ?? "Commit";
 
   if (found) {
@@ -233,9 +257,11 @@ function ShaPopoverBody({
     ? "Copied to clipboard"
     : lookup.status === "loading"
       ? "Loading commit details…"
-      : canOpen
-        ? "Click to open commit"
-        : "Click to copy";
+      : url && (notInWorkspace || !canOpen)
+        ? "Click to open on GitHub"
+        : canOpen
+          ? "Click to open commit"
+          : "Click to copy";
 
   return (
     <div>

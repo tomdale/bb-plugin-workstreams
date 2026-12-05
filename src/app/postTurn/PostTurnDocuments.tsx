@@ -103,6 +103,7 @@ import {
   type DocumentFileLinkProps,
   type DocumentInteractions,
   type DocumentPullRequestProps,
+  type DocumentShaProps,
   type DocumentUrlLinkProps,
   type PlanControls,
 } from "./DocumentView.tsx";
@@ -195,7 +196,7 @@ const drawThread = (threadId: string) => (
   <ThreadChip threadId={threadId} fallback={threadId} inline />
 );
 
-const drawSha = (sha: string) => <Sha sha={sha} />;
+const drawSha = (props: DocumentShaProps) => <Sha {...props} />;
 
 function toPullRequestReference(
   pr: Pick<TrackedPullRequest, "url" | "repository" | "number">,
@@ -640,6 +641,7 @@ function DocumentPanel({
       <CommitScopeProvider
         environmentId={environmentId}
         openCommit={openCommit}
+        openUrl={(url) => openThreadUrl(threadId, url)}
       >
         <DocumentInteractionsContext.Provider value={interactions}>
           <DocumentView

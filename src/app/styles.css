@@ -1157,9 +1157,11 @@ button.ws-thread-chip:focus-visible {
   font-size: 0.8em;
   vertical-align: 1px;
 }
+a.ws-sha-chip,
 button.ws-sha-chip {
   cursor: pointer;
 }
+a.ws-sha-chip:hover,
 button.ws-sha-chip:hover {
   background: var(
     --state-hover,
@@ -1170,6 +1172,7 @@ button.ws-sha-chip:hover {
 button.ws-sha-chip[data-copied]:hover {
   background: color-mix(in oklab, var(--ws-complete-text) 18%, transparent);
 }
+a.ws-sha-chip:focus-visible,
 button.ws-sha-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
@@ -1186,6 +1189,15 @@ button.ws-sha-chip:focus-visible {
 .ws-sha-chip-icon > * {
   width: 0.95em;
   height: 0.95em;
+}
+.ws-sha-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-sans, inherit);
+  color: var(--muted-foreground);
+  font-weight: 400;
+  margin-left: 2px;
 }
 @media (pointer: coarse) {
   .ws-sha-chip {

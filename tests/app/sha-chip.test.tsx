@@ -241,4 +241,102 @@ describe("Sha chip and popover", () => {
     });
     expect(popover.textContent).toContain("a1b2c3d4e5");
   });
+
+  it("renders GitHub commit links as SHA chips that open Commit tab locally or GitHub when missing/unattached", async () => {
+    const githubUrl = "https://github.com/other/repo/commit/deadbeef1234";
+    const commitMetadata = vi.fn(async () => ({
+      commit: {
+        found: false,
+        sha: "deadbeef1234",
+        subject: null,
+        body: null,
+        authorName: null,
+        authorDate: null,
+        parents: [],
+        githubUrl:
+          "https://github.com/tomdale/bb-plugin-workstreams/commit/deadbeef1234",
+      },
+    }));
+    const openCommit = vi.fn(() => true);
+    const openUrl = vi.fn(() => true);
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider
+            environmentId="env_1"
+            openCommit={openCommit}
+            openUrl={openUrl}
+          >
+            <Sha
+              sha="deadbeef1234"
+              url={githubUrl}
+              repository="other/repo"
+              label="Retry fix"
+            />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("link", {
+      name: "Open commit deadbeef1234: Retry fix",
+    });
+    expect(chip.classList.contains("ws-sha-chip")).toBe(true);
+    expect(chip.getAttribute("href")).toBe(githubUrl);
+    expect(chip.getAttribute("data-doc-sha")).toBe("deadbeef1234");
+    expect(chip.getAttribute("data-doc-url")).toBe(githubUrl);
+    expect(chip.textContent).toBe("deadbeeRetry fix");
+
+    // Hovering a commit from another repo prefers the linked repo name and shows GitHub hint.
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    await waitFor(() => {
+      expect(popover.textContent).toContain("Not in workspace");
+    });
+    expect(popover.textContent).toContain("other/repo");
+    expect(popover.textContent).not.toContain("tomdale/bb-plugin-workstreams");
+    expect(popover.textContent).toContain("Click to open on GitHub");
+
+    // Clicking after seeing it is missing locally opens the GitHub URL instead of Commit tab.
+    fireEvent.click(chip);
+    expect(openCommit).not.toHaveBeenCalled();
+    expect(openUrl).toHaveBeenCalledWith(githubUrl);
+  });
+
+  it("opens GitHub commit links directly without issuing RPCs when no workspace is available", async () => {
+    const githubUrl = "https://github.com/acme/web/commit/e2b460a1b5cd";
+    const commitMetadata = vi.fn();
+    const openUrl = vi.fn(() => true);
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider
+            environmentId={null}
+            openCommit={null}
+            openUrl={openUrl}
+          >
+            <Sha sha="e2b460a1b5cd" url={githubUrl} repository="acme/web" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("link", { name: "Open commit e2b460a1b5cd" });
+    expect(chip.textContent).toBe("e2b460a");
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("acme/web");
+    expect(popover.textContent).toContain("e2b460a1b5cd");
+    expect(popover.textContent).toContain("Click to open on GitHub");
+    expect(commitMetadata).not.toHaveBeenCalled();
+
+    fireEvent.click(chip);
+    expect(openUrl).toHaveBeenCalledWith(githubUrl);
+  });
 });

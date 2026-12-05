@@ -8,7 +8,12 @@ import {
   normalizeRecapFileLinks,
   recapMarkdownSpans,
 } from "./recapFileLinks.ts";
-import { COMMIT_HASH_PATTERN, isCommitHash } from "./commitHash.ts";
+import {
+  COMMIT_HASH_PATTERN,
+  isCommitHash,
+  isCommitRefLabel,
+  parseGitHubCommitUrl,
+} from "./commitHash.ts";
 import { exactThreadMention, splitThreadMentions } from "./threadMentions.ts";
 import type { AgentReport, StoredAnalysis, WorkState } from "./analysis.ts";
 
@@ -662,16 +667,25 @@ export function fileTarget(
   return files.hostId ? { kind: "host", hostId: files.hostId, path } : null;
 }
 
-/** A piece of a recap line: Markdown, a commit hash, or a thread mention the card renders itself. */
+/** A piece of a recap line: Markdown, a commit hash/link, or a thread mention the card renders itself. */
 type RecapSegment =
   | { kind: "markdown"; text: string }
-  | { kind: "sha"; sha: string }
+  | {
+      kind: "sha";
+      sha: string;
+      url?: string;
+      repository?: string;
+      label?: string;
+    }
   | { kind: "thread"; threadId: string };
 
+const TRAILING_URL_PUNCT = /[.,;:!?)\]}]+$/;
+
 /**
- * Splits a recap line around `@thread:<id>` mentions and commit hashes. A code
- * span holding only a mention or hash counts as that token; other code spans
- * and link syntax stay whole for Markdown.
+ * Splits a recap line around `@thread:<id>` mentions, commit hashes, and
+ * GitHub commit URLs (bare or Markdown links). A code span holding only a
+ * mention or hash counts as that token; other code spans and non-commit links
+ * stay whole for Markdown.
  */
 export function recapSegments(text: string): RecapSegment[] {
   text = normalizeRecapFileLinks(text);
@@ -714,6 +728,66 @@ export function recapSegments(text: string): RecapSegment[] {
     } else if (sha && /^[0-9a-f]{7,40}$/.test(sha) && isCommitHash(sha)) {
       flushMarkdown();
       segments.push({ kind: "sha", sha });
+    } else if (span.destination && text[span.index - 1] !== "!") {
+      const rawDest = text
+        .slice(span.destination.start, span.destination.end)
+        .trim();
+      const dest =
+        rawDest.startsWith("<") && rawDest.endsWith(">")
+          ? rawDest.slice(1, -1).trim()
+          : rawDest;
+      const commit = parseGitHubCommitUrl(dest);
+      if (commit) {
+        const rawLabel = text
+          .slice(span.index + 1, span.destination.start - 2)
+          .trim();
+        const customLabel = isCommitRefLabel(rawLabel, commit)
+          ? undefined
+          : plainText(rawLabel) || undefined;
+        flushMarkdown();
+        segments.push({
+          kind: "sha",
+          sha: commit.sha,
+          url: commit.url,
+          repository: commit.repository,
+          ...(customLabel ? { label: customLabel } : {}),
+        });
+      } else {
+        markdown += span.text;
+      }
+    } else if (
+      !span.destination &&
+      span.text.startsWith("<") &&
+      span.text.endsWith(">")
+    ) {
+      const commit = parseGitHubCommitUrl(span.text.slice(1, -1));
+      if (commit) {
+        flushMarkdown();
+        segments.push({
+          kind: "sha",
+          sha: commit.sha,
+          url: commit.url,
+          repository: commit.repository,
+        });
+      } else {
+        markdown += span.text;
+      }
+    } else if (!span.destination && /^https?:\/\//i.test(span.text)) {
+      const clean = span.text.replace(TRAILING_URL_PUNCT, "");
+      const trailing = span.text.slice(clean.length);
+      const commit = parseGitHubCommitUrl(clean);
+      if (commit) {
+        flushMarkdown();
+        segments.push({
+          kind: "sha",
+          sha: commit.sha,
+          url: commit.url,
+          repository: commit.repository,
+        });
+        markdown += trailing;
+      } else {
+        markdown += span.text;
+      }
     } else {
       markdown += span.text;
     }

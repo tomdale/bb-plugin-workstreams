@@ -669,6 +669,47 @@ it("splits commit hashes and thread mentions out of a line", () => {
   ]);
 });
 
+it("splits GitHub commit URLs (bare, autolink, and Markdown links) into sha segments", () => {
+  const url = "https://github.com/acme/web/commit/e2b460a1b5cd";
+  const prCommitUrl = "https://github.com/acme/web/pull/42/commits/4d5e6f7a";
+  expect(
+    recapSegments(
+      `Landed ${url}. Also see [${"`e2b460a`"}](${url}), [Fix retry](${prCommitUrl}), <${url}>, and [diff](${url}#diff-1)`,
+    ),
+  ).toEqual([
+    { kind: "markdown", text: "Landed " },
+    {
+      kind: "sha",
+      sha: "e2b460a1b5cd",
+      url,
+      repository: "acme/web",
+    },
+    { kind: "markdown", text: ". Also see " },
+    {
+      kind: "sha",
+      sha: "e2b460a1b5cd",
+      url,
+      repository: "acme/web",
+    },
+    { kind: "markdown", text: ", " },
+    {
+      kind: "sha",
+      sha: "4d5e6f7a",
+      url: prCommitUrl,
+      repository: "acme/web",
+      label: "Fix retry",
+    },
+    { kind: "markdown", text: ", " },
+    {
+      kind: "sha",
+      sha: "e2b460a1b5cd",
+      url,
+      repository: "acme/web",
+    },
+    { kind: "markdown", text: `, and [diff](${url}#diff-1)` },
+  ]);
+});
+
 it("reports a blocker with the steps only the user can take", () => {
   const parsed = recapInputSchema.parse({
     state: "blocked",

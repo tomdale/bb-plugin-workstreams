@@ -25,7 +25,12 @@ import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button.tsx";
 import { usePortalScopeProps } from "../../../lib/portal-scope.ts";
 import { KeyValueList, KeyValueRow, MarkRow } from "../layout/index.ts";
-import { isCommitHash, splitCommitHashes } from "../../domain/commitHash.ts";
+import {
+  isCommitHash,
+  isCommitRefLabel,
+  parseGitHubCommitUrl,
+  splitCommitHashes,
+} from "../../domain/commitHash.ts";
 import {
   checksSummary,
   excerptCopyText,
@@ -154,6 +159,13 @@ export type DocumentPullRequestProps = {
   chip?: boolean;
 };
 
+export type DocumentShaProps = {
+  sha: string;
+  url?: string;
+  repository?: string;
+  label?: string;
+};
+
 /**
  * Interactive renderers supplied by the live BB host (`PostTurnDocuments`).
  * In the static preview host, none are supplied and `DocumentView` draws the
@@ -161,7 +173,7 @@ export type DocumentPullRequestProps = {
  */
 export type DocumentInteractions = {
   thread?: (threadId: string) => ReactNode;
-  sha?: (sha: string) => ReactNode;
+  sha?: (props: DocumentShaProps) => ReactNode;
   pr?: (props: DocumentPullRequestProps) => ReactNode;
   /** Pull request lookup scope for resolving plain-text PR refs in stored briefs. */
   prLookup?: PullRequestLookupScope;
@@ -174,23 +186,24 @@ export type DocumentInteractions = {
 export const DocumentInteractionsContext =
   createContext<DocumentInteractions | null>(null);
 
-function StaticSha({ sha }: { sha: string }) {
+function StaticSha({ sha, url, label }: DocumentShaProps) {
   return (
-    <span data-doc-sha={sha} className="ws-sha-chip">
+    <span data-doc-sha={sha} data-doc-url={url} className="ws-sha-chip">
       <span className="ws-sha-chip-icon" aria-hidden="true">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <path d={GIT_COMMIT_PATH} />
         </svg>
       </span>
       <span>{sha.slice(0, 7)}</span>
+      {label ? <span className="ws-sha-chip-label">{label}</span> : null}
     </span>
   );
 }
 
-function CommitHash({ sha }: { sha: string }) {
+function CommitHash(props: DocumentShaProps) {
   const interactions = useContext(DocumentInteractionsContext);
-  if (interactions?.sha) return <>{interactions.sha(sha)}</>;
-  return <StaticSha sha={sha} />;
+  if (interactions?.sha) return <>{interactions.sha(props)}</>;
+  return <StaticSha {...props} />;
 }
 
 function FileChipLabel({ label }: { label: string }) {
@@ -287,6 +300,17 @@ function PlainExternalUrlLink({ url, label }: { url: string; label: string }) {
 function InlineUrlLink({ url, label }: { url: string; label: string }) {
   const pr = parseExactPullRequestReferenceUrl(url);
   if (pr) return <PullRequestRefChip pr={pr} />;
+  const commit = parseGitHubCommitUrl(url);
+  if (commit) {
+    return (
+      <CommitHash
+        sha={commit.sha}
+        url={commit.url}
+        repository={commit.repository}
+        label={isCommitRefLabel(label, commit) ? undefined : label}
+      />
+    );
+  }
   return <PlainExternalUrlLink url={url} label={label} />;
 }
 
@@ -515,6 +539,19 @@ function LinksBlock({
               isPullRequestRefLabel(item.label, pr) ? undefined : item.label
             }
             chip
+          />
+        );
+      }
+      const commit = parseGitHubCommitUrl(item.url);
+      if (commit) {
+        return (
+          <CommitHash
+            sha={commit.sha}
+            url={commit.url}
+            repository={commit.repository}
+            label={
+              isCommitRefLabel(item.label, commit) ? undefined : item.label
+            }
           />
         );
       }
@@ -2998,6 +3035,20 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
                   isPullRequestRefLabel(item.label, pr) ? undefined : item.label
                 }
                 chip
+              />
+            );
+          }
+          const commit = parseGitHubCommitUrl(item.url);
+          if (commit) {
+            return (
+              <CommitHash
+                key={i}
+                sha={commit.sha}
+                url={commit.url}
+                repository={commit.repository}
+                label={
+                  isCommitRefLabel(item.label, commit) ? undefined : item.label
+                }
               />
             );
           }

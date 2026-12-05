@@ -1825,6 +1825,33 @@ it("falls back to click-to-copy for commit hashes without a workspace", async ()
   );
 });
 
+it("renders GitHub commit links in recap prose as SHA chips", async () => {
+  const commitUrl = "https://github.com/acme/web/commit/cef48186269c";
+  const slot = await mount({
+    recap: { latest: [`Shipped [cef4818](${commitUrl})`] },
+    openTab: () => true,
+  });
+  await slot.findByRole("region", { name: "Latest recap" });
+  const chip = slot.getByRole("link", { name: "Open commit cef48186269c" });
+  expect(chip.classList.contains("ws-sha-chip")).toBe(true);
+  expect(chip.getAttribute("href")).toBe(commitUrl);
+  expect(chip.textContent).toBe("cef4818");
+
+  fireEvent.click(chip);
+  expect(slot.inspection.experimental_panelCalls).toContainEqual({
+    method: "openTab",
+    options: {
+      tab: {
+        id: "commit",
+        context: { kind: "thread" },
+        availability: "action",
+      },
+      params: { sha: "cef48186269c", environmentId: "env_1" },
+      title: "cef4818",
+    },
+  });
+});
+
 it("shows full sentence-case action labels and sends each message", async () => {
   const messages = ["Run the full test suite", "Open a pull request"];
   const slot = await mount({ recap: { next: messages } });

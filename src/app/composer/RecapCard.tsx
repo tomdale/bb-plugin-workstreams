@@ -190,7 +190,15 @@ export const RecapText = memo(function RecapText({
     <div className={`min-w-0 ${typeClass} ${className}`}>
       {segments.map((segment, index) => {
         if (segment.kind === "sha")
-          return <Sha key={index} sha={segment.sha} />;
+          return (
+            <Sha
+              key={index}
+              sha={segment.sha}
+              url={segment.url}
+              repository={segment.repository}
+              label={segment.label}
+            />
+          );
         if (segment.kind === "thread")
           return (
             <ThreadChip

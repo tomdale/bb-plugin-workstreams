@@ -292,6 +292,99 @@ describe("PostTurnDocuments", () => {
     expect(writeText).toHaveBeenCalledWith("clean (64 sentences)");
   });
 
+  it("renders GitHub commit URLs (inline, bare, and links block) as SHA chips", async () => {
+    const target = row(T1);
+    const commitUrl = "https://github.com/acme/web/commit/e2b460a1b5cd";
+    const prCommitUrl = "https://github.com/acme/web/pull/9/commits/4d5e6f7a";
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      items: [
+        {
+          messageId: T1,
+          workstream: { name: "Docs", color: null },
+          outcome: null,
+          document: {
+            version: 1,
+            blocks: [
+              {
+                type: "rows",
+                title: "Commits",
+                items: [
+                  {
+                    label: "Landed",
+                    text: [
+                      "Merged ",
+                      { url: commitUrl, label: "e2b460a" },
+                      " and ",
+                      { url: prCommitUrl, label: "Follow-up fix" },
+                      ".",
+                    ],
+                    detail: `Bare link ${commitUrl}.`,
+                  },
+                ],
+              },
+              {
+                type: "links",
+                title: "Refs",
+                items: [{ label: "Shipped commit", url: commitUrl }],
+              },
+            ],
+          },
+        },
+      ],
+    }));
+
+    const slot = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: { presentations } as never,
+        experimental_panel: { openTab: () => true },
+        sdk: {
+          threads: {
+            get: async () => ({
+              id: "thr_a",
+              environmentId: "env_1",
+              environment: {
+                id: "env_1",
+                path: "/work/repo",
+                hostId: "host_1",
+              },
+            }),
+          },
+        } as never,
+      },
+    );
+
+    await waitFor(() =>
+      expect(target.querySelector("a.ws-sha-chip")).not.toBeNull(),
+    );
+    const chips = [
+      ...target.querySelectorAll<HTMLAnchorElement>("a.ws-sha-chip"),
+    ];
+    expect(chips).toHaveLength(4);
+    expect(chips[0]!.textContent).toBe("e2b460a");
+    expect(chips[0]!.getAttribute("href")).toBe(commitUrl);
+    expect(chips[1]!.textContent).toBe("4d5e6f7Follow-up fix");
+    expect(chips[1]!.getAttribute("href")).toBe(prCommitUrl);
+    expect(chips[2]!.textContent).toBe("e2b460a");
+    expect(chips[3]!.textContent).toBe("e2b460aShipped commit");
+
+    fireEvent.click(chips[0]!);
+    expect(slot.inspection.experimental_panelCalls).toContainEqual({
+      method: "openTab",
+      options: {
+        tab: {
+          id: "commit",
+          context: { kind: "thread" },
+          availability: "action",
+        },
+        params: { sha: "e2b460a1b5cd", environmentId: "env_1" },
+        title: "e2b460a",
+      },
+    });
+  });
+
   it("draws one copy per pane and never doubles one", async () => {
     const left = document.createElement("section");
     const right = document.createElement("section");
