@@ -50,6 +50,11 @@ import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
 import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
 import { AdvanceOnSend } from "./upNext/AdvanceOnSend.tsx";
 import {
+  isAdvanceOnSendEnabled,
+  isAdvanceOnSendPaused,
+  setAdvanceOnSendPaused,
+} from "./upNext/advanceOnSend.ts";
+import {
   NextUpCommandBridge,
   openNextUpThread,
 } from "./upNext/NextUpCommand.tsx";
@@ -259,6 +264,12 @@ export default definePluginApp((app) => {
     title: "Workstreams: next Up Next thread",
     defaultShortcut: { key: "j", mod: true, alt: true },
     run: ({ threadId }) => openNextUpThread(threadId),
+  });
+  app.commands.register({
+    id: "toggle-advance-on-send",
+    title: "Workstreams: pause or resume Advance after sending",
+    isAvailable: () => isAdvanceOnSendEnabled(),
+    run: () => setAdvanceOnSendPaused(!isAdvanceOnSendPaused()),
   });
   // The id stays `toggle-debug-mode` so existing keyboard bindings keep
   // working; the command now shows and hides the debug UI only.

@@ -5,6 +5,7 @@ import type { WorkstreamColor } from "../../domain/workstreamColor.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
 import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
+import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
 import { HIDDEN_NOW, HomeThreadRow } from "./HomeRow.tsx";
 import { presenceProps, useSlotList } from "../sidebar/motion.ts";
 import { counted } from "../../domain/plural.ts";
@@ -86,24 +87,31 @@ export function UpNextBlock({
   });
   return (
     <section aria-label="Up Next" className="ws-home-up-next ws-needs">
-      <h2 className="ws-home-up-next-head">
-        <span>Up Next</span>
-        {focused ? (
-          <span
-            role="img"
-            aria-label="Showing focused workstreams"
-            className="ws-home-flag"
-          >
-            <FocusIcon className="ws-home-flag-icon" />
-          </span>
-        ) : null}
-        {rows.length > 1 ? (
-          <span className="ws-needs-count">
-            <span aria-hidden="true">{rows.length}</span>
-            <span className="sr-only">, {counted(rows.length, "thread")}</span>
-          </span>
-        ) : null}
-      </h2>
+      <div className="ws-home-up-next-head">
+        <h2 className="ws-home-up-next-title">
+          <span>Up Next</span>
+          {focused ? (
+            <span
+              role="img"
+              aria-label="Showing focused workstreams"
+              className="ws-home-flag"
+            >
+              <FocusIcon className="ws-home-flag-icon" />
+            </span>
+          ) : null}
+        </h2>
+        <div className="ws-home-up-next-controls">
+          <UpNextAdvanceSwitch className="mr-0" />
+          {rows.length > 1 ? (
+            <span className="ws-needs-count">
+              <span aria-hidden="true">{rows.length}</span>
+              <span className="sr-only">
+                , {counted(rows.length, "thread")}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      </div>
       <ul className="ws-home-rows" role="list">
         {slots.map((slot) => {
           if (slot.item.kind === "more")

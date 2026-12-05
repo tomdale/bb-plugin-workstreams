@@ -20,6 +20,7 @@ import {
 import { AdvanceOnSendToggle } from "../../src/app/composer/AdvanceOnSendToggle.tsx";
 import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
+import { UpNextAdvanceSwitch } from "../../src/app/upNext/UpNextAdvanceSwitch.tsx";
 import { PrApprovalInteraction } from "../../src/app/prApproval/PrApprovalCard.tsx";
 import {
   QuestionAnchor,
@@ -32,6 +33,8 @@ import {
   RECENT_SUBMIT_GRACE_MS,
 } from "../../src/app/upNext/AdvanceOnSend.tsx";
 import {
+  isAdvanceOnSendEnabled,
+  isAdvanceOnSendPaused,
   markWorkstreamsInteractionDismissed,
   notifyNewThreadSubmitted,
   notifyThreadSubmitted,
@@ -1240,4 +1243,72 @@ it("cancels a pending new-thread advance on manual navigation or when Up Next is
   await waitDelay();
   expect(empty.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
+});
+
+it("shows the Up Next header switch only while enabled, syncs with the composer toggle, and keeps focus", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    children: (
+      <>
+        <UpNextAdvanceSwitch />
+        <AdvanceOnSendToggle />
+      </>
+    ),
+  });
+  expect(isAdvanceOnSendEnabled()).toBe(false);
+  expect(
+    slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
+  ).toBeNull();
+
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
+    });
+  });
+  expect(isAdvanceOnSendEnabled()).toBe(true);
+
+  const headerSwitch = slot.getByRole("switch", {
+    name: "Advance to Up Next after sending",
+  });
+  const composerToggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(headerSwitch.getAttribute("aria-checked")).toBe("true");
+  expect(composerToggle.getAttribute("aria-checked")).toBe("true");
+
+  // Mouse-down keeps focus in the composer or approval card.
+  const mousedown = new MouseEvent("mousedown", {
+    bubbles: true,
+    cancelable: true,
+  });
+  headerSwitch.dispatchEvent(mousedown);
+  expect(mousedown.defaultPrevented).toBe(true);
+
+  // Clicking the header switch pauses session-wide and flips the composer checkbox.
+  await act(async () => {
+    fireEvent.click(headerSwitch);
+  });
+  expect(isAdvanceOnSendPaused()).toBe(true);
+  expect(headerSwitch.getAttribute("aria-checked")).toBe("false");
+  expect(composerToggle.getAttribute("aria-checked")).toBe("false");
+
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Clicking the composer checkbox resumes and flips the header switch back on.
+  await act(async () => {
+    fireEvent.click(composerToggle);
+  });
+  expect(isAdvanceOnSendPaused()).toBe(false);
+  expect(headerSwitch.getAttribute("aria-checked")).toBe("true");
+  expect(composerToggle.getAttribute("aria-checked")).toBe("true");
+
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
 });

@@ -66,6 +66,7 @@ import {
 import { selectRecentWindow } from "../../domain/upNext.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
 import { publishSidebarUpNext } from "../upNext/sidebarOrder.ts";
+import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
 import { useWorkstreams } from "../useWorkstreams.ts";
 import { shareArrangement } from "../shareNodes.ts";
 import { useStableSidebarThreads } from "../useStableSidebarThreads.ts";
@@ -1025,6 +1026,7 @@ function ThreadList({
                       title={UP_NEXT}
                       box="attention"
                       markless={needsSlot === 0}
+                      menu={<UpNextAdvanceSwitch />}
                       badge={
                         focus.active ? (
                           <Hint label="Showing focused workstreams">

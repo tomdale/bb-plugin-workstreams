@@ -24,6 +24,7 @@ import { useUpNextReader, type UpNextReading } from "../useWorkstreams.ts";
 import {
   hasWorkstreamsInteraction,
   isAdvanceOnSendPaused,
+  setAdvanceOnSendEnabled,
   setAdvanceOnSendPaused,
   subscribeAdvanceOnSendPaused,
   subscribeThreadSubmitted,
@@ -102,10 +103,12 @@ export function AdvanceOnSend() {
   const setting = usePrefsSelector((prefs) =>
     prefs ? prefs.upNext.advanceOnSend : null,
   );
-  // Turning Advance after sending off in Settings clears any temporary
-  // composer pause so re-enabling the setting starts active.
+  // Keep command availability in sync with the persistent setting, and clear
+  // any temporary pause when turning Advance after sending off in Settings.
   useEffect(() => {
+    setAdvanceOnSendEnabled(setting === true);
     if (setting === false) setAdvanceOnSendPaused(false);
+    return () => setAdvanceOnSendEnabled(false);
   }, [setting]);
   return setting ? <AdvanceOnSendActive /> : null;
 }

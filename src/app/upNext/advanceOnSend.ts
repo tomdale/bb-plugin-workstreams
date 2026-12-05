@@ -14,11 +14,22 @@ type SubmitListener = (threadId: string | null) => void;
 const listeners = new Set<SubmitListener>();
 const mountedInteractions = new Map<string, number>();
 const dismissedUntil = new Map<string, number>();
+let enabled = false;
 let paused = false;
 const pauseListeners = new Set<() => void>();
 
 /** How long a Workstreams interaction dismissal suppresses native-transition detection. */
 export const DISMISS_SUPPRESS_MS = 3_000;
+
+/** Whether `upNext.advanceOnSend` is currently enabled in Settings. */
+export function isAdvanceOnSendEnabled(): boolean {
+  return enabled;
+}
+
+/** Updates whether `upNext.advanceOnSend` is enabled (synced by `AdvanceOnSend`). */
+export function setAdvanceOnSendEnabled(next: boolean): void {
+  enabled = next;
+}
 
 /** Whether Advance after sending is temporarily paused for this session. */
 export function isAdvanceOnSendPaused(): boolean {
@@ -105,6 +116,7 @@ export function resetAdvanceOnSendState(): void {
   listeners.clear();
   mountedInteractions.clear();
   dismissedUntil.clear();
+  enabled = false;
   paused = false;
   pauseListeners.clear();
 }

@@ -483,10 +483,13 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    the next Up Next thread and shows a toast with **Go back** to reopen the
    thread you started or sent from, keeping the thread open when Up Next has no
    other thread. While that setting is on, the New thread composer and each
-   thread composer show an **Up Next** checkbox before the send button so you
-   can pause or resume auto-advancing across all of those triggers for the
-   current session without changing the setting. Child threads do not appear as
-   separate Up Next entries; find them under their parent in your workstream.
+   thread composer show an **Up Next** checkbox before the send button, the **Up
+   Next** header in the sidebar and phone Home shows a compact **Auto** switch,
+   and the command palette offers **Workstreams: pause or resume Advance after
+   sending**, so you can pause or resume auto-advancing across all of those
+   triggers for the current session without changing the setting. Child threads
+   do not appear as separate Up Next entries; find them under their parent in
+   your workstream.
    - **Focus:** While a focused workstream has a thread that needs your answer
      or review, Up Next applies these rules to focused workstreams' threads only
      and marks its header with the focus icon.
@@ -1611,16 +1614,17 @@ summary, and next steps.
 
 ## Commands and keyboard shortcuts
 
-| Command / Shortcut                                              | Where                              | Action                                                                                                                                   |
-| --------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `Workstreams: next Up Next thread` (`Cmd+Alt+J` / `Ctrl+Alt+J`) | Global command palette / shortcut  | Opens the Up Next row after the open thread's, wrapping to the top: the thread archiving the open thread would open.                     |
-| `Workstreams: snooze this thread`                               | Command palette (active thread)    | Snoozes the current thread using your default snooze preset.                                                                             |
-| `Workstreams: wake this snoozed thread`                         | Command palette (snoozed thread)   | Wakes the current snoozed thread immediately.                                                                                            |
-| `Workstreams: toggle debug UI`                                  | Global command palette             | Shows or hides the debug UI without touching recording; bind a shortcut in **Settings → Keyboard** (unbound by default).                 |
-| `1`–`3`, `Shift`, `R`, `S`, `E`, `O`, `U`, `↑`/`↓`/`←`/`→`      | Workstreams page                   | Sends a Next action (`Shift` edits it first), replies, snoozes, archives, opens, undoes, or skips (`↓`/`→`/`J` ahead, `↑`/`←`/`K` back). |
-| `Shift+Click`                                                   | Recap card **Next actions** action | Copies the action's message into the composer for editing instead of sending immediately.                                                |
-| `Shift`+pick                                                    | Recap card **Next actions** menu   | Copies the chosen action's message into the composer; holding `Shift` shows the **Edit in composer** hint.                               |
-| `1`–`4`, `Enter` / `Shift+Enter`                                | `AskUserQuestion` card             | Selects an option by number; submits the answer (`Enter`) or inserts a newline (`Shift+Enter`).                                          |
+| Command / Shortcut                                              | Where                              | Action                                                                                                                                                                         |
+| --------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Workstreams: next Up Next thread` (`Cmd+Alt+J` / `Ctrl+Alt+J`) | Global command palette / shortcut  | Opens the Up Next row after the open thread's, wrapping to the top: the thread archiving the open thread would open.                                                           |
+| `Workstreams: pause or resume Advance after sending`            | Global command palette             | Temporarily pauses or resumes **Advance after sending** for the current session while the setting is enabled; bind a shortcut in **Settings → Keyboard** (unbound by default). |
+| `Workstreams: snooze this thread`                               | Command palette (active thread)    | Snoozes the current thread using your default snooze preset.                                                                                                                   |
+| `Workstreams: wake this snoozed thread`                         | Command palette (snoozed thread)   | Wakes the current snoozed thread immediately.                                                                                                                                  |
+| `Workstreams: toggle debug UI`                                  | Global command palette             | Shows or hides the debug UI without touching recording; bind a shortcut in **Settings → Keyboard** (unbound by default).                                                       |
+| `1`–`3`, `Shift`, `R`, `S`, `E`, `O`, `U`, `↑`/`↓`/`←`/`→`      | Workstreams page                   | Sends a Next action (`Shift` edits it first), replies, snoozes, archives, opens, undoes, or skips (`↓`/`→`/`J` ahead, `↑`/`←`/`K` back).                                       |
+| `Shift+Click`                                                   | Recap card **Next actions** action | Copies the action's message into the composer for editing instead of sending immediately.                                                                                      |
+| `Shift`+pick                                                    | Recap card **Next actions** menu   | Copies the chosen action's message into the composer; holding `Shift` shows the **Edit in composer** hint.                                                                     |
+| `1`–`4`, `Enter` / `Shift+Enter`                                | `AskUserQuestion` card             | Selects an option by number; submits the answer (`Enter`) or inserts a newline (`Shift+Enter`).                                                                                |
 
 ---
 

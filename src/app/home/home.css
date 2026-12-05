@@ -302,10 +302,25 @@
   line-height: var(--text-sm--line-height, 1.25rem);
   color: var(--foreground);
 }
+.ws-home-up-next-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+.ws-home-up-next-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
 .ws-home-up-next-head .ws-needs-count {
   min-width: 22px;
   height: 22px;
-  margin-left: auto;
   font-size: var(--text-xs, 0.75rem);
 }
 .ws-home-flag {
