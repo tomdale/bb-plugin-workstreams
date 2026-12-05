@@ -390,6 +390,11 @@ export function Row({
     </span>
   );
 
+  // Short workstream labels (like "pi", "CLI", "Workstreams") stay intact even
+  // beside long titles; longer labels shrink smoothly without collapsing.
+  const workstreamFitClass =
+    workstream && workstream.name.length <= 12 ? "shrink-0" : "min-w-14";
+
   // Right-aligned age (or snoozed wake time) for multi-line rows. Hover-only
   // timestamps float over Line 1's right edge with a fade mask instead of
   // shifting the workstream label on hover.
@@ -456,7 +461,10 @@ export function Row({
               {titleEl}
               {workstream ? (
                 <span
-                  className="ws-row-workstream ml-auto flex min-w-0 items-center justify-end"
+                  className={cn(
+                    "ws-row-workstream ml-auto flex items-center justify-end",
+                    workstreamFitClass,
+                  )}
                   style={
                     workstreamColorStyle(workstream.color) as CSSProperties
                   }
@@ -548,7 +556,10 @@ export function Row({
           {titleEl}
           {workstream ? (
             <span
-              className="ws-row-workstream ml-auto flex min-w-0 self-center items-center justify-end"
+              className={cn(
+                "ws-row-workstream ml-auto flex self-center items-center justify-end",
+                workstreamFitClass,
+              )}
               style={workstreamColorStyle(workstream.color) as CSSProperties}
             >
               <WorkstreamName

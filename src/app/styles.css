@@ -97,16 +97,18 @@
 @media not (pointer: coarse) {
   .ws-row:is(:hover, :has(:focus-visible), :has([data-state="open"]))
     .ws-row-title-hover-mask {
-    /* slop-ok: 1 user requested hover timestamp overlay with edge fade */
+    /* slop-ok: 1 user requested hover timestamp overlay with gradual edge fade */
     -webkit-mask-image: linear-gradient(
       to right,
-      black calc(100% - 56px),
-      transparent calc(100% - 30px)
+      black calc(100% - 62px),
+      rgb(0 0 0 / 0.45) calc(100% - 40px),
+      transparent calc(100% - 24px)
     );
     mask-image: linear-gradient(
       to right,
-      black calc(100% - 56px),
-      transparent calc(100% - 30px)
+      black calc(100% - 62px),
+      rgb(0 0 0 / 0.45) calc(100% - 40px),
+      transparent calc(100% - 24px)
     );
   }
 }

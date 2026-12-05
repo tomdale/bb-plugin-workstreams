@@ -813,5 +813,70 @@ describe.skipIf(browserUnavailable)(
         expect(hovered.wsTruncated).toBe(false);
       },
     );
+
+    browserTest(
+      "keeps short workstream labels untruncated beside a long overflowing title",
+      async ({ page }) => {
+        const thread = sidebarThread("ws-short", {
+          title:
+            "Explaining connector routing across multiple local harnesses and tools",
+          latestAttentionAt: Date.now(),
+        });
+        const slot = renderSlot(
+          { component: Row },
+          {
+            thread,
+            depth: 0,
+            active: false,
+            placement: "up-next",
+            work: { kind: "none" },
+            workstream: {
+              name: "pi",
+              color: { hue: 145, level: 0 },
+            },
+            multiline: true,
+            subtitle: "Verified connector setup",
+            onNavigate: () => undefined,
+          },
+          {
+            sidebarThreads: {
+              status: "ready",
+              threads: [thread],
+              sections: [],
+              projects: [],
+            },
+            rpc: {
+              prefs: () => ({
+                prefs: { sidebar: { timestamps: "hover" } },
+              }),
+            } as never,
+          },
+        );
+        await waitFor(() =>
+          expect(
+            slot.container.querySelector(".ws-row-workstream"),
+          ).not.toBeNull(),
+        );
+        await page.setContent(
+          `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 280px; }</style>${slot.container.innerHTML}`,
+        );
+        slot.lifecycle.unmount();
+
+        const measured = await page.evaluate(() => {
+          const row = document.querySelector(".ws-row")!;
+          const title = row.querySelector(".ws-text-thread") as HTMLElement;
+          const wsText = row.querySelector(".ws-row-workstream")!
+            .firstElementChild as HTMLElement;
+          return {
+            titleTruncated: title.scrollWidth > title.clientWidth + 1,
+            wsTruncated: wsText.scrollWidth > wsText.clientWidth + 1,
+            wsText: wsText.textContent?.trim() ?? "",
+          };
+        });
+        expect(measured.titleTruncated).toBe(true);
+        expect(measured.wsTruncated).toBe(false);
+        expect(measured.wsText).toBe("pi");
+      },
+    );
   },
 );
