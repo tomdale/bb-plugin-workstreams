@@ -2,8 +2,9 @@
  * The review's last step: what GitHub will receive. The reviewer picks the
  * review event, edits the summary, and scans the approved comments before
  * the footer's button (which names its exact effect) starts a five-second
- * hold they can undo. Request changes stays selectable, but its submission
- * waits on an independent verifier confirming every blocking comment.
+ * hold they can undo. Request changes stays selectable, and submission waits
+ * until every approved blocking comment is independently verified (confirmed
+ * or partly confirmed, never refuted).
  */
 import type { KeyboardEvent } from "react";
 import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
@@ -97,6 +98,8 @@ export interface SubmitStepProps {
   summaryView: SummaryView;
   onSummaryView: (view: SummaryView) => void;
   unverified: readonly PrReviewStoredFinding[];
+  refuted?: readonly PrReviewStoredFinding[];
+  partlyConfirmed?: readonly PrReviewStoredFinding[];
   /** Why an approved comment can't post, by finding ID. */
   postProblems: Readonly<Record<string, string>>;
   onAskVerify: () => void;
@@ -119,6 +122,8 @@ export function SubmitStep({
   summaryView,
   onSummaryView,
   unverified,
+  refuted = [],
+  partlyConfirmed = [],
   postProblems,
   onAskVerify,
   onJump,
@@ -137,7 +142,10 @@ export function SubmitStep({
     const draft = drafts[finding.id]!;
     return isWithdrawn(finding, draft) || draft.decision === "skip";
   });
-  const gated = envelope.event === "REQUEST_CHANGES" && unverified.length > 0;
+  const isRequestChanges = envelope.event === "REQUEST_CHANGES";
+  const showUnverified = isRequestChanges && unverified.length > 0;
+  const showRefuted = isRequestChanges && refuted.length > 0;
+  const showPartlyConfirmed = isRequestChanges && partlyConfirmed.length > 0;
   const pendingView = pendingReviewView(session, drafts);
   const pending = pendingView?.review ?? null;
   const pendingUrl = pending?.url ? safeExternalUrl(pending.url) : null;
@@ -251,16 +259,17 @@ export function SubmitStep({
               />
             ))}
           </div>
-          {gated ? (
+          {showUnverified ? (
             <div
               role="status"
               className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
             >
               <p className="m-0">
-                Request changes needs an independent verifier to confirm every
+                Request changes needs an independent verifier to check every
                 blocking comment.{" "}
-                {unverified.length === 1 ? "This one isn't" : "These aren't"}{" "}
-                confirmed:
+                {unverified.length === 1
+                  ? "This one isn't verified yet:"
+                  : "These aren't verified yet:"}
               </p>
               <ul className="m-0 mt-1 list-disc space-y-0.5 pl-5 text-foreground">
                 {unverified.map((finding) => (
@@ -285,6 +294,60 @@ export function SubmitStep({
               >
                 Ask agent to verify
               </Button>
+            </div>
+          ) : null}
+          {showRefuted ? (
+            <div
+              role="status"
+              className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
+            >
+              <p className="m-0">
+                An independent verifier refuted{" "}
+                {refuted.length === 1
+                  ? "this blocking comment. Skip or revise it"
+                  : "these blocking comments. Skip or revise them"}{" "}
+                before requesting changes:
+              </p>
+              <ul className="m-0 mt-1 list-disc space-y-0.5 pl-5 text-foreground">
+                {refuted.map((finding) => (
+                  <li key={finding.id}>
+                    <button
+                      type="button"
+                      onClick={() => onJump(finding.id)}
+                      className="block cursor-pointer text-left underline decoration-border underline-offset-2 hover:decoration-foreground"
+                    >
+                      {finding.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {showPartlyConfirmed ? (
+            <div
+              role="status"
+              className="mt-2 text-[12.5px] leading-[1.45] text-muted-foreground"
+            >
+              <p className="m-0">
+                Partly confirmed by an independent verifier. Check the caveats
+                on{" "}
+                {partlyConfirmed.length === 1
+                  ? "this blocking comment:"
+                  : "these blocking comments:"}
+              </p>
+              <ul className="m-0 mt-1 list-disc space-y-0.5 pl-5 text-foreground">
+                {partlyConfirmed.map((finding) => (
+                  <li key={finding.id}>
+                    <button
+                      type="button"
+                      onClick={() => onJump(finding.id)}
+                      className="block cursor-pointer text-left underline decoration-border underline-offset-2 hover:decoration-foreground"
+                    >
+                      {finding.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
           {pending ? (

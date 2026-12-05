@@ -343,11 +343,13 @@ const FindingNarrative = memo(function FindingNarrative({
             ) : null}
           </Definition>
           <Definition term="Verified">
-            {verification.verifierModel && verification.verifierOutcome ? (
+            {verification.verifierOutcome ? (
               <>
-                {OUTCOME[verification.verifierOutcome]} by{" "}
-                {verification.verifierModel}. Found by{" "}
-                {verification.finderModel}.
+                {OUTCOME[verification.verifierOutcome]}
+                {verification.verifierModel
+                  ? ` by ${verification.verifierModel}`
+                  : ""}
+                . Found by {verification.finderModel}.
               </>
             ) : (
               <span className="text-muted-foreground">

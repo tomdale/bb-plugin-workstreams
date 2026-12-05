@@ -704,11 +704,7 @@ export function firstUndecidedId(
   return match?.id ?? null;
 }
 
-/**
- * Posted blocking findings that no independent verifier confirmed. Request
- * changes stays unavailable until each one is.
- */
-export function unverifiedBlocking(
+function postedBlocking(
   session: PrReviewSession,
   drafts: Readonly<Record<string, FindingDraft>>,
 ): PrReviewStoredFinding[] {
@@ -717,10 +713,49 @@ export function unverifiedBlocking(
     return (
       finding.disposition === "blocking" &&
       !isWithdrawn(finding, draft) &&
-      draft.decision === "post" &&
-      finding.assessment.verification.verifierOutcome !== "confirmed"
+      draft.decision === "post"
     );
   });
+}
+
+/**
+ * Posted blocking findings with no independent verification yet. Request
+ * changes waits until an independent verifier checks each one.
+ */
+export function unverifiedBlocking(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PrReviewStoredFinding[] {
+  return postedBlocking(session, drafts).filter(
+    (finding) => !finding.assessment.verification.verifierOutcome,
+  );
+}
+
+/**
+ * Posted blocking findings an independent verifier refuted. Request changes
+ * cannot submit while any refuted blocking comment is still set to post.
+ */
+export function refutedBlocking(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PrReviewStoredFinding[] {
+  return postedBlocking(session, drafts).filter(
+    (finding) => finding.assessment.verification.verifierOutcome === "refuted",
+  );
+}
+
+/**
+ * Posted blocking findings an independent verifier partly confirmed. Request
+ * changes can submit, with a reminder to inspect the verifier's caveats.
+ */
+export function partlyConfirmedBlocking(
+  session: PrReviewSession,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PrReviewStoredFinding[] {
+  return postedBlocking(session, drafts).filter(
+    (finding) =>
+      finding.assessment.verification.verifierOutcome === "partly_confirmed",
+  );
 }
 
 export const VERIFY_NOTE =

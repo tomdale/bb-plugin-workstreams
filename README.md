@@ -1292,8 +1292,10 @@ timeline when no Turn Brief is produced), leaving BB's composer unlocked:
   replies in-card and updates only the changed findings.
 - On the **Submit review** step, choose **Comment**, **Request changes**,
   **Approve**, or **Save as pending**, edit the opening summary, and inspect
-  every approved comment. You can select **Request changes** only after every
-  approved blocking finding passes cross-family verification. After you confirm,
+  every approved comment. Workstreams enables submitting **Request changes**
+  once an independent verifier checks every approved blocking finding
+  (`confirmed` or `partly_confirmed`, not `refuted`), and lists partly confirmed
+  findings with a reminder to inspect their caveats. After you confirm,
   Workstreams waits 5 seconds with an **Undo** button before it sends the GitHub
   review payloads to the agent.
 - GitHub allows one pending review per reviewer, so when you already have one on

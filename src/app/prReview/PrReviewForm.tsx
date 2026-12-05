@@ -64,7 +64,9 @@ import {
   isWithdrawn,
   moveAnchor,
   notesLabel,
+  partlyConfirmedBlocking,
   pullRequestLabel,
+  refutedBlocking,
   reviewCounts,
   submitBlockedReason,
   submitCommentCount,
@@ -794,6 +796,14 @@ export function PrReviewForm({
     () => unverifiedBlocking(session, drafts),
     [session, drafts],
   );
+  const refuted = useMemo(
+    () => refutedBlocking(session, drafts),
+    [session, drafts],
+  );
+  const partlyConfirmed = useMemo(
+    () => partlyConfirmedBlocking(session, drafts),
+    [session, drafts],
+  );
 
   const askVerify = () => {
     const decided = { ...drafts };
@@ -828,7 +838,9 @@ export function PrReviewForm({
   // Submission hold --------------------------------------------------------
 
   const reviewEvent = envelope.event;
-  const gatedEvent = reviewEvent === "REQUEST_CHANGES" && unverified.length > 0;
+  const gatedEvent =
+    reviewEvent === "REQUEST_CHANGES" &&
+    (unverified.length > 0 || refuted.length > 0);
   // Approved comments GitHub would reject: an empty body, or a line the
   // diff doesn't show (checked once that finding's code has loaded).
   const postProblems: Record<string, string> = {};
@@ -846,7 +858,9 @@ export function PrReviewForm({
     (Object.keys(postProblems).length > 0
       ? "Fix or skip the approved comments that can't post."
       : gatedEvent
-        ? "Request changes needs every blocking comment verified first."
+        ? refuted.length > 0 && unverified.length === 0
+          ? "Request changes can't include a refuted blocking comment."
+          : "Request changes needs every blocking comment verified first."
         : null);
   const hasNotes = counts.discuss > 0;
   const canPost =
@@ -1373,6 +1387,8 @@ export function PrReviewForm({
             setSummaryView(view);
           }}
           unverified={unverified}
+          refuted={refuted}
+          partlyConfirmed={partlyConfirmed}
           postProblems={postProblems}
           onAskVerify={askVerify}
           onJump={(id) => select({ kind: "finding", id })}

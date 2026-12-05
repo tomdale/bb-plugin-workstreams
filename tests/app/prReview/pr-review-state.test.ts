@@ -15,11 +15,13 @@ import {
   isTargetOutsideDiff,
   moveAnchor,
   nearestCommentable,
+  partlyConfirmedBlocking,
+  pendingReviewView,
+  refutedBlocking,
+  reviewCounts,
   serverDraft,
   splitSuggestions,
   stripInlineMarkdown,
-  pendingReviewView,
-  reviewCounts,
   submitBlockedReason,
   submitCommentCount,
   submitLabel,
@@ -274,19 +276,48 @@ describe("pr review state", () => {
       );
   });
 
-  it("gates Request changes on confirmed blocking comments", () => {
-    const f = finding("a", {
+  it("classifies unverified, partly confirmed, and refuted blocking comments", () => {
+    const unverified = finding("u", {
       assessment: {
-        ...finding("a").assessment,
+        ...finding("u").assessment,
         verification: { method: "static", finderModel: "m" },
       },
     });
-    const s = session([f], {
-      decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+    const confirmed = finding("c");
+    const partly = finding("p", {
+      assessment: {
+        ...finding("p").assessment,
+        verification: {
+          method: "static",
+          finderModel: "m",
+          verifierModel: "v",
+          verifierOutcome: "partly_confirmed",
+        },
+      },
     });
-    expect(unverifiedBlocking(s, draftsFor({}, s)).map((x) => x.id)).toEqual([
-      "a",
-    ]);
+    const refuted = finding("r", {
+      assessment: {
+        ...finding("r").assessment,
+        verification: {
+          method: "static",
+          finderModel: "m",
+          verifierModel: "v",
+          verifierOutcome: "refuted",
+        },
+      },
+    });
+    const s = session([unverified, confirmed, partly, refuted], {
+      decisions: {
+        u: { findingId: "u", decision: "post", updatedAt: 2000 },
+        c: { findingId: "c", decision: "post", updatedAt: 2000 },
+        p: { findingId: "p", decision: "post", updatedAt: 2000 },
+        r: { findingId: "r", decision: "post", updatedAt: 2000 },
+      },
+    });
+    const drafts = draftsFor({}, s);
+    expect(unverifiedBlocking(s, drafts).map((x) => x.id)).toEqual(["u"]);
+    expect(partlyConfirmedBlocking(s, drafts).map((x) => x.id)).toEqual(["p"]);
+    expect(refutedBlocking(s, drafts).map((x) => x.id)).toEqual(["r"]);
   });
 
   it("names the exact effect and builds responses", () => {

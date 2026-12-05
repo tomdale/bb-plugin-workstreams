@@ -173,6 +173,94 @@ describe("PrReviewForm", () => {
     );
   });
 
+  it("allows Request changes for partly confirmed blocking comments with a caveat note", () => {
+    const partly = finding("a", {
+      assessment: {
+        ...finding("a").assessment,
+        verification: {
+          method: "static",
+          finderModel: "gemini",
+          verifierModel: "claude",
+          verifierOutcome: "partly_confirmed",
+        },
+      },
+    });
+    const p = props({
+      session: session([partly], {
+        proposedEvent: "REQUEST_CHANGES",
+        envelope: { event: "REQUEST_CHANGES", summary: "Fix shared helper." },
+        decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+      }),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(
+      view.container.querySelector("[data-ws-pr-review-form]")!,
+      { key: "g" },
+    );
+    expect(
+      view.queryByRole("button", { name: "Ask agent to verify" }),
+    ).toBeNull();
+    expect(
+      view.getByText(/Partly confirmed by an independent verifier/),
+    ).toBeTruthy();
+    const submit = view.getByRole("button", {
+      name: "Request changes with 1 comment",
+    }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(submit);
+      for (let i = 0; i < 6; i++) act(() => vi.advanceTimersByTime(1000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(p.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        outcome: "submit",
+        review: expect.objectContaining({ event: "REQUEST_CHANGES" }),
+      }),
+    );
+  });
+
+  it("blocks Request changes when a posted blocking comment was refuted", () => {
+    const refuted = finding("a", {
+      assessment: {
+        ...finding("a").assessment,
+        verification: {
+          method: "static",
+          finderModel: "gemini",
+          verifierModel: "claude",
+          verifierOutcome: "refuted",
+        },
+      },
+    });
+    const p = props({
+      session: session([refuted], {
+        proposedEvent: "REQUEST_CHANGES",
+        envelope: { event: "REQUEST_CHANGES", summary: "" },
+        decisions: { a: { findingId: "a", decision: "post", updatedAt: 2000 } },
+      }),
+    });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    fireEvent.keyDown(
+      view.container.querySelector("[data-ws-pr-review-form]")!,
+      { key: "g" },
+    );
+    expect(
+      view.getByText(/An independent verifier refuted this blocking comment/),
+    ).toBeTruthy();
+    expect(
+      view.queryByRole("button", { name: "Ask agent to verify" }),
+    ).toBeNull();
+    expect(
+      (
+        view.getByRole("button", {
+          name: "Request changes with 1 comment",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
+
   it("shows the agent's reply and revision diff", () => {
     const revised = finding("a", {
       reply: "Yes, tenant is required.",

@@ -205,7 +205,9 @@ export const prReviewVerificationSchema = z.strictObject({
   verifierOutcome: z
     .enum(PR_REVIEW_VERIFIER_OUTCOMES)
     .optional()
-    .describe("Outcome reported by the independent verifier."),
+    .describe(
+      'Outcome reported by the independent verifier: "confirmed" when the finding as written holds, "partly_confirmed" when the core issue holds with caveats, or "refuted" when disproved.',
+    ),
 });
 export type PrReviewVerification = z.infer<typeof prReviewVerificationSchema>;
 
