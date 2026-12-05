@@ -72,7 +72,7 @@ type InteractionResult = ToolResult | PrApprovalToolResult | PrReviewToolResult;
  * never wake the idle agent with a tool-failed notice.
  */
 export const AWAITING_USER_RESULT_TEXT =
-  "The request is shown to the user. A successful result will arrive separately. Do not ask again or assume an answer. Continue independent work; if blocked, briefly say what you are waiting for and end your turn.";
+  "The card is open for the user. Workstreams delivers a submitted answer in a later message; any regular user message in chat closes this card, so reopen it in that later turn if input is still required. Do not call it again in this turn or assume an answer. Continue independent work; if blocked, briefly say what you are waiting for and end your turn.";
 
 export type OpenInteractionRequest = {
   threadId: string;

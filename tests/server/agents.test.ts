@@ -4,6 +4,7 @@ import { fakeWorld } from "./fake-bb.ts";
 import { WORKER_THREAD_MARKER } from "../../src/domain/worker.ts";
 import { RECAP_INSTRUCTIONS, recapToolSchema } from "../../src/domain/recap.ts";
 import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
+import { AWAITING_USER_RESULT_TEXT } from "../../src/server/questions/store.ts";
 import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
 import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
 import { WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
@@ -77,6 +78,22 @@ describe("next-action instruction contract", () => {
     expect(RECAP_INSTRUCTIONS).toContain(
       "Omit latest, review, links, and next.",
     );
+  });
+  it("tells agents that user chat messages close open cards", () => {
+    expect(QUESTION_INSTRUCTIONS).toMatch(
+      /user message in chat closes an open card/i,
+    );
+    expect(QUESTION_INSTRUCTIONS).toMatch(/reopen the card/i);
+    expect(RECAP_INSTRUCTIONS).toMatch(
+      /user chat message closes any earlier card/i,
+    );
+    expect(RECAP_INSTRUCTIONS).toMatch(
+      /call WorkstreamsRecap unless this turn opens a card/i,
+    );
+    expect(AWAITING_USER_RESULT_TEXT).toMatch(
+      /user message in chat closes this card/i,
+    );
+    expect(AWAITING_USER_RESULT_TEXT).toMatch(/in this turn/i);
   });
 });
 
