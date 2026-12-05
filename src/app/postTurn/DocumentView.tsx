@@ -56,6 +56,10 @@ import {
   type RichText,
 } from "../../domain/postTurn/document.ts";
 import {
+  extractRawRichTextFileRefs,
+  extractRichTextCommitShas,
+} from "../../domain/postTurn/fileDiffs.ts";
+import {
   parseGitHubMarkdown,
   type GitHubBlock,
   type GitHubInline,
@@ -166,6 +170,11 @@ export type DocumentShaProps = {
   label?: string;
 };
 
+export type DocumentFileDiffProps = {
+  files: readonly string[];
+  commitShas: readonly string[];
+};
+
 /**
  * Interactive renderers supplied by the live BB host (`PostTurnDocuments`).
  * In the static preview host, none are supplied and `DocumentView` draws the
@@ -178,6 +187,7 @@ export type DocumentInteractions = {
   /** Pull request lookup scope for resolving plain-text PR refs in stored briefs. */
   prLookup?: PullRequestLookupScope;
   file?: (props: DocumentFileLinkProps) => ReactNode;
+  fileDiff?: (props: DocumentFileDiffProps) => ReactNode;
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
   imageSrc?: (file: string) => string | null;
@@ -471,6 +481,17 @@ function Rich({ text }: { text: RichText }) {
   );
 }
 
+function renderInlineFileDiffs(
+  interactions: DocumentInteractions | null,
+  values: readonly (RichText | undefined)[],
+): ReactNode {
+  if (!interactions?.fileDiff) return null;
+  const files = extractRawRichTextFileRefs(values);
+  if (files.length === 0) return null;
+  const commitShas = extractRichTextCommitShas(values);
+  return interactions.fileDiff({ files, commitShas });
+}
+
 function Rows({
   block,
   path,
@@ -478,6 +499,7 @@ function Rows({
   block: Extract<Block, { type: "rows" }>;
   path: string;
 }) {
+  const interactions = useContext(DocumentInteractionsContext);
   return (
     <div {...{ [PATH]: path }} data-doc-rows="" className="min-w-0">
       {block.title ? (
@@ -514,6 +536,11 @@ function Rows({
                 <Rich text={item.detail} />
               </div>
             ) : null}
+            {renderInlineFileDiffs(interactions, [
+              item.label,
+              item.text,
+              item.detail,
+            ])}
           </KeyValueRow>
         ))}
       </KeyValueList>
@@ -1056,6 +1083,7 @@ function ListModule({
   mod: Extract<BriefModule, { type: "list" }>;
   path: string;
 }) {
+  const interactions = useContext(DocumentInteractionsContext);
   const List = mod.ordered ? "ol" : "ul";
   return (
     <div {...{ [PATH]: path }} data-doc-list="" className="min-w-0">
@@ -1092,6 +1120,7 @@ function ListModule({
                   <Rich text={parts.detail} />
                 </div>
               ) : null}
+              {renderInlineFileDiffs(interactions, [parts.text, parts.detail])}
             </li>
           );
         })}

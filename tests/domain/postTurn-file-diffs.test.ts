@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
+import {
+  extractBriefDiffContext,
+  extractRawRichTextFileRefs,
+  extractRichTextCommitShas,
+  extractRichTextFileRefs,
+  normalizeWorkspaceFilePath,
+  shortDiffFileLabels,
+} from "../../src/domain/postTurn/fileDiffs.ts";
+
+describe("normalizeWorkspaceFilePath", () => {
+  it("normalizes relative paths, leading dot-slash, and line anchors", () => {
+    expect(normalizeWorkspaceFilePath("./src/server/prompt.ts#L10-L20")).toBe(
+      "src/server/prompt.ts",
+    );
+    expect(normalizeWorkspaceFilePath("eval/brief-cases.ts:815")).toBe(
+      "eval/brief-cases.ts",
+    );
+  });
+
+  it("strips workspaceRoot from absolute paths and rejects external paths", () => {
+    expect(
+      normalizeWorkspaceFilePath(
+        "/repo/worktree/src/app/View.tsx#L42",
+        "/repo/worktree",
+      ),
+    ).toBe("src/app/View.tsx");
+    expect(
+      normalizeWorkspaceFilePath("/etc/hosts", "/repo/worktree"),
+    ).toBeNull();
+    expect(
+      normalizeWorkspaceFilePath("/repo/worktree/src/a.ts", null),
+    ).toBeNull();
+  });
+
+  it("rejects URLs, directories, and traversal segments", () => {
+    expect(
+      normalizeWorkspaceFilePath("https://github.com/acme/web/pull/1"),
+    ).toBeNull();
+    expect(normalizeWorkspaceFilePath("src/server/")).toBeNull();
+    expect(normalizeWorkspaceFilePath("../secret.env")).toBeNull();
+  });
+});
+
+describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
+  it("extracts file spans and path-shaped code spans without duplicates", () => {
+    const rich = [
+      "See ",
+      {
+        file: "src/server/inference/presentation/prompt.ts",
+        label: "presentation prompt",
+        line: 80,
+      },
+      " and ",
+      { code: "eval/brief-cases.ts:820" },
+      " and ",
+      { code: "src/server/inference/presentation/prompt.ts" },
+      " and ",
+      { code: "npm test" },
+    ];
+    expect(extractRawRichTextFileRefs([rich])).toEqual([
+      "src/server/inference/presentation/prompt.ts",
+      "eval/brief-cases.ts",
+    ]);
+    expect(extractRichTextFileRefs([rich])).toEqual([
+      "src/server/inference/presentation/prompt.ts",
+      "eval/brief-cases.ts",
+    ]);
+  });
+
+  it("extracts commit SHAs from plain text, code spans, and GitHub commit URLs", () => {
+    const rich = [
+      "Merged b66a2cde and ",
+      { code: "860d8e99" },
+      " (see ",
+      {
+        url: "https://github.com/tomdale/bb-plugin-workstreams/commit/51bef54a",
+        label: "51bef54",
+      },
+      ")",
+    ];
+    expect(extractRichTextCommitShas([rich])).toEqual([
+      "b66a2cde",
+      "860d8e99",
+      "51bef54a",
+    ]);
+  });
+});
+
+describe("extractBriefDiffContext", () => {
+  it("collects commit SHAs across the brief and file references from rows and list", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        headline: "Shipped prompt fix in b66a2cde",
+      },
+      lead: "Rebased on 64e2b367 and updated presentation guidance.",
+      modules: [
+        {
+          type: "rows",
+          title: "Changes",
+          items: [
+            {
+              label: "Prompt",
+              text: [
+                "Updated ",
+                {
+                  file: "src/server/inference/presentation/prompt.ts",
+                  label: "presentation prompt",
+                },
+                ".",
+              ],
+            },
+          ],
+        },
+        {
+          type: "list",
+          title: "Eval",
+          ordered: false,
+          items: [
+            {
+              text: ["Added case in ", { code: "eval/brief-cases.ts" }, "."],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(extractBriefDiffContext(brief)).toEqual({
+      commitShas: ["b66a2cde", "64e2b367"],
+      referencedFiles: [
+        "src/server/inference/presentation/prompt.ts",
+        "eval/brief-cases.ts",
+      ],
+    });
+  });
+});
+
+describe("shortDiffFileLabels", () => {
+  it("uses basenames when unique and disambiguates collisions with parent directories", () => {
+    const labels = shortDiffFileLabels([
+      "src/server/inference/presentation/prompt.ts",
+      "src/server/inference/classify/prompt.ts",
+      "eval/brief-cases.ts",
+    ]);
+    expect(labels.get("src/server/inference/presentation/prompt.ts")).toBe(
+      "presentation/prompt.ts",
+    );
+    expect(labels.get("src/server/inference/classify/prompt.ts")).toBe(
+      "classify/prompt.ts",
+    );
+    expect(labels.get("eval/brief-cases.ts")).toBe("brief-cases.ts");
+  });
+});

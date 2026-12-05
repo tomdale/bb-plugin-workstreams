@@ -1000,7 +1000,11 @@ it is on:
   (or open the GitHub URL or copy the hash without a local commit), file links
   open BB's file preview (workspace-relative or host paths, with optional line
   ranges), HTTP(S) URLs open directly, and code excerpts include a Copy button.
-  GitHub pull request references use
+  When a `rows` or `list` item references a workspace file changed in a commit
+  cited by the brief (or in the working tree on the thread's latest brief),
+  Workstreams attaches a collapsed **Diff** toggle with the file's diffstat
+  underneath that item; expanding it loads the file's unified patch from
+  `bb--git` inline via BB's diff viewer. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the brief
   (`#number` in the thread's primary repository and `repo#number` across

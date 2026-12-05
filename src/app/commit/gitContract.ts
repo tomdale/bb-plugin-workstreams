@@ -1,15 +1,22 @@
 /**
- * Subset of `bb--git`'s RPC contract used by the Commit side-panel tab to read
- * one commit's changed files, initial patches, and on-demand unified diff.
+ * Subset of `bb--git`'s RPC contract used by the Commit side-panel tab and
+ * Turn Brief inline file diffs to read changed files, initial patches, and
+ * on-demand unified diffs.
  */
 import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { COMMIT_SHA_PATTERN } from "../../domain/commit.ts";
 
-const commitTargetSchema = z.object({
-  type: z.literal("commit"),
-  sha: z.string().regex(COMMIT_SHA_PATTERN),
-});
+export const gitDiffTargetSchema = z.union([
+  z.object({
+    type: z.literal("commit"),
+    sha: z.string().regex(COMMIT_SHA_PATTERN),
+  }),
+  z.object({
+    type: z.literal("uncommitted"),
+  }),
+]);
+export type GitDiffTarget = z.infer<typeof gitDiffTargetSchema>;
 
 export const gitCommitFileSchema = z.object({
   path: z.string(),
@@ -57,7 +64,7 @@ export const gitCommitContract = defineRpcContract({
     input: z
       .object({
         environmentId: z.string().min(1),
-        target: commitTargetSchema,
+        target: gitDiffTargetSchema,
         ignoreWhitespace: z.boolean(),
       })
       .strict(),
@@ -78,7 +85,7 @@ export const gitCommitContract = defineRpcContract({
     input: z
       .object({
         environmentId: z.string().min(1),
-        target: commitTargetSchema,
+        target: gitDiffTargetSchema,
         maxDiffBytes: z.number().int().min(1).max(2_097_152).optional(),
         maxFileListBytes: z.number().int().min(1).max(262_144).optional(),
       })

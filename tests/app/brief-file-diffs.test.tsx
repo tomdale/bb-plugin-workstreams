@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
+import {
+  BriefRowFileDiffs,
+  useBriefFileDiffs,
+} from "../../src/app/postTurn/BriefFileDiffs.tsx";
+import {
+  DocumentInteractionsContext,
+  DocumentView,
+  type DocumentFileDiffProps,
+  type DocumentInteractions,
+} from "../../src/app/postTurn/DocumentView.tsx";
+
+afterEach(cleanup);
+
+const PROMPT_PATCH = [
+  "diff --git a/src/server/inference/presentation/prompt.ts b/src/server/inference/presentation/prompt.ts",
+  "index 1111111..2222222 100644",
+  "--- a/src/server/inference/presentation/prompt.ts",
+  "+++ b/src/server/inference/presentation/prompt.ts",
+  "@@ -98,3 +98,3 @@",
+  "-Keep every substantive truth from response.",
+  "+Preserve concrete specifics, not just conclusions.",
+].join("\n");
+
+const CASES_PATCH = [
+  "diff --git a/eval/brief-cases.ts b/eval/brief-cases.ts",
+  "index 3333333..4444444 100644",
+  "--- a/eval/brief-cases.ts",
+  "+++ b/eval/brief-cases.ts",
+  "@@ -1,2 +1,3 @@",
+  " export const briefCases = [",
+  "+  { id: 'qa-explanatory-details' },",
+  " ];",
+].join("\n");
+
+const BRIEF_WITH_COMMIT: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    headline: "Shipped prompt fix in b66a2cde",
+  },
+  lead: "Updated the presentation prompt and added an eval case.",
+  modules: [
+    {
+      type: "rows",
+      title: "Changes",
+      items: [
+        {
+          label: "Prompt",
+          text: [
+            "Generalized concrete-detail guidance. See ",
+            {
+              file: "src/server/inference/presentation/prompt.ts",
+              label: "presentation prompt",
+            },
+            ".",
+          ],
+        },
+        {
+          label: "Eval",
+          text: ["Added a case in ", { code: "eval/brief-cases.ts" }, "."],
+        },
+        {
+          label: "Unchanged",
+          text: [
+            "Checked ",
+            { file: "src/domain/recap.ts", label: "recap schema" },
+            " read-only.",
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+function TestBriefHarness({
+  document,
+  isLatestBrief = true,
+  openCommit,
+}: {
+  document: BriefDocument;
+  isLatestBrief?: boolean;
+  openCommit?: (sha: string) => boolean;
+}) {
+  const resolve = useBriefFileDiffs({
+    document,
+    environmentId: "env_1",
+    workspaceRoot: "/repo/main",
+    isLatestBrief,
+  });
+  const interactions: DocumentInteractions = {
+    fileDiff: resolve
+      ? (props: DocumentFileDiffProps) => (
+          <BriefRowFileDiffs
+            files={props.files}
+            commitShas={props.commitShas}
+            resolve={resolve}
+            environmentId="env_1"
+            threadId="thr_1"
+            openCommit={openCommit ?? null}
+          />
+        )
+      : undefined,
+  };
+  return (
+    <DocumentInteractionsContext.Provider value={interactions}>
+      <DocumentView
+        document={document}
+        workstream={null}
+        copy={{ label: "Copy", icon: null }}
+      />
+    </DocumentInteractionsContext.Provider>
+  );
+}
+
+describe("Turn Brief collapsed inline file diffs", () => {
+  it("renders collapsed diff toggles for changed files and expands from initialPatches on click", async () => {
+    const openCommit = vi.fn(() => true);
+    const diffRpc = vi.fn();
+    const filesRpc = vi.fn(() => ({
+      outcome: "available",
+      files: [
+        {
+          path: "src/server/inference/presentation/prompt.ts",
+          previousPath: null,
+          changeKind: "modified",
+          additions: 8,
+          deletions: 4,
+          binary: false,
+          origin: "tracked",
+          loadMode: "auto",
+          revision: "100644:aaa:100644:bbb",
+        },
+      ],
+      truncated: false,
+      shortstat: "1 file changed, 8 insertions(+), 4 deletions(-)",
+      mergeBaseRef: null,
+      initialPatches: [
+        {
+          path: "src/server/inference/presentation/prompt.ts",
+          patch: PROMPT_PATCH,
+          truncated: false,
+        },
+      ],
+    }));
+
+    const slot = renderSlot(
+      { component: TestBriefHarness },
+      { document: BRIEF_WITH_COMMIT, openCommit },
+      { rpc: { files: filesRpc, diff: diffRpc } as never },
+    );
+
+    const toggle = await waitFor(() => {
+      const el = slot.container.querySelector<HTMLButtonElement>(
+        '[data-ws-diff-path="src/server/inference/presentation/prompt.ts"] [data-ws-inline-diff-toggle]',
+      );
+      expect(el).toBeTruthy();
+      return el!;
+    });
+
+    // Collapsed by default, with diffstat and no diff panel rendered yet.
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("Diff");
+    expect(toggle.textContent).toContain("prompt.ts");
+    expect(toggle.textContent).toContain("+8");
+    expect(toggle.textContent).toContain("-4");
+    expect(
+      slot.container.querySelector("[data-ws-inline-diff-panel]"),
+    ).toBeNull();
+    // Unchanged files do not get a diff toggle.
+    expect(
+      slot.container.querySelector('[data-ws-diff-path="src/domain/recap.ts"]'),
+    ).toBeNull();
+
+    // Expanding shows the inline diff immediately without calling `bb--git · diff`.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = slot.container.querySelector("[data-ws-inline-diff-panel]");
+    expect(panel).toBeTruthy();
+    expect(panel?.textContent).toContain(
+      "+Preserve concrete specifics, not just conclusions.",
+    );
+    expect(diffRpc).not.toHaveBeenCalled();
+
+    // Clicking the commit SHA button in the diff header opens the Commit tab.
+    fireEvent.click(slot.getByRole("button", { name: "b66a2cd" }));
+    expect(openCommit).toHaveBeenCalledWith("b66a2cde");
+  });
+
+  it("lazily fetches bb--git diff when a file is not in initialPatches", async () => {
+    const filesRpc = vi.fn(() => ({
+      outcome: "available",
+      files: [
+        {
+          path: "eval/brief-cases.ts",
+          previousPath: null,
+          changeKind: "modified",
+          additions: 1,
+          deletions: 0,
+          binary: false,
+          origin: "tracked",
+          loadMode: "on_demand",
+          revision: "100644:ccc:100644:ddd",
+        },
+      ],
+      truncated: false,
+      shortstat: "1 file changed, 1 insertion(+)",
+      mergeBaseRef: null,
+      initialPatches: [],
+    }));
+    const diffRpc = vi.fn(() => ({
+      outcome: "available",
+      diff: {
+        diff: CASES_PATCH,
+        truncated: false,
+        shortstat: "1 file changed, 1 insertion(+)",
+        files: "eval/brief-cases.ts",
+      },
+    }));
+
+    const slot = renderSlot(
+      { component: TestBriefHarness },
+      { document: BRIEF_WITH_COMMIT },
+      { rpc: { files: filesRpc, diff: diffRpc } as never },
+    );
+
+    const toggle = await waitFor(() => {
+      const el = slot.container.querySelector<HTMLButtonElement>(
+        '[data-ws-diff-path="eval/brief-cases.ts"] [data-ws-inline-diff-toggle]',
+      );
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(diffRpc).not.toHaveBeenCalled();
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(
+        slot.container.querySelector("[data-ws-inline-diff-panel]")
+          ?.textContent,
+      ).toContain("+  { id: 'qa-explanatory-details' },"),
+    );
+    expect(diffRpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("queries uncommitted changes only on the latest brief when no commit SHA is cited", async () => {
+    const uncommittedBrief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Updated prompt rules locally" },
+      modules: [
+        {
+          type: "list",
+          ordered: false,
+          items: [
+            {
+              text: [
+                "Edited ",
+                {
+                  file: "src/server/inference/presentation/prompt.ts",
+                  label: "presentation prompt",
+                },
+                ".",
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const filesRpc = vi.fn(() => ({
+      outcome: "available",
+      files: [
+        {
+          path: "src/server/inference/presentation/prompt.ts",
+          previousPath: null,
+          changeKind: "modified",
+          additions: 2,
+          deletions: 1,
+          binary: false,
+          origin: "tracked",
+          loadMode: "auto",
+          revision: "100644:eee:100644:fff",
+        },
+      ],
+      truncated: false,
+      shortstat: "1 file changed, 2 insertions(+), 1 deletion(-)",
+      mergeBaseRef: null,
+      initialPatches: [
+        {
+          path: "src/server/inference/presentation/prompt.ts",
+          patch: PROMPT_PATCH,
+          truncated: false,
+        },
+      ],
+    }));
+
+    // Historical brief without a commit SHA must not query uncommitted working tree edits.
+    const olderSlot = renderSlot(
+      { component: TestBriefHarness },
+      { document: uncommittedBrief, isLatestBrief: false },
+      { rpc: { files: filesRpc } as never },
+    );
+    expect(filesRpc).not.toHaveBeenCalled();
+    expect(
+      olderSlot.container.querySelector("[data-ws-inline-diff-toggle]"),
+    ).toBeNull();
+    olderSlot.unmount();
+
+    // Latest brief queries `{ type: "uncommitted" }` and renders the collapsed toggle.
+    const latestSlot = renderSlot(
+      { component: TestBriefHarness },
+      { document: uncommittedBrief, isLatestBrief: true },
+      { rpc: { files: filesRpc } as never },
+    );
+    await waitFor(() =>
+      expect(
+        latestSlot.container.querySelector("[data-ws-inline-diff-toggle]"),
+      ).toBeTruthy(),
+    );
+    expect(filesRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        environmentId: "env_1",
+        target: { type: "uncommitted" },
+      }),
+    );
+  });
+});

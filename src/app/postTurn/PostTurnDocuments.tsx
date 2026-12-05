@@ -99,12 +99,14 @@ import {
 } from "./briefScroll.ts";
 import { useThreadWorkspace } from "./workspace.ts";
 import { useDockedTurn } from "./useDockedTurn.ts";
+import { BriefRowFileDiffs, useBriefFileDiffs } from "./BriefFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
   DocumentView,
   FileChipLabel,
   INLINE_LINK_CLASS,
   UrlChipLabel,
+  type DocumentFileDiffProps,
   type DocumentFileLinkProps,
   type DocumentInteractions,
   type DocumentPullRequestProps,
@@ -449,11 +451,13 @@ function DocumentPanel({
   host,
   anchor,
   lateArrival,
+  isLatestBrief,
 }: {
   item: Item;
   host: HTMLElement;
   anchor: HTMLElement;
   lateArrival: boolean;
+  isLatestBrief: boolean;
 }) {
   const scope = usePortalScopeProps();
   const panel = experimental_useAppPanel();
@@ -526,6 +530,12 @@ function DocumentPanel({
         : null,
     [threadId, environmentId, panel],
   );
+  const resolveFileDiff = useBriefFileDiffs({
+    document: item.document,
+    environmentId,
+    workspaceRoot: files?.root ?? null,
+    isLatestBrief,
+  });
   const interactions = useMemo<DocumentInteractions>(
     () => ({
       thread: drawThread,
@@ -576,6 +586,19 @@ function DocumentPanel({
           </span>
         );
       },
+      fileDiff:
+        resolveFileDiff && environmentId && threadId
+          ? (props: DocumentFileDiffProps) => (
+              <BriefRowFileDiffs
+                files={props.files}
+                commitShas={props.commitShas}
+                resolve={resolveFileDiff}
+                environmentId={environmentId}
+                threadId={threadId}
+                openCommit={openCommit}
+              />
+            )
+          : undefined,
       url: ({ url, label, chip }: DocumentUrlLinkProps) => (
         <UrlLink
           href={url}
@@ -593,7 +616,16 @@ function DocumentPanel({
       copyCode: (code: string) => <CodeCopyButton code={code} />,
       imageSrc: (file: string) => briefImageUrl(item.messageId, file),
     }),
-    [files, item.messageId, prDisplay, prLookup, threadId],
+    [
+      environmentId,
+      files,
+      item.messageId,
+      openCommit,
+      prDisplay,
+      prLookup,
+      resolveFileDiff,
+      threadId,
+    ],
   );
   const plan = usePlanControls(item);
   const [copied, setCopied] = useState(false);
@@ -1045,18 +1077,43 @@ export function PostTurnDocuments() {
     );
   }, [targets]);
 
-  return targets.map((target) =>
-    createPortal(
+  const latestBriefByThread = useMemo(() => {
+    const latest = new Map<string, Target>();
+    for (const target of targets) {
+      if (!isBriefDocument(target.item.document)) continue;
+      const ref = parseAssistantRowId(target.item.messageId);
+      if (!ref) continue;
+      const prev = latest.get(ref.threadId);
+      if (
+        !prev ||
+        Boolean(
+          prev.row.compareDocumentPosition(target.row) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+      ) {
+        latest.set(ref.threadId, target);
+      }
+    }
+    return latest;
+  }, [targets]);
+
+  return targets.map((target) => {
+    const ref = parseAssistantRowId(target.item.messageId);
+    const isLatestBrief = Boolean(
+      ref && latestBriefByThread.get(ref.threadId)?.key === target.key,
+    );
+    return createPortal(
       <Boundary key={target.key} onError={() => restoreHost(target.host)}>
         <DocumentPanel
           item={target.item}
           host={target.host}
           anchor={target.anchor}
           lateArrival={target.lateArrival}
+          isLatestBrief={isLatestBrief}
         />
       </Boundary>,
       target.anchor,
       target.key,
-    ),
-  );
+    );
+  });
 }
