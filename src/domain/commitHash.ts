@@ -124,9 +124,9 @@ export function parseGitHubCommitUrl(
 
 /**
  * True when a link label already states only the commit reference itself
- * (the URL, the SHA or its 7+ char prefix, `commit <sha>`, `repo@<sha>`, or
- * `owner/repo@<sha>`, optionally wrapped in backticks), so a commit chip does
- * not need to repeat it as a trailing custom label.
+ * (the URL, bare `commit`, the SHA or its 7+ char prefix, `commit <sha>`,
+ * `repo@<sha>`, or `owner/repo@<sha>`, optionally wrapped in backticks), so a
+ * commit chip does not need to repeat it as a trailing custom label.
  */
 export function isCommitRefLabel(
   label: string,
@@ -143,6 +143,7 @@ export function isCommitRefLabel(
     cleaned = cleaned.slice(1, -1).trim();
   }
   if (!cleaned) return true;
+  if (cleaned.toLowerCase() === "commit") return true;
   if (cleaned.replace(/\/+$/, "") === commit.url) return true;
 
   const shaLower = commit.sha.toLowerCase();

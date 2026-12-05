@@ -288,7 +288,7 @@ function ShaPopoverBody({
           )}
         </div>
 
-        <p className="ws-pr-popover-title m-0 mt-1.5 break-all font-mono font-medium text-foreground">
+        <p className="m-0 mt-1.5 break-all font-mono text-[11px] font-medium leading-4 text-foreground">
           {sha}
         </p>
       </div>

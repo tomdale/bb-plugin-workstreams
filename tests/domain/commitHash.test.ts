@@ -102,6 +102,8 @@ describe("commit hashes", () => {
     };
     expect(isCommitRefLabel("e2b460a", commit)).toBe(true);
     expect(isCommitRefLabel("`e2b460a1`", commit)).toBe(true);
+    expect(isCommitRefLabel("Commit", commit)).toBe(true);
+    expect(isCommitRefLabel("commit", commit)).toBe(true);
     expect(isCommitRefLabel("Commit e2b460a", commit)).toBe(true);
     expect(
       isCommitRefLabel("tomdale/bb-plugin-workstreams@e2b460a", commit),
