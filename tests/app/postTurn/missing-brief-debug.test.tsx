@@ -1,0 +1,389 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
+import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
+import { clearAllPresentationStatuses } from "../../../src/app/postTurn/briefFormState.ts";
+import {
+  assistantMessageId,
+  type PresentationIssue,
+} from "../../../src/domain/postTurn/message.ts";
+import { parsePrefs } from "../../../src/domain/prefs.ts";
+
+const SAMPLE_BRIEF = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    headline: "Regenerated Turn Brief",
+  },
+  lead: "This brief was composed on demand from debug mode.",
+  modules: [
+    {
+      type: "list",
+      title: "Summary",
+      ordered: false,
+      items: [
+        { text: "Confirmed the regenerated Turn Brief renders cleanly." },
+      ],
+    },
+  ],
+};
+
+afterEach(() => {
+  cleanup();
+  resetActiveBriefsForTest();
+  clearAllPresentationStatuses();
+  document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+const T1_M1 = assistantMessageId({
+  threadId: "thr_a",
+  turnId: "t1",
+  itemId: "m1",
+});
+const T1_M2 = assistantMessageId({
+  threadId: "thr_a",
+  turnId: "t1",
+  itemId: "m2",
+});
+const T2_M1 = assistantMessageId({
+  threadId: "thr_a",
+  turnId: "t2",
+  itemId: "m3",
+});
+
+function row(id: string, parent: HTMLElement = document.body) {
+  const element = document.createElement("div");
+  element.dataset.timelineRowId = id;
+  const message = document.createElement("div");
+  message.setAttribute("data-message-column", "");
+  message.innerHTML = "<p>Original assistant response.</p>";
+  element.append(message);
+  parent.append(element);
+  return element;
+}
+
+function prefsWith(debugUi: boolean, debugInspect = true) {
+  return {
+    prefs: parsePrefs({
+      advanced: {
+        debugUi,
+        debugInspect,
+      },
+    }),
+  };
+}
+
+describe("MissingBriefDebugBar in PostTurnDocuments", () => {
+  it("renders nothing when debugUi is off", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [],
+      issues: [
+        {
+          messageId: T1_M1,
+          turnId: "t1",
+          kind: "failed" as const,
+          reason: "host plugin worker exited (0)",
+          traceId: "trace-1",
+          updatedAt: 1000,
+        },
+      ],
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          prefs: async () => prefsWith(false),
+        } as never,
+      },
+    );
+
+    await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
+    expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+  });
+
+  it("shows failed error, trace inspect button, and Retry button, and swaps brief immediately on regeneration", async () => {
+    const target = row(T1_M1);
+    let storedItems: {
+      messageId: string;
+      workstream: null;
+      document: unknown;
+      outcome: null;
+    }[] = [];
+    let issues: PresentationIssue[] = [
+      {
+        messageId: T1_M1,
+        turnId: "t1",
+        kind: "failed",
+        reason: "host plugin worker exited (0)",
+        traceId: "trace-exit-1",
+        updatedAt: 1000,
+      },
+    ];
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: storedItems,
+      pendingTurns: [],
+      checking: false,
+      issues,
+    }));
+    const presentation_generate = vi.fn(async () => {
+      storedItems = [
+        {
+          messageId: T1_M1,
+          workstream: null,
+          document: SAMPLE_BRIEF,
+          outcome: null,
+        },
+      ];
+      issues = [];
+      return { outcome: { kind: "stored" as const, messageId: T1_M1 } };
+    });
+
+    const slot = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          presentation_generate,
+          prefs: async () => prefsWith(true, true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+    expect(debugBar.textContent).toContain("Turn Brief failed:");
+    expect(debugBar.textContent).toContain("host plugin worker exited (0)");
+    expect(debugBar.querySelector("[data-workstreams-inspect]")).not.toBeNull();
+
+    const retry = debugBar.querySelector<HTMLButtonElement>(
+      "[data-ws-regenerate-brief]",
+    )!;
+    expect(retry.textContent).toBe("Retry");
+
+    // Advance past LATE_ARRIVAL_MS by simulating manual click; the newly
+    // generated brief should replace immediately rather than deferring behind
+    // "Turn brief ready".
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(presentation_generate).toHaveBeenCalledWith({
+        threadId: "thr_a",
+        turnId: "t1",
+      }),
+    );
+    await act(async () => {
+      await slot.emitRealtime("presentations", { threadId: "thr_a" });
+    });
+
+    await waitFor(() => {
+      expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+      expect(target.querySelector("[data-ws-original-bar]")).toBeNull();
+    });
+  });
+
+  it("shows retrying state when a failed issue exists while the turn is pending", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [],
+      pendingTurns: ["t1"],
+      checking: false,
+      issues: [
+        {
+          messageId: T1_M1,
+          turnId: "t1",
+          kind: "failed" as const,
+          reason: "host plugin worker exited (0)",
+          traceId: "trace-retry-1",
+          updatedAt: 1000,
+        },
+      ],
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(debugBar.dataset.wsBriefDebugState).toBe("retrying");
+    expect(debugBar.textContent).toContain("Retrying Turn Brief:");
+    expect(debugBar.textContent).toContain("host plugin worker exited (0)");
+    expect(debugBar.querySelector("[data-ws-regenerate-brief]")).toBeNull();
+  });
+
+  it("attaches missing-brief chrome only to the last assistant row of a turn without a brief", async () => {
+    const list = document.createElement("div");
+    list.setAttribute("data-timeline-row-list", "top-level");
+    document.body.append(list);
+
+    const earlierSameTurn = row(T1_M1, list);
+    const finalSameTurn = row(T1_M2, list);
+    const turnWithBrief = row(T2_M1, list);
+
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [
+        {
+          messageId: T2_M1,
+          workstream: null,
+          document: SAMPLE_BRIEF,
+          outcome: null,
+        },
+      ],
+      pendingTurns: [],
+      checking: false,
+      issues: [],
+    }));
+
+    const slot = renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    await waitFor(() => {
+      expect(
+        finalSameTurn.querySelector("[data-ws-post-turn-debug]"),
+      ).not.toBeNull();
+      expect(turnWithBrief.querySelector("[data-ws-brief]")).not.toBeNull();
+    });
+    expect(
+      earlierSameTurn.querySelector("[data-ws-post-turn-debug]"),
+    ).toBeNull();
+    expect(turnWithBrief.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+    expect(
+      finalSameTurn.querySelector("[data-ws-post-turn-debug]")?.textContent,
+    ).toContain("No Turn Brief");
+
+    // Toggling Debug UI off removes the debug bar and anchor cleanly.
+    await act(async () => {
+      await slot.emitRealtime("prefs", prefsWith(false));
+    });
+    await waitFor(() => {
+      expect(
+        finalSameTurn.querySelector("[data-ws-post-turn-debug]"),
+      ).toBeNull();
+      expect(
+        finalSameTurn.querySelector("[data-ws-post-turn-debug-anchor]"),
+      ).toBeNull();
+    });
+  });
+
+  it("shows skipped reason inline and surfaces manual regeneration failure", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [],
+      pendingTurns: [],
+      checking: false,
+      issues: [
+        {
+          messageId: T1_M1,
+          turnId: "t1",
+          kind: "skipped" as const,
+          reason: "The response is a short plain reply.",
+          updatedAt: 1000,
+        },
+      ],
+    }));
+    const presentation_generate = vi.fn(async () => ({
+      outcome: {
+        kind: "skipped" as const,
+        reason: "No recent root turn has that id.",
+      },
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          presentation_generate,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(debugBar.dataset.wsBriefDebugState).toBe("skipped");
+    expect(debugBar.textContent).toContain(
+      "No Turn Brief: The response is a short plain reply.",
+    );
+
+    fireEvent.click(
+      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+    );
+    await waitFor(() => {
+      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.textContent).toContain(
+        "No recent root turn has that id.",
+      );
+    });
+  });
+
+  it("omits missing-brief chrome on ineligible threads (child or hidden)", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: false,
+      items: [],
+      pendingTurns: [],
+      checking: false,
+      issues: [],
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
+    expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+  });
+});

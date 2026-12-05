@@ -970,6 +970,18 @@ export const MIGRATIONS = [
   // Earlier same-turn assistant message IDs absorbed into a Turn Brief (for
   // example, context written immediately before an AskUserQuestion call).
   "ALTER TABLE ws_post_turn_document ADD COLUMN absorbed_message_ids TEXT",
+  // Recorded outcomes when an assistant message did not produce a stored Turn
+  // Brief (failed, skipped, or model returned `none`), surfaced in debug mode.
+  `CREATE TABLE ws_post_turn_issue (
+    message_id TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL,
+    turn_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    trace_id TEXT,
+    updated_at INTEGER NOT NULL
+  )`,
+  "CREATE INDEX ws_post_turn_issue_thread ON ws_post_turn_issue (thread_id)",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

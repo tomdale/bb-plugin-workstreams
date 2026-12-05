@@ -69,7 +69,10 @@ import {
   parseAssistantRowId,
   type DocumentWorkstream,
   type PlanOutcome,
+  type PresentationIssue,
 } from "../../domain/postTurn/message.ts";
+import { useDebugUi } from "../debug/debug.ts";
+import { MissingBriefDebugBar } from "./MissingBriefDebugBar.tsx";
 import {
   ambiguousShortRepositories,
   formatPullRequestRef,
@@ -131,8 +134,23 @@ import {
 
 const ROW = "[data-timeline-row-id]";
 const ANCHOR = "data-ws-post-turn-anchor";
+const DEBUG_ANCHOR = "data-ws-post-turn-debug-anchor";
 const REPLACED = "data-ws-replaced-original";
 const EXPANDED = "data-ws-expanded-original";
+
+function isOwnAnchorNode(node: Node): boolean {
+  return (
+    node instanceof HTMLElement &&
+    (node.hasAttribute(ANCHOR) || node.hasAttribute(DEBUG_ANCHOR))
+  );
+}
+
+function rowScope(row: HTMLElement): HTMLElement | null {
+  return (
+    row.closest<HTMLElement>('[data-timeline-row-list="top-level"]') ??
+    row.parentElement
+  );
+}
 /**
  * When a brief arrives for a row that has already been visible on screen for
  * longer than this, offer a quiet "Show brief" bar instead of yanking text
@@ -231,6 +249,90 @@ type Target = {
   item: Item;
   lateArrival: boolean;
 };
+
+type DebugTarget = {
+  key: string;
+  row: HTMLElement;
+  anchor: HTMLElement;
+  threadId: string;
+  turnId: string;
+  messageId: string;
+  issue: PresentationIssue | null;
+  isPending: boolean;
+  isChecking: boolean;
+  isLatestRow: boolean;
+};
+
+type ThreadPresentations = {
+  enabled: boolean;
+  eligible: boolean;
+  items: Map<string, Item>;
+  docTurns: ReadonlySet<string>;
+  issues: Map<string, PresentationIssue>;
+  pendingTurns: ReadonlySet<string>;
+  checking: boolean;
+};
+
+type DebugLayout = {
+  lastTurnRow: WeakMap<HTMLElement, Map<string, HTMLElement>>;
+  lastThreadRow: WeakMap<HTMLElement, Map<string, HTMLElement>>;
+};
+
+function computeDebugLayout(): DebugLayout {
+  const lastTurnRow = new WeakMap<HTMLElement, Map<string, HTMLElement>>();
+  const lastThreadRow = new WeakMap<HTMLElement, Map<string, HTMLElement>>();
+  for (const row of document.querySelectorAll<HTMLElement>(ROW)) {
+    const ref = parseAssistantRowId(row.dataset.timelineRowId ?? "");
+    if (!ref) continue;
+    const scope = rowScope(row);
+    if (!scope) continue;
+    let turns = lastTurnRow.get(scope);
+    if (!turns) {
+      turns = new Map();
+      lastTurnRow.set(scope, turns);
+    }
+    turns.set(`${ref.threadId}:${ref.turnId}`, row);
+    let threads = lastThreadRow.get(scope);
+    if (!threads) {
+      threads = new Map();
+      lastThreadRow.set(scope, threads);
+    }
+    threads.set(ref.threadId, row);
+  }
+  return { lastTurnRow, lastThreadRow };
+}
+
+function sameIssue(
+  a: PresentationIssue | null,
+  b: PresentationIssue | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.messageId === b.messageId &&
+    a.turnId === b.turnId &&
+    a.kind === b.kind &&
+    a.reason === b.reason &&
+    (a.traceId ?? null) === (b.traceId ?? null) &&
+    a.updatedAt === b.updatedAt
+  );
+}
+
+function sameDebugTarget(
+  a: DebugTarget,
+  b: Pick<
+    DebugTarget,
+    "messageId" | "issue" | "isPending" | "isChecking" | "isLatestRow"
+  >,
+): boolean {
+  return (
+    a.messageId === b.messageId &&
+    a.isPending === b.isPending &&
+    a.isChecking === b.isChecking &&
+    a.isLatestRow === b.isLatestRow &&
+    sameIssue(a.issue, b.issue)
+  );
+}
 
 class Boundary extends Component<
   { children: ReactNode; onError?: () => void },
@@ -932,8 +1034,8 @@ function DocumentPanel({
   );
 }
 
-/** A thread's stored documents by message id; empty while the experiment is off. */
-type Lists = Map<string, Promise<Map<string, Item>>>;
+/** A thread's stored documents and presentation state; empty while the experiment is off. */
+type Lists = Map<string, Promise<ThreadPresentations>>;
 
 function sameItem(a: Item, b: Item): boolean {
   return (
@@ -948,10 +1050,18 @@ function sameItem(a: Item, b: Item): boolean {
 
 export function PostTurnDocuments() {
   const rpc = useRpc<RpcContract>();
+  const debugUi = useDebugUi();
+  const debugUiRef = useRef(debugUi);
+  debugUiRef.current = debugUi;
   const [targets, setTargets] = useState<Target[]>([]);
+  const [debugTargets, setDebugTargets] = useState<DebugTarget[]>([]);
   const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
   const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
   const composingThreadsRef = useRef<Set<string>>(new Set());
+  const manuallyRequestedRef = useRef<Set<string>>(new Set());
+  const requestGenerate = useCallback((messageId: string) => {
+    manuallyRequestedRef.current.add(messageId);
+  }, []);
   const alignFreshInlineBrief = useCallback(
     (row: HTMLElement, threadId: string) => {
       briefScrollRef.current?.alignFreshBrief(row, threadId);
@@ -962,6 +1072,7 @@ export function PostTurnDocuments() {
   const invalidate = useRef<
     (threadId: string | null, options?: { clearBriefTurns?: boolean }) => void
   >(() => {});
+  const reconcileDebug = useRef<() => void>(() => {});
   const reconnected = useRef<() => void>(() => {});
   useRealtime("presentations", (payload: unknown) => {
     const threadId = (payload as { threadId?: unknown } | null)?.threadId;
@@ -972,6 +1083,9 @@ export function PostTurnDocuments() {
     [],
   );
   useRealtime("presentationPrefs", all);
+  useEffect(() => {
+    reconcileDebug.current();
+  }, [debugUi]);
   const connection = useRealtimeConnectionState();
   const previousConnection = useRef(connection);
   useEffect(() => {
@@ -992,6 +1106,7 @@ export function PostTurnDocuments() {
     const pending = new Set<HTMLElement>();
     const lists: Lists = new Map();
     const drawn = new Map<HTMLElement, Target>();
+    const debugDrawn = new Map<HTMLElement, DebugTarget>();
     const retryAttempts = new Map<string, number>();
     const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const loadedBriefIds = new Map<string, Set<string>>();
@@ -1060,58 +1175,74 @@ export function PostTurnDocuments() {
     const load = (threadId: string) => {
       let list = lists.get(threadId);
       if (!list) {
-        let settled!: Promise<Map<string, Item>>;
+        let settled!: Promise<ThreadPresentations>;
         settled = rpc
           .call("presentations", { threadId })
-          .then(({ enabled, items, pendingTurns, checking }) => {
-            const byId = new Map<string, Item>();
-            const briefTurnIds = new Set<string>();
-            const briefMessageIds = new Set<string>();
-            if (enabled) {
-              for (const entry of items) {
-                const valid = validateDocument(entry.document);
-                if (valid.ok) {
-                  byId.set(entry.messageId, {
-                    messageId: entry.messageId,
-                    workstream: entry.workstream,
-                    document: valid.document,
-                    outcome: entry.outcome ?? null,
-                    ...(entry.absorbedMessageIds?.length
-                      ? { absorbedMessageIds: entry.absorbedMessageIds }
-                      : {}),
-                  });
-                  if (isBriefDocument(valid.document)) {
-                    briefMessageIds.add(entry.messageId);
+          .then(
+            ({ enabled, eligible, items, pendingTurns, checking, issues }) => {
+              const byId = new Map<string, Item>();
+              const docTurns = new Set<string>();
+              const briefTurnIds = new Set<string>();
+              const briefMessageIds = new Set<string>();
+              const issueById = new Map<string, PresentationIssue>();
+              const pendingSet = new Set<string>(
+                enabled ? (pendingTurns ?? []) : [],
+              );
+              if (enabled) {
+                for (const entry of items) {
+                  const valid = validateDocument(entry.document);
+                  if (valid.ok) {
+                    byId.set(entry.messageId, {
+                      messageId: entry.messageId,
+                      workstream: entry.workstream,
+                      document: valid.document,
+                      outcome: entry.outcome ?? null,
+                      ...(entry.absorbedMessageIds?.length
+                        ? { absorbedMessageIds: entry.absorbedMessageIds }
+                        : {}),
+                    });
                     const parsed = parseAssistantRowId(entry.messageId);
-                    if (parsed) briefTurnIds.add(parsed.turnId);
+                    if (parsed) docTurns.add(parsed.turnId);
+                    if (isBriefDocument(valid.document)) {
+                      briefMessageIds.add(entry.messageId);
+                      if (parsed) briefTurnIds.add(parsed.turnId);
+                    }
                   }
                 }
+                for (const issue of issues ?? []) {
+                  issueById.set(issue.messageId, issue);
+                }
               }
-            }
-            if (active && lists.get(threadId) === settled) {
-              clearRetry(threadId);
-              setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
-              setThreadPresentationStatus(threadId, {
+              if (active && lists.get(threadId) === settled) {
+                clearRetry(threadId);
+                setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
+                setThreadPresentationStatus(threadId, {
+                  enabled,
+                  checking: Boolean(checking),
+                  pendingTurnIds: pendingSet,
+                  briefTurnIds: enabled ? briefTurnIds : [],
+                });
+                if (enabled && (Boolean(checking) || pendingSet.size > 0)) {
+                  composingThreads.add(threadId);
+                } else {
+                  composingThreads.delete(threadId);
+                }
+                loadedBriefIds.set(
+                  threadId,
+                  enabled ? briefMessageIds : new Set(),
+                );
+              }
+              return {
                 enabled,
+                eligible: eligible !== false,
+                items: byId,
+                docTurns,
+                issues: issueById,
+                pendingTurns: pendingSet,
                 checking: Boolean(checking),
-                pendingTurnIds: enabled ? (pendingTurns ?? []) : [],
-                briefTurnIds: enabled ? briefTurnIds : [],
-              });
-              if (
-                enabled &&
-                (Boolean(checking) || (pendingTurns?.length ?? 0) > 0)
-              ) {
-                composingThreads.add(threadId);
-              } else {
-                composingThreads.delete(threadId);
-              }
-              loadedBriefIds.set(
-                threadId,
-                enabled ? briefMessageIds : new Set(),
-              );
-            }
-            return byId;
-          });
+              };
+            },
+          );
         // Retry failed reads (such as transient errors during a plugin reload)
         // with bounded backoff, and immediately on realtime reconnect.
         settled.catch(() => {
@@ -1125,7 +1256,8 @@ export function PostTurnDocuments() {
       }
       return list;
     };
-    const publish = () => setTargets([...drawn.values()]);
+    const publishDocs = () => setTargets([...drawn.values()]);
+    const publishDebug = () => setDebugTargets([...debugDrawn.values()]);
     const release = (row: HTMLElement) => {
       const target = drawn.get(row);
       if (target) {
@@ -1134,62 +1266,89 @@ export function PostTurnDocuments() {
       }
       drawn.delete(row);
     };
+    const releaseDebug = (row: HTMLElement): boolean => {
+      const target = debugDrawn.get(row);
+      if (!target) return false;
+      target.anchor.remove();
+      debugDrawn.delete(row);
+      return true;
+    };
     const current = (row: HTMLElement, target: Target) =>
       row.isConnected &&
       target.anchor.isConnected &&
       target.anchor.closest(ROW) === row &&
       row.dataset.timelineRowId === target.item.messageId;
+    const currentDebug = (row: HTMLElement, target: DebugTarget) =>
+      row.isConnected &&
+      target.anchor.isConnected &&
+      target.anchor.closest(ROW) === row &&
+      row.dataset.timelineRowId === target.messageId;
 
     const judge = async (
       row: HTMLElement,
       shouldReconcile: boolean,
-    ): Promise<boolean> => {
+      debugLayout: DebugLayout | null,
+    ): Promise<{ doc: boolean; debug: boolean }> => {
       const id = row.dataset.timelineRowId ?? "";
       const ref = parseAssistantRowId(id);
-      if (!ref) return false;
+      if (!ref) return { doc: false, debug: false };
       const existing = drawn.get(row);
-      if (existing && !shouldReconcile) return false;
+      if (existing && !shouldReconcile) {
+        return { doc: false, debug: releaseDebug(row) };
+      }
       const host =
         existing?.host ??
         row.querySelector<HTMLElement>("[data-message-column]");
-      if (!host || host.closest(ROW) !== row) return false;
+      if (!host || host.closest(ROW) !== row)
+        return { doc: false, debug: false };
       briefScroll.observeRow(row, ref.threadId);
       const list = load(ref.threadId);
-      let items: Map<string, Item>;
+      let data: ThreadPresentations;
       try {
-        items = await list;
+        data = await list;
       } catch {
-        return false;
+        return { doc: false, debug: false };
       }
       // A list replaced while it loaded (a change, or the setting turned off)
       // is stale; the full scan that replaced it judges the row again.
-      if (lists.get(ref.threadId) !== list) return false;
-      const item = items.get(id);
+      if (lists.get(ref.threadId) !== list) return { doc: false, debug: false };
+      const item = data.items.get(id);
       if (existing) {
-        if (!active || drawn.get(row) !== existing) return false;
+        if (!active || drawn.get(row) !== existing)
+          return { doc: false, debug: false };
         if (!row.isConnected || row.dataset.timelineRowId !== id) {
           release(row);
-          return true;
+          return { doc: true, debug: releaseDebug(row) };
         }
         if (!item) {
           release(row);
-          return true;
+          const debugChanged = syncDebug(row, host, id, ref, data, debugLayout);
+          return { doc: true, debug: debugChanged };
         }
-        if (sameItem(existing.item, item)) return false;
+        const debugCleared = releaseDebug(row);
+        if (sameItem(existing.item, item))
+          return { doc: false, debug: debugCleared };
         drawn.set(row, { ...existing, item });
-        return true;
+        return { doc: true, debug: debugCleared };
       }
       if (!item) {
         if (!seenWithoutDoc.has(row)) seenWithoutDoc.set(row, Date.now());
-        return false;
+        return {
+          doc: false,
+          debug: syncDebug(row, host, id, ref, data, debugLayout),
+        };
       }
-      if (!active || !row.isConnected || drawn.has(row)) return false;
-      if (row.dataset.timelineRowId !== id) return false;
+      if (!active || !row.isConnected || drawn.has(row))
+        return { doc: false, debug: false };
+      if (row.dataset.timelineRowId !== id) return { doc: false, debug: false };
+      const manuallyRequested = manuallyRequestedRef.current.delete(id);
       const firstMissedAt = seenWithoutDoc.get(row);
       const lateArrival =
+        !manuallyRequested &&
         firstMissedAt !== undefined &&
         Date.now() - firstMissedAt > LATE_ARRIVAL_MS;
       seenWithoutDoc.delete(row);
+      const debugCleared = releaseDebug(row);
       // A stale anchor from an earlier lifetime is replaced, never doubled.
       for (const stale of row.querySelectorAll(`[${ANCHOR}]`))
         if (stale.closest(ROW) === row) stale.remove();
@@ -1204,19 +1363,87 @@ export function PostTurnDocuments() {
         item,
         lateArrival,
       });
+      return { doc: true, debug: debugCleared };
+    };
+
+    const syncDebug = (
+      row: HTMLElement,
+      host: HTMLElement,
+      id: string,
+      ref: { threadId: string; turnId: string },
+      data: ThreadPresentations,
+      debugLayout: DebugLayout | null,
+    ): boolean => {
+      if (
+        !active ||
+        !debugUiRef.current ||
+        !row.isConnected ||
+        row.dataset.timelineRowId !== id ||
+        !data.enabled ||
+        !data.eligible ||
+        data.docTurns.has(ref.turnId)
+      ) {
+        return releaseDebug(row);
+      }
+      const issue = data.issues.get(id) ?? null;
+      const scope = rowScope(row);
+      const isLastOfTurn =
+        scope && debugLayout
+          ? debugLayout.lastTurnRow
+              .get(scope)
+              ?.get(`${ref.threadId}:${ref.turnId}`) === row
+          : true;
+      const isLatestRow =
+        scope && debugLayout
+          ? debugLayout.lastThreadRow.get(scope)?.get(ref.threadId) === row
+          : isLastTopLevelTimelineRow(row);
+      if (!issue && !isLastOfTurn) {
+        return releaseDebug(row);
+      }
+      const next = {
+        messageId: id,
+        issue,
+        isPending: data.pendingTurns.has(ref.turnId),
+        isChecking: data.checking && isLatestRow,
+        isLatestRow,
+      };
+      const existing = debugDrawn.get(row);
+      if (existing) {
+        if (sameDebugTarget(existing, next)) return false;
+        debugDrawn.set(row, { ...existing, ...next });
+        return true;
+      }
+      for (const stale of row.querySelectorAll(`[${DEBUG_ANCHOR}]`))
+        if (stale.closest(ROW) === row) stale.remove();
+      const anchor = document.createElement("div");
+      anchor.setAttribute(DEBUG_ANCHOR, "");
+      host.after(anchor);
+      debugDrawn.set(row, {
+        key: `debug:${id}#${++counter}`,
+        row,
+        anchor,
+        threadId: ref.threadId,
+        turnId: ref.turnId,
+        ...next,
+      });
       return true;
     };
 
     const scan = async () => {
       scheduled = false;
       if (!active) return;
-      let changed = false;
+      let docChanged = false;
+      let debugChanged = false;
       if (prune || full) {
         prune = false;
         for (const [row, target] of [...drawn])
           if (!current(row, target)) {
             release(row);
-            changed = true;
+            docChanged = true;
+          }
+        for (const [row, target] of [...debugDrawn])
+          if (!debugUiRef.current || !currentDebug(row, target)) {
+            if (releaseDebug(row)) debugChanged = true;
           }
       }
       const activeReconcile = reconcile;
@@ -1226,6 +1453,7 @@ export function PostTurnDocuments() {
         : [...pending];
       full = false;
       pending.clear();
+      const debugLayout = debugUiRef.current ? computeDebugLayout() : null;
       const results = await Promise.all(
         rows.map((row) => {
           const ref = parseAssistantRowId(row.dataset.timelineRowId ?? "");
@@ -1234,12 +1462,17 @@ export function PostTurnDocuments() {
             (activeReconcile !== null &&
               ref !== null &&
               activeReconcile.has(ref.threadId));
-          return judge(row, shouldReconcile);
+          return judge(row, shouldReconcile, debugLayout);
         }),
       );
       if (!active) return;
-      if (changed || results.some(Boolean)) publish();
+      for (const result of results) {
+        if (result.doc) docChanged = true;
+        if (result.debug) debugChanged = true;
+      }
+      if (docChanged) publishDocs();
       else briefScroll.settleLoaded(loadedBriefIds, composingThreads);
+      if (debugChanged) publishDebug();
     };
     const schedule = () => {
       if (scheduled) return;
@@ -1247,22 +1480,29 @@ export function PostTurnDocuments() {
       queueMicrotask(() => void scan());
     };
     const candidate = (row: HTMLElement | null | undefined) => {
-      if (row && parseAssistantRowId(row.dataset.timelineRowId ?? ""))
+      if (row && parseAssistantRowId(row.dataset.timelineRowId ?? "")) {
         pending.add(row);
+        if (debugUiRef.current) full = true;
+      }
     };
     const observer = new MutationObserver((records) => {
       for (const record of records) {
+        const added = [...record.addedNodes];
+        const removed = [...record.removedNodes];
+        if (added.every(isOwnAnchorNode) && removed.every(isOwnAnchorNode)) {
+          continue;
+        }
         candidate(mutationTargetElement(record)?.closest<HTMLElement>(ROW));
-        for (const node of record.addedNodes) {
+        for (const node of added) {
           if (!(node instanceof HTMLElement)) continue;
           if (node.matches(ROW)) candidate(node);
           else if (node.firstElementChild)
             for (const row of node.querySelectorAll<HTMLElement>(ROW))
               candidate(row);
         }
-        if (record.removedNodes.length && drawn.size) prune = true;
+        if (removed.length && (drawn.size || debugDrawn.size)) prune = true;
       }
-      if (pending.size || prune) schedule();
+      if (pending.size || prune || full) schedule();
     });
     observer.observe(document.body, { subtree: true, childList: true });
     invalidate.current = (threadId, options) => {
@@ -1282,6 +1522,11 @@ export function PostTurnDocuments() {
       full = true;
       schedule();
     };
+    reconcileDebug.current = () => {
+      full = true;
+      prune = true;
+      schedule();
+    };
     registerPresentationRefresher((tid) => invalidate.current(tid));
     reconnected.current = () => {
       invalidate.current(null);
@@ -1295,8 +1540,10 @@ export function PostTurnDocuments() {
       if (briefScrollRef.current === briefScroll) briefScrollRef.current = null;
       observer.disconnect();
       invalidate.current = () => {};
+      reconcileDebug.current = () => {};
       reconnected.current = () => {};
       for (const row of [...drawn.keys()]) release(row);
+      for (const row of [...debugDrawn.keys()]) releaseDebug(row);
     };
   }, [rpc]);
 
@@ -1328,25 +1575,47 @@ export function PostTurnDocuments() {
     return latest;
   }, [targets]);
 
-  return targets.map((target) => {
-    const ref = parseAssistantRowId(target.item.messageId);
-    const isLatestBrief = Boolean(
-      ref && latestBriefByThread.get(ref.threadId)?.key === target.key,
-    );
-    return createPortal(
-      <Boundary key={target.key} onError={() => restoreHost(target.host)}>
-        <DocumentPanel
-          item={target.item}
-          row={target.row}
-          host={target.host}
-          anchor={target.anchor}
-          lateArrival={target.lateArrival}
-          isLatestBrief={isLatestBrief}
-          onFreshInlineBrief={alignFreshInlineBrief}
-        />
-      </Boundary>,
-      target.anchor,
-      target.key,
-    );
-  });
+  return (
+    <>
+      {targets.map((target) => {
+        const ref = parseAssistantRowId(target.item.messageId);
+        const isLatestBrief = Boolean(
+          ref && latestBriefByThread.get(ref.threadId)?.key === target.key,
+        );
+        return createPortal(
+          <Boundary key={target.key} onError={() => restoreHost(target.host)}>
+            <DocumentPanel
+              item={target.item}
+              row={target.row}
+              host={target.host}
+              anchor={target.anchor}
+              lateArrival={target.lateArrival}
+              isLatestBrief={isLatestBrief}
+              onFreshInlineBrief={alignFreshInlineBrief}
+            />
+          </Boundary>,
+          target.anchor,
+          target.key,
+        );
+      })}
+      {debugTargets.map((target) =>
+        createPortal(
+          <Boundary key={target.key}>
+            <MissingBriefDebugBar
+              threadId={target.threadId}
+              turnId={target.turnId}
+              messageId={target.messageId}
+              issue={target.issue}
+              isPending={target.isPending}
+              isChecking={target.isChecking}
+              isLatestRow={target.isLatestRow}
+              onRequestGenerate={requestGenerate}
+            />
+          </Boundary>,
+          target.anchor,
+          target.key,
+        ),
+      )}
+    </>
+  );
 }

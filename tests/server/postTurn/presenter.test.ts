@@ -1750,4 +1750,175 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
       await host.harness.lifecycle.dispose();
     }
   });
+
+  it("records failed, skipped, and none issues with trace ids and clears them when stored", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      const log = eventLog();
+      log.startTurn("t-skip");
+      log.message("t-skip", "m-skip", "Done.");
+      log.endTurn("t-skip");
+
+      let mode: "fail" | "none" | "ok" = "fail";
+      const statusChanged = vi.fn();
+      const compose = vi.fn<Compose>(async () => {
+        if (mode === "fail") {
+          const err = Object.assign(
+            new Error("host plugin worker exited (0)"),
+            {
+              traceId: "trace-fail-1",
+            },
+          );
+          throw err;
+        }
+        if (mode === "none") {
+          return {
+            kind: "none",
+            reason: "The model chose to add no document.",
+            traceId: "trace-none-1",
+          };
+        }
+        return { kind: "document", document: DEPLOYED_CHANGE };
+      });
+      const presenter = new PostTurnPresenter({
+        sdk: () => sdkFor(log),
+        store,
+        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        compose,
+        title: () => "Brief issues",
+        workstream: () => null,
+        changed: vi.fn(),
+        statusChanged,
+        log: host.bb.log,
+        retryDelayMs: 60_000,
+      });
+
+      // Pre-compose heuristic skip records a `skipped` issue.
+      expect(await presenter.present(THREAD, "Done.")).toEqual({
+        kind: "skipped",
+        reason: "The response is a short plain reply.",
+      });
+      expect(store.listIssues(THREAD)).toEqual([
+        expect.objectContaining({
+          messageId: idOf("t-skip", "m-skip"),
+          turnId: "t-skip",
+          kind: "skipped",
+          reason: "The response is a short plain reply.",
+        }),
+      ]);
+
+      // Forced regeneration bypasses the heuristic skip; when compose fails it
+      // records a `failed` issue with its traceId and clears pending without
+      // scheduling a background retry.
+      await expect(
+        presenter.present(THREAD, null, { turnId: "t-skip", force: true }),
+      ).rejects.toThrow("host plugin worker exited (0)");
+      expect(store.pendingTurnsForThread(THREAD)).toEqual([]);
+      expect(store.listIssues(THREAD)).toEqual([
+        expect.objectContaining({
+          messageId: idOf("t-skip", "m-skip"),
+          kind: "failed",
+          reason: "host plugin worker exited (0)",
+          traceId: "trace-fail-1",
+        }),
+      ]);
+
+      // A `none` answer replaces the issue with `kind: "none"` and its traceId.
+      mode = "none";
+      expect(
+        await presenter.present(THREAD, null, {
+          turnId: "t-skip",
+          force: true,
+        }),
+      ).toEqual({
+        kind: "skipped",
+        reason: "The model chose to add no document.",
+      });
+      expect(store.listIssues(THREAD)).toEqual([
+        expect.objectContaining({
+          messageId: idOf("t-skip", "m-skip"),
+          kind: "none",
+          reason: "The model chose to add no document.",
+          traceId: "trace-none-1",
+        }),
+      ]);
+
+      // A successful forced regeneration stores the document and clears the issue.
+      mode = "ok";
+      expect(
+        await presenter.present(THREAD, null, {
+          turnId: "t-skip",
+          force: true,
+        }),
+      ).toEqual({
+        kind: "stored",
+        messageId: idOf("t-skip", "m-skip"),
+      });
+      expect(store.listIssues(THREAD)).toEqual([]);
+
+      presenter.dispose();
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+
+  it("keeps failed issue alongside pending while automatic retry is scheduled and drops issues on forget", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      const log = eventLog();
+      log.startTurn("t-retry");
+      log.message(
+        "t-retry",
+        "m-retry",
+        "Updated `src/app/postTurn/PostTurnDocuments.tsx` to surface errors.",
+      );
+      log.endTurn("t-retry");
+
+      const presenter = new PostTurnPresenter({
+        sdk: () => sdkFor(log),
+        store,
+        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        compose: async () => {
+          throw Object.assign(new Error("host plugin worker exited (0)"), {
+            traceId: "trace-worker-exit",
+          });
+        },
+        title: () => "Retry issue",
+        workstream: () => null,
+        changed: vi.fn(),
+        statusChanged: vi.fn(),
+        log: host.bb.log,
+        retryDelayMs: 60_000,
+      });
+
+      await expect(
+        presenter.present(
+          THREAD,
+          "Updated `src/app/postTurn/PostTurnDocuments.tsx` to surface errors.",
+        ),
+      ).rejects.toThrow("host plugin worker exited (0)");
+
+      // Pending stays queued for the scheduled retry while the failure is visible.
+      expect(store.pendingTurnsForThread(THREAD)).toEqual(["t-retry"]);
+      expect(store.listIssues(THREAD)).toEqual([
+        expect.objectContaining({
+          messageId: idOf("t-retry", "m-retry"),
+          kind: "failed",
+          reason: "host plugin worker exited (0)",
+          traceId: "trace-worker-exit",
+        }),
+      ]);
+
+      presenter.forget(THREAD);
+      expect(store.listIssues(THREAD)).toEqual([]);
+      expect(store.pendingTurnsForThread(THREAD)).toEqual([]);
+      presenter.dispose();
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
 });

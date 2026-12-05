@@ -1,0 +1,225 @@
+/**
+ * Compact debug-mode bar drawn below a finished assistant message that has no
+ * stored Turn Brief. Shows why composition failed or was skipped, links to the
+ * recorded presentation trace when one exists, and offers a one-click retry or
+ * on-demand generation.
+ */
+import { useCallback, useRef, useState } from "react";
+import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
+import { usePortalScopeProps } from "@/lib/portal-scope";
+import type { PresentationIssue } from "../../domain/postTurn/message.ts";
+import type { RpcContract } from "../../server/contract.ts";
+import { InspectButton } from "../debug/InspectButton.tsx";
+import { useSidebarThread } from "../useStableSidebarThreads.ts";
+import { requestPresentationRefresh } from "./briefFormState.ts";
+
+type LocalError = {
+  reason: string;
+  beforeClickIssueAt: number | null;
+  settledIssueAt: number | null;
+};
+
+export function MissingBriefDebugBar({
+  threadId,
+  turnId,
+  messageId,
+  issue,
+  isPending,
+  isChecking,
+  isLatestRow,
+  onRequestGenerate,
+}: {
+  threadId: string;
+  turnId: string;
+  messageId: string;
+  issue: PresentationIssue | null;
+  isPending: boolean;
+  isChecking: boolean;
+  isLatestRow: boolean;
+  onRequestGenerate: (messageId: string) => void;
+}) {
+  const scope = usePortalScopeProps();
+  const rpc = useRpc<RpcContract>();
+  const thread = useSidebarThread(threadId);
+  const isRunning = thread?.status === "active";
+  const [generating, setGenerating] = useState(false);
+  const [localError, setLocalError] = useState<LocalError | null>(null);
+  const latestIssueRef = useRef(issue);
+  latestIssueRef.current = issue;
+
+  const supersededByFreshIssue =
+    localError !== null &&
+    issue !== null &&
+    issue.updatedAt !== localError.beforeClickIssueAt &&
+    (issue.updatedAt !== localError.settledIssueAt ||
+      issue.reason === localError.reason);
+  const activeLocalError =
+    localError && !supersededByFreshIssue ? localError.reason : null;
+
+  const busy = generating || isPending || isChecking;
+
+  const regenerate = useCallback(() => {
+    if (busy) return;
+    setGenerating(true);
+    setLocalError(null);
+    onRequestGenerate(messageId);
+    const beforeClickIssueAt = latestIssueRef.current?.updatedAt ?? null;
+    void rpc
+      .call("presentation_generate", { threadId, turnId })
+      .then(
+        ({ outcome }) => {
+          if (outcome.kind === "stored") {
+            requestPresentationRefresh(threadId);
+            return;
+          }
+          if (outcome.reason === "This response already has one.") {
+            requestPresentationRefresh(threadId);
+            return;
+          }
+          setLocalError({
+            reason: outcome.reason,
+            beforeClickIssueAt,
+            settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
+          });
+        },
+        (error: unknown) => {
+          const reason =
+            error instanceof Error && error.message
+              ? error.message
+              : "Could not generate Turn Brief.";
+          setLocalError({
+            reason,
+            beforeClickIssueAt,
+            settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
+          });
+        },
+      )
+      .finally(() => setGenerating(false));
+  }, [busy, messageId, onRequestGenerate, rpc, threadId, turnId]);
+
+  if (isRunning && isLatestRow && !issue && !busy && !activeLocalError) {
+    return null;
+  }
+
+  const retrying = busy && !generating && issue?.kind === "failed";
+  const failedReason =
+    activeLocalError ?? (issue?.kind === "failed" ? issue.reason : null);
+  const state = retrying
+    ? "retrying"
+    : busy
+      ? "generating"
+      : failedReason
+        ? "failed"
+        : issue
+          ? issue.kind
+          : "missing";
+
+  const showTrace = Boolean(!activeLocalError && issue?.traceId);
+
+  return (
+    <div
+      data-bb-plugin-root=""
+      data-bb-plugin={scope["data-bb-plugin"]}
+      data-ws-post-turn-debug=""
+      data-ws-brief-debug-state={state}
+      className="mt-2 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-[12px] leading-[18px]"
+    >
+      {busy ? (
+        <>
+          <Icon
+            name="Spinner"
+            aria-hidden
+            className="size-3 shrink-0 animate-spin text-muted-foreground"
+          />
+          <span className="text-muted-foreground">
+            {retrying ? "Retrying Turn Brief:" : "Generating Turn Brief…"}
+          </span>
+          {retrying && issue ? (
+            <span className="min-w-0 break-words text-destructive-text/90">
+              {issue.reason}
+            </span>
+          ) : null}
+          {retrying && showTrace && issue?.traceId ? (
+            <InspectButton
+              target={{ traceIds: [issue.traceId] }}
+              title="Turn Brief trace"
+              label="Inspect Turn Brief trace"
+            />
+          ) : null}
+        </>
+      ) : failedReason ? (
+        <>
+          <Icon
+            name="Bug"
+            aria-hidden
+            className="size-3 shrink-0 text-destructive-text/80"
+          />
+          <span className="font-medium text-destructive-text">
+            Turn Brief failed:
+          </span>
+          <span className="min-w-0 break-words text-destructive-text/90">
+            {failedReason}
+          </span>
+          {showTrace && issue?.traceId ? (
+            <InspectButton
+              target={{ traceIds: [issue.traceId] }}
+              title="Turn Brief trace"
+              label="Inspect Turn Brief trace"
+            />
+          ) : null}
+          <button
+            type="button"
+            data-ws-regenerate-brief=""
+            onClick={regenerate}
+            className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Retry
+          </button>
+        </>
+      ) : issue ? (
+        <>
+          <Icon
+            name="Bug"
+            aria-hidden
+            className="size-3 shrink-0 text-muted-foreground/75"
+          />
+          <span className="min-w-0 break-words text-muted-foreground">
+            No Turn Brief: {issue.reason}
+          </span>
+          {showTrace && issue.traceId ? (
+            <InspectButton
+              target={{ traceIds: [issue.traceId] }}
+              title="Turn Brief trace"
+              label="Inspect Turn Brief trace"
+            />
+          ) : null}
+          <button
+            type="button"
+            data-ws-regenerate-brief=""
+            onClick={regenerate}
+            className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Generate brief
+          </button>
+        </>
+      ) : (
+        <>
+          <Icon
+            name="Bug"
+            aria-hidden
+            className="size-3 shrink-0 text-muted-foreground/75"
+          />
+          <span className="text-muted-foreground">No Turn Brief</span>
+          <button
+            type="button"
+            data-ws-regenerate-brief=""
+            onClick={regenerate}
+            className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            Generate brief
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

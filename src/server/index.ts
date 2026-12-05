@@ -1340,15 +1340,27 @@ export default async function plugin(bb: BbPluginApi) {
         `Enhanced response composition: ${result.kind}, ${result.modelCalls} model calls, ${costText(result.usage.cost)}`,
       );
       return result.kind === "document"
-        ? { kind: "document", document: result.document }
-        : { kind: result.kind, reason: result.reason ?? "No reason given." };
+        ? { kind: "document", document: result.document, traceId }
+        : {
+            kind: result.kind,
+            reason: result.reason ?? "No reason given.",
+            traceId,
+          };
     } catch (error) {
       if (signal.aborted) spent = { status: "aborted", calls: 1, usage: null };
-      else
+      else {
         traceId = recordPresentationTrace({
           status: "failed",
           error: error instanceof Error ? error.message : String(error),
         });
+        if (traceId && error instanceof Error) {
+          try {
+            (error as Error & { traceId?: string }).traceId = traceId;
+          } catch {
+            // Frozen error; leave without traceId.
+          }
+        }
+      }
       throw error;
     } finally {
       if (spent)
@@ -2815,10 +2827,15 @@ export default async function plugin(bb: BbPluginApi) {
     presentations: async ({ threadId }) => {
       if (!loadPresentationPrefs(db).enabled)
         return { enabled: false, items: [] };
+      const thread = service.threads().find((t) => t.id === threadId);
+      const eligible = thread
+        ? !thread.parentThreadId && !thread.isHidden
+        : true;
       const outcomes = presentations.outcomes(threadId);
       const liveWorkstream = documentWorkstream(threadId);
       return {
         enabled: true,
+        eligible,
         items: presentations
           .list(threadId)
           .map(({ messageId, workstream, document, absorbedMessageIds }) => ({
@@ -2832,8 +2849,25 @@ export default async function plugin(bb: BbPluginApi) {
           })),
         pendingTurns: presentations.pendingTurnsForThread(threadId),
         checking: presenter.isChecking(threadId),
+        issues: presentations.listIssues(threadId),
       };
     },
+    presentation_generate: ({ threadId, turnId }) =>
+      userFacing(async () => {
+        if (!loadPresentationPrefs(db).enabled) {
+          return {
+            outcome: {
+              kind: "skipped" as const,
+              reason: "Turn Briefs are turned off in settings.",
+            },
+          };
+        }
+        const outcome = await presenter.present(threadId, null, {
+          ...(turnId ? { turnId } : {}),
+          force: true,
+        });
+        return { outcome };
+      }),
     presentation_answer: ({ threadId, messageId, answer }) =>
       userFacing(async () => ({
         outcome: await planOutcomes.answer(threadId, messageId, answer),

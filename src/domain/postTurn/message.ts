@@ -188,3 +188,25 @@ export const planOutcomeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("superseded") }),
 ]);
 export type PlanOutcome = z.infer<typeof planOutcomeSchema>;
+
+export const presentationIssueKindSchema = z.enum([
+  "failed",
+  "skipped",
+  "none",
+]);
+export type PresentationIssueKind = z.infer<typeof presentationIssueKindSchema>;
+
+/**
+ * Recorded outcome when a finished assistant message did not produce a stored
+ * Turn Brief or Plan (failed, skipped before calling the model, or the model
+ * chose `none`). Surfaced in debug mode beside the missing brief.
+ */
+export const presentationIssueSchema = z.object({
+  messageId: z.string().min(1),
+  turnId: z.string().min(1),
+  kind: presentationIssueKindSchema,
+  reason: z.string().min(1).max(600),
+  traceId: z.string().min(1).nullable().optional(),
+  updatedAt: z.number(),
+});
+export type PresentationIssue = z.infer<typeof presentationIssueSchema>;

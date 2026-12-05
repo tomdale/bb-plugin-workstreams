@@ -33,6 +33,7 @@ import { presentationPrefsSchema } from "../domain/postTurn/prefs.ts";
 import {
   documentWorkstreamSchema,
   planOutcomeSchema,
+  presentationIssueSchema,
 } from "../domain/postTurn/message.ts";
 import { recapSchema } from "../domain/recap.ts";
 import { snoozePrefsPatchSchema, snoozePrefsSchema } from "../domain/snooze.ts";
@@ -702,6 +703,8 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string().min(1).max(200) }),
     output: z.object({
       enabled: z.boolean(),
+      /** False for child or hidden threads where Turn Briefs do not run. */
+      eligible: z.boolean().optional(),
       items: z.array(
         z.object({
           messageId: z.string(),
@@ -717,6 +720,24 @@ export const rpcContract = defineRpcContract({
       pendingTurns: z.array(z.string()).optional(),
       /** True while the server is checking a just-finished turn for composition. */
       checking: z.boolean().optional(),
+      /** Recorded brief failures, skips, or `none` outcomes keyed by assistant message id. */
+      issues: z.array(presentationIssueSchema).optional(),
+    }),
+  },
+  /**
+   * Composes a Turn Brief on demand for a finished turn that has none yet
+   * (used by the debug UI to retry failed or skipped briefs).
+   */
+  presentation_generate: {
+    input: z.object({
+      threadId: z.string().min(1).max(200),
+      turnId: z.string().min(1).max(200).optional(),
+    }),
+    output: z.object({
+      outcome: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("stored"), messageId: z.string() }),
+        z.object({ kind: z.literal("skipped"), reason: z.string() }),
+      ]),
     }),
   },
   /**

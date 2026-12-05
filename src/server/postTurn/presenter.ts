@@ -40,6 +40,7 @@ import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
   PresentationInteractiveForm,
+  PresentationIssueKind,
   PresentationPriorBrief,
   PresentationPullRequest,
   PresentationRecap,
@@ -207,8 +208,22 @@ export type ComposeRequest = {
 
 /** What a composition returned; the document is still untrusted. */
 export type ComposeResult =
-  | { kind: "document"; document: unknown }
-  | { kind: "none" | "failed"; reason: string };
+  | { kind: "document"; document: unknown; traceId?: string | null }
+  | { kind: "none" | "failed"; reason: string; traceId?: string | null };
+
+/** Reads an attached trace id from a thrown composition error, when present. */
+export function errorTraceId(error: unknown): string | null {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "traceId" in error &&
+    typeof (error as { traceId?: unknown }).traceId === "string" &&
+    (error as { traceId: string }).traceId.length > 0
+  ) {
+    return (error as { traceId: string }).traceId;
+  }
+  return null;
+}
 
 export type Compose = (request: ComposeRequest) => Promise<ComposeResult>;
 
@@ -415,11 +430,13 @@ export class PostTurnPresenter {
    * Finds the thread's final message and composes for it, or stores
    * `document` instead of composing (`bb workstreams present --document`).
    * `turnId` names the turn instead of matching the latest finished one.
+   * `force` bypasses heuristic pre-compose skips and resets any prior retry
+   * state so debug UI regeneration can retry a missing brief on demand.
    */
   async present(
     threadId: string,
     lastAssistantText: string | null,
-    options: { document?: unknown; turnId?: string } = {},
+    options: { document?: unknown; turnId?: string; force?: boolean } = {},
   ): Promise<PresentOutcome> {
     return await this.presentInternal(threadId, lastAssistantText, options);
   }
@@ -431,6 +448,7 @@ export class PostTurnPresenter {
       document?: unknown;
       turnId?: string;
       pendingMessageId?: string;
+      force?: boolean;
     } = {},
   ): Promise<PresentOutcome> {
     const cancel = new AbortController();
@@ -505,16 +523,23 @@ export class PostTurnPresenter {
       const promptPrRefs = treatAsFirstTurn
         ? extractPromptPullRequests(message.userPrompt)
         : [];
-      const preSkip = this.preComposeSkipReason(
-        message,
-        slackTrigger,
-        promptPrRefs.length > 0,
-      );
+      const preSkip = options.force
+        ? this.hardSkipReason(message)
+        : this.preComposeSkipReason(
+            message,
+            slackTrigger,
+            promptPrRefs.length > 0,
+          );
       if (preSkip !== null) {
+        this.safeRecordIssue(message, "skipped", preSkip, null);
         this.safeClearPending(message.messageId, threadId);
         return { kind: "skipped", reason: preSkip };
       }
       this.clearRetryTimer(message.messageId);
+      if (options.force) {
+        this.safeClearPending(message.messageId);
+        this.safeClearIssue(message.messageId);
+      }
       this.deps.store.enqueuePending({
         messageId: message.messageId,
         threadId: message.threadId,
@@ -528,6 +553,7 @@ export class PostTurnPresenter {
         slackTrigger,
         promptPrRefs,
         treatAsFirstTurn,
+        Boolean(options.force),
         cancel,
       ).finally(() => this.running.delete(message.messageId));
       this.running.set(message.messageId, work);
@@ -555,14 +581,21 @@ export class PostTurnPresenter {
       : null;
   }
 
+  private hardSkipReason(message: FinalMessage): string | null {
+    const responseText = message.composeText ?? message.text;
+    if (responseText.length > PRESENTATION_LIMITS.responseChars)
+      return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
+    return null;
+  }
+
   private preComposeSkipReason(
     message: FinalMessage,
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
     hasPromptPullRequests: boolean,
   ): string | null {
+    const hardSkip = this.hardSkipReason(message);
+    if (hardSkip !== null) return hardSkip;
     const responseText = message.composeText ?? message.text;
-    if (responseText.length > PRESENTATION_LIMITS.responseChars)
-      return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
     const turnRecap = this.turnRecapFor(message);
     const triggerText = message.triggerPrompt ?? message.userPrompt;
     if (isInternalTurnPrompt(triggerText)) {
@@ -675,6 +708,7 @@ export class PostTurnPresenter {
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
     promptPrRefs: readonly PromptPullRequestReference[],
     treatAsFirstTurn: boolean,
+    force: boolean,
     cancel: AbortController,
   ): Promise<PresentOutcome> {
     const combined = AbortSignal.any([this.controller.signal, cancel.signal]);
@@ -703,6 +737,14 @@ export class PostTurnPresenter {
       const recorded = this.deps.store.recordPendingAttempt(message.messageId);
       const attempts = recorded > 0 ? recorded : 1;
       if (attempts > MAX_ATTEMPTS) {
+        if (!this.deps.store.hasIssue(message.messageId)) {
+          this.safeRecordIssue(
+            message,
+            "failed",
+            "Enhanced response reached the retry limit.",
+            null,
+          );
+        }
         this.safeClearPending(message.messageId, message.threadId);
         return {
           kind: "skipped",
@@ -881,18 +923,26 @@ export class PostTurnPresenter {
         if (this.controller.signal.aborted)
           return { kind: "skipped", reason: "The plugin is shutting down." };
         if (error instanceof SpendCapError) {
+          this.safeRecordIssue(message, "failed", error.message, null);
           this.safeClearPending(message.messageId, message.threadId);
           return { kind: "skipped", reason: error.message };
         }
+        const reason =
+          error instanceof Error && error.message
+            ? error.message
+            : String(error);
+        this.safeRecordIssue(message, "failed", reason, errorTraceId(error));
         // Keep the pending row when retries remain so a plugin reload resumes
         // it on startup, and schedule an in-process retry in case the host
-        // worker exited without the server plugin reloading.
-        if (attempts < MAX_ATTEMPTS) {
+        // worker exited without the server plugin reloading. Manual forced
+        // regeneration stops after one attempt so the user sees the failure.
+        if (!force && attempts < MAX_ATTEMPTS) {
           this.scheduleRetry(
             message.messageId,
             message.threadId,
             message.turnId,
           );
+          this.emitStatus(message.threadId);
         } else {
           this.safeClearPending(message.messageId, message.threadId);
         }
@@ -903,16 +953,24 @@ export class PostTurnPresenter {
       if (this.controller.signal.aborted)
         return { kind: "skipped", reason: "The plugin is shutting down." };
       if (result.kind !== "document") {
+        this.safeRecordIssue(
+          message,
+          result.kind === "none" ? "none" : "failed",
+          result.reason,
+          result.traceId ?? null,
+        );
         this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: result.reason };
       }
       // The host validated against the same rules; this copy is the authority.
       const valid = validateDocument(result.document);
       if (!valid.ok) {
+        const reason = `The document is invalid: ${summarizeIssues(valid.issues)}`;
+        this.safeRecordIssue(message, "failed", reason, result.traceId ?? null);
         this.safeClearPending(message.messageId, message.threadId);
         return {
           kind: "skipped",
-          reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
+          reason,
         };
       }
       let finalDocument = valid.document;
@@ -933,6 +991,12 @@ export class PostTurnPresenter {
         finalDocument,
       );
       if (completenessIssue !== null) {
+        this.safeRecordIssue(
+          message,
+          "failed",
+          completenessIssue,
+          result.traceId ?? null,
+        );
         this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: completenessIssue };
       }
@@ -998,6 +1062,35 @@ export class PostTurnPresenter {
     try {
       this.deps.store.clearPending(messageId);
       if (threadId) this.emitStatus(threadId);
+    } catch {
+      // During plugin shutdown the database may already be closing.
+    }
+  }
+
+  private safeRecordIssue(
+    message: Pick<FinalMessage, "messageId" | "threadId" | "turnId">,
+    kind: PresentationIssueKind,
+    reason: string,
+    traceId: string | null,
+  ): void {
+    try {
+      this.deps.store.recordIssue({
+        messageId: message.messageId,
+        threadId: message.threadId,
+        turnId: message.turnId,
+        kind,
+        reason,
+        traceId,
+        updatedAt: this.now(),
+      });
+    } catch {
+      // During plugin shutdown the database may already be closing.
+    }
+  }
+
+  private safeClearIssue(messageId: string): void {
+    try {
+      this.deps.store.clearIssue(messageId);
     } catch {
       // During plugin shutdown the database may already be closing.
     }

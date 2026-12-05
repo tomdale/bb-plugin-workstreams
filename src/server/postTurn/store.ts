@@ -13,8 +13,11 @@ import {
 import {
   documentWorkstreamSchema,
   planOutcomeSchema,
+  presentationIssueSchema,
   type DocumentWorkstream,
   type PlanOutcome,
+  type PresentationIssue,
+  type PresentationIssueKind,
   type StoredPresentation,
 } from "../../domain/postTurn/message.ts";
 import type { Database } from "../db.ts";
@@ -42,6 +45,18 @@ type PendingRow = {
   attempts: number;
   created_at: number;
 };
+
+type IssueRow = {
+  message_id: string;
+  thread_id: string;
+  turn_id: string;
+  kind: string;
+  reason: string;
+  trace_id: string | null;
+  updated_at: number;
+};
+
+const ISSUE_REASON_MAX = 600;
 
 export type PendingPresentation = {
   messageId: string;
@@ -107,7 +122,90 @@ export class PresentationStore {
       this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
     }
     this.clearPending(entry.messageId);
+    this.clearIssue(entry.messageId);
     return result.changes > 0;
+  }
+
+  /**
+   * Records why an assistant message did not produce a stored document
+   * (failed, skipped, or model returned `none`), replacing any older issue for
+   * the same message.
+   */
+  recordIssue(entry: {
+    messageId: string;
+    threadId: string;
+    turnId: string;
+    kind: PresentationIssueKind;
+    reason: string;
+    traceId?: string | null;
+    updatedAt?: number;
+  }): void {
+    const trimmed = entry.reason.trim();
+    const reason =
+      trimmed.length > ISSUE_REASON_MAX
+        ? `${trimmed.slice(0, ISSUE_REASON_MAX - 1).trimEnd()}…`
+        : trimmed || "Unknown error.";
+    this.db
+      .prepare(
+        `INSERT INTO ws_post_turn_issue (message_id, thread_id, turn_id, kind, reason, trace_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(message_id) DO UPDATE SET
+           thread_id = excluded.thread_id,
+           turn_id = excluded.turn_id,
+           kind = excluded.kind,
+           reason = excluded.reason,
+           trace_id = excluded.trace_id,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        entry.messageId,
+        entry.threadId,
+        entry.turnId,
+        entry.kind,
+        reason,
+        entry.traceId ?? null,
+        entry.updatedAt ?? Date.now(),
+      );
+  }
+
+  /** True when an issue is already recorded for `messageId`. */
+  hasIssue(messageId: string): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM ws_post_turn_issue WHERE message_id = ?")
+      .get(messageId);
+  }
+
+  /** Removes a recorded issue for one assistant message. */
+  clearIssue(messageId: string): void {
+    this.db
+      .prepare("DELETE FROM ws_post_turn_issue WHERE message_id = ?")
+      .run(messageId);
+  }
+
+  /** Recorded issues for one thread, newest first. */
+  listIssues(threadId: string): PresentationIssue[] {
+    const rows = this.db
+      .prepare(
+        `SELECT message_id, thread_id, turn_id, kind, reason, trace_id, updated_at
+         FROM ws_post_turn_issue
+         WHERE thread_id = ?
+         ORDER BY updated_at DESC
+         LIMIT ?`,
+      )
+      .all(threadId, THREAD_LIMIT) as IssueRow[];
+    const out: PresentationIssue[] = [];
+    for (const row of rows) {
+      const parsed = presentationIssueSchema.safeParse({
+        messageId: row.message_id,
+        turnId: row.turn_id,
+        kind: row.kind,
+        reason: row.reason,
+        ...(row.trace_id ? { traceId: row.trace_id } : {}),
+        updatedAt: row.updated_at,
+      });
+      if (parsed.success) out.push(parsed.data);
+    }
+    return out;
   }
 
   /**
@@ -352,6 +450,9 @@ export class PresentationStore {
     }
     this.db
       .prepare("DELETE FROM ws_post_turn_pending WHERE thread_id = ?")
+      .run(threadId);
+    this.db
+      .prepare("DELETE FROM ws_post_turn_issue WHERE thread_id = ?")
       .run(threadId);
     this.db
       .prepare("DELETE FROM ws_plan_outcome WHERE thread_id = ?")

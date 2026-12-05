@@ -2039,6 +2039,13 @@ What the UI shows:
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
+- **Missing Turn Brief status and retry:** When **Enhanced responses** is on, a
+  finished top-level assistant message that has no stored Turn Brief shows a
+  compact debug bar underneath it with the failure or skip reason (such as a
+  worker exit, validation error, or short-reply skip), a trace-inspect button
+  when a presentation trace was recorded, and a **Retry** or **Generate brief**
+  button that composes a brief on demand. While an automatic retry is pending,
+  the bar shows the failing error beside the spinner.
 
 ---
 
