@@ -26,6 +26,7 @@ export function MissingBriefDebugBar({
   isPending,
   isChecking,
   isLatestRow,
+  armGeneration,
 }: {
   threadId: string;
   turnId: string;
@@ -33,6 +34,7 @@ export function MissingBriefDebugBar({
   isPending: boolean;
   isChecking: boolean;
   isLatestRow: boolean;
+  armGeneration?: () => (() => void) | undefined;
 }) {
   const scope = usePortalScopeProps();
   const rpc = useRpc<RpcContract>();
@@ -59,6 +61,7 @@ export function MissingBriefDebugBar({
     setGenerating(true);
     setLocalError(null);
     const beforeClickIssueAt = latestIssueRef.current?.updatedAt ?? null;
+    const disarm = armGeneration?.();
     void rpc
       .call("presentation_generate", { threadId, turnId })
       .then(
@@ -71,6 +74,7 @@ export function MissingBriefDebugBar({
             requestPresentationRefresh(threadId);
             return;
           }
+          disarm?.();
           setLocalError({
             reason: outcome.reason,
             beforeClickIssueAt,
@@ -78,6 +82,7 @@ export function MissingBriefDebugBar({
           });
         },
         (error: unknown) => {
+          disarm?.();
           const reason =
             error instanceof Error && error.message
               ? error.message
@@ -90,7 +95,7 @@ export function MissingBriefDebugBar({
         },
       )
       .finally(() => setGenerating(false));
-  }, [busy, rpc, threadId, turnId]);
+  }, [armGeneration, busy, rpc, threadId, turnId]);
 
   if (isRunning && isLatestRow && !issue && !busy && !activeLocalError) {
     return null;

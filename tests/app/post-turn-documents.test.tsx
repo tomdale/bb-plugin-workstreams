@@ -89,6 +89,125 @@ const drawn = (element: ParentNode) =>
   );
 
 describe("PostTurnDocuments", () => {
+  it.each([
+    "live",
+    "cold",
+    "remount",
+    "replaced host",
+    "failed read",
+    "offscreen",
+    "hidden",
+  ] as const)(
+    "checks physical row and snapshot eligibility: %s",
+    async (scenario) => {
+      let target = row(T1);
+      const brief = {
+        version: 2,
+        kind: "brief",
+        verdict: { headline: "Turn finished" },
+        lead: "Stored response.",
+        modules: [
+          {
+            type: "list",
+            title: "Details",
+            items: ["Generated after the reply."],
+          },
+        ],
+      };
+      let stored = scenario === "cold",
+        enabled = true,
+        fail = false;
+      const presentations = vi.fn(async () => {
+        if (fail) throw new Error("offline");
+        return {
+          enabled,
+          items: stored
+            ? [
+                {
+                  messageId: T1,
+                  document: brief,
+                  workstream: null,
+                  outcome: null,
+                },
+              ]
+            : [],
+        };
+      });
+      const animate = vi.fn(() => ({ cancel: vi.fn(), onfinish: null }));
+      const old = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
+      Object.defineProperty(Element.prototype, "animate", {
+        value: animate,
+        configurable: true,
+      });
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue(scenario === "hidden" ? "hidden" : "visible");
+      const rect = () =>
+        new DOMRect(0, scenario === "offscreen" ? 5000 : 20, 300, 80);
+      target.getBoundingClientRect = rect;
+      try {
+        const slot = renderSlot(
+          { component: PostTurnDocuments },
+          {},
+          { rpc: { presentations } as never },
+        );
+        await act(async () => {});
+        if (scenario === "failed read") {
+          fail = true;
+          await act(async () => {
+            await slot.emitRealtime("presentations", { threadId: "thr_a" });
+          });
+          fail = false;
+        }
+        stored = true;
+        await act(async () => {
+          if (scenario === "remount") {
+            target.remove();
+            target = row(T1);
+            target.getBoundingClientRect = rect;
+          }
+          if (scenario === "replaced host")
+            target.firstElementChild!.replaceWith(
+              target.firstElementChild!.cloneNode(true),
+            );
+          await slot.emitRealtime("presentations", { threadId: "thr_a" });
+        });
+        await waitFor(() =>
+          expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+        );
+        expect(Boolean(target.querySelector('[data-ws-swap="pending"]'))).toBe(
+          scenario === "live",
+        );
+        expect(animate.mock.calls.length > 0).toBe(scenario === "live");
+        if (scenario === "cold") {
+          brief.verdict.headline = "Updated headline";
+          await act(async () => {
+            await slot.emitRealtime("presentations", { threadId: "thr_a" });
+          });
+          expect(target.textContent).toContain("Updated headline");
+          expect(animate).not.toHaveBeenCalled();
+        }
+        if (scenario === "live") {
+          enabled = false;
+          await act(async () => {
+            await slot.emitRealtime("presentationPrefs", {
+              prefs: { enabled: false },
+            });
+          });
+          expect(animate.mock.results[0]!.value.cancel).toHaveBeenCalled();
+          expect(
+            target.querySelector(
+              "[data-ws-post-turn-anchor], [data-ws-replaced-original]",
+            ),
+          ).toBeNull();
+        }
+      } finally {
+        visibility.mockRestore();
+        if (old) Object.defineProperty(Element.prototype, "animate", old);
+        else Reflect.deleteProperty(Element.prototype, "animate");
+      }
+    },
+  );
   it("draws below the exact row and leaves the original response untouched", async () => {
     const target = row(T1);
     const userRow = row("thr_a:user-seed:4");

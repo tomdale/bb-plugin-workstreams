@@ -114,18 +114,19 @@ function briefVisualTopElement(briefRow: HTMLElement): HTMLElement {
   if (isUnreadDivider(briefRow.previousElementSibling)) {
     return briefRow.previousElementSibling;
   }
-  return (
-    briefRow.querySelector<HTMLElement>(
-      ":scope > [data-ws-post-turn-anchor] [data-ws-brief]",
-    ) ?? briefRow
-  );
+  return activeBrief(briefRow) ?? briefRow;
+}
+
+function activeBrief(row: HTMLElement) {
+  return [
+    ...row.querySelectorAll<HTMLElement>(
+      '[data-ws-post-turn-anchor]:not([data-ws-swap="pending"]) [data-ws-brief]',
+    ),
+  ].find((brief) => brief.closest("[data-timeline-row-id]") === row);
 }
 
 function hasActiveBrief(row: HTMLElement): boolean {
-  return (
-    row.querySelector(":scope > [data-ws-post-turn-anchor] [data-ws-brief]") !==
-    null
-  );
+  return Boolean(activeBrief(row));
 }
 
 export function hasMessageJumpTarget(
@@ -331,6 +332,35 @@ export function applyBriefScroll(
   return true;
 }
 
+/**
+ * Detaches an attached `scroller` from the bottom where it stands, so content
+ * the caller then grows below the fold leaves the view in place instead of
+ * being followed down. Returns a function to call once that content has its
+ * space, which scrolls to the starting offset plus `shift`; `null` when the
+ * scroller is not attached. BB leaves the bottom only for an input scroll that
+ * moves up past its threshold, so the detach is a short lift the returned
+ * function undoes before the next paint.
+ */
+export function detachInPlace(
+  scroller: HTMLElement,
+): ((shift?: number) => void) | null {
+  if (!findMessageColumn(scroller)?.hasAttribute("data-scroll-attached"))
+    return null;
+  const top = scroller.scrollTop;
+  const input = (value: number) => {
+    programmaticScrollers.add(scroller);
+    try {
+      dispatchSyntheticWheel(scroller);
+      scroller.scrollTop = value;
+      scroller.dispatchEvent(new Event("scroll"));
+    } finally {
+      programmaticScrollers.delete(scroller);
+    }
+  };
+  input(top - BOTTOM_THRESHOLD_PX - 1);
+  return (shift = 0) => input(top + shift);
+}
+
 type SessionState = "pending" | "settling" | "done";
 
 type Session = {
@@ -367,6 +397,11 @@ export interface BriefScrollCoordinator {
    * the reader has scrolled up to earlier messages.
    */
   alignFreshBrief(row: HTMLElement, threadId: string): void;
+  arrivalAlignment(
+    row: HTMLElement,
+    threadId: string,
+    freshForm: boolean,
+  ): (() => void) | null;
   /** Cancels all active timers, frames, and listeners on unmount. */
   dispose(): void;
 }
@@ -537,7 +572,39 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     }
   };
 
+  const arrivalAlignment: BriefScrollCoordinator["arrivalAlignment"] = (
+    row,
+    threadId,
+    freshForm,
+  ) => {
+    const scroller = findThreadScroller(row);
+    if (
+      !row.isConnected ||
+      !scroller ||
+      hasMessageJumpTarget(scroller, threadId) ||
+      topLevelTimelineRows(scroller).at(-1) !== row
+    )
+      return null;
+    const existing = sessionsByScroller.get(scroller);
+    if (existing && existing.threadId === threadId && existing.state !== "done")
+      return () => alignToBrief(existing, row);
+    const nearBottom =
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <=
+      NEAR_BOTTOM_PX;
+    if (
+      !freshForm ||
+      (!nearBottom &&
+        !findMessageColumn(scroller)?.hasAttribute("data-scroll-attached"))
+    )
+      return null;
+    return () => {
+      if (existing) finish(existing);
+      sessionsByScroller.delete(scroller);
+      alignToBrief(ensureSession(scroller, threadId), row);
+    };
+  };
   return {
+    arrivalAlignment,
     observeRow(row, threadId) {
       const scroller = findThreadScroller(row);
       if (!scroller) return;
@@ -566,33 +633,7 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
       }
     },
     alignFreshBrief(row, threadId) {
-      if (!row.isConnected || !hasActiveBrief(row)) return;
-      const scroller = findThreadScroller(row);
-      if (!scroller || !scroller.isConnected) return;
-      if (hasMessageJumpTarget(scroller, threadId)) return;
-      const rows = topLevelTimelineRows(scroller);
-      if (rows.at(-1) !== row) return;
-      const column = findMessageColumn(scroller);
-      const isAttached = column?.hasAttribute("data-scroll-attached") ?? false;
-      const maxScrollTop = Math.max(
-        0,
-        scroller.scrollHeight - scroller.clientHeight,
-      );
-      const nearBottom = maxScrollTop - scroller.scrollTop <= NEAR_BOTTOM_PX;
-      const existing = sessionsByScroller.get(scroller);
-      if (
-        existing &&
-        existing.threadId === threadId &&
-        existing.state !== "done"
-      ) {
-        alignToBrief(existing, row);
-        return;
-      }
-      if (!isAttached && !nearBottom) return;
-      if (existing) finish(existing);
-      sessionsByScroller.delete(scroller);
-      const fresh = ensureSession(scroller, threadId);
-      alignToBrief(fresh, row);
+      if (hasActiveBrief(row)) arrivalAlignment(row, threadId, true)?.();
     },
     dispose() {
       for (const session of [...activeSessions]) finish(session);

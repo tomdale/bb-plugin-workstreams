@@ -86,7 +86,10 @@ import {
   useRegisterThreadPanel,
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
-import { useTurnHasLiveBrief } from "../postTurn/activeBriefs.ts";
+import {
+  useArrivingBrief,
+  useTurnHasLiveBrief,
+} from "../postTurn/activeBriefs.ts";
 import {
   notifyThreadSubmitted,
   registerThreadComposerDraft,
@@ -1984,8 +1987,21 @@ export function RecapCard() {
     visibleRecap?.turnId ?? null,
     Boolean(hasBrief),
   );
+  const markerRef = useRef<HTMLDivElement>(null);
+  const arriving = useArrivingBrief(
+    threadId,
+    visibleRecap?.turnId ?? null,
+    markerRef.current?.closest(".thread-scrollbar") ?? null,
+  );
+  const wasArriving = useRef(false);
+  useLayoutEffect(() => {
+    wasArriving.current = arriving;
+  }, [arriving]);
   const isCrown = Boolean(
-    visibleRecap && visibleRecap.state !== "waiting" && hasLiveBrief,
+    visibleRecap &&
+    visibleRecap.state !== "waiting" &&
+    hasLiveBrief &&
+    !arriving,
   );
   const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
   const archiveAction = useRef(archive.archive);
@@ -2002,7 +2018,6 @@ export function RecapCard() {
       visibleRecapId ? sendNext(visibleRecapId, action) : Promise.resolve(),
     [sendNext, visibleRecapId],
   );
-  const markerRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -2114,6 +2129,7 @@ export function RecapCard() {
       // A card that loads with the thread just appears; later ones grow in.
       if (
         !hold &&
+        !arriving &&
         mountedAt.current !== null &&
         performance.now() - mountedAt.current > ENTRANCE_AFTER_MS
       )
@@ -2129,7 +2145,11 @@ export function RecapCard() {
     }
   } else if (shown) {
     setShown(false);
-    if (!inlineEditor && lastFrame.current) {
+    if (
+      !inlineEditor &&
+      lastFrame.current &&
+      !(wasArriving.current && isCrown && !crownHasContent)
+    ) {
       const height = shownHeight.current?.height() ?? 0;
       if (height > 0)
         setHold({
@@ -2161,14 +2181,18 @@ export function RecapCard() {
   useLayoutEffect(() => {
     const card = cardRef.current;
     const body = bodyRef.current;
-    if (!shown || !card || !body) return;
+    if (!shown || !card || !body || arriving) return;
     return followResizes(card, body);
-  }, [shown]);
+  }, [shown, arriving, isCrown]);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
     const slot = slotRef.current;
     if (!entrance || !card || !slot) return;
+    if (arriving) {
+      setEntrance(null);
+      return;
+    }
     const grow = growSlot(slot, entrance.from);
     const enter = animateCardIn(card);
     void Promise.all([enter.finished, grow.finished]).then(() =>
@@ -2178,7 +2202,7 @@ export function RecapCard() {
       enter.cancel();
       grow.cancel();
     };
-  }, [entrance]);
+  }, [entrance, arriving]);
 
   const environmentId = files?.environmentId ?? null;
   const openCommit = useMemo<CommitOpener | null>(
@@ -2195,6 +2219,10 @@ export function RecapCard() {
           // flow-root keeps the card's bottom margin inside the measured slot.
           <div
             key="shown"
+            data-ws-brief-recap={
+              frame.recap.state !== "waiting" ? frame.recap.turnId : undefined
+            }
+            data-ws-recap-thread={frame.threadId}
             ref={slotRef}
             className="flow-root"
             style={frame.crown ? CROWN_ORDER : FIRST}

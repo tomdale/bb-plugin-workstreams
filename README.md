@@ -1013,6 +1013,9 @@ it is on:
   agent response** toggle below the brief expands BB's original Markdown
   underneath it without hiding the brief. Turn Briefs replace the assistant
   message column automatically as soon as composition finishes.
+- When a brief arrives while you’re reading the response, the response fades out
+  before the brief appears. Opening a thread with a stored brief shows it
+  immediately. With reduced motion, the text fades in place.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero

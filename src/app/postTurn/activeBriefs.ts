@@ -9,7 +9,44 @@ import { useSyncExternalStore } from "react";
 const listeners = new Set<() => void>();
 const loadedThreads = new Set<string>();
 const storedBriefTurns = new Set<string>();
+const arriving = new Map<string, Set<HTMLElement | null>>();
 let version = 0;
+
+export function beginArrivingBrief(
+  threadId: string,
+  turnId: string,
+  pane: HTMLElement | null = null,
+) {
+  const key = keyOf(threadId, turnId);
+  const panes = arriving.get(key) ?? new Set();
+  arriving.set(key, panes);
+  panes.add(pane);
+  emit();
+}
+
+export function settleArrivingBrief(
+  threadId: string,
+  turnId: string,
+  pane: HTMLElement | null = null,
+) {
+  const key = keyOf(threadId, turnId);
+  const panes = arriving.get(key);
+  if (!panes?.delete(pane)) return;
+  if (!panes.size) arriving.delete(key);
+  emit();
+}
+
+export function useArrivingBrief(
+  threadId: string | null,
+  turnId: string | null,
+  pane: HTMLElement | null,
+) {
+  const read = () =>
+    Boolean(
+      threadId && turnId && arriving.get(keyOf(threadId, turnId))?.has(pane),
+    );
+  return useSyncExternalStore(subscribe, read, read);
+}
 
 function emit() {
   version++;
@@ -47,7 +84,8 @@ export function setThreadBriefTurns(
 
 /** Clears cached thread brief knowledge (for example when briefs are disabled). */
 export function clearAllBriefTurns(): void {
-  if (loadedThreads.size === 0 && storedBriefTurns.size === 0) return;
+  if (!loadedThreads.size && !storedBriefTurns.size && !arriving.size) return;
+  arriving.clear();
   loadedThreads.clear();
   storedBriefTurns.clear();
   emit();
@@ -82,5 +120,6 @@ export function useTurnHasLiveBrief(
 export function resetActiveBriefsForTest(): void {
   loadedThreads.clear();
   storedBriefTurns.clear();
+  arriving.clear();
   version = 0;
 }

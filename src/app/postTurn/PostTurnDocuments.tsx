@@ -48,6 +48,7 @@ import {
   validateDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
+import { createBriefMotion, type BriefMotion } from "./briefMotion.ts";
 import { clearAllBriefTurns, setThreadBriefTurns } from "./activeBriefs.ts";
 import {
   clearAllPresentationStatuses,
@@ -133,8 +134,6 @@ import {
 const ROW = "[data-timeline-row-id]";
 const ANCHOR = "data-ws-post-turn-anchor";
 const DEBUG_ANCHOR = "data-ws-post-turn-debug-anchor";
-const REPLACED = "data-ws-replaced-original";
-const EXPANDED = "data-ws-expanded-original";
 
 function isOwnAnchorNode(node: Node): boolean {
   return (
@@ -172,19 +171,6 @@ function isPlainPrimaryClick(event: {
     !event.altKey &&
     !event.shiftKey
   );
-}
-
-function hideHost(host: HTMLElement) {
-  host.removeAttribute(EXPANDED);
-  host.setAttribute(REPLACED, "");
-  host.style.display = "none";
-}
-
-function restoreHost(host: HTMLElement, expanded = false) {
-  host.removeAttribute(REPLACED);
-  if (expanded) host.setAttribute(EXPANDED, "");
-  else host.removeAttribute(EXPANDED);
-  host.style.display = "";
 }
 
 function isLastTopLevelTimelineRow(row: HTMLElement): boolean {
@@ -240,6 +226,7 @@ type Target = {
   anchor: HTMLElement;
   item: Item;
   threadPrs: readonly PullRequestReference[];
+  motion: BriefMotion;
 };
 
 type DebugTarget = {
@@ -256,6 +243,9 @@ type DebugTarget = {
 };
 
 type ThreadPresentations = {
+  epoch: number;
+  newBriefs: Set<string>;
+  briefTurnIds: Set<string>;
   enabled: boolean;
   eligible: boolean;
   items: Map<string, Item>;
@@ -601,6 +591,7 @@ function DocumentPanel({
   row,
   host,
   anchor,
+  motion,
   isLatestBrief,
   onFreshInlineBrief,
 }: {
@@ -609,6 +600,7 @@ function DocumentPanel({
   row: HTMLElement;
   host: HTMLElement;
   anchor: HTMLElement;
+  motion: BriefMotion;
   isLatestBrief: boolean;
   onFreshInlineBrief?: (row: HTMLElement, threadId: string) => void;
 }) {
@@ -665,8 +657,23 @@ function DocumentPanel({
     if (!hasInlineForm || !threadId || !brief) return;
     if (alignedFormIdRef.current === activeFormId) return;
     alignedFormIdRef.current = activeFormId;
-    onFreshInlineBrief?.(row, threadId);
-  }, [activeFormId, brief, hasInlineForm, onFreshInlineBrief, row, threadId]);
+    if (!anchor.dataset.wsSwap) onFreshInlineBrief?.(row, threadId);
+  }, [
+    activeFormId,
+    anchor,
+    brief,
+    hasInlineForm,
+    onFreshInlineBrief,
+    row,
+    threadId,
+  ]);
+
+  const expanded = useRef(false);
+  const disclose = (open: boolean) => {
+    expanded.current = open;
+    setShowOriginal(open);
+    motion.disclose(open, brief);
+  };
 
   useLayoutEffect(() => {
     // Briefs sit above the original response so "Show agent response" reveals
@@ -678,22 +685,9 @@ function DocumentPanel({
     } else if (host.nextElementSibling !== anchor && host.parentNode) {
       host.after(anchor);
     }
-    const absorbedRows = findAbsorbedRows(row, item.absorbedMessageIds);
-    if (!showOriginal) {
-      hideHost(host);
-      for (const absorbed of absorbedRows) hideHost(absorbed);
-      return () => {
-        restoreHost(host);
-        for (const absorbed of absorbedRows) restoreHost(absorbed);
-      };
-    }
-    restoreHost(host, brief);
-    for (const absorbed of absorbedRows) restoreHost(absorbed, false);
-    return () => {
-      restoreHost(host);
-      for (const absorbed of absorbedRows) restoreHost(absorbed);
-    };
-  }, [anchor, brief, host, item.absorbedMessageIds, row, showOriginal]);
+    motion.mount(expanded.current, brief);
+    return motion.dispose;
+  }, [anchor, brief, host, motion]);
 
   const scopedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
@@ -877,7 +871,7 @@ function DocumentPanel({
         <span>Showing original response</span>
         <button
           type="button"
-          onClick={() => setShowOriginal(false)}
+          onClick={() => disclose(false)}
           className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {isPlanDocument(item.document) ? "Show plan" : "Show document"}
@@ -921,7 +915,7 @@ function DocumentPanel({
                     ? undefined
                     : {
                         label: "Original",
-                        onClick: () => setShowOriginal(true),
+                        onClick: () => disclose(true),
                       }
                 }
                 copy={{
@@ -968,13 +962,13 @@ function DocumentPanel({
               type="button"
               data-ws-toggle-original=""
               aria-expanded={showOriginal}
-              onClick={() => setShowOriginal((v) => !v)}
+              onClick={() => disclose(!expanded.current)}
               className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <Icon
-                name={showOriginal ? "ChevronDown" : "ChevronRight"}
+                name="ChevronRight"
                 aria-hidden
-                className="size-3.5 shrink-0 opacity-75"
+                className={`size-3.5 shrink-0 opacity-75 transition-transform duration-150 motion-reduce:transition-none ${showOriginal ? "rotate-90" : ""}`}
               />
               {showOriginal ? "Hide agent response" : "Show agent response"}
             </button>
@@ -1018,6 +1012,9 @@ export function PostTurnDocuments() {
   const [targets, setTargets] = useState<Target[]>([]);
   const [debugTargets, setDebugTargets] = useState<DebugTarget[]>([]);
   const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
+  const armGeneration = useRef<
+    (target: DebugTarget) => (() => void) | undefined
+  >(() => undefined);
   const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
   const composingThreadsRef = useRef<Set<string>>(new Set());
   const alignFreshInlineBrief = useCallback(
@@ -1028,7 +1025,10 @@ export function PostTurnDocuments() {
   );
   /** Set by the effect: drop a thread's cached list (null: every thread) and reconcile. */
   const invalidate = useRef<
-    (threadId: string | null, options?: { clearBriefTurns?: boolean }) => void
+    (
+      threadId: string | null,
+      options?: { clearBriefTurns?: boolean; disabled?: boolean },
+    ) => void
   >(() => {});
   const reconcileDebug = useRef<() => void>(() => {});
   const reconnected = useRef<() => void>(() => {});
@@ -1037,7 +1037,13 @@ export function PostTurnDocuments() {
     if (typeof threadId === "string") invalidate.current(threadId);
   });
   const all = useCallback(
-    () => invalidate.current(null, { clearBriefTurns: true }),
+    (payload: unknown) =>
+      invalidate.current(null, {
+        clearBriefTurns: true,
+        disabled:
+          (payload as { prefs?: { enabled?: boolean } } | null)?.prefs
+            ?.enabled === false,
+      }),
     [],
   );
   useRealtime("presentationPrefs", all);
@@ -1067,6 +1073,30 @@ export function PostTurnDocuments() {
     const debugDrawn = new Map<HTMLElement, DebugTarget>();
     const retryAttempts = new Map<string, number>();
     const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    let epoch = 0;
+    const snapshots = new Map<string, { epoch: number; ids: Set<string> }>();
+    type Observation = { messageId: string; host: HTMLElement; epoch: number };
+    const raw = new WeakMap<HTMLElement, Observation>();
+    const manual = new WeakMap<HTMLElement, Observation>();
+    armGeneration.current = (target) => {
+      const snapshot = snapshots.get(target.threadId);
+      const host = target.anchor.previousElementSibling;
+      if (
+        !snapshot ||
+        !(host instanceof HTMLElement) ||
+        !host.matches("[data-message-column]")
+      )
+        return;
+      const intent = {
+        messageId: target.messageId,
+        host,
+        epoch: snapshot.epoch,
+      };
+      manual.set(target.row, intent);
+      return () => {
+        if (manual.get(target.row) === intent) manual.delete(target.row);
+      };
+    };
     const loadedBriefIds = new Map<string, Set<string>>();
     loadedBriefIdsRef.current = loadedBriefIds;
     const composingThreads = new Set<string>();
@@ -1176,9 +1206,18 @@ export function PostTurnDocuments() {
                 docPrLists.length > 0
                   ? mergePullRequestReferences(...docPrLists)
                   : [];
+              const previous = snapshots.get(threadId);
+              // A failed read or reload starts a new epoch. Successful pending
+              // snapshots must not disarm a generation whose RPC is still running.
+              const currentEpoch = previous?.epoch ?? ++epoch;
               if (active && lists.get(threadId) === settled) {
                 clearRetry(threadId);
-                setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
+                if (enabled)
+                  snapshots.set(threadId, {
+                    epoch: currentEpoch,
+                    ids: briefMessageIds,
+                  });
+                else snapshots.delete(threadId);
                 setThreadPresentationStatus(threadId, {
                   enabled,
                   checking: Boolean(checking),
@@ -1196,6 +1235,13 @@ export function PostTurnDocuments() {
                 );
               }
               return {
+                epoch: currentEpoch,
+                newBriefs: new Set(
+                  [...briefMessageIds].filter(
+                    (id) => previous && !previous.ids.has(id),
+                  ),
+                ),
+                briefTurnIds,
                 enabled,
                 eligible: eligible !== false,
                 items: byId,
@@ -1212,6 +1258,7 @@ export function PostTurnDocuments() {
         settled.catch(() => {
           if (lists.get(threadId) === settled) {
             lists.delete(threadId);
+            snapshots.delete(threadId);
             if (active) scheduleRetry(threadId);
           }
         });
@@ -1225,7 +1272,7 @@ export function PostTurnDocuments() {
     const release = (row: HTMLElement) => {
       const target = drawn.get(row);
       if (target) {
-        restoreHost(target.host);
+        target.motion.dispose();
         target.anchor.remove();
       }
       drawn.delete(row);
@@ -1241,6 +1288,7 @@ export function PostTurnDocuments() {
       row.isConnected &&
       target.anchor.isConnected &&
       target.anchor.closest(ROW) === row &&
+      target.host.closest(ROW) === row &&
       row.dataset.timelineRowId === target.item.messageId;
     const currentDebug = (row: HTMLElement, target: DebugTarget) =>
       row.isConnected &&
@@ -1252,6 +1300,10 @@ export function PostTurnDocuments() {
       row: HTMLElement,
       shouldReconcile: boolean,
       debugLayout: DebugLayout | null,
+      reads: Map<
+        string,
+        { list: Promise<ThreadPresentations>; data: ThreadPresentations }
+      >,
     ): Promise<{ doc: boolean; debug: boolean }> => {
       const id = row.dataset.timelineRowId ?? "";
       const ref = parseAssistantRowId(id);
@@ -1276,14 +1328,30 @@ export function PostTurnDocuments() {
       // A list replaced while it loaded (a change, or the setting turned off)
       // is stale; the full scan that replaced it judges the row again.
       if (lists.get(ref.threadId) !== list) return { doc: false, debug: false };
+      reads.set(ref.threadId, { list, data });
       const item = data.items.get(id);
+      if (
+        !active ||
+        !row.isConnected ||
+        row.dataset.timelineRowId !== id ||
+        host.closest(ROW) !== row
+      )
+        return { doc: false, debug: false };
+      if (!item && data.enabled && !host.closest("[data-ws-replaced-original]"))
+        raw.set(row, { messageId: id, host, epoch: data.epoch });
+      const makeMotion = (anchor: HTMLElement, arrive: boolean) =>
+        createBriefMotion({
+          row,
+          host,
+          anchor,
+          absorbed: findAbsorbedRows(row, item?.absorbedMessageIds),
+          ...ref,
+          arrive,
+          alignment: (fresh) =>
+            briefScroll.arrivalAlignment(row, ref.threadId, fresh),
+        });
       if (existing) {
-        if (!active || drawn.get(row) !== existing)
-          return { doc: false, debug: false };
-        if (!row.isConnected || row.dataset.timelineRowId !== id) {
-          release(row);
-          return { doc: true, debug: releaseDebug(row) };
-        }
+        if (drawn.get(row) !== existing) return { doc: false, debug: false };
         if (!item) {
           release(row);
           const debugChanged = syncDebug(row, host, id, ref, data, debugLayout);
@@ -1295,7 +1363,17 @@ export function PostTurnDocuments() {
           samePullRequestRefs(existing.threadPrs, data.threadPrs)
         )
           return { doc: false, debug: debugCleared };
-        drawn.set(row, { ...existing, item, threadPrs: data.threadPrs });
+        const changedRows =
+          JSON.stringify(existing.item.absorbedMessageIds) !==
+          JSON.stringify(item.absorbedMessageIds);
+        drawn.set(row, {
+          ...existing,
+          item,
+          threadPrs: data.threadPrs,
+          motion: changedRows
+            ? makeMotion(existing.anchor, false)
+            : existing.motion,
+        });
         return { doc: true, debug: debugCleared };
       }
       if (!item) {
@@ -1314,7 +1392,21 @@ export function PostTurnDocuments() {
       const anchor = document.createElement("div");
       anchor.setAttribute(ANCHOR, "");
       row.append(anchor);
+      const observed = (obs: Observation | undefined) =>
+        Boolean(
+          obs &&
+          obs.epoch === data.epoch &&
+          obs.host === host &&
+          obs.messageId === id,
+        );
+      const arrive =
+        isBriefDocument(item.document) &&
+        (observed(manual.get(row)) ||
+          (data.newBriefs.has(id) && observed(raw.get(row))));
+      raw.delete(row);
+      manual.delete(row);
       drawn.set(row, {
+        motion: makeMotion(anchor, arrive),
         key: `${id}#${++counter}`,
         row,
         host,
@@ -1413,6 +1505,10 @@ export function PostTurnDocuments() {
       full = false;
       pending.clear();
       const debugLayout = debugUiRef.current ? computeDebugLayout() : null;
+      const reads = new Map<
+        string,
+        { list: Promise<ThreadPresentations>; data: ThreadPresentations }
+      >();
       const results = await Promise.all(
         rows.map((row) => {
           const ref = parseAssistantRowId(row.dataset.timelineRowId ?? "");
@@ -1421,10 +1517,15 @@ export function PostTurnDocuments() {
             (activeReconcile !== null &&
               ref !== null &&
               activeReconcile.has(ref.threadId));
-          return judge(row, shouldReconcile, debugLayout);
+          return judge(row, shouldReconcile, debugLayout, reads);
         }),
       );
       if (!active) return;
+      // Reserve arriving cards before publishing stored turn IDs to RecapCard.
+      for (const [tid, { list, data }] of reads) {
+        if (lists.get(tid) === list)
+          setThreadBriefTurns(tid, data.briefTurnIds);
+      }
       for (const result of results) {
         if (result.doc) docChanged = true;
         if (result.debug) debugChanged = true;
@@ -1445,7 +1546,30 @@ export function PostTurnDocuments() {
       }
     };
     const observer = new MutationObserver((records) => {
+      const changedRows = new Set<string>();
+      const noteRow = (row: HTMLElement) => {
+        if (row.dataset.timelineRowId)
+          changedRows.add(row.dataset.timelineRowId);
+      };
       for (const record of records) {
+        if (
+          mutationTargetElement(record)?.closest(
+            `[${ANCHOR}], [${DEBUG_ANCHOR}]`,
+          )
+        )
+          continue;
+        if (
+          record.type === "attributes" &&
+          record.target instanceof HTMLElement
+        ) {
+          noteRow(record.target);
+          if (record.oldValue) changedRows.add(record.oldValue);
+          raw.delete(record.target);
+          manual.delete(record.target);
+          candidate(record.target);
+          prune = true;
+          continue;
+        }
         const added = [...record.addedNodes];
         const removed = [...record.removedNodes];
         if (added.every(isOwnAnchorNode) && removed.every(isOwnAnchorNode)) {
@@ -1454,21 +1578,54 @@ export function PostTurnDocuments() {
         candidate(mutationTargetElement(record)?.closest<HTMLElement>(ROW));
         for (const node of added) {
           if (!(node instanceof HTMLElement)) continue;
-          if (node.matches(ROW)) candidate(node);
-          else if (node.firstElementChild)
-            for (const row of node.querySelectorAll<HTMLElement>(ROW))
+          if (node.matches(ROW)) {
+            candidate(node);
+            noteRow(node);
+          } else if (node.firstElementChild)
+            for (const row of node.querySelectorAll<HTMLElement>(ROW)) {
               candidate(row);
+              noteRow(row);
+            }
+        }
+        for (const node of removed) {
+          if (!(node instanceof HTMLElement)) continue;
+          for (const row of [
+            node,
+            ...node.querySelectorAll<HTMLElement>(ROW),
+          ]) {
+            noteRow(row);
+            raw.delete(row);
+            manual.delete(row);
+          }
         }
         if (removed.length && (drawn.size || debugDrawn.size)) prune = true;
       }
+      if (changedRows.size)
+        for (const target of drawn.values()) {
+          const ids = target.item.absorbedMessageIds;
+          if (ids?.some((id) => changedRows.has(id)))
+            target.motion.syncAbsorbed(findAbsorbedRows(target.row, ids));
+        }
       if (pending.size || prune || full) schedule();
     });
-    observer.observe(document.body, { subtree: true, childList: true });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["data-timeline-row-id"],
+      attributeOldValue: true,
+    });
     invalidate.current = (threadId, options) => {
       clearRetry(threadId);
       if (threadId === null) {
         lists.clear();
+        snapshots.clear();
         loadedBriefIds.clear();
+        if (options?.disabled) {
+          for (const row of drawn.keys()) release(row);
+          for (const row of debugDrawn.keys()) releaseDebug(row);
+          publishDocs();
+          publishDebug();
+        }
         if (options?.clearBriefTurns) {
           clearAllBriefTurns();
           clearAllPresentationStatuses();
@@ -1542,13 +1699,14 @@ export function PostTurnDocuments() {
           ref && latestBriefByThread.get(ref.threadId)?.key === target.key,
         );
         return createPortal(
-          <Boundary key={target.key} onError={() => restoreHost(target.host)}>
+          <Boundary key={target.key} onError={target.motion.dispose}>
             <DocumentPanel
               item={target.item}
               threadPrs={target.threadPrs}
               row={target.row}
               host={target.host}
               anchor={target.anchor}
+              motion={target.motion}
               isLatestBrief={isLatestBrief}
               onFreshInlineBrief={alignFreshInlineBrief}
             />
@@ -1567,6 +1725,7 @@ export function PostTurnDocuments() {
               isPending={target.isPending}
               isChecking={target.isChecking}
               isLatestRow={target.isLatestRow}
+              armGeneration={() => armGeneration.current(target)}
             />
           </Boundary>,
           target.anchor,

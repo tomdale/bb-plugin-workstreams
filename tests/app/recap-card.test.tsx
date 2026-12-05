@@ -4,7 +4,12 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
-import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
+import {
+  beginArrivingBrief,
+  settleArrivingBrief,
+  setThreadBriefTurns,
+  resetActiveBriefsForTest,
+} from "../../src/app/postTurn/activeBriefs.ts";
 import {
   ARCHIVE_REFRESH_CHANNEL,
   archiveChannel,
@@ -2135,6 +2140,21 @@ it("re-reads its recap only for changes that can concern its thread", async () =
   await waitFor(() => expect(reads()).toBe(before + 2));
 });
 
+it("keeps the full recap until the arriving brief settles", async () => {
+  const slot = await mount({ archivable: true });
+  const card = await slot.findByRole("region", { name: "Latest recap" });
+  act(() => {
+    beginArrivingBrief("t1", "turn");
+    setThreadBriefTurns("t1", ["turn"]);
+  });
+  expect(card.hasAttribute("data-ws-composer-crown")).toBe(false);
+  act(() => settleArrivingBrief("t1", "turn"));
+  expect(
+    slot
+      .getByRole("region", { name: "Latest recap" })
+      .hasAttribute("data-ws-composer-crown"),
+  ).toBe(true);
+});
 it("switches to the slim Composer Crown when the active turn has a live Canvas brief", async () => {
   const send = vi.fn(async () => ({ ok: true }));
   const archive = vi.fn(async () => ({ ok: true }));

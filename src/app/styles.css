@@ -2129,6 +2129,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-brief-top-row {
   margin-bottom: 0.25rem;
 }
+[data-ws-post-turn-anchor][data-ws-swap="pending"] {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 [data-ws-expanded-original] {
   margin-top: 8px;
   border-left: 2px solid var(--border);

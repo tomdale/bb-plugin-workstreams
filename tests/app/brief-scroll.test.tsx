@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
+import { createBriefScrollCoordinator } from "../../src/app/postTurn/briefScroll.ts";
 import { StickyGoalHeader } from "../../src/app/StickyGoalHeader.tsx";
 import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
@@ -221,6 +222,24 @@ function createThreadPane(options: {
 }
 
 describe("briefScroll on thread switch", () => {
+  it("ignores a pending wrapped brief and a nested row until the blank-frame alignment", () => {
+    installRectMock();
+    const pane = createThreadPane({
+      rows: [{ id: "last", docY: 1800, height: 1100 }],
+    });
+    const row = pane.rowElements.get("last")!;
+    row.innerHTML =
+      '<div data-timeline-row-id="nested"><div data-ws-post-turn-anchor><div data-ws-brief></div></div></div><div><div data-ws-post-turn-anchor data-ws-swap="pending"><div data-ws-brief></div></div></div>';
+    const scroll = createBriefScrollCoordinator();
+    scroll.observeRow(row, "thread");
+    scroll.syncTargets([row], new Map([["thread", new Set(["last"])]]));
+    expect(pane.getScrollTop()).toBe(2400);
+    const align = scroll.arrivalAlignment(row, "thread", false);
+    row.querySelector("[data-ws-swap]")!.removeAttribute("data-ws-swap");
+    align!();
+    expect(pane.getScrollTop()).toBe(1784);
+    scroll.dispose();
+  });
   it("scrolls to the top of the most recent tall brief and detaches BB's bottom pin", async () => {
     installRectMock();
     const t1 = assistantMessageId({

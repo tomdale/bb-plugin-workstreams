@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
+import { MissingBriefDebugBar } from "../../../src/app/postTurn/MissingBriefDebugBar.tsx";
 import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
 import { clearAllPresentationStatuses } from "../../../src/app/postTurn/briefFormState.ts";
 import {
@@ -77,6 +78,40 @@ function prefsWith(debugUi: boolean, debugInspect = true) {
 }
 
 describe("MissingBriefDebugBar in PostTurnDocuments", () => {
+  it("arms the row before generation can broadcast a stored brief and disarms a failed attempt", async () => {
+    const order: string[] = [];
+    const slot = renderSlot(
+      {
+        component: () => (
+          <MissingBriefDebugBar
+            threadId="thr_a"
+            turnId="t1"
+            issue={null}
+            isPending={false}
+            isChecking={false}
+            isLatestRow
+            armGeneration={() => {
+              order.push("arm");
+              return () => order.push("disarm");
+            }}
+          />
+        ),
+      },
+      {},
+      {
+        rpc: {
+          presentation_generate: async () => {
+            order.push("rpc");
+            throw new Error("offline");
+          },
+        } as never,
+      },
+    );
+    fireEvent.click(
+      await slot.findByRole("button", { name: "Generate brief" }),
+    );
+    await waitFor(() => expect(order).toEqual(["arm", "rpc", "disarm"]));
+  });
   it("renders nothing when debugUi is off", async () => {
     const target = row(T1_M1);
     const presentations = vi.fn(async () => ({
@@ -195,6 +230,92 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
     });
   });
 
+  it("starts Retry motion when realtime delivers the document before the generate RPC returns", async () => {
+    const target = row(T1_M1);
+    target.getBoundingClientRect = () => new DOMRect(0, 16, 300, 100);
+    let stored = false;
+    let finish!: () => void;
+    const presentation_generate = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ outcome: { kind: "stored", messageId: T1_M1 } });
+        }),
+    );
+    const animate = vi.fn(() => ({
+      onfinish: null as (() => void) | null,
+      cancel: vi.fn(),
+    }));
+    const previous = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "animate",
+    );
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      value: animate,
+    });
+    try {
+      const slot = renderSlot(
+        { component: PostTurnDocuments },
+        {},
+        {
+          rpc: {
+            prefs: () => prefsWith(true),
+            presentation_generate,
+            presentations: () => ({
+              enabled: true,
+              eligible: true,
+              items: stored
+                ? [
+                    {
+                      messageId: T1_M1,
+                      document: SAMPLE_BRIEF,
+                      workstream: null,
+                      outcome: null,
+                    },
+                  ]
+                : [],
+              issues: stored
+                ? []
+                : [
+                    {
+                      messageId: T1_M1,
+                      turnId: "t1",
+                      kind: "failed",
+                      reason: "Unavailable",
+                      updatedAt: 1,
+                    },
+                  ],
+            }),
+          } as never,
+        },
+      );
+      fireEvent.click(await slot.findByRole("button", { name: "Retry" }));
+      await act(async () => {
+        await slot.emitRealtime("presentations", { threadId: "thr_a" });
+      });
+      stored = true;
+      await act(async () => {
+        await slot.emitRealtime("presentations", { threadId: "thr_a" });
+      });
+      expect(target.querySelector('[data-ws-swap="pending"]')).not.toBeNull();
+      expect(animate).toHaveBeenCalledOnce();
+      await act(async () => {
+        finish();
+      });
+      expect(animate).toHaveBeenCalledOnce();
+      act(() => animate.mock.results[0]!.value.onfinish!());
+      expect(target.querySelector("[data-ws-swap]")).toBeNull();
+      expect(
+        target.querySelector<HTMLElement>("[data-message-column]")!.style
+          .display,
+      ).toBe("none");
+    } finally {
+      if (previous)
+        Object.defineProperty(Element.prototype, "animate", previous);
+      else Reflect.deleteProperty(Element.prototype, "animate");
+    }
+  });
   it("shows retrying state when a failed issue exists while the turn is pending", async () => {
     const target = row(T1_M1);
     const presentations = vi.fn(async () => ({
