@@ -29,6 +29,11 @@ import {
   type CommitMetadata,
 } from "../../domain/commit.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { writeClipboard } from "../clipboard.ts";
 import { gitCommitContract, type GitCommitFile } from "./gitContract.ts";
@@ -112,7 +117,7 @@ function FileRow({
   patch,
   truncated,
   expanded,
-  onToggle,
+  onOpenChange,
   view,
   environmentId,
   commitRef,
@@ -123,7 +128,7 @@ function FileRow({
   patch: string | null;
   truncated: boolean;
   expanded: boolean;
-  onToggle: () => void;
+  onOpenChange: (open: boolean) => void;
   view: DiffViewMode;
   environmentId: string;
   commitRef: string;
@@ -136,66 +141,56 @@ function FileRow({
     : file.path;
 
   return (
-    <section className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex min-h-8 items-center gap-1.5 bg-muted/35 px-2.5 py-1.5">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            aria-hidden
-            className="size-3.5 shrink-0 text-muted-foreground"
-          />
-          <span
-            aria-label={badge.label}
-            className={cn(
-              "w-3 shrink-0 text-center font-mono text-[11px] font-semibold",
-              badge.tone,
-            )}
-          >
-            {badge.code}
-          </span>
-          <span
-            title={displayPath}
-            className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground"
-          >
-            {displayPath}
-          </span>
-        </button>
-        <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
-          {file.additions > 0 ? (
-            <span className="text-[color:var(--ws-complete-text)]">
-              +{file.additions}
-            </span>
-          ) : null}
-          {file.deletions > 0 ? (
-            <span className="text-[color:var(--ws-failed-text)]">
-              -{file.deletions}
-            </span>
-          ) : null}
-        </span>
-        {file.changeKind !== "deleted" ? (
-          <Hint label="Open file at this commit" side="left">
-            <FileLink
-              target={{
-                kind: "workspace",
-                environmentId,
-                path: file.path,
-                experimental_ref: commitRef,
-              }}
-              aria-label={`Open ${file.path} at ${commitRef.slice(0, 7)}`}
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    <Disclosure asChild open={expanded} onOpenChange={onOpenChange}>
+      <section className="overflow-hidden rounded-lg border border-border bg-card">
+        <div className="flex min-h-8 items-center gap-1.5 bg-muted/35 px-2.5 py-1.5">
+          <DisclosureTrigger className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span
+              aria-label={badge.label}
+              className={cn(
+                "w-3 shrink-0 text-center font-mono text-[11px] font-semibold",
+                badge.tone,
+              )}
             >
-              <Icon name="ExternalLink" aria-hidden className="size-3" />
-            </FileLink>
-          </Hint>
-        ) : null}
-      </div>
-      {expanded ? (
-        <div className="border-t border-border">
+              {badge.code}
+            </span>
+            <span
+              title={displayPath}
+              className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground"
+            >
+              {displayPath}
+            </span>
+          </DisclosureTrigger>
+          <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
+            {file.additions > 0 ? (
+              <span className="text-[color:var(--ws-complete-text)]">
+                +{file.additions}
+              </span>
+            ) : null}
+            {file.deletions > 0 ? (
+              <span className="text-[color:var(--ws-failed-text)]">
+                -{file.deletions}
+              </span>
+            ) : null}
+          </span>
+          {file.changeKind !== "deleted" ? (
+            <Hint label="Open file at this commit" side="left">
+              <FileLink
+                target={{
+                  kind: "workspace",
+                  environmentId,
+                  path: file.path,
+                  experimental_ref: commitRef,
+                }}
+                aria-label={`Open ${file.path} at ${commitRef.slice(0, 7)}`}
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <Icon name="ExternalLink" aria-hidden className="size-3" />
+              </FileLink>
+            </Hint>
+          ) : null}
+        </div>
+        <DisclosureContent className="border-t border-border">
           {file.binary ? (
             <p className="px-3 py-2 text-xs text-muted-foreground">
               Binary file changed.
@@ -228,9 +223,9 @@ function FileRow({
               </Button>
             </div>
           )}
-        </div>
-      ) : null}
-    </section>
+        </DisclosureContent>
+      </section>
+    </Disclosure>
   );
 }
 
@@ -595,10 +590,10 @@ function CommitView({
                     patch={patch}
                     truncated={truncated}
                     expanded={isExpanded(file.path)}
-                    onToggle={() =>
+                    onOpenChange={(next) =>
                       setExpanded((previous) => ({
                         ...previous,
-                        [file.path]: !isExpanded(file.path),
+                        [file.path]: next,
                       }))
                     }
                     view={view}

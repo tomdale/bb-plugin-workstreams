@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+import { useEffect, useState } from "react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { cleanup, fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../../src/app/Disclosure.tsx";
+
+afterEach(cleanup);
+
+describe("Disclosure", () => {
+  it("wires aria-expanded, aria-controls, and data-state while unmounting closed content", () => {
+    const onMount = vi.fn();
+
+    function LazyBody() {
+      useEffect(() => {
+        onMount();
+      }, []);
+      return <div data-testid="lazy-body">Loaded content</div>;
+    }
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <Disclosure data-testid="root">
+            <DisclosureTrigger data-testid="trigger">
+              <span>Show diff</span>
+            </DisclosureTrigger>
+            <DisclosureContent data-testid="content">
+              <LazyBody />
+            </DisclosureContent>
+          </Disclosure>
+        ),
+      },
+      {},
+    );
+
+    const root = slot.getByTestId("root");
+    const trigger = slot.getByTestId("trigger");
+    const content = slot.getByTestId("content");
+
+    expect(trigger.getAttribute("type")).toBe("button");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+    expect(trigger.getAttribute("data-state")).toBe("closed");
+    expect(root.getAttribute("data-state")).toBe("closed");
+    expect(content.id).toBeTruthy();
+    expect(slot.queryByTestId("lazy-body")).toBeNull();
+    expect(onMount).not.toHaveBeenCalled();
+
+    // Uses a single rotating ChevronRight rather than swapping icons on open.
+    expect(trigger.querySelectorAll('[data-icon="ChevronRight"]')).toHaveLength(
+      1,
+    );
+
+    fireEvent.click(trigger);
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-controls")).toBe(content.id);
+    expect(trigger.getAttribute("data-state")).toBe("open");
+    expect(root.getAttribute("data-state")).toBe("open");
+    expect(slot.getByTestId("lazy-body").textContent).toBe("Loaded content");
+    expect(onMount).toHaveBeenCalledTimes(1);
+    expect(trigger.querySelectorAll('[data-icon="ChevronRight"]')).toHaveLength(
+      1,
+    );
+
+    fireEvent.click(trigger);
+
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("aria-controls")).toBeNull();
+    expect(trigger.getAttribute("data-state")).toBe("closed");
+    expect(slot.queryByTestId("lazy-body")).toBeNull();
+  });
+
+  it("supports controlled open state with asChild on a semantic container", () => {
+    function ControlledExample() {
+      const [open, setOpen] = useState(true);
+      return (
+        <Disclosure asChild open={open} onOpenChange={setOpen}>
+          <section data-testid="section-root">
+            <DisclosureTrigger data-testid="section-trigger">
+              <span>src/app/Disclosure.tsx</span>
+            </DisclosureTrigger>
+            <DisclosureContent>
+              <p data-testid="section-body">Patch lines</p>
+            </DisclosureContent>
+          </section>
+        </Disclosure>
+      );
+    }
+
+    const slot = renderSlot({ component: ControlledExample }, {});
+    const section = slot.getByTestId("section-root");
+    const trigger = slot.getByTestId("section-trigger");
+
+    expect(section.tagName).toBe("SECTION");
+    expect(section.getAttribute("data-state")).toBe("open");
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(slot.getByTestId("section-body").textContent).toBe("Patch lines");
+
+    fireEvent.click(trigger);
+
+    expect(section.getAttribute("data-state")).toBe("closed");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(slot.queryByTestId("section-body")).toBeNull();
+  });
+});

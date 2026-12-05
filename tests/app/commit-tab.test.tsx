@@ -79,6 +79,19 @@ describe("ThreadCommitTab", () => {
     expect(slot.getByText("Tom Dale")).toBeTruthy();
     expect(slot.getByText("src/app/recap/Sha.tsx")).toBeTruthy();
 
+    const fileToggle = slot.getByRole("button", {
+      name: /src\/app\/recap\/Sha\.tsx/,
+    });
+    expect(fileToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(fileToggle.getAttribute("data-state")).toBe("open");
+    expect(fileToggle.getAttribute("aria-controls")).toBeTruthy();
+    fireEvent.click(fileToggle);
+    expect(fileToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(fileToggle.getAttribute("data-state")).toBe("closed");
+    fireEvent.click(fileToggle);
+    expect(fileToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(fileToggle.getAttribute("data-state")).toBe("open");
+
     const ghLink = slot.getByRole("link", { name: "GitHub" });
     expect(ghLink.getAttribute("href")).toBe(
       `https://github.com/tomdale/bb-plugin-workstreams/commit/${FULL_SHA}`,

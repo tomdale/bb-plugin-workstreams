@@ -32,6 +32,11 @@ import {
 } from "../commit/commitMetadata.ts";
 import { gitCommitContract } from "../commit/gitContract.ts";
 import { openThreadFilePreview } from "../commit/panel.ts";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import type { CommitOpener, CommitUrlOpener } from "../recap/Sha.tsx";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
@@ -88,7 +93,7 @@ function CommitExpandedFileRow({
   truncated,
   loadingPatch,
   expanded,
-  onToggle,
+  onOpenChange,
   environmentId,
   threadId,
   commitRef,
@@ -100,7 +105,7 @@ function CommitExpandedFileRow({
   truncated: boolean;
   loadingPatch: boolean;
   expanded: boolean;
-  onToggle: () => void;
+  onOpenChange: (open: boolean) => void;
   environmentId: string | null;
   threadId: string | null;
   commitRef: string;
@@ -121,22 +126,17 @@ function CommitExpandedFileRow({
       : null;
 
   return (
-    <div
+    <Disclosure
+      open={expanded}
+      onOpenChange={onOpenChange}
       data-ws-commit-file={file.path}
       className="border-b border-border/50 last:border-b-0"
     >
       <div className="flex min-h-7 items-center gap-1.5 px-2.5 py-1">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        <DisclosureTrigger
+          chevronClassName="size-3"
+          className="flex min-w-0 flex-1 items-center gap-1.5"
         >
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            aria-hidden
-            className="size-3 shrink-0 text-muted-foreground"
-          />
           <span
             aria-label={badge.label}
             className={`w-3 shrink-0 text-center font-mono text-[11px] font-semibold ${badge.tone}`}
@@ -149,7 +149,7 @@ function CommitExpandedFileRow({
           >
             {file.previousPath ? displayPath : shortPath}
           </span>
-        </button>
+        </DisclosureTrigger>
         {file.binary ? (
           <span className="shrink-0 text-[11px] text-muted-foreground">
             bin
@@ -191,33 +191,31 @@ function CommitExpandedFileRow({
           </Hint>
         ) : null}
       </div>
-      {expanded ? (
-        <div className="border-t border-border/50">
-          {file.binary ? (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Binary file changed.
-            </p>
-          ) : patch ? (
-            <>
-              <UnifiedPatchView patch={patch} filePath={file.path} />
-              {truncated ? (
-                <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
-                  Diff truncated for display.
-                </p>
-              ) : null}
-            </>
-          ) : loadingPatch ? (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Loading diff…
-            </p>
-          ) : (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Diff unavailable inline.
-            </p>
-          )}
-        </div>
-      ) : null}
-    </div>
+      <DisclosureContent className="border-t border-border/50">
+        {file.binary ? (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Binary file changed.
+          </p>
+        ) : patch ? (
+          <>
+            <UnifiedPatchView patch={patch} filePath={file.path} />
+            {truncated ? (
+              <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+                Diff truncated for display.
+              </p>
+            ) : null}
+          </>
+        ) : loadingPatch ? (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Loading diff…
+          </p>
+        ) : (
+          <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+            Diff unavailable inline.
+          </p>
+        )}
+      </DisclosureContent>
+    </Disclosure>
   );
 }
 
@@ -473,10 +471,10 @@ function ExpandedCommitPanel({
                   truncated={truncated}
                   loadingPatch={loadingPatch}
                   expanded={Boolean(expandedFiles[file.path])}
-                  onToggle={() =>
+                  onOpenChange={(next) =>
                     setExpandedFiles((prev) => ({
                       ...prev,
-                      [file.path]: !prev[file.path],
+                      [file.path]: next,
                     }))
                   }
                   environmentId={environmentId}
@@ -511,7 +509,6 @@ function InlineCommitDisclosure({
   openCommit: CommitOpener | null;
   openUrl: CommitUrlOpener | null;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const lookup = useCommitMetadata(environmentId, commitRef.sha, commitRef.url);
   const commit = lookup.status === "ready" ? lookup.commit : null;
 
@@ -523,23 +520,15 @@ function InlineCommitDisclosure({
   const filesCount = stats?.filesChanged ?? commit.files?.length ?? 0;
 
   return (
-    <div
+    <Disclosure
       data-ws-inline-commit=""
       data-ws-commit-sha={commit.sha}
       className="min-w-0"
     >
-      <button
-        type="button"
-        aria-expanded={expanded}
+      <DisclosureTrigger
         data-ws-inline-commit-toggle=""
-        onClick={() => setExpanded((prev) => !prev)}
-        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded py-0.5 text-left text-[12px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="ws-brief-disclosure inline-flex max-w-full items-center gap-1.5 rounded py-0.5 pr-1.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground"
       >
-        <Icon
-          name={expanded ? "ChevronDown" : "ChevronRight"}
-          aria-hidden
-          className="size-3.5 shrink-0 opacity-75"
-        />
         <Icon
           name={GIT_COMMIT_ICON}
           aria-hidden
@@ -573,8 +562,8 @@ function InlineCommitDisclosure({
             ) : null}
           </span>
         ) : null}
-      </button>
-      {expanded ? (
+      </DisclosureTrigger>
+      <DisclosureContent>
         <ExpandedCommitPanel
           commit={commit}
           repository={commitRef.repository}
@@ -583,8 +572,8 @@ function InlineCommitDisclosure({
           openCommit={openCommit}
           openUrl={openUrl}
         />
-      ) : null}
-    </div>
+      </DisclosureContent>
+    </Disclosure>
   );
 }
 
