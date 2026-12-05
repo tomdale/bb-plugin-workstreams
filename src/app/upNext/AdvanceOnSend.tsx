@@ -8,7 +8,7 @@
  * thread to open. Unlike archiving or snoozing, the thread stays open and
  * running, so this observer never falls back to threads outside Up Next.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   useBbContext,
   useBbNavigate,
@@ -23,6 +23,9 @@ import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { useUpNextReader, type UpNextReading } from "../useWorkstreams.ts";
 import {
   hasWorkstreamsInteraction,
+  isAdvanceOnSendPaused,
+  setAdvanceOnSendPaused,
+  subscribeAdvanceOnSendPaused,
   subscribeThreadSubmitted,
   wasWorkstreamsInteractionDismissed,
 } from "./advanceOnSend.ts";
@@ -69,12 +72,26 @@ type RecentSubmission = {
   readonly hadPendingInteraction: boolean;
 };
 
+/** Subscribes to the session-wide temporary pause toggle for Advance after sending. */
+export function useAdvanceOnSendPaused(): boolean {
+  return useSyncExternalStore(
+    subscribeAdvanceOnSendPaused,
+    isAdvanceOnSendPaused,
+    () => false,
+  );
+}
+
 export function AdvanceOnSend() {
   usePrefsRealtime();
-  const enabled = usePrefsSelector(
-    (prefs) => prefs?.upNext.advanceOnSend ?? false,
+  const setting = usePrefsSelector((prefs) =>
+    prefs ? prefs.upNext.advanceOnSend : null,
   );
-  return enabled ? <AdvanceOnSendActive /> : null;
+  // Turning Advance after sending off in Settings clears any temporary
+  // composer pause so re-enabling the setting starts active.
+  useEffect(() => {
+    if (setting === false) setAdvanceOnSendPaused(false);
+  }, [setting]);
+  return setting ? <AdvanceOnSendActive /> : null;
 }
 
 function AdvanceOnSendActive(): null {
@@ -82,6 +99,7 @@ function AdvanceOnSendActive(): null {
   const navigate = useBbNavigate();
   const readUpNext = useUpNextReader();
   const activeThread = useSidebarThread(threadId);
+  const paused = useAdvanceOnSendPaused();
   const hasDurableQuestion = useSharedServerStateSelector(
     (server) =>
       threadId !== null && (server.pendingQuestions ?? []).includes(threadId),
@@ -89,6 +107,8 @@ function AdvanceOnSendActive(): null {
 
   const routeRef = useRef(threadId);
   routeRef.current = threadId;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const readUpNextRef = useRef(readUpNext);
   readUpNextRef.current = readUpNext;
   const navigateRef = useRef(navigate);
@@ -161,6 +181,7 @@ function AdvanceOnSendActive(): null {
       at: now,
       hadPendingInteraction: fromRow?.thread.hasPendingInteraction === true,
     });
+    if (pausedRef.current || isAdvanceOnSendPaused()) return;
     const leaving = collectLeaving(projection, order, fromThreadId, now);
     const target = nextUpNextThread(projection, order, fromThreadId, leaving);
     if (!target) return;
@@ -174,6 +195,7 @@ function AdvanceOnSendActive(): null {
       timerRef.current = null;
       if (pendingRef.current !== entry) return;
       pendingRef.current = null;
+      if (isAdvanceOnSendPaused()) return;
       if (routeRef.current !== entry.fromThreadId) return;
       const current = readUpNextRef.current();
       const fromTitle =
@@ -216,6 +238,10 @@ function AdvanceOnSendActive(): null {
 
   const scheduleAdvanceRef = useRef(scheduleAdvance);
   scheduleAdvanceRef.current = scheduleAdvance;
+
+  useEffect(() => {
+    if (paused) clearPending();
+  }, [paused]);
 
   useEffect(() => {
     if (pendingRef.current && pendingRef.current.fromThreadId !== threadId) {

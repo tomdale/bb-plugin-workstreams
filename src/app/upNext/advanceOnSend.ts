@@ -14,9 +14,29 @@ type SubmitListener = (threadId: string) => void;
 const listeners = new Set<SubmitListener>();
 const mountedInteractions = new Map<string, number>();
 const dismissedUntil = new Map<string, number>();
+let paused = false;
+const pauseListeners = new Set<() => void>();
 
 /** How long a Workstreams interaction dismissal suppresses native-transition detection. */
 export const DISMISS_SUPPRESS_MS = 3_000;
+
+/** Whether Advance after sending is temporarily paused for this session. */
+export function isAdvanceOnSendPaused(): boolean {
+  return paused;
+}
+
+/** Temporarily pauses or resumes Advance after sending for this session. */
+export function setAdvanceOnSendPaused(next: boolean): void {
+  if (paused === next) return;
+  paused = next;
+  for (const listener of [...pauseListeners]) listener();
+}
+
+/** Subscribes to temporary pause state changes (for `useSyncExternalStore`). */
+export function subscribeAdvanceOnSendPaused(listener: () => void): () => void {
+  pauseListeners.add(listener);
+  return () => pauseListeners.delete(listener);
+}
 
 /** Announces a confirmed user send or card submission in `threadId`. */
 export function notifyThreadSubmitted(threadId: string): void {
@@ -80,4 +100,6 @@ export function resetAdvanceOnSendState(): void {
   listeners.clear();
   mountedInteractions.clear();
   dismissedUntil.clear();
+  paused = false;
+  pauseListeners.clear();
 }

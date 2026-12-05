@@ -482,7 +482,10 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    question, approval, review, or plan card in the active thread also opens the
    next Up Next thread and shows a toast with **Go back** to reopen the thread
    you sent from, keeping the current thread open when Up Next has no other
-   thread. Child threads do not appear as separate Up Next entries; find them
+   thread. While that setting is on, each thread composer shows an **Up Next**
+   checkbox before the send button so you can pause or resume auto-advancing
+   across all of those triggers for the current session without changing the
+   setting. Child threads do not appear as separate Up Next entries; find them
    under their parent in your workstream.
    - **Focus:** While a focused workstream has a thread that needs your answer
      or review, Up Next applies these rules to focused workstreams' threads only

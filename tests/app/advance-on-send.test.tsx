@@ -17,6 +17,7 @@ import {
   useComposer,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
+import { AdvanceOnSendToggle } from "../../src/app/composer/AdvanceOnSendToggle.tsx";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import { PrApprovalInteraction } from "../../src/app/prApproval/PrApprovalCard.tsx";
 import {
@@ -33,6 +34,7 @@ import {
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
   resetAdvanceOnSendState,
+  setAdvanceOnSendPaused,
   trackWorkstreamsInteraction,
 } from "../../src/app/upNext/advanceOnSend.ts";
 import { ADVANCE_ON_SEND_TOAST_ID } from "../../src/app/upNext/moveNotice.ts";
@@ -714,6 +716,252 @@ it("reacts to realtime preference changes without reloading", async () => {
       prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
     });
   });
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
+});
+
+it("shows the composer toggle only while Advance after sending is enabled", async () => {
+  const slot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    children: <AdvanceOnSendToggle />,
+  });
+  expect(
+    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
+  ).toBeNull();
+
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
+    });
+  });
+  const toggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(toggle.textContent).toBe("Up Next");
+
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
+    });
+  });
+  expect(
+    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
+  ).toBeNull();
+});
+
+it("pauses and resumes auto-advance across composer sends, cards, and native interactions", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const submit = vi.fn(async () => undefined);
+  const cancel = vi.fn(async () => undefined);
+  const interaction = {
+    id: "int_pause",
+    threadId: "beta",
+    kind: "plugin" as const,
+    payload: {
+      questions: [
+        {
+          id: "q1",
+          shortLabel: "Mode",
+          prompt: "Which mode?",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "fast", label: "Fast" }],
+        },
+      ],
+    },
+  };
+  const slot = await mount({
+    viewed: "beta",
+    children: (
+      <>
+        <RecapCard />
+        <AdvanceOnSendToggle />
+        <SendButton />
+      </>
+    ),
+  });
+
+  const toggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+  // Mouse-down keeps focus where it is so typing + toggling + Enter still sends.
+  const preventDefault = vi.fn();
+  fireEvent.mouseDown(toggle, { preventDefault });
+  const mousedown = new MouseEvent("mousedown", {
+    bubbles: true,
+    cancelable: true,
+  });
+  toggle.dispatchEvent(mousedown);
+  expect(mousedown.defaultPrevented).toBe(true);
+
+  // Uncheck to pause session-wide.
+  await act(async () => {
+    fireEvent.click(toggle);
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+  // 1. Composer send does not advance while paused.
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+
+  // 2. Direct card/plan submission signal does not advance while paused.
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // 3. Workstreams AskUserQuestion submission does not advance while paused.
+  await act(async () => {
+    slot.rerender(
+      <Host sidebar={slot.sidebar}>
+        <AdvanceOnSendToggle />
+        <QuestionInteraction
+          interaction={interaction as never}
+          submit={submit}
+          cancel={cancel}
+        />
+      </Host>,
+    );
+  });
+  fireEvent.click(slot.getByText("Fast"));
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: /Submit/i }));
+  });
+  await waitDelay();
+  expect(submit).toHaveBeenCalledOnce();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // 4. Native BB pending interaction resolution does not advance while paused.
+  await act(async () => {
+    slot.sidebar.threads = slot.sidebar.threads.map((thread) =>
+      thread.id === "beta"
+        ? { ...thread, hasPendingInteraction: true, status: "idle" }
+        : thread,
+    );
+    slot.rerender(
+      <Host sidebar={slot.sidebar}>
+        <AdvanceOnSendToggle />
+      </Host>,
+    );
+  });
+  await act(async () => {
+    slot.sidebar.threads = slot.sidebar.threads.map((thread) =>
+      thread.id === "beta"
+        ? { ...thread, hasPendingInteraction: false, status: "active" }
+        : thread,
+    );
+    slot.rerender(
+      <Host sidebar={slot.sidebar}>
+        <AdvanceOnSendToggle />
+      </Host>,
+    );
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Check again to resume; subsequent send advances normally. Since beta is no
+  // longer in Up Next after going active above, it opens the top row ("ask").
+  const resumedToggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  await act(async () => {
+    fireEvent.click(resumedToggle);
+  });
+  expect(resumedToggle.getAttribute("aria-checked")).toBe("true");
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+});
+
+it("keeps pause state synced session-wide across composers and cancels in-flight advances", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: "beta",
+    children: (
+      <>
+        <AdvanceOnSendToggle />
+        <AdvanceOnSendToggle />
+      </>
+    ),
+  });
+  const toggles = slot.getAllByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(toggles).toHaveLength(2);
+  expect(toggles[0]!.getAttribute("aria-checked")).toBe("true");
+  expect(toggles[1]!.getAttribute("aria-checked")).toBe("true");
+
+  // Trigger a send, then pause before the 50ms delay elapses.
+  await act(async () => notifyThreadSubmitted("beta"));
+  await act(async () => {
+    fireEvent.click(toggles[0]!);
+  });
+  expect(toggles[0]!.getAttribute("aria-checked")).toBe("false");
+  expect(toggles[1]!.getAttribute("aria-checked")).toBe("false");
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Switching to another thread preserves the session-wide pause.
+  await act(async () => {
+    routeState.threadId = "ask";
+    slot.rerender(
+      <Host sidebar={slot.sidebar}>
+        <AdvanceOnSendToggle />
+      </Host>,
+    );
+  });
+  expect(
+    slot
+      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
+  await act(async () => notifyThreadSubmitted("ask"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+});
+
+it("clears the temporary pause when Advance after sending is disabled in Settings", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: "beta",
+    advanceOnSend: true,
+    children: <AdvanceOnSendToggle />,
+  });
+  await act(async () => setAdvanceOnSendPaused(true));
+  expect(
+    slot
+      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getAttribute("aria-checked"),
+  ).toBe("false");
+
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
+    });
+  });
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
+    });
+  });
+
+  expect(
+    slot
+      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([
