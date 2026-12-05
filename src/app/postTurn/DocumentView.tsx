@@ -520,7 +520,7 @@ function Rows({
             key={i}
             {...{ [PATH]: `${path}.items[${i}]` }}
             label={<Rich text={item.label} />}
-            labelClassName="leading-(--ws-t-detail-lh) text-(--ws-brief-ws,var(--muted-foreground))"
+            labelClassName="leading-(--ws-t-detail-lh)"
           >
             <div
               className={
@@ -1544,7 +1544,7 @@ function ReviewModule({
         <KeyValueRow
           className="py-0"
           label={mod.title ? <Rich text={mod.title} /> : "Review"}
-          labelClassName="leading-(--ws-t-body-lh) text-(--ws-brief-ws,var(--muted-foreground))"
+          labelClassName="leading-(--ws-t-body-lh)"
         >
           <ol className="m-0 max-w-[58ch] list-decimal space-y-1.5 pl-4 text-foreground">
             {mod.items.map((step, i) => (
