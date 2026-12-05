@@ -192,9 +192,9 @@ describe("inline forms inside Turn Briefs", () => {
     const finalRow = findRow(finalId);
     const preRow = findRow(preId);
     expect(formRegion.dataset.wsInlineFormPlacement).toBe("brief");
-    // Rendered flush on the Turn Brief canvas (hairline divider, no outer card border).
-    expect(formRegion.className).toContain("ws-brief-inline-question");
-    expect(formRegion.className).not.toContain("border-border");
+    // Rendered with the bordered question card treatment inside the Turn Brief.
+    expect(formRegion.className).toContain("rounded-lg");
+    expect(formRegion.className).toContain("border");
     // Rendered inside the Turn Brief's timeline row, with no duplicate standalone form.
     expect(finalRow.contains(formRegion)).toBe(true);
     expect(

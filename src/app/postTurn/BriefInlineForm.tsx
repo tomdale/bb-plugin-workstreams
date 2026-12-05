@@ -46,13 +46,9 @@ import {
 import { clearShowFormNow } from "./briefFormState.ts";
 import { findThreadScroller } from "./briefScroll.ts";
 
-/** Calm neutral surface shared by boxed inline forms (PR approval, PR review, and standalone fallback). */
-const BOXED_SURFACE_CLASS =
-  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-border bg-surface-recessed/35 px-4 py-3 text-foreground";
-
-/** Canvas-native section for AskUserQuestion embedded inside a Turn Brief: flush-left below a hairline. */
-const BRIEF_CANVAS_CLASS =
-  "@container/question ws-brief-inline-question relative w-full min-w-0 pt-5 text-foreground";
+/** Bordered interactive card surface shared across inline brief and standalone timeline forms. */
+const SURFACE_CLASS =
+  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
 export type InlineFormKind =
   "question" | "pull_request_approval" | "pull_request_review";
@@ -361,8 +357,6 @@ export function BriefInlineForm({
         ? { "data-ws-pr-approval-card": "" }
         : { "data-ws-question-card": "" };
 
-  const isBriefQuestion = variant === "brief" && kind === "question";
-
   const inner = (
     <div
       ref={containerRef}
@@ -380,10 +374,7 @@ export function BriefInlineForm({
           onFocusWithinChange?.(false);
         }
       }}
-      className={cn(
-        isBriefQuestion ? BRIEF_CANVAS_CLASS : BOXED_SURFACE_CLASS,
-        docked ? "mx-auto mb-3 max-w-4xl" : "",
-      )}
+      className={cn(SURFACE_CLASS, docked ? "mx-auto mb-3 max-w-4xl" : "")}
     >
       {kind === "pull_request_review" ? (
         <InlinePrReviewBody
@@ -431,7 +422,6 @@ export function BriefInlineForm({
           onCancel={() => dismiss()}
           error={error}
           layout={docked ? "docked" : "inline"}
-          edgeFooter={!isBriefQuestion}
         />
       ) : null}
     </div>

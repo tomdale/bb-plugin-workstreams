@@ -605,8 +605,6 @@ interface QuestionFormProps {
   error?: string | null;
   /** Inline flows at full height in the timeline; docked caps height for card shells. */
   layout?: QuestionFormLayout;
-  /** Offset footer to bleed into a card's px-4 py-3 padding (true in cards, false on brief canvas). */
-  edgeFooter?: boolean;
 }
 
 export function QuestionForm({
@@ -619,7 +617,6 @@ export function QuestionForm({
   onCancel,
   error,
   layout = "docked",
-  edgeFooter = true,
 }: QuestionFormProps) {
   const isInline = layout === "inline";
   const storageKey = persistenceKey
@@ -991,15 +988,10 @@ export function QuestionForm({
           />
         ) : null}
       </div>
-      {/* In bordered cards, bleed edge-to-edge into px-4 py-3 padding; on the
-          borderless Turn Brief canvas, keep controls flush with the brief. */}
-      <div
-        className={
-          edgeFooter
-            ? "-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5"
-            : "mt-3 flex shrink-0 items-center justify-between gap-2 pt-2"
-        }
-      >
+      {/* An edge-to-edge footer strip like the recap card's, offset by the
+          card's px-4 py-3 padding; its controls sit on the content's 16px
+          insets (the ghost Dismiss's padding is pulled back to match). */}
+      <div className="-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5">
         <Button
           type="button"
           size="sm"
