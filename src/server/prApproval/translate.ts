@@ -96,9 +96,9 @@ function buildInstruction(
     return "Changes requested. Do not publish yet. Revise the pull request(s) based on the user's feedback (and any edits included in pullRequests) and call RequestPullRequestApproval again.";
   }
   if (edited) {
-    return "Approved with user edits. Publish directly using the exact updated title, body, draft setting, repository, and branches returned in pullRequests — do not ask for approval again unless you change them further. Track each opened PR with `bb workstreams pr track <url>`.";
+    return "Approved with user edits. Publish directly using the exact updated title, body, draft setting, repository, and branches returned in pullRequests — do not ask for approval again unless you change them further. Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest.";
   }
-  return "Approved as shown. Publish using the exact title, body, draft setting, repository, and branches returned in pullRequests. Track each opened PR with `bb workstreams pr track <url>`.";
+  return "Approved as shown. Publish using the exact title, body, draft setting, repository, and branches returned in pullRequests. Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest.";
 }
 
 export function buildPrApprovalToolResult(

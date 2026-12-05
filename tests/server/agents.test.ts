@@ -6,6 +6,7 @@ import { RECAP_INSTRUCTIONS, recapToolSchema } from "../../src/domain/recap.ts";
 import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
 import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
 import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
+import { WATCH_PULL_REQUEST_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 
 /**
@@ -129,6 +130,13 @@ describe("configure", () => {
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
+    expect(delivered(task)).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toContain(
+      "opens or submits a review on by default",
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toContain(
+      "leave PRs this thread only reads",
+    );
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
     expect(delivered(kid)).toEqual(delivered(task));
     expect(kid.tools.map((tool) => tool.name)).toEqual(
@@ -323,8 +331,13 @@ describe("configure", () => {
       expect(text).toContain(QUESTION_INSTRUCTIONS);
       expect(selected.includes(PR_APPROVAL_TOOL_NAME)).toBe(!options.sideChat);
       expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
-      if (!options.sideChat) expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
-      else expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
+      if (!options.sideChat) {
+        expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
+        expect(text).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
+      } else {
+        expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
+        expect(text).not.toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
+      }
 
       const recap = !options.sideChat && !options.noRecap;
       if (recap) expect(text).toContain("required on complete");

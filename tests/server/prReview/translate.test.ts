@@ -91,6 +91,7 @@ it("tells the agent which GitHub host to post to and reports the summary the joi
     };
     const result = build(s, response);
     expect(result.instruction).toContain("gh api --hostname ghe.corp");
+    expect(result.instruction).toContain("WatchPullRequest");
     expect(result.github?.hostname).toBe("ghe.corp");
     const joined = build(
       {

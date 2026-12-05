@@ -1274,12 +1274,15 @@ blocking earlier messages while later findings stream into the rail:
 
 ### Pull request watches (`WatchPullRequest`)
 
-When an agent needs to follow up on an open pull request, it subscribes to
-GitHub events with `WatchPullRequest` and ends its turn with a **Waiting**
-recap. Workstreams registers `WatchPullRequest` on every non-worker,
-non-side-chat thread across all providers, polls GitHub on the server through
-the thread's connected, active machine, and wakes the agent once when a watched
-event matches so the agent does not wake on a timer to poll.
+Agents subscribe to GitHub events with `WatchPullRequest` by default for open
+pull requests the thread opened or submitted a review on, and leave pull
+requests the thread only reads or references unwatched unless you ask.
+Workstreams registers `WatchPullRequest` on every non-worker, non-side-chat
+thread across all providers, polls GitHub on the server through the thread's
+connected, active machine, and wakes the agent once when a watched event matches
+so the agent does not wake on a timer to poll. The agent reports a **Waiting**
+recap when the thread will resume work on the watched pull request, or
+**Complete** when the finished task monitors for later updates.
 
 #### Tool and CLI
 

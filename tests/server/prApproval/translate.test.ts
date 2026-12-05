@@ -146,6 +146,7 @@ describe("prApproval contracts and translation", () => {
     expect(unchanged.edited).toBe(false);
     expect(unchanged.pullRequests[0]?.editedFields).toBeUndefined();
     expect(unchanged.instruction).toContain("Approved as shown");
+    expect(unchanged.instruction).toContain("WatchPullRequest");
 
     const edited = buildPrApprovalToolResult(
       payload,
@@ -175,6 +176,7 @@ describe("prApproval contracts and translation", () => {
     });
     expect(edited.instruction).toContain("Approved with user edits");
     expect(edited.instruction).toContain("do not ask for approval again");
+    expect(edited.instruction).toContain("WatchPullRequest");
 
     const description = describePrApprovalSubmission(payload, edited);
     expect(description.title).toBe("Approved PR with edits: Polished title");

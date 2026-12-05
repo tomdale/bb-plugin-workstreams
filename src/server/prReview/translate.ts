@@ -42,7 +42,7 @@ function submitInstruction(s: PrReviewSession, approval: string) {
     `Run every GitHub call with gh api --hostname ${hostname}.`,
     "Execute only the provided operations: createReview, then addThreads in order, then submit. Replace $createReview.node_id in pullRequestReviewId with the node_id returned by createReview.",
     "A call fails when GitHub returns an error or an addPullRequestReviewThread response with a null thread. If any call fails, stop, leave the pending review in place, and reopen this session with submissionError describing which calls succeeded; the reopened card skips comments already in the pending review.",
-    "Track the PR with bb workstreams pr track <url> --role review.",
+    "Track the PR with bb workstreams pr track <url> --role review, and watch it by default with WatchPullRequest (skip PENDING drafts).",
   ].join(" ");
 }
 
