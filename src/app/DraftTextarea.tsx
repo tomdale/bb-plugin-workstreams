@@ -15,18 +15,19 @@ export type DraftTextareaProps = Omit<
 /**
  * Uncontrolled-by-keystroke textarea for BB views.
  *
- * React's controlled `<textarea value={...}>` writes `node.defaultValue` on
- * every render, which replaces the textarea's `#text` child (`childList`
- * mutation) on every keystroke and triggers Blink style invalidation and
- * ancestor MutationObservers across BB's thread DOM. Mounting with
- * `defaultValue` and syncing `node.value` imperatively only when `value`
- * diverges from the DOM avoids `childList` mutations during typing while
- * preserving programmatic updates (prefills, resets, suggestion inserts, and
- * newline stripping).
+ * React rewrites `node.defaultValue` on `<textarea>` elements that receive
+ * `value` or non-empty `defaultValue` (including in React 19's
+ * `restoreControlledState` after input events), replacing the textarea's
+ * `#text` child (`childList` mutation) on every keystroke and triggering
+ * Blink style invalidation and ancestor MutationObservers across BB's thread
+ * DOM. Omitting both `value` and `defaultValue` on the underlying element
+ * and syncing `node.value` imperatively only when `value` diverges from the
+ * DOM avoids `childList` mutations completely while preserving initial values
+ * and programmatic updates (prefills, resets, suggestion inserts, and newline
+ * stripping).
  */
 export function DraftTextarea({ value, ref, ...props }: DraftTextareaProps) {
   const innerRef = useRef<HTMLTextAreaElement | null>(null);
-  const initialValue = useRef(value);
 
   useLayoutEffect(() => {
     const node = innerRef.current;
@@ -42,7 +43,5 @@ export function DraftTextarea({ value, ref, ...props }: DraftTextareaProps) {
     [ref],
   );
 
-  return (
-    <textarea {...props} ref={setRef} defaultValue={initialValue.current} />
-  );
+  return <textarea {...props} ref={setRef} />;
 }

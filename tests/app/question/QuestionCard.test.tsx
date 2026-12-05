@@ -548,7 +548,7 @@ describe("question interaction adapter", () => {
     ) as HTMLTextAreaElement;
     expect(restored.value).toBe("first draft");
     fireEvent.change(restored, { target: { value: "edited draft" } });
-    expect(restored.defaultValue).toBe("first draft");
+    expect(restored.defaultValue).toBe("");
     fireEvent.click(getButtonByText(slot, "Hosting"));
     expect(
       (slot.getByLabelText("Hosting answer") as HTMLTextAreaElement).value,

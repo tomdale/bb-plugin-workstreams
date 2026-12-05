@@ -59,6 +59,9 @@ describe("typing performance invariants", () => {
     );
     const textarea = view.getByLabelText("Draft") as HTMLTextAreaElement;
     expect(textarea.value).toBe("initial");
+    // Must not set defaultValue (which React 19 rewrites on input events).
+    expect(textarea.defaultValue).toBe("");
+    expect(textarea.childNodes.length).toBe(0);
 
     let childListMutations = 0;
     const observer = new MutationObserver((records) => {
