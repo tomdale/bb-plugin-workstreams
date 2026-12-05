@@ -7,7 +7,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { hintText } from "./hints.ts";
 import { ColorSettings } from "../../src/app/settings/ColorSettings.tsx";
 import {
   AdvancedSettings,
@@ -111,9 +112,17 @@ it("renders compact working styles and accessible colored swatches", async () =>
   expect(
     slot.getByText("How a working thread is marked in the sidebar."),
   ).toBeTruthy();
-  for (const color of ["Green", "Blue"]) {
-    const swatch = slot.getByRole("radio", { name: color });
-    expect(swatch.parentElement?.getAttribute("title")).toBe(color);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    for (const color of ["Green", "Blue"]) {
+      const swatch = slot.getByRole("radio", { name: color });
+      const label = swatch.parentElement!;
+      expect(label.getAttribute("aria-label")).toBe(color);
+      expect(label.getAttribute("title")).toBeNull();
+      expect(await hintText(label)).toBe(color);
+    }
+  } finally {
+    vi.useRealTimers();
   }
   expect(
     styles.parentElement?.querySelector('input[type="color"]'),

@@ -17,6 +17,7 @@ import {
 } from "../../domain/workstreams.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
+import { Hint } from "../Hint.tsx";
 import { TAG_ICON } from "../workstream-icon.ts";
 
 /**
@@ -75,15 +76,13 @@ function WorkstreamButton({
           ? "from where the thread started"
           : "automatic";
 
-  return (
+  const tooltip = `Workstream: ${displayLabel} (${source})`;
+  const control = (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      aria-label={
-        isLoading ? "Workstream" : `Workstream: ${displayLabel} (${source})`
-      }
-      title={isLoading ? undefined : `Workstream: ${displayLabel} (${source})`}
+      aria-label={isLoading ? "Workstream" : tooltip}
       aria-busy={isLoading || undefined}
       className={`ws-thread-workstream ${
         label ? "" : "ws-thread-workstream-none"
@@ -99,6 +98,8 @@ function WorkstreamButton({
       <span className="ws-thread-workstream-label">{displayLabel}</span>
     </button>
   );
+
+  return isLoading ? control : <Hint label={tooltip}>{control}</Hint>;
 }
 
 type WorkstreamPickerProps = {
@@ -337,20 +338,21 @@ export function ThreadWorkstream({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         {inlineTrigger === "icon" ? (
-          <button
-            type="button"
-            aria-label={classifying ? CLASSIFYING : "Move to"}
-            title={classifying ? CLASSIFYING : "Move to"}
-            className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground data-[state=open]:bg-state-hover data-[state=open]:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:size-9"
-          >
-            <Icon
-              name={classifying ? "Spinner" : "ChevronDown"}
-              aria-hidden
-              className={`size-3 shrink-0 max-md:pointer-coarse:size-5 ${
-                classifying ? "animate-spin" : ""
-              }`}
-            />
-          </button>
+          <Hint label={classifying ? CLASSIFYING : "Move to"}>
+            <button
+              type="button"
+              aria-label={classifying ? CLASSIFYING : "Move to"}
+              className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground data-[state=open]:bg-state-hover data-[state=open]:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default max-md:pointer-coarse:size-9"
+            >
+              <Icon
+                name={classifying ? "Spinner" : "ChevronDown"}
+                aria-hidden
+                className={`size-3 shrink-0 max-md:pointer-coarse:size-5 ${
+                  classifying ? "animate-spin" : ""
+                }`}
+              />
+            </button>
+          </Hint>
         ) : inlineTrigger ? (
           <button
             type="button"

@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Recap } from "../../domain/recap.ts";
 import type { RecapLayout } from "../../domain/recapPrefs.ts";
+import { Hint } from "../Hint.tsx";
 import { RecapCardPreview, type AgentView } from "../composer/RecapCard.tsx";
 
 type Example = {
@@ -179,25 +180,25 @@ export function RecapPreview({ layout }: { layout: RecapLayout }) {
         <Chevron direction="left" />
       </button>
       {EXAMPLES.map((example, position) => (
-        <button
-          key={example.label}
-          type="button"
-          aria-label={`Show ${example.label} example`}
-          aria-current={position === index ? "true" : undefined}
-          title={example.label}
-          onClick={() => show(position)}
-          className="flex h-6 cursor-pointer items-center rounded px-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "block h-1.5 rounded-full transition-all",
-              position === index
-                ? "w-4 bg-foreground/60"
-                : "w-1.5 bg-foreground/20",
-            )}
-          />
-        </button>
+        <Hint key={example.label} label={example.label}>
+          <button
+            type="button"
+            aria-label={`Show ${example.label} example`}
+            aria-current={position === index ? "true" : undefined}
+            onClick={() => show(position)}
+            className="flex h-6 cursor-pointer items-center rounded px-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "block h-1.5 rounded-full transition-all",
+                position === index
+                  ? "w-4 bg-foreground/60"
+                  : "w-1.5 bg-foreground/20",
+              )}
+            />
+          </button>
+        </Hint>
       ))}
       <button
         type="button"

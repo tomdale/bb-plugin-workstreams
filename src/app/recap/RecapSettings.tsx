@@ -5,6 +5,7 @@ import {
   type RecapLayout,
   type RecapPrefs,
 } from "../../domain/recapPrefs.ts";
+import { Hint } from "../Hint.tsx";
 import { useRecapPrefs } from "./prefs.ts";
 import { RecapPreview } from "./RecapPreview.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
@@ -112,27 +113,27 @@ export function RecapSettings() {
             return (
               // `relative` holds the hidden radio inside the label; see
               // `SegmentedControl`.
-              <label
-                key={option.value}
-                title={option.description}
-                className={cn(
-                  "relative flex min-w-28 cursor-pointer flex-col items-center gap-2 rounded-lg border px-4 py-3 text-sm transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
-                  selected
-                    ? "border-primary/50 bg-accent text-foreground"
-                    : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-                )}
-              >
-                <LayoutGlyph layout={option.value} />
-                <input
-                  type="radio"
-                  name="ws-recap-layout"
-                  value={option.value}
-                  checked={selected}
-                  onChange={() => change({ layout: option.value })}
-                  className="sr-only"
-                />
-                <span className="font-medium">{option.label}</span>
-              </label>
+              <Hint key={option.value} label={option.description}>
+                <label
+                  className={cn(
+                    "relative flex min-w-28 cursor-pointer flex-col items-center gap-2 rounded-lg border px-4 py-3 text-sm transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
+                    selected
+                      ? "border-primary/50 bg-accent text-foreground"
+                      : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                  )}
+                >
+                  <LayoutGlyph layout={option.value} />
+                  <input
+                    type="radio"
+                    name="ws-recap-layout"
+                    value={option.value}
+                    checked={selected}
+                    onChange={() => change({ layout: option.value })}
+                    className="sr-only"
+                  />
+                  <span className="font-medium">{option.label}</span>
+                </label>
+              </Hint>
             );
           })}
         </div>

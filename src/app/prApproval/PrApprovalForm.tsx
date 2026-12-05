@@ -1471,13 +1471,14 @@ export function PrApprovalForm({
           Dismiss
         </Button>
         {error ? (
-          <p
-            role="alert"
-            title={error}
-            className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-          >
-            {error}
-          </p>
+          <Hint label={error}>
+            <p
+              role="alert"
+              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+            >
+              {error}
+            </p>
+          </Hint>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {formState.requestingChanges ? (

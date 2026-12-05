@@ -143,12 +143,11 @@ function CommitExpandedFileRow({
           >
             {badge.code}
           </span>
-          <span
-            title={displayPath}
-            className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
-          >
-            {file.previousPath ? displayPath : shortPath}
-          </span>
+          <Hint label={displayPath}>
+            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
+              {file.previousPath ? displayPath : shortPath}
+            </span>
+          </Hint>
         </DisclosureTrigger>
         {file.binary ? (
           <span className="shrink-0 text-[11px] text-muted-foreground">

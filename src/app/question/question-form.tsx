@@ -28,6 +28,7 @@ import {
   type RefObject,
 } from "react";
 import { DraftTextarea } from "../DraftTextarea.tsx";
+import { Hint } from "../Hint.tsx";
 import { Markdown, useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { plainText } from "../../domain/recap.ts";
 import { formatQuestionText } from "./question-markdown.ts";
@@ -230,26 +231,26 @@ function QuestionTabs({
       <div className="-mx-4 -mt-3 mb-3 flex shrink-0 items-center gap-2.5 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed px-4 py-1">
         <div className="flex items-center">
           {steps.map(({ question, index, active, answered }) => (
-            <button
-              key={question.id}
-              type="button"
-              onClick={() => onSelect(index)}
-              aria-current={active ? "step" : undefined}
-              aria-label={`${question.shortLabel}${answered ? ", answered" : ""}`}
-              title={plainText(question.prompt)}
-              className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-3.5"
-            >
-              <span
-                className={cn(
-                  "block h-[7px] rounded-full transition-all duration-150 motion-reduce:transition-none",
-                  active
-                    ? "w-[18px] bg-(--ws-needs-input-strong)"
-                    : answered
-                      ? "w-[7px] bg-[color-mix(in_oklab,var(--ws-needs-input-strong)_70%,transparent)]"
-                      : "w-[7px] bg-foreground/20 group-hover:bg-foreground/40",
-                )}
-              />
-            </button>
+            <Hint key={question.id} label={plainText(question.prompt)}>
+              <button
+                type="button"
+                onClick={() => onSelect(index)}
+                aria-current={active ? "step" : undefined}
+                aria-label={`${question.shortLabel}${answered ? ", answered" : ""}`}
+                className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-3.5"
+              >
+                <span
+                  className={cn(
+                    "block h-[7px] rounded-full transition-all duration-150 motion-reduce:transition-none",
+                    active
+                      ? "w-[18px] bg-(--ws-needs-input-strong)"
+                      : answered
+                        ? "w-[7px] bg-[color-mix(in_oklab,var(--ws-needs-input-strong)_70%,transparent)]"
+                        : "w-[7px] bg-foreground/20 group-hover:bg-foreground/40",
+                  )}
+                />
+              </button>
+            </Hint>
           ))}
         </div>
         <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
@@ -275,30 +276,30 @@ function QuestionTabs({
     >
       <TabsList className="flex h-auto w-full items-stretch justify-start gap-1 overflow-x-auto rounded-none rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed p-0 px-3 text-muted-foreground">
         {steps.map(({ question, index, active, answered }) => (
-          <TabsTrigger
-            key={question.id}
-            value={String(index)}
-            onClick={() => onSelect(index)}
-            aria-current={active ? "step" : undefined}
-            title={plainText(question.prompt)}
-            className="relative h-auto max-w-[180px] shrink-0 cursor-pointer gap-1.5 rounded-none bg-transparent px-2.5 py-2 text-[12.5px] font-medium leading-[1.3] text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
-          >
-            {answered ? (
-              <Icon
-                name="Check"
-                aria-hidden
-                className="size-3 shrink-0 text-(--ws-needs-input-text)"
-              />
-            ) : null}
-            <span className="truncate">{question.shortLabel}</span>
-            {answered ? <span className="sr-only">, answered</span> : null}
-            {active ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-t-sm bg-(--ws-needs-input-strong)"
-              />
-            ) : null}
-          </TabsTrigger>
+          <Hint key={question.id} label={plainText(question.prompt)}>
+            <TabsTrigger
+              value={String(index)}
+              onClick={() => onSelect(index)}
+              aria-current={active ? "step" : undefined}
+              className="relative h-auto max-w-[180px] shrink-0 cursor-pointer gap-1.5 rounded-none bg-transparent px-2.5 py-2 text-[12.5px] font-medium leading-[1.3] text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+            >
+              {answered ? (
+                <Icon
+                  name="Check"
+                  aria-hidden
+                  className="size-3 shrink-0 text-(--ws-needs-input-text)"
+                />
+              ) : null}
+              <span className="truncate">{question.shortLabel}</span>
+              {answered ? <span className="sr-only">, answered</span> : null}
+              {active ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-t-sm bg-(--ws-needs-input-strong)"
+                />
+              ) : null}
+            </TabsTrigger>
+          </Hint>
         ))}
       </TabsList>
     </Tabs>
@@ -1135,13 +1136,14 @@ export function QuestionForm({
           Dismiss
         </Button>
         {error ? (
-          <p
-            role="alert"
-            title={error}
-            className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
-          >
-            {error}
-          </p>
+          <Hint label={error}>
+            <p
+              role="alert"
+              className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+            >
+              {error}
+            </p>
+          </Hint>
         ) : null}
         <div className="flex items-center gap-2">
           {!isFirst ? (

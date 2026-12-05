@@ -255,13 +255,14 @@ function TraceList({
                   {TRACE_STATUS_TITLE[trace.status]}
                 </span>
               )}
-              <time
-                dateTime={new Date(trace.at).toISOString()}
-                title={new Date(trace.at).toLocaleString()}
-                className="w-9 shrink-0 text-right tabular-nums text-muted-foreground"
-              >
-                {relativeAge(trace.at, now)}
-              </time>
+              <Hint label={new Date(trace.at).toLocaleString()}>
+                <time
+                  dateTime={new Date(trace.at).toISOString()}
+                  className="w-9 shrink-0 text-right tabular-nums text-muted-foreground"
+                >
+                  {relativeAge(trace.at, now)}
+                </time>
+              </Hint>
             </button>
           </li>
         ))}

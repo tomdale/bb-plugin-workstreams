@@ -25,6 +25,7 @@ import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { CommitFileChange } from "../../domain/commit.ts";
 import { shortDiffFileLabels } from "../../domain/postTurn/fileDiffs.ts";
+import { Hint } from "../Hint.tsx";
 import { useClock } from "../clock.ts";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
 import {
@@ -317,12 +318,11 @@ function ShaPopoverBody({
                         >
                           {badge.code}
                         </span>
-                        <span
-                          title={file.path}
-                          className="min-w-0 flex-1 truncate font-mono text-foreground/85"
-                        >
-                          {shortPath}
-                        </span>
+                        <Hint label={file.path}>
+                          <span className="min-w-0 flex-1 truncate font-mono text-foreground/85">
+                            {shortPath}
+                          </span>
+                        </Hint>
                         {file.binary ? (
                           <span className="shrink-0 text-muted-foreground">
                             bin

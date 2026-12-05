@@ -16,10 +16,9 @@
  * 8. No `target="_blank"` without `rel` containing `noopener` in `src/app/`.
  * 9. No `transition-all` / `transition: all` in `src/app/` (shrinking
  *    allowlist for existing stepper dots).
- * 10. No new native HTML `title=` tooltip attributes (other than `<iframe>`)
+ * 10. No native HTML `title=` tooltip attributes (other than `<iframe>`)
  *     in `src/app/`; BB does not display native `title` tooltips, so tooltips
- *     go through `<Hint>` / `@bb/tooltip`. Existing legacy sites live in the
- *     shrinking allowlist below; every entry must still match.
+ *     go through `<Hint>` / `@bb/tooltip`.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -45,28 +44,6 @@ const ALLOWED_TRANSITION_ALL: readonly { file: string; count: number }[] = [
   { file: "src/app/prReview/FindingRail.tsx", count: 1 },
   { file: "src/app/question/question-form.tsx", count: 1 },
   { file: "src/app/recap/RecapPreview.tsx", count: 1 },
-];
-
-/**
- * Legacy native HTML `title=` attributes kept as browser fallbacks or not yet
- * migrated to `<Hint>`. Every entry must still match so no new native `title`
- * tooltips slip in and the list shrinks as sites migrate.
- */
-const ALLOWED_HTML_TITLE: readonly { file: string; count: number }[] = [
-  { file: "src/app/commit/CommitTab.tsx", count: 1 },
-  { file: "src/app/commit/ShaPopover.tsx", count: 1 },
-  { file: "src/app/composer/RecapCard.tsx", count: 5 },
-  { file: "src/app/debug/Inspector.tsx", count: 1 },
-  { file: "src/app/page/Activity.tsx", count: 1 },
-  { file: "src/app/page/CallRow.tsx", count: 1 },
-  { file: "src/app/postTurn/BriefCommitDisclosures.tsx", count: 1 },
-  { file: "src/app/postTurn/PostTurnDocuments.tsx", count: 1 },
-  { file: "src/app/prApproval/PrApprovalForm.tsx", count: 1 },
-  { file: "src/app/question/question-form.tsx", count: 2 },
-  { file: "src/app/recap/RecapPreview.tsx", count: 1 },
-  { file: "src/app/recap/RecapSettings.tsx", count: 1 },
-  { file: "src/app/settings/SpinnerSettings.tsx", count: 3 },
-  { file: "src/app/thread/ThreadWorkstream.tsx", count: 2 },
 ];
 
 function walk(dir: string, pattern: RegExp): string[] {
@@ -151,13 +128,9 @@ function scanHtmlTags(source: string): HtmlTag[] {
   return tags;
 }
 
-function lintJsxSource(
-  file: string,
-  rawSource: string,
-): { findings: LintFinding[]; titleCount: number } {
+function lintJsxSource(file: string, rawSource: string): LintFinding[] {
   const source = stripComments(rawSource);
   const findings: LintFinding[] = [];
-  let titleCount = 0;
 
   for (const tag of scanHtmlTags(source)) {
     const line = lineAt(source, tag.index);
@@ -209,7 +182,12 @@ function lintJsxSource(
     }
 
     if (tag.tag !== "iframe" && /(?<![\w-])title\s*=/.test(tag.attrs)) {
-      titleCount += 1;
+      findings.push({
+        file,
+        line,
+        rule: "native HTML title= tooltip (use <Hint> instead)",
+        snippet: `<${tag.tag} title=...>`,
+      });
     }
   }
 
@@ -226,7 +204,7 @@ function lintJsxSource(
     }
   }
 
-  return { findings, titleCount };
+  return findings;
 }
 
 function lintGlobalSafety(file: string, rawSource: string): LintFinding[] {
@@ -278,40 +256,15 @@ function formatFinding(f: LintFinding): string {
 }
 
 describe("BB UI and DOM safety lint", () => {
-  it("enforces BB UI component, button, popover, and link invariants across src/app", () => {
+  it("enforces BB UI component, button, popover, tooltip, and link invariants across src/app", () => {
     const findings: LintFinding[] = [];
-    const allowedTitles = new Map(
-      ALLOWED_HTML_TITLE.map((entry) => [entry.file, entry.count]),
-    );
-    const titleDrift: string[] = [];
 
     for (const full of walk(APP_ROOT, /\.tsx$/)) {
       const file = relative(ROOT, full);
-      const source = readFileSync(full, "utf8");
-      const { findings: jsxFindings, titleCount } = lintJsxSource(file, source);
-      findings.push(...jsxFindings);
-
-      const allowed = allowedTitles.get(file) ?? 0;
-      if (titleCount > allowed) {
-        titleDrift.push(
-          `${file}: ${titleCount} native HTML title= attribute(s) (allowed: ${allowed}; use <Hint> instead)`,
-        );
-      } else if (titleCount < allowed) {
-        titleDrift.push(
-          `${file}: stale ALLOWED_HTML_TITLE count (found ${titleCount}, allowlist says ${allowed})`,
-        );
-      }
-      allowedTitles.delete(file);
-    }
-
-    for (const [file, count] of allowedTitles) {
-      titleDrift.push(
-        `${file}: stale ALLOWED_HTML_TITLE entry (file missing, allowlist says ${count})`,
-      );
+      findings.push(...lintJsxSource(file, readFileSync(full, "utf8")));
     }
 
     expect(findings.map(formatFinding)).toEqual([]);
-    expect(titleDrift).toEqual([]);
   });
 
   it("forbids dangerouslySetInnerHTML, console.log/debug, and browser modal globals", () => {
@@ -363,14 +316,14 @@ describe("BB UI and DOM safety lint", () => {
       ].join("\n"),
     );
 
-    expect(jsx.findings.map((f) => `${f.line}:${f.rule}`)).toEqual([
+    expect(jsx.map((f) => `${f.line}:${f.rule}`)).toEqual([
       "2:native <select> (use SelectField / @bb/select)",
       '3:native <button> missing explicit type="button"|"submit"|"reset"',
       "4:defaultValue on native form input (causes React 19 childList mutations / drift)",
       '5:target="_blank" without rel="noopener noreferrer"',
+      "7:native HTML title= tooltip (use <Hint> instead)",
       "6:PopoverTrigger wrapping an onClick action (use PopoverAnchor instead)",
     ]);
-    expect(jsx.titleCount).toBe(1);
 
     const safety = lintGlobalSafety(
       "src/app/Example.tsx",
@@ -405,8 +358,7 @@ describe("BB UI and DOM safety lint", () => {
         '<div data-ghpr-title="">PR</div>',
       ].join("\n"),
     );
-    expect(jsx.findings).toEqual([]);
-    expect(jsx.titleCount).toBe(0);
+    expect(jsx).toEqual([]);
     expect(
       lintGlobalSafety(
         "src/app/Example.tsx",

@@ -778,12 +778,11 @@ function DocumentPanel({
           );
         }
         return (
-          <span
-            title={file}
-            className={chip ? CHIP_CLASS : "font-mono text-[12px]"}
-          >
-            {content}
-          </span>
+          <Hint label={file}>
+            <span className={chip ? CHIP_CLASS : "font-mono text-[12px]"}>
+              {content}
+            </span>
+          </Hint>
         );
       },
       wrapRowDiff:

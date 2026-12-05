@@ -154,12 +154,11 @@ function FileRow({
             >
               {badge.code}
             </span>
-            <span
-              title={displayPath}
-              className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground"
-            >
-              {displayPath}
-            </span>
+            <Hint label={displayPath}>
+              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-foreground">
+                {displayPath}
+              </span>
+            </Hint>
           </DisclosureTrigger>
           <span className="flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
             {file.additions > 0 ? (

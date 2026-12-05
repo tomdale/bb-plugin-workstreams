@@ -12,6 +12,7 @@ import {
   QuestionInteraction,
 } from "../../../src/app/question/QuestionCard.tsx";
 import { sidebarThread } from "../fixtures.ts";
+import { hintText } from "../hints.ts";
 import type {
   InteractionPayload,
   InteractionResponse,
@@ -682,7 +683,7 @@ describe("question interaction adapter", () => {
     );
   });
 
-  it("keeps Markdown syntax out of question tab tooltips", () => {
+  it("keeps Markdown syntax out of question tab tooltips", async () => {
     const first = {
       ...singleSelect.questions[0]!,
       prompt: "Can you **retry** `vc login`?",
@@ -690,9 +691,14 @@ describe("question interaction adapter", () => {
     const slot = render({
       questions: [first, { ...first, id: "q1", shortLabel: "Hosting" }],
     });
-    expect(getButtonByText(slot, "Database").title).toBe(
-      "Can you retry vc login?",
-    );
+    const tab = getButtonByText(slot, "Database");
+    expect(tab.getAttribute("title")).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      expect(await hintText(tab)).toBe("Can you retry vc login?");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("debounces draft persistence while typing and saves the latest text", async () => {

@@ -31,6 +31,7 @@ import { ActivityTerm } from "./ActivityTerm.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
+import { Hint } from "../Hint.tsx";
 import { SelectField } from "../SelectField.tsx";
 import {
   createActivityLoader,
@@ -104,14 +105,15 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
         focused && "rounded-md bg-state-hover",
       )}
     >
-      <time
-        className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
-        dateTime={time.iso}
-        title={time.localized}
-        aria-label={time.localized}
-      >
-        {time.clock}
-      </time>
+      <Hint label={time.localized}>
+        <time
+          className="w-14 shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
+          dateTime={time.iso}
+          aria-label={time.localized}
+        >
+          {time.clock}
+        </time>
+      </Hint>
       <div className="min-w-0 flex-1">
         <div className="break-words">
           <span className="mr-1.5 text-xs text-muted-foreground">

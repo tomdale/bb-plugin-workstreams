@@ -11,6 +11,7 @@ import { InspectButton } from "../debug/InspectButton.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { modelCallSubject } from "../debug/subjects.ts";
 import { ActivityTerm } from "./ActivityTerm.tsx";
+import { Hint } from "../Hint.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
 
 const EVENT: Record<TraceKind, { label: string; description: string }> = {
@@ -176,14 +177,15 @@ export const CallRow = memo(function CallRow({
         trace.status !== "ok" && "bg-destructive/5",
       )}
     >
-      <time
-        className="w-14 shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-18"
-        dateTime={time.iso}
-        title={time.localized}
-        aria-label={time.localized}
-      >
-        {time.clock}
-      </time>
+      <Hint label={time.localized}>
+        <time
+          className="w-14 shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground sm:w-18"
+          dateTime={time.iso}
+          aria-label={time.localized}
+        >
+          {time.clock}
+        </time>
+      </Hint>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-foreground">
           <ActivityTerm {...event} />

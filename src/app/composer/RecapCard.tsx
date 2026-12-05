@@ -778,9 +778,9 @@ function Links({
                 {label}
               </FileLink>
             ) : (
-              <span title={link.location} className={CHIP_CLASS}>
-                {label}
-              </span>
+              <Hint label={link.location}>
+                <span className={CHIP_CLASS}>{label}</span>
+              </Hint>
             )}
           </li>
         );
@@ -1488,23 +1488,24 @@ export const CardBody = memo(function CardBody({
       {compactArchive ? (
         // Compact cards keep Archive beside dismiss, icon only, so it adds
         // no footer height.
-        <button
-          type="button"
-          className={cn(
-            CORNER_BUTTON,
-            "right-9 max-md:pointer-coarse:right-10",
-          )}
-          aria-label="Archive"
-          title="Archive"
-          disabled={archiveBusy}
-          onClick={onArchive}
-        >
-          <Icon
-            name="Archive"
-            aria-hidden
-            className="size-3.5 max-md:pointer-coarse:size-4"
-          />
-        </button>
+        <Hint label="Archive" side="top">
+          <button
+            type="button"
+            className={cn(
+              CORNER_BUTTON,
+              "right-9 max-md:pointer-coarse:right-10",
+            )}
+            aria-label="Archive"
+            disabled={archiveBusy}
+            onClick={onArchive}
+          >
+            <Icon
+              name="Archive"
+              aria-hidden
+              className="size-3.5 max-md:pointer-coarse:size-4"
+            />
+          </button>
+        </Hint>
       ) : null}
       {/* The footer strip runs edge to edge under the rows, so the card
           without next actions, Archive, or an error stays short. Next
@@ -1560,25 +1561,29 @@ export const CardBody = memo(function CardBody({
           ) : null}
         </div>
       ) : null}
-      <button
-        type="button"
-        className={cn(CORNER_BUTTON, "right-2.5 max-md:pointer-coarse:right-1")}
-        aria-label="Dismiss recap"
-        title="Dismiss recap"
-        onClick={onDismiss}
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 16"
-          className="h-3.5 w-3.5 max-md:pointer-coarse:h-4 max-md:pointer-coarse:w-4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
+      <Hint label="Dismiss recap" side="top">
+        <button
+          type="button"
+          className={cn(
+            CORNER_BUTTON,
+            "right-2.5 max-md:pointer-coarse:right-1",
+          )}
+          aria-label="Dismiss recap"
+          onClick={onDismiss}
         >
-          <path d="M4 4l8 8M12 4l-8 8" />
-        </svg>
-      </button>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className="h-3.5 w-3.5 max-md:pointer-coarse:h-4 max-md:pointer-coarse:w-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          >
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </Hint>
     </>
   );
 });
@@ -1623,9 +1628,9 @@ function FloatingLinkItem({
     );
   }
   return (
-    <span title={link.location} className={FLOATING_LINK_CLASS}>
-      {label}
-    </span>
+    <Hint label={link.location}>
+      <span className={FLOATING_LINK_CLASS}>{label}</span>
+    </Hint>
   );
 }
 
@@ -1729,25 +1734,26 @@ const CrownBody = memo(function CrownBody({
             </button>
           </Hint>
         ) : null}
-        <button
-          type="button"
-          className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
-          aria-label="Dismiss recap"
-          title="Dismiss recap"
-          onClick={onDismiss}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 12 12"
-            className="size-3 max-md:pointer-coarse:size-3.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
+        <Hint label="Dismiss recap" side="top">
+          <button
+            type="button"
+            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
+            aria-label="Dismiss recap"
+            onClick={onDismiss}
           >
-            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
-          </svg>
-        </button>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 12 12"
+              className="size-3 max-md:pointer-coarse:size-3.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            >
+              <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+            </svg>
+          </button>
+        </Hint>
       </div>
     </div>
   );

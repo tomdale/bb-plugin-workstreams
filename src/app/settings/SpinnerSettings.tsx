@@ -22,6 +22,7 @@ import {
   type SpinnerStyle,
   type SpinnerTrack,
 } from "../../domain/spinner.ts";
+import { Hint } from "../Hint.tsx";
 import { WorkingMark } from "../sidebar/StatusMark.tsx";
 import { useSetSpinner, useSpinner } from "../spinner.ts";
 
@@ -129,36 +130,36 @@ function ShapeGrid({
         const { name: label, note } = SHAPE_LABEL[shape];
         const checked = style.shape === shape;
         return (
-          <label
-            key={shape}
-            title={note}
-            className={cn(
-              "relative flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
-              checked
-                ? "border-primary bg-accent text-foreground ring-1 ring-primary/40"
-                : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-            )}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={shape}
-              checked={checked}
-              onChange={() => onPick(shape)}
-              className="sr-only"
-            />
-            <span
-              aria-hidden="true"
-              className="flex size-4 shrink-0 items-center justify-center"
+          <Hint key={shape} label={note}>
+            <label
+              className={cn(
+                "relative flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+                checked
+                  ? "border-primary bg-accent text-foreground ring-1 ring-primary/40"
+                  : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+              )}
             >
-              <span className="inline-flex scale-[1.1]">
-                <WorkingMark spinner={{ ...style, shape }} />
+              <input
+                type="radio"
+                name={name}
+                value={shape}
+                checked={checked}
+                onChange={() => onPick(shape)}
+                className="sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className="flex size-4 shrink-0 items-center justify-center"
+              >
+                <span className="inline-flex scale-[1.1]">
+                  <WorkingMark spinner={{ ...style, shape }} />
+                </span>
               </span>
-            </span>
-            <span className={cn("truncate", checked && "font-medium")}>
-              {label}
-            </span>
-          </label>
+              <span className={cn("truncate", checked && "font-medium")}>
+                {label}
+              </span>
+            </label>
+          </Hint>
         );
       })}
     </div>
@@ -200,45 +201,46 @@ function Swatches<T extends SpinnerTrack>({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {options.map((option) => (
+        <Hint key={option.value} label={option.label}>
+          <label
+            aria-label={option.label}
+            className="relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onPick(option.value as T)}
+              aria-label={option.label}
+              className="sr-only"
+            />
+            <Swatch fill={option.fill} checked={value === option.value} />
+          </label>
+        </Hint>
+      ))}
+      <Hint label={customLabel}>
         <label
-          key={option.value}
-          title={option.label}
-          aria-label={option.label}
+          aria-label={customLabel}
           className="relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
         >
           <input
-            type="radio"
-            name={name}
-            value={option.value}
-            checked={value === option.value}
-            onChange={() => onPick(option.value as T)}
-            aria-label={option.label}
+            type="color"
+            aria-label={customLabel}
+            value={custom ? value : "#7c7cff"}
+            onChange={(event) => onPick(event.target.value as T)}
             className="sr-only"
           />
-          <Swatch fill={option.fill} checked={value === option.value} />
+          <Swatch
+            fill={
+              custom
+                ? (value as SpinnerColor)
+                : "conic-gradient(from 0deg, #f55, #fb5, #5d5, #5bf, #a6f, #f55)"
+            }
+            checked={custom}
+          />
         </label>
-      ))}
-      <label
-        title={customLabel}
-        aria-label={customLabel}
-        className="relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
-      >
-        <input
-          type="color"
-          aria-label={customLabel}
-          value={custom ? value : "#7c7cff"}
-          onChange={(event) => onPick(event.target.value as T)}
-          className="sr-only"
-        />
-        <Swatch
-          fill={
-            custom
-              ? (value as SpinnerColor)
-              : "conic-gradient(from 0deg, #f55, #fb5, #5d5, #5bf, #a6f, #f55)"
-          }
-          checked={custom}
-        />
-      </label>
+      </Hint>
     </div>
   );
 }
