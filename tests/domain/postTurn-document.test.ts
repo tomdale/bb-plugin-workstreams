@@ -725,6 +725,65 @@ describe("BriefDocument (version 2)", () => {
     expect(paths).toContain("modules[5].items[0].url");
   });
 
+  it("allows longer explanatory row and list details up to 500 chars and rejects overruns", () => {
+    expect(BRIEF_LIMITS.rowDetail).toBe(500);
+    expect(BRIEF_LIMITS.listItemDetail).toBe(500);
+
+    const withinLimit: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "rows",
+          title: "Options",
+          items: [
+            {
+              label: "Git-backed",
+              text: "Hydrate a collapsed diff for a referenced file.",
+              detail: "d".repeat(480),
+            },
+          ],
+        },
+        {
+          type: "list",
+          title: "Details",
+          items: [
+            {
+              text: "Preserve concrete backing in list detail.",
+              detail: "e".repeat(480),
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(withinLimit)).toEqual({
+      ok: true,
+      document: withinLimit,
+    });
+
+    const overListDetail = issuesOf({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "list",
+          items: [
+            {
+              text: "Main line",
+              detail: "e".repeat(BRIEF_LIMITS.listItemDetail + 1),
+            },
+          ],
+        },
+      ],
+    });
+    expect(overListDetail).toEqual([
+      {
+        path: "modules[0].items[0].detail",
+        message: `Text is ${BRIEF_LIMITS.listItemDetail + 1} characters; the limit is ${BRIEF_LIMITS.listItemDetail}.`,
+      },
+    ]);
+  });
+
   it("validates Canvas brief modules (grouped typed findings, comparison, review, discussion, artifacts)", () => {
     const canvasBrief: BriefDocument = {
       version: 2,

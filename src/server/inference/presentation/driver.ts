@@ -100,6 +100,72 @@ export type PresentationOutcome = PresentationStats &
 
 type Limits = Record<"modelCalls" | "deadlineMs" | "maxTokens", number>;
 
+const LENGTH_ISSUE_RE =
+  /^(Text|Label|Code block|Language|Excerpt|Message|PR description|File path|URL|The document) is ([\d,]+) characters(?: as JSON)?; the limit is ([\d,]+)\./;
+
+/** Fraction of a field's character limit targeted during a length-overrun retry. */
+const LENGTH_RETRY_TARGET_RATIO = 0.85;
+
+type LengthOverrun = {
+  path: string;
+  kind: string;
+  actual: number;
+  limit: number;
+  over: number;
+  target: number;
+};
+
+function parseLengthOverrun(issue: DocumentIssue): LengthOverrun | null {
+  const match = LENGTH_ISSUE_RE.exec(issue.message);
+  if (!match) return null;
+  const actual = Number.parseInt(match[2]!.replaceAll(",", ""), 10);
+  const limit = Number.parseInt(match[3]!.replaceAll(",", ""), 10);
+  if (!Number.isFinite(actual) || !Number.isFinite(limit) || actual <= limit) {
+    return null;
+  }
+  const target = Math.max(
+    1,
+    Math.min(limit - 1, Math.floor(limit * LENGTH_RETRY_TARGET_RATIO)),
+  );
+  return {
+    path: issue.path,
+    kind: match[1]!,
+    actual,
+    limit,
+    over: actual - limit,
+    target,
+  };
+}
+
+/**
+ * Formats the validation-retry prompt. When any issue is a character-limit
+ * overrun, includes per-field headroom targets well below the cap so the model
+ * does not shave only a few words and miss again on its single retry.
+ */
+function formatValidationRetryPrompt(issues: readonly DocumentIssue[]): string {
+  const base = `Fix these validation issues and return the complete corrected JSON:\n${JSON.stringify(issues)}`;
+  const overruns = issues
+    .map(parseLengthOverrun)
+    .filter((entry): entry is LengthOverrun => entry !== null);
+  if (overruns.length === 0) return base;
+
+  const lines = [
+    base,
+    "",
+    "Length fixes (cut comfortably below each limit instead of trimming only a few words; keep all other valid fields unchanged):",
+    ...overruns.map(
+      (o) =>
+        `- ${o.path}: ${o.actual.toLocaleString("en-US")} chars (${o.over.toLocaleString("en-US")} over ${o.limit.toLocaleString("en-US")}) -> tighten to <= ${o.target.toLocaleString("en-US")} chars.`,
+    ),
+  ];
+  if (overruns.some((o) => o.kind === "Text")) {
+    lines.push(
+      "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself or move secondary nuance to `discussion`.",
+    );
+  }
+  return lines.join("\n");
+}
+
 /** Parses the model's JSON answer, allowing one surrounding code fence. */
 function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
   const text = raw.trim();
@@ -292,7 +358,7 @@ export async function runPresentation(options: {
             { role: "assistant", content: reply.text },
             {
               role: "user",
-              content: `Fix these validation issues and return the complete corrected JSON:\n${JSON.stringify(valid.issues)}`,
+              content: formatValidationRetryPrompt(valid.issues),
             },
           );
           continue;

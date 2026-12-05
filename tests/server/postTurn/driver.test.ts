@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  BRIEF_LIMITS,
   documentText,
   isBriefDocument,
 } from "../../../src/domain/postTurn/document.ts";
@@ -140,8 +141,124 @@ describe("runPresentation", () => {
       cost: 0.001,
     });
     expect(calls).toHaveLength(2);
-    // Retry message quotes the offending HTML match so the model can fix it.
-    expect(calls[1]!.messages.at(-1)!.content).toContain("<subagent-id>");
+    // Retry message quotes the offending HTML match so the model can fix it,
+    // without appending length-overrun guidance.
+    const retryPrompt = calls[1]!.messages.at(-1)!.content;
+    expect(retryPrompt).toContain("<subagent-id>");
+    expect(retryPrompt).not.toContain("Length fixes");
+  });
+
+  it("includes per-field headroom targets and visible-text guidance on Text length-overrun retries", async () => {
+    const overDetail = "a".repeat(BRIEF_LIMITS.rowDetail + 19);
+    const overBrief = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Git-backed diffs keep brief output compact",
+        lead: "Hydrating diffs from git avoids adding patches to brief JSON.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "rows",
+            title: "Options",
+            items: [
+              {
+                label: "Git-backed",
+                text: "Hydrate a collapsed diff for a referenced file.",
+                detail: overDetail,
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const fixedBrief = {
+      ...overBrief,
+      brief: {
+        ...overBrief.brief,
+        modules: [
+          {
+            type: "rows",
+            title: "Options",
+            items: [
+              {
+                label: "Git-backed",
+                text: "Hydrate a collapsed diff for a referenced file.",
+                detail: "a".repeat(300),
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model, calls } = scripted([
+      { text: JSON.stringify(overBrief) },
+      { text: JSON.stringify(fixedBrief) },
+    ]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(2);
+    const retryPrompt = calls[1]!.messages.at(-1)!.content;
+    const expectedTarget = Math.floor(BRIEF_LIMITS.rowDetail * 0.85);
+    expect(retryPrompt).toContain("Length fixes");
+    expect(retryPrompt).toContain(
+      `- modules[0].items[0].detail: ${BRIEF_LIMITS.rowDetail + 19} chars (19 over ${BRIEF_LIMITS.rowDetail}) -> tighten to <= ${expectedTarget} chars.`,
+    );
+    expect(retryPrompt).toContain("rendered visible characters");
+  });
+
+  it("omits the rendered-text note when only non-Text fields exceed length limits", async () => {
+    const overLabel = "L".repeat(BRIEF_LIMITS.findingLabel + 6);
+    const overBrief = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictHeadline: "Audit found one blocking issue",
+        lead: "The worker skipped cleanup on exit.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "findings",
+            title: "Findings",
+            items: [
+              {
+                kind: "bug",
+                label: overLabel,
+                summary: "Worker leaks temp directories on exit",
+                glance: "Exit handler skips cleanup.",
+                detail: "Confirmed in `src/worker.ts`.",
+                action: "Remove temp directory in `finally`.",
+                sources: [],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const { model, calls } = scripted([
+      { text: JSON.stringify(overBrief) },
+      { text: JSON.stringify(VALID_ENVELOPE) },
+    ]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.kind).toBe("document");
+    const retryPrompt = calls[1]!.messages.at(-1)!.content;
+    const expectedTarget = Math.floor(BRIEF_LIMITS.findingLabel * 0.85);
+    expect(retryPrompt).toContain(
+      `- modules[0].items[0].label: ${BRIEF_LIMITS.findingLabel + 6} chars (6 over ${BRIEF_LIMITS.findingLabel}) -> tighten to <= ${expectedTarget} chars.`,
+    );
+    expect(retryPrompt).not.toContain("rendered visible characters");
   });
 
   it("marks the outcome invalid after exhausting the retry budget", async () => {
