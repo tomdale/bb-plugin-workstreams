@@ -53,6 +53,41 @@ export const hostContract = defineRpcContract({
     }),
   },
   /**
+   * Evaluates independent boolean predicates over shared JSON state via AI
+   * Gateway's System One decision endpoint, using Pi's AI Gateway key on this
+   * machine.
+   */
+  classifySystemOne: {
+    input: z
+      .object({
+        model: z
+          .string()
+          .regex(/^[\w.-]+\/[\w.-]+$/)
+          .max(100),
+        state: z.record(z.string(), z.unknown()),
+        questions: z.record(
+          z.string(),
+          z
+            .object({
+              type: z.literal("noul"),
+              instructions: z.string().min(1).max(2_000),
+              criteria: z
+                .object({
+                  true: z.string().min(1).max(2_000),
+                  false: z.string().min(1).max(2_000),
+                })
+                .strict(),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+    output: z.object({
+      probabilities: z.record(z.string(), z.number().finite().min(0).max(1)),
+      usage: usageSchema,
+    }),
+  },
+  /**
    * Reads pull requests from GitHub with this machine's `gh` login: one
    * lookup per URL, in order, each a pull request or a failure that names its
    * cause. Nothing is written to GitHub.

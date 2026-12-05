@@ -16,6 +16,11 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
+import {
+  classifyUpNextSignals,
+  UP_NEXT_SIGNAL_NAMES,
+  type StoredUpNextSignals,
+} from "../../domain/upNextSignals.ts";
 import { relativeAge, workStateLabel } from "../../domain/presentation.ts";
 import {
   colorForWorkstream,
@@ -88,12 +93,14 @@ function DebugBody({
   threadId,
   surface,
   analysis,
+  upNextSignals,
   assignment,
   tree,
 }: {
   threadId: string;
   surface: "card" | "info";
   analysis: StoredAnalysis | undefined;
+  upNextSignals: StoredUpNextSignals | undefined;
   assignment: WorkstreamAssignment | undefined;
   tree: WorkstreamState | undefined;
 }) {
@@ -116,9 +123,19 @@ function DebugBody({
       ? colorForWorkstream(workstream.parentId, tree, workstream.parentId)
       : undefined;
 
-  const showInspect = Boolean(analysis?.traceId) && useDebugMode("inspect");
+  const showInspect =
+    Boolean(analysis?.traceId || upNextSignals?.traceId) &&
+    useDebugMode("inspect");
   const showDiscuss = Boolean(analysis) && useDebugMode("discuss");
-  const hasFacts = Boolean(analysis || assignment);
+  const hasFacts = Boolean(analysis || assignment || upNextSignals);
+  const signalTier = upNextSignals
+    ? classifyUpNextSignals(upNextSignals.probs)
+    : null;
+  const topSignals = upNextSignals
+    ? UP_NEXT_SIGNAL_NAMES.filter((name) => upNextSignals.probs[name] >= 0.5)
+        .map((name) => `${name} ${upNextSignals.probs[name].toFixed(2)}`)
+        .join(", ")
+    : "";
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
   const hasActions = showInspect || showDiscuss;
 
@@ -241,6 +258,31 @@ function DebugBody({
                 </dd>
               </>
             ) : null}
+            {upNextSignals ? (
+              <>
+                <dt className="ws-debug-label">Up Next</dt>
+                <dd
+                  className="ws-debug-value"
+                  data-ws-context-debug-entry="Up Next"
+                >
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span>
+                      {signalTier}
+                      {upNextSignals.dismissedRevision !== undefined &&
+                      upNextSignals.dismissedRevision !== null &&
+                      upNextSignals.dismissedRevision >= upNextSignals.revision
+                        ? " (dismissed)"
+                        : ""}
+                    </span>
+                    {topSignals ? (
+                      <span className="text-[11px] leading-4 text-muted-foreground">
+                        {topSignals}
+                      </span>
+                    ) : null}
+                  </div>
+                </dd>
+              </>
+            ) : null}
           </dl>
 
           {hasProse ? (
@@ -262,9 +304,9 @@ function DebugBody({
             </div>
           ) : null}
 
-          {hasActions && analysis ? (
+          {hasActions && (analysis || upNextSignals?.traceId) ? (
             <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2.5">
-              {analysis.traceId ? (
+              {analysis?.traceId ? (
                 <InspectButton
                   target={{ traceIds: [analysis.traceId] }}
                   title={`Analysis for ${analysis.title ?? "thread"}`}
@@ -273,12 +315,23 @@ function DebugBody({
                   className="ws-debug-action-btn"
                 />
               ) : null}
-              <DebugThreadButton
-                subject={analysisSubject({ threadId, analysis, assignment })}
-                label="Debug in new thread"
-                text="Debug thread"
-                className="ws-debug-action-btn"
-              />
+              {upNextSignals?.traceId ? (
+                <InspectButton
+                  target={{ traceIds: [upNextSignals.traceId] }}
+                  title={`Up Next signals for ${analysis?.title ?? "thread"}`}
+                  label="Inspect Up Next signals trace"
+                  text="Signals trace"
+                  className="ws-debug-action-btn"
+                />
+              ) : null}
+              {analysis ? (
+                <DebugThreadButton
+                  subject={analysisSubject({ threadId, analysis, assignment })}
+                  label="Debug in new thread"
+                  text="Debug thread"
+                  className="ws-debug-action-btn"
+                />
+              ) : null}
             </div>
           ) : null}
         </>
@@ -299,6 +352,9 @@ function WorkstreamsDebugContent({
   const analysis = useSharedServerStateSelector(
     (server) => server.analysis[threadId],
   );
+  const upNextSignals = useSharedServerStateSelector(
+    (server) => server.upNextSignals?.[threadId],
+  );
   const tree = useSharedServerStateSelector((server) => server.tree);
   const assignment = useThreadRecordSelector(
     threadId,
@@ -312,6 +368,7 @@ function WorkstreamsDebugContent({
         threadId={threadId}
         surface={surface}
         analysis={analysis}
+        upNextSignals={upNextSignals}
         assignment={assignment}
         tree={tree}
       />

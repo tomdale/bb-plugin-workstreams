@@ -12,10 +12,15 @@ import {
   UP_NEXT_STALE_AFTER_MS,
   agedKind,
   holdInPlace,
+  nextUpNextDeadline,
   selectRecent,
   selectRecentWindow,
   selectUpNext,
 } from "../../src/domain/upNext.ts";
+import {
+  UP_NEXT_ESCALATION_MS,
+  type UpNextProtectionTier,
+} from "../../src/domain/upNextSignals.ts";
 import { thread, type TestThread } from "./fixtures.ts";
 
 const now = 100 * DAY_MS;
@@ -858,5 +863,159 @@ describe("withPendingQuestions", () => {
       fill: false,
     });
     expect(ids(selection.rows)).toEqual(["qr1"]);
+  });
+});
+
+describe("selectUpNext handoff protection", () => {
+  const MIN = 60_000;
+  const base = 100 * DAY_MS;
+
+  function runProtected(
+    threads: readonly TestThread[],
+    tiers: Readonly<Record<string, UpNextProtectionTier>>,
+    at: number,
+    extra: {
+      shown?: number;
+      unreadFirst?: boolean;
+      freshWithinMs?: number;
+      fill?: boolean;
+      focused?: ReadonlySet<string>;
+    } = {},
+  ) {
+    const projection = projectWorkstreams(threads, sections, { now: at });
+    return selectUpNext(projection, {
+      kindOf,
+      protectionOf: (item) => tiers[item.id] ?? "normal",
+      now: at,
+      ...extra,
+    });
+  }
+
+  it("holds a glanced-and-read colleague PR review in the protected floor during grace and escalates it to #1 at 15m", () => {
+    // Glanced & marked read at t=1m (state Complete -> kind "other") while 6 unread threads churn in.
+    const review = t("or_rev", base);
+    const churn = [
+      t("ou1", base + 2 * MIN),
+      t("ou2", base + 4 * MIN),
+      t("ou3", base + 6 * MIN),
+      t("ou4", base + 8 * MIN),
+      t("ou5", base + 10 * MIN),
+      t("ou6", base + 12 * MIN),
+    ];
+    const tiers = { or_rev: "colleague-waiting" as const };
+
+    // At t=13m (inside 15m grace): fresh churn leads #1..#4, review stays rescued at #5 (not hidden in Show more).
+    const duringGrace = runProtected(
+      [review, ...churn],
+      tiers,
+      base + 13 * MIN,
+    );
+    expect(ids(duringGrace.rows)).toEqual([
+      "ou6",
+      "ou5",
+      "ou4",
+      "ou3",
+      "or_rev",
+    ]);
+
+    // At t=15m (grace elapsed): colleague review escalates straight to #1.
+    const escalated = runProtected([review, ...churn], tiers, base + 15 * MIN);
+    expect(ids(escalated.rows)).toEqual(["or_rev", "ou6", "ou5", "ou4", "ou3"]);
+  });
+
+  it("keeps a glanced-and-read Complete protected thread when Show read threads (fill) is off", () => {
+    const review = t("or_rev", base);
+    const normalRead = t("or_done", base + 2 * MIN);
+    const selection = runProtected(
+      [review, normalRead],
+      { or_rev: "colleague-waiting" },
+      base + 5 * MIN,
+      { fill: false },
+    );
+    expect(ids(selection.rows)).toEqual(["or_rev"]);
+  });
+
+  it("keeps live pending interactions above escalated protected threads", () => {
+    const review = t("or_rev", base);
+    const pending = t("qr_ask", base + 20 * MIN, {
+      status: "active",
+      hasPendingInteraction: true,
+    });
+    const unread = t("ou1", base + 22 * MIN);
+    const selection = runProtected(
+      [review, pending, unread],
+      { or_rev: "colleague-waiting" },
+      base + 25 * MIN,
+    );
+    expect(ids(selection.rows)).toEqual(["qr_ask", "or_rev", "ou1"]);
+  });
+
+  it("ranks multiple escalated protected threads by tier then oldest-first (FIFO) and caps escalated slots at 3 of 5", () => {
+    const r1 = t("or_r1", base);
+    const r2 = t("or_r2", base + 1 * MIN);
+    const r3 = t("or_r3", base + 2 * MIN);
+    const r4 = t("or_r4", base + 3 * MIN);
+    const fresh1 = t("ou1", base + 40 * MIN);
+    const fresh2 = t("ou2", base + 42 * MIN);
+    const tiers = {
+      or_r1: "colleague-waiting" as const,
+      or_r2: "colleague-waiting" as const,
+      or_r3: "colleague-waiting" as const,
+      or_r4: "colleague-waiting" as const,
+    };
+    const selection = runProtected(
+      [r4, r2, r1, r3, fresh1, fresh2],
+      tiers,
+      base + 45 * MIN,
+    );
+    // Top 3 escalated (oldest first), 2 slots left for live incoming work, 4th review first in Show more.
+    expect(ids(selection.rows)).toEqual([
+      "or_r1",
+      "or_r2",
+      "or_r3",
+      "ou2",
+      "ou1",
+    ]);
+    expect(ids(selection.more)).toEqual(["or_r4"]);
+  });
+
+  it("lets freshWithinMs take strict precedence over older escalated and floor-rescued protected threads", () => {
+    const oldReview = t("or_old", base); // 2h old -> outside 1h window
+    const fresh = [
+      t("ou1", base + 90 * MIN),
+      t("ou2", base + 95 * MIN),
+      t("ou3", base + 100 * MIN),
+      t("ou4", base + 105 * MIN),
+      t("ou5", base + 110 * MIN),
+    ];
+    const selection = runProtected(
+      [oldReview, ...fresh],
+      { or_old: "colleague-waiting" },
+      base + 120 * MIN,
+      { freshWithinMs: UP_NEXT_FRESH_WINDOWS["1h"] },
+    );
+    // All 5 fresh threads stay ahead of the 2h-old review; review waits at top of Show more.
+    expect(ids(selection.rows)).toEqual(["ou5", "ou4", "ou3", "ou2", "ou1"]);
+    expect(ids(selection.more)).toEqual(["or_old"]);
+
+    // Meanwhile a fresh colleague review (20m old, inside 1h window) DOES escalate inside the fresh group.
+    const freshReview = t("or_fresh_rev", base + 100 * MIN);
+    const withFreshReview = runProtected(
+      [oldReview, freshReview, ...fresh],
+      { or_old: "colleague-waiting", or_fresh_rev: "colleague-waiting" },
+      base + 120 * MIN,
+      { freshWithinMs: UP_NEXT_FRESH_WINDOWS["1h"] },
+    );
+    expect(ids(withFreshReview.rows)[0]).toBe("or_fresh_rev");
+  });
+
+  it("schedules nextUpNextDeadline at the exact grace-window escalation time", () => {
+    const review = t("or_rev", base);
+    const deadline = nextUpNextDeadline([review], {
+      kindOf,
+      protectionOf: () => "colleague-waiting",
+      now: base + 5 * MIN,
+    });
+    expect(deadline).toBe(base + UP_NEXT_ESCALATION_MS["colleague-waiting"]);
   });
 });

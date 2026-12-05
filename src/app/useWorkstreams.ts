@@ -30,6 +30,7 @@ import {
   type SnoozePrefs,
   type ThreadSnooze,
 } from "../domain/snooze.ts";
+import type { StoredUpNextSignals } from "../domain/upNextSignals.ts";
 import { useServerStateReader, useSharedServerState } from "./serverState.ts";
 import { usePrefsRealtime, usePrefs, usePrefsSelector } from "./prefs.ts";
 import { projectionStoreFor } from "./sharedProjection.ts";
@@ -49,6 +50,8 @@ export type ServerState = {
    */
   loaded?: boolean;
   analysis: Record<string, StoredAnalysis>;
+  /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
+  upNextSignals?: Record<string, StoredUpNextSignals>;
   /** Agent recaps for each thread's latest turn. */
   recaps: Record<string, Recap>;
   pullRequestWatches?: PrWatchSummary[];
@@ -111,11 +114,22 @@ export function useWorkstreams() {
   // Renders when a deadline passes; the read below then takes a new reading.
   useSyncExternalStore(shared.subscribe, shared.clock, shared.clock);
 
-  const { analysis, recaps, pendingQuestions, order, snoozes, tree } = server;
+  const {
+    analysis,
+    upNextSignals,
+    recaps,
+    pendingQuestions,
+    order,
+    snoozes,
+    tree,
+  } = server;
+  const protectWaiting = prefs?.upNext.protectWaiting ?? true;
   const { projection, now } = shared.read({
     threads,
     sections,
     analysis,
+    upNextSignals,
+    protectWaiting,
     recaps,
     pendingQuestions,
     order,
@@ -129,7 +143,7 @@ export function useWorkstreams() {
     [tree?.workstreams, tree?.groups, tree?.layout, tree?.categories],
   );
   const upNextOptions = shared.upNextOptions(
-    { analysis, recaps },
+    { analysis, upNextSignals, recaps },
     now,
     prefs?.upNext,
   );
@@ -192,12 +206,21 @@ export function useUpNextReader(): () => UpNextReading {
   const upNextPrefs = usePrefsSelector((prefs) => prefs?.upNext);
   return useCallback(() => {
     const { threads, sections } = readThreads();
-    const { analysis, recaps, pendingQuestions, order, snoozes, tree } =
-      readServer();
+    const {
+      analysis,
+      upNextSignals,
+      recaps,
+      pendingQuestions,
+      order,
+      snoozes,
+      tree,
+    } = readServer();
     const { projection, now } = shared.read({
       threads,
       sections,
       analysis,
+      upNextSignals,
+      protectWaiting: upNextPrefs?.protectWaiting ?? true,
       recaps,
       pendingQuestions,
       order,
@@ -209,7 +232,11 @@ export function useUpNextReader(): () => UpNextReading {
         readSidebarUpNext() ??
         upNextOrder(
           projection,
-          shared.upNextOptions({ analysis, recaps }, now, upNextPrefs),
+          shared.upNextOptions(
+            { analysis, upNextSignals, recaps },
+            now,
+            upNextPrefs,
+          ),
           { focused: order.focused, workstreams: workstreamsOf(tree) },
         ),
     };

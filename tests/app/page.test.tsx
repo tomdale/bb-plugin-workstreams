@@ -1069,6 +1069,7 @@ it("re-reads the queue's suggestions only for writes beyond recaps and analysis"
     epoch: "e1",
     revisions: {
       analysis: 1,
+      upNextSignals: 1,
       recaps: 1,
       questions: 0,
       order: 0,

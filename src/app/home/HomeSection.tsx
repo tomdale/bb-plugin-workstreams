@@ -170,6 +170,7 @@ function HomeScreen({
               analysis={server.analysis}
               recaps={server.recaps}
               pendingQuestionPrompts={server.pendingQuestionPrompts}
+              protectionOf={ws.upNextOptions.protectionOf}
               workstreamOf={(row) => {
                 const name = row.workstreamId
                   ? nameOf.get(row.workstreamId)

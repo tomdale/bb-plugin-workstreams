@@ -219,6 +219,9 @@ export function UpNextSettings() {
   const advanceToggleDescription = prefs.upNext.showAdvanceToggle
     ? "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card."
     : "Hides the Auto switch in the Up Next header and keeps the current thread open after you start a thread, send a message, or submit a card.";
+  const protectWaitingDescription = prefs.upNext.protectWaiting
+    ? "Keeps unposted reviews, staged handoffs, and stalled unblocks in Up Next even after a glance, and promotes them past their grace window."
+    : "Ranks every thread only by read state, status, and latest turn end.";
   return (
     <div className="space-y-3">
       <SettingsSaveError error={error} />
@@ -279,6 +282,19 @@ export function UpNextSettings() {
               checked={prefs.upNext.showAdvanceToggle}
               onChange={(showAdvanceToggle) =>
                 update({ upNext: { showAdvanceToggle } })
+              }
+            />
+          }
+        />
+        <SettingRow
+          label="Keep waiting handoffs in Up Next"
+          description={protectWaitingDescription}
+          control={
+            <SettingSwitch
+              label="Keep waiting handoffs in Up Next"
+              checked={prefs.upNext.protectWaiting}
+              onChange={(protectWaiting) =>
+                update({ upNext: { protectWaiting } })
               }
             />
           }

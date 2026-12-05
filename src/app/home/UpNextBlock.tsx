@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { Row } from "../../domain/project.ts";
 import type { WorkstreamColor } from "../../domain/workstreamColor.ts";
+import type { UpNextProtectionTier } from "../../domain/upNextSignals.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
 import { hasStatusMark } from "../sidebar/presentation.ts";
 import { FocusIcon } from "../sidebar/FocusIcon.tsx";
@@ -34,6 +35,7 @@ export function UpNextBlock({
   analysis,
   recaps,
   pendingQuestionPrompts,
+  protectionOf,
   workstreamOf,
   now,
   showAge,
@@ -51,6 +53,7 @@ export function UpNextBlock({
   analysis: ServerState["analysis"];
   recaps: ServerState["recaps"];
   pendingQuestionPrompts?: ServerState["pendingQuestionPrompts"];
+  protectionOf?: (thread: PluginSidebarThread) => UpNextProtectionTier;
   workstreamOf: (row: Row<PluginSidebarThread>) => {
     name: string;
     color: WorkstreamColor;
@@ -143,6 +146,7 @@ export function UpNextBlock({
               analysis={analysis[row.thread.id]}
               recap={recaps[row.thread.id]}
               pendingPrompt={pendingQuestionPrompts?.[row.thread.id]}
+              protection={protectionOf?.(row.thread)}
               now={showAge ? now : HIDDEN_NOW}
               variant="attention"
               showMarkSlot={marks}

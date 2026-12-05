@@ -19,6 +19,10 @@ import {
 } from "../../domain/workstreamColor.ts";
 import type { ServerState, WorkView } from "../useWorkstreams.ts";
 import { workView } from "../../domain/status.ts";
+import {
+  PROTECTION_TIER_LABEL,
+  type UpNextProtectionTier,
+} from "../../domain/upNextSignals.ts";
 import { StatusMark } from "../sidebar/StatusMark.tsx";
 import { presenceProps } from "../sidebar/motion.ts";
 
@@ -36,6 +40,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   analysis,
   recap,
   pendingPrompt,
+  protection,
   now,
   variant,
   depth = 0,
@@ -57,6 +62,7 @@ export const HomeThreadRow = memo(function HomeThreadRow({
   analysis?: ServerState["analysis"][string];
   recap?: ServerState["recaps"][string];
   pendingPrompt?: string;
+  protection?: UpNextProtectionTier;
   now: number;
   variant: "attention" | "group" | "snoozed";
   depth?: number;
@@ -100,7 +106,10 @@ export const HomeThreadRow = memo(function HomeThreadRow({
       ask={
         variant === "attention"
           ? pendingPrompt?.trim() ||
-            (work.kind === "current" ? work.analysis.ask : null)
+            (work.kind === "current" ? work.analysis.ask : null) ||
+            (protection && protection !== "normal" && !thread.isUnread
+              ? PROTECTION_TIER_LABEL[protection]
+              : null)
           : null
       }
       showPin={showPin}

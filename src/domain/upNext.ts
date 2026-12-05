@@ -55,6 +55,13 @@ import {
 } from "./project.ts";
 import type { UpNextKind } from "./status.ts";
 import { buildForest } from "./tree.ts";
+import {
+  isEscalatedProtection,
+  PROTECTION_TIER_RANK,
+  UP_NEXT_ESCALATION_MS,
+  type ActiveProtectionTier,
+  type UpNextProtectionTier,
+} from "./upNextSignals.ts";
 
 /**
  * How many rows Up Next shows before Show more unless the user chooses
@@ -113,6 +120,13 @@ export function isRunning(
 export type UpNextOptions<T extends UpNextThread> = {
   /** What each thread is awaiting the user for (see `upNextKind`). */
   readonly kindOf: (thread: T) => UpNextKind;
+  /**
+   * Optional System 1 handoff protection tier (see `domain/upNextSignals.ts`).
+   * Protected threads stay awaiting the user even after BB marks them read,
+   * hold a protected slot floor during their grace window, and escalate above
+   * normal LIFO churn (oldest first) once past their grace window.
+   */
+  readonly protectionOf?: (thread: T) => UpNextProtectionTier;
   /** The current time, for aging out stale threads (see `agedKind`). */
   readonly now: number;
   /** Focused workstream ids (`ManualOrder.focused`); none, no focus. */
@@ -174,10 +188,10 @@ export function agedKind(
     : kind;
 }
 
-/** The next review or decision's transition out of its waiting tier. */
+/** The next review, decision, or protection transition in Up Next. */
 export function nextUpNextDeadline<T extends UpNextThread>(
   threads: readonly T[],
-  options: Pick<UpNextOptions<T>, "kindOf" | "now"> & {
+  options: Pick<UpNextOptions<T>, "kindOf" | "protectionOf" | "now"> & {
     readonly snoozedUntil?: (thread: T) => number | null | undefined;
   },
 ): number | undefined {
@@ -185,19 +199,27 @@ export function nextUpNextDeadline<T extends UpNextThread>(
     (thread) => !thread.isHidden && !thread.isArchived,
   );
   const wakeOf = options.snoozedUntil ?? (() => undefined);
+  const protectionOf = options.protectionOf ?? (() => "normal");
   let next = Number.POSITIVE_INFINITY;
   for (const root of buildForest(visible).threads) {
     const thread = root.thread;
+    if (wakeOf(thread) !== undefined || isRunning(thread)) continue;
+    const kind = options.kindOf(thread);
+    const protection = kind === "waiting" ? "normal" : protectionOf(thread);
     if (
-      wakeOf(thread) !== undefined ||
-      isRunning(thread) ||
-      thread.hasPendingInteraction
-    )
-      continue;
-    if (!waitsOnUser(options.kindOf(thread))) continue;
-    // Staleness uses a strict age comparison, so wake just after the boundary.
-    const deadline = thread.latestAttentionAt + UP_NEXT_STALE_AFTER_MS + 1;
-    if (deadline > options.now) next = Math.min(next, deadline);
+      !thread.hasPendingInteraction &&
+      (waitsOnUser(kind) || protection !== "normal")
+    ) {
+      // Staleness uses a strict age comparison, so wake just after the boundary.
+      const staleAt = thread.latestAttentionAt + UP_NEXT_STALE_AFTER_MS + 1;
+      if (staleAt > options.now) next = Math.min(next, staleAt);
+    }
+    if (protection !== "normal") {
+      // Escalation uses `>=`, so wake right at the grace boundary.
+      const escalateAt =
+        thread.latestAttentionAt + UP_NEXT_ESCALATION_MS[protection];
+      if (escalateAt > options.now) next = Math.min(next, escalateAt);
+    }
   }
   return Number.isFinite(next) ? next : undefined;
 }
@@ -251,6 +273,28 @@ const byAttention = (a: Row<WorkstreamThread>, b: Row<WorkstreamThread>) =>
   b.thread.latestAttentionAt - a.thread.latestAttentionAt ||
   a.thread.id.localeCompare(b.thread.id);
 
+const byOldestAttention = (
+  a: Row<WorkstreamThread>,
+  b: Row<WorkstreamThread>,
+) =>
+  a.thread.latestAttentionAt - b.thread.latestAttentionAt ||
+  a.thread.id.localeCompare(b.thread.id);
+
+const byProtectionFifo = <T extends UpNextThread>(
+  a: { readonly protection: UpNextProtectionTier; readonly row: Row<T> },
+  b: { readonly protection: UpNextProtectionTier; readonly row: Row<T> },
+) => {
+  const ra =
+    a.protection === "normal"
+      ? 99
+      : PROTECTION_TIER_RANK[a.protection as ActiveProtectionTier];
+  const rb =
+    b.protection === "normal"
+      ? 99
+      : PROTECTION_TIER_RANK[b.protection as ActiveProtectionTier];
+  return ra - rb || byOldestAttention(a.row, b.row);
+};
+
 export function selectUpNext<T extends UpNextThread>(
   projection: Projection<T>,
   options: UpNextOptions<T> & {
@@ -266,7 +310,12 @@ export function selectUpNext<T extends UpNextThread>(
   const freshWithinMs = options.freshWithinMs ?? 0;
   const fill = options.fill ?? true;
   const includeWaiting = options.includeWaiting ?? false;
-  const ranked = [...projection.groups, projection.other, ...projection.dormant]
+  const protectionOf = options.protectionOf ?? (() => "normal");
+  const rawEntries = [
+    ...projection.groups,
+    projection.other,
+    ...projection.dormant,
+  ]
     .flatMap((group) => group.rows)
     .filter(
       (row) =>
@@ -283,35 +332,157 @@ export function selectUpNext<T extends UpNextThread>(
       // A thread the agent reported Waiting asks nothing of the user: it stays
       // in its workstream until the turn finishes, unless the caller lists it.
       if (kind === "waiting" && !includeWaiting) return null;
+      const protection: UpNextProtectionTier =
+        kind === "waiting" ? "normal" : protectionOf(row.thread);
+      const isProtected = protection !== "normal";
+      const escalated = isEscalatedProtection(
+        protection,
+        row.thread.latestAttentionAt,
+        options.now,
+      );
+      const baseTier = tierOf(kind, row.thread.isUnread, unreadFirst);
+      // Un-escalated protected threads stay above normal read tiers (or above
+      // normal `other` when unreadFirst is off) so a brief glance never drops
+      // them behind read filler before their grace window expires.
+      const effectiveTier =
+        isProtected && !escalated
+          ? unreadFirst
+            ? row.thread.isUnread
+              ? baseTier
+              : Math.min(baseTier, READ_TIER_OFFSET - 0.5)
+            : Math.min(baseTier, KIND_TIER["needs-input"] + 0.5)
+          : baseTier;
       return {
         row,
-        onYou: waitsOnUser(kind),
+        protection,
+        isProtected,
+        escalated,
+        onYou: waitsOnUser(kind) || isProtected,
         unread: row.thread.isUnread,
         fresh:
           freshWithinMs > 0 &&
           options.now - row.thread.latestAttentionAt <= freshWithinMs,
-        tier: tierOf(kind, row.thread.isUnread, unreadFirst),
+        tier: effectiveTier,
         focused:
           row.workstreamId !== null &&
           (options.focused?.has(row.workstreamId) ?? false),
       };
     })
-    .filter((entry) => entry !== null)
-    .sort(
-      (a, b) =>
-        Number(b.fresh) - Number(a.fresh) ||
-        a.tier - b.tier ||
-        byAttention(a.row, b.row),
-    );
+    .filter((entry) => entry !== null);
+
+  const hasEscalated = rawEntries.some((entry) => entry.escalated);
+  const rankGroup = (entry: (typeof rawEntries)[number]) => {
+    if (!hasEscalated) return 2;
+    if (entry.row.thread.hasPendingInteraction) return 0;
+    if (entry.escalated) return 1;
+    return 2;
+  };
+  const ranked = [...rawEntries].sort((a, b) => {
+    const freshDiff = Number(b.fresh) - Number(a.fresh);
+    if (freshDiff !== 0) return freshDiff;
+    const groupDiff = rankGroup(a) - rankGroup(b);
+    if (groupDiff !== 0) return groupDiff;
+    if (a.escalated && b.escalated) return byProtectionFifo(a, b);
+    const tierDiff = a.tier - b.tier;
+    if (tierDiff !== 0) return tierDiff;
+    if (
+      a.isProtected &&
+      b.isProtected &&
+      !a.escalated &&
+      !b.escalated &&
+      !a.unread &&
+      !b.unread
+    )
+      return byProtectionFifo(a, b);
+    return byAttention(a.row, b.row);
+  });
 
   const focused = ranked.some((entry) => entry.focused && entry.onYou);
   const pool = focused ? ranked.filter((entry) => entry.focused) : ranked;
   // Filter before taking rows: freshness can rank read filler ahead of older
   // actionable threads, even when the user has turned filler off.
-  const candidates = fill
+  const baseCandidates = fill
     ? pool
     : pool.filter((entry) => entry.onYou || entry.unread);
+
+  // Cap escalated protected threads per fresh partition so a burst of 4+
+  // backed-up reviews still leaves room for live incoming turns.
+  const maxEscalated = Math.min(3, Math.ceil(shownCount / 2));
+  const capPartition = (entries: typeof baseCandidates) => {
+    const escalatedCount = entries.filter(
+      (entry) => entry.escalated && !entry.row.thread.hasPendingInteraction,
+    ).length;
+    if (escalatedCount <= maxEscalated) return entries;
+    const head: typeof baseCandidates = [];
+    const overflowEscalated: typeof baseCandidates = [];
+    const nonEscalated: typeof baseCandidates = [];
+    let keptEscalated = 0;
+    for (const entry of entries) {
+      if (entry.escalated && !entry.row.thread.hasPendingInteraction) {
+        if (keptEscalated < maxEscalated) {
+          head.push(entry);
+          keptEscalated += 1;
+        } else {
+          overflowEscalated.push(entry);
+        }
+      } else if (entry.row.thread.hasPendingInteraction) {
+        head.push(entry);
+      } else {
+        nonEscalated.push(entry);
+      }
+    }
+    const reserveNormal = Math.max(0, shownCount - head.length);
+    return [
+      ...head,
+      ...nonEscalated.slice(0, reserveNormal),
+      ...overflowEscalated,
+      ...nonEscalated.slice(reserveNormal),
+    ];
+  };
+  const candidates =
+    freshWithinMs > 0
+      ? [
+          ...capPartition(baseCandidates.filter((entry) => entry.fresh)),
+          ...capPartition(baseCandidates.filter((entry) => !entry.fresh)),
+        ]
+      : capPartition(baseCandidates);
+
   const shown = candidates.slice(0, shownCount);
+  // Protected slot floor: up to 2 protected threads cannot be pushed behind
+  // Show more during their grace window by non-protected churn within the same
+  // or older freshness partition (`freshWithinMs` still takes precedence).
+  const protectedFloor = Math.min(2, Math.floor(shownCount / 2));
+  const protectedInShown = shown.filter((entry) => entry.isProtected).length;
+  const floorNeed = Math.max(0, protectedFloor - protectedInShown);
+  if (floorNeed > 0) {
+    const shownSetInit = new Set(shown);
+    const rescuePool = candidates
+      .filter((entry) => !shownSetInit.has(entry) && entry.isProtected)
+      .sort(
+        (a, b) => Number(b.fresh) - Number(a.fresh) || byProtectionFifo(a, b),
+      );
+    let rescued = 0;
+    for (const candidate of rescuePool) {
+      if (rescued >= floorNeed) break;
+      let victimIndex = -1;
+      for (let i = shown.length - 1; i >= 0; i--) {
+        const current = shown[i]!;
+        if (
+          !current.isProtected &&
+          !current.row.thread.hasPendingInteraction &&
+          (!current.fresh || candidate.fresh)
+        ) {
+          victimIndex = i;
+          break;
+        }
+      }
+      if (victimIndex < 0) continue;
+      shown.splice(victimIndex, 1);
+      shown.push(candidate);
+      rescued += 1;
+    }
+  }
+
   const shownSet = new Set(shown);
   const trimmed = pool.filter((entry) => !shownSet.has(entry));
   return {

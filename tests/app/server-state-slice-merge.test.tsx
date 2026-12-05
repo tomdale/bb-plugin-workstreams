@@ -15,6 +15,7 @@ it("publishes the archive response while only the newer tree is outstanding", as
     epoch: "session",
     revisions: {
       analysis: 0,
+      upNextSignals: 0,
       recaps: 0,
       questions: 0,
       tree: 0,

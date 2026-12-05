@@ -15,6 +15,7 @@ import { workstreamPath } from "../domain/workstream-path.ts";
 import { displayTitle, listActiveThreads, listSections } from "./inventory.ts";
 import { registerAgentInstructions } from "./agents.ts";
 import { Analyzer } from "./analyzer.ts";
+import { UpNextSignalsRunner } from "./upNextSignals.ts";
 import { RecapArchive } from "./archive.ts";
 import { Organizer } from "./organizer.ts";
 import { Categories } from "./categories.ts";
@@ -809,6 +810,36 @@ export default async function plugin(bb: BbPluginApi) {
   });
   bb.onDispose(() => starts.dispose());
   bb.onDispose(() => analyzer.dispose());
+  const upNextSignals = new UpNextSignalsRunner({
+    sdk: () => bb.sdk,
+    db,
+    classify: async ({ model, state, questions, signal }) =>
+      hostRpc.call(
+        "classifySystemOne",
+        { model, state, questions },
+        { hostId: await analysisHost(), timeoutMs: 20_000, signal },
+      ),
+    usage: usageGate,
+    traces,
+    record: async () => currentPrefs().advanced.debugRecord,
+    enabled: () => currentPrefs().upNext.protectWaiting,
+    analysis: (threadId) => analyzer.get(threadId),
+    workstream: (threadId) => {
+      const id = workstreamStore.assignment(threadId).workstreamId;
+      return id ? workstreamPath(id, workstreamStore.list()) : null;
+    },
+    report: (threadId) => {
+      const recap = recaps.get(threadId)?.recap;
+      return recap
+        ? { report: agentReport(recap), state: reportedStatus(recap).state }
+        : null;
+    },
+    onChange: (threadId) => {
+      notify({ slices: ["upNextSignals"], threadIds: [threadId] });
+    },
+    log: (message) => bb.log.warn(message),
+  });
+  bb.onDispose(() => upNextSignals.dispose());
   const reviewSessions = new PrReviewSessionStore(db, (channel, value) =>
     bb.realtime.publish(channel, value),
   );
@@ -1648,6 +1679,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.onDispose(
     spendGuard.onLift(() => {
       analyzer.runDeferred();
+      upNextSignals.runDeferred();
       starts.runDeferred(service.threads());
       suggestions.check();
       triggerOrganizer(0);
@@ -1907,6 +1939,7 @@ export default async function plugin(bb: BbPluginApi) {
         .reconcile()
         .then(() => {
           analyzer.catchUp(service.threads());
+          upNextSignals.catchUp(service.threads());
           starts.sweep(service.threads());
           presenter.resumePending(service.threads(), {
             reconciledAt: reconcileStarted,
@@ -2023,6 +2056,7 @@ export default async function plugin(bb: BbPluginApi) {
   bb.events.on("thread.deleted", ({ thread }) => {
     snoozes.clear(thread.id);
     analyzer.forget(thread.id);
+    upNextSignals.forget(thread.id);
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
     recaps.forget(thread.id);
@@ -2060,6 +2094,7 @@ export default async function plugin(bb: BbPluginApi) {
     if (awaitingEvents()) reconcileSoon();
     if (thread.visibility === "hidden") return;
     analyzer.onIdle(thread, lastAssistantText);
+    upNextSignals.onIdle(thread, lastAssistantText);
     presenter.onIdle(thread, lastAssistantText);
     if (organizedThread(thread)) triggerOrganizer(200);
     return recaps.onIdle(thread.id);
@@ -2073,6 +2108,7 @@ export default async function plugin(bb: BbPluginApi) {
     void questions.onActive(thread.id);
     waker?.onActive(thread.id);
     analyzer.onActive(thread.id);
+    upNextSignals.onActive(thread.id);
     if (organizedThread(thread)) triggerOrganizer(200);
     // Covers a thread whose first request this run didn't see dispatched.
     void starts.onRunning(thread);
@@ -2135,6 +2171,7 @@ export default async function plugin(bb: BbPluginApi) {
   /** The slices of the client snapshot (`state`), each read on its own. */
   const readSlice = {
     analysis: () => ({ analysis: analyzer.all() }),
+    upNextSignals: () => ({ upNextSignals: upNextSignals.all() }),
     recaps: () => {
       const visible = recaps.visible();
       const briefRecaps: string[] = [];
@@ -2742,6 +2779,7 @@ export default async function plugin(bb: BbPluginApi) {
     state: async () => ({
       changes: changes.stamp(),
       ...readSlice.analysis(),
+      ...readSlice.upNextSignals(),
       ...readSlice.recaps(),
       ...readSlice.questions(),
       ...readSlice.order(),
@@ -2797,6 +2835,9 @@ export default async function plugin(bb: BbPluginApi) {
       if (woke.length) notify(SNOOZES);
       return { woke };
     },
+    dismissUpNextProtection: async ({ threadId, revision }) => ({
+      ok: upNextSignals.dismiss(threadId, revision),
+    }),
     reorder: async (change) => {
       const order = saveOrder(db, change);
       notify(ORDER);
@@ -3342,6 +3383,7 @@ export default async function plugin(bb: BbPluginApi) {
       threads,
       sections,
       analysis: analyzer.all(),
+      upNextSignals: upNextSignals.all(),
       recaps: recaps.forThreads(threads.map((thread) => thread.id)),
       pendingQuestions: questions.pendingThreadIds(),
       order: loadOrder(db),

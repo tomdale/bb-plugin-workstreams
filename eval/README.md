@@ -346,6 +346,24 @@ production quality.
 The runner writes every generated brief, module order, model call count,
 latency, and reported cost to the report and exits nonzero when any case fails.
 
+## Up Next signals
+
+`node eval/up-next-signals.ts` evaluates `UP_NEXT_PREDICATES`,
+`upNextSignalsState`, and `classifyUpNextSignals` against synthetic turns using
+AI Gateway's System One endpoint (`gatewaySystemOne`). Cases cover unposted
+colleague PR reviews, blocking reviews ready to clear, staged own PRs, mid-task
+design choices, already-posted reviews, already-merged PRs, stale opening review
+prompts followed by cleanup turns, PR-tooling meta-work, completed analyses that
+include a sample reply, exploratory design chats, read-only lookups, and live UI
+approval-card test fixtures. This small synthetic set checks tier boundaries and
+does not estimate production accuracy.
+
+- `EVAL_MODEL`: default `openai/gpt-6-luna-decisions`
+- `EVAL_OUTPUT`: default `/tmp/up-next-signals-eval.json`
+
+The runner writes raw probabilities, expected and actual tiers, latency, and
+reported cost to the report and exits nonzero when any case fails.
+
 ## Status fixtures
 
 `node eval/run.ts [model ...]` runs every fixture in `eval/cases.json`,

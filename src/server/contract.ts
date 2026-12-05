@@ -62,6 +62,7 @@ import {
 import { prWatchSchema } from "../domain/prWatch.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
+import { storedUpNextSignalsSchema } from "../domain/upNextSignals.ts";
 
 const analysisSchema = z.object({
   recap: z.string(),
@@ -399,6 +400,8 @@ export type PrWatchSummary = z.infer<typeof prWatchSummarySchema>;
 /** The fields of the client snapshot, each slice's own (domain/changes.ts). */
 const stateFields = {
   analysis: z.record(z.string(), analysisSchema),
+  /** System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt. */
+  upNextSignals: z.record(z.string(), storedUpNextSignalsSchema),
   /** Agent recaps for each thread's latest turn, dismissed ones included. */
   recaps: z.record(z.string(), recapSchema),
   pullRequestWatches: z.array(prWatchSummarySchema).optional(),
@@ -427,6 +430,7 @@ const stateFields = {
  */
 const stateSchema = z.object({
   ...stateFields,
+  upNextSignals: stateFields.upNextSignals.default({}),
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
   briefRecaps: stateFields.briefRecaps.default([]),
@@ -929,6 +933,14 @@ export const rpcContract = defineRpcContract({
   unsnooze: {
     input: z.object({ threadIds: snoozeIds }),
     output: z.object({ woke: z.array(z.string()) }),
+  },
+  /** Dismisses Up Next handoff protection for a thread's current turn revision. */
+  dismissUpNextProtection: {
+    input: z.object({
+      threadId: z.string().min(1),
+      revision: z.number(),
+    }),
+    output: z.object({ ok: z.boolean() }),
   },
   /**
    * Stores the sidebar's arrangement: every workstream top to bottom, the

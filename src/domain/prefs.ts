@@ -193,6 +193,12 @@ const GROUPS = {
      * Home). Off hides the switch and disables advancing after sending.
      */
     showAdvanceToggle: [z.boolean(), true],
+    /**
+     * Keep threads with waiting colleague reviews, staged handoffs, or mid-task
+     * unblocks in Up Next even after a brief glance, and escalate them past
+     * their grace window so churn cannot bury them.
+     */
+    protectWaiting: [z.boolean(), true],
   },
   threads: {
     /** Title untitled threads with their goal and retitle them as work moves on. */

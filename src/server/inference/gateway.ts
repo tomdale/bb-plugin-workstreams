@@ -25,6 +25,7 @@ export const PROVIDER = "vercel-ai-gateway";
 export const THINKING = "provider-default";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/messages";
+const SYSTEM_ONE_URL = "https://ai-gateway.vercel.sh/typesafe/v1/systemone";
 /** Every call's JSON answer fits well inside this; it only bounds a runaway. */
 const MAX_TOKENS = 4_096;
 
@@ -249,5 +250,86 @@ export async function gatewayComplete(request: {
     // Bounded under the host contract's limit.
     reasoning: reasoning ? reasoning.slice(0, 100_000) : null,
     stopReason: body.stop_reason ?? null,
+  };
+}
+
+export type SystemOneQuestion = {
+  readonly type: "noul";
+  readonly instructions: string;
+  readonly criteria: { readonly true: string; readonly false: string };
+};
+
+export type SystemOneResult = {
+  readonly probabilities: Record<string, number>;
+  readonly usage: Usage;
+};
+
+const systemOneResponse = z.object({
+  answers: z.record(
+    z.string(),
+    z.object({
+      type: z.literal("noul"),
+      noul: z.number().finite().min(0).max(1),
+    }),
+  ),
+  usage: z
+    .object({
+      input_tokens: z.number().optional(),
+      output_tokens: z.number().optional(),
+    })
+    .optional(),
+  provider_metadata: z
+    .object({
+      gateway: z
+        .object({
+          gatewayCost: z.union([z.string(), z.number()]).optional(),
+          cost: z.union([z.string(), z.number()]).optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+/**
+ * Evaluates independent boolean predicates over shared JSON `state` in one
+ * forward pass via AI Gateway's System One endpoint (`output_tokens: 0`).
+ */
+export async function gatewaySystemOne(request: {
+  model: string;
+  state: Record<string, unknown>;
+  questions: Readonly<Record<string, SystemOneQuestion>>;
+  apiKey: string;
+  signal?: AbortSignal;
+}): Promise<SystemOneResult> {
+  const res = await fetch(SYSTEM_ONE_URL, {
+    method: "POST",
+    signal: request.signal,
+    headers: {
+      "content-type": "application/json",
+      Authorization: `Bearer ${request.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: request.model,
+      state: request.state,
+      questions: request.questions,
+    }),
+  });
+  if (!res.ok) throw new Error(`AI Gateway System One returned ${res.status}.`);
+  const body = systemOneResponse.parse(await res.json());
+  const probabilities: Record<string, number> = {};
+  for (const key of Object.keys(request.questions)) {
+    const answer = body.answers[key];
+    if (!answer)
+      throw new Error(`AI Gateway System One omitted answer for ${key}.`);
+    probabilities[key] = answer.noul;
+  }
+  const gw = body.provider_metadata?.gateway;
+  return {
+    probabilities,
+    usage: {
+      input: body.usage?.input_tokens ?? 0,
+      output: body.usage?.output_tokens ?? 0,
+      cost: reportedCost(gw?.gatewayCost ?? gw?.cost),
+    },
   };
 }

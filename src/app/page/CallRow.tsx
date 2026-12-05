@@ -24,6 +24,11 @@ const EVENT: Record<TraceKind, { label: string; description: string }> = {
     description:
       "After a turn ended, the model settled the thread's goal and title, its status when the agent didn't report one, and after a new request its workstream. This is an assessment, not proof that a change was applied.",
   },
+  "up-next-signals": {
+    label: "Up Next signals",
+    description:
+      "After a turn ended, the decision model evaluated factual predicates to detect waiting colleague reviews, staged handoffs, or mid-task unblocks so Up Next does not drop them.",
+  },
   categories: {
     label: "Categories",
     description:

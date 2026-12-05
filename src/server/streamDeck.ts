@@ -44,6 +44,10 @@ import {
   selectUpNext,
   UP_NEXT_FRESH_WINDOWS,
 } from "../domain/upNext.ts";
+import {
+  deriveProtectionTier,
+  type StoredUpNextSignals,
+} from "../domain/upNextSignals.ts";
 import { upNextFocus } from "../domain/upNextNavigation.ts";
 import {
   colorForWorkstream,
@@ -57,6 +61,7 @@ export type StreamDeckInputs = {
   readonly threads: readonly InventoryThread[];
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
+  readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
   readonly recaps: Readonly<Record<string, Recap>>;
   /** Thread ids with an open durable question or PR approval card. */
   readonly pendingQuestions?: readonly string[];
@@ -96,8 +101,13 @@ export function streamDeckSnapshot(
   });
   const kindOf = (thread: InventoryThread) =>
     upNextKind(thread, workOf(thread));
+  const protectionOf = inputs.upNext.protectWaiting
+    ? (thread: InventoryThread) =>
+        deriveProtectionTier(inputs.upNextSignals?.[thread.id], thread, now)
+    : undefined;
   const selection = selectUpNext(projection, {
     kindOf,
+    protectionOf,
     now,
     focused: upNextFocus(
       projection,

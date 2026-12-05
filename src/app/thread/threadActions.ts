@@ -25,7 +25,12 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import type { WorkstreamState } from "../../domain/workstreams.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
+import {
+  deriveProtectionTier,
+  type StoredUpNextSignals,
+} from "../../domain/upNextSignals.ts";
 import { useDebugMode } from "../debug/debug.ts";
+import { usePrefsSelector } from "../prefs.ts";
 import {
   feedbackShortcutLabel,
   openDebugFeedback,
@@ -59,6 +64,38 @@ export type InspectActionData = {
 export type FeedbackActionData = {
   debug: boolean;
 };
+
+export type DismissUpNextActionData = {
+  protectWaiting: boolean;
+  signals: Readonly<Record<string, StoredUpNextSignals>> | undefined;
+  listed: ReadonlyMap<string, PluginSidebarThread>;
+  dismiss: (threadId: string, revision: number) => Promise<void>;
+};
+
+export function dismissUpNextProtectionThreadAction(
+  thread: Pick<PluginThreadActionTarget, "id">,
+  data: DismissUpNextActionData,
+  now = Date.now(),
+): PluginThreadAction | null {
+  if (!data.protectWaiting) return null;
+  const listed = data.listed.get(thread.id);
+  const stored = data.signals?.[thread.id];
+  if (!listed || !stored) return null;
+  if (deriveProtectionTier(stored, listed, now) === "normal") return null;
+  const revision = listed.latestAttentionAt;
+  return {
+    label: "Dismiss from Up Next",
+    icon: "Check",
+    run: () => {
+      void data.dismiss(thread.id, revision).catch((error) =>
+        experimental_showErrorToast({
+          error,
+          fallbackMessage: "Failed to dismiss thread from Up Next.",
+        }),
+      );
+    },
+  };
+}
 
 export function openParentThreadAction(
   thread: Pick<PluginThreadActionTarget, "parentThreadId">,
@@ -234,6 +271,33 @@ function useFeedbackActionData(): FeedbackActionData {
   return { debug };
 }
 
+function useDismissUpNextActionData({
+  threadIds,
+}: {
+  threadIds: readonly string[];
+}): DismissUpNextActionData {
+  const protectWaiting = usePrefsSelector(
+    (prefs) => prefs?.upNext.protectWaiting ?? true,
+  );
+  const signals = useSharedServerStateSelector(
+    (server) => server.upNextSignals,
+  );
+  const listed = useSidebarThreadsById(threadIds);
+  const { rpc, refresh } = useSharedServerActions();
+  return useMemo(
+    () => ({
+      protectWaiting,
+      signals,
+      listed,
+      dismiss: async (threadId, revision) => {
+        await rpc.call("dismissUpNextProtection", { threadId, revision });
+        await refresh();
+      },
+    }),
+    [protectWaiting, signals, listed, rpc, refresh],
+  );
+}
+
 /** Registers Workstreams' non-snooze BB thread actions. */
 export function registerWorkstreamsThreadActions(app: {
   slots: Partial<Pick<PluginAppSlots, "experimental_threadAction">>;
@@ -273,8 +337,20 @@ export function registerWorkstreamsThreadActions(app: {
     useData: useFeedbackActionData,
     item: ({ thread, data }) => debugFeedbackThreadAction(thread, data),
   };
+  const dismissUpNextProtection: PluginThreadActionRegistration<DismissUpNextActionData> =
+    {
+      id: "dismiss-up-next-protection",
+      title: "Dismiss from Up Next",
+      icon: "Check",
+      group: experimental_THREAD_ACTION_GROUPS.organize,
+      order: 60,
+      useData: useDismissUpNextActionData,
+      item: ({ thread, data }) =>
+        dismissUpNextProtectionThreadAction(thread, data),
+    };
   app.slots.experimental_threadAction?.(openParent);
   app.slots.experimental_threadAction?.(moveToWorkstream);
+  app.slots.experimental_threadAction?.(dismissUpNextProtection);
   app.slots.experimental_threadAction?.(inspectModelCalls);
   app.slots.experimental_threadAction?.(debugFeedback);
 }

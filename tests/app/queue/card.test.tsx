@@ -80,6 +80,7 @@ it("replaces the countdown when a watch starts and refreshes the queue card afte
     epoch: "epoch",
     revisions: {
       analysis: 0,
+      upNextSignals: 0,
       recaps: revision,
       questions: 0,
       order: 0,

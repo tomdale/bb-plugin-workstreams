@@ -30,6 +30,10 @@ import {
   UP_NEXT_FRESH_WINDOWS,
   type UpNextOptions,
 } from "../domain/upNext.ts";
+import {
+  deriveProtectionTier,
+  type StoredUpNextSignals,
+} from "../domain/upNextSignals.ts";
 import type { ManualOrder } from "../domain/order.ts";
 import { UP_NEXT_SHOWN, type Prefs } from "../domain/prefs.ts";
 import { isSnoozed, type ThreadSnooze } from "../domain/snooze.ts";
@@ -40,6 +44,8 @@ export type ProjectionInputs = {
   readonly threads: readonly PluginSidebarThread[];
   readonly sections: readonly Section[];
   readonly analysis: Readonly<Record<string, StoredAnalysis>>;
+  readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
+  readonly protectWaiting?: boolean;
   readonly recaps: Readonly<Record<string, Recap>>;
   readonly pendingQuestions?: readonly string[];
   readonly order: ManualOrder;
@@ -60,6 +66,8 @@ const sameInputs = (a: ProjectionInputs, b: ProjectionInputs) =>
   a.threads === b.threads &&
   a.sections === b.sections &&
   a.analysis === b.analysis &&
+  a.upNextSignals === b.upNextSignals &&
+  a.protectWaiting === b.protectWaiting &&
   a.recaps === b.recaps &&
   a.pendingQuestions === b.pendingQuestions &&
   a.order === b.order &&
@@ -70,8 +78,16 @@ function derive(
   now: number,
   previous: Projection<PluginSidebarThread> | undefined,
 ): SharedProjection {
-  const { sections, analysis, recaps, pendingQuestions, order, snoozes } =
-    inputs;
+  const {
+    sections,
+    analysis,
+    upNextSignals,
+    protectWaiting = true,
+    recaps,
+    pendingQuestions,
+    order,
+    snoozes,
+  } = inputs;
   const threads = withPendingQuestions(inputs.threads, pendingQuestions);
   const workOf = (thread: PluginSidebarThread) =>
     workView(thread, analysis[thread.id], recaps[thread.id]);
@@ -81,6 +97,10 @@ function derive(
   };
   const needsYouOf = (thread: PluginSidebarThread) =>
     needsYou(thread, workOf(thread));
+  const protectionOf = protectWaiting
+    ? (thread: PluginSidebarThread) =>
+        deriveProtectionTier(upNextSignals?.[thread.id], thread, now)
+    : undefined;
   const projection = projectWorkstreams(threads, sections, {
     now,
     needsYou: needsYouOf,
@@ -100,6 +120,7 @@ function derive(
     }) ?? Number.POSITIVE_INFINITY,
     nextUpNextDeadline(threads, {
       kindOf: (thread) => upNextKind(thread, workOf(thread)),
+      protectionOf,
       now,
       snoozedUntil,
     }) ?? Number.POSITIVE_INFINITY,
@@ -121,6 +142,7 @@ export class ProjectionStore {
   private listeners = new Set<() => void>();
   private upNext: {
     analysis: ProjectionInputs["analysis"];
+    upNextSignals: ProjectionInputs["upNextSignals"];
     recaps: ProjectionInputs["recaps"];
     now: number;
     prefs: UpNextPrefs;
@@ -151,7 +173,11 @@ export class ProjectionStore {
    * workstreams, which each surface resolves for itself.
    */
   upNextOptions(
-    { analysis, recaps }: Pick<ProjectionInputs, "analysis" | "recaps">,
+    {
+      analysis,
+      upNextSignals,
+      recaps,
+    }: Pick<ProjectionInputs, "analysis" | "upNextSignals" | "recaps">,
     now: number,
     prefs: UpNextPrefs,
   ): UpNextOptions<PluginSidebarThread> {
@@ -159,24 +185,32 @@ export class ProjectionStore {
     if (
       cached !== null &&
       cached.analysis === analysis &&
+      cached.upNextSignals === upNextSignals &&
       cached.recaps === recaps &&
       cached.now === now &&
       cached.prefs === prefs
     )
       return cached.value;
+    const protectWaiting = prefs?.protectWaiting ?? true;
     const value: UpNextOptions<PluginSidebarThread> = {
       kindOf: (thread) =>
         upNextKind(
           thread,
           workView(thread, analysis[thread.id], recaps[thread.id]),
         ),
+      ...(protectWaiting
+        ? {
+            protectionOf: (thread: PluginSidebarThread) =>
+              deriveProtectionTier(upNextSignals?.[thread.id], thread, now),
+          }
+        : {}),
       now,
       shown: prefs?.shown ?? UP_NEXT_SHOWN.fallback,
       unreadFirst: prefs?.unreadFirst ?? true,
       fill: prefs?.fill ?? true,
       freshWithinMs: UP_NEXT_FRESH_WINDOWS[prefs?.freshWindow ?? "off"],
     };
-    this.upNext = { analysis, recaps, now, prefs, value };
+    this.upNext = { analysis, upNextSignals, recaps, now, prefs, value };
     return value;
   }
 

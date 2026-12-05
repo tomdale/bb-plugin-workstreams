@@ -129,7 +129,7 @@ export const MODEL_CALLS = {
     schema: () => waitingWatchdogSchema(),
   },
 } satisfies Record<
-  Exclude<TraceKind, "presentation">,
+  Exclude<TraceKind, "presentation" | "up-next-signals">,
   {
     prompt: (input: never) => string;
     parse: (text: string, input: never) => unknown;
@@ -140,7 +140,7 @@ export const MODEL_CALLS = {
   }
 >;
 
-type ModelCallKind = Exclude<TraceKind, "presentation">;
+type ModelCallKind = Exclude<TraceKind, "presentation" | "up-next-signals">;
 type Calls = typeof MODEL_CALLS;
 
 /** Human-readable identity persisted alongside replayable model choices. */
@@ -407,9 +407,9 @@ export class Inference {
   async replay(traceId: string): Promise<Trace> {
     const original = this.deps.traces.get(traceId);
     if (!original) throw new UserError("That model call is no longer stored.");
-    if (original.kind === "presentation")
+    if (original.kind === "presentation" || original.kind === "up-next-signals")
       throw new UserError(
-        "Enhanced response traces cannot be replayed from the inspector.",
+        `${original.kind === "presentation" ? "Enhanced response" : "Up Next signal"} traces cannot be replayed from the inspector.`,
       );
     const spec = MODEL_CALLS[original.kind] as unknown as Spec;
     const result = await this.call(original.kind, {

@@ -16,6 +16,7 @@ const ROOT = join(import.meta.dirname, "../..");
 /** Files that decide to spend; each asks the gate and reports to it. */
 const GATED: Record<string, string> = {
   "src/server/model.ts": "every Inference call, gateway and worker paths",
+  "src/server/upNextSignals.ts": "System One Up Next drop-sensitivity calls",
   "src/server/index.ts": "enhanced-response composition and debug threads",
   "src/server/recap.ts": "waiting checks",
   "src/server/prWatch/service.ts": "matched pull request watches",
@@ -29,8 +30,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /ai-gateway\.vercel\.sh/g,
     sites: {
       "src/server/inference/gateway.ts": [
-        2,
-        "the completion transport, reached only through gatewayComplete(",
+        3,
+        "the completion and System One transports, reached only through gatewayComplete( and gatewaySystemOne(",
       ],
     },
   },
@@ -46,6 +47,17 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
       "src/server/inference/presentation/host.ts": [
         1,
         "the machine's `present` handler, reached only through hostRpc.call(",
+      ],
+    },
+  },
+  {
+    name: "gatewaySystemOne(",
+    pattern: /\bgatewaySystemOne\(/g,
+    sites: {
+      "src/server/inference/gateway.ts": [1, "its definition"],
+      "src/server/inference/host.ts": [
+        1,
+        "the machine's `classifySystemOne` handler, reached only through hostRpc.call(",
       ],
     },
   },
@@ -76,8 +88,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /hostRpc\.call\(|experimental_client\(/g,
     sites: {
       "src/server/index.ts": [
-        10,
-        "`readPrReviewCode` reads local git objects and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); the last five spend no provider money",
+        11,
+        "`readPrReviewCode` reads local git objects and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `classifySystemOne` inside UpNextSignalsRunner's `classify` (gated by upNextSignals.ts), `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); the last five spend no provider money",
       ],
     },
   },

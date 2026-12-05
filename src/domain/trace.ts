@@ -21,6 +21,7 @@ export function costText(cost: number | null): string {
 export const TRACE_KINDS = [
   "start",
   "turn-end",
+  "up-next-signals",
   "workstream-choice",
   "categories",
   "category-fit",
@@ -100,6 +101,7 @@ export type NewTrace = Omit<
 export const TRACE_KIND_TITLE: Record<TraceKind, string> = {
   start: "New thread",
   "turn-end": "Turn end",
+  "up-next-signals": "Up Next signals",
   "workstream-choice": "Workstream choice",
   categories: "Categories",
   "category-fit": "Category check",

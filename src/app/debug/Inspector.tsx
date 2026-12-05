@@ -381,7 +381,7 @@ function TraceDetail({
           />
           {copied ? "Copied" : "Copy JSON"}
         </button>
-        {trace.kind !== "presentation" ? (
+        {trace.kind !== "presentation" && trace.kind !== "up-next-signals" ? (
           <Hint label="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes.">
             <button
               type="button"

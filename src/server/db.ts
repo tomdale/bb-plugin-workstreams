@@ -982,6 +982,15 @@ export const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   )`,
   "CREATE INDEX ws_post_turn_issue_thread ON ws_post_turn_issue (thread_id)",
+  // System 1 drop-sensitivity signals per thread, keyed to latestAttentionAt
+  // revision, with optional per-revision dismissal (src/server/upNextSignals.ts).
+  `CREATE TABLE ws_up_next_signals (
+    thread_id TEXT PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    dismissed_revision INTEGER,
+    result TEXT NOT NULL
+  )`,
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

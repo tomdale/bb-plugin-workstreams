@@ -47,6 +47,7 @@ function server() {
     changes: stamp(),
     state: {
       analysis: {},
+      upNextSignals: {},
       recaps: {},
       pullRequestWatches: [],
       dismissedRecaps: [],
@@ -76,6 +77,7 @@ function server() {
   const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
   const fields: Record<StateSlice, (keyof typeof world.state)[]> = {
     analysis: ["analysis"],
+    upNextSignals: ["upNextSignals"],
     recaps: ["recaps", "dismissedRecaps"],
     questions: ["pendingQuestions", "pendingQuestionPrompts"],
     order: ["order"],

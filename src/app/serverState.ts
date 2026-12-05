@@ -29,6 +29,7 @@ type Rpc = ReturnType<typeof useRpc<RpcContract>>;
 function emptyState(): ServerState {
   return {
     analysis: {},
+    upNextSignals: {},
     recaps: {},
     pullRequestWatches: [],
     dismissedRecaps: [],
@@ -50,6 +51,7 @@ function emptyState(): ServerState {
 /** The `state` fields each slice read returns (see domain/changes.ts). */
 const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   analysis: ["analysis"],
+  upNextSignals: ["upNextSignals"],
   recaps: ["recaps", "dismissedRecaps", "briefRecaps", "pullRequestWatches"],
   questions: ["pendingQuestions", "pendingQuestionPrompts"],
   order: ["order"],

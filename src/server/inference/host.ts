@@ -7,7 +7,7 @@
  */
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk";
 import { hostContract } from "./contract.ts";
-import { gatewayComplete, gatewayKey } from "./gateway.ts";
+import { gatewayComplete, gatewayKey, gatewaySystemOne } from "./gateway.ts";
 import { presentOnHost } from "./presentation/host.ts";
 import { readGitHubContextOnHost } from "../githubContext/host.ts";
 import { readPullRequestsOnHost } from "../pullRequests/host.ts";
@@ -123,6 +123,29 @@ export default experimental_defineHostEntry({
             : {}),
         })),
       };
+    },
+    classifySystemOne: async ({ model, state, questions }, ctx) => {
+      const apiKey = await gatewayKey();
+      if (!apiKey) throw new Error(NO_KEY);
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(15_000)]);
+      try {
+        return await gatewaySystemOne({
+          model,
+          state,
+          questions,
+          apiKey,
+          signal,
+        });
+      } catch (error) {
+        if (ctx.signal.aborted) throw error;
+        throw new Error(
+          signal.aborted
+            ? "System One decision request timed out after 15 seconds. No fallback model was used."
+            : error instanceof Error
+              ? error.message
+              : FAILURE,
+        );
+      }
     },
     complete: async (
       { prompt, model, maxTokens, reasoningLevel, serviceTier, outputSchema },

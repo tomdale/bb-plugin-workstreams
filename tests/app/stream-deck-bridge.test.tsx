@@ -44,6 +44,7 @@ const stamp = (epoch: string) => ({
   epoch,
   revisions: {
     analysis: 1,
+    upNextSignals: 1,
     recaps: 1,
     questions: 1,
     order: 1,

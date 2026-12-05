@@ -161,6 +161,23 @@ export async function fakeWorld(
     prefs?: PrefsPatch;
     send?: (args: Record<string, unknown>) => Promise<void>;
     spawn?: (args: Record<string, unknown>) => Promise<Thread>;
+    /** The host's System One classification; absent returns all-zero probabilities. */
+    classifySystemOne?: (
+      input: {
+        model: string;
+        state: Record<string, unknown>;
+        questions: Record<string, unknown>;
+      },
+      signal?: AbortSignal,
+    ) =>
+      | {
+          probabilities: Record<string, number>;
+          usage: { input: number; output: number; cost: number | null };
+        }
+      | Promise<{
+          probabilities: Record<string, number>;
+          usage: { input: number; output: number; cost: number | null };
+        }>;
     /**
      * The host's enhanced-response composition, given the host call's abort
      * signal; absent: it fails.
@@ -196,6 +213,8 @@ export async function fakeWorld(
   const spawned: Record<string, unknown>[] = [];
   /** Inputs of the host's `present` calls. */
   const presents: Record<string, unknown>[] = [];
+  /** Inputs of the host's `classifySystemOne` calls. */
+  const systemOneCalls: Record<string, unknown>[] = [];
   const sent: Record<string, unknown>[] = [];
   /** Host calls that read pull requests: the machine and what it was asked. */
   const pullRequestReads: {
@@ -267,6 +286,22 @@ export async function fakeWorld(
   const host = await createInitializedTestPluginHost({
     pluginId: "workstreams",
     experimental_callHostRpc: async (call) => {
+      if (call.method === "classifySystemOne") {
+        const input = call.input as {
+          model: string;
+          state: Record<string, unknown>;
+          questions: Record<string, unknown>;
+        };
+        systemOneCalls.push(input);
+        if (options.classifySystemOne)
+          return options.classifySystemOne(input, call.signal);
+        return {
+          probabilities: Object.fromEntries(
+            Object.keys(input.questions).map((key) => [key, 0]),
+          ),
+          usage: { input: 200, output: 0, cost: 0.0002 },
+        };
+      }
       if (call.method === "present") {
         presents.push(call.input as Record<string, unknown>);
         return (
@@ -746,6 +781,7 @@ export async function fakeWorld(
     converse,
     completions,
     presents,
+    systemOneCalls,
     spawned,
     workerCalls,
     sent,

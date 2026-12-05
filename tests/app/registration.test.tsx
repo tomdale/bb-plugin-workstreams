@@ -245,6 +245,7 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
     "snooze",
     "open-parent",
     "move-to-workstream",
+    "dismiss-up-next-protection",
     "inspect-model-calls",
     "debug-feedback",
   ]);

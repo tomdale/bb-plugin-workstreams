@@ -226,6 +226,7 @@ describe("Workstreams thread actions", () => {
     ).toEqual([
       ["open-parent", "1_open", "menu"],
       ["move-to-workstream", "2_organize", "menu"],
+      ["dismiss-up-next-protection", "2_organize", "menu"],
       ["inspect-model-calls", "3_settings", "menu"],
       ["debug-feedback", "3_settings", "header"],
     ]);

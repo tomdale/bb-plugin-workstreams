@@ -5,6 +5,10 @@ import {
   threadStatus,
 } from "../../domain/presentation.ts";
 import type { WorkView } from "../../domain/status.ts";
+import {
+  PROTECTION_TIER_LABEL,
+  type UpNextProtectionTier,
+} from "../../domain/upNextSignals.ts";
 
 /** Whether the row's leading slot has a mark to show. */
 export function hasStatusMark(
@@ -66,6 +70,7 @@ export function rowDetail(
   thread: PluginSidebarThread,
   work: WorkView | undefined,
   pendingPrompt?: string | null,
+  protection?: UpNextProtectionTier,
 ): string | null {
   const view = work ?? { kind: "none" };
   const status = threadStatus(thread, view);
@@ -73,6 +78,10 @@ export function rowDetail(
   if (status === "needs-input") {
     const prompt = text(pendingPrompt);
     if (prompt) return prompt;
+  }
+  // A read protected thread in Up Next explains why it stayed in view.
+  if (protection && protection !== "normal" && !thread.isUnread) {
+    return PROTECTION_TIER_LABEL[protection];
   }
   let known: string | null = null;
   if (view.kind === "pending") known = text(view.previous.goal);
@@ -86,7 +95,14 @@ export function rowDetail(
           text(analysis.recap) ??
           text(analysis.goal));
   }
-  return known ?? (status ? STATUS_LABEL[status] : null);
+  return (
+    known ??
+    (protection && protection !== "normal"
+      ? PROTECTION_TIER_LABEL[protection]
+      : status
+        ? STATUS_LABEL[status]
+        : null)
+  );
 }
 
 type CountVisibility = "always" | "collapsed" | "never";

@@ -2084,6 +2084,7 @@ it("re-reads its recap only for changes that can concern its thread", async () =
     epoch: "e1",
     revisions: {
       analysis: 1,
+      upNextSignals: 1,
       recaps: 1,
       questions: 0,
       order: 0,

@@ -3,6 +3,7 @@ import { useIsActiveThread } from "./activeThread.tsx";
 import { type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { type ServerState } from "../useWorkstreams.ts";
 import { workView } from "../../domain/status.ts";
+import { deriveProtectionTier } from "../../domain/upNextSignals.ts";
 import { useClock } from "../clock.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { usePrefsSelector } from "../prefs.ts";
@@ -94,6 +95,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   const pendingPrompt = useSharedServerStateSelector(
     (server) => server.pendingQuestionPrompts?.[thread.id],
   );
+  const upNextSignals = useSharedServerStateSelector(
+    (server) => server.upNextSignals?.[thread.id],
+  );
+  const protectWaiting = usePrefsSelector(
+    (prefs) => prefs?.upNext.protectWaiting ?? true,
+  );
+  const protection =
+    placement === "up-next" && protectWaiting
+      ? deriveProtectionTier(upNextSignals, thread, Date.now())
+      : undefined;
   const active = useIsActiveThread(thread.id);
   const snooze = useHeldSnooze(thread.id);
   // A snoozed row's wake time follows the clock, so the row reads it itself.
@@ -149,7 +160,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           multiline={full || traits.subtitle}
           subtitle={
             full || traits.subtitle
-              ? rowDetail(thread, work, pendingPrompt)
+              ? rowDetail(thread, work, pendingPrompt, protection)
               : null
           }
           snoozeAction={snoozeAction}
