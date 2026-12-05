@@ -131,10 +131,10 @@ export function PrApprovalHistoryCard({
                   <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {pr.repository}
                     {pr.number !== undefined ? ` #${pr.number}` : ""}{" "}
-                    {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                    {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
                     <code className="font-mono text-[11.5px]">{pr.head}</code>{" "}
                     into{" "}
-                    {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                    {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
                     <code className="font-mono text-[11.5px]">{pr.base}</code>
                   </span>
                 </span>
@@ -182,7 +182,7 @@ export function PrApprovalHistoryCard({
 
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    {/* slop-ok: 2 matches PullRequestView and RowPullRequestBadge PR icon and tone */}
+                    {/* slop-ok: 2 matches RowPullRequestBadge PR icon and tone */}
                     <span
                       aria-hidden="true"
                       className={cn(
@@ -221,12 +221,12 @@ export function PrApprovalHistoryCard({
                       ) : null}
                     </span>
                     <span>
-                      {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                      {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
                       <code className="font-mono text-[11.5px] text-foreground">
                         {pr.head}
                       </code>{" "}
                       into{" "}
-                      {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+                      {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
                       <code className="font-mono text-[11.5px] text-foreground">
                         {pr.base}
                       </code>

@@ -973,24 +973,20 @@ body:has([data-ws-suggestions])
   font-size: 0.8em;
   vertical-align: 1px;
 }
-a.ws-brief-pr-chip,
-button.ws-brief-pr-chip {
+a.ws-brief-pr-chip {
   cursor: pointer;
 }
-a.ws-brief-pr-chip:hover,
-button.ws-brief-pr-chip:hover {
+a.ws-brief-pr-chip:hover {
   background: color-mix(in oklab, var(--ws-pr-tone) 18%, transparent);
   text-decoration: none;
 }
-a.ws-brief-pr-chip[data-tone="muted"]:hover,
-button.ws-brief-pr-chip[data-tone="muted"]:hover {
+a.ws-brief-pr-chip[data-tone="muted"]:hover {
   background: var(
     --state-hover,
     color-mix(in oklab, var(--muted) 92%, transparent)
   );
 }
-a.ws-brief-pr-chip:focus-visible,
-button.ws-brief-pr-chip:focus-visible {
+a.ws-brief-pr-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }

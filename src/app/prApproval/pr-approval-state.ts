@@ -143,14 +143,6 @@ export function anyPrEdited(
   return pullRequests.some((pr) => isPrEdited(pr, draftStateFor(state, pr)));
 }
 
-export function editedPrCount(
-  pullRequests: readonly PrApprovalDraft[],
-  state: PrApprovalFormState,
-): number {
-  return pullRequests.filter((pr) => isPrEdited(pr, draftStateFor(state, pr)))
-    .length;
-}
-
 export function viewedPrCount(
   pullRequests: readonly PrApprovalDraft[],
   state: PrApprovalFormState,

@@ -881,7 +881,6 @@ export default async function plugin(bb: BbPluginApi) {
     threadId: string,
     urls: readonly string[],
     source: "prompt" | "approval",
-    knownHostId?: string | null,
   ): void => {
     const tracker = pullRequests;
     if (!tracker || urls.length === 0) return;
@@ -892,7 +891,7 @@ export default async function plugin(bb: BbPluginApi) {
     });
     if (targets.length === 0) return;
     void (async () => {
-      const hostId = knownHostId ?? (await threadHostId(threadId));
+      const hostId = await threadHostId(threadId);
       if (!hostId) return;
       for (const target of targets)
         await tracker
@@ -2377,7 +2376,6 @@ export default async function plugin(bb: BbPluginApi) {
       watchSummaries = prWatchStore.activeSummaries();
       recaps.onPrWatchesChanged();
       notify({ slices: ["recaps"], threadIds: [] });
-      bb.realtime.publish("pull-request-watches-changed", {});
     },
     log: (message) => bb.log.warn(message),
   });
@@ -3150,9 +3148,6 @@ export default async function plugin(bb: BbPluginApi) {
     traceReplay: ({ id }) =>
       userFacing(async () => ({ trace: await inference.replay(id) })),
     traceClear: async () => ({ removed: traces.clear() }),
-    pullRequestWatches: async ({ threadId }) => ({
-      items: prWatchStore.activeSummaries(threadId),
-    }),
     pullRequestWatchCancel: async ({ id }) => {
       const watch = watchSummaries.find((w) => w.id === id);
       // Cancelling the last watch that stood in for the Waiting recap's
@@ -3181,9 +3176,6 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     pullRequests: async () => ({ items: tracker.list() }),
-    pullRequestRefresh: async ({ id }) => ({
-      item: await tracker.refresh(id),
-    }),
     pullRequestTrack: ({ url, threadId, role }) =>
       trackerFacing(async () => {
         const parsed = parsePullRequestUrl(url);
@@ -3196,8 +3188,6 @@ export default async function plugin(bb: BbPluginApi) {
           role: role ?? null,
         });
       }),
-    pullRequestUnlink: async ({ id, threadId }) => tracker.unlink(id, threadId),
-    pullRequestUntrack: async ({ id }) => ({ removed: tracker.untrack(id) }),
     /**
      * Starts the thread a debug brief was written for. It runs in Workstreams'
      * own project, where its agent can read the prompts and code the brief is

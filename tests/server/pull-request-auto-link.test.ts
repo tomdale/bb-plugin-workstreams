@@ -240,11 +240,7 @@ describe("linking pull requests judged relevant by start and turn-end", () => {
     expect(turn2Candidates).not.toContain("acme/shelves#5");
 
     // Turn 3 has no new PR URLs, so turn-end does not include candidates even if PR 10 was unlinked.
-    const listed = (await w.harness.behavior.callRpc("pullRequests", {})) as {
-      items: { id: string; url: string }[];
-    };
-    await w.harness.behavior.callRpc("pullRequestUnlink", {
-      id: listed.items[0]!.id,
+    await w.harness.behavior.runCli(["pr", "unlink", url(10)], {
       threadId: "t_prompt",
     });
     expect(await links()).toEqual([]);

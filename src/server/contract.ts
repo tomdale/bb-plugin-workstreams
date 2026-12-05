@@ -1226,10 +1226,6 @@ export const rpcContract = defineRpcContract({
     input: z.object({}),
     output: z.object({ items: z.array(trackedPullRequestSchema) }),
   },
-  pullRequestWatches: {
-    input: z.object({ threadId: z.string().min(1) }),
-    output: z.object({ items: z.array(prWatchSummarySchema) }),
-  },
   pullRequestWatchCancel: {
     input: z.object({ id: z.string().min(1) }),
     output: z.object({ cancelled: z.boolean() }),
@@ -1237,14 +1233,6 @@ export const rpcContract = defineRpcContract({
   pullRequestWatchCheckNow: {
     input: z.object({ id: z.string().min(1) }),
     output: z.object({ watch: prWatchSummarySchema.nullable() }),
-  },
-  /**
-   * Reads one tracked pull request now and answers with its row, or null when
-   * it is not tracked.
-   */
-  pullRequestRefresh: {
-    input: z.object({ id: z.string() }),
-    output: z.object({ item: trackedPullRequestSchema.nullable() }),
   },
   /**
    * Links a pull request to a thread and reads it through the thread's
@@ -1261,16 +1249,6 @@ export const rpcContract = defineRpcContract({
       item: trackedPullRequestSchema,
       readError: z.string().nullable(),
     }),
-  },
-  /** Removes one thread's link; a pull request no thread links is untracked. */
-  pullRequestUnlink: {
-    input: z.object({ id: z.string(), threadId: z.string() }),
-    output: z.object({ unlinked: z.boolean(), removed: z.boolean() }),
-  },
-  /** Stops tracking a pull request for every thread that links it. */
-  pullRequestUntrack: {
-    input: z.object({ id: z.string() }),
-    output: z.object({ removed: z.boolean() }),
   },
   /**
    * Reads commit metadata (subject, body, author, date, parents, diffstat,

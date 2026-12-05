@@ -158,7 +158,7 @@ export function ThreadPullRequestsRow({
             const tone = pullRequestTone(pr);
             const cue = pullRequestCue(pr);
             const title = pr.title.trim() || `Pull request ${pr.number}`;
-            const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`;
+            const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue}` : ""}`;
             const content = (
               <>
                 <span

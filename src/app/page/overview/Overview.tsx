@@ -730,7 +730,7 @@ function ThreadPullRequestLinks({ threadId }: { threadId: string }) {
         const url = safeExternalUrl(pr.url);
         const shape = pullRequestShape(pr.status);
         const tone = pullRequestTone(pr);
-        const label = `Pull request ${pr.number}: ${pr.title}${cue ? `, ${cue.text}` : ""}`;
+        const label = `Pull request ${pr.number}: ${pr.title}${cue ? `, ${cue}` : ""}`;
         const content = (
           <>
             <span className="ws-overview-pr-icon" aria-hidden>

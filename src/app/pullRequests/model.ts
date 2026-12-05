@@ -307,29 +307,23 @@ export function pullRequestTone(pr: TrackedPullRequest): PullRequestTone {
  * something or has settled: a re-review the viewer owes, conflicts, a failed
  * read, or the status. Null for a draft or one waiting on others.
  */
-export function pullRequestCue(
-  pr: TrackedPullRequest,
-): { text: string; tone: PullRequestTone } | null {
-  if (needsReReview(pr)) return { text: "Re-review", tone: "attention" };
-  if (!isSettled(pr) && hasMergeConflicts(pr))
-    return { text: "Conflicts", tone: "attention" };
-  if (isStale(pr)) return { text: "Can’t refresh", tone: "attention" };
+export function pullRequestCue(pr: TrackedPullRequest): string | null {
+  if (needsReReview(pr)) return "Re-review";
+  if (!isSettled(pr) && hasMergeConflicts(pr)) return "Conflicts";
+  if (isStale(pr)) return "Can’t refresh";
   switch (pr.status) {
     case "ready":
-      return { text: "Ready", tone: "ready" };
+      return "Ready";
     case "failing": {
       const failing = failingChecks(pr);
-      return {
-        text: failing > 0 ? `${failing} failing` : "Failing",
-        tone: "failing",
-      };
+      return failing > 0 ? `${failing} failing` : "Failing";
     }
     case "running":
-      return { text: "Running", tone: "running" };
+      return "Running";
     case "merged":
-      return { text: "Merged", tone: "merged" };
+      return "Merged";
     case "closed":
-      return { text: "Closed", tone: "muted" };
+      return "Closed";
     default:
       return null;
   }
@@ -432,7 +426,7 @@ export function threadPullRequestBadge(
     more,
     label: [
       `Pull request ${primary.number}`,
-      cue?.text ?? STATUS_HEADING[primary.status],
+      cue ?? STATUS_HEADING[primary.status],
       ...(more > 0 ? [`and ${more} more`] : []),
     ].join(", "),
   };

@@ -336,7 +336,7 @@ it("offers Pin, Snooze, and Archive on row hover in title-bar order and wraps ro
   slot.lifecycle.unmount();
 });
 
-it("links each thread's pull requests under its title, opening their views", async () => {
+it("links each thread's pull requests under its title, opening them on GitHub", async () => {
   const ready = trackedPullRequest({
     number: 46,
     title: "Serve the feed",

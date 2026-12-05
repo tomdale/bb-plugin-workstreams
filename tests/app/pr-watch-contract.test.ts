@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { rpcContract, type PrWatchSummary } from "../../src/server/contract.ts";
 
-it("sends the same watch summary for list and check-now without the comparison baseline", () => {
+it("sends the same watch summary in app state and check-now without the comparison baseline", () => {
   const summary: PrWatchSummary = {
     id: "watch",
     threadId: "thread",
@@ -18,8 +18,8 @@ it("sends the same watch summary for list and check-now without the comparison b
   };
   const stored = { ...summary, baseline: { headRefOid: "prior-head" } };
   expect(
-    rpcContract.pullRequestWatches.output.parse({ items: [stored] }),
-  ).toEqual({ items: [summary] });
+    rpcContract.stateSlices.output.shape.pullRequestWatches.parse([stored]),
+  ).toEqual([summary]);
   expect(
     rpcContract.pullRequestWatchCheckNow.output.parse({ watch: stored }),
   ).toEqual({ watch: summary });

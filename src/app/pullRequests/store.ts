@@ -21,12 +21,10 @@ import { useSharedRpc } from "../serverState.ts";
 type Rpc = ReturnType<typeof useSharedRpc>;
 
 export type PullRequestsState = {
-  /** `loading` until the first read finishes; `error` while none has succeeded. */
-  readonly status: "loading" | "ready" | "error";
   readonly items: readonly TrackedPullRequest[];
 };
 
-const INITIAL: PullRequestsState = { status: "loading", items: [] };
+const INITIAL: PullRequestsState = { items: [] };
 
 const NONE: readonly TrackedPullRequest[] = Object.freeze([]);
 
@@ -87,6 +85,8 @@ export const linkedPullRequests = (
 
 class PullRequestStore {
   private value: PullRequestsState = INITIAL;
+  /** Whether a read has succeeded; until one has, a first subscriber reads. */
+  private loaded = false;
   private listeners = new Set<() => void>();
   private pending: Promise<void> | null = null;
   private again = false;
@@ -97,8 +97,7 @@ class PullRequestStore {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    if (this.listeners.size === 1 && this.value.status !== "ready")
-      void this.refresh();
+    if (this.listeners.size === 1 && !this.loaded) void this.refresh();
     return () => {
       this.listeners.delete(listener);
     };
@@ -122,11 +121,10 @@ class PullRequestStore {
         this.again = false;
         try {
           const { items } = await this.rpc.call("pullRequests", {});
-          this.publish({ status: "ready", items });
+          this.loaded = true;
+          this.publish({ items });
         } catch {
           // Keep the last list: a failed read says nothing about the pull requests.
-          if (this.value.status === "loading")
-            this.publish({ status: "error", items: [] });
         }
       } while (this.again);
     })().finally(() => {
@@ -180,8 +178,8 @@ export function usePullRequestSelector<T>(
 }
 
 /**
- * Reads the whole list again, after a change made here (a link, an unlink)
- * whose broadcast may arrive later than its answer.
+ * Reads the whole list again, after a link made here whose broadcast may
+ * arrive later than its answer.
  */
 export function usePullRequestsReload(): () => Promise<void> {
   return useStore().refresh;

@@ -32,7 +32,6 @@ import {
 } from "./history.ts";
 import {
   PR_APPROVAL_RENDERER_ID,
-  PR_APPROVAL_TOOL_NAME,
   prApprovalResponseSchema,
   prApprovalToolResultSchema,
   type PrApprovalToolResult,
@@ -48,7 +47,6 @@ import { UserError } from "../service.ts";
 
 import {
   PR_REVIEW_RENDERER_ID,
-  PR_REVIEW_APPROVAL_TOOL_NAME,
   prReviewToolResultSchema,
   type PrReviewToolResult,
 } from "../prReview/contracts.ts";
@@ -104,12 +102,6 @@ function isQuestionRenderer(rendererId: string | undefined): boolean {
     rendererId === PR_APPROVAL_RENDERER_ID ||
     rendererId === PR_REVIEW_RENDERER_ID
   );
-}
-
-function isPrApprovalToolResult(
-  value: ToolResult | PrApprovalToolResult,
-): value is PrApprovalToolResult {
-  return "kind" in value && value.kind === "pull-request-approval";
 }
 
 function isNonSupersedingRequest(text: string): boolean {
@@ -965,123 +957,6 @@ export class QuestionStore {
       });
       this.finish(id, result, "answered");
     })();
-  }
-
-  async history(threadId: string): Promise<PendingInteractionHistory[]> {
-    // Import retained answers on demand, including those delivered before
-    // Workstreams saved them. Bound each request and never inspect raw provider logs.
-    const first = await this.bb.sdk.threads.events.list({
-      threadId,
-      types: ["client/turn/requested", "item/completed"],
-      order: "desc",
-      limit: "100",
-    });
-    const last = first.at(-1);
-    const older =
-      first.length === 100 && last
-        ? await this.bb.sdk.threads.events.list({
-            threadId,
-            types: ["client/turn/requested", "item/completed"],
-            order: "desc",
-            limit: "100",
-            beforeSeq: String(last.seq),
-          })
-        : [];
-    const events = [...first, ...older];
-    for (const event of events) {
-      let result: InteractionResult | null = null;
-      if (event.type === "client/turn/requested") {
-        for (const part of event.data.input ?? []) {
-          if (part.type === "text")
-            result =
-              deliveredPrReviewResult(part.text) ??
-              deliveredPrApprovalResult(part.text) ??
-              deliveredQuestionResult(part.text) ??
-              result;
-        }
-      } else if (
-        event.type === "item/completed" &&
-        event.data.item.type === "toolCall" &&
-        typeof event.data.item.result === "string"
-      ) {
-        if (event.data.item.tool === "AskUserQuestion") {
-          try {
-            const parsed = questionResultSchema.safeParse(
-              JSON.parse(event.data.item.result),
-            );
-            if (parsed.success) result = parsed.data;
-          } catch {
-            /* Non-answer tool results are not history. */
-          }
-        } else if (event.data.item.tool === PR_REVIEW_APPROVAL_TOOL_NAME) {
-          try {
-            result = prReviewToolResultSchema.parse(
-              JSON.parse(event.data.item.result),
-            );
-          } catch {
-            /* Not a review result. */
-          }
-        } else if (event.data.item.tool === PR_APPROVAL_TOOL_NAME) {
-          try {
-            const parsed = prApprovalToolResultSchema.safeParse(
-              JSON.parse(event.data.item.result),
-            );
-            if (parsed.success) result = parsed.data;
-          } catch {
-            /* Non-answer tool results are not history. */
-          }
-        }
-      }
-      if (!result) continue;
-      let payload: PendingInteractionPayload;
-      if ("kind" in result && result.kind === "pull-request-review") {
-        if (result.outcome === "cancelled" || result.outcome === "dismissed")
-          continue;
-        payload = {
-          kind: result.kind,
-          session: result.session,
-          pullRequest: result.pullRequest,
-          findingCount: result.findings.length,
-        };
-      } else if (isPrApprovalToolResult(result)) {
-        payload = payloadFromPrApprovalResult(result);
-      } else {
-        const parsed = toolInputSchema.safeParse({
-          questions: result.questions,
-        });
-        if (!parsed.success) continue;
-        payload = buildInteractionPayload(parsed.data);
-      }
-      // A saved answer and its retained delivery refer to the same decision.
-      const existing = this.db
-        .prepare("SELECT 1 FROM ws_question WHERE thread_id = ? AND result = ?")
-        .get(threadId, JSON.stringify(result));
-      if (!existing)
-        this.db
-          .prepare(
-            "INSERT OR IGNORE INTO ws_question (id, thread_id, payload, status, result, created_at, outcome) VALUES (?, ?, ?, 'resolved', ?, ?, 'answered')",
-          )
-          .run(
-            `history:${event.id}`,
-            threadId,
-            JSON.stringify(payload),
-            JSON.stringify(result),
-            event.createdAt,
-          );
-    }
-    const rows = this.db
-      .prepare(
-        "SELECT id, payload, result, created_at, outcome, status, review_history FROM ws_question WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 100",
-      )
-      .all(threadId) as {
-      id: string;
-      payload: string;
-      result: string | null;
-      created_at: number | null;
-      outcome: QuestionHistory["status"] | null;
-      status: string;
-    }[];
-    return rows.map(rowToHistory).filter((record) => record !== null);
   }
 
   /** The pending native interaction that renders this durable question. */

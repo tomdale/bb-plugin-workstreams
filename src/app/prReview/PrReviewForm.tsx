@@ -57,7 +57,6 @@ import {
   approveBlockedReason,
   buildDiscussResponse,
   buildSubmitResponse,
-  defaultLineTarget,
   draftsFor,
   effectiveDraft,
   firstUndecidedId,

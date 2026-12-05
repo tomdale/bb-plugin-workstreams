@@ -455,10 +455,7 @@ describe("server-side waiting watchdog", () => {
         },
       ],
     };
-    await s.w.harness.behavior.callRpc("pullRequestRefresh", {
-      id: "pr_42",
-    });
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(s.nudges()).toHaveLength(1);
     const input = s.nudges()[0]!.input as { text: string }[];
     expect(input[0]!.text).toContain("acme/web#42 checks failed");
@@ -855,16 +852,13 @@ describe("pull request changes and the waiting watchdog", () => {
         ["pr", "track", `https://github.com/acme/web/pull/${number}`],
         { threadId: "t1" },
       );
-    const ids = (
-      (await s.w.harness.behavior.callRpc("pullRequests", {})) as {
-        items: { id: string; number: number }[];
-      }
-    ).items;
+    /** Changes what GitHub answers and reads it again, as tracking it again does. */
     const refresh = (number: number, next: Partial<PullRequestRead>) => {
       reads.set(number, { ...reads.get(number)!, ...next });
-      return s.w.harness.behavior.callRpc("pullRequestRefresh", {
-        id: ids.find((pr) => pr.number === number)!.id,
-      });
+      return s.w.harness.behavior.runCli(
+        ["pr", "track", `https://github.com/acme/web/pull/${number}`],
+        { threadId: "t1" },
+      );
     };
     /** Changes what GitHub answers without reading it yet. */
     const stage = (number: number, next: Partial<PullRequestRead>) => {

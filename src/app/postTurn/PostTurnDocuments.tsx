@@ -401,7 +401,7 @@ const BriefPullRequestChip = memo(function BriefPullRequestChip({
   const title = tracked?.title.trim() || label || `Pull request ${number}`;
   const cue = tracked ? pullRequestCue(tracked) : null;
   const ariaLabel = tracked
-    ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue.text}` : ""}`
+    ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue}` : ""}`
     : `Pull request ${canonicalRef}${label ? `: ${label}` : ""}`;
   const content = (
     <>

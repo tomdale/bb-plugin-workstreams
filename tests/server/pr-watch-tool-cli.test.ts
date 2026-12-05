@@ -56,12 +56,13 @@ async function setup() {
     w.harness.behavior.callAgentTool("WatchPullRequest", input, {
       threadId: thread.id,
     });
+  /** The thread's active watches, as the app reads them. */
   const list = async () =>
     (
-      (await w.harness.behavior.callRpc("pullRequestWatches", {
-        threadId: thread.id,
-      })) as { items: PrWatch[] }
-    ).items;
+      (await w.harness.behavior.callRpc("stateSlices", {
+        slices: ["recaps"],
+      })) as { pullRequestWatches: PrWatch[] }
+    ).pullRequestWatches.filter((watch) => watch.threadId === thread.id);
   return {
     w,
     thread,
@@ -78,6 +79,27 @@ async function setup() {
 }
 
 describe("PR watch tool and CLI", () => {
+  it("reaches the app only through its state, with no retired pull request calls", async () => {
+    const { w, run, list } = await setup();
+    const before = w.harness.inspection.realtimeSignals.length;
+    await run(["watch", url, "--on", "new_commits"]);
+    expect(await list()).toHaveLength(1);
+    const channels = w.harness.inspection.realtimeSignals
+      .slice(before)
+      .map((signal) => signal.channel);
+    expect(channels).toContain("changed");
+    expect(channels).not.toContain("pull-request-watches-changed");
+    for (const method of [
+      "pullRequestWatches",
+      "pullRequestRefresh",
+      "pullRequestUnlink",
+      "pullRequestUntrack",
+    ])
+      await expect(
+        w.harness.behavior.callRpc(method, { id: "pr", threadId: "t" }),
+      ).rejects.toThrow(`no rpc method "${method}"`);
+  });
+
   it("watches linked open PRs by default and lists and cancels from either interface", async () => {
     const { run, tool, list, w } = await setup();
     await run(["track", url]);

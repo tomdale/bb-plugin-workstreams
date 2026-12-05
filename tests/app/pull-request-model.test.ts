@@ -323,24 +323,20 @@ describe("pull request accessible cue", () => {
       pullRequestCue(
         pr({ ...owed, status: "failing", mergeStateStatus: "DIRTY" }),
       ),
-    ).toEqual({ text: "Re-review", tone: "attention" });
+    ).toBe("Re-review");
   });
 
   it("names conflicts on an open pull request, but not a settled one", () => {
-    expect(pullRequestCue(pr({ mergeable: "CONFLICTING" }))).toEqual({
-      text: "Conflicts",
-      tone: "attention",
-    });
+    expect(pullRequestCue(pr({ mergeable: "CONFLICTING" }))).toBe("Conflicts");
     expect(
       pullRequestCue(pr({ status: "closed", mergeable: "CONFLICTING" })),
-    ).toEqual({ text: "Closed", tone: "muted" });
+    ).toBe("Closed");
   });
 
   it("says a failed read before the status", () => {
-    expect(pullRequestCue(pr({ status: "ready", error: "offline" }))).toEqual({
-      text: "Can’t refresh",
-      tone: "attention",
-    });
+    expect(pullRequestCue(pr({ status: "ready", error: "offline" }))).toBe(
+      "Can’t refresh",
+    );
   });
 
   it("gives each status its word, and none to a draft or a waiting one", () => {
@@ -354,14 +350,13 @@ describe("pull request accessible cue", () => {
         "draft",
         "waiting",
       ] as const
-    ).map(
-      (status) =>
-        pullRequestCue(
-          pr({
-            status,
-            checks: status === "failing" ? [check("a", "failed")] : [],
-          }),
-        )?.text ?? null,
+    ).map((status) =>
+      pullRequestCue(
+        pr({
+          status,
+          checks: status === "failing" ? [check("a", "failed")] : [],
+        }),
+      ),
     );
     expect(words).toEqual([
       "Ready",
@@ -482,7 +477,7 @@ describe("the store's thread index", () => {
     // The same snapshot reuses its index; a new one builds its own.
     expect(byThread(items)).toBe(index);
     expect(byThread([...items])).not.toBe(index);
-    expect(linkedPullRequests({ status: "ready", items }, "t9")).toEqual([]);
-    expect(linkedPullRequests({ status: "ready", items }, null)).toEqual([]);
+    expect(linkedPullRequests({ items }, "t9")).toEqual([]);
+    expect(linkedPullRequests({ items }, null)).toEqual([]);
   });
 });

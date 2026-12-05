@@ -192,7 +192,7 @@ function StackRail({
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden"
       >
         {rootBase ? (
-          /* slop-ok: 2 matches PullRequestView branch ref formatting */
+          /* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */
           <code className="shrink-0 font-mono text-[11.5px] text-muted-foreground">
             {rootBase}
           </code>
@@ -896,7 +896,7 @@ export function PrApprovalForm({
 
         <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[12.5px] leading-[1.4]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {/* slop-ok: 2 matches PullRequestView and RowPullRequestBadge PR icon and tone */}
+            {/* slop-ok: 2 matches RowPullRequestBadge PR icon and tone */}
             <span
               aria-hidden="true"
               className={cn(
@@ -937,12 +937,12 @@ export function PrApprovalForm({
               ) : null}
             </span>
             <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
-              {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+              {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
               <code className="font-mono text-[12px] text-foreground">
                 {currentPr.head}
               </code>{" "}
               into{" "}
-              {/* slop-ok: 2 matches PullRequestView branch ref formatting */}
+              {/* slop-ok: 2 branch names are code identifiers, set in mono as GitHub does */}
               <code className="font-mono text-[12px] text-foreground">
                 {currentPr.base}
               </code>

@@ -77,9 +77,6 @@ export class PrWatchStore {
       waitingForSpendCap: Boolean(r.waitingForSpendCap),
     }));
   }
-  listActiveForPr(prId: string) {
-    return this.active("AND pr_id=?", prId);
-  }
   listUnmatchedForPr(prId: string) {
     return this.active("AND pr_id=? AND pending_wake IS NULL", prId);
   }

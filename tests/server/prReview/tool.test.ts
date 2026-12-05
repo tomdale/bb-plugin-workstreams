@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { writeFileSync } from "node:fs";
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   AWAITING_USER_RESULT_TEXT,
   QuestionStore,
@@ -14,6 +15,18 @@ import {
 } from "../../../src/server/prReview/contracts.ts";
 import { deliveredPrReviewResult } from "../../../src/server/prReview/history.ts";
 import { buildPrReviewPayload } from "../../../src/server/prReview/translate.ts";
+
+/** The thread's review cards, newest first, as the store records them. */
+function reviewRecords(bb: BbPluginApi): unknown[] {
+  return (
+    bb.storage
+      .database()
+      .prepare(
+        "SELECT review_history FROM ws_question WHERE thread_id = ? AND review_history IS NOT NULL ORDER BY created_at DESC, rowid DESC",
+      )
+      .all(threadId) as { review_history: string }[]
+  ).map((row) => JSON.parse(row.review_history) as unknown);
+}
 
 it.each(["dispatch", "recap", "queued request"])(
   "closes abandoned streams and orphaned approvals on %s",
@@ -339,8 +352,7 @@ it.each(["inline", "queue", "restart"] as const)(
         ],
       });
       expect(approved.findings[0]?.original).toEqual(finding("a").comment);
-      const history = new QuestionStore(w.bb.storage.database(), w.bb);
-      expect(await history.history(threadId)).toMatchObject([
+      expect(reviewRecords(w.bb)).toMatchObject([
         {
           status: "submitted",
           findings: [
@@ -769,10 +781,7 @@ it("records an answer that bypassed the partial-snapshot block as not approved a
     );
     expect(result).toMatchObject({ outcome: "cancelled" });
     expect(result.github).toBeUndefined();
-    const history = new QuestionStore(w.bb.storage.database(), w.bb);
-    expect(await history.history(threadId)).toMatchObject([
-      { status: "cancelled" },
-    ]);
+    expect(reviewRecords(w.bb)).toMatchObject([{ status: "cancelled" }]);
     // The session still awaits approval, so the agent can reopen it.
     await tool({ pullRequest, session });
     expect(

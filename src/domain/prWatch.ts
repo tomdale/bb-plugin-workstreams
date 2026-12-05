@@ -41,7 +41,6 @@ export const prWatchBaselineSchema = z.object({
   isDraft: z.boolean(),
   mergeable: z.string().nullable(),
   mergeStateStatus: z.string().nullable(),
-  reviewDecision: z.string().nullable(),
   failedChecks: z.array(z.string()),
   runningChecksCount: z.number(),
   reviews: z.array(pullRequestReviewSchema),
@@ -56,7 +55,6 @@ export const prWatchBaselineSchema = z.object({
     z.string(),
     commentWindowSchema.extend({ commentsCount: z.number() }),
   ),
-  unresolvedReviewThreads: z.number(),
   needsReReview: z.boolean(),
   viewerLogin: z.string().nullable(),
   /**
@@ -82,7 +80,6 @@ export const prWatchSchema = z.object({
   triggerSummary: z.string().nullable(),
 });
 export type PrWatch = z.infer<typeof prWatchSchema>;
-export type PrWatchStatus = PrWatch["status"];
 export type PrWatchMatch = { event: PrWatchEvent; detail: string };
 type Evaluation =
   | { matched: false }
@@ -146,7 +143,6 @@ export function capturePrWatchBaseline(
     ? {
         reviewThreadsTotal: previous!.reviewThreadsTotal,
         threadCommentCounts: previous!.threadCommentCounts,
-        unresolvedReviewThreads: previous!.unresolvedReviewThreads,
       }
     : {
         reviewThreadsTotal: pr.reviewThreadsTotal,
@@ -156,7 +152,6 @@ export function capturePrWatchBaseline(
             { commentsCount: t.commentsCount, ...commentWindow(t.comments) },
           ]),
         ),
-        unresolvedReviewThreads: pr.unresolvedReviewThreads,
       };
   const comments = kept("comments")
     ? {
@@ -173,7 +168,6 @@ export function capturePrWatchBaseline(
     isDraft: draft(pr),
     mergeable: merge.mergeable,
     mergeStateStatus: merge.mergeStateStatus,
-    reviewDecision: pr.reviewDecision,
     failedChecks: [
       ...new Set(
         pr.checks.filter((c) => c.state === "failed").map(failedRunKey),

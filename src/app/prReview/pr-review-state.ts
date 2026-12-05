@@ -245,17 +245,6 @@ export function lineRangeLabel(line: number, startLine?: number): string {
     : `Line ${line}`;
 }
 
-export function targetLabel(target: PrReviewCommentTarget): string {
-  switch (target.kind) {
-    case "line":
-      return lineRangeLabel(target.line, target.startLine);
-    case "file":
-      return "File";
-    case "review_body":
-      return "Review body";
-  }
-}
-
 /** `path:211` or `path:205-211`; `path` for a file comment; null for the review body. */
 export function targetLocation(target: PrReviewCommentTarget): string | null {
   switch (target.kind) {
@@ -570,12 +559,6 @@ export function splitSuggestions(source: string): BodySegment[] {
   const rest = body.slice(last);
   if (rest.trim()) segments.push({ kind: "markdown", text: rest });
   return segments;
-}
-
-export function hasSuggestion(body: string): boolean {
-  return splitSuggestions(body).some(
-    (segment) => segment.kind === "suggestion",
-  );
 }
 
 /** A one-hunk unified patch replacing the anchored lines with the suggestion. */

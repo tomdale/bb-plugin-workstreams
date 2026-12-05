@@ -107,6 +107,39 @@ const matches = (
   return result;
 };
 
+describe("PR watch baselines", () => {
+  it("keeps only what a watch compares, and reads older baselines that kept more", () => {
+    const baseline = capturePrWatchBaseline(
+      pr({ reviewDecision: "APPROVED", unresolvedReviewThreads: 2 }),
+    );
+    expect(baseline).not.toHaveProperty("reviewDecision");
+    expect(baseline).not.toHaveProperty("unresolvedReviewThreads");
+    const watch = {
+      id: "w",
+      threadId: "t",
+      prId: "labels",
+      url: "https://github.com/acme/shelves/pull/7",
+      events: ["new_commits"],
+      note: null,
+      status: "active",
+      expiresAt: null,
+      createdAt: 1,
+      triggeredAt: null,
+      triggerSummary: null,
+    };
+    expect(
+      prWatchSchema.parse({
+        ...watch,
+        baseline: {
+          ...baseline,
+          reviewDecision: "APPROVED",
+          unresolvedReviewThreads: 2,
+        },
+      }).baseline,
+    ).toEqual(baseline);
+  });
+});
+
 describe("PR watch transitions", () => {
   it("settles checks that start after watch creation, using the last unmatched read", () => {
     const before = { checks: [check("build", "running")] };

@@ -239,7 +239,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
               trailing={
                 <span>
                   #{pr.number}
-                  {cue ? <span className="sr-only">, {cue.text}</span> : null}
+                  {cue ? <span className="sr-only">, {cue}</span> : null}
                 </span>
               }
               onClick={
@@ -268,7 +268,7 @@ const PullRequestChip = memo(function PullRequestChip({
   const cue = pullRequestCue(pr);
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const url = safeExternalUrl(pr.url);
-  const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue.text}` : ""}`;
+  const label = `Pull request ${pr.number}: ${title}${cue ? `, ${cue}` : ""}`;
   const tone = pullRequestTone(pr);
   const shape = pullRequestShape(pr.status);
   const content = (

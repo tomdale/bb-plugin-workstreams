@@ -63,12 +63,6 @@ export function isPrApprovalPayload(
   return "kind" in payload && payload.kind === "pull-request-approval";
 }
 
-export function isPrApprovalResponse(
-  response: PendingInteractionResponse,
-): response is PrApprovalResponse {
-  return "kind" in response && response.kind === "pull-request-approval";
-}
-
 export function isPrApprovalHistory(
   record: PendingInteractionHistory,
 ): record is PrApprovalHistory {

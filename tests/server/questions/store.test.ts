@@ -13,6 +13,37 @@ const input = {
   ],
 };
 
+let db: ReturnType<typeof openDatabase>;
+
+/** The thread's stored questions, newest first, as the store records them. */
+function recorded(threadId: string) {
+  const rows = db
+    .prepare(
+      "SELECT id, payload, result, created_at, outcome, status FROM ws_question WHERE thread_id = ? ORDER BY created_at DESC, rowid DESC",
+    )
+    .all(threadId) as {
+    id: string;
+    payload: string;
+    result: string | null;
+    created_at: number | null;
+    outcome: string | null;
+    status: string;
+  }[];
+  return rows.map((row) => ({
+    id: row.id,
+    at: row.created_at,
+    status:
+      row.status === "pending" || row.status === "sending"
+        ? "pending"
+        : (row.outcome ?? "unknown"),
+    payload: JSON.parse(row.payload) as unknown,
+    result: (row.result ? JSON.parse(row.result) : null) as Record<
+      string,
+      unknown
+    > | null,
+  }));
+}
+
 function setup() {
   const send = vi.fn(
     async (_args: Parameters<BbPluginApi["sdk"]["threads"]["send"]>[0]) => ({
@@ -42,7 +73,8 @@ function setup() {
   });
   let store: QuestionStore;
   const plugin = (bb: typeof host.bb) => {
-    store = new QuestionStore(openDatabase(bb), bb);
+    db = openDatabase(bb);
+    store = new QuestionStore(db, bb);
     registerQuestionTool(bb, store);
   };
   plugin(host.bb);
@@ -145,7 +177,7 @@ describe("durable questions", () => {
     await store().answer(threadId, pending.id, value);
     expect(send).toHaveBeenCalledTimes(1);
     expect(store().pending(threadId)).toBeNull();
-    const history = await store().history(threadId);
+    const history = await recorded(threadId);
     expect(history[0]?.status).toBe("answered");
     expect(
       history[0] &&
@@ -215,30 +247,6 @@ describe("durable questions", () => {
     ).toBeNull();
     await host.harness.lifecycle.dispose();
   });
-  it("recovers old detached answers and avoids duplicating them on repeated history reads", async () => {
-    const { host, store } = setup();
-    const result = { ...input, answers: { "Ship it?": "Yes, tomorrow" } };
-    host.harness.sdk.stub("threads.events.list", async () => [
-      {
-        id: "event-answer",
-        createdAt: 123,
-        type: "client/turn/requested",
-        data: {
-          input: [
-            {
-              type: "text",
-              text: `Your earlier AskUserQuestion tool call has finished. Its result:\n\n${JSON.stringify(result)}`,
-            },
-          ],
-        },
-      },
-    ]);
-    const rows = await store().history("thread");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ status: "answered", result, at: 123 });
-    expect(await store().history("thread")).toEqual(rows);
-    await host.harness.lifecycle.dispose();
-  });
   it("survives plugin reload and delivers the answer without recovery details", async () => {
     const { host, send, plugin, store } = setup();
     await host.harness.callAgentTool("AskUserQuestion", input);
@@ -251,7 +259,7 @@ describe("durable questions", () => {
       answers: { q0: { selected: [], freeText: "Ship tomorrow" } },
     });
     expect(send).toHaveBeenCalledOnce();
-    const record = (await store().history(threadId))[0]!;
+    const record = (await recorded(threadId))[0]!;
     if (!("result" in record)) throw new Error("Expected a question record");
     const result = record.result;
     expect(send.mock.calls[0]).toEqual([
@@ -265,7 +273,7 @@ describe("durable questions", () => {
     expect(JSON.parse(delivery.text.slice(prefix.length))).toEqual(result);
     expect(delivery.mentions).toEqual([]);
     expect(store().pending(threadId)).toBeNull();
-    expect((await store().history(threadId))[0]).toMatchObject({
+    expect((await recorded(threadId))[0]).toMatchObject({
       status: "answered",
       result: { answers: { "Ship it?": "Ship tomorrow" } },
     });
@@ -287,7 +295,7 @@ describe("durable questions", () => {
           answers: { q0: { selected: [], freeText: "Yes" } },
         });
       expect(store().pending(threadId)).toBeNull();
-      expect((await store().history(threadId))[0]).toMatchObject({
+      expect((await recorded(threadId))[0]).toMatchObject({
         status: dismiss ? "dismissed" : "answered",
       });
     }
@@ -313,7 +321,7 @@ describe("durable questions", () => {
     await store().recover("thread", id, null, true);
     expect(send).not.toHaveBeenCalled();
     expect(store().pending("thread")).toBeNull();
-    expect((await store().history("thread"))[0]).toMatchObject({
+    expect((await recorded("thread"))[0]).toMatchObject({
       id,
       status: "dismissed",
       result: null,
@@ -346,7 +354,7 @@ describe("durable questions", () => {
       store().recover("thread", id, null, true),
     ).resolves.toBeUndefined();
     expect(send).not.toHaveBeenCalled();
-    expect((await store().history("thread"))[0]).toMatchObject({
+    expect((await recorded("thread"))[0]).toMatchObject({
       id,
       status: "superseded",
       result: null,
@@ -405,7 +413,7 @@ describe("durable questions", () => {
     await store().recover(threadId, pending.id, null, true);
     expect(send).not.toHaveBeenCalled();
     expect(store().pending(threadId)).toBeNull();
-    expect((await store().history(threadId))[0]).toMatchObject({
+    expect((await recorded(threadId))[0]).toMatchObject({
       status: "dismissed",
     });
     await host.harness.lifecycle.dispose();
@@ -625,7 +633,7 @@ describe("durable questions", () => {
     ];
     expect(await store().onActive("thread")).toBe(true);
     expect(store().pending("thread")).toBeNull();
-    expect((await store().history("thread"))[0]).toMatchObject({
+    expect((await recorded("thread"))[0]).toMatchObject({
       id,
       status: "superseded",
       result: null,
@@ -646,7 +654,7 @@ describe("durable questions", () => {
     // A later turn's recap supersedes the earlier question.
     expect(await store().onRecap("thread", "t2")).toBe(true);
     expect(store().pending("thread")).toBeNull();
-    expect((await store().history("thread"))[0]).toMatchObject({
+    expect((await recorded("thread"))[0]).toMatchObject({
       id,
       status: "superseded",
     });
@@ -661,7 +669,7 @@ describe("durable questions", () => {
     const second = store().open("thread", buildInteractionPayload(input), "t2");
     expect(second).not.toBe(first);
     expect(store().pending("thread")?.id).toBe(second);
-    const history = await store().history("thread");
+    const history = await recorded("thread");
     expect(history.find((row) => "id" in row && row.id === first)?.status).toBe(
       "superseded",
     );
@@ -705,7 +713,7 @@ describe("durable questions", () => {
     ).rejects.toThrow("superseded");
     expect(send).not.toHaveBeenCalled();
     expect(store().pending("thread")).toBeNull();
-    expect((await store().history("thread"))[0]).toMatchObject({
+    expect((await recorded("thread"))[0]).toMatchObject({
       id,
       status: "superseded",
     });
@@ -718,7 +726,7 @@ describe("durable questions", () => {
     store().interrupted(legacy);
     await store().reconcilePending();
     expect(store().pending("legacy-thread")).toBeNull();
-    expect((await store().history("legacy-thread"))[0]).toMatchObject({
+    expect((await recorded("legacy-thread"))[0]).toMatchObject({
       id: legacy,
       status: "superseded",
     });
@@ -727,7 +735,7 @@ describe("durable questions", () => {
 });
 
 it.each([false, true])(
-  "retains the identical full submission through reload and event reconstruction (reloaded: %s)",
+  "retains the identical full submission through reload (reloaded: %s)",
   async (reloaded) => {
     const { host: initialHost, plugin, store, send, events } = setup();
     let host = initialHost;
@@ -746,7 +754,7 @@ it.each([false, true])(
     }
     await store().answer(threadId, saved.id, answer);
     expect(store().pending(threadId)).toBeNull();
-    const history = (await store().history(threadId))[0]!;
+    const history = (await recorded(threadId))[0]!;
     if (!("result" in history)) throw new Error("Expected a question record");
     expect(history.result).toMatchObject({
       questions: result.questions,
@@ -754,38 +762,9 @@ it.each([false, true])(
       submission: answer,
     });
     host = await host.harness.lifecycle.reload(plugin);
-    expect(await store().atInteraction(threadId, "pint_sub")).toEqual(history);
-    const retained = JSON.stringify(history.result);
-    // Simulate history without the plugin database: only retained BB events remain.
-    events.current = [
-      {
-        id: "answer-event",
-        createdAt: 123,
-        type: reloaded ? "client/turn/requested" : "item/completed",
-        data: reloaded
-          ? {
-              input: [
-                {
-                  type: "text",
-                  text: (
-                    send.mock.calls[0]![0] as { input: { text: string }[] }
-                  ).input[0]!.text,
-                },
-              ],
-            }
-          : {
-              item: {
-                type: "toolCall",
-                tool: "AskUserQuestion",
-                result: retained,
-              },
-            },
-      },
-    ];
-    const reconstructed = await store().history("other-thread");
-    expect(reconstructed).toHaveLength(1);
-    expect(reconstructed[0]).toMatchObject({ result: history.result });
-    expect(await store().history("other-thread")).toEqual(reconstructed);
+    expect(await store().atInteraction(threadId, "pint_sub")).toMatchObject({
+      result: history.result,
+    });
     await host.harness.lifecycle.dispose();
   },
 );
