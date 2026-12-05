@@ -1,27 +1,28 @@
 /**
  * Compact iOS-style switch for the Up Next card header (sidebar and phone
- * Home) that shows and toggles the temporary session pause for Advance after
- * sending. Renders only while `upNext.advanceOnSend` is enabled in Settings.
+ * Home) that toggles Advance after sending (`upNext.advanceOnSend`), persisted
+ * across reloads. Visibility is controlled by `upNext.showAdvanceToggle` in
+ * Settings → Workstreams → Up Next.
  */
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
-import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
-import { useAdvanceOnSendPaused } from "./AdvanceOnSend.tsx";
-import { setAdvanceOnSendPaused } from "./advanceOnSend.ts";
+import { usePrefsRealtime, usePrefsSelector, useSavePrefs } from "../prefs.ts";
 
 export function UpNextAdvanceSwitch({ className }: { className?: string }) {
   usePrefsRealtime();
-  const enabled = usePrefsSelector(
+  const save = useSavePrefs();
+  const visible = usePrefsSelector(
+    (prefs) => prefs?.upNext.showAdvanceToggle ?? false,
+  );
+  const active = usePrefsSelector(
     (prefs) => prefs?.upNext.advanceOnSend ?? false,
   );
-  const paused = useAdvanceOnSendPaused();
 
-  if (!enabled) return null;
+  if (!visible) return null;
 
-  const active = !paused;
   const hint = active
-    ? "Advances to Up Next after sending. Click to pause."
-    : "Advance after sending is paused. Click to resume.";
+    ? "Advances to Up Next after sending. Click to turn off."
+    : "Advance to Up Next after sending is off. Click to turn on.";
 
   return (
     <Hint label={hint}>
@@ -42,7 +43,9 @@ export function UpNextAdvanceSwitch({ className }: { className?: string }) {
           // from the sidebar.
           event.preventDefault();
         }}
-        onClick={() => setAdvanceOnSendPaused(active)}
+        onClick={() => {
+          void save({ upNext: { advanceOnSend: !active } }).catch(() => {});
+        }}
       >
         <span>Auto</span>
         <span

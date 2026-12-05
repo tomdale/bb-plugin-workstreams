@@ -32,19 +32,17 @@ import {
   RECENT_SUBMIT_GRACE_MS,
 } from "../../src/app/upNext/AdvanceOnSend.tsx";
 import {
-  isAdvanceOnSendEnabled,
-  isAdvanceOnSendPaused,
   markWorkstreamsInteractionDismissed,
   notifyNewThreadSubmitted,
   notifyThreadSubmitted,
   resetAdvanceOnSendState,
-  setAdvanceOnSendPaused,
+  toggleAdvanceOnSend,
   trackWorkstreamsInteraction,
 } from "../../src/app/upNext/advanceOnSend.ts";
 import { ADVANCE_ON_SEND_TOAST_ID } from "../../src/app/upNext/moveNotice.ts";
 import { NextUpCommandBridge } from "../../src/app/upNext/NextUpCommand.tsx";
 import { publishSidebarUpNext } from "../../src/app/upNext/sidebarOrder.ts";
-import { parsePrefs } from "../../src/domain/prefs.ts";
+import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
 import { emptyState, section, sidebarThread } from "./fixtures.ts";
 
 afterEach(() => {
@@ -105,6 +103,7 @@ async function mount({
   viewed,
   threads = threading(),
   advanceOnSend = true,
+  showAdvanceToggle = true,
   pendingQuestions = [],
   rpc = {},
   composer,
@@ -113,6 +112,7 @@ async function mount({
   viewed: string | null;
   threads?: PluginSidebarThread[];
   advanceOnSend?: boolean;
+  showAdvanceToggle?: boolean;
   pendingQuestions?: string[];
   rpc?: Record<string, (...args: any[]) => unknown>;
   composer?: {
@@ -125,6 +125,9 @@ async function mount({
 }) {
   routeState.threadId = viewed;
   const sidebar: Sidebar = { threads };
+  let storedPrefs = parsePrefs({
+    upNext: { advanceOnSend, showAdvanceToggle },
+  });
   const scope =
     composer?.kind === "new-thread" || viewed === null
       ? {
@@ -152,9 +155,11 @@ async function mount({
     },
     settings: {},
     rpc: {
-      prefs: () => ({
-        prefs: parsePrefs({ upNext: { advanceOnSend } }),
-      }),
+      prefs: () => ({ prefs: storedPrefs }),
+      setPrefs: ({ patch }: { patch: Parameters<typeof mergePrefs>[1] }) => {
+        storedPrefs = mergePrefs(storedPrefs, patch);
+        return { prefs: storedPrefs };
+      },
       recapPrefs: () => ({ prefs: { layout: "full" } }),
       recap_get: () => ({
         recap: null,
@@ -739,41 +744,43 @@ it("reacts to realtime preference changes without reloading", async () => {
   ]);
 });
 
-it("shows the Up Next header switch only while Advance after sending is enabled", async () => {
+it("shows the Up Next header switch based on Show Auto toggle, independent of whether auto-advance is on", async () => {
   const slot = await mount({
     viewed: "beta",
     advanceOnSend: false,
+    showAdvanceToggle: false,
     children: <UpNextAdvanceSwitch />,
   });
-  expect(isAdvanceOnSendEnabled()).toBe(false);
   expect(
     slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
   ).toBeNull();
 
   await act(async () => {
     await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
+      prefs: parsePrefs({
+        upNext: { advanceOnSend: false, showAdvanceToggle: true },
+      }),
     });
   });
-  expect(isAdvanceOnSendEnabled()).toBe(true);
   const toggle = slot.getByRole("switch", {
     name: "Advance to Up Next after sending",
   });
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
   expect(toggle.textContent).toBe("Auto");
 
   await act(async () => {
     await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
+      prefs: parsePrefs({
+        upNext: { advanceOnSend: true, showAdvanceToggle: false },
+      }),
     });
   });
-  expect(isAdvanceOnSendEnabled()).toBe(false);
   expect(
     slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
   ).toBeNull();
 });
 
-it("pauses and resumes auto-advance across composer sends, cards, and native interactions", async () => {
+it("toggles and persists Advance after sending across composer sends, cards, and native interactions", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const submit = vi.fn(async () => undefined);
   const cancel = vi.fn(async () => undefined);
@@ -818,14 +825,21 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   toggle.dispatchEvent(mousedown);
   expect(mousedown.defaultPrevented).toBe(true);
 
-  // Flip off to pause session-wide.
+  // Flip off via the Auto switch and verify it persists through setPrefs.
   await act(async () => {
     fireEvent.click(toggle);
   });
-  expect(isAdvanceOnSendPaused()).toBe(true);
   expect(toggle.getAttribute("aria-checked")).toBe("false");
+  expect(
+    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
+  ).toEqual([
+    {
+      method: "setPrefs",
+      input: { patch: { upNext: { advanceOnSend: false } } },
+    },
+  ]);
 
-  // 1. Composer send does not advance while paused.
+  // 1. Composer send does not advance while off.
   await act(async () => {
     fireEvent.click(slot.getByRole("button", { name: "Host send" }));
   });
@@ -833,12 +847,12 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   expect(slot.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
 
-  // 2. Direct card/plan submission signal does not advance while paused.
+  // 2. Direct card/plan submission signal does not advance while off.
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([]);
 
-  // 3. Workstreams AskUserQuestion submission does not advance while paused.
+  // 3. Workstreams AskUserQuestion submission does not advance while off.
   await act(async () => {
     slot.rerender(
       <Host sidebar={slot.sidebar}>
@@ -859,7 +873,7 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   expect(submit).toHaveBeenCalledOnce();
   expect(slot.inspection.navigateCalls).toEqual([]);
 
-  // 4. Native BB pending interaction resolution does not advance while paused.
+  // 4. Native BB pending interaction resolution does not advance while off.
   await act(async () => {
     slot.sidebar.threads = slot.sidebar.threads.map((thread) =>
       thread.id === "beta"
@@ -895,7 +909,6 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   await act(async () => {
     fireEvent.click(resumedToggle);
   });
-  expect(isAdvanceOnSendPaused()).toBe(false);
   expect(resumedToggle.getAttribute("aria-checked")).toBe("true");
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
@@ -904,7 +917,7 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   ]);
 });
 
-it("keeps pause state synced session-wide across surfaces and cancels in-flight advances", async () => {
+it("keeps Auto state synced across surfaces and cancels in-flight advances when turned off", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mount({
     viewed: "beta",
@@ -922,7 +935,7 @@ it("keeps pause state synced session-wide across surfaces and cancels in-flight 
   expect(toggles[0]!.getAttribute("aria-checked")).toBe("true");
   expect(toggles[1]!.getAttribute("aria-checked")).toBe("true");
 
-  // Trigger a send, then pause before the 50ms delay elapses.
+  // Trigger a send, then flip off before the 50ms delay elapses.
   await act(async () => notifyThreadSubmitted("beta"));
   await act(async () => {
     fireEvent.click(toggles[0]!);
@@ -932,7 +945,7 @@ it("keeps pause state synced session-wide across surfaces and cancels in-flight 
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([]);
 
-  // Switching to another thread preserves the session-wide pause.
+  // Switching to another thread preserves the off state.
   await act(async () => {
     routeState.threadId = "ask";
     slot.rerender(
@@ -951,36 +964,26 @@ it("keeps pause state synced session-wide across surfaces and cancels in-flight 
   expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
-it("clears the temporary pause when Advance after sending is disabled in Settings", async () => {
+it("toggles Advance after sending from the command palette even when the header switch is hidden", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mount({
     viewed: "beta",
-    advanceOnSend: true,
+    advanceOnSend: false,
+    showAdvanceToggle: false,
     children: <UpNextAdvanceSwitch />,
   });
-  await act(async () => setAdvanceOnSendPaused(true));
   expect(
-    slot
-      .getByRole("switch", { name: "Advance to Up Next after sending" })
-      .getAttribute("aria-checked"),
-  ).toBe("false");
+    slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
+  ).toBeNull();
 
-  await act(async () => {
-    await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
-    });
-  });
-  await act(async () => {
-    await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
-    });
-  });
+  await act(async () => toggleAdvanceOnSend());
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "other" },
+  ]);
 
-  expect(
-    slot
-      .getByRole("switch", { name: "Advance to Up Next after sending" })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
+  await act(async () => toggleAdvanceOnSend());
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([

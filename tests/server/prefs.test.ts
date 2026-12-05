@@ -310,13 +310,14 @@ describe("Workstreams prefs", () => {
     await world.harness.lifecycle.dispose();
   });
 
-  it("defaults Up Next's row count, fill, unread order, recent window, and advance after sending", () => {
+  it("defaults Up Next's row count, fill, unread order, recent window, advance after sending, and Auto toggle visibility", () => {
     expect(parsePrefs({}).upNext).toEqual({
       shown: 5,
       unreadFirst: true,
       fill: true,
       freshWindow: "off",
       advanceOnSend: false,
+      showAdvanceToggle: true,
     });
     // Each field falls back on its own and clamps to Up Next's range.
     expect(
@@ -326,6 +327,7 @@ describe("Workstreams prefs", () => {
           unreadFirst: false,
           freshWindow: "2h",
           advanceOnSend: "yes",
+          showAdvanceToggle: "no",
         },
       }).upNext,
     ).toEqual({
@@ -334,6 +336,7 @@ describe("Workstreams prefs", () => {
       fill: true,
       freshWindow: "off",
       advanceOnSend: false,
+      showAdvanceToggle: true,
     });
     expect(parsePrefs({ upNext: { shown: 0 } }).upNext.shown).toBe(1);
     expect(
@@ -343,12 +346,17 @@ describe("Workstreams prefs", () => {
       prefsPatchSchema.safeParse({ upNext: { advanceOnSend: "yes" } }).success,
     ).toBe(false);
     expect(
+      prefsPatchSchema.safeParse({ upNext: { showAdvanceToggle: "no" } })
+        .success,
+    ).toBe(false);
+    expect(
       prefsPatchSchema.safeParse({
         upNext: {
           shown: 4,
           unreadFirst: false,
           freshWindow: "6h",
           advanceOnSend: true,
+          showAdvanceToggle: false,
         },
       }).success,
     ).toBe(true);

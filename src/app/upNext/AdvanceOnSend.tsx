@@ -8,7 +8,7 @@
  * Unlike archiving or snoozing, the thread stays open and running, so this
  * observer never falls back to threads outside Up Next.
  */
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import {
   useBbContext,
   useBbNavigate,
@@ -17,16 +17,13 @@ import {
 import type { Projection } from "../../domain/project.ts";
 import { isRunning } from "../../domain/upNext.ts";
 import { nextUpNextThread } from "../../domain/upNextNavigation.ts";
-import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
+import { usePrefsRealtime, usePrefsSelector, useSavePrefs } from "../prefs.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { useUpNextReader, type UpNextReading } from "../useWorkstreams.ts";
 import {
   hasWorkstreamsInteraction,
-  isAdvanceOnSendPaused,
-  setAdvanceOnSendEnabled,
-  setAdvanceOnSendPaused,
-  subscribeAdvanceOnSendPaused,
+  registerAdvanceOnSendToggler,
   subscribeThreadSubmitted,
   wasWorkstreamsInteractionDismissed,
 } from "./advanceOnSend.ts";
@@ -89,28 +86,26 @@ type RecentSubmission = {
   readonly hadPendingInteraction: boolean;
 };
 
-/** Subscribes to the session-wide temporary pause toggle for Advance after sending. */
-export function useAdvanceOnSendPaused(): boolean {
-  return useSyncExternalStore(
-    subscribeAdvanceOnSendPaused,
-    isAdvanceOnSendPaused,
-    () => false,
-  );
-}
-
 export function AdvanceOnSend() {
   usePrefsRealtime();
-  const setting = usePrefsSelector((prefs) =>
+  const save = useSavePrefs();
+  const active = usePrefsSelector((prefs) =>
     prefs ? prefs.upNext.advanceOnSend : null,
   );
-  // Keep command availability in sync with the persistent setting, and clear
-  // any temporary pause when turning Advance after sending off in Settings.
-  useEffect(() => {
-    setAdvanceOnSendEnabled(setting === true);
-    if (setting === false) setAdvanceOnSendPaused(false);
-    return () => setAdvanceOnSendEnabled(false);
-  }, [setting]);
-  return setting ? <AdvanceOnSendActive /> : null;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  useEffect(
+    () =>
+      registerAdvanceOnSendToggler(() => {
+        const current = activeRef.current;
+        if (current === null) return;
+        void save({ upNext: { advanceOnSend: !current } }).catch(() => {});
+      }),
+    [save],
+  );
+
+  return active ? <AdvanceOnSendActive /> : null;
 }
 
 function AdvanceOnSendActive(): null {
@@ -118,7 +113,6 @@ function AdvanceOnSendActive(): null {
   const navigate = useBbNavigate();
   const readUpNext = useUpNextReader();
   const activeThread = useSidebarThread(threadId);
-  const paused = useAdvanceOnSendPaused();
   const hasDurableQuestion = useSharedServerStateSelector(
     (server) =>
       threadId !== null && (server.pendingQuestions ?? []).includes(threadId),
@@ -126,8 +120,6 @@ function AdvanceOnSendActive(): null {
 
   const routeRef = useRef(threadId);
   routeRef.current = threadId;
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
   const readUpNextRef = useRef(readUpNext);
   readUpNextRef.current = readUpNext;
   const navigateRef = useRef(navigate);
@@ -243,7 +235,6 @@ function AdvanceOnSendActive(): null {
         hadPendingInteraction: fromRow?.thread.hasPendingInteraction === true,
       });
     }
-    if (pausedRef.current || isAdvanceOnSendPaused()) return;
     const leaving = collectLeaving(projection, order, fromThreadId, now);
     const target = nextUpNextThread(projection, order, fromThreadId, leaving);
     if (!target) return;
@@ -267,7 +258,6 @@ function AdvanceOnSendActive(): null {
       timerRef.current = null;
       if (pendingRef.current !== entry) return;
       pendingRef.current = null;
-      if (isAdvanceOnSendPaused()) return;
       const current = readUpNextRef.current();
       if (entry.kind === "thread") {
         if (routeRef.current !== entry.fromThreadId) return;
@@ -325,10 +315,6 @@ function AdvanceOnSendActive(): null {
 
   const scheduleAdvanceRef = useRef(scheduleAdvance);
   scheduleAdvanceRef.current = scheduleAdvance;
-
-  useEffect(() => {
-    if (paused) clearPending();
-  }, [paused]);
 
   useEffect(() => {
     const pending = pendingRef.current;

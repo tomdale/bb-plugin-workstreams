@@ -216,9 +216,9 @@ export function UpNextSettings() {
     window && window.value !== "off"
       ? `Threads whose turn ended in the ${window.label.toLowerCase()} come before older ones. Inside that group, ${withinWindow}`
       : "Threads keep their place, however recently their turn ended.";
-  const advanceDescription = prefs.upNext.advanceOnSend
-    ? "Opens the next Up Next thread after you start a thread, send a message, pick a next action, or submit a question, approval, or review card."
-    : "Keeps the thread open after you start a thread, send a message, or submit a question, approval, or review card.";
+  const advanceToggleDescription = prefs.upNext.showAdvanceToggle
+    ? "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card."
+    : "Hides the Auto switch in the Up Next header. You can still toggle Advance after sending from the command palette.";
   return (
     <div className="space-y-3">
       <SettingsSaveError error={error} />
@@ -271,14 +271,14 @@ export function UpNextSettings() {
           }
         />
         <SettingRow
-          label="Advance after sending"
-          description={advanceDescription}
+          label="Show Auto toggle"
+          description={advanceToggleDescription}
           control={
             <SettingSwitch
-              label="Advance after sending"
-              checked={prefs.upNext.advanceOnSend}
-              onChange={(advanceOnSend) =>
-                update({ upNext: { advanceOnSend } })
+              label="Show Auto toggle"
+              checked={prefs.upNext.showAdvanceToggle}
+              onChange={(showAdvanceToggle) =>
+                update({ upNext: { showAdvanceToggle } })
               }
             />
           }

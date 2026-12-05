@@ -10,43 +10,29 @@
  */
 
 type SubmitListener = (threadId: string | null) => void;
+type ToggleHandler = () => void;
 
 const listeners = new Set<SubmitListener>();
 const mountedInteractions = new Map<string, number>();
 const dismissedUntil = new Map<string, number>();
-let enabled = false;
-let paused = false;
-const pauseListeners = new Set<() => void>();
+let toggleHandler: ToggleHandler | null = null;
 
 /** How long a Workstreams interaction dismissal suppresses native-transition detection. */
 export const DISMISS_SUPPRESS_MS = 3_000;
 
-/** Whether `upNext.advanceOnSend` is currently enabled in Settings. */
-export function isAdvanceOnSendEnabled(): boolean {
-  return enabled;
+/** Registers the app-wide handler invoked by `toggleAdvanceOnSend`. */
+export function registerAdvanceOnSendToggler(
+  handler: ToggleHandler,
+): () => void {
+  toggleHandler = handler;
+  return () => {
+    if (toggleHandler === handler) toggleHandler = null;
+  };
 }
 
-/** Updates whether `upNext.advanceOnSend` is enabled (synced by `AdvanceOnSend`). */
-export function setAdvanceOnSendEnabled(next: boolean): void {
-  enabled = next;
-}
-
-/** Whether Advance after sending is temporarily paused for this session. */
-export function isAdvanceOnSendPaused(): boolean {
-  return paused;
-}
-
-/** Temporarily pauses or resumes Advance after sending for this session. */
-export function setAdvanceOnSendPaused(next: boolean): void {
-  if (paused === next) return;
-  paused = next;
-  for (const listener of [...pauseListeners]) listener();
-}
-
-/** Subscribes to temporary pause state changes (for `useSyncExternalStore`). */
-export function subscribeAdvanceOnSendPaused(listener: () => void): () => void {
-  pauseListeners.add(listener);
-  return () => pauseListeners.delete(listener);
+/** Toggles Advance after sending on or off via the registered app-wide handler. */
+export function toggleAdvanceOnSend(): void {
+  toggleHandler?.();
 }
 
 /** Announces a confirmed user send or card submission in `threadId`. */
@@ -116,7 +102,5 @@ export function resetAdvanceOnSendState(): void {
   listeners.clear();
   mountedInteractions.clear();
   dismissedUntil.clear();
-  enabled = false;
-  paused = false;
-  pauseListeners.clear();
+  toggleHandler = null;
 }

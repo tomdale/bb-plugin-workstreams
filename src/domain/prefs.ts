@@ -184,9 +184,12 @@ const GROUPS = {
     /**
      * Open the next Up Next thread after you start a new thread, send a
      * message, pick a recap next action, or submit a question, approval,
-     * review, or plan card.
+     * review, or plan card. Persisted from the Up Next header Auto switch or
+     * the toggle command.
      */
     advanceOnSend: [z.boolean(), false],
+    /** Show the compact Auto switch in the Up Next header (sidebar and phone Home). */
+    showAdvanceToggle: [z.boolean(), true],
   },
   threads: {
     /** Title untitled threads with their goal and retitle them as work moves on. */

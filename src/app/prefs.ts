@@ -125,6 +125,11 @@ export function usePrefsRealtime(): void {
   useRealtimeReader(useStore());
 }
 
+/** Saves a preference patch through the shared store without subscribing to all prefs. */
+export function useSavePrefs(): (patch: PrefsPatch) => Promise<void> {
+  return useStore().save;
+}
+
 /** Selects a stable value without rerendering for unrelated preference changes. */
 export function usePrefsSelector<T>(selector: (prefs: Prefs | null) => T): T {
   const store = useStore();

@@ -276,14 +276,14 @@ it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async 
   ).toBe(true);
 });
 
-it("saves Up Next's row count, fill, unread order, recent window, and advance after sending", async () => {
+it("saves Up Next's row count, fill, unread order, recent window, and Auto toggle visibility", async () => {
   const slot = await mount("up-next");
   const shown = await slot.findByLabelText("threads shown", {
     selector: "output",
   });
   expect(shown.textContent).toBe("5");
-  const advance = slot.getByRole("switch", { name: "Advance after sending" });
-  expect(advance.getAttribute("aria-checked")).toBe("false");
+  const advanceToggle = slot.getByRole("switch", { name: "Show Auto toggle" });
+  expect(advanceToggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(slot.getByRole("button", { name: "Increase threads shown" }));
   await waitFor(() => expect(shown.textContent).toBe("6"));
   fireEvent.click(slot.getByRole("switch", { name: "Show read threads" }));
@@ -294,7 +294,7 @@ it("saves Up Next's row count, fill, unread order, recent window, and advance af
     slot.getByRole("button", { name: "Prioritize recent threads" }),
   );
   fireEvent.click(await slot.findByRole("option", { name: "Last day" }));
-  fireEvent.click(advance);
+  fireEvent.click(advanceToggle);
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
@@ -309,7 +309,7 @@ it("saves Up Next's row count, fill, unread order, recent window, and advance af
     { patch: { upNext: { fill: false } } },
     { patch: { upNext: { unreadFirst: false } } },
     { patch: { upNext: { freshWindow: "1d" } } },
-    { patch: { upNext: { advanceOnSend: true } } },
+    { patch: { upNext: { showAdvanceToggle: false } } },
   ]);
 });
 
@@ -323,14 +323,14 @@ it("describes each Up Next setting as it is set now", async () => {
   expect(slot.getByText("Unread threads come before read ones.")).toBeTruthy();
   expect(
     slot.getByText(
-      "Keeps the thread open after you start a thread, send a message, or submit a question, approval, or review card.",
+      "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card.",
     ),
   ).toBeTruthy();
   fireEvent.click(slot.getByRole("switch", { name: "Show read threads" }));
   fireEvent.click(
     slot.getByRole("switch", { name: "Prioritize unread threads" }),
   );
-  fireEvent.click(slot.getByRole("switch", { name: "Advance after sending" }));
+  fireEvent.click(slot.getByRole("switch", { name: "Show Auto toggle" }));
   expect(
     await slot.findByText(
       "Skips threads you have read that don't need your answer or review.",
@@ -343,7 +343,7 @@ it("describes each Up Next setting as it is set now", async () => {
   ).toBeTruthy();
   expect(
     slot.getByText(
-      "Opens the next Up Next thread after you start a thread, send a message, pick a next action, or submit a question, approval, or review card.",
+      "Hides the Auto switch in the Up Next header. You can still toggle Advance after sending from the command palette.",
     ),
   ).toBeTruthy();
   // The labels hold still while the lines under them follow the setting.
@@ -351,9 +351,7 @@ it("describes each Up Next setting as it is set now", async () => {
   expect(
     slot.getByRole("switch", { name: "Prioritize unread threads" }),
   ).toBeTruthy();
-  expect(
-    slot.getByRole("switch", { name: "Advance after sending" }),
-  ).toBeTruthy();
+  expect(slot.getByRole("switch", { name: "Show Auto toggle" })).toBeTruthy();
 });
 
 it("describes the recent-thread window it is set to", async () => {
