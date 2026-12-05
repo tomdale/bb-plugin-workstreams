@@ -21,9 +21,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button.tsx";
-import { usePortalScopeProps } from "../../../lib/portal-scope.ts";
+import { ImageLightbox } from "./ImageLightbox.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
   isCommitHash,
@@ -2040,8 +2039,8 @@ function ImagesModule({
   path: string;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
-  const portalScope = usePortalScopeProps();
   const rootRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLButtonElement | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -2060,27 +2059,19 @@ function ImagesModule({
     : null;
 
   useEffect(() => {
-    if (activeIndex === null) return;
-    if (viewable.length === 0) {
+    if (activeIndex !== null && viewable.length === 0) {
       setActiveIndex(null);
-      return;
     }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActiveIndex(null);
-      if (event.key === "ArrowRight") {
-        setActiveIndex((prev) =>
-          prev === null ? null : (prev + 1) % viewable.length,
-        );
-      }
-      if (event.key === "ArrowLeft") {
-        setActiveIndex((prev) =>
-          prev === null ? null : (prev - 1 + viewable.length) % viewable.length,
-        );
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
   }, [activeIndex, viewable.length]);
+
+  const closeLightbox = () => {
+    setActiveIndex(null);
+    const trigger = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (trigger?.isConnected) {
+      trigger.focus();
+    }
+  };
 
   const gridClass =
     mod.items.length === 1
@@ -2088,84 +2079,6 @@ function ImagesModule({
       : mod.items.length === 2
         ? "grid-cols-2 @max-[24rem]/doc:grid-cols-1"
         : "grid-cols-3 @max-[24rem]/doc:grid-cols-2";
-
-  const lightbox = active ? (
-    <div
-      {...(contentPane ? portalScope : undefined)}
-      role="dialog"
-      aria-modal="true"
-      aria-label={active.caption}
-      data-doc-image-lightbox=""
-      onClick={() => setActiveIndex(null)}
-      className={
-        contentPane
-          ? "absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] bg-surface-scrim p-6"
-          : "fixed inset-0 z-[60] flex items-center justify-center bg-surface-scrim p-6"
-      }
-    >
-      <div
-        onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[min(88vh,100%)] max-w-[min(860px,100%)] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg"
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2 text-[12px]">
-          <span className="min-w-0 truncate font-medium text-foreground">
-            {active.caption}
-          </span>
-          <div className="flex shrink-0 items-center gap-2.5">
-            {interactions?.file
-              ? interactions.file({
-                  file: active.file,
-                  label: "Open file",
-                  chip: false,
-                })
-              : null}
-            {viewable.length > 1 ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveIndex((prev) =>
-                      prev === null
-                        ? null
-                        : (prev - 1 + viewable.length) % viewable.length,
-                    )
-                  }
-                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
-                >
-                  Prev
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setActiveIndex((prev) =>
-                      prev === null ? null : (prev + 1) % viewable.length,
-                    )
-                  }
-                  className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-foreground hover:bg-state-hover"
-                >
-                  Next
-                </button>
-              </>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setActiveIndex(null)}
-              className="ws-t-control cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-muted-foreground hover:bg-state-hover hover:text-foreground"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-        <div className="min-h-0 overflow-auto bg-surface-recessed p-4">
-          <img
-            src={active.src}
-            alt={active.alt ?? active.caption}
-            className="mx-auto block max-h-[72vh] w-auto max-w-full rounded-md border border-border"
-          />
-        </div>
-      </div>
-    </div>
-  ) : null;
 
   return (
     <div
@@ -2213,7 +2126,10 @@ function ImagesModule({
             >
               <button
                 type="button"
-                onClick={() => setActiveIndex(viewIdx >= 0 ? viewIdx : 0)}
+                onClick={(event) => {
+                  returnFocusRef.current = event.currentTarget;
+                  setActiveIndex(viewIdx >= 0 ? viewIdx : 0);
+                }}
                 className="block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-surface-recessed p-0 text-left transition-colors hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <img
@@ -2238,11 +2154,25 @@ function ImagesModule({
         })}
       </div>
 
-      {lightbox
-        ? contentPane
-          ? createPortal(lightbox, contentPane)
-          : lightbox
-        : null}
+      {active && activeIndex !== null ? (
+        <ImageLightbox
+          items={viewable}
+          activeIndex={activeIndex}
+          onIndexChange={setActiveIndex}
+          onClose={closeLightbox}
+          contentPane={contentPane}
+          renderFileAction={
+            interactions?.file
+              ? (file) =>
+                  interactions.file!({
+                    file,
+                    label: "Open file",
+                    chip: false,
+                  })
+              : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

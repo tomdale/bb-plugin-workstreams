@@ -1044,4 +1044,112 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "opens the Turn Brief image lightbox in fit mode and zooms tall captures to full size",
+    async ({ page, expect }) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${server.url}#turn-brief`);
+      await page.locator("[data-doc-images] button").first().waitFor();
+
+      // Open the second thumbnail: 1200x2800 tall full-page capture.
+      await page.locator("[data-doc-images] button").nth(1).click();
+      const lightbox = page.locator("[data-doc-image-lightbox]");
+      await lightbox.waitFor();
+
+      const img = lightbox.locator("img");
+
+      // Fit mode scales the tall image into the stage without vertical overflow.
+      await expect
+        .poll(async () =>
+          img.evaluate((el: HTMLImageElement) => el.naturalHeight),
+        )
+        .toBe(2800);
+
+      const fitMetrics = await page.evaluate(() => {
+        const dialog = document.querySelector("[data-doc-image-lightbox]")!;
+        const s = dialog.querySelector<HTMLElement>("[data-doc-image-stage]")!;
+        const i = dialog.querySelector<HTMLImageElement>("img")!;
+        const zoomText =
+          dialog.querySelector("[data-doc-image-zoom]")?.textContent ?? "";
+        return {
+          mode: i.dataset.docImageZoomMode,
+          renderedWidth: Math.round(i.getBoundingClientRect().width),
+          renderedHeight: Math.round(i.getBoundingClientRect().height),
+          stageHeight: s.clientHeight,
+          scrollHeight: s.scrollHeight,
+          zoomText,
+        };
+      });
+      expect(fitMetrics.mode).toBe("fit");
+      expect(fitMetrics.renderedHeight).toBeLessThanOrEqual(
+        fitMetrics.stageHeight,
+      );
+      expect(fitMetrics.renderedWidth).toBeLessThan(1200);
+      expect(fitMetrics.zoomText).toMatch(/^\d+%$/);
+
+      // Clicking the image toggles to 100% full size (1200x2800) and scrolls.
+      await img.click();
+      const fullMetrics = await page.evaluate(() => {
+        const dialog = document.querySelector("[data-doc-image-lightbox]")!;
+        const s = dialog.querySelector<HTMLElement>("[data-doc-image-stage]")!;
+        const i = dialog.querySelector<HTMLImageElement>("img")!;
+        const zoomText =
+          dialog.querySelector("[data-doc-image-zoom]")?.textContent ?? "";
+        return {
+          mode: i.dataset.docImageZoomMode,
+          renderedWidth: Math.round(i.getBoundingClientRect().width),
+          renderedHeight: Math.round(i.getBoundingClientRect().height),
+          stageHeight: s.clientHeight,
+          scrollHeight: s.scrollHeight,
+          zoomText,
+        };
+      });
+      expect(fullMetrics.mode).toBe("zoomed");
+      expect(fullMetrics.zoomText).toBe("100%");
+      expect(fullMetrics.renderedWidth).toBe(1200);
+      expect(fullMetrics.renderedHeight).toBe(2800);
+      expect(fullMetrics.scrollHeight).toBeGreaterThan(2800);
+
+      // Clicking Fit returns to fit mode.
+      await lightbox.getByRole("button", { name: "Fit", exact: true }).click();
+      expect(await img.getAttribute("data-doc-image-zoom-mode")).toBe("fit");
+      expect(Math.round((await img.boundingBox())!.height)).toBeLessThanOrEqual(
+        fitMetrics.stageHeight,
+      );
+
+      // Switching to the compact 420x280 image resets zoom and disables Full size (already 100%).
+      await lightbox.getByRole("button", { name: "Next", exact: true }).click();
+      await expect
+        .poll(async () =>
+          img.evaluate((el: HTMLImageElement) => el.naturalWidth),
+        )
+        .toBe(420);
+      expect(
+        await lightbox
+          .getByRole("button", { name: "Full size", exact: true })
+          .isDisabled(),
+      ).toBe(true);
+      // Clicking the small image still zooms to 200% (840px wide).
+      await img.click();
+      expect(
+        await lightbox.locator("[data-doc-image-zoom]").textContent(),
+      ).toBe("200%");
+      expect(Math.round((await img.boundingBox())!.width)).toBe(840);
+
+      // Narrow mobile viewport wraps toolbar controls inside the dialog without clipping Close.
+      await page.setViewportSize({ width: 390, height: 844 });
+      const overflow = await page.evaluate(() => {
+        const dialog = document.querySelector<HTMLElement>(
+          "[data-doc-image-lightbox] > div",
+        )!;
+        const dialogRight = dialog.getBoundingClientRect().right;
+        return [...dialog.querySelectorAll("button")].filter(
+          (btn) => btn.getBoundingClientRect().right > dialogRight + 0.5,
+        ).length;
+      });
+      expect(overflow).toBe(0);
+    },
+    60_000,
+  );
 });

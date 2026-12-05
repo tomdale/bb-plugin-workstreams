@@ -1,9 +1,187 @@
-import { DocumentView } from "../../src/app/postTurn/DocumentView";
+import {
+  DocumentInteractionsContext,
+  DocumentView,
+  type DocumentInteractions,
+} from "../../src/app/postTurn/DocumentView";
 import type { BriefDocument } from "../../src/domain/postTurn/document";
 import { LiveExample, Variant, Variants } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 const COPY = { label: "Copy", icon: null };
+
+function gallerySvgImage(
+  width: number,
+  height: number,
+  title: string,
+  subtitle: string,
+  rows: readonly { label: string; value: string }[],
+): string {
+  const rowMarkup = rows
+    .map(
+      (row, index) => `
+        <g transform="translate(64, ${248 + index * 116})">
+          <line x1="0" y1="0" x2="${width - 128}" y2="0" stroke="#262c36" stroke-width="2" />
+          <text x="0" y="42" fill="#9da7b3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="22" font-weight="500">${row.label}</text>
+          <text x="0" y="78" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24" font-weight="600">${row.value}</text>
+        </g>`,
+    )
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <rect width="${width}" height="${height}" fill="#14181e" />
+    <line x1="64" y1="96" x2="${width - 64}" y2="96" stroke="#7c5cff" stroke-width="4" />
+    <text x="64" y="152" fill="#f0f6fc" font-family="ui-sans-serif, system-ui, sans-serif" font-size="38" font-weight="600">${title}</text>
+    <text x="64" y="196" fill="#9da7b3" font-family="ui-sans-serif, system-ui, sans-serif" font-size="24">${subtitle}</text>
+    ${rowMarkup}
+  </svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
+  "captures/desktop-dark.png": gallerySvgImage(
+    1600,
+    960,
+    "Turn Brief desktop layout",
+    "1600 x 960 capture at 2x density",
+    [
+      { label: "Header", value: "Top rule aligned with document body" },
+      { label: "Spacing", value: "Consistent 20px module rhythm" },
+      { label: "Contrast", value: "4.8:1 muted accent on dark surface" },
+      { label: "Controls", value: "Fit and 100% zoom toolbar" },
+    ],
+  ),
+  "captures/full-page-scroll.png": gallerySvgImage(
+    1200,
+    2800,
+    "Workstreams design token reference",
+    "1200 x 2800 tall capture",
+    [
+      {
+        label: "--ws-accent-strong",
+        value: "High-contrast workstream text emphasis",
+      },
+      {
+        label: "--ws-accent",
+        value: "Primary workstream hue on thread surfaces",
+      },
+      {
+        label: "--ws-accent-muted",
+        value: "Inline uppercase Turn Brief eyebrow tint",
+      },
+      {
+        label: "--ws-accent-rule",
+        value: "2px top masthead rule mixed 55% with border",
+      },
+      {
+        label: "--ws-accent-hairline",
+        value: "Subtle 18% bottom header divider",
+      },
+      {
+        label: "--ws-accent-surface",
+        value: "8% accent wash for recommended comparison rows",
+      },
+      {
+        label: "--ws-complete-text",
+        value: "Completed status label and passing checks",
+      },
+      {
+        label: "--ws-blocked-text",
+        value: "Blocked status label and failing checks",
+      },
+      {
+        label: "--ws-waiting-text",
+        value: "Waiting status label for async checks",
+      },
+      {
+        label: "--ws-needs-input-text",
+        value: "Attention status label when waiting on reply",
+      },
+      {
+        label: "--ws-t-eyebrow",
+        value: "11px semibold uppercase tracked 0.05em",
+      },
+      {
+        label: "--ws-t-h1",
+        value: "20px Turn Brief headline with balanced wrapping",
+      },
+      {
+        label: "--ws-t-h2",
+        value: "14px module title aligned with body measure",
+      },
+      {
+        label: "--ws-t-body",
+        value: "13px primary reading copy at 20px line height",
+      },
+      {
+        label: "--ws-t-detail",
+        value: "12px supporting detail and key-value rows",
+      },
+      {
+        label: "--ws-t-control",
+        value: "12px medium trimmed button and control labels",
+      },
+      {
+        label: "--ws-t-label",
+        value: "11px captions, row labels, and table headers",
+      },
+      {
+        label: "--ws-t-code",
+        value: "Monospace code spans, paths, and commit hashes",
+      },
+      {
+        label: "--ws-space-module",
+        value: "20px vertical rhythm between brief modules",
+      },
+      {
+        label: "--ws-radius-md",
+        value: "6px corner radius on frames and controls",
+      },
+    ],
+  ),
+  "captures/compact-preview.png": gallerySvgImage(
+    420,
+    280,
+    "Compact badge",
+    "420 x 280 capture",
+    [],
+  ),
+};
+
+const IMAGE_GALLERY_INTERACTIONS: DocumentInteractions = {
+  imageSrc: (file) => GALLERY_BRIEF_IMAGES[file] ?? null,
+};
+
+const verificationImagesBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "UI shipped",
+    headline: "Turn Brief image gallery opens a zoomable full-size lightbox",
+  },
+  lead: "Click any thumbnail to inspect it fitted to the pane, then click the image or Full size to inspect at 100% with drag-to-pan.",
+  modules: [
+    {
+      type: "images",
+      title: "Rendered captures",
+      items: [
+        {
+          file: "captures/desktop-dark.png",
+          caption: "Desktop layout",
+          alt: "Desktop Turn Brief layout capture",
+        },
+        {
+          file: "captures/full-page-scroll.png",
+          caption: "Full-page token audit",
+          alt: "Tall full-page token audit capture",
+        },
+        {
+          file: "captures/compact-preview.png",
+          caption: "Compact badge",
+          alt: "Compact badge capture smaller than viewport",
+        },
+      ],
+    },
+  ],
+};
 
 const channelThreadBrief: BriefDocument = {
   version: 2,
@@ -562,6 +740,32 @@ const draftAndClosedPrBrief: BriefDocument = {
 function TurnBriefExample() {
   return (
     <div className="space-y-8">
+      <LiveExample
+        name="Verification image gallery and zoom lightbox"
+        sources={[
+          "src/app/postTurn/ImageLightbox.tsx",
+          "src/app/postTurn/DocumentView.tsx",
+        ]}
+      >
+        <Variants minWidth="100%">
+          <Variant label="Thumbnail strip with wide, tall, and compact captures">
+            <div className="max-w-[700px]">
+              <DocumentInteractionsContext.Provider
+                value={IMAGE_GALLERY_INTERACTIONS}
+              >
+                <DocumentView
+                  document={verificationImagesBrief}
+                  workstream={{
+                    name: "Workstreams",
+                    color: { hue: 265, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </DocumentInteractionsContext.Provider>
+            </div>
+          </Variant>
+        </Variants>
+      </LiveExample>
       <LiveExample
         name="Audit findings, lists, and key-value rows"
         sources={[
