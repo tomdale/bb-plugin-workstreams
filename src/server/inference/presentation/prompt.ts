@@ -62,7 +62,7 @@ Cold-reentry orientation (header):
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`pull_request\`, \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\`, \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
 - Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
@@ -109,7 +109,7 @@ Inline formatting in text fields:
 - Write every GitHub pull request reference using the canonical link \`[owner/repo#number](https://github.com/owner/repo/pull/number)\` (using each PR's exact \`ref\` and \`url\` from \`linkedPullRequests\` or \`response\`, drawn as a clickable PR chip). Never write bare \`PR #123\`, \`PR 123\`, \`#123\`, \`repo#123\`, bare PR URLs, or a redundant "PR" immediately before the link.
 
 Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actually happened; total JSON <= ${BRIEF_LIMITS.chars.toLocaleString("en-US")} chars):
-- \`excerpt\`: verbatim artifact or snippet rendered always-open with a Copy button (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, optional \`source\`):
+- \`excerpt\`: verbatim artifact or snippet rendered with a Copy button (\`label\` <= ${BRIEF_LIMITS.excerptLabel}, optional \`source\`, \`collapsed\`: pass \`false\` to keep primary artifacts open—drafted outbound quotes, proposed diffs awaiting approval, error stacks—and \`true\` for secondary or reference diffs and code snippets that support a summary without needing to expand by default):
   - \`format: "quote"\`: drafted Slack reply/DM, email, PR review comment, Linear/issue update, or verbatim policy/doc quote rendered in proportional prose (1–${BRIEF_LIMITS.excerptQuoteParagraphs} \`paragraphs\`, <= ${BRIEF_LIMITS.excerptQuoteParagraph} chars each). Keep paragraphs clean and unquoted for direct copy/send.
   - \`format: "code"\`: syntax-highlighted code, SQL, config, CLI output, or error stack (\`code\` <= ${BRIEF_LIMITS.excerptCode}, optional \`language\` such as "ts", "tsx", "sql", "json", "sh", optional 1-based \`startLine\`, and up to ${BRIEF_LIMITS.excerptAnnotations} inline \`annotations\` calling out specific line numbers with \`tone\` "info"|"warning"|"bug"|"win").
   - \`format: "diff"\`: exact compact diff using either a unified patch in \`code\` or short \`before\`/\`after\` strings, with optional \`language\`, \`startLine\`, and inline \`annotations\`.
@@ -152,7 +152,7 @@ A step-by-step plan proposed for user approval before any work starts takes \`ki
 - Workstreams draws an Approve button that sends "Approved."; do not repeat the approval prompt.
 - \`replies\` are up to ${DOCUMENT_LIMITS.replies} short plain-text replies the user might send instead of approving (no Markdown), or [].
 
-Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended, and [] to omit optional arrays.`;
+Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt starts expanded, and [] to omit optional arrays.`;
 
 const BRIEF_MODULE_VARIANTS = [
   {
@@ -342,6 +342,7 @@ const BRIEF_MODULE_VARIANTS = [
       "sourceEndLine",
       "sourceUrl",
       "sourceLabel",
+      "collapsed",
     ],
     properties: {
       type: { type: "string", const: "excerpt" },
@@ -375,6 +376,7 @@ const BRIEF_MODULE_VARIANTS = [
       sourceEndLine: { type: "integer" },
       sourceUrl: { type: "string" },
       sourceLabel: { type: "string" },
+      collapsed: { type: "boolean" },
     },
   },
   {
@@ -1079,6 +1081,7 @@ function normalizeBriefModule(
             })()
           : undefined;
       const label = typeof m.label === "string" ? parse(m.label) : m.label;
+      const collapsed = m.collapsed === true ? true : undefined;
 
       if (format === "quote") {
         // Keep drafted outbound text verbatim (no shorthand PR rewriting) so
@@ -1100,6 +1103,7 @@ function normalizeBriefModule(
           label,
           ...(paragraphs && paragraphs.length > 0 ? { paragraphs } : {}),
           ...(source ? { source } : {}),
+          ...(collapsed ? { collapsed } : {}),
         };
       }
 
@@ -1156,6 +1160,7 @@ function normalizeBriefModule(
               : {}),
           ...(annotations ? { annotations } : {}),
           ...(source ? { source } : {}),
+          ...(collapsed ? { collapsed } : {}),
         };
       }
 
@@ -1167,6 +1172,7 @@ function normalizeBriefModule(
         code: m.code,
         ...(annotations ? { annotations } : {}),
         ...(source ? { source } : {}),
+        ...(collapsed ? { collapsed } : {}),
       };
     }
     case "caveat": {

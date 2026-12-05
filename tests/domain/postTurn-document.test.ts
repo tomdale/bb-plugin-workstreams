@@ -1184,6 +1184,7 @@ describe("checkBriefCompleteness", () => {
             line: 1495,
             endLine: 1496,
           },
+          collapsed: true,
         },
         {
           type: "excerpt",

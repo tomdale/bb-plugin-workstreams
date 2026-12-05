@@ -692,6 +692,7 @@ describe("runPresentation", () => {
             sourceEndLine: 0,
             sourceUrl: "",
             sourceLabel: "",
+            collapsed: true,
           },
           {
             type: "excerpt",
@@ -709,6 +710,7 @@ describe("runPresentation", () => {
             sourceEndLine: 0,
             sourceUrl: "https://github.com/org/repo/pull/42",
             sourceLabel: "org/repo#42",
+            collapsed: false,
           },
         ],
       },
@@ -760,6 +762,7 @@ describe("runPresentation", () => {
             text: "Removes outer card wrapper.",
           },
         ],
+        collapsed: true,
       },
       {
         type: "excerpt",

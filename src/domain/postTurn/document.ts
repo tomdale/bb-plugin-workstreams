@@ -471,6 +471,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     paragraphs: z.array(richText).min(1).optional(),
     annotations: z.array(excerptAnnotation).min(1).optional(),
     source: findingLocation.optional(),
+    collapsed: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal("caveat"),

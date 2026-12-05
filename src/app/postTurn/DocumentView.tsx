@@ -1726,14 +1726,54 @@ function ExcerptModule({
   const sourceUrl = mod.source && "url" in mod.source ? mod.source : null;
   const family = resolveHighlightFamily(mod.language, sourceFile?.file);
   const baseLine = mod.startLine ?? sourceFile?.line ?? 1;
+  const collapsed = mod.collapsed === true;
 
-  const header = (
-    <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
+  const diffRows =
+    format === "diff"
+      ? buildExcerptDiffRows({
+          code: mod.code,
+          before: mod.before,
+          after: mod.after,
+          startLine: baseLine,
+        })
+      : null;
+  const diffStats = diffRows
+    ? diffRows.reduce(
+        (acc, row) => {
+          if (row.kind === "add") acc.additions += 1;
+          else if (row.kind === "remove") acc.deletions += 1;
+          return acc;
+        },
+        { additions: 0, deletions: 0 },
+      )
+    : null;
+
+  const headerContent = (
+    <>
       <span className="ws-t-label min-w-0 flex-1 truncate text-(--ws-brief-ws,var(--muted-foreground))">
         <Rich text={mod.label} />
       </span>
+      {collapsed &&
+      diffStats &&
+      (diffStats.additions > 0 || diffStats.deletions > 0) ? (
+        <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
+          {diffStats.additions > 0 ? (
+            <span className="text-(--ws-complete-text)">
+              +{diffStats.additions}
+            </span>
+          ) : null}
+          {diffStats.deletions > 0 ? (
+            <span className="text-(--ws-failed-text)">
+              -{diffStats.deletions}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
       {sourceFile ? (
-        <span className="ws-t-label min-w-0 max-w-[50%] truncate">
+        <span
+          className="ws-t-label min-w-0 max-w-[50%] truncate"
+          onClick={collapsed ? (event) => event.stopPropagation() : undefined}
+        >
           <InlineFileLink
             file={sourceFile.file}
             label={
@@ -1749,132 +1789,153 @@ function ExcerptModule({
           />
         </span>
       ) : sourceUrl ? (
-        <span className="ws-t-label min-w-0 max-w-[50%] truncate">
+        <span
+          className="ws-t-label min-w-0 max-w-[50%] truncate"
+          onClick={collapsed ? (event) => event.stopPropagation() : undefined}
+        >
           <InlineUrlLink url={sourceUrl.url} label={sourceUrl.label} />
         </span>
       ) : null}
-      {copy}
-    </div>
+      {copy ? (
+        collapsed ? (
+          <span onClick={(event) => event.stopPropagation()}>{copy}</span>
+        ) : (
+          copy
+        )
+      ) : null}
+    </>
   );
 
-  if (format === "quote") {
+  const wrap = (body: ReactNode, attrs: Record<string, string>): ReactNode => {
+    if (collapsed) {
+      return (
+        <details
+          {...{ [PATH]: path, ...attrs }}
+          data-doc-excerpt=""
+          data-doc-excerpt-format={format}
+          data-doc-excerpt-collapsed=""
+          data-brief-boxed=""
+          className="group/excerpt min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
+        >
+          <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-3 py-1.5 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-open/excerpt:border-b group-open/excerpt:border-border/60 [&::-webkit-details-marker]:hidden">
+            {headerContent}
+          </summary>
+          {body}
+        </details>
+      );
+    }
     return (
       <div
-        {...{ [PATH]: path }}
+        {...{ [PATH]: path, ...attrs }}
         data-doc-excerpt=""
-        data-doc-excerpt-format="quote"
+        data-doc-excerpt-format={format}
         data-brief-boxed=""
         className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
       >
-        {header}
-        <blockquote
-          data-doc-excerpt-quote=""
-          className="ws-t-body m-0 flex flex-col gap-3 px-3.5 py-3 text-foreground"
-        >
-          {(mod.paragraphs ?? []).map((paragraph, i) => (
-            <p
-              key={i}
-              {...{ [PATH]: `${path}.paragraphs[${i}]` }}
-              className="m-0 max-w-[58ch] whitespace-pre-wrap [text-wrap:pretty]"
-            >
-              <Rich text={paragraph} />
-            </p>
-          ))}
-        </blockquote>
+        <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
+          {headerContent}
+        </div>
+        {body}
       </div>
+    );
+  };
+
+  if (format === "quote") {
+    return wrap(
+      <blockquote
+        data-doc-excerpt-quote=""
+        className="ws-t-body m-0 flex flex-col gap-3 px-3.5 py-3 text-foreground"
+      >
+        {(mod.paragraphs ?? []).map((paragraph, i) => (
+          <p
+            key={i}
+            {...{ [PATH]: `${path}.paragraphs[${i}]` }}
+            className="m-0 max-w-[58ch] whitespace-pre-wrap [text-wrap:pretty]"
+          >
+            <Rich text={paragraph} />
+          </p>
+        ))}
+      </blockquote>,
+      {},
     );
   }
 
   if (format === "diff") {
-    const rows = buildExcerptDiffRows({
-      code: mod.code,
-      before: mod.before,
-      after: mod.after,
-      startLine: baseLine,
-    });
+    const rows = diffRows ?? [];
     const renderedAnnotations = new Set<ExcerptAnnotation>();
-    return (
+    return wrap(
       <div
-        {...{ [PATH]: path }}
-        data-doc-code=""
-        data-doc-excerpt=""
-        data-doc-excerpt-format="diff"
-        data-brief-boxed=""
-        className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
+        data-doc-scroll=""
+        data-doc-diff=""
+        tabIndex={0}
+        className="ws-t-code-dense overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        {header}
-        <div
-          data-doc-scroll=""
-          data-doc-diff=""
-          tabIndex={0}
-          className="ws-t-code-dense overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          {rows.map((row, i) => {
-            const targetLine = row.newLine ?? row.oldLine;
-            const rowBg =
-              row.kind === "remove"
-                ? "bg-(--ws-failed-surface)"
-                : row.kind === "add"
-                  ? "bg-(--ws-complete-surface)"
-                  : "";
-            const sign =
-              row.kind === "remove" ? "-" : row.kind === "add" ? "+" : " ";
-            const signClass =
-              row.kind === "remove"
-                ? "text-(--ws-failed-text)"
-                : row.kind === "add"
-                  ? "text-(--ws-complete-text)"
-                  : "text-muted-foreground";
-            const notes =
-              targetLine !== undefined && row.kind !== "remove"
-                ? annotationsEndingAt(mod.annotations, targetLine).filter(
-                    (ann) => !renderedAnnotations.has(ann),
-                  )
-                : [];
-            notes.forEach((ann) => renderedAnnotations.add(ann));
-            return (
-              <div key={i}>
-                <div
-                  data-diff-line={row.kind}
-                  className={`flex whitespace-pre pr-3 ${rowBg}`}
+        {rows.map((row, i) => {
+          const targetLine = row.newLine ?? row.oldLine;
+          const rowBg =
+            row.kind === "remove"
+              ? "bg-(--ws-failed-surface)"
+              : row.kind === "add"
+                ? "bg-(--ws-complete-surface)"
+                : "";
+          const sign =
+            row.kind === "remove" ? "-" : row.kind === "add" ? "+" : " ";
+          const signClass =
+            row.kind === "remove"
+              ? "text-(--ws-failed-text)"
+              : row.kind === "add"
+                ? "text-(--ws-complete-text)"
+                : "text-muted-foreground";
+          const notes =
+            targetLine !== undefined && row.kind !== "remove"
+              ? annotationsEndingAt(mod.annotations, targetLine).filter(
+                  (ann) => !renderedAnnotations.has(ann),
+                )
+              : [];
+          notes.forEach((ann) => renderedAnnotations.add(ann));
+          return (
+            <div key={i}>
+              <div
+                data-diff-line={row.kind}
+                className={`flex whitespace-pre pr-3 ${rowBg}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="ws-t-micro w-11 shrink-0 select-none pr-2 text-right leading-(--ws-t-code-dense-lh) text-muted-foreground"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="ws-t-micro w-11 shrink-0 select-none pr-2 text-right leading-(--ws-t-code-dense-lh) text-muted-foreground"
-                  >
-                    {targetLine ?? ""}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={`w-4 shrink-0 select-none text-center ${signClass}`}
-                  >
-                    {sign}
-                  </span>
-                  <span className="min-w-0 flex-1 text-foreground">
-                    <HighlightedCodeLine text={row.text} family={family} />
-                  </span>
-                </div>
-                {notes.map((ann, j) => (
-                  <ExcerptAnnotationBand
-                    key={j}
-                    annotation={ann}
-                    indentClass="pl-15"
-                  />
-                ))}
+                  {targetLine ?? ""}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`w-4 shrink-0 select-none text-center ${signClass}`}
+                >
+                  {sign}
+                </span>
+                <span className="min-w-0 flex-1 text-foreground">
+                  <HighlightedCodeLine text={row.text} family={family} />
+                </span>
               </div>
-            );
-          })}
-          {mod.annotations
-            ?.filter((ann) => !renderedAnnotations.has(ann))
-            .map((ann, j) => (
-              <ExcerptAnnotationBand
-                key={`extra-${j}`}
-                annotation={ann}
-                indentClass="pl-15"
-              />
-            ))}
-        </div>
-      </div>
+              {notes.map((ann, j) => (
+                <ExcerptAnnotationBand
+                  key={j}
+                  annotation={ann}
+                  indentClass="pl-15"
+                />
+              ))}
+            </div>
+          );
+        })}
+        {mod.annotations
+          ?.filter((ann) => !renderedAnnotations.has(ann))
+          .map((ann, j) => (
+            <ExcerptAnnotationBand
+              key={`extra-${j}`}
+              annotation={ann}
+              indentClass="pl-15"
+            />
+          ))}
+      </div>,
+      { "data-doc-code": "" },
     );
   }
 
@@ -1883,85 +1944,76 @@ function ExcerptModule({
     mod.startLine !== undefined || (mod.annotations?.length ?? 0) > 0;
   const shouldRenderLines = showGutter || family !== "plain";
 
-  return (
-    <div
-      {...{ [PATH]: path }}
-      data-doc-code=""
-      data-doc-excerpt=""
-      data-doc-excerpt-format="code"
-      data-brief-boxed=""
-      className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
-    >
-      {header}
-      {shouldRenderLines ? (
-        <div
-          data-doc-scroll=""
-          tabIndex={0}
-          className="ws-t-code overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          {(() => {
-            const rendered = new Set<ExcerptAnnotation>();
-            const lines = rawCode.replace(/\r\n/g, "\n").split("\n");
-            return (
-              <>
-                {lines.map((line, i) => {
-                  const lineNum = baseLine + i;
-                  const covering = annotationCovering(mod.annotations, lineNum);
-                  const ending = annotationsEndingAt(mod.annotations, lineNum);
-                  ending.forEach((ann) => rendered.add(ann));
-                  const lineBg = covering
-                    ? EXCERPT_ANNOTATION_STYLE[covering.tone ?? "info"].lineBg
-                    : "";
-                  return (
-                    <div key={i}>
-                      <div
-                        className={`flex whitespace-pre pr-3 ${showGutter ? "" : "pl-3"} ${lineBg}`}
-                      >
-                        {showGutter ? (
-                          <span
-                            aria-hidden="true"
-                            className="ws-t-micro w-10 shrink-0 select-none pr-3 text-right leading-(--ws-t-code-lh) text-muted-foreground"
-                          >
-                            {lineNum}
-                          </span>
-                        ) : null}
-                        <span className="min-w-0 flex-1 text-foreground">
-                          <HighlightedCodeLine text={line} family={family} />
+  return wrap(
+    shouldRenderLines ? (
+      <div
+        data-doc-scroll=""
+        tabIndex={0}
+        className="ws-t-code overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        {(() => {
+          const rendered = new Set<ExcerptAnnotation>();
+          const lines = rawCode.replace(/\r\n/g, "\n").split("\n");
+          return (
+            <>
+              {lines.map((line, i) => {
+                const lineNum = baseLine + i;
+                const covering = annotationCovering(mod.annotations, lineNum);
+                const ending = annotationsEndingAt(mod.annotations, lineNum);
+                ending.forEach((ann) => rendered.add(ann));
+                const lineBg = covering
+                  ? EXCERPT_ANNOTATION_STYLE[covering.tone ?? "info"].lineBg
+                  : "";
+                return (
+                  <div key={i}>
+                    <div
+                      className={`flex whitespace-pre pr-3 ${showGutter ? "" : "pl-3"} ${lineBg}`}
+                    >
+                      {showGutter ? (
+                        <span
+                          aria-hidden="true"
+                          className="ws-t-micro w-10 shrink-0 select-none pr-3 text-right leading-(--ws-t-code-lh) text-muted-foreground"
+                        >
+                          {lineNum}
                         </span>
-                      </div>
-                      {ending.map((ann, j) => (
-                        <ExcerptAnnotationBand
-                          key={j}
-                          annotation={ann}
-                          indentClass={showGutter ? "pl-10" : "pl-3"}
-                        />
-                      ))}
+                      ) : null}
+                      <span className="min-w-0 flex-1 text-foreground">
+                        <HighlightedCodeLine text={line} family={family} />
+                      </span>
                     </div>
-                  );
-                })}
-                {mod.annotations
-                  ?.filter((ann) => !rendered.has(ann))
-                  .map((ann, j) => (
-                    <ExcerptAnnotationBand
-                      key={`extra-${j}`}
-                      annotation={ann}
-                      indentClass={showGutter ? "pl-10" : "pl-3"}
-                    />
-                  ))}
-              </>
-            );
-          })()}
-        </div>
-      ) : (
-        <pre
-          data-doc-scroll=""
-          tabIndex={0}
-          className="ws-t-code m-0 overflow-x-auto px-3 py-2.5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          <code>{rawCode}</code>
-        </pre>
-      )}
-    </div>
+                    {ending.map((ann, j) => (
+                      <ExcerptAnnotationBand
+                        key={j}
+                        annotation={ann}
+                        indentClass={showGutter ? "pl-10" : "pl-3"}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+              {mod.annotations
+                ?.filter((ann) => !rendered.has(ann))
+                .map((ann, j) => (
+                  <ExcerptAnnotationBand
+                    key={`extra-${j}`}
+                    annotation={ann}
+                    indentClass={showGutter ? "pl-10" : "pl-3"}
+                  />
+                ))}
+            </>
+          );
+        })()}
+      </div>
+    ) : (
+      <pre
+        data-doc-scroll=""
+        tabIndex={0}
+        className="ws-t-code m-0 overflow-x-auto px-3 py-2.5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <code>{rawCode}</code>
+      </pre>
+    ),
+    { "data-doc-code": "" },
   );
 }
 

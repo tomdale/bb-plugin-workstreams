@@ -1210,6 +1210,52 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     ).not.toBeNull();
   });
 
+  it("renders collapsed excerpts inside a closed details disclosure with diffstats for diff excerpts", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Updated prompt rules" },
+      modules: [
+        {
+          type: "excerpt",
+          format: "diff",
+          label: "Presentation prompt",
+          language: "ts",
+          before: "Keep every substantive truth.",
+          after: "Preserve concrete specifics.\nNever use vague umbrellas.",
+          collapsed: true,
+        },
+        {
+          type: "excerpt",
+          format: "diff",
+          label: "Expanded diff",
+          language: "ts",
+          before: "old",
+          after: "new",
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-excerpt]").length).toBe(2),
+    );
+    const collapsed = target.querySelector<HTMLDetailsElement>(
+      "details[data-doc-excerpt-collapsed]",
+    );
+    expect(collapsed).not.toBeNull();
+    expect(collapsed?.open).toBe(false);
+    const summary = collapsed?.querySelector("summary");
+    expect(summary?.textContent).toContain("Presentation prompt");
+    expect(summary?.textContent).toContain("+2");
+    expect(summary?.textContent).toContain("-1");
+
+    const openDiff = target.querySelector(
+      'div[data-doc-excerpt-format="diff"]:not([data-doc-excerpt-collapsed])',
+    );
+    expect(openDiff).not.toBeNull();
+  });
+
   it("preserves single newlines in quote excerpts and copies clean multi-line text", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", {
