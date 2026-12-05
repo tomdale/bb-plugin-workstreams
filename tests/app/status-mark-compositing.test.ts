@@ -16,6 +16,10 @@ const reference = `
     align-self: auto;
     margin-top: 0;
     white-space: normal;
+    /* Promote the reference onto a composited layer so Linux Skia uses the same
+       grayscale text antialiasing as the composited candidate strip instead of
+       RGB subpixel LCD rendering. */
+    transform: translateZ(0);
     animation-name: ws-braille-reference;
   }
   @keyframes ws-braille-reference {
