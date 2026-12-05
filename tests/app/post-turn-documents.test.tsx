@@ -1992,15 +1992,27 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
           baseBranch: "main",
           body: "Moves retry scheduling into a per-endpoint queue.",
         },
+        {
+          type: "pull_request",
+          repository: "northstar/worker",
+          number: 1204,
+          url: "https://github.com/northstar/worker/pull/1204",
+          title: "Bound background compaction batch size",
+          state: "open",
+          author: "sam-lee",
+          headBranch: "sam/compaction-batches",
+          baseBranch: "main",
+          body: "Compaction currently scans every pending partition in a single transaction, which holds locks across slow disks and delays concurrent readers whenever a backlog builds up after a regional failover. This change breaks each compaction pass into fixed-size batches with a short yield between batches so foreground queries keep steady tail latency without delaying overall catch-up work.",
+        },
       ],
     };
 
     const { slot } = mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
-      expect(target.querySelectorAll("[data-doc-pull-request]").length).toBe(2),
+      expect(target.querySelectorAll("[data-doc-pull-request]").length).toBe(3),
     );
 
-    const [openCard, mergedCard] = Array.from(
+    const [openCard, mergedCard, singleLongCard] = Array.from(
       target.querySelectorAll<HTMLElement>("[data-doc-pull-request]"),
     );
 
@@ -2036,15 +2048,20 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       openCard!.querySelector("[data-ghpr-labels]")?.textContent,
     ).toContain("database");
 
-    // Long description collapses initially and expands on toggle.
+    // Long description collapses initially with a gradient fade and expands on toggle.
     const toggle =
       openCard!.querySelector<HTMLButtonElement>("[data-ghpr-toggle]");
     expect(toggle).not.toBeNull();
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(openCard!.querySelector("[data-ghpr-fade]")).not.toBeNull();
     expect(openCard!.textContent).not.toContain("DROP INDEX CONCURRENTLY");
     fireEvent.click(toggle!);
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(openCard!.querySelector("[data-ghpr-fade]")).toBeNull();
     expect(openCard!.textContent).toContain("DROP INDEX CONCURRENTLY");
+    fireEvent.click(toggle!);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(openCard!.querySelector("[data-ghpr-fade]")).not.toBeNull();
 
     // Clicking Open on GitHub opens the canonical PR URL.
     const openLink = openCard!.querySelector<HTMLAnchorElement>(
@@ -2066,6 +2083,18 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       mergedCard!.querySelector("[data-ghpr-meta]")?.textContent,
     ).toContain("merged");
     expect(mergedCard!.querySelector("[data-ghpr-toggle]")).toBeNull();
+    expect(mergedCard!.querySelector("[data-ghpr-fade]")).toBeNull();
+
+    // Long single-paragraph description also renders a fade while clamped.
+    const singleToggle =
+      singleLongCard!.querySelector<HTMLButtonElement>("[data-ghpr-toggle]");
+    expect(singleToggle?.textContent).toBe("Show full description");
+    expect(singleLongCard!.querySelector("[data-ghpr-fade]")).not.toBeNull();
+    expect(singleLongCard!.querySelector(".line-clamp-4")).not.toBeNull();
+    fireEvent.click(singleToggle!);
+    expect(singleToggle?.textContent).toBe("Show less");
+    expect(singleLongCard!.querySelector("[data-ghpr-fade]")).toBeNull();
+    expect(singleLongCard!.querySelector(".line-clamp-4")).toBeNull();
   });
 
   it("retries failed presentation reads after a plugin reload and restores the brief without late-arrival gating", async () => {

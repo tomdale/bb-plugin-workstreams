@@ -2727,6 +2727,7 @@ function PullRequestModule({
     !preview.truncated && (mod.body?.length ?? 0) > PR_BODY_PREVIEW_CHARS;
   const collapsible =
     Boolean(mod.body) && (preview.truncated || longSingleBlock);
+  const truncated = collapsible && !expanded;
   const shownBlocks =
     preview.truncated && !expanded ? preview.blocks : parsedBody;
 
@@ -2891,12 +2892,21 @@ function PullRequestModule({
 
       {shownBlocks.length > 0 ? (
         <div className="ws-ghpr-body-wrap px-3.5 py-2.5">
-          <div
-            className={
-              longSingleBlock && !expanded ? "line-clamp-4" : undefined
-            }
-          >
-            <GitHubBlockList blocks={shownBlocks} />
+          <div className="relative">
+            <div
+              className={
+                longSingleBlock && !expanded ? "line-clamp-4" : undefined
+              }
+            >
+              <GitHubBlockList blocks={shownBlocks} />
+            </div>
+            {truncated ? (
+              <div
+                aria-hidden="true"
+                data-ghpr-fade=""
+                className="ws-ghpr-fade pointer-events-none absolute inset-x-0 bottom-0"
+              />
+            ) : null}
           </div>
           {collapsible ? (
             <button

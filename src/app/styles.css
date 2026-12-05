@@ -2240,6 +2240,16 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-ghpr-body-wrap {
     border-top: 1px solid var(--ws-gh-header-border);
   }
+  .ws-ghpr-fade {
+    height: min(3.5rem, 55%);
+    background: linear-gradient(
+      to bottom,
+      color-mix(in oklab, var(--ws-gh-surface) 0%, transparent) 0%,
+      color-mix(in oklab, var(--ws-gh-surface) 22%, transparent) 35%,
+      color-mix(in oklab, var(--ws-gh-surface) 68%, transparent) 70%,
+      var(--ws-gh-surface) 100%
+    ); /* slop-ok: 1 user requested a gradient fade on truncated PR descriptions */
+  }
   .ws-ghpr-code {
     border-radius: var(--ws-radius-inline);
     padding: 1px 4px;
