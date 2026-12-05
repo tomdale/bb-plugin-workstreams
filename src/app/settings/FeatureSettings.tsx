@@ -218,7 +218,7 @@ export function UpNextSettings() {
       : "Threads keep their place, however recently their turn ended.";
   const advanceToggleDescription = prefs.upNext.showAdvanceToggle
     ? "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card."
-    : "Hides the Auto switch in the Up Next header. You can still toggle Advance after sending from the command palette.";
+    : "Hides the Auto switch in the Up Next header and keeps the current thread open after you start a thread, send a message, or submit a card.";
   return (
     <div className="space-y-3">
       <SettingsSaveError error={error} />

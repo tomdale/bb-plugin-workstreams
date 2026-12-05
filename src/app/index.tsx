@@ -49,7 +49,10 @@ import { registerWorkstreamsThreadActions } from "./thread/threadActions.ts";
 import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
 import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
 import { AdvanceOnSend } from "./upNext/AdvanceOnSend.tsx";
-import { toggleAdvanceOnSend } from "./upNext/advanceOnSend.ts";
+import {
+  isAdvanceOnSendToggleAvailable,
+  toggleAdvanceOnSend,
+} from "./upNext/advanceOnSend.ts";
 import {
   NextUpCommandBridge,
   openNextUpThread,
@@ -262,6 +265,7 @@ export default definePluginApp((app) => {
   app.commands.register({
     id: "toggle-advance-on-send",
     title: "Workstreams: toggle Advance after sending",
+    isAvailable: () => isAdvanceOnSendToggleAvailable(),
     run: () => toggleAdvanceOnSend(),
   });
   // The id stays `toggle-debug-mode` so existing keyboard bindings keep

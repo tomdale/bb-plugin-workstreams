@@ -30,6 +30,11 @@ export function registerAdvanceOnSendToggler(
   };
 }
 
+/** Whether `Workstreams: toggle Advance after sending` can run right now. */
+export function isAdvanceOnSendToggleAvailable(): boolean {
+  return toggleHandler !== null;
+}
+
 /** Toggles Advance after sending on or off via the registered app-wide handler. */
 export function toggleAdvanceOnSend(): void {
   toggleHandler?.();

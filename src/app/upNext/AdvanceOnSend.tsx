@@ -89,23 +89,25 @@ type RecentSubmission = {
 export function AdvanceOnSend() {
   usePrefsRealtime();
   const save = useSavePrefs();
+  const showToggle = usePrefsSelector((prefs) =>
+    prefs ? prefs.upNext.showAdvanceToggle : null,
+  );
   const active = usePrefsSelector((prefs) =>
     prefs ? prefs.upNext.advanceOnSend : null,
   );
   const activeRef = useRef(active);
   activeRef.current = active;
 
-  useEffect(
-    () =>
-      registerAdvanceOnSendToggler(() => {
-        const current = activeRef.current;
-        if (current === null) return;
-        void save({ upNext: { advanceOnSend: !current } }).catch(() => {});
-      }),
-    [save],
-  );
+  useEffect(() => {
+    if (!showToggle) return;
+    return registerAdvanceOnSendToggler(() => {
+      const current = activeRef.current;
+      if (current === null) return;
+      void save({ upNext: { advanceOnSend: !current } }).catch(() => {});
+    });
+  }, [save, showToggle]);
 
-  return active ? <AdvanceOnSendActive /> : null;
+  return showToggle && active ? <AdvanceOnSendActive /> : null;
 }
 
 function AdvanceOnSendActive(): null {

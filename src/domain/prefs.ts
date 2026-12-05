@@ -188,7 +188,10 @@ const GROUPS = {
      * the toggle command.
      */
     advanceOnSend: [z.boolean(), false],
-    /** Show the compact Auto switch in the Up Next header (sidebar and phone Home). */
+    /**
+     * Show the compact Auto switch in the Up Next header (sidebar and phone
+     * Home). Off hides the switch and disables advancing after sending.
+     */
     showAdvanceToggle: [z.boolean(), true],
   },
   threads: {

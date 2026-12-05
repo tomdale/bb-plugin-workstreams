@@ -32,6 +32,7 @@ import {
   RECENT_SUBMIT_GRACE_MS,
 } from "../../src/app/upNext/AdvanceOnSend.tsx";
 import {
+  isAdvanceOnSendToggleAvailable,
   markWorkstreamsInteractionDismissed,
   notifyNewThreadSubmitted,
   notifyThreadSubmitted,
@@ -964,29 +965,84 @@ it("keeps Auto state synced across surfaces and cancels in-flight advances when 
   expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
-it("toggles Advance after sending from the command palette even when the header switch is hidden", async () => {
+it("disables advancing and the toggle command when Show Auto toggle is off in Settings", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mount({
     viewed: "beta",
-    advanceOnSend: false,
+    advanceOnSend: true,
     showAdvanceToggle: false,
     children: <UpNextAdvanceSwitch />,
   });
   expect(
     slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
   ).toBeNull();
+  expect(isAdvanceOnSendToggleAvailable()).toBe(false);
 
+  // Even though upNext.advanceOnSend is true, advancing stays off while the
+  // Show Auto toggle setting is off.
+  await act(async () => notifyThreadSubmitted("beta"));
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // The command palette toggle is a no-op while Show Auto toggle is off.
   await act(async () => toggleAdvanceOnSend());
+  expect(
+    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
+  ).toEqual([]);
+
+  // Re-enabling Show Auto toggle restores the switch, command, and advancing.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: true },
+      }),
+    });
+  });
+  expect(isAdvanceOnSendToggleAvailable()).toBe(true);
+  expect(
+    slot
+      .getByRole("switch", { name: "Advance to Up Next after sending" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+
+  // Turning Show Auto toggle off mid-delay cancels an in-flight advance.
+  await act(async () => notifyThreadSubmitted("beta"));
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: false, advanceOnSend: true },
+      }),
+    });
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Re-enabling Show Auto toggle lets the next send advance.
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({
+        upNext: { showAdvanceToggle: true, advanceOnSend: true },
+      }),
+    });
+  });
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "other" },
   ]);
 
+  // With Show Auto toggle on, the command palette toggles advanceOnSend cleanly.
+  const enabledSlot = await mount({
+    viewed: "beta",
+    advanceOnSend: false,
+    showAdvanceToggle: true,
+    children: <UpNextAdvanceSwitch />,
+  });
+  expect(isAdvanceOnSendToggleAvailable()).toBe(true);
   await act(async () => toggleAdvanceOnSend());
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
-  expect(slot.inspection.navigateCalls).toEqual([
+  expect(enabledSlot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "other" },
   ]);
 });

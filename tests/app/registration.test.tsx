@@ -277,6 +277,7 @@ it("registers the debug UI command under its long-standing id", async () => {
   expect(app.commands).toContainEqual({
     id: "toggle-advance-on-send",
     title: "Workstreams: toggle Advance after sending",
+    isAvailable: expect.any(Function),
     run: expect.any(Function),
   });
 });

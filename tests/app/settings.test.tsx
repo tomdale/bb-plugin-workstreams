@@ -343,7 +343,7 @@ it("describes each Up Next setting as it is set now", async () => {
   ).toBeTruthy();
   expect(
     slot.getByText(
-      "Hides the Auto switch in the Up Next header. You can still toggle Advance after sending from the command palette.",
+      "Hides the Auto switch in the Up Next header and keeps the current thread open after you start a thread, send a message, or submit a card.",
     ),
   ).toBeTruthy();
   // The labels hold still while the lines under them follow the setting.
