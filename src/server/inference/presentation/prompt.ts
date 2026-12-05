@@ -64,7 +64,7 @@ Cold-reentry orientation (header):
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`pull_request\`, \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
 - Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
@@ -144,7 +144,7 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 - \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
-- \`pull_request\`: GitHub pull request provided as task context, rendered in GitHub's PR UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`pullRequestTriggerIncluded\` is NOT true and the user started the thread with a GitHub pull request as task context (for example, a PR review request, CI investigation on a PR, or pasted PR title/description): place it at the front (after \`slack\` if both apply) with \`repository\` (\`owner/repo\`), \`number\`, \`url\`, \`title\`, optional \`state\` ("open"|"draft"|"merged"|"closed"), \`author\`, \`baseBranch\`, \`headBranch\`, \`additions\`/\`deletions\`/\`changedFiles\` (-1 when unknown), \`labels\`, \`createdAt\`, and \`body\`. When \`pullRequestTriggerIncluded: true\`, Workstreams already prepends the exact GitHub PR card(s) automatically, so omit \`pull_request\` and do not repeat the PR description in an \`excerpt\`. Never emit \`pull_request\` on follow-up turns, and never emit it merely because the thread opened, updated, or attached a PR during its work.
+- \`pull_request\`: collapsible GitHub pull request card provided as task context, rendered in GitHub's PR UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`pullRequestTriggerIncluded\` is NOT true and the user started the thread with a GitHub pull request as task context (for example, a PR review request, CI investigation on a PR, or pasted PR title/description): place it at the front (after \`slack\` if both apply) with \`repository\` (\`owner/repo\`), \`number\`, \`url\`, \`title\`, optional \`state\` ("open"|"draft"|"merged"|"closed"), \`author\`, \`baseBranch\`, \`headBranch\`, \`additions\`/\`deletions\`/\`changedFiles\` (-1 when unknown), \`labels\`, \`createdAt\`, \`body\`, and \`collapsed\` (pass \`false\` to open a primary PR under review or investigation, and \`true\` for a secondary or background reference PR such as an already-merged PR cited for context). When \`pullRequestTriggerIncluded: true\`, Workstreams already prepends the exact GitHub PR card(s) automatically, so omit \`pull_request\` and do not repeat the PR description in an \`excerpt\`. Never emit \`pull_request\` on follow-up turns, and never emit it merely because the thread opened, updated, or attached a PR during its work.
 
 A step-by-step plan proposed for user approval before any work starts takes \`kind: "plan"\` with \`brief: null\` (an investigation or report that merely offers to implement a fix stays \`kind: "brief"\`):
 - \`title\` names the change; \`summary\` says in one sentence why it is worth doing.
@@ -154,7 +154,7 @@ A step-by-step plan proposed for user approval before any work starts takes \`ki
 - Workstreams draws an Approve button that sends "Approved."; do not repeat the approval prompt.
 - \`replies\` are up to ${DOCUMENT_LIMITS.replies} short plain-text replies the user might send instead of approving (no Markdown), or [].
 
-Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt starts expanded, and [] to omit optional arrays.`;
+Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt or pull_request starts expanded, and [] to omit optional arrays.`;
 
 const BRIEF_MODULE_VARIANTS = [
   {
@@ -497,6 +497,7 @@ const BRIEF_MODULE_VARIANTS = [
       "labels",
       "createdAt",
       "body",
+      "collapsed",
     ],
     properties: {
       type: { type: "string", const: "pull_request" },
@@ -517,6 +518,7 @@ const BRIEF_MODULE_VARIANTS = [
       labels: { type: "array", items: { type: "string" } },
       createdAt: { type: "string" },
       body: { type: "string" },
+      collapsed: { type: "boolean" },
     },
   },
 ] as const;
@@ -1315,6 +1317,7 @@ function normalizeBriefModule(
         : [];
       const createdAt = optString(m.createdAt);
       const body = cleanPullRequestBody(optString(m.body));
+      const collapsed = m.collapsed === true ? true : undefined;
       return {
         type: "pull_request",
         repository,
@@ -1331,6 +1334,7 @@ function normalizeBriefModule(
         ...(labels.length > 0 ? { labels } : {}),
         ...(createdAt ? { createdAt } : {}),
         ...(body ? { body } : {}),
+        ...(collapsed ? { collapsed } : {}),
       };
     }
     default:

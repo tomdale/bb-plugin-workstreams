@@ -253,6 +253,18 @@ describe("buildPullRequestTriggerModules", () => {
     );
     expect(buildPullRequestTriggerModules(refs)).toEqual([]);
   });
+
+  it("propagates collapsed: true when requested in options", () => {
+    const refs = extractPromptPullRequests(
+      "Review https://github.com/northstar/ledger-db/pull/4812",
+    );
+    const modules = buildPullRequestTriggerModules(refs, {
+      githubContext: [githubPr()],
+      collapsed: true,
+    });
+    expect(modules).toHaveLength(1);
+    expect(modules[0]!.collapsed).toBe(true);
+  });
 });
 
 describe("prependPullRequestTriggers", () => {

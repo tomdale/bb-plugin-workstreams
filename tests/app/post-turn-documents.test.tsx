@@ -2322,6 +2322,140 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(singleToggle?.textContent).toBe("Show less");
     expect(singleLongCard!.querySelector("[data-ghpr-fade]")).toBeNull();
     expect(singleLongCard!.querySelector(".line-clamp-4")).toBeNull();
+
+    // Every PR card can be collapsed and re-expanded from its header toggle.
+    const collapseToggle = openCard!.querySelector<HTMLButtonElement>(
+      "[data-ghpr-collapse-toggle]",
+    );
+    expect(collapseToggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(openCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      false,
+    );
+    fireEvent.click(collapseToggle!);
+    expect(collapseToggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(openCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      true,
+    );
+    expect(openCard!.querySelector("[data-ghpr-content]")).toBeNull();
+    expect(
+      openCard!.querySelector("[data-ghpr-collapsed-title]")?.textContent,
+    ).toBe("Add partial created_at index for recent invoice queries");
+    expect(
+      openCard!.querySelector<HTMLElement>("[data-ghpr-state]")?.dataset
+        .prState,
+    ).toBe("open");
+    fireEvent.click(collapseToggle!);
+    expect(collapseToggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(openCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      false,
+    );
+    expect(openCard!.querySelector("[data-ghpr-content]")).not.toBeNull();
+  });
+
+  it("respects collapsed as the default collapsed state on pull_request modules", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Segment footer check ready for review" },
+      modules: [
+        {
+          type: "pull_request",
+          repository: "northstar/search-index",
+          number: 412,
+          url: "https://github.com/northstar/search-index/pull/412",
+          title: "Store prefix index snapshots as compressed segment files",
+          state: "merged",
+          author: "devon-wu",
+          headBranch: "devon/compressed-segments",
+          baseBranch: "main",
+          additions: 348,
+          deletions: 112,
+          changedFiles: 9,
+          createdAt: "Nov 30, 2026",
+          collapsed: true,
+          body: "Writes zstd-compressed segment files with a fixed CRC32 footer.",
+        },
+        {
+          type: "pull_request",
+          repository: "northstar/search-index",
+          number: 419,
+          url: "https://github.com/northstar/search-index/pull/419",
+          title: "Skip corrupted segment footers during warm startup",
+          state: "open",
+          collapsed: false,
+          body: "Rebuilds invalid segment footers before opening the shard.",
+        },
+      ],
+    };
+
+    const { slot } = mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-pull-request]").length).toBe(2),
+    );
+
+    const [collapsedCard, expandedCard] = Array.from(
+      target.querySelectorAll<HTMLElement>("[data-doc-pull-request]"),
+    );
+
+    // Card with collapsed: true starts collapsed showing summary in header.
+    const collapsedToggle = collapsedCard!.querySelector<HTMLButtonElement>(
+      "[data-ghpr-collapse-toggle]",
+    );
+    expect(collapsedCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      true,
+    );
+    expect(collapsedToggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(collapsedCard!.querySelector("[data-ghpr-content]")).toBeNull();
+    expect(collapsedCard!.textContent).toContain("northstar/search-index");
+    expect(collapsedCard!.textContent).toContain("#412");
+    expect(
+      collapsedCard!.querySelector("[data-ghpr-collapsed-title]")?.textContent,
+    ).toBe("Store prefix index snapshots as compressed segment files");
+    expect(
+      collapsedCard!.querySelector<HTMLElement>("[data-ghpr-state]")
+        ?.textContent,
+    ).toBe("Merged");
+    expect(collapsedCard!.textContent).not.toContain(
+      "Writes zstd-compressed segment files",
+    );
+
+    // Clicking Open on GitHub opens the URL without expanding the collapsed card.
+    const openLink = collapsedCard!.querySelector<HTMLAnchorElement>(
+      ".ws-ghpr-header-link a",
+    );
+    fireEvent.click(openLink!);
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "openUrl",
+      url: "https://github.com/northstar/search-index/pull/412",
+    });
+    expect(collapsedCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      true,
+    );
+
+    // Clicking the header toggle expands the full PR card.
+    fireEvent.click(collapsedToggle!);
+    expect(collapsedCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      false,
+    );
+    expect(collapsedToggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(collapsedCard!.querySelector("[data-ghpr-content]")).not.toBeNull();
+    expect(collapsedCard!.textContent).toContain(
+      "Writes zstd-compressed segment files",
+    );
+
+    // Card with collapsed: false starts expanded.
+    const expandedToggle = expandedCard!.querySelector<HTMLButtonElement>(
+      "[data-ghpr-collapse-toggle]",
+    );
+    expect(expandedCard!.hasAttribute("data-doc-pull-request-collapsed")).toBe(
+      false,
+    );
+    expect(expandedToggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(expandedCard!.querySelector("[data-ghpr-content]")).not.toBeNull();
+    expect(expandedCard!.textContent).toContain(
+      "Rebuilds invalid segment footers",
+    );
   });
 
   it("retries failed presentation reads after a plugin reload and restores the brief without late-arrival gating", async () => {

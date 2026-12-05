@@ -524,6 +524,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     labels: z.array(z.string().min(1)).min(1).optional(),
     createdAt: z.string().min(1).optional(),
     body: z.string().min(1).optional(),
+    collapsed: z.boolean().optional(),
   }),
 ]);
 export type BriefModule = z.infer<typeof briefModuleSchema>;

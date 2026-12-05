@@ -669,6 +669,36 @@ const openPullRequestBrief: BriefDocument = {
   ],
 };
 
+const collapsedReferencePrBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    state: "complete",
+    headline:
+      "Prefix index reader skips corrupted segment footers during warm startup",
+  },
+  lead: "Builds on the merged compressed snapshot format while preserving backwards-compatible segment headers.",
+  modules: [
+    {
+      type: "pull_request",
+      repository: "northstar/search-index",
+      number: 412,
+      url: "https://github.com/northstar/search-index/pull/412",
+      title: "Store prefix index snapshots as compressed segment files",
+      state: "merged",
+      author: "devon-wu",
+      headBranch: "devon/compressed-segments",
+      baseBranch: "main",
+      additions: 348,
+      deletions: 112,
+      changedFiles: 9,
+      createdAt: "Nov 30, 2026",
+      collapsed: true,
+      body: "Writes zstd-compressed segment files with a fixed CRC32 footer so cold boots verify integrity before memory-mapping postings.",
+    },
+  ],
+};
+
 const mergedReferencePrBrief: BriefDocument = {
   version: 2,
   kind: "brief",
@@ -824,6 +854,30 @@ function TurnBriefExample() {
                 document={openPullRequestBrief}
                 workstream={{ name: "Pull Request Reviews", color: null }}
                 showVerdict
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Collapsed reference PR (default collapsed)">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={collapsedReferencePrBrief}
+                workstream={{
+                  name: "Search Index",
+                  color: { hue: 265, level: 0 },
+                }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Collapsed reference PR, narrow width">
+            <div className="max-w-[360px]">
+              <DocumentView
+                document={collapsedReferencePrBrief}
+                workstream={{
+                  name: "Search Index",
+                  color: { hue: 265, level: 0 },
+                }}
                 copy={COPY}
               />
             </div>

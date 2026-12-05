@@ -2395,10 +2395,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     color: var(--muted-foreground);
   }
 
-  /* Task-context GitHub pull request rendered in Turn Briefs using GitHub PR
-     UI conventions: subtle header strip with GitHub mark, repo and #number,
-     Open on GitHub link, PR title, diffstat, state pill, branch ref chips,
-     labels, and collapsible Markdown description. */
+  /* Collapsible task-context GitHub pull request rendered in Turn Briefs using
+     GitHub PR UI conventions: toggleable header strip with chevron, GitHub
+     mark, repo and #number, collapsed state/title summary, Open on GitHub link,
+     PR title, diffstat, state pill, branch ref chips, labels, and collapsible
+     Markdown description. */
   .ws-ghpr-card {
     border: 1px solid var(--ws-gh-border);
     background: var(--ws-gh-surface);
@@ -2407,6 +2408,20 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     border-bottom: 1px solid var(--ws-gh-header-border);
     background: var(--ws-gh-header-bg);
     color: var(--ws-gh-header-fg);
+    transition: background-color 150ms ease;
+  }
+  .ws-ghpr-header:hover {
+    background: color-mix(
+      in oklab,
+      var(--ws-gh-header-fg) 4%,
+      var(--ws-gh-header-bg)
+    );
+  }
+  .ws-ghpr-header-toggle:hover [data-ghpr-chevron] {
+    color: var(--ws-gh-header-fg);
+  }
+  .ws-ghpr-card[data-doc-pull-request-collapsed] .ws-ghpr-header {
+    border-bottom: 0;
   }
   .ws-ghpr-state {
     background: var(--ws-gh-state-open-bg);

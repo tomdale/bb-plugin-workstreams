@@ -241,6 +241,7 @@ export function buildPullRequestTriggerModules(
   options: {
     readonly githubContext?: readonly GitHubItemContext[];
     readonly trackedPullRequests?: readonly TrackedPullRequest[];
+    readonly collapsed?: boolean;
   } = {},
 ): PullRequestBriefModule[] {
   const contextByUrl = new Map<string, GitHubItemContext>();
@@ -350,6 +351,7 @@ export function buildPullRequestTriggerModules(
       ...(rawLabels.length > 0 ? { labels: rawLabels } : {}),
       ...(createdAt ? { createdAt } : {}),
       ...(body ? { body } : {}),
+      ...(options.collapsed ? { collapsed: true } : {}),
     });
   }
   return out;

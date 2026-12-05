@@ -1553,6 +1553,7 @@ describe("checkBriefCompleteness", () => {
           labels: ["database", "performance"],
           createdAt: "Dec 4, 2026",
           body: "## Why\n\nSpeeds up recent invoice lookups.",
+          collapsed: true,
         },
       ],
     };

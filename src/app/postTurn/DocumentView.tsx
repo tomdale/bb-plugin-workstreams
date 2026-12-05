@@ -16,6 +16,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -2648,6 +2649,9 @@ function SlackModule({
 const GITHUB_MARK_PATH =
   "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 
+const CHEVRON_RIGHT_PATH =
+  "M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z";
+
 const PR_STATE_PATH: Readonly<Record<PullRequestBriefState, string>> = {
   open: "M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z",
   draft:
@@ -2867,7 +2871,16 @@ function PullRequestModule({
   mod: Extract<BriefModule, { type: "pull_request" }>;
   path: string;
 }) {
+  const defaultCollapsed = mod.collapsed === true;
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
+
+  useEffect(() => {
+    setCollapsed(defaultCollapsed);
+    setExpanded(false);
+  }, [mod.url, defaultCollapsed]);
+
   const parsedBody = mod.body ? parseGitHubMarkdown(mod.body) : [];
   const preview = previewGitHubBlocks(parsedBody);
   const longSingleBlock =
@@ -2899,173 +2912,229 @@ function PullRequestModule({
     <section
       {...{ [PATH]: path }}
       data-doc-pull-request=""
+      data-doc-pull-request-collapsed={collapsed ? "" : undefined}
       data-brief-boxed=""
       aria-label={`${mod.repository}#${mod.number}: ${mod.title}`}
       className="ws-ghpr-card min-w-0 overflow-hidden rounded-lg"
     >
-      <div className="ws-ghpr-header flex min-w-0 items-center justify-between gap-2 px-3.5 py-2">
-        <span className="ws-t-control flex min-w-0 items-center gap-2">
-          <GitHubMark className="size-3.5 shrink-0" />
-          <span className="truncate font-semibold">{mod.repository}</span>
-          <span className="shrink-0 font-normal tabular-nums text-muted-foreground">
-            #{mod.number}
+      <div className="ws-ghpr-header flex min-w-0 items-start justify-between gap-2">
+        <button
+          type="button"
+          data-ghpr-collapse-toggle=""
+          aria-expanded={!collapsed}
+          aria-controls={collapsed ? undefined : contentId}
+          onClick={() => setCollapsed((prev) => !prev)}
+          className="ws-ghpr-header-toggle flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-0 bg-transparent py-2 pl-3.5 pr-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <span className="inline-flex h-(--ws-t-control-lh) shrink-0 items-center">
+            <svg
+              viewBox="0 0 16 16"
+              fill="currentColor"
+              aria-hidden="true"
+              data-ghpr-chevron=""
+              className={`size-3.5 text-muted-foreground transition-transform duration-150 ${
+                collapsed ? "" : "rotate-90"
+              }`}
+            >
+              <path d={CHEVRON_RIGHT_PATH} />
+            </svg>
           </span>
-        </span>
-        <span className="ws-ghpr-header-link ws-t-label shrink-0">
+          <span className="ws-t-control flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="flex min-w-0 max-w-full shrink-0 items-center gap-2">
+              <GitHubMark className="size-3.5 shrink-0" />
+              <span className="truncate font-semibold">{mod.repository}</span>
+              <span className="shrink-0 font-normal tabular-nums text-muted-foreground">
+                #{mod.number}
+              </span>
+            </span>
+            {collapsed ? (
+              <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+                {mod.state ? (
+                  <span
+                    data-ghpr-state=""
+                    data-pr-state={mod.state}
+                    className="ws-ghpr-state ws-t-micro inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 font-medium leading-none" /* slop-ok: 3 Reproduces GitHub's native pull request state pill */
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="currentColor"
+                      aria-hidden="true"
+                      className="size-2.5 shrink-0"
+                    >
+                      <path d={PR_STATE_PATH[mod.state]} />
+                    </svg>
+                    {PR_STATE_LABEL[mod.state]}
+                  </span>
+                ) : null}
+                <span
+                  data-ghpr-collapsed-title=""
+                  className="min-w-0 flex-1 truncate font-normal text-foreground"
+                >
+                  {mod.title}
+                </span>
+              </span>
+            ) : null}
+          </span>
+        </button>
+        <span className="ws-ghpr-header-link ws-t-label shrink-0 py-2 pr-3.5">
           <PlainExternalUrlLink url={mod.url} label="Open on GitHub" />
         </span>
       </div>
 
-      <div className="px-3.5 py-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <div
-            data-ghpr-title=""
-            className="ws-t-h2 min-w-0 flex-1 font-semibold text-foreground"
-          >
-            {mod.title}
-          </div>
-          {hasDiffstat ? (
-            <div
-              data-ghpr-diffstat=""
-              className="ws-t-label flex shrink-0 items-baseline gap-2 tabular-nums"
-            >
-              {mod.additions !== undefined ? (
-                <span className="ws-ghpr-diff-add font-medium">
-                  +{mod.additions.toLocaleString("en-US")}
-                </span>
-              ) : null}
-              {mod.deletions !== undefined ? (
-                <span className="ws-ghpr-diff-del font-medium">
-                  −{mod.deletions.toLocaleString("en-US")}
-                </span>
-              ) : null}
-              {mod.changedFiles !== undefined ? (
-                <span className="text-muted-foreground">
-                  {mod.changedFiles.toLocaleString("en-US")}{" "}
-                  {mod.changedFiles === 1 ? "file" : "files"}
-                </span>
+      {!collapsed ? (
+        <div id={contentId} data-ghpr-content="">
+          <div className="px-3.5 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div
+                data-ghpr-title=""
+                className="ws-t-h2 min-w-0 flex-1 font-semibold text-foreground"
+              >
+                {mod.title}
+              </div>
+              {hasDiffstat ? (
+                <div
+                  data-ghpr-diffstat=""
+                  className="ws-t-label flex shrink-0 items-baseline gap-2 tabular-nums"
+                >
+                  {mod.additions !== undefined ? (
+                    <span className="ws-ghpr-diff-add font-medium">
+                      +{mod.additions.toLocaleString("en-US")}
+                    </span>
+                  ) : null}
+                  {mod.deletions !== undefined ? (
+                    <span className="ws-ghpr-diff-del font-medium">
+                      −{mod.deletions.toLocaleString("en-US")}
+                    </span>
+                  ) : null}
+                  {mod.changedFiles !== undefined ? (
+                    <span className="text-muted-foreground">
+                      {mod.changedFiles.toLocaleString("en-US")}{" "}
+                      {mod.changedFiles === 1 ? "file" : "files"}
+                    </span>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
 
-        {hasMetaRow ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            {mod.state ? (
-              <span
-                data-ghpr-state=""
-                data-pr-state={mod.state}
-                className="ws-ghpr-state ws-t-label inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium" /* slop-ok: 3 Reproduces GitHub's native pull request state pill */
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="currentColor"
-                  aria-hidden="true"
-                  className="size-3 shrink-0"
-                >
-                  <path d={PR_STATE_PATH[mod.state]} />
-                </svg>
-                {PR_STATE_LABEL[mod.state]}
-              </span>
-            ) : null}
-            {mod.author ||
-            (mod.headBranch && mod.baseBranch) ||
-            mod.createdAt ? (
-              <div
-                data-ghpr-meta=""
-                className="ws-t-detail flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground"
-              >
-                {mod.author && mod.headBranch && mod.baseBranch ? (
-                  <>
-                    <strong className="font-semibold text-foreground">
-                      {mod.author}
-                    </strong>
-                    <span>{mergeVerb}</span>
-                    <code
-                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+            {hasMetaRow ? (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                {mod.state ? (
+                  <span
+                    data-ghpr-state=""
+                    data-pr-state={mod.state}
+                    className="ws-ghpr-state ws-t-label inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 font-medium" /* slop-ok: 3 Reproduces GitHub's native pull request state pill */
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="currentColor"
+                      aria-hidden="true"
+                      className="size-3 shrink-0"
                     >
-                      {mod.headBranch}
-                    </code>
-                    <span>into</span>
-                    <code
-                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
-                    >
-                      {mod.baseBranch}
-                    </code>
-                  </>
-                ) : mod.headBranch && mod.baseBranch ? (
-                  <>
-                    <code
-                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
-                    >
-                      {mod.headBranch}
-                    </code>
-                    <span>into</span>
-                    <code
-                      className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
-                    >
-                      {mod.baseBranch}
-                    </code>
-                  </>
-                ) : mod.author ? (
-                  <>
-                    <span>Opened by</span>
-                    <strong className="font-semibold text-foreground">
-                      {mod.author}
-                    </strong>
-                  </>
+                      <path d={PR_STATE_PATH[mod.state]} />
+                    </svg>
+                    {PR_STATE_LABEL[mod.state]}
+                  </span>
                 ) : null}
-                {mod.createdAt ? <span>on {mod.createdAt}</span> : null}
+                {mod.author ||
+                (mod.headBranch && mod.baseBranch) ||
+                mod.createdAt ? (
+                  <div
+                    data-ghpr-meta=""
+                    className="ws-t-detail flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 text-muted-foreground"
+                  >
+                    {mod.author && mod.headBranch && mod.baseBranch ? (
+                      <>
+                        <strong className="font-semibold text-foreground">
+                          {mod.author}
+                        </strong>
+                        <span>{mergeVerb}</span>
+                        <code
+                          className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                        >
+                          {mod.headBranch}
+                        </code>
+                        <span>into</span>
+                        <code
+                          className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                        >
+                          {mod.baseBranch}
+                        </code>
+                      </>
+                    ) : mod.headBranch && mod.baseBranch ? (
+                      <>
+                        <code
+                          className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                        >
+                          {mod.headBranch}
+                        </code>
+                        <span>into</span>
+                        <code
+                          className="ws-ghpr-branch ws-t-code" /* slop-ok: 3 Reproduces GitHub's native branch ref chip */
+                        >
+                          {mod.baseBranch}
+                        </code>
+                      </>
+                    ) : mod.author ? (
+                      <>
+                        <span>Opened by</span>
+                        <strong className="font-semibold text-foreground">
+                          {mod.author}
+                        </strong>
+                      </>
+                    ) : null}
+                    {mod.createdAt ? <span>on {mod.createdAt}</span> : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {mod.labels?.length ? (
+              <div
+                data-ghpr-labels=""
+                className="mt-2 flex flex-wrap items-center gap-1.5"
+              >
+                {mod.labels.map((label, i) => (
+                  <span
+                    key={i}
+                    className="ws-ghpr-label ws-t-micro rounded-full px-2 py-0.5 font-sans font-medium" /* slop-ok: 3 Reproduces GitHub's native PR label */
+                  >
+                    {label}
+                  </span>
+                ))}
               </div>
             ) : null}
           </div>
-        ) : null}
 
-        {mod.labels?.length ? (
-          <div
-            data-ghpr-labels=""
-            className="mt-2 flex flex-wrap items-center gap-1.5"
-          >
-            {mod.labels.map((label, i) => (
-              <span
-                key={i}
-                className="ws-ghpr-label ws-t-micro rounded-full px-2 py-0.5 font-sans font-medium" /* slop-ok: 3 Reproduces GitHub's native PR label */
-              >
-                {label}
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      {shownBlocks.length > 0 ? (
-        <div className="ws-ghpr-body-wrap px-3.5 py-2.5">
-          <div className="relative">
-            <div
-              className={
-                longSingleBlock && !expanded ? "line-clamp-4" : undefined
-              }
-            >
-              <GitHubBlockList blocks={shownBlocks} />
+          {shownBlocks.length > 0 ? (
+            <div className="ws-ghpr-body-wrap px-3.5 py-2.5">
+              <div className="relative">
+                <div
+                  className={
+                    longSingleBlock && !expanded ? "line-clamp-4" : undefined
+                  }
+                >
+                  <GitHubBlockList blocks={shownBlocks} />
+                </div>
+                {truncated ? (
+                  <div
+                    aria-hidden="true"
+                    data-ghpr-fade=""
+                    className="ws-ghpr-fade pointer-events-none absolute inset-x-0 bottom-0"
+                  />
+                ) : null}
+              </div>
+              {collapsible ? (
+                <button
+                  type="button"
+                  data-ghpr-toggle=""
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((prev) => !prev)}
+                  className="ws-ghpr-toggle ws-t-label mt-2 cursor-pointer border-0 bg-transparent p-0 font-medium"
+                >
+                  {expanded ? "Show less" : "Show full description"}
+                </button>
+              ) : null}
             </div>
-            {truncated ? (
-              <div
-                aria-hidden="true"
-                data-ghpr-fade=""
-                className="ws-ghpr-fade pointer-events-none absolute inset-x-0 bottom-0"
-              />
-            ) : null}
-          </div>
-          {collapsible ? (
-            <button
-              type="button"
-              data-ghpr-toggle=""
-              aria-expanded={expanded}
-              onClick={() => setExpanded((prev) => !prev)}
-              className="ws-ghpr-toggle ws-t-label mt-2 cursor-pointer border-0 bg-transparent p-0 font-medium"
-            >
-              {expanded ? "Show less" : "Show full description"}
-            </button>
           ) : null}
         </div>
       ) : null}

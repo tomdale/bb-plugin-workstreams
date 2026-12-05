@@ -1100,9 +1100,11 @@ same sender group beneath one header. When a thread's first prompt supplies one
 or more GitHub pull requests as task context, Workstreams resolves their
 metadata through `gh` (falling back to tracked snapshots or structured prompt
 details) and prepends up to three `pull_request` cards to the first Turn Brief
-(after any `slack` trigger). Each card shows the repository, `#number`, **Open
-on GitHub** link, title, diffstat, state pill, author and branch flow, labels,
-and a collapsible Markdown description; unlike attached pull requests in the
+(after any `slack` trigger). Each card collapses and expands from its header
+bar, where a collapsed card shows the repository, `#number`, state pill, title,
+and **Open on GitHub** link; setting `collapsed: true` starts the card collapsed
+by default. Expanded cards also show diffstat, author and branch flow, labels,
+and a collapsible Markdown description. Unlike attached pull requests in the
 composer strip and sidebar, these cards capture only the pull requests given as
 opening task context and do not appear on follow-up turns. On pull request
 reviews, Turn Briefs orient and walk through what the pull request changes
