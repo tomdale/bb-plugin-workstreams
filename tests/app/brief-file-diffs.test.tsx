@@ -182,8 +182,14 @@ describe("Turn Brief collapsed inline file diffs", () => {
     const panel = slot.container.querySelector("[data-ws-inline-diff-panel]");
     expect(panel).toBeTruthy();
     expect(panel?.textContent).toContain(
-      "+Preserve concrete specifics, not just conclusions.",
+      "Preserve concrete specifics, not just conclusions.",
     );
+    expect(
+      panel?.querySelector('[data-diff-line="add"]')?.textContent,
+    ).toContain("Preserve concrete specifics, not just conclusions.");
+    expect(
+      panel?.querySelector('[data-diff-line="remove"]')?.textContent,
+    ).toContain("Keep every substantive truth from response.");
     expect(diffRpc).not.toHaveBeenCalled();
 
     // Clicking the commit SHA button in the diff header opens the Commit tab.
@@ -240,9 +246,10 @@ describe("Turn Brief collapsed inline file diffs", () => {
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(
-        slot.container.querySelector("[data-ws-inline-diff-panel]")
-          ?.textContent,
-      ).toContain("+  { id: 'qa-explanatory-details' },"),
+        slot.container.querySelector(
+          '[data-ws-inline-diff-panel] [data-diff-line="add"]',
+        )?.textContent,
+      ).toContain("{ id: 'qa-explanatory-details' },"),
     );
     expect(diffRpc).toHaveBeenCalledTimes(1);
   });

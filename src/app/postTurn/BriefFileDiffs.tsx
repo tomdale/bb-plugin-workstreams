@@ -7,7 +7,6 @@
  */
 import { useMemo, useState } from "react";
 import {
-  experimental_Diff as Diff,
   experimental_FileLink as FileLink,
   experimental_useRpcQuery,
 } from "@get-bb/plugin-sdk/app";
@@ -27,17 +26,72 @@ import {
 import { openThreadFilePreview } from "../commit/panel.ts";
 import { Hint } from "../Hint.tsx";
 import type { CommitOpener } from "../recap/Sha.tsx";
+import {
+  resolveHighlightFamily,
+  tokenizeCodeLine,
+  type SyntaxTokenKind,
+} from "./codeHighlight.ts";
 
 const MAX_DIFFS_PER_ROW = 3;
 const DUMMY_SHA = "0000000";
+const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/;
 
-function hostProvidesDiff(): boolean {
-  const runtime = (
-    globalThis as {
-      __bbPluginRuntime?: { pluginSdkApp?: Record<string, unknown> };
+const SYNTAX_TOKEN_CLASS: Record<SyntaxTokenKind, string | undefined> = {
+  plain: undefined,
+  kw: "text-(--ws-syn-kw)",
+  fn: "text-(--ws-syn-fn)",
+  str: "text-(--ws-syn-str)",
+  num: "text-(--ws-syn-num)",
+  type: "text-(--ws-syn-type)",
+  attr: "text-(--ws-syn-attr)",
+  tag: "text-(--ws-syn-tag)",
+  comment: "text-(--ws-syn-comment) italic",
+};
+
+type PatchRow =
+  | { kind: "hunk"; header: string }
+  | {
+      kind: "context" | "add" | "remove";
+      lineNumber: number;
+      text: string;
+    };
+
+function parseGitUnifiedPatch(patch: string): PatchRow[] {
+  const lines = patch.replace(/\r\n/g, "\n").split("\n");
+  if (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  const rows: PatchRow[] = [];
+  let oldLine = 1;
+  let newLine = 1;
+  let sawHunk = false;
+
+  for (const line of lines) {
+    const hunk = HUNK_HEADER.exec(line);
+    if (hunk) {
+      if (sawHunk) rows.push({ kind: "hunk", header: line });
+      sawHunk = true;
+      oldLine = Number(hunk[1]);
+      newLine = Number(hunk[2]);
+      continue;
     }
-  ).__bbPluginRuntime;
-  return runtime?.pluginSdkApp?.experimental_Diff !== undefined;
+    if (!sawHunk) continue;
+    if (line.startsWith("\\ No newline at end of file")) continue;
+    if (line.startsWith("-")) {
+      rows.push({ kind: "remove", lineNumber: oldLine++, text: line.slice(1) });
+    } else if (line.startsWith("+")) {
+      rows.push({ kind: "add", lineNumber: newLine++, text: line.slice(1) });
+    } else if (line.startsWith(" ")) {
+      oldLine++;
+      rows.push({
+        kind: "context",
+        lineNumber: newLine++,
+        text: line.slice(1),
+      });
+    } else {
+      oldLine++;
+      rows.push({ kind: "context", lineNumber: newLine++, text: line });
+    }
+  }
+  return rows;
 }
 
 type IndexedFileDiff = {
@@ -243,11 +297,95 @@ export function useBriefFileDiffs(options: {
   }, [active, commitIndices, isLatestBrief, uncommittedIndex, workspaceRoot]);
 }
 
-function PlainUnifiedPatch({ patch }: { patch: string }) {
+function UnifiedPatchView({
+  patch,
+  filePath,
+}: {
+  patch: string;
+  filePath: string;
+}) {
+  const family = resolveHighlightFamily(undefined, filePath);
+  const rows = useMemo(() => parseGitUnifiedPatch(patch), [patch]);
+
+  if (rows.length === 0) {
+    return (
+      <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+        No line changes.
+      </p>
+    );
+  }
+
   return (
-    <pre className="m-0 overflow-x-auto px-3 py-2 font-mono text-[11px] leading-[17px] text-foreground">
-      {patch}
-    </pre>
+    <div
+      data-doc-diff=""
+      className="ws-t-code-dense max-h-[380px] overflow-auto bg-surface-recessed py-1.5"
+    >
+      {rows.map((row, index) => {
+        if (row.kind === "hunk") {
+          return (
+            <div
+              key={index}
+              className="mt-1 border-y border-border/50 bg-muted/25 px-3 py-0.5 font-mono text-[11px] text-muted-foreground first:mt-0"
+            >
+              {row.header}
+            </div>
+          );
+        }
+        const rowBg =
+          row.kind === "remove"
+            ? "bg-(--ws-failed-surface)"
+            : row.kind === "add"
+              ? "bg-(--ws-complete-surface)"
+              : "";
+        const sign =
+          row.kind === "remove" ? "-" : row.kind === "add" ? "+" : " ";
+        const signClass =
+          row.kind === "remove"
+            ? "text-(--ws-failed-text)"
+            : row.kind === "add"
+              ? "text-(--ws-complete-text)"
+              : "text-muted-foreground";
+        const tokens = tokenizeCodeLine(row.text, family);
+        return (
+          <div
+            key={index}
+            data-diff-line={row.kind}
+            className={`flex whitespace-pre pr-3 ${rowBg}`}
+          >
+            <span
+              aria-hidden="true"
+              className="ws-t-micro w-11 shrink-0 select-none pr-2 text-right leading-(--ws-t-code-dense-lh) text-muted-foreground"
+            >
+              {row.lineNumber}
+            </span>
+            <span
+              aria-hidden="true"
+              className={`w-4 shrink-0 select-none text-center ${signClass}`}
+            >
+              {sign}
+            </span>
+            <span className="min-w-0 flex-1 text-foreground">
+              {tokens.length === 0
+                ? " "
+                : tokens.map((token, tokenIndex) => {
+                    const cls = SYNTAX_TOKEN_CLASS[token.kind];
+                    return cls ? (
+                      <span
+                        key={tokenIndex}
+                        data-syn={token.kind}
+                        className={cls}
+                      >
+                        {token.text}
+                      </span>
+                    ) : (
+                      <span key={tokenIndex}>{token.text}</span>
+                    );
+                  })}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -318,7 +456,7 @@ function InlineFileDiffDisclosure({
           {shortLabel}
         </span>
         {file.additions > 0 || file.deletions > 0 ? (
-          <span className="flex shrink-0 items-center gap-1 font-mono text-[11px] tabular-nums">
+          <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
             {file.additions > 0 ? (
               <span className="text-[color:var(--ws-complete-text)]">
                 +{file.additions}
@@ -397,18 +535,10 @@ function InlineFileDiffDisclosure({
             </p>
           ) : resolvedPatch ? (
             <>
-              <div className="min-w-0 max-h-[380px] overflow-auto">
-                {hostProvidesDiff() ? (
-                  <Diff
-                    patch={resolvedPatch.patch}
-                    path={file.path}
-                    view="unified"
-                    overflow="wrap"
-                  />
-                ) : (
-                  <PlainUnifiedPatch patch={resolvedPatch.patch} />
-                )}
-              </div>
+              <UnifiedPatchView
+                patch={resolvedPatch.patch}
+                filePath={file.path}
+              />
               {resolvedPatch.truncated ? (
                 <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
                   Diff truncated for display.

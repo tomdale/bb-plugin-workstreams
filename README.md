@@ -1001,8 +1001,9 @@ it is on:
   When a `rows` or `list` item references a workspace file changed in a commit
   cited by the brief (or in the working tree on the thread's latest brief),
   Workstreams attaches a collapsed **Diff** toggle with the file's diffstat
-  underneath that item; expanding it loads the file's unified patch from
-  `bb--git` inline via BB's diff viewer. GitHub pull request references use
+  underneath that item; when you expand it, Workstreams reads the file's unified
+  patch from `bb--git` and draws it inline with syntax highlighting. GitHub pull
+  request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the brief
   (`#number` in the thread's primary repository and `repo#number` across
