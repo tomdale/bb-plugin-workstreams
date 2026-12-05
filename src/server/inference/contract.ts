@@ -22,6 +22,7 @@ import {
 } from "../../domain/commit.ts";
 import {
   documentWorkstreamSchema,
+  presentationInteractiveFormSchema,
   presentationPriorBriefSchema,
   presentationPullRequestSchema,
   presentationRecapSchema,
@@ -191,6 +192,9 @@ export const hostContract = defineRpcContract({
         isFirstTurn: z.boolean().optional(),
         hasSlackTrigger: z.boolean().optional(),
         hasPullRequestTrigger: z.boolean().optional(),
+        interactiveForm: presentationInteractiveFormSchema
+          .nullable()
+          .optional(),
         recap: presentationRecapSchema.nullable().optional(),
       })
       .strict(),

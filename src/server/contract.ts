@@ -464,6 +464,7 @@ export const rpcContract = defineRpcContract({
     output: z
       .object({
         id: z.string(),
+        turnId: z.string().nullable(),
         recoverable: z.boolean(),
         /** The card is dismissed; the question is still open. */
         hidden: z.boolean(),
@@ -710,8 +711,14 @@ export const rpcContract = defineRpcContract({
           document: z.unknown(),
           /** A plan document's outcome; null while it is open, or for any other document. */
           outcome: planOutcomeSchema.nullable(),
+          /** Earlier same-turn assistant message IDs absorbed into this brief. */
+          absorbedMessageIds: z.array(z.string()).optional(),
         }),
       ),
+      /** Turn IDs currently queued or actively composing a Turn Brief. */
+      pendingTurns: z.array(z.string()).optional(),
+      /** True while the server is checking a just-finished turn for composition. */
+      checking: z.boolean().optional(),
     }),
   },
   /**

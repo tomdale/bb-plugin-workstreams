@@ -10,7 +10,6 @@ import {
   addPrReviewFindingToolResultSchema,
   prReviewToolResultSchema,
   prReviewSessionSchema,
-  PR_REVIEW_RENDERER_ID,
   type PrReviewResponse,
 } from "../../../src/server/prReview/contracts.ts";
 import { deliveredPrReviewResult } from "../../../src/server/prReview/history.ts";
@@ -78,7 +77,7 @@ it.each(["dispatch", "recap", "queued request"])(
   },
 );
 
-it.each(["invalid answer", "request error", "dismissal"])(
+it.each(["invalid answer", "dismissal"])(
   "keeps saved decisions recoverable after %s",
   async (mode) => {
     const w = await fakeWorld();
@@ -97,67 +96,44 @@ it.each(["invalid answer", "request error", "dismissal"])(
         ...key,
         decision: { findingId: "a", decision: "skip" },
       });
-      if (mode === "request error")
-        vi.spyOn(w.bb.ui, "requestInput").mockRejectedValueOnce(
-          new Error("Disconnected"),
-        );
-      const call = tool("RequestPullRequestReviewApproval", {
-        session,
-        pullRequest,
+      expect(
+        await tool("RequestPullRequestReviewApproval", {
+          session,
+          pullRequest,
+        }),
+      ).toEqual({
+        content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
       });
-      if (mode === "request error") {
-        expect(await call).toMatchObject({ isError: true });
-      } else {
-        expect(await call).toEqual({
-          content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+      expect(w.harness.pendingInteractions).toHaveLength(0);
+      const question = (await w.harness.behavior.callRpc("question_pending", {
+        threadId,
+      })) as { id: string; recoverable: boolean; payload: { session: string } };
+      expect(question).toMatchObject({
+        recoverable: true,
+        payload: { session },
+      });
+      if (mode === "dismissal") {
+        await w.harness.behavior.callRpc("question_hide", {
+          threadId,
+          id: question.id,
+          hidden: true,
         });
-        await vi.waitFor(() =>
-          expect(w.harness.pendingInteractions).toHaveLength(1),
-        );
-        const id = w.harness.pendingInteractions[0]!.id;
-        if (mode === "dismissal") {
-          const question = (await w.harness.behavior.callRpc(
-            "question_pending",
-            { threadId },
-          )) as { id: string };
-          w.harness.sdk.stub("threads.interactions.list", async () => [
-            {
-              id,
-              status: "pending",
-              origin: {
-                kind: "plugin",
-                pluginId: "workstreams",
-                rendererId: PR_REVIEW_RENDERER_ID,
-              },
-              payload: { kind: "plugin", data: { durableId: question.id } },
-            },
-          ]);
-          w.harness.sdk.stub(
-            "threads.interactions.cancel",
-            async ({ interactionId }) => {
-              w.harness.cancelInteraction(interactionId);
-              return {};
-            },
-          );
-          await w.harness.behavior.callRpc("question_hide", {
+      } else {
+        await expect(
+          w.harness.behavior.callRpc("question_answer", {
             threadId,
             id: question.id,
-            hidden: true,
-          });
-        } else w.harness.submitInteraction(id, { kind: "invalid" });
+            value: { kind: "invalid" },
+          }),
+        ).rejects.toThrow();
       }
-      await vi.waitFor(async () => {
-        const pending = (await w.harness.behavior.callRpc("question_pending", {
-          threadId,
-        })) as { id: string; recoverable: boolean } | null;
-        expect(pending).toMatchObject({
-          recoverable: true,
-          payload: { session },
-        });
-      });
       const pending = (await w.harness.behavior.callRpc("question_pending", {
         threadId,
-      })) as { id: string };
+      })) as { id: string; recoverable: boolean; payload: { session: string } };
+      expect(pending).toMatchObject({
+        recoverable: true,
+        payload: { session },
+      });
       expect(w.sent).toHaveLength(0);
       expect(
         await w.harness.behavior.callRpc("pr_review_session", key),
@@ -165,10 +141,9 @@ it.each(["invalid answer", "request error", "dismissal"])(
         status: "awaiting_review",
         decisions: { a: { decision: "skip" } },
       });
-      await w.harness.behavior.callRpc("question_recover", {
+      await w.harness.behavior.callRpc("question_answer", {
         threadId,
         id: pending.id,
-        dismiss: false,
         value: {
           kind: "pull-request-review",
           session,
@@ -187,7 +162,7 @@ it.each(["invalid answer", "request error", "dismissal"])(
 );
 const unpack = (result: unknown) =>
   JSON.parse((result as { content: { text: string }[] }).content[0]!.text);
-it.each(["composer", "queue", "restart"] as const)(
+it.each(["inline", "queue", "restart"] as const)(
   "streams, discusses and approves the exact edited review via %s",
   async (route) => {
     let w = await fakeWorld();
@@ -195,11 +170,16 @@ it.each(["composer", "queue", "restart"] as const)(
     try {
       const tool = (name: string, args: unknown, signal?: AbortSignal) =>
         w.harness.behavior.callAgentTool(name, args, { threadId, signal });
-      const pending = async () => {
-        await vi.waitFor(() =>
-          expect(w.harness.pendingInteractions).toHaveLength(1),
-        );
-        return w.harness.pendingInteractions[0]!;
+      const pendingQuestion = async () => {
+        const pending = (await w.harness.behavior.callRpc("question_pending", {
+          threadId,
+        })) as {
+          id: string;
+          recoverable: boolean;
+          payload: { session: string };
+        } | null;
+        expect(pending).not.toBeNull();
+        return pending!;
       };
       const first = addPrReviewFindingToolResultSchema.parse(
         unpack(
@@ -244,8 +224,8 @@ it.each(["composer", "queue", "restart"] as const)(
       ).toEqual({
         content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
       });
-      const card = await pending();
-      expect(card.rendererId).toBe(PR_REVIEW_RENDERER_ID);
+      expect(w.harness.pendingInteractions).toHaveLength(0);
+      const card = await pendingQuestion();
       const discuss: PrReviewResponse = {
         kind: "pull-request-review",
         session,
@@ -260,8 +240,12 @@ it.each(["composer", "queue", "restart"] as const)(
           },
         ],
       };
-      w.harness.submitInteraction(card.id, discuss);
-      await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+      await w.harness.behavior.callRpc("question_answer", {
+        threadId,
+        id: card.id,
+        value: discuss,
+      });
+      expect(w.sent).toHaveLength(1);
       const [discussInput] = w.sent.at(-1)!.input as { text: string }[];
       expect(deliveredPrReviewResult(discussInput!.text)).toMatchObject({
         outcome: "discuss",
@@ -281,22 +265,6 @@ it.each(["composer", "queue", "restart"] as const)(
         }),
       ).toEqual({
         content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
-      });
-      const final = await pending();
-      await w.harness.behavior.emitThreadEvent("interaction.pending", {
-        thread: w.threads.get(threadId)!,
-        interaction: {
-          id: final.id,
-          threadId,
-          status: "pending",
-          turnId: null,
-          origin: {
-            kind: "plugin",
-            pluginId: "workstreams",
-            rendererId: final.rendererId,
-          },
-          payload: { kind: "plugin", data: final.payload },
-        } as never,
       });
       const active = prReviewSessionSchema.parse(
         await w.harness.behavior.callRpc("pr_review_active", { threadId }),
@@ -326,9 +294,7 @@ it.each(["composer", "queue", "restart"] as const)(
           { id: "b", decision: "skip", edited: false },
         ],
       };
-      const { id } = (await w.harness.behavior.callRpc("question_pending", {
-        threadId,
-      })) as { id: string };
+      const { id } = await pendingQuestion();
       let result: unknown;
       if (route === "restart") {
         const image = w.bb.storage.database().serialize();
@@ -346,42 +312,20 @@ it.each(["composer", "queue", "restart"] as const)(
         expect(
           await w.harness.behavior.callRpc("question_pending", { threadId }),
         ).toMatchObject({ id, recoverable: true });
-        await w.harness.behavior.callRpc("question_recover", {
+        await w.harness.behavior.callRpc("question_answer", {
           threadId,
           id,
           value: answer,
-          dismiss: false,
         });
         const [input] = w.sent.at(-1)!.input as { text: string }[];
         result = deliveredPrReviewResult(input!.text);
       } else {
-        if (route === "queue") {
-          w.harness.sdk.stub("threads.interactions.list", async () => [
-            {
-              id: final.id,
-              status: "pending",
-              origin: {
-                kind: "plugin",
-                pluginId: "workstreams",
-                rendererId: PR_REVIEW_RENDERER_ID,
-              },
-              payload: { kind: "plugin", data: { durableId: id } },
-            },
-          ]);
-          w.harness.sdk.stub(
-            "threads.interactions.respond",
-            async ({ interactionId, value }) => {
-              w.harness.submitInteraction(interactionId, value);
-              return {};
-            },
-          );
-          await w.harness.behavior.callRpc("question_answer", {
-            threadId,
-            id,
-            value: answer,
-          });
-        } else w.harness.submitInteraction(final.id, answer);
-        await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+        await w.harness.behavior.callRpc("question_answer", {
+          threadId,
+          id,
+          value: answer,
+        });
+        expect(w.sent).toHaveLength(2);
         const [input] = w.sent.at(-1)!.input as { text: string }[];
         result = deliveredPrReviewResult(input!.text);
       }
@@ -416,12 +360,6 @@ it.each(["composer", "queue", "restart"] as const)(
           ],
         },
       ]);
-      expect(
-        await w.harness.behavior.callRpc("question_at", {
-          threadId,
-          interactionId: final.id,
-        }),
-      ).toMatchObject({ status: "submitted", session });
       expect(
         await w.harness.behavior.callRpc("pr_review_session", key),
       ).toMatchObject({ status: "submitted" });
@@ -465,10 +403,11 @@ async function reviewWorld() {
     },
   };
   const open = async () => {
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    return w.harness.pendingInteractions[0]!;
+    const pending = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string; payload: { session: string } } | null;
+    expect(pending).not.toBeNull();
+    return pending!;
   };
   expect(
     await tool("RequestPullRequestReviewApproval", {
@@ -478,7 +417,7 @@ async function reviewWorld() {
     }),
   ).toEqual({ content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }] });
   const first = await open();
-  const session = (first.payload as { session: string }).session;
+  const session = first.payload.session;
   const answer: PrReviewResponse = {
     kind: "pull-request-review",
     session,
@@ -496,8 +435,12 @@ async function reviewWorld() {
         (w.sent[n]!.input as { text: string }[])[0]!.text,
       ),
     );
-  w.harness.submitInteraction(first.id, answer);
-  await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+  await w.harness.behavior.callRpc("question_answer", {
+    threadId,
+    id: first.id,
+    value: answer,
+  });
+  expect(w.sent).toHaveLength(1);
   return {
     w,
     tool,
@@ -554,8 +497,12 @@ it("retries a partly applied submit by joining the pending review it left, witho
     expect(await tool("RequestPullRequestReviewApproval", retry)).toEqual({
       content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
     });
-    w.harness.submitInteraction((await open()).id, answer);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: (await open()).id,
+      value: answer,
+    });
+    expect(w.sent).toHaveLength(2);
     const plan = delivered(1).github!;
     expect(plan.createReview).toBeUndefined();
     expect(plan.addThreads?.map((t) => t.variables.input)).toEqual([
@@ -633,19 +580,22 @@ it("lets a retry through when the reviewer's earlier review predates the card", 
         { threadId },
       ) as Promise<{ isError?: boolean }>;
     await tool({ pullRequest, findings: [finding("a")] });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const first = w.harness.pendingInteractions[0]!;
-    const session = (first.payload as { session: string }).session;
-    w.harness.submitInteraction(first.id, {
-      kind: "pull-request-review",
-      session,
-      outcome: "submit",
-      review: { event: "COMMENT", body: "" },
-      findings: [{ id: "a", decision: "post", edited: false }],
-    } satisfies PrReviewResponse);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    const first = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string; payload: { session: string } };
+    const session = first.payload.session;
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: first.id,
+      value: {
+        kind: "pull-request-review",
+        session,
+        outcome: "submit",
+        review: { event: "COMMENT", body: "" },
+        findings: [{ id: "a", decision: "post", edited: false }],
+      } satisfies PrReviewResponse,
+    });
+    expect(w.sent).toHaveLength(1);
     expect(
       (
         await tool({
@@ -733,8 +683,12 @@ it("checks before posting that GitHub still matches the user's current approval"
     expect((await check(first)).stderr).toContain(
       "not the user's current approval",
     );
-    w.harness.submitInteraction(reopened.id, answer);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: reopened.id,
+      value: answer,
+    });
+    expect(w.sent).toHaveLength(2);
     const second = delivered(1).approval!;
     expect(second).not.toBe(first);
     expect(await check(second)).toMatchObject({ exitCode: 0 });
@@ -791,20 +745,23 @@ it("records an answer that bypassed the partial-snapshot block as not approved a
         { threadId },
       );
     await tool({ pullRequest, findings: [finding("a")] });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const card = w.harness.pendingInteractions[0]!;
-    const session = (card.payload as { session: string }).session;
+    const card = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string; payload: { session: string } };
+    const session = card.payload.session;
     // An older client lets the user submit anyway.
-    w.harness.submitInteraction(card.id, {
-      kind: "pull-request-review",
-      session,
-      outcome: "submit",
-      review: { event: "COMMENT", body: "" },
-      findings: [{ id: "a", decision: "post", edited: false }],
-    } satisfies PrReviewResponse);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: card.id,
+      value: {
+        kind: "pull-request-review",
+        session,
+        outcome: "submit",
+        review: { event: "COMMENT", body: "" },
+        findings: [{ id: "a", decision: "post", edited: false }],
+      } satisfies PrReviewResponse,
+    });
+    expect(w.sent).toHaveLength(1);
     const result = prReviewToolResultSchema.parse(
       deliveredPrReviewResult(
         (w.sent[0]!.input as { text: string }[])[0]!.text,
@@ -818,9 +775,9 @@ it("records an answer that bypassed the partial-snapshot block as not approved a
     ]);
     // The session still awaits approval, so the agent can reopen it.
     await tool({ pullRequest, session });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
+    expect(
+      await w.harness.behavior.callRpc("question_pending", { threadId }),
+    ).not.toBeNull();
   } finally {
     await w.harness.lifecycle.dispose();
   }
@@ -849,19 +806,22 @@ it("refuses an approval the card retired while review-check read GitHub", async 
         { threadId },
       );
     await tool({ pullRequest, findings: [finding("a")] });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const card = w.harness.pendingInteractions[0]!;
-    const session = (card.payload as { session: string }).session;
-    w.harness.submitInteraction(card.id, {
-      kind: "pull-request-review",
-      session,
-      outcome: "submit",
-      review: { event: "COMMENT", body: "" },
-      findings: [{ id: "a", decision: "post", edited: false }],
-    } satisfies PrReviewResponse);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    const card = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string; payload: { session: string } };
+    const session = card.payload.session;
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: card.id,
+      value: {
+        kind: "pull-request-review",
+        session,
+        outcome: "submit",
+        review: { event: "COMMENT", body: "" },
+        findings: [{ id: "a", decision: "post", edited: false }],
+      } satisfies PrReviewResponse,
+    });
+    expect(w.sent).toHaveLength(1);
     const { approval } = prReviewToolResultSchema.parse(
       deliveredPrReviewResult(
         (w.sent[0]!.input as { text: string }[])[0]!.text,
@@ -880,9 +840,9 @@ it("refuses an approval the card retired while review-check read GitHub", async 
       session,
       submissionError: "addPullRequestReviewThread failed",
     });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
+    expect(
+      await w.harness.behavior.callRpc("question_pending", { threadId }),
+    ).not.toBeNull();
     release!();
     const result = await check;
     expect(result.exitCode).toBe(1);
@@ -915,11 +875,10 @@ it("does not let an approval whose opening read failed post until the card reads
         { threadId },
       );
     await tool({ pullRequest, findings: [finding("a")] });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const card = w.harness.pendingInteractions[0]!;
-    const session = (card.payload as { session: string }).session;
+    const card = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string; payload: { session: string } };
+    const session = card.payload.session;
     const answer = {
       kind: "pull-request-review",
       session,
@@ -927,8 +886,12 @@ it("does not let an approval whose opening read failed post until the card reads
       review: { event: "COMMENT", body: "" },
       findings: [{ id: "a", decision: "post", edited: false }],
     } satisfies PrReviewResponse;
-    w.harness.submitInteraction(card.id, answer);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: card.id,
+      value: answer,
+    });
+    expect(w.sent).toHaveLength(1);
     const approval = (n: number) =>
       prReviewToolResultSchema.parse(
         deliveredPrReviewResult(
@@ -946,11 +909,15 @@ it("does not let an approval whose opening read failed post until the card reads
     expect(refused.stderr).toContain("could not read GitHub when it opened");
     // Reopening reads GitHub and binds the account; the next approval passes.
     await tool({ pullRequest, session, submissionError: refused.stderr });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    w.harness.submitInteraction(w.harness.pendingInteractions[0]!.id, answer);
-    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    const reopened = (await w.harness.behavior.callRpc("question_pending", {
+      threadId,
+    })) as { id: string };
+    await w.harness.behavior.callRpc("question_answer", {
+      threadId,
+      id: reopened.id,
+      value: answer,
+    });
+    expect(w.sent).toHaveLength(2);
     expect(await check(approval(1))).toMatchObject({ exitCode: 0 });
   } finally {
     await w.harness.lifecycle.dispose();

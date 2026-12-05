@@ -39,6 +39,7 @@ import {
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
+  PresentationInteractiveForm,
   PresentationPriorBrief,
   PresentationPullRequest,
   PresentationRecap,
@@ -70,6 +71,8 @@ const INTERACTIVE_CARD_TOOLS = new Set([
   "RequestPullRequestApproval",
   "RequestPullRequestReviewApproval",
 ]);
+const SHORT_INTERACTIVE_ACK_CHARS = 200;
+const INTERACTIVE_STRUCTURE = /^\s*(?:[-*+]|\d+\.)\s|^\s*#{1,6}\s|\|[^\n|]+\|/m;
 const DIRECTORY_SWITCH_TOOL = "update_environment_directory";
 const RECAP_TOOL = "WorkstreamsRecap";
 const CARD_RELOAD_RETRY_PROMPT =
@@ -77,23 +80,27 @@ const CARD_RELOAD_RETRY_PROMPT =
 
 /**
  * Returns a skip reason when a turn only performed a mechanical handoff
- * (directory switch, opening/re-opening an interactive card, or retrying a
- * reloaded card) with a brief acknowledgement, leaving plain text on the
- * timeline. Substantive responses above the length cap still get a brief.
+ * (directory switch, a bare interactive card acknowledgement, or retrying a
+ * reloaded card), leaving plain text on the timeline so the inline form falls
+ * back immediately. Substantive responses (or structured lists/tables/headings
+ * explaining options or trade-offs) compose a Turn Brief that hosts the form.
  */
 export function mechanicalHandoffSkipReason(input: {
   text: string;
   userPrompt?: string | null;
   turnTools?: readonly string[];
 }): string | null {
-  if (input.text.trim().length >= SHORT_HANDOFF_SKIP_CHARS) return null;
+  const trimmed = input.text.trim();
+  if (trimmed.length >= SHORT_HANDOFF_SKIP_CHARS) return null;
   const tools = input.turnTools ?? [];
   if (tools.includes(DIRECTORY_SWITCH_TOOL))
     return "The turn only switched directories.";
   const reportedRecap = tools.includes(RECAP_TOOL);
   if (
     !reportedRecap &&
-    tools.some((tool) => INTERACTIVE_CARD_TOOLS.has(tool))
+    tools.some((tool) => INTERACTIVE_CARD_TOOLS.has(tool)) &&
+    trimmed.length < SHORT_INTERACTIVE_ACK_CHARS &&
+    !INTERACTIVE_STRUCTURE.test(trimmed)
   ) {
     return "The turn is a short interactive card handoff.";
   }
@@ -188,6 +195,8 @@ export type ComposeRequest = {
   hasSlackTrigger?: boolean;
   /** True when triggering GitHub PR card(s) will be prepended automatically. */
   hasPullRequestTrigger?: boolean;
+  /** Interactive form opened during this turn, rendered inline beneath the brief. */
+  interactiveForm?: PresentationInteractiveForm | null;
   /** This turn's recap card, when the agent reported one for the same turn. */
   recap?: PresentationRecap | null;
   prefs: PresentationPrefs;
@@ -252,6 +261,8 @@ export class PostTurnPresenter {
     string,
     { threadId: string; timer: ReturnType<typeof setTimeout> }
   >();
+  /** Ref-counted in-flight turn lookups before enqueue/skip settles. */
+  private readonly checking = new Map<string, number>();
 
   constructor(
     private readonly deps: {
@@ -271,8 +282,14 @@ export class PostTurnPresenter {
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
       recap?: (threadId: string) => Recap | null;
+      interactiveForm?: (
+        threadId: string,
+        turnId: string,
+      ) => PresentationInteractiveForm | null;
       /** A thread's documents changed. */
       changed: (threadId: string) => void;
+      /** Lightweight status notification when checking/pending transitions without saving a doc. */
+      statusChanged?: (threadId: string) => void;
       log: BbPluginApi["log"];
       /** Clock override for tests. */
       now?: () => number;
@@ -280,6 +297,33 @@ export class PostTurnPresenter {
       retryDelayMs?: number;
     },
   ) {}
+
+  /** True while the presenter is resolving a just-finished turn before enqueue/skip. */
+  isChecking(threadId: string): boolean {
+    return (this.checking.get(threadId) ?? 0) > 0;
+  }
+
+  private emitStatus(threadId: string): void {
+    this.deps.statusChanged?.(threadId);
+  }
+
+  private beginChecking(threadId: string): () => void {
+    const prev = this.checking.get(threadId) ?? 0;
+    this.checking.set(threadId, prev + 1);
+    if (prev === 0) this.emitStatus(threadId);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const next = (this.checking.get(threadId) ?? 1) - 1;
+      if (next <= 0) {
+        this.checking.delete(threadId);
+        this.emitStatus(threadId);
+      } else {
+        this.checking.set(threadId, next);
+      }
+    };
+  }
 
   private now(): number {
     return (this.deps.now ?? Date.now)();
@@ -391,7 +435,10 @@ export class PostTurnPresenter {
     let pending = this.cancels.get(threadId);
     if (!pending) this.cancels.set(threadId, (pending = new Set()));
     pending.add(cancel);
+    const endChecking =
+      options.document === undefined ? this.beginChecking(threadId) : () => {};
     const release = () => {
+      endChecking();
       pending.delete(cancel);
       if (!pending.size && this.cancels.get(threadId) === pending)
         this.cancels.delete(threadId);
@@ -412,7 +459,7 @@ export class PostTurnPresenter {
         return { kind: "skipped", reason: "The plugin is shutting down." };
       if (!found.ok) {
         if (options.pendingMessageId)
-          this.safeClearPending(options.pendingMessageId);
+          this.safeClearPending(options.pendingMessageId, threadId);
         return { kind: "skipped", reason: found.reason };
       }
       const message = found.message;
@@ -420,14 +467,17 @@ export class PostTurnPresenter {
         options.pendingMessageId &&
         options.pendingMessageId !== message.messageId
       ) {
-        this.safeClearPending(options.pendingMessageId);
+        this.safeClearPending(options.pendingMessageId, threadId);
       }
       if (this.deps.store.has(message.messageId)) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, threadId);
         return { kind: "skipped", reason: "This response already has one." };
       }
       const running = this.running.get(message.messageId);
-      if (running) return await running;
+      if (running) {
+        endChecking();
+        return await running;
+      }
       if (options.document !== undefined) {
         const work = this.storeInjected(
           message,
@@ -449,7 +499,7 @@ export class PostTurnPresenter {
         promptPrRefs.length > 0,
       );
       if (preSkip !== null) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, threadId);
         return { kind: "skipped", reason: preSkip };
       }
       this.clearRetryTimer(message.messageId);
@@ -459,6 +509,8 @@ export class PostTurnPresenter {
         turnId: message.turnId,
         createdAt: this.now(),
       });
+      endChecking();
+      this.emitStatus(message.threadId);
       const work = this.composeQueued(
         message,
         slackTrigger,
@@ -474,7 +526,7 @@ export class PostTurnPresenter {
         return { kind: "skipped", reason: "The plugin is shutting down." };
       if (error instanceof SpendCapError) {
         if (options.pendingMessageId)
-          this.safeClearPending(options.pendingMessageId);
+          this.safeClearPending(options.pendingMessageId, threadId);
         return { kind: "skipped", reason: error.message };
       }
       throw error;
@@ -495,7 +547,8 @@ export class PostTurnPresenter {
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
     hasPromptPullRequests: boolean,
   ): string | null {
-    if (message.text.length > PRESENTATION_LIMITS.responseChars)
+    const responseText = message.composeText ?? message.text;
+    if (responseText.length > PRESENTATION_LIMITS.responseChars)
       return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
     const turnRecap = this.turnRecapFor(message);
     if (isInternalTurnPrompt(message.userPrompt)) {
@@ -508,27 +561,27 @@ export class PostTurnPresenter {
         !isRecapReminder &&
         turnRecap?.state !== "waiting" &&
         (settledOutcome ||
-          message.text.trim().length >= SHORT_WAITING_SKIP_CHARS);
+          responseText.trim().length >= SHORT_WAITING_SKIP_CHARS);
       if (!substantiveWakeOutcome)
         return "The turn is a recap reminder or waiting check.";
     }
     const handoffSkip = mechanicalHandoffSkipReason({
-      text: message.text,
+      text: responseText,
       userPrompt: message.userPrompt,
       turnTools: message.turnTools,
     });
     if (handoffSkip) return handoffSkip;
-    if (isSingleCodeFenceResponse(message.text))
+    if (isSingleCodeFenceResponse(responseText))
       return "The response is a single fenced code block.";
     if (
       !slackTrigger &&
       !hasPromptPullRequests &&
-      isTrivialShortResponse(message.text)
+      isTrivialShortResponse(responseText)
     )
       return "The response is a short plain reply.";
     if (
       turnRecap?.state === "waiting" &&
-      message.text.trim().length < SHORT_WAITING_SKIP_CHARS
+      responseText.trim().length < SHORT_WAITING_SKIP_CHARS
     )
       return "The turn is a short waiting acknowledgement.";
     return null;
@@ -622,22 +675,25 @@ export class PostTurnPresenter {
       if (this.controller.signal.aborted)
         return { kind: "skipped", reason: "The plugin is shutting down." };
       if (this.deps.store.has(message.messageId)) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: "This response already has one." };
       }
       if (!this.deps.prefs().enabled) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: "Enhanced responses are off." };
       }
       const recorded = this.deps.store.recordPendingAttempt(message.messageId);
       const attempts = recorded > 0 ? recorded : 1;
       if (attempts > MAX_ATTEMPTS) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return {
           kind: "skipped",
           reason: "Enhanced response reached the retry limit.",
         };
       }
+      const responseText = message.composeText ?? message.text;
+      const interactiveForm =
+        this.deps.interactiveForm?.(message.threadId, message.turnId) ?? null;
       const turnRecap = this.turnRecapFor(message);
       const workstream = this.deps.workstream(message.threadId);
       const userPrompt = message.userPrompt
@@ -781,7 +837,7 @@ export class PostTurnPresenter {
       try {
         result = await this.deps.compose({
           threadId: message.threadId,
-          response: message.text,
+          response: responseText,
           title: this.deps
             .title(message.threadId)
             .slice(0, PRESENTATION_LIMITS.titleChars),
@@ -796,6 +852,7 @@ export class PostTurnPresenter {
           ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
           ...(slackTrigger ? { hasSlackTrigger: true } : {}),
           ...(prTriggers.length > 0 ? { hasPullRequestTrigger: true } : {}),
+          ...(interactiveForm ? { interactiveForm } : {}),
           recap: turnRecap,
           prefs: this.deps.prefs(),
           signal: combined,
@@ -806,7 +863,7 @@ export class PostTurnPresenter {
         if (this.controller.signal.aborted)
           return { kind: "skipped", reason: "The plugin is shutting down." };
         if (error instanceof SpendCapError) {
-          this.safeClearPending(message.messageId);
+          this.safeClearPending(message.messageId, message.threadId);
           return { kind: "skipped", reason: error.message };
         }
         // Keep the pending row when retries remain so a plugin reload resumes
@@ -819,7 +876,7 @@ export class PostTurnPresenter {
             message.turnId,
           );
         } else {
-          this.safeClearPending(message.messageId);
+          this.safeClearPending(message.messageId, message.threadId);
         }
         throw error;
       }
@@ -828,13 +885,13 @@ export class PostTurnPresenter {
       if (this.controller.signal.aborted)
         return { kind: "skipped", reason: "The plugin is shutting down." };
       if (result.kind !== "document") {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: result.reason };
       }
       // The host validated against the same rules; this copy is the authority.
       const valid = validateDocument(result.document);
       if (!valid.ok) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return {
           kind: "skipped",
           reason: `The document is invalid: ${summarizeIssues(valid.issues)}`,
@@ -854,11 +911,11 @@ export class PostTurnPresenter {
         if (withPrs.ok) finalDocument = withPrs.document;
       }
       const completenessIssue = checkBriefCompleteness(
-        message.text,
+        responseText,
         finalDocument,
       );
       if (completenessIssue !== null) {
-        this.safeClearPending(message.messageId);
+        this.safeClearPending(message.messageId, message.threadId);
         return { kind: "skipped", reason: completenessIssue };
       }
       const entry: StoredPresentation = {
@@ -868,6 +925,9 @@ export class PostTurnPresenter {
         workstream,
         document: finalDocument,
         createdAt: this.now(),
+        ...(message.absorbedMessageIds?.length
+          ? { absorbedMessageIds: message.absorbedMessageIds }
+          : {}),
       };
       if (cancel.signal.aborted)
         return { kind: "skipped", reason: "The thread is gone." };
@@ -916,9 +976,10 @@ export class PostTurnPresenter {
     }
   }
 
-  private safeClearPending(messageId: string): void {
+  private safeClearPending(messageId: string, threadId?: string): void {
     try {
       this.deps.store.clearPending(messageId);
+      if (threadId) this.emitStatus(threadId);
     } catch {
       // During plugin shutdown the database may already be closing.
     }

@@ -1,0 +1,508 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
+import { QuestionAnchor } from "../../../src/app/question/QuestionCard.tsx";
+import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
+import { resetBriefFormStateForTest } from "../../../src/app/postTurn/briefFormState.ts";
+import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
+import type { InteractionPayload } from "../../../src/server/questions/contracts.ts";
+import type { PrApprovalPayload } from "../../../src/server/prApproval/contracts.ts";
+import {
+  CODE,
+  finding,
+  session as makePrReviewSession,
+} from "../prReview/fixtures.ts";
+import { sidebarThread } from "../fixtures.ts";
+
+beforeEach(() => {
+  sessionStorage.clear();
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  resetActiveBriefsForTest();
+  resetBriefFormStateForTest();
+  document.body.innerHTML = "";
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+});
+
+const THREAD = "thr_inline";
+const BRIEF = {
+  version: 2,
+  kind: "brief",
+  verdict: { headline: "Three trade-offs before implementation" },
+  lead: "Pick the scope and lifecycle rules below.",
+  modules: [
+    {
+      type: "list",
+      title: "Options",
+      items: ["Unlock composer and embed forms inside Turn Briefs."],
+    },
+  ],
+};
+
+const questionPayload: InteractionPayload = {
+  questions: [
+    {
+      id: "q0",
+      prompt: "Which database should we use?",
+      shortLabel: "Database",
+      multiSelect: false,
+      allowFreeText: true,
+      options: [
+        { value: "q0o0", label: "Postgres (Recommended)" },
+        { value: "q0o1", label: "SQLite" },
+      ],
+    },
+  ],
+};
+
+const prApprovalPayload: PrApprovalPayload = {
+  kind: "pull-request-approval",
+  pullRequests: [
+    {
+      id: "pr0",
+      action: "create",
+      repository: "tomdale/bb-plugin-workstreams",
+      head: "tomdale/inline-brief-forms",
+      base: "main",
+      title: "Render interactive forms inline inside Turn Briefs",
+      body: "## Summary\n\nRenders forms inline in Turn Briefs.",
+      draft: false,
+    },
+  ],
+};
+
+const prReviewSession = makePrReviewSession([finding("f1")], {
+  session: "rev_1",
+  threadId: THREAD,
+  status: "awaiting_review",
+});
+
+/** Renders a BB-shaped thread timeline + composer footer with `PostTurnDocuments` and `QuestionAnchor`. */
+function ThreadHarness({ rowIds }: { rowIds: readonly string[] }) {
+  return (
+    <div className="thread-scrollbar">
+      <div>
+        <div data-scroll-attached="" data-testid="timeline-column">
+          <div data-timeline-row-list="top-level">
+            {rowIds.map((id) => (
+              <div key={id} data-timeline-row-id={id}>
+                <div data-message-column="">Original prose for {id}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div data-scroll-footer="">
+          <QuestionAnchor />
+        </div>
+      </div>
+      <PostTurnDocuments />
+    </div>
+  );
+}
+
+function findRow(id: string): HTMLElement {
+  const row = [
+    ...document.querySelectorAll<HTMLElement>("[data-timeline-row-id]"),
+  ].find((el) => el.dataset.timelineRowId === id);
+  if (!row) throw new Error(`Missing row ${id}`);
+  return row;
+}
+
+describe("inline forms inside Turn Briefs", () => {
+  it("renders AskUserQuestion inline inside its Turn Brief, hides absorbed pre-tool prose, and submits as a message", async () => {
+    const preId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "ctx",
+    });
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "stub",
+    });
+    const answer = vi.fn(async () => ({ ok: true }));
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[preId, finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              {
+                messageId: finalId,
+                workstream: null,
+                document: BRIEF,
+                outcome: null,
+                absorbedMessageIds: [preId],
+              },
+            ],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "q_1",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: questionPayload,
+          }),
+          question_answer: answer,
+        },
+      },
+    );
+
+    const formRegion = await waitFor(() => {
+      const region = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="question"]',
+      );
+      expect(region).not.toBeNull();
+      return region!;
+    });
+    const finalRow = findRow(finalId);
+    const preRow = findRow(preId);
+    expect(formRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    // Rendered inside the Turn Brief's timeline row, with no duplicate standalone form.
+    expect(finalRow.contains(formRegion)).toBe(true);
+    expect(
+      document.querySelectorAll('[data-ws-inline-form="question"]'),
+    ).toHaveLength(1);
+    expect(
+      document.querySelector("[data-ws-brief-form-placeholder]"),
+    ).toBeNull();
+
+    // Absorbed pre-tool message row is hidden while the brief is active, and
+    // restored when clicking "Show agent response".
+    expect(preRow.style.display).toBe("none");
+    fireEvent.click(finalRow.querySelector("[data-ws-toggle-original]")!);
+    expect(preRow.style.display).toBe("");
+
+    // Submitting calls question_answer to send the user message.
+    fireEvent.click(slot.getByText("SQLite").closest("button")!);
+    fireEvent.click(slot.getByText("Submit").closest("button")!);
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer).toHaveBeenCalledWith({
+      threadId: THREAD,
+      id: "q_1",
+      value: { answers: { q0: { selected: ["q0o1"] } } },
+    });
+  });
+
+  it("renders RequestPullRequestApproval inline inside its Turn Brief", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              {
+                messageId: finalId,
+                workstream: null,
+                document: BRIEF,
+                outcome: null,
+              },
+            ],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "pr_1",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: prApprovalPayload,
+          }),
+        },
+      },
+    );
+
+    const prRegion = await waitFor(() => {
+      const region = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_approval"]',
+      );
+      expect(region).not.toBeNull();
+      return region!;
+    });
+    const prRow = findRow(finalId);
+    expect(prRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    expect(prRow.contains(prRegion)).toBe(true);
+  });
+
+  it("renders RequestPullRequestReviewApproval inline inside its Turn Brief", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              {
+                messageId: finalId,
+                workstream: null,
+                document: BRIEF,
+                outcome: null,
+              },
+            ],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "rev_q_1",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: {
+              kind: "pull-request-review",
+              session: "rev_1",
+              pullRequest: prReviewSession.pullRequest,
+              findingCount: prReviewSession.findings.length,
+            },
+          }),
+          pr_review_session: () => prReviewSession,
+          pr_review_active: () => prReviewSession,
+          pr_review_code: () => CODE,
+        },
+      },
+    );
+
+    const revRegion = await waitFor(() => {
+      const region = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="pull_request_review"]',
+      );
+      expect(region).not.toBeNull();
+      return region!;
+    });
+    const revRow = findRow(finalId);
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    expect(revRow.contains(revRegion)).toBe(true);
+  });
+
+  it("suppresses mid-turn popups while the thread is still running", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          isRunning: true,
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "active" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "q_mid",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: questionPayload,
+          }),
+        },
+      },
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(document.querySelector("[data-ws-inline-form]")).toBeNull();
+    expect(
+      document.querySelector("[data-ws-brief-form-placeholder]"),
+    ).toBeNull();
+  });
+
+  it("shows the composing placeholder while the brief generates and reveals the inline form on Show now", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [],
+            pendingTurns: ["t1"],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "q_wait",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: questionPayload,
+          }),
+        },
+      },
+    );
+
+    const column = slot.getByTestId("timeline-column");
+    const placeholder = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        "[data-ws-brief-form-placeholder]",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(placeholder.textContent).toContain("Preparing brief and questions…");
+    expect(column.contains(placeholder)).toBe(true);
+    expect(document.querySelector("[data-ws-inline-form]")).toBeNull();
+
+    // Clicking "Show now" immediately reveals the standalone inline form in the timeline.
+    const showNow = placeholder.querySelector("button")!;
+    fireEvent.click(showNow);
+    const form = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="question"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(form.dataset.wsInlineFormPlacement).toBe("timeline");
+    expect(column.contains(form)).toBe(true);
+  });
+
+  it("falls back immediately to the inline timeline form when Turn Briefs are disabled or skipped", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: false,
+            items: [],
+          }),
+          question_pending: () => ({
+            id: "q_fallback",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: questionPayload,
+          }),
+        },
+      },
+    );
+
+    const column = slot.getByTestId("timeline-column");
+    const form = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(
+        '[data-ws-inline-form="question"]',
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(form.dataset.wsInlineFormPlacement).toBe("timeline");
+    expect(column.contains(form)).toBe(true);
+    expect(
+      document.querySelector("[data-ws-brief-form-placeholder]"),
+    ).toBeNull();
+  });
+});

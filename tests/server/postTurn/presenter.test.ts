@@ -1419,13 +1419,196 @@ describe("PresentationStore", () => {
         createdAt: 1,
       });
       db.prepare(
-        "INSERT INTO ws_post_turn_document VALUES ('m2', ?, 't2', NULL, '{\"version\":9}', 2)",
+        "INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at) VALUES ('m2', ?, 't2', NULL, '{\"version\":9}', 2)",
       ).run(THREAD);
       expect(store.list(THREAD).map((entry) => entry.messageId)).toEqual([
         "m1",
       ]);
       expect(store.forget(THREAD)).toBe(2);
       expect(store.list(THREAD)).toEqual([]);
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+
+  it("persists absorbedMessageIds and exposes pendingTurnsForThread", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      store.enqueuePending({
+        messageId: "m-pending",
+        threadId: THREAD,
+        turnId: "t-pending",
+        createdAt: 10,
+      });
+      expect(store.pendingTurnsForThread(THREAD)).toEqual(["t-pending"]);
+      store.save({
+        messageId: "m-pending",
+        threadId: THREAD,
+        turnId: "t-pending",
+        workstream: null,
+        document: CORRECTION,
+        createdAt: 20,
+        absorbedMessageIds: [idOf("t-pending", "pre-tool")],
+      });
+      expect(store.pendingTurnsForThread(THREAD)).toEqual([]);
+      expect(store.list(THREAD)).toMatchObject([
+        {
+          messageId: "m-pending",
+          absorbedMessageIds: [idOf("t-pending", "pre-tool")],
+        },
+      ]);
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+});
+
+describe("inline brief forms turn capture & presenter eligibility", () => {
+  it("absorbs a pre-tool agentMessage written immediately before an interactive tool call", async () => {
+    const log = eventLog();
+    log.startTurn("t1");
+    log.message("t1", "earlier", "Let me inspect the schema first.");
+    log.toolCall("t1", "read-1", "read");
+    log.message(
+      "t1",
+      "context",
+      "Option A unlocks the composer; Option B keeps BB's native waiter.",
+    );
+    log.toolCall("t1", "ask-1", "AskUserQuestion");
+    log.message("t1", "waiting", "Waiting on your choice above.");
+    log.endTurn("t1");
+
+    const found = await findFinalMessage(
+      sdkFor(log),
+      THREAD,
+      "Waiting on your choice above.",
+    );
+    expect(found).toMatchObject({
+      ok: true,
+      message: {
+        itemId: "waiting",
+        text: "Waiting on your choice above.",
+        composeText:
+          "Option A unlocks the composer; Option B keeps BB's native waiter.\n\nWaiting on your choice above.",
+        absorbedMessageIds: [idOf("t1", "context")],
+      },
+    });
+  });
+
+  it("absorbs a pre-tool agentMessage across streamed PR review findings + finalization", async () => {
+    const log = eventLog();
+    log.startTurn("t1");
+    log.message(
+      "t1",
+      "walkthrough",
+      "The PR adds a retry queue with two blockers.",
+    );
+    log.toolCall("t1", "f1", "AddPullRequestReviewFinding");
+    log.toolCall("t1", "f2", "AddPullRequestReviewFinding");
+    log.toolCall("t1", "rev", "RequestPullRequestReviewApproval");
+    log.message("t1", "stub", "Review is ready below.");
+    log.endTurn("t1");
+
+    const found = await findFinalMessage(
+      sdkFor(log),
+      THREAD,
+      "Review is ready below.",
+    );
+    expect(found).toMatchObject({
+      ok: true,
+      message: {
+        itemId: "stub",
+        composeText:
+          "The PR adds a retry queue with two blockers.\n\nReview is ready below.",
+        absorbedMessageIds: [idOf("t1", "walkthrough")],
+      },
+    });
+  });
+
+  it("does not absorb an earlier message separated by a non-interactive tool call", async () => {
+    const log = eventLog();
+    log.startTurn("t1");
+    log.message("t1", "early", "Checking files first.");
+    log.toolCall("t1", "read-1", "read");
+    log.toolCall("t1", "ask-1", "AskUserQuestion");
+    log.message("t1", "stub", "Waiting on your answer.");
+    log.endTurn("t1");
+
+    const found = await findFinalMessage(
+      sdkFor(log),
+      THREAD,
+      "Waiting on your answer.",
+    );
+    expect(found.ok).toBe(true);
+    if (found.ok) {
+      expect(found.message.composeText).toBeUndefined();
+      expect(found.message.absorbedMessageIds).toBeUndefined();
+    }
+  });
+
+  it("composes interactive turns with pre-tool context, passes interactiveForm, and emits statusChanged", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      const log = eventLog();
+      const context =
+        "Here are the three trade-offs:\n- Option A unlocks the composer so direct replies supersede the form.\n- Option B preserves BB's native pending interaction lock.\n- Option C defers PR reviews until after composition.";
+      const stub = "Waiting on your choices before implementing.";
+      log.startTurn("t-ask");
+      log.message("t-ask", "ctx", context);
+      log.toolCall("t-ask", "ask", "AskUserQuestion");
+      log.message("t-ask", "stub", stub);
+      log.endTurn("t-ask");
+
+      const statusChanged = vi.fn();
+      const changed = vi.fn();
+      const compose = vi.fn<Compose>(async () => ({
+        kind: "document",
+        document: DEPLOYED_CHANGE,
+      }));
+      const presenter = new PostTurnPresenter({
+        sdk: () => sdkFor(log),
+        store,
+        prefs: () => ({
+          enabled: true,
+          model: DEFAULT_PRESENTATION_MODEL,
+        }),
+        compose,
+        title: () => "Inline brief forms",
+        workstream: () => null,
+        interactiveForm: (_tid, turnId) =>
+          turnId === "t-ask"
+            ? { kind: "question", summary: "Tool scope: Which tools?" }
+            : null,
+        changed,
+        statusChanged,
+        log: host.bb.log,
+      });
+
+      const outcome = await presenter.present(THREAD, stub);
+      expect(outcome).toEqual({
+        kind: "stored",
+        messageId: idOf("t-ask", "stub"),
+      });
+      expect(compose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          response: `${context}\n\n${stub}`,
+          interactiveForm: {
+            kind: "question",
+            summary: "Tool scope: Which tools?",
+          },
+        }),
+      );
+      expect(statusChanged).toHaveBeenCalledWith(THREAD);
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(presenter.isChecking(THREAD)).toBe(false);
+      expect(store.list(THREAD)[0]?.absorbedMessageIds).toEqual([
+        idOf("t-ask", "ctx"),
+      ]);
+      presenter.dispose();
     } finally {
       await host.harness.lifecycle.dispose();
     }

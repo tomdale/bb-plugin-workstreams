@@ -10,9 +10,10 @@ import type { PendingInteractionPayload } from "../../server/questions/pending-c
 import { questionChannel } from "../../domain/changes.ts";
 
 type Rpc = ReturnType<typeof useRpc<RpcContract>>;
-type PendingQuestion = {
+export type PendingQuestion = {
   threadId: string;
   id: string;
+  turnId: string | null;
   recoverable: boolean;
   /** The card is dismissed; the question is still open. */
   hidden: boolean;
@@ -97,7 +98,15 @@ class PendingQuestionStore {
           this.listeners.size > 0 &&
           !this.dirty
         ) {
-          this.publish(value ? { threadId: this.threadId, ...value } : null);
+          this.publish(
+            value
+              ? {
+                  threadId: this.threadId,
+                  ...value,
+                  turnId: value.turnId ?? null,
+                }
+              : null,
+          );
         }
         this.retried = false;
       } catch {
@@ -127,6 +136,7 @@ class PendingQuestionStore {
       (this.value &&
         value &&
         this.value.id === value.id &&
+        this.value.turnId === value.turnId &&
         this.value.recoverable === value.recoverable &&
         this.value.hidden === value.hidden)
     )

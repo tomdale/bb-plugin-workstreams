@@ -65,53 +65,17 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
     w.harness.sdk.stub("threads.send", send);
     stubEvents(w, events);
 
-    // Turn 1 calls AskUserQuestion; interaction opens, attaches, and later times out / interrupts.
-    let resolveInteraction!: (value: {
-      outcome: "cancelled";
-      reason: "timeout";
-    }) => void;
-    const originalRequestInput = w.bb.ui.requestInput.bind(w.bb.ui);
-    let capturedPayload: unknown;
-    w.bb.ui.requestInput = ((request, _options) => {
-      capturedPayload = request.payload;
-      return new Promise((resolve) => {
-        resolveInteraction = resolve;
-      });
-    }) as typeof w.bb.ui.requestInput;
+    // Turn 1 calls AskUserQuestion; durable form opens immediately without a native waiter.
     await w.harness.callAgentTool("AskUserQuestion", questionInput, {
       threadId: thread.id,
       projectId: thread.projectId,
     });
-    w.bb.ui.requestInput = originalRequestInput;
-    const interaction = { id: "int_1", payload: capturedPayload };
-    await w.harness.behavior.emitThreadEvent("interaction.pending", {
-      thread,
-      interaction: {
-        id: interaction.id,
-        threadId: thread.id,
-        turnId: null,
-        status: "pending",
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        payload: { kind: "plugin", data: interaction.payload },
-      } as never,
-    });
-    // Simulate timeout / interruption leaving the durable card recoverable.
-    resolveInteraction({ outcome: "cancelled", reason: "timeout" });
-    await vi.waitFor(async () => {
-      const pendingBefore = (await w.harness.behavior.callRpc(
-        "question_pending",
-        { threadId: thread.id },
-      )) as { id: string; recoverable: boolean } | null;
-      expect(pendingBefore).toMatchObject({ recoverable: true });
-    });
+    expect(w.harness.pendingInteractions).toHaveLength(0);
     const pendingBefore = (await w.harness.behavior.callRpc(
       "question_pending",
       { threadId: thread.id },
-    )) as { id: string; recoverable: boolean } | null;
+    )) as { id: string; turnId: string | null; recoverable: boolean } | null;
+    expect(pendingBefore).toMatchObject({ turnId: "t1", recoverable: true });
 
     // Inter-thread message arrives from another thread via `bb thread tell`.
     const hook = w.harness.registrations.hooks["message.dispatch"]!;
@@ -128,22 +92,12 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
     });
     expect(await hook(dispatchCtx)).toEqual({ action: "proceed" });
 
-    // Card is immediately superseded and no longer pending.
+    // Form is immediately superseded and no longer pending.
     expect(
       await w.harness.behavior.callRpc("question_pending", {
         threadId: thread.id,
       }),
     ).toBeNull();
-    expect(
-      await w.harness.behavior.callRpc("question_at", {
-        threadId: thread.id,
-        interactionId: interaction.id,
-      }),
-    ).toMatchObject({
-      id: pendingBefore!.id,
-      status: "superseded",
-      result: null,
-    });
     expect(
       w.harness.inspection.realtimeSignals.filter(
         (s) => s.channel === `question:${thread.id}`,
@@ -219,17 +173,11 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
     ];
     stubEvents(w, events);
 
-    const waiter = new AbortController();
-    const toolCall = w.harness.callAgentTool("AskUserQuestion", questionInput, {
+    await w.harness.callAgentTool("AskUserQuestion", questionInput, {
       threadId: thread.id,
       projectId: thread.projectId,
-      signal: waiter.signal,
     });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    waiter.abort();
-    await toolCall;
+    expect(w.harness.pendingInteractions).toHaveLength(0);
     expect(
       await w.harness.behavior.callRpc("question_pending", {
         threadId: thread.id,
@@ -284,33 +232,11 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
     ];
     stubEvents(w, events);
 
-    const waiter = new AbortController();
-    const toolCall = w.harness.callAgentTool("AskUserQuestion", questionInput, {
+    await w.harness.callAgentTool("AskUserQuestion", questionInput, {
       threadId: thread.id,
       projectId: thread.projectId,
-      signal: waiter.signal,
     });
-    await vi.waitFor(() =>
-      expect(w.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = w.harness.pendingInteractions[0]!;
-    await w.harness.behavior.emitThreadEvent("interaction.pending", {
-      thread,
-      interaction: {
-        id: interaction.id,
-        threadId: thread.id,
-        turnId: null,
-        status: "pending",
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        payload: { kind: "plugin", data: interaction.payload },
-      } as never,
-    });
-    waiter.abort();
-    await toolCall;
+    expect(w.harness.pendingInteractions).toHaveLength(0);
 
     // A later turn calls WorkstreamsRecap directly (without dispatch or active).
     events.push({
@@ -339,11 +265,5 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
         }),
       ).toBeNull();
     });
-    expect(
-      await w.harness.behavior.callRpc("question_at", {
-        threadId: thread.id,
-        interactionId: interaction.id,
-      }),
-    ).toMatchObject({ status: "superseded", result: null });
   });
 });

@@ -1,0 +1,435 @@
+/**
+ * Inline interactive form rendered inside a Turn Brief (or at the end of the
+ * thread timeline when no Turn Brief was produced), plus the calm composing
+ * placeholder shown while the Turn Brief is generating after a turn ends.
+ *
+ * Covers all three Workstreams interactive tools (`AskUserQuestion`,
+ * `RequestPullRequestApproval`, and `RequestPullRequestReviewApproval`).
+ * Submitting calls `question_answer`, which sends the formatted answer as the
+ * next user message in the thread while keeping BB's composer unlocked.
+ */
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useRpc } from "@get-bb/plugin-sdk/app";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
+import type { RpcContract } from "../../server/contract.ts";
+import {
+  isPrApprovalPayload,
+  isPrReviewPayload,
+  type PendingInteractionPayload,
+} from "../../server/questions/pending-contracts.ts";
+import type {
+  PrReviewResponse,
+  PrReviewSession,
+} from "../../server/prReview/contracts.ts";
+import type { PendingQuestion } from "../question/pending.ts";
+import { QuestionForm } from "../question/question-form.tsx";
+import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
+import { PrReviewForm } from "../prReview/PrReviewForm.tsx";
+import {
+  usePrReviewEnvironmentId,
+  usePrReviewSessionIo,
+} from "../prReview/PrReviewCard.tsx";
+import { usePrReviewSession } from "../prReview/store.ts";
+import {
+  markWorkstreamsInteractionDismissed,
+  notifyThreadSubmitted,
+  trackWorkstreamsInteraction,
+} from "../upNext/advanceOnSend.ts";
+import { clearShowFormNow } from "./briefFormState.ts";
+import { findThreadScroller } from "./briefScroll.ts";
+
+const SURFACE_CLASS =
+  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
+
+export type InlineFormKind =
+  "question" | "pull_request_approval" | "pull_request_review";
+
+export function inlineFormKindOf(
+  payload: PendingInteractionPayload,
+): InlineFormKind {
+  if (isPrReviewPayload(payload)) return "pull_request_review";
+  if (isPrApprovalPayload(payload)) return "pull_request_approval";
+  return "question";
+}
+
+function formAriaLabel(kind: InlineFormKind): string {
+  switch (kind) {
+    case "pull_request_approval":
+      return "Pull request needs your approval";
+    case "pull_request_review":
+      return "Pull request review needs your decisions";
+    case "question":
+      return "Question needs your answer";
+  }
+}
+
+function composingLabel(kind: InlineFormKind): string {
+  switch (kind) {
+    case "pull_request_approval":
+      return "Preparing brief and PR approval…";
+    case "pull_request_review":
+      return "Preparing brief and PR review…";
+    case "question":
+      return "Preparing brief and questions…";
+  }
+}
+
+export function restoreButtonLabel(kind: InlineFormKind): string {
+  switch (kind) {
+    case "pull_request_approval":
+      return "Show PR approval";
+    case "pull_request_review":
+      return "Show PR review";
+    case "question":
+      return "Show question";
+  }
+}
+
+/** Measures sticky top clearance for PR review sticky code columns inside a thread scroller. */
+function stickyClearanceFor(element: HTMLElement): number {
+  const scroller = findThreadScroller(element);
+  if (!scroller) return 12;
+  if (!scroller.querySelector("[data-workstreams-sticky-goal]")) return 12;
+  const parsed = Number.parseFloat(
+    scroller.style.getPropertyValue("scroll-padding-top"),
+  );
+  return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 56) : 52;
+}
+
+export interface BriefComposingPlaceholderProps {
+  kind: InlineFormKind;
+  onShowNow: () => void;
+  /** Delay before showing the bar so already-briefed thread switches never flash. */
+  delayMs?: number;
+}
+
+/**
+ * Quiet inline bar shown at the end of a finished turn while its Turn Brief
+ * composes, with an immediate "Show now" escape hatch.
+ */
+export function BriefComposingPlaceholder({
+  kind,
+  onShowNow,
+  delayMs = 150,
+}: BriefComposingPlaceholderProps) {
+  const [visible, setVisible] = useState(delayMs <= 0);
+  useEffect(() => {
+    if (delayMs <= 0) {
+      setVisible(true);
+      return;
+    }
+    const timer = setTimeout(() => setVisible(true), delayMs);
+    return () => clearTimeout(timer);
+  }, [delayMs]);
+  if (!visible) return null;
+  return (
+    <div
+      data-ws-brief-form-placeholder=""
+      className="mx-auto my-3 w-full min-w-0 max-w-4xl px-2"
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-surface-recessed/50 px-3.5 py-2 text-[13px] leading-[18px] text-muted-foreground"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Icon
+            name="Spinner"
+            aria-hidden
+            className="size-3.5 shrink-0 animate-spin text-muted-foreground"
+          />
+          <span className="truncate">{composingLabel(kind)}</span>
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 shrink-0 px-2 text-xs font-medium text-foreground hover:bg-state-hover"
+          onClick={onShowNow}
+        >
+          Show now
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function InlinePrReviewBody({
+  threadId,
+  pending,
+  sessionOverride,
+  containerRef,
+  onStepChange,
+  busy,
+  error,
+  onSubmit,
+  onDismiss,
+}: {
+  threadId: string;
+  pending: PendingQuestion | null;
+  sessionOverride?: PrReviewSession | null;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  onStepChange?: () => void;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (response: PrReviewResponse) => void;
+  onDismiss: (saveHidden?: () => Promise<void>) => void;
+}) {
+  const wantedSession =
+    pending && isPrReviewPayload(pending.payload)
+      ? pending.payload.session
+      : (sessionOverride?.session ?? null);
+  const fetchedSession = usePrReviewSession(threadId, wantedSession);
+  const session = fetchedSession ?? sessionOverride ?? null;
+  const sessionId = session?.session ?? wantedSession;
+  const { loadCode, saveDraft } = usePrReviewSessionIo(threadId, sessionId);
+  const environmentId = usePrReviewEnvironmentId(threadId);
+
+  const revealTopIfClipped = useCallback(() => {
+    if (onStepChange) {
+      onStepChange();
+      return;
+    }
+    const host = containerRef.current;
+    if (!host) return;
+    const scroller = findThreadScroller(host);
+    if (!scroller) return;
+    const hostRect = host.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    if (hostRect.height === 0 || scrollerRect.height === 0) return;
+    const clearance = stickyClearanceFor(host);
+    if (hostRect.top < scrollerRect.top + clearance) {
+      if (typeof host.scrollIntoView === "function") {
+        host.scrollIntoView({ behavior: "auto", block: "start" });
+      }
+    }
+  }, [containerRef, onStepChange]);
+
+  useLayoutEffect(() => {
+    const host = containerRef.current;
+    if (!host) return;
+    const px = stickyClearanceFor(host);
+    host.style.scrollMarginTop = `${px + 8}px`;
+    host.style.setProperty("--ws-pr-review-sticky-top", `${px}px`);
+  }, [containerRef, sessionId]);
+
+  if (!session) {
+    const pr =
+      pending && isPrReviewPayload(pending.payload)
+        ? pending.payload.pullRequest
+        : null;
+    return (
+      <p className="m-0 text-[13px] text-muted-foreground">
+        {pr
+          ? `Loading the review for ${pr.repository}#${pr.number}…`
+          : "Loading pull request review…"}
+      </p>
+    );
+  }
+
+  const streaming = session.status === "streaming" && !pending;
+  const submittable = Boolean(pending);
+
+  return (
+    <PrReviewForm
+      key={session.session}
+      session={session}
+      streaming={streaming}
+      submittable={submittable}
+      loadCode={loadCode}
+      saveDraft={saveDraft}
+      onSubmit={onSubmit}
+      onDismiss={() => onDismiss(() => saveDraft({ hidden: true }))}
+      busy={busy}
+      error={error}
+      environmentId={environmentId}
+      layout="inline"
+      onStepChange={revealTopIfClipped}
+    />
+  );
+}
+
+export interface BriefInlineFormProps {
+  threadId: string;
+  pending: PendingQuestion | null;
+  /** Optional active PR review session when findings streamed without finalization yet. */
+  prReviewSession?: PrReviewSession | null;
+  /** `"brief"` renders flush inside a Turn Brief; `"standalone"` renders inline in the timeline. */
+  variant: "brief" | "standalone";
+  /** Docked fallback when no thread timeline column exists. */
+  docked?: boolean;
+  onStepChange?: () => void;
+  onFocusWithinChange?: (focused: boolean) => void;
+}
+
+export function BriefInlineForm({
+  threadId,
+  pending,
+  prReviewSession = null,
+  variant,
+  docked = false,
+  onStepChange,
+  onFocusWithinChange,
+}: BriefInlineFormProps) {
+  const rpc = useRpc<RpcContract>();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pendingId = pending?.id ?? prReviewSession?.session ?? null;
+  useEffect(() => {
+    setBusy(false);
+    setError(null);
+  }, [pendingId]);
+
+  useLayoutEffect(() => trackWorkstreamsInteraction(threadId), [threadId]);
+
+  useEffect(() => {
+    return () => {
+      onFocusWithinChange?.(false);
+    };
+  }, [onFocusWithinChange]);
+
+  const kind: InlineFormKind = pending
+    ? inlineFormKindOf(pending.payload)
+    : "pull_request_review";
+
+  const submitAnswer = async (
+    value: Parameters<typeof rpc.call<"question_answer">>[1]["value"],
+    failureMessage: string,
+  ) => {
+    if (!pending || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await rpc.call("question_answer", {
+        threadId,
+        id: pending.id,
+        value,
+      });
+      clearShowFormNow(pending.id);
+      notifyThreadSubmitted(threadId);
+    } catch {
+      setError(failureMessage);
+      setBusy(false);
+    }
+  };
+
+  const dismiss = (extraSave?: () => Promise<void>) => {
+    markWorkstreamsInteractionDismissed(threadId);
+    setError(null);
+    const calls: Promise<unknown>[] = [];
+    if (extraSave) calls.push(extraSave());
+    if (pending) {
+      calls.push(
+        rpc.call("question_hide", {
+          threadId,
+          id: pending.id,
+          hidden: true,
+        }),
+      );
+    }
+    if (calls.length === 0) return;
+    void Promise.all(calls).catch(() => {
+      setError(
+        kind === "question"
+          ? "Couldn't dismiss the question."
+          : "Couldn't dismiss the pull request review.",
+      );
+    });
+  };
+
+  if (!pending && !prReviewSession) return null;
+
+  const dataAttrs =
+    kind === "pull_request_review"
+      ? { "data-ws-pr-review-card": "" }
+      : kind === "pull_request_approval"
+        ? { "data-ws-pr-approval-card": "" }
+        : { "data-ws-question-card": "" };
+
+  const inner = (
+    <div
+      ref={containerRef}
+      role="region"
+      aria-label={formAriaLabel(kind)}
+      data-ws-inline-form={kind}
+      data-ws-inline-form-placement={
+        variant === "brief" ? "brief" : docked ? "docked" : "timeline"
+      }
+      {...dataAttrs}
+      onFocusCapture={() => onFocusWithinChange?.(true)}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (!next || !event.currentTarget.contains(next)) {
+          onFocusWithinChange?.(false);
+        }
+      }}
+      className={cn(
+        SURFACE_CLASS,
+        variant === "brief" ? "" : docked ? "mx-auto mb-3 max-w-4xl" : "",
+      )}
+    >
+      {kind === "pull_request_review" ? (
+        <InlinePrReviewBody
+          threadId={threadId}
+          pending={pending}
+          sessionOverride={prReviewSession}
+          containerRef={containerRef}
+          onStepChange={onStepChange}
+          busy={busy}
+          error={error}
+          onSubmit={(response) =>
+            void submitAnswer(
+              response,
+              response.outcome === "discuss"
+                ? "Couldn't send your notes."
+                : "Couldn't submit your review.",
+            )
+          }
+          onDismiss={dismiss}
+        />
+      ) : pending && isPrApprovalPayload(pending.payload) ? (
+        <PrApprovalForm
+          key={pending.id}
+          persistenceKey={pending.id}
+          pullRequests={pending.payload.pullRequests}
+          summary={pending.payload.summary}
+          disabled={busy}
+          cancelDisabled={busy}
+          onSubmit={(response) =>
+            void submitAnswer(response, "Couldn't submit your review.")
+          }
+          onCancel={() => dismiss()}
+          error={error}
+        />
+      ) : pending && "questions" in pending.payload ? (
+        <QuestionForm
+          key={pending.id}
+          persistenceKey={pending.id}
+          questions={pending.payload.questions}
+          disabled={busy}
+          cancelDisabled={busy}
+          onSubmit={(answers) =>
+            void submitAnswer({ answers }, "Couldn't send your answer.")
+          }
+          onCancel={() => dismiss()}
+          error={error}
+        />
+      ) : null}
+    </div>
+  );
+
+  if (variant === "brief" || docked) return inner;
+  return (
+    <div className="mx-auto my-3 w-full min-w-0 max-w-4xl px-2">{inner}</div>
+  );
+}

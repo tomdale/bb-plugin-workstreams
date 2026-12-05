@@ -1,21 +1,25 @@
 import { QUESTION_CARD_CLASS } from "./question-presentation.tsx";
 /**
- * The AskUserQuestion card, drawn above the composer where the recap card
- * goes, in the recap card's style.
+ * Coordinates interactive question, PR approval, and PR review forms for a
+ * thread.
  *
- * BB mounts a plugin's form only inside its pending-interaction shell, and
- * only that mount receives `submit`, `cancel`, and the host's answer
- * shortcuts. So the form stays mounted there and renders through a portal
- * into an anchor the `QuestionAnchor` composer banner provides; while it
- * does, styles.css hides the shell (it holds only the `ws-question-portaled`
- * marker). Without an anchor, as in a composer that shows no banners, the
- * form renders inside the shell as usual.
+ * When a turn has a Turn Brief, `PostTurnDocuments` embeds the form inline
+ * inside the brief itself (`BriefInlineForm`). `QuestionAnchor` handles the
+ * remaining states cleanly:
+ * - Suppresses mid-turn popups while the thread is still running.
+ * - Shows a quiet inline composing placeholder ("Preparing brief… · Show now")
+ *   at the end of the timeline while the Turn Brief generates.
+ * - Falls back to rendering the inline form at the end of the timeline when
+ *   Turn Briefs are off, skipped, or failed (or when the user clicks Show now).
+ * - Renders a floating restore pill when the user explicitly dismissed a form.
+ * - Keeps `QuestionInteraction` for any pre-reload native BB interaction.
  */
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -26,20 +30,21 @@ import {
   type PluginPendingInteractionProps,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
+import { isPrReviewPayload } from "../../server/questions/pending-contracts.ts";
 import {
-  isPrApprovalPayload,
-  isPrReviewPayload,
-} from "../../server/questions/pending-contracts.ts";
+  isBriefDocument,
+  validateDocument,
+} from "../../domain/postTurn/document.ts";
+import { parseAssistantRowId } from "../../domain/postTurn/message.ts";
 import { QuestionForm } from "./question-form.tsx";
-import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 import {
   PrReviewSurface,
   type PrReviewPending,
 } from "../prReview/PrReviewCard.tsx";
 import { useLiveReview } from "../prReview/active.ts";
 import { usePrReviewSession } from "../prReview/store.ts";
+import { useTimelineReviewHost } from "../prReview/timelineHost.ts";
 import { QuestionComposerPickers } from "./QuestionComposerPickers.tsx";
 import { usePendingQuestion, useRefreshPendingQuestion } from "./pending.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -48,8 +53,34 @@ import {
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
 } from "../upNext/advanceOnSend.ts";
+import {
+  markShowFormNow,
+  requestPresentationRefresh,
+  setStandaloneFormFocused,
+  setThreadPresentationStatus,
+  useIsBriefHostingForm,
+  useIsShownNow,
+  useThreadPresentationStatus,
+} from "../postTurn/briefFormState.ts";
+import {
+  BriefComposingPlaceholder,
+  BriefInlineForm,
+  inlineFormKindOf,
+  restoreButtonLabel,
+} from "../postTurn/BriefInlineForm.tsx";
 import type { RpcContract } from "../../server/contract.ts";
 import type { JsonValue } from "@get-bb/plugin-sdk";
+
+/**
+ * Brief grace window right after `isRunning` flips `true -> false` while
+ * waiting for `thread.idle`'s first `presentations` status update to arrive.
+ */
+const POST_IDLE_GRACE_MS = 1_500;
+/**
+ * Safety timeout if the server reports a stored brief for this turn yet no
+ * matching timeline row mounted in the DOM (for example, changed row markup).
+ */
+const BRIEF_MOUNT_TIMEOUT_MS = 1_000;
 
 /** Banner anchors by thread; one composer per thread shows banners. */
 const anchors = new Map<string, HTMLElement>();
@@ -73,18 +104,10 @@ export function useAnchor(threadId: string): HTMLElement | null {
 }
 
 /**
- * The composer banner that holds the card. It goes first in the stack, in
- * the recap card's place; the recap hides while a question is pending.
- *
- * A card outlives its turn so an interrupted question stays answerable. It
- * does not outlive the user writing their own message instead, which
- * supersedes the question; that send closes the card.
- *
- * Dismiss hides the card and leaves the question open, as a recap card's
- * dismissal does: Show question brings it back. Dismissing a live question
- * also ends the agent's wait, because BB blocks the composer's Send while a
- * native waiter holds the thread. The question is then recoverable: an answer
- * reaches the agent as a message, and the user's own message closes it.
+ * Composer banner anchor for interactive forms. Yields to `PostTurnDocuments`
+ * whenever the form's Turn Brief is mounted in the timeline, renders the calm
+ * composing placeholder while the brief generates, and falls back to rendering
+ * the inline form at the end of the timeline when no brief is produced.
  */
 export function QuestionAnchor() {
   const composer = useComposer();
@@ -94,59 +117,192 @@ export function QuestionAnchor() {
   const refreshPending = useRefreshPendingQuestion(threadId);
   const thread = useSidebarThread(threadId);
   const native = thread?.hasPendingInteraction === true;
+  const isRunning = composer.isRunning || thread?.status === "active";
   const [anchor, setAnchorElement] = useState<HTMLElement | null>(null);
   const rpc = useRpc<RpcContract>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setBusy(false);
-    setError(null);
-  }, [pending?.id]);
-  useEffect(() => {
-    // If BB drops the native pending interaction (for example, on plugin
-    // reload) before a fresh realtime signal arrives, re-read `question_pending`
-    // so the durable card switches straight into recoverable mode.
-    if (!native && pending && !pending.recoverable) refreshPending();
-  }, [native, pending, refreshPending]);
-  const recover = async (
-    value: Parameters<typeof rpc.call<"question_recover">>[1]["value"],
-    dismiss: boolean,
-  ) => {
-    if (!pending) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await rpc.call("question_recover", {
-        threadId: pending.threadId,
-        id: pending.id,
-        value,
-        dismiss,
-      });
-      if (!dismiss) notifyThreadSubmitted(pending.threadId);
-    } catch {
-      setError("Couldn't send your answer.");
-      setBusy(false);
-    }
-  };
-  const recoverable = Boolean(pending?.recoverable) && !native;
-  const showsCard = recoverable && !pending?.hidden;
-  // A pull request review card opens with its first streamed finding and
-  // stays this banner's one mounted card through finalization and recovery.
+
+  const activeReview = usePrReviewSession(threadId);
+  const liveReview = useLiveReview(threadId);
   const prReview: PrReviewPending | null =
     pending && isPrReviewPayload(pending.payload)
       ? (pending as PrReviewPending)
       : null;
-  const activeReview = usePrReviewSession(threadId);
-  const liveReview = useLiveReview(threadId);
-  const showsReview = Boolean(
-    threadId && (prReview || activeReview || liveReview),
+
+  const hasOpenReviewSession = Boolean(
+    activeReview &&
+    (activeReview.status === "streaming" ||
+      activeReview.status === "awaiting_review"),
+  );
+  const activeFormId =
+    pending?.id ?? (hasOpenReviewSession ? activeReview!.session : null);
+
+  const briefStatus = useThreadPresentationStatus(threadId);
+  const isBriefHosting = useIsBriefHostingForm(
+    threadId,
+    pending?.turnId ?? null,
+    activeFormId,
+  );
+  const shownNow = useIsShownNow(activeFormId);
+
+  // Legacy native interactions (for example, open across a plugin reload
+  // before durable-only forms) keep using the native bridge path.
+  const isLegacyNativeReview = Boolean(
+    threadId && (liveReview || (native && prReview && !prReview.recoverable)),
+  );
+  const isLegacyNativeCard = Boolean(native && pending);
+
+  useEffect(() => {
+    setError(null);
+  }, [pending?.id]);
+
+  useEffect(() => {
+    if (!native && pending && !pending.recoverable) refreshPending();
+  }, [native, pending, refreshPending]);
+
+  // Track running -> idle transition so we hold for a brief grace period until
+  // `presentations` reports whether composition started or skipped.
+  const wasRunningRef = useRef(isRunning);
+  const [inPostIdleGrace, setInPostIdleGrace] = useState(false);
+  useEffect(() => {
+    const wasRunning = wasRunningRef.current;
+    wasRunningRef.current = isRunning;
+    if (!threadId) return;
+    if (isRunning) {
+      setInPostIdleGrace(false);
+      return;
+    }
+    if (wasRunning && activeFormId && briefStatus.enabled !== false) {
+      setInPostIdleGrace(true);
+      requestPresentationRefresh(threadId);
+      const timer = setTimeout(
+        () => setInPostIdleGrace(false),
+        POST_IDLE_GRACE_MS,
+      );
+      return () => clearTimeout(timer);
+    }
+  }, [isRunning, threadId, activeFormId, briefStatus.enabled]);
+
+  useEffect(() => {
+    if (!inPostIdleGrace) return;
+    if (isBriefHosting || !briefStatus.enabled) {
+      setInPostIdleGrace(false);
+    }
+  }, [inPostIdleGrace, isBriefHosting, briefStatus.enabled]);
+
+  // Ensure presentation status is loaded even when PostTurnDocuments has no
+  // assistant rows to scan (for example, a tool-only turn or isolated mount).
+  const needsStatusProbe = Boolean(
+    threadId &&
+    activeFormId &&
+    !isRunning &&
+    !briefStatus.loaded &&
+    !isLegacyNativeCard &&
+    !isLegacyNativeReview,
   );
   useEffect(() => {
-    if (!recoverable || !pending) return;
-    // Only a recoverable question leaves the composer free to send: BB blocks
-    // sending while a native waiter holds the thread, which is why dismissing
-    // a live question ends the wait. A submission here is the user answering
-    // the thread in their own words.
+    if (!needsStatusProbe || !threadId) return;
+    let cancelled = false;
+    void rpc.call("presentations", { threadId }).then(
+      (result) => {
+        if (cancelled) return;
+        const briefTurnIds = new Set<string>();
+        if (result?.enabled) {
+          for (const entry of result.items ?? []) {
+            const valid = validateDocument(entry.document);
+            if (valid.ok && isBriefDocument(valid.document)) {
+              const parsed = parseAssistantRowId(entry.messageId);
+              if (parsed) briefTurnIds.add(parsed.turnId);
+            }
+          }
+        }
+        setThreadPresentationStatus(threadId, {
+          enabled: Boolean(result?.enabled),
+          checking: Boolean(result?.checking),
+          pendingTurnIds: result?.enabled ? (result.pendingTurns ?? []) : [],
+          briefTurnIds,
+        });
+      },
+      () => {
+        if (cancelled) return;
+        setThreadPresentationStatus(threadId, {
+          enabled: false,
+          checking: false,
+          pendingTurnIds: [],
+          briefTurnIds: [],
+        });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [needsStatusProbe, rpc, threadId]);
+
+  const briefStoredForTurn = Boolean(
+    briefStatus.enabled &&
+    (pending?.turnId
+      ? briefStatus.briefTurnIds.has(pending.turnId)
+      : briefStatus.briefTurnIds.size > 0),
+  );
+  const [briefMountTimedOut, setBriefMountTimedOut] = useState(false);
+  useEffect(() => {
+    if (!briefStoredForTurn || isBriefHosting || isRunning) {
+      setBriefMountTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(
+      () => setBriefMountTimedOut(true),
+      BRIEF_MOUNT_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [briefStoredForTurn, isBriefHosting, isRunning, activeFormId]);
+
+  const hasForm = Boolean(pending || hasOpenReviewSession);
+  const isHidden = Boolean(
+    pending?.hidden ||
+    (!pending && hasOpenReviewSession && activeReview?.hidden),
+  );
+  const formKind = pending
+    ? inlineFormKindOf(pending.payload)
+    : "pull_request_review";
+
+  const pendingTurnComposing = Boolean(
+    briefStatus.enabled &&
+    (pending?.turnId
+      ? briefStatus.pendingTurnIds.has(pending.turnId)
+      : briefStatus.pendingTurnIds.size > 0),
+  );
+
+  const shouldRenderManaged = Boolean(
+    threadId &&
+    hasForm &&
+    !isHidden &&
+    !isRunning &&
+    !isLegacyNativeCard &&
+    !isLegacyNativeReview &&
+    !isBriefHosting,
+  );
+
+  const waitingForBrief = Boolean(
+    shouldRenderManaged &&
+    !shownNow &&
+    briefStatus.enabled &&
+    (!briefStatus.loaded ||
+      briefStatus.checking ||
+      pendingTurnComposing ||
+      inPostIdleGrace ||
+      (briefStoredForTurn && !briefMountTimedOut)),
+  );
+
+  const showsStandalone = shouldRenderManaged && !waitingForBrief;
+  const needsTimeline = waitingForBrief || showsStandalone;
+  const timeline = useTimelineReviewHost(anchor, needsTimeline);
+
+  // If the user submits their own message in the unlocked composer while a
+  // durable question is open, clear it right away on the client too (the
+  // server's `onDispatch` also supersedes it).
+  useEffect(() => {
+    if (!pending || !pending.recoverable || isLegacyNativeCard) return;
     return composer.onSubmitted(() => {
       void rpc
         .call("question_recover", {
@@ -155,28 +311,45 @@ export function QuestionAnchor() {
           value: null,
           dismiss: true,
         })
-        // A question resolved elsewhere simply closes on the next poll.
         .catch(() => undefined);
     });
-  }, [composer, pending, rpc, recoverable]);
-  const setHidden = (hidden: boolean) => {
-    if (!pending) return;
-    if (hidden) markWorkstreamsInteractionDismissed(pending.threadId);
+  }, [composer, pending, rpc, isLegacyNativeCard]);
+
+  const restoreHidden = () => {
     setError(null);
-    void rpc
-      .call("question_hide", {
-        threadId: pending.threadId,
-        id: pending.id,
-        hidden,
-      })
-      .catch(() =>
-        setError(
-          hidden
-            ? "Couldn't dismiss the question."
-            : "Couldn't show the question.",
-        ),
+    const calls: Promise<unknown>[] = [];
+    if (pending) {
+      calls.push(
+        rpc.call("question_hide", {
+          threadId: pending.threadId,
+          id: pending.id,
+          hidden: false,
+        }),
       );
+    }
+    if (
+      threadId &&
+      activeReview &&
+      (pending ? isPrReviewPayload(pending.payload) : hasOpenReviewSession)
+    ) {
+      calls.push(
+        rpc.call("pr_review_save_draft", {
+          threadId,
+          session: activeReview.session,
+          hidden: false,
+        }),
+      );
+    }
+    if (calls.length === 0) return;
+    void Promise.all(calls).catch(() =>
+      setError(
+        formKind === "question"
+          ? "Couldn't show the question."
+          : "Couldn't show the pull request review.",
+      ),
+    );
   };
+
   const anchorRef = useCallback(
     (node: HTMLElement | null) => {
       setAnchorElement(node);
@@ -186,11 +359,36 @@ export function QuestionAnchor() {
     },
     [threadId],
   );
-  const isPrPending = pending ? isPrApprovalPayload(pending.payload) : false;
+
+  const handleFocusWithinChange = useCallback(
+    (focused: boolean) => {
+      if (activeFormId) setStandaloneFormFocused(activeFormId, focused);
+    },
+    [activeFormId],
+  );
+
+  const handleShowNow = useCallback(() => {
+    if (activeFormId) markShowFormNow(activeFormId);
+  }, [activeFormId]);
+
+  const managedContent = waitingForBrief ? (
+    <BriefComposingPlaceholder kind={formKind} onShowNow={handleShowNow} />
+  ) : showsStandalone && threadId ? (
+    <BriefInlineForm
+      threadId={threadId}
+      pending={pending}
+      prReviewSession={pending ? null : activeReview}
+      variant="standalone"
+      docked={!timeline.target}
+      onStepChange={timeline.revealTopIfClipped}
+      onFocusWithinChange={handleFocusWithinChange}
+    />
+  ) : null;
+
   return (
     <div ref={anchorRef} className="contents">
       <QuestionComposerPickers anchor={anchor} thread={thread} />
-      {showsReview && threadId ? (
+      {isLegacyNativeReview && threadId ? (
         <PrReviewSurface
           threadId={threadId}
           pending={prReview}
@@ -199,49 +397,14 @@ export function QuestionAnchor() {
           native={native}
         />
       ) : null}
-      {prReview ? null : showsCard && pending ? (
-        isPrApprovalPayload(pending.payload) ? (
-          <div
-            className={cn(QUESTION_CARD_CLASS, "overflow-hidden")}
-            role="region"
-            aria-label="Pull request needs your approval"
-            data-ws-pr-approval-card=""
-          >
-            <PrApprovalForm
-              key={pending.id}
-              persistenceKey={pending.id}
-              pullRequests={pending.payload.pullRequests}
-              summary={pending.payload.summary}
-              disabled={busy}
-              cancelDisabled={busy}
-              onSubmit={(response) => void recover(response, false)}
-              onCancel={() => setHidden(true)}
-              error={error}
-            />
-          </div>
-        ) : (
-          <div
-            className={QUESTION_CARD_CLASS}
-            role="region"
-            aria-label="Question needs your answer"
-            data-ws-question-card=""
-          >
-            <QuestionForm
-              key={pending.id}
-              persistenceKey={pending.id}
-              questions={
-                "questions" in pending.payload ? pending.payload.questions : []
-              }
-              disabled={busy}
-              cancelDisabled={busy}
-              onSubmit={(answers) => void recover({ answers }, false)}
-              onCancel={() => setHidden(true)}
-              error={error}
-            />
-          </div>
-        )
-      ) : null}
-      {pending?.hidden && !prReview ? (
+      {managedContent
+        ? timeline.target
+          ? createPortal(managedContent, timeline.target)
+          : timeline.resolved
+            ? managedContent
+            : null
+        : null}
+      {hasForm && isHidden && !isRunning && !isLegacyNativeReview ? (
         // Like Show recap: a zero-height anchor whose button floats over the
         // thread's bottom edge and takes no space of its own.
         <div className="relative mx-auto h-0 w-full max-w-4xl">
@@ -250,13 +413,13 @@ export function QuestionAnchor() {
             variant="outline"
             size="sm"
             className="absolute bottom-3 right-1 h-8 gap-2 rounded-full border-border bg-background px-3.5 text-xs font-medium text-foreground shadow-md hover:bg-accent max-md:pointer-coarse:h-10"
-            onClick={() => setHidden(false)}
+            onClick={restoreHidden}
           >
             <span
               aria-hidden="true"
               className="size-1.5 rounded-full bg-current text-(--ws-needs-input-text)"
             />
-            {isPrPending ? "Show PR review" : "Show question"}
+            {restoreButtonLabel(formKind)}
           </Button>
           {error ? (
             <p role="alert" className="sr-only">

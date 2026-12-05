@@ -18,7 +18,6 @@ import {
 } from "../../../src/server/questions/tool.ts";
 import { QUESTION_INSTRUCTIONS } from "../../../src/server/questions/tool-definition.ts";
 import {
-  ASK_USER_QUESTION_RENDERER_ID,
   toolInputSchema,
   type InteractionPayload,
   type ToolResult,
@@ -153,7 +152,7 @@ describe("provider gating", () => {
   );
 
   it("advertises multiSelect as optional and defaults it during execution", async () => {
-    const { host, send } = createHost();
+    const { host, store, send } = createHost();
     const resolved = await host.harness.resolveAgentConfiguration(
       configurationContext("codex"),
     );
@@ -199,19 +198,18 @@ describe("provider gating", () => {
       questions: [{ ...questions[0], multiSelect: undefined }],
     });
     expect(await resultText(answered)).toBe(AWAITING_USER_RESULT_TEXT);
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const pending = host.harness.pendingInteractions[0]!;
-    host.harness.submitInteraction(pending.id, {
+    expect(host.harness.pendingInteractions).toHaveLength(0);
+    const pending = store.pending("thread-test")!;
+    expect(pending).not.toBeNull();
+    await store.answer("thread-test", pending.id, {
       answers: { q0: { selected: ["q0o1"] } },
     });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(delivered(send).questions[0]?.multiSelect).toBe(false);
   });
 
   it("accepts options both with and without descriptions", async () => {
-    const { host, send } = createHost();
+    const { host, store, send } = createHost();
     const call = await host.harness.callAgentTool(TOOL_NAME, {
       questions: [
         {
@@ -228,10 +226,8 @@ describe("provider gating", () => {
       ],
     });
     expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const pending = host.harness.pendingInteractions[0]!;
+    expect(host.harness.pendingInteractions).toHaveLength(0);
+    const pending = store.pending("thread-test")!;
     const payload = pending.payload as InteractionPayload;
     expect(payload.questions[0]?.options).toEqual([
       { value: "q0o0", label: "Calmer docked card (Recommended)" },
@@ -241,10 +237,10 @@ describe("provider gating", () => {
         description: "Scrolls below the explanation.",
       },
     ]);
-    host.harness.submitInteraction(pending.id, {
+    await store.answer("thread-test", pending.id, {
       answers: { q0: { selected: ["q0o0"] } },
     });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     expect(delivered(send).questions[0]?.options).toEqual([
       { label: "Calmer docked card (Recommended)" },
       {
@@ -287,7 +283,7 @@ describe("asking a question", () => {
   it.each([0, 1])(
     "accepts %i meaningful suggestions with freeform input",
     async (optionCount) => {
-      const { host, send } = createHost();
+      const { host, store, send } = createHost();
       const call = await host.harness.callAgentTool(TOOL_NAME, {
         questions: [
           {
@@ -297,10 +293,8 @@ describe("asking a question", () => {
         ],
       });
       expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
-      await vi.waitFor(() =>
-        expect(host.harness.pendingInteractions).toHaveLength(1),
-      );
-      const pending = host.harness.pendingInteractions[0]!;
+      expect(host.harness.pendingInteractions).toHaveLength(0);
+      const pending = store.pending("thread-test")!;
       expect(
         (pending.payload as InteractionPayload).questions[0],
       ).toMatchObject({
@@ -310,28 +304,24 @@ describe("asking a question", () => {
       expect(
         (pending.payload as InteractionPayload).questions[0]?.options,
       ).toHaveLength(optionCount);
-      expect(pending.timeoutMs).toBe(60 * 60 * 1000);
-      host.harness.submitInteraction(pending.id, {
+      await store.answer("thread-test", pending.id, {
         answers: { q0: { selected: [], freeText: "My required input" } },
       });
-      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledTimes(1);
       expect(delivered(send).answers).toEqual({
         "Which database should we use?": "My required input",
       });
     },
   );
 
-  it("opens an interaction and delivers the answer in Claude's result shape", async () => {
-    const { host, send } = createHost();
+  it("opens a durable form without locking the composer and delivers the answer as a message", async () => {
+    const { host, store, send } = createHost();
     const call = await host.harness.callAgentTool(TOOL_NAME, { questions });
     expect(await resultText(call)).toBe(AWAITING_USER_RESULT_TEXT);
+    expect(host.harness.pendingInteractions).toHaveLength(0);
 
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const pending = host.harness.pendingInteractions[0]!;
-    expect(pending.rendererId).toBe(ASK_USER_QUESTION_RENDERER_ID);
-    expect(pending.title).toBe("Database");
+    const pending = store.pending("thread-test")!;
+    expect(pending.recoverable).toBe(true);
     const payload = pending.payload as InteractionPayload;
     expect(payload.questions[0]).toMatchObject({
       id: "q0",
@@ -340,32 +330,11 @@ describe("asking a question", () => {
       allowFreeText: true,
     });
 
-    expect(pending.presentation).toEqual({
-      label: { pending: "Awaiting your answer", completed: "Answered" },
-      icon: { glyph: "MessageQuestion" },
-    });
-    expect(
-      await pending.describeSubmission?.({
-        answers: { q0: { selected: ["q0o0"], freeText: "with pgbouncer" } },
-      }),
-    ).toMatchObject({
-      title:
-        "Answered Which database should we use? — Postgres (Recommended); with pgbouncer",
-      detail:
-        "- Which database should we use? — Postgres (Recommended); with pgbouncer",
-      payload: expect.objectContaining({
-        answers: {
-          "Which database should we use?":
-            "Postgres (Recommended); with pgbouncer",
-        },
-      }),
-    });
-
-    host.harness.submitInteraction(pending.id, {
+    await store.answer("thread-test", pending.id, {
       answers: { q0: { selected: ["q0o0"], freeText: "with pgbouncer" } },
     });
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     const parsed = delivered(send);
     expect(parsed.answers).toEqual({
       "Which database should we use?": "Postgres (Recommended); with pgbouncer",
@@ -376,71 +345,45 @@ describe("asking a question", () => {
     });
   });
 
-  it("keeps the decision unresolved when the user dismisses the question", async () => {
+  it("keeps the decision unresolved when the user hides the form", async () => {
     const { host, store, send } = createHost();
     await host.harness.callAgentTool(TOOL_NAME, { questions });
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = host.harness.pendingInteractions[0]!;
-    host.harness.cancelInteraction(interaction.id);
+    const pending = store.pending("thread-test")!;
+    await store.setHidden("thread-test", pending.id, true);
 
-    await vi.waitFor(() =>
-      expect(store.pending(interaction.threadId)).toBeNull(),
-    );
+    expect(store.pending("thread-test")).toMatchObject({
+      id: pending.id,
+      hidden: true,
+    });
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("leaves approvals recoverable when the interaction expires", async () => {
-    const send = vi.fn(async () => ({}));
-    const host = createTestPluginHost({
-      pluginId: "workstreams",
-      sdk: { threads: { send } },
-    });
-    host.bb.ui.requestInput = async () => ({
-      outcome: "cancelled",
-      reason: "timeout",
-    });
-    const store = plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-    const result = await host.harness.callAgentTool(TOOL_NAME, { questions });
-    expect(await resultText(result)).toBe(AWAITING_USER_RESULT_TEXT);
-    expect(send).not.toHaveBeenCalled();
-    expect(store.pending("thread-test")).toMatchObject({ recoverable: true });
-  });
-
-  it("keeps the card recoverable instead of delivering a blank answer", async () => {
+  it("keeps the form open instead of delivering a blank answer", async () => {
     const { host, store, send } = createHost();
     await host.harness.callAgentTool(TOOL_NAME, { questions });
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = host.harness.pendingInteractions[0]!;
-    host.harness.submitInteraction(interaction.id, {
-      answers: { q0: { selected: [] } },
-    });
-
-    await vi.waitFor(() =>
-      expect(store.pending(interaction.threadId)).toMatchObject({
-        recoverable: true,
+    const pending = store.pending("thread-test")!;
+    await expect(
+      store.answer("thread-test", pending.id, {
+        answers: { q0: { selected: [] } },
       }),
-    );
+    ).rejects.toThrow("Please answer at least one question");
+
+    expect(store.pending("thread-test")).toMatchObject({
+      id: pending.id,
+      recoverable: true,
+    });
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("explains the collision when a second question races the first", async () => {
-    const host = createTestPluginHost({ pluginId: "workstreams" });
-    host.bb.ui.requestInput = () =>
-      Promise.reject(
-        new Error("Thread thr-test is already awaiting user interaction"),
-      );
-    plugin(host.bb as unknown as Parameters<typeof plugin>[0]);
-
+  it("supersedes an earlier pending question when a second question is asked", async () => {
+    const { host, store } = createHost();
+    await host.harness.callAgentTool(TOOL_NAME, { questions });
+    const first = store.pending("thread-test")!;
     const result = await host.harness.callAgentTool(TOOL_NAME, { questions });
 
-    expect(result).toMatchObject({ isError: true });
-    const text = await resultText(result);
-    expect(text).toContain("already awaiting user interaction");
-    expect(text).toContain("Only one prompt can await the user at a time");
+    expect(await resultText(result)).toBe(AWAITING_USER_RESULT_TEXT);
+    const second = store.pending("thread-test")!;
+    expect(second.id).not.toBe(first.id);
   });
 
   it("rejects oversized previews before opening an interaction", async () => {

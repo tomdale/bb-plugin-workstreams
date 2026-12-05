@@ -150,6 +150,21 @@ export function toPresentationRecap(recap: Recap): PresentationRecap {
   };
 }
 
+/**
+ * Summary of an interactive form opened during the same turn so the Turn Brief
+ * composer knows a form renders directly beneath the brief and avoids skipping
+ * or repeating the form's options verbatim.
+ */
+export const presentationInteractiveFormSchema = z
+  .object({
+    kind: z.enum(["question", "pull_request_approval", "pull_request_review"]),
+    summary: z.string().max(500),
+  })
+  .strict();
+export type PresentationInteractiveForm = z.infer<
+  typeof presentationInteractiveFormSchema
+>;
+
 /** One stored enhanced document, keyed by the message it follows. */
 export type StoredPresentation = {
   messageId: string;
@@ -158,6 +173,8 @@ export type StoredPresentation = {
   workstream: DocumentWorkstream | null;
   document: EnhancedDocument;
   createdAt: number;
+  /** Earlier same-turn assistant message IDs whose prose was absorbed into this document. */
+  absorbedMessageIds?: readonly string[];
 };
 
 /**

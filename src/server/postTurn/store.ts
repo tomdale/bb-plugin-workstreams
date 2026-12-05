@@ -26,6 +26,7 @@ type Row = {
   workstream: string | null;
   document: string;
   created_at: number;
+  absorbed_message_ids: string | null;
 };
 
 type OutcomeRow = {
@@ -88,8 +89,8 @@ export class PresentationStore {
   save(entry: StoredPresentation): boolean {
     const result = this.db
       .prepare(
-        `INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at)
-         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(message_id) DO NOTHING`,
+        `INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at, absorbed_message_ids)
+         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(message_id) DO NOTHING`,
       )
       .run(
         entry.messageId,
@@ -98,6 +99,9 @@ export class PresentationStore {
         entry.workstream ? JSON.stringify(entry.workstream) : null,
         JSON.stringify(entry.document),
         entry.createdAt,
+        entry.absorbedMessageIds?.length
+          ? JSON.stringify(entry.absorbedMessageIds)
+          : null,
       );
     if (result.changes > 0 && isBriefDocument(entry.document)) {
       this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
@@ -173,6 +177,16 @@ export class PresentationStore {
       attempts: row.attempts,
       createdAt: row.created_at,
     }));
+  }
+
+  /** Turn IDs currently queued or actively composing for one thread. */
+  pendingTurnsForThread(threadId: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT turn_id FROM ws_post_turn_pending WHERE thread_id = ?`,
+      )
+      .all(threadId) as { turn_id: string }[];
+    return rows.map((row) => row.turn_id);
   }
 
   /** Drops expired, exhausted, or already-stored pending entries. */
@@ -295,6 +309,7 @@ export class PresentationStore {
   private parse(row: Row): StoredPresentation | null {
     let raw: unknown;
     let workstream: DocumentWorkstream | null = null;
+    let absorbedMessageIds: string[] | undefined;
     try {
       raw = JSON.parse(row.document);
       if (row.workstream) {
@@ -302,6 +317,16 @@ export class PresentationStore {
           JSON.parse(row.workstream),
         );
         workstream = parsed.success ? parsed.data : null;
+      }
+      if (row.absorbed_message_ids) {
+        const parsed = JSON.parse(row.absorbed_message_ids);
+        if (
+          Array.isArray(parsed) &&
+          parsed.every((id): id is string => typeof id === "string") &&
+          parsed.length > 0
+        ) {
+          absorbedMessageIds = parsed;
+        }
       }
     } catch {
       return null;
@@ -315,6 +340,7 @@ export class PresentationStore {
       workstream,
       document: valid.document,
       createdAt: row.created_at,
+      ...(absorbedMessageIds ? { absorbedMessageIds } : {}),
     };
   }
 

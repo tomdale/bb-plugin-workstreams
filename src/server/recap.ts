@@ -361,6 +361,23 @@ export class AgentRecaps {
     this.deps.onChange(threadId);
   }
 
+  /**
+   * A durable Workstreams interactive form opened during `turnId` without a
+   * native BB interaction waiter: mark the turn as properly ended and clear
+   * any stale recap from an earlier turn.
+   */
+  async onQuestionOpened(threadId: string, turnId: string | null) {
+    if (!this.row(threadId).enrolled) return;
+    const epoch = this.row(threadId).epoch;
+    const resolvedTurnId =
+      turnId ??
+      (await this.latestTurn(threadId, this.controller.signal).catch(
+        () => null,
+      ));
+    if (resolvedTurnId) this.accept(threadId, epoch, resolvedTurnId, null);
+    this.deps.onChange(threadId);
+  }
+
   /** Coalesces idle events per thread; a repeat during a check runs again. */
   onIdle(threadId: string): Promise<void> {
     this.loopGuard.forget(threadId);

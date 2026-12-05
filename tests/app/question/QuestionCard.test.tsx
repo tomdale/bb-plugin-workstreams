@@ -146,7 +146,7 @@ describe("question interaction adapter", () => {
     fireEvent.click(getButtonByText(slot, "SQLite"));
     slot.lifecycle.unmount();
     const banner = { component: QuestionAnchor };
-    const recover = vi.fn(async () => ({ ok: true }));
+    const answer = vi.fn(async () => ({ ok: true }));
     const composer = renderSlot(
       banner,
       {},
@@ -162,10 +162,12 @@ describe("question interaction adapter", () => {
         rpc: {
           question_pending: () => ({
             id: "durable-test",
+            turnId: null,
             recoverable: true,
+            hidden: false,
             payload: singleSelect,
           }),
-          question_recover: recover,
+          question_answer: answer,
         },
       },
     );
@@ -178,12 +180,11 @@ describe("question interaction adapter", () => {
       getButtonByText(composer, "SQLite").getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(getButtonByText(composer, "Submit"));
-    await vi.waitFor(() => expect(recover).toHaveBeenCalledOnce());
-    expect(recover.mock.calls[0]).toEqual([
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    expect(answer.mock.calls[0]).toEqual([
       expect.objectContaining({
         id: "durable-test",
         value: { answers: { q0: { selected: ["q0o1"] } } },
-        dismiss: false,
       }),
     ]);
     sessionStorage.clear();

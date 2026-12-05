@@ -812,6 +812,9 @@ export default async function plugin(bb: BbPluginApi) {
     bb,
     (threadId) => notify({ slices: ["questions"], threadIds: [threadId] }),
     reviewSessions,
+    (threadId, turnId) => {
+      void recaps?.onQuestionOpened(threadId, turnId);
+    },
   );
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
@@ -1119,6 +1122,7 @@ export default async function plugin(bb: BbPluginApi) {
     isFirstTurn,
     hasSlackTrigger,
     hasPullRequestTrigger,
+    interactiveForm,
     recap,
     prefs,
     signal,
@@ -1291,6 +1295,7 @@ export default async function plugin(bb: BbPluginApi) {
           ...(isFirstTurn ? { isFirstTurn: true } : {}),
           ...(hasSlackTrigger ? { hasSlackTrigger: true } : {}),
           ...(hasPullRequestTrigger ? { hasPullRequestTrigger: true } : {}),
+          ...(interactiveForm ? { interactiveForm } : {}),
           recap: recap ?? null,
         },
         {
@@ -1444,9 +1449,13 @@ export default async function plugin(bb: BbPluginApi) {
     workstream: documentWorkstream,
     workspaceRoot: (threadId) => workstreamChoice.checkoutOf(threadId),
     recap: (threadId) => recaps.get(threadId)?.recap ?? null,
+    interactiveForm: (threadId, turnId) => questions.forTurn(threadId, turnId),
     changed: (threadId) => {
       bb.realtime.publish("presentations", { threadId });
       notify({ slices: ["recaps"], threadIds: [threadId] });
+    },
+    statusChanged: (threadId) => {
+      bb.realtime.publish("presentations", { threadId });
     },
     log: bb.log,
   });
@@ -2813,12 +2822,17 @@ export default async function plugin(bb: BbPluginApi) {
         enabled: true,
         items: presentations
           .list(threadId)
-          .map(({ messageId, workstream, document }) => ({
+          .map(({ messageId, workstream, document, absorbedMessageIds }) => ({
             messageId,
             workstream: liveWorkstream ?? workstream,
             document,
             outcome: outcomes.get(messageId) ?? null,
+            ...(absorbedMessageIds?.length
+              ? { absorbedMessageIds: [...absorbedMessageIds] }
+              : {}),
           })),
+        pendingTurns: presentations.pendingTurnsForThread(threadId),
+        checking: presenter.isChecking(threadId),
       };
     },
     presentation_answer: ({ threadId, messageId, answer }) =>

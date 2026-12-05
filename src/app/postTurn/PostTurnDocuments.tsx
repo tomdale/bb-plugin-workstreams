@@ -54,6 +54,17 @@ import {
   setThreadBriefTurns,
 } from "./activeBriefs.ts";
 import {
+  clearAllPresentationStatuses,
+  registerMountedBrief,
+  registerPresentationRefresher,
+  setThreadPresentationStatus,
+  useIsStandaloneFormFocused,
+} from "./briefFormState.ts";
+import { BriefInlineForm } from "./BriefInlineForm.tsx";
+import { usePendingQuestion } from "../question/pending.ts";
+import { usePrReviewSession } from "../prReview/store.ts";
+import { useSidebarThread } from "../useStableSidebarThreads.ts";
+import {
   parseAssistantRowId,
   type DocumentWorkstream,
   type PlanOutcome,
@@ -163,11 +174,50 @@ function restoreHost(host: HTMLElement, expanded = false) {
   host.style.display = "";
 }
 
+function isLastTopLevelTimelineRow(row: HTMLElement): boolean {
+  const list = row.closest<HTMLElement>('[data-timeline-row-list="top-level"]');
+  if (list) {
+    const rows = [
+      ...list.querySelectorAll<HTMLElement>(
+        ":scope > [data-timeline-row-id], :scope > [data-timeline-items] > [data-timeline-row-id]",
+      ),
+    ];
+    return rows.at(-1) === row;
+  }
+  const container = row.parentElement;
+  if (!container) return true;
+  const siblings = [...container.children].filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement &&
+      child.hasAttribute("data-timeline-row-id"),
+  );
+  return siblings.length === 0 || siblings.at(-1) === row;
+}
+
+function findAbsorbedRows(
+  row: HTMLElement,
+  absorbedIds: readonly string[] | undefined,
+): HTMLElement[] {
+  if (!absorbedIds?.length) return [];
+  const scope =
+    row.closest<HTMLElement>('[data-timeline-row-list="top-level"]') ??
+    row.parentElement;
+  if (!scope) return [];
+  const wanted = new Set(absorbedIds);
+  const found: HTMLElement[] = [];
+  for (const candidate of scope.querySelectorAll<HTMLElement>(ROW)) {
+    const id = candidate.dataset.timelineRowId;
+    if (id && wanted.has(id) && candidate !== row) found.push(candidate);
+  }
+  return found;
+}
+
 type Item = {
   messageId: string;
   workstream: DocumentWorkstream | null;
   document: EnhancedDocument;
   outcome: PlanOutcome | null;
+  absorbedMessageIds?: readonly string[];
 };
 
 type Target = {
@@ -448,12 +498,14 @@ function usePlanControls(item: Item): PlanControls {
 
 function DocumentPanel({
   item,
+  row,
   host,
   anchor,
   lateArrival,
   isLatestBrief,
 }: {
   item: Item;
+  row: HTMLElement;
   host: HTMLElement;
   anchor: HTMLElement;
   lateArrival: boolean;
@@ -467,16 +519,60 @@ function DocumentPanel({
   const goalContext = useGoalContext(threadId);
   const workstream = goalContext ? goalContext.workstream : item.workstream;
   const docked = useDockedTurn(threadId, turnId);
-  const [showOriginal, setShowOriginal] = useState(lateArrival);
-  const [toggled, setToggled] = useState(false);
   const brief = isBriefDocument(item.document);
-  const deferredLate = brief && lateArrival && !toggled && showOriginal;
+  const thread = useSidebarThread(threadId);
+  const isRunning = thread?.status === "active";
+  const pending = usePendingQuestion(threadId);
+  const prReview = usePrReviewSession(threadId);
+  const activeFormId = pending?.id ?? prReview?.session ?? null;
+  const standaloneFocused = useIsStandaloneFormFocused(activeFormId);
+  const isLatestRow = brief ? isLastTopLevelTimelineRow(row) : false;
+  const matchesPending = Boolean(
+    brief &&
+    !isRunning &&
+    pending !== null &&
+    !pending.hidden &&
+    !standaloneFocused &&
+    (pending.turnId === turnId || (pending.turnId === null && isLatestRow)),
+  );
+  const matchesStreamingReview = Boolean(
+    brief &&
+    !isRunning &&
+    pending === null &&
+    prReview !== null &&
+    !prReview.hidden &&
+    !standaloneFocused &&
+    isLatestRow,
+  );
+  const hasInlineForm = matchesPending || matchesStreamingReview;
+  const [showOriginal, setShowOriginal] = useState(
+    lateArrival && !hasInlineForm,
+  );
+  const [toggled, setToggled] = useState(false);
+  // When an interactive form was waiting on this brief, reveal the brief and
+  // form immediately instead of deferring behind "Turn brief ready".
+  useEffect(() => {
+    if (hasInlineForm && !toggled && showOriginal) {
+      setShowOriginal(false);
+    }
+  }, [hasInlineForm, toggled, showOriginal]);
+  const deferredLate =
+    brief && lateArrival && !toggled && showOriginal && !hasInlineForm;
 
   useEffect(() => {
     if (!threadId || !turnId || !brief) return;
     setDeferredLateBrief(threadId, turnId, deferredLate);
     return () => setDeferredLateBrief(threadId, turnId, false);
   }, [threadId, turnId, brief, deferredLate]);
+
+  useLayoutEffect(() => {
+    if (!threadId || !turnId || !brief || deferredLate) return;
+    return registerMountedBrief(
+      threadId,
+      turnId,
+      isLastTopLevelTimelineRow(row),
+    );
+  }, [threadId, turnId, brief, deferredLate, row]);
 
   useLayoutEffect(() => {
     // Briefs sit above the original response so "Show agent response" reveals
@@ -489,13 +585,30 @@ function DocumentPanel({
     } else if (host.nextElementSibling !== anchor && host.parentNode) {
       host.after(anchor);
     }
+    const absorbedRows = findAbsorbedRows(row, item.absorbedMessageIds);
     if (!showOriginal) {
       hideHost(host);
-      return () => restoreHost(host);
+      for (const absorbed of absorbedRows) hideHost(absorbed);
+      return () => {
+        restoreHost(host);
+        for (const absorbed of absorbedRows) restoreHost(absorbed);
+      };
     }
     restoreHost(host, brief && !deferredLate);
-    return () => restoreHost(host);
-  }, [anchor, brief, deferredLate, host, showOriginal]);
+    for (const absorbed of absorbedRows) restoreHost(absorbed, false);
+    return () => {
+      restoreHost(host);
+      for (const absorbed of absorbedRows) restoreHost(absorbed);
+    };
+  }, [
+    anchor,
+    brief,
+    deferredLate,
+    host,
+    item.absorbedMessageIds,
+    row,
+    showOriginal,
+  ]);
 
   const scopedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
@@ -716,6 +829,14 @@ function DocumentPanel({
             />
           </DocumentInteractionsContext.Provider>
         </CommitScopeProvider>
+        {hasInlineForm && threadId ? (
+          <BriefInlineForm
+            threadId={threadId}
+            pending={matchesPending ? pending : null}
+            prReviewSession={matchesStreamingReview ? prReview : null}
+            variant="brief"
+          />
+        ) : null}
         {brief ? (
           <div className="flex items-center">
             <button
@@ -750,6 +871,8 @@ function sameItem(a: Item, b: Item): boolean {
     a.messageId === b.messageId &&
     JSON.stringify(a.workstream) === JSON.stringify(b.workstream) &&
     JSON.stringify(a.outcome) === JSON.stringify(b.outcome) &&
+    JSON.stringify(a.absorbedMessageIds ?? null) ===
+      JSON.stringify(b.absorbedMessageIds ?? null) &&
     JSON.stringify(a.document) === JSON.stringify(b.document)
   );
 }
@@ -834,6 +957,12 @@ export function PostTurnDocuments() {
         // Exhausted retries without loading briefs; let RecapCard render its
         // full layout rather than waiting on a brief that did not arrive.
         setThreadBriefTurns(threadId, []);
+        setThreadPresentationStatus(threadId, {
+          enabled: false,
+          checking: false,
+          pendingTurnIds: [],
+          briefTurnIds: [],
+        });
         loadedBriefIds.set(threadId, new Set());
         briefScroll.settleLoaded(loadedBriefIds);
         return;
@@ -855,7 +984,7 @@ export function PostTurnDocuments() {
         let settled!: Promise<Map<string, Item>>;
         settled = rpc
           .call("presentations", { threadId })
-          .then(({ enabled, items }) => {
+          .then(({ enabled, items, pendingTurns, checking }) => {
             const byId = new Map<string, Item>();
             const briefTurnIds = new Set<string>();
             const briefMessageIds = new Set<string>();
@@ -868,6 +997,9 @@ export function PostTurnDocuments() {
                     workstream: entry.workstream,
                     document: valid.document,
                     outcome: entry.outcome ?? null,
+                    ...(entry.absorbedMessageIds?.length
+                      ? { absorbedMessageIds: entry.absorbedMessageIds }
+                      : {}),
                   });
                   if (isBriefDocument(valid.document)) {
                     briefMessageIds.add(entry.messageId);
@@ -880,6 +1012,12 @@ export function PostTurnDocuments() {
             if (active && lists.get(threadId) === settled) {
               clearRetry(threadId);
               setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
+              setThreadPresentationStatus(threadId, {
+                enabled,
+                checking: Boolean(checking),
+                pendingTurnIds: enabled ? (pendingTurns ?? []) : [],
+                briefTurnIds: enabled ? briefTurnIds : [],
+              });
               loadedBriefIds.set(
                 threadId,
                 enabled ? briefMessageIds : new Set(),
@@ -1045,7 +1183,10 @@ export function PostTurnDocuments() {
       if (threadId === null) {
         lists.clear();
         loadedBriefIds.clear();
-        if (options?.clearBriefTurns) clearAllBriefTurns();
+        if (options?.clearBriefTurns) {
+          clearAllBriefTurns();
+          clearAllPresentationStatuses();
+        }
       } else {
         lists.delete(threadId);
         loadedBriefIds.delete(threadId);
@@ -1054,12 +1195,14 @@ export function PostTurnDocuments() {
       full = true;
       schedule();
     };
+    registerPresentationRefresher((tid) => invalidate.current(tid));
     reconnected.current = () => {
       invalidate.current(null);
     };
     schedule();
     return () => {
       active = false;
+      registerPresentationRefresher(null);
       clearRetry(null);
       briefScroll.dispose();
       if (briefScrollRef.current === briefScroll) briefScrollRef.current = null;
@@ -1106,6 +1249,7 @@ export function PostTurnDocuments() {
       <Boundary key={target.key} onError={() => restoreHost(target.host)}>
         <DocumentPanel
           item={target.item}
+          row={target.row}
           host={target.host}
           anchor={target.anchor}
           lateArrival={target.lateArrival}

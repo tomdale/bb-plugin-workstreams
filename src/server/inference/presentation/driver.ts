@@ -18,6 +18,7 @@ import {
 import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
+  PresentationInteractiveForm,
   PresentationPriorBrief,
   PresentationPullRequest,
   PresentationRecap,
@@ -62,6 +63,7 @@ export type PresentationInput = {
   isFirstTurn?: boolean;
   hasSlackTrigger?: boolean;
   hasPullRequestTrigger?: boolean;
+  interactiveForm?: PresentationInteractiveForm | null;
   recap?: PresentationRecap | null;
 };
 

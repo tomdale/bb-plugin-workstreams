@@ -42,6 +42,7 @@ import {
 import { parsePullRequestUrl } from "../../../domain/pullRequests.ts";
 import type {
   DocumentWorkstream,
+  PresentationInteractiveForm,
   PresentationPriorBrief,
   PresentationPullRequest,
   PresentationRecap,
@@ -58,7 +59,8 @@ Cold-reentry orientation (header):
 - \`verdictHeadline\`: required (<= ${BRIEF_LIMITS.verdictHeadline} chars). One crisp subject-first declarative sentence stating the outcome grounded in the real subject (for example, "Fast System One model reliably picks threads that need your action" or "No blocking issues survived verification on the billing webhook API PR"). Never write an abstract noun label.
 - \`lead\`: one short plain-English framing sentence (<= ${BRIEF_LIMITS.lead} chars; prefer 15–28 words) directly under the headline stating what the work or request is about and the turn's bottom line (including unsent/draft/read-only status when relevant). Do not chain clauses with semicolons or cram multiple facts into one long compound sentence.
 - \`leadPoints\`: optional (${BRIEF_LIMITS.leadPoints} max, each <= ${BRIEF_LIMITS.leadPointText} chars) concise bullets directly beneath \`lead\`. Use 2–3 bullets (max ${BRIEF_LIMITS.leadPoints}) ONLY for orientation context that is NOT already carried by the modules below (for example: on a PR review or multi-phase thread, stating what the PR changes, why it exists from \`linkedPullRequests[].summary\`, and key scope boundaries such as "no production caller yet"). Pass \`[]\` when \`lead\` plus the modules below already orient the reader cleanly without repeating them (for example: a focused answer or drafted reply where the primary artifact and 1–2 concise modules tell the story). Never repeat the same points in \`leadPoints\` and again in \`findings\`.
-- Return \`{"kind":"none","brief":null,"plan":null}\` when the turn is a short confirmation, no-op status poll, interactive card open/reopen or reload retry, directory switch, or trivial reply with nothing substantive worth structuring. Never return \`kind: "brief"\` with an empty \`modules\` array.
+- Return \`{"kind":"none","brief":null,"plan":null}\` when the turn is a short confirmation, no-op status poll, card reload retry, directory switch, or trivial reply with nothing substantive worth structuring. Never return \`kind: "brief"\` with an empty \`modules\` array.
+- When \`interactiveForm\` is present (\`question\`, \`pull_request_approval\`, or \`pull_request_review\`), Workstreams renders that interactive form directly beneath this Turn Brief. Compose a focused Turn Brief that gives the findings, context, trade-offs, or summary needed to act on the form; omit bare waiting lines ("Waiting for your answer above") and do not repeat the form's raw option prompts verbatim. Return \`kind: "none"\` only when \`response\` adds no substantive context beyond a waiting note.
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
@@ -1746,6 +1748,7 @@ export function presentationRequest(input: {
   isFirstTurn?: boolean;
   hasSlackTrigger?: boolean;
   hasPullRequestTrigger?: boolean;
+  interactiveForm?: PresentationInteractiveForm | null;
   recap?: PresentationRecap | null;
 }): string {
   return `The finished turn as JSON data:\n${JSON.stringify(
@@ -1766,6 +1769,9 @@ export function presentationRequest(input: {
       ...(input.hasSlackTrigger ? { slackTriggerIncluded: true } : {}),
       ...(input.hasPullRequestTrigger
         ? { pullRequestTriggerIncluded: true }
+        : {}),
+      ...(input.interactiveForm
+        ? { interactiveForm: input.interactiveForm }
         : {}),
       ...(input.userPrompt ? { userPrompt: input.userPrompt } : {}),
       recap: input.recap ?? null,

@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Database } from "../db.ts";
@@ -63,6 +62,7 @@ import { PrReviewSessionStore } from "../prReview/session-store.ts";
 import { buildPrReviewToolResult } from "../prReview/translate.ts";
 import { parseReviewAnswer } from "../prReview/tool.ts";
 import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
+import type { PresentationInteractiveForm } from "../../domain/postTurn/message.ts";
 type InteractionResult = ToolResult | PrApprovalToolResult | PrReviewToolResult;
 
 /**
@@ -205,14 +205,6 @@ type PendingRecord = PendingRow & {
 
 export class QuestionStore {
   private live = new Set<string>();
-  /**
-   * Snapshot of the plugin-load async context (outside any agent tool call).
-   * Running `bb.ui.requestInput` inside this snapshot opens BB's native
-   * pending interaction without detaching the active tool call in BB's
-   * tool-call registry, so reloading Workstreams never fails the tool call or
-   * wakes an idle thread to reopen the card.
-   */
-  private readonly runDetached = AsyncLocalStorage.snapshot();
   private disposed = false;
   /**
    * Questions whose native waiter this process cancelled because the user
@@ -233,6 +225,10 @@ export class QuestionStore {
     private reviews = new PrReviewSessionStore(db, (channel, value) =>
       bb.realtime.publish(channel, value),
     ),
+    private onQuestionOpened?: (
+      threadId: string,
+      turnId: string | null,
+    ) => void,
   ) {
     bb.onDispose(() => {
       this.disposed = true;
@@ -321,6 +317,7 @@ export class QuestionStore {
     threadId: string,
     payload: PendingInteractionPayload,
     turnId: string | null = null,
+    options?: { live?: boolean },
   ) {
     // Supersede any earlier pending question on this thread before inserting
     // the new one so only the newest question stays open.
@@ -339,7 +336,7 @@ export class QuestionStore {
         "INSERT INTO ws_question (id, thread_id, payload, status, created_at, turn_id) VALUES (?, ?, ?, 'pending', ?, ?)",
       )
       .run(id, threadId, JSON.stringify(payload), Date.now(), turnId);
-    this.live.add(id);
+    if (options?.live !== false) this.live.add(id);
     this.changed(threadId);
     this.onPendingChange?.(threadId);
     if (prior?.wasLive)
@@ -348,91 +345,67 @@ export class QuestionStore {
   }
 
   /**
-   * Opens a durable card and starts BB's native pending interaction outside
-   * the calling tool's async context so plugin reloads never abort a detached
-   * tool call or wake the idle agent. Resolves once the native interaction is
-   * accepted; throws if opening fails immediately.
+   * Opens a durable interactive form for the turn without starting BB's native
+   * `requestInput` waiter. Keeping the interaction outside BB's native waiter
+   * leaves the composer unlocked (so a direct user reply supersedes the form
+   * cleanly), avoids mid-turn popups before the Turn Brief composes, and
+   * survives plugin reloads without aborting tool calls.
    */
   async openInteraction(request: OpenInteractionRequest): Promise<{
     id: string;
     settled: Awaited<ReturnType<BbPluginApi["ui"]["requestInput"]>> | null;
   }> {
-    const id = this.open(request.threadId, request.payload, request.turnId);
-    const wait = this.runDetached(() =>
-      this.bb.ui.requestInput({
-        threadId: request.threadId,
-        rendererId: request.rendererId,
-        title: request.title,
-        payload: { ...request.payload, durableId: id },
-        timeoutMs: request.timeoutMs,
-        ...(request.presentation ? { presentation: request.presentation } : {}),
-        ...(request.describeSubmission
-          ? { describeSubmission: request.describeSubmission }
-          : {}),
-      }),
-    );
-    const PENDING = Symbol("pending");
-    const immediate = await Promise.race([
-      wait.then(
-        (result) => ({ kind: "settled" as const, result }),
-        (error: unknown) => ({ kind: "rejected" as const, error }),
-      ),
-      new Promise<typeof PENDING>((resolve) =>
-        setImmediate(() => resolve(PENDING)),
-      ),
-    ]);
-    if (immediate !== PENDING) {
-      if (immediate.kind === "rejected") {
-        if (request.keepOnOpenError) this.interrupted(id);
-        else this.finish(id);
-        throw immediate.error;
-      }
-      await this.settleNativeWait(request.threadId, id, immediate.result);
-      return { id, settled: immediate.result };
-    }
-    void wait.then(
-      (result) => this.settleNativeWait(request.threadId, id, result),
-      (error: unknown) => {
-        if (this.disposed) return;
-        this.bb.log.warn(
-          `Pending interaction ${id} failed while waiting: ${String(error)}`,
-        );
-        this.interrupted(id);
-      },
-    );
+    const id = this.open(request.threadId, request.payload, request.turnId, {
+      live: false,
+    });
+    this.onQuestionOpened?.(request.threadId, request.turnId);
     return { id, settled: null };
   }
 
-  private async settleNativeWait(
+  /**
+   * Summarizes the interactive form opened during `turnId`, if any, for the
+   * post-turn Turn Brief composer.
+   */
+  forTurn(
     threadId: string,
-    id: string,
-    result: Awaited<ReturnType<BbPluginApi["ui"]["requestInput"]>>,
-  ): Promise<void> {
-    if (this.disposed) return;
-    if (result.outcome === "cancelled") {
-      if (this.takeSuperseded(id)) return;
-      const dismissedCard = this.takeRelease(id);
-      const row = this.pendingRecord(threadId);
-      const isReview =
-        row?.id === id &&
-        isPrReviewPayload(
-          pendingInteractionPayloadSchema.parse(JSON.parse(row.payload)),
-        );
-      if (result.reason === "user" && !dismissedCard && !isReview) {
-        this.finish(id, null, "dismissed");
-      } else {
-        this.interrupted(id);
-      }
-      return;
-    }
+    turnId: string,
+  ): PresentationInteractiveForm | null {
+    const row = this.db
+      .prepare(
+        "SELECT payload FROM ws_question WHERE thread_id = ? AND turn_id = ? ORDER BY rowid DESC LIMIT 1",
+      )
+      .get(threadId, turnId) as { payload: string } | undefined;
+    if (!row) return null;
     try {
-      await this.deliverAnswer(threadId, id, result.value, { live: true });
-    } catch (error) {
-      if (this.disposed) return;
-      this.bb.log.warn(
-        `Delivering answer for interaction ${id} failed: ${String(error)}`,
+      const payload = pendingInteractionPayloadSchema.parse(
+        JSON.parse(row.payload),
       );
-      this.interrupted(id);
+      if (isPrReviewPayload(payload)) {
+        const pr = payload.pullRequest;
+        const count = payload.findingCount;
+        const findings = count === 1 ? "1 finding" : `${count} findings`;
+        return {
+          kind: "pull_request_review",
+          summary: `${pr.repository}#${pr.number} (${findings})`.slice(0, 500),
+        };
+      }
+      if (isPrApprovalPayload(payload)) {
+        const summary = payload.pullRequests
+          .map(
+            (pr) =>
+              `${pr.action} ${pr.repository} (${pr.head} -> ${pr.base}): ${pr.title}`,
+          )
+          .join("; ")
+          .slice(0, 500);
+        return { kind: "pull_request_approval", summary };
+      }
+      const summary = payload.questions
+        .map((q) => `${q.shortLabel}: ${q.prompt}`)
+        .join("; ")
+        .slice(0, 500);
+      return { kind: "question", summary };
+    } catch {
+      return null;
     }
   }
 
@@ -476,6 +449,7 @@ export class QuestionStore {
     return row
       ? {
           id: row.id,
+          turnId: row.turn_id,
           recoverable: !this.live.has(row.id),
           hidden: row.hidden === 1,
           payload: pendingInteractionPayloadSchema.parse(

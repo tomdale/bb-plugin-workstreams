@@ -71,7 +71,7 @@ export const INLINE_REVIEW_CARD_CLASS =
   "@container/question relative mx-auto my-3 w-full min-w-0 max-w-4xl overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_34%,var(--border))] bg-card/60 px-4 py-3 text-foreground";
 
 /** The thread's environment, for opening files at the reviewed commit. */
-function useEnvironmentId(threadId: string): string | null {
+export function usePrReviewEnvironmentId(threadId: string): string | null {
   // The host either always or never supplies the hook within a session.
   const state = hostProvides("experimental_useThread")
     ? // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -84,7 +84,7 @@ function useEnvironmentId(threadId: string): string | null {
 }
 
 /** RPC-backed loaders and savers for one session's card. */
-function useSessionIo(threadId: string, session: string | null) {
+export function usePrReviewSessionIo(threadId: string, session: string | null) {
   const rpc = useRpc<RpcContract>();
   const publish = usePublishPrReviewSession();
   const loadCode = useCallback(
@@ -192,8 +192,11 @@ export function PrReviewSurface({
     pending !== null &&
     pending.recoverable &&
     pending.payload.session === sessionId;
-  const { rpc, loadCode, saveDraft } = useSessionIo(threadId, sessionId);
-  const environmentId = useEnvironmentId(threadId);
+  const { rpc, loadCode, saveDraft } = usePrReviewSessionIo(
+    threadId,
+    sessionId,
+  );
+  const environmentId = usePrReviewEnvironmentId(threadId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollOnShowRef = useRef(false);
@@ -447,11 +450,11 @@ export function PrReviewQueueCard({
 }) {
   const threadId = pending.threadId;
   const session = usePrReviewSession(threadId, pending.payload.session);
-  const { rpc, loadCode, saveDraft } = useSessionIo(
+  const { rpc, loadCode, saveDraft } = usePrReviewSessionIo(
     threadId,
     pending.payload.session,
   );
-  const environmentId = useEnvironmentId(threadId);
+  const environmentId = usePrReviewEnvironmentId(threadId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settle = async (dismissed: boolean, call: () => Promise<unknown>) => {

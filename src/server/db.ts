@@ -967,6 +967,9 @@ export const MIGRATIONS = [
   `UPDATE ws_agent_recap
      SET recap = json_set(recap, '$.state', 'complete')
    WHERE recap IS NOT NULL AND json_valid(recap) AND json_extract(recap, '$.state') = 'review'`,
+  // Earlier same-turn assistant message IDs absorbed into a Turn Brief (for
+  // example, context written immediately before an AskUserQuestion call).
+  "ALTER TABLE ws_post_turn_document ADD COLUMN absorbed_message_ids TEXT",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

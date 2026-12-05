@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestPluginHost } from "../test-host.ts";
 import { openDatabase } from "../../../src/server/db.ts";
@@ -8,7 +7,6 @@ import {
 } from "../../../src/server/questions/store.ts";
 import { registerPrApprovalTool } from "../../../src/server/prApproval/tool.ts";
 import {
-  PR_APPROVAL_RENDERER_ID,
   PR_APPROVAL_TOOL_NAME,
   prApprovalToolResultSchema,
 } from "../../../src/server/prApproval/contracts.ts";
@@ -40,11 +38,6 @@ function setup() {
   return { host, db, store, send };
 }
 
-async function waitForInteraction(h: ReturnType<typeof createTestPluginHost>) {
-  await vi.waitFor(() => expect(h.harness.pendingInteractions).toHaveLength(1));
-  return h.harness.pendingInteractions[0]!;
-}
-
 function deliveredPayload(send: ReturnType<typeof vi.fn>, index = 0) {
   const sent = send.mock.calls[index]?.[0] as SentInput;
   const text = sent.input[0]?.text ?? "";
@@ -69,7 +62,7 @@ const sampleInput = {
 };
 
 describe("RequestPullRequestApproval tool and durable store", () => {
-  it("opens a pull-request-approval interaction and delivers the edited approval payload", async () => {
+  it("opens a durable pull-request-approval form without locking the composer and delivers the edited approval payload", async () => {
     const { host, store, send } = setup();
     const raw = (await host.harness.behavior.callAgentTool(
       PR_APPROVAL_TOOL_NAME,
@@ -77,14 +70,14 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       { threadId: "thr_pr" },
     )) as { content: Array<{ type: string; text?: string }> };
     expect(raw.content[0]?.text).toBe(AWAITING_USER_RESULT_TEXT);
+    expect(host.harness.pendingInteractions).toHaveLength(0);
 
-    const interaction = await waitForInteraction(host);
-    expect(interaction.rendererId).toBe(PR_APPROVAL_RENDERER_ID);
-    const pending = store.pending("thr_pr");
+    const pending = store.pending("thr_pr")!;
     expect(pending).not.toBeNull();
-    expect(pending && isPrApprovalPayload(pending.payload)).toBe(true);
+    expect(pending.recoverable).toBe(true);
+    expect(isPrApprovalPayload(pending.payload)).toBe(true);
 
-    host.harness.submitInteraction(interaction.id, {
+    await store.answer("thr_pr", pending.id, {
       kind: "pull-request-approval",
       decision: "approved",
       pullRequests: [
@@ -97,7 +90,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       ],
     });
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     const { result: parsed } = deliveredPayload(send);
     expect(parsed.decision).toBe("approved");
     expect(parsed.edited).toBe(true);
@@ -112,8 +105,8 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
     expect(store.pending("thr_pr")).toBeNull();
 
-    store.attach("thr_pr", interaction.id, { id: pending!.id });
-    const history = await store.atInteraction("thr_pr", interaction.id);
+    store.attach("thr_pr", "pint_pr", { id: pending.id });
+    const history = await store.atInteraction("thr_pr", "pint_pr");
     expect(history && "kind" in history && history.kind).toBe(
       "pull-request-approval",
     );
@@ -121,7 +114,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
   });
 
   it("delivers change requests with feedback and attached images", async () => {
-    const { host, send } = setup();
+    const { host, store, send } = setup();
     host.harness.sdk.stub("threads.get", async () => ({
       id: "thr_pr",
       projectId: "proj_target",
@@ -144,8 +137,8 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       sampleInput,
       { threadId: "thr_pr" },
     );
-    const interaction = await waitForInteraction(host);
-    host.harness.submitInteraction(interaction.id, {
+    const pending = store.pending("thr_pr")!;
+    await store.answer("thr_pr", pending.id, {
       kind: "pull-request-approval",
       decision: "changes_requested",
       pullRequests: [
@@ -169,7 +162,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       ],
     });
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     const { sent, result: parsed } = deliveredPayload(send);
     expect(parsed.decision).toBe("changes_requested");
     expect(parsed.feedback).toBe(
@@ -182,11 +175,9 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     });
   });
 
-  it("opens requestInput outside the tool call's AsyncLocalStorage and survives plugin reloads without waking the agent", async () => {
-    const activeToolCall = new AsyncLocalStorage<{ callId: string }>();
+  it("survives plugin reloads without calling requestInput or waking the agent", async () => {
     const send = vi.fn(async (_args: SentInput) => ({}));
     let store!: QuestionStore;
-    let seenStoreInsideRequestInput: unknown = "unset";
     const plugin = (bb: Parameters<typeof registerPrApprovalTool>[0]) => {
       store = new QuestionStore(openDatabase(bb), bb);
       registerPrApprovalTool(bb, store);
@@ -196,50 +187,36 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       sdk: { threads: { send } },
     });
     plugin(host.bb);
-    const originalRequestInput = host.bb.ui.requestInput.bind(host.bb.ui);
-    host.bb.ui.requestInput = ((request, options) => {
-      seenStoreInsideRequestInput = activeToolCall.getStore();
-      return originalRequestInput(request, options);
-    }) as typeof host.bb.ui.requestInput;
 
-    const raw = (await activeToolCall.run({ callId: "call_1" }, () =>
-      host!.harness.behavior.callAgentTool(PR_APPROVAL_TOOL_NAME, sampleInput, {
-        threadId: "thr_reload",
-      }),
+    const raw = (await host.harness.behavior.callAgentTool(
+      PR_APPROVAL_TOOL_NAME,
+      sampleInput,
+      { threadId: "thr_reload" },
     )) as { content: Array<{ type: string; text?: string }> };
     expect(raw.content[0]?.text).toBe(AWAITING_USER_RESULT_TEXT);
-    expect(seenStoreInsideRequestInput).toBeUndefined();
+    expect(host.harness.pendingInteractions).toHaveLength(0);
 
-    await waitForInteraction(host);
     const pending = store.pending("thr_reload")!;
-    expect(pending.recoverable).toBe(false);
+    expect(pending.recoverable).toBe(true);
 
-    // Reloading the plugin disposes the old generation (interrupting its native
-    // waiter with `plugin-disposed`) and activates a new generation on the same
-    // database without sending any failure notice to the thread.
     host = await host.harness.lifecycle.reload(plugin);
     const afterReload = store.pending("thr_reload");
     expect(afterReload?.id).toBe(pending.id);
     expect(afterReload?.recoverable).toBe(true);
     expect(send).not.toHaveBeenCalled();
 
-    await store.recover(
-      "thr_reload",
-      pending.id,
-      {
-        kind: "pull-request-approval",
-        decision: "approved",
-        pullRequests: [
-          {
-            id: "pr0",
-            title: "Approved after reload",
-            body: sampleInput.pullRequests[0]!.body,
-            draft: false,
-          },
-        ],
-      },
-      false,
-    );
+    await store.answer("thr_reload", pending.id, {
+      kind: "pull-request-approval",
+      decision: "approved",
+      pullRequests: [
+        {
+          id: "pr0",
+          title: "Approved after reload",
+          body: sampleInput.pullRequests[0]!.body,
+          draft: false,
+        },
+      ],
+    });
     expect(send).toHaveBeenCalledTimes(1);
     const { result: parsed } = deliveredPayload(send);
     expect(parsed.decision).toBe("approved");
@@ -247,88 +224,14 @@ describe("RequestPullRequestApproval tool and durable store", () => {
     expect(store.pending("thr_reload")).toBeNull();
   });
 
-  it("recovers an interrupted PR review by delivering the result as a message", async () => {
-    const { host, store, send } = setup();
-    let resolveInteraction!: (value: {
-      outcome: "cancelled";
-      reason: "timeout";
-    }) => void;
-    host.bb.ui.requestInput = () =>
-      new Promise((resolve) => {
-        resolveInteraction = resolve;
-      });
-
-    await host.harness.behavior.callAgentTool(
-      PR_APPROVAL_TOOL_NAME,
-      sampleInput,
-      { threadId: "thr_pr" },
-    );
-    const pending = store.pending("thr_pr")!;
-    expect(pending.recoverable).toBe(false);
-
-    resolveInteraction({ outcome: "cancelled", reason: "timeout" });
-    await vi.waitFor(() =>
-      expect(store.pending("thr_pr")?.recoverable).toBe(true),
-    );
-    expect(send).not.toHaveBeenCalled();
-
-    const recoverable = store.pending("thr_pr");
-    expect(recoverable?.id).toBe(pending.id);
-    expect(recoverable?.recoverable).toBe(true);
-
-    await store.recover(
-      "thr_pr",
-      pending.id,
-      {
-        kind: "pull-request-approval",
-        decision: "approved",
-        pullRequests: [
-          {
-            id: "pr0",
-            title: "Recovered title edit",
-            body: sampleInput.pullRequests[0]!.body,
-            draft: false,
-          },
-        ],
-      },
-      false,
-    );
-
-    expect(send).toHaveBeenCalledTimes(1);
-    const { sent } = deliveredPayload(send);
-    expect(sent.input[0]?.text).toContain("Recovered title edit");
-    expect(store.pending("thr_pr")).toBeNull();
-  });
-
-  it("answers a live PR review via store.answer (Queue path)", async () => {
+  it("answers a durable PR approval via store.answer (inline and Queue paths)", async () => {
     const { host, store, send } = setup();
     await host.harness.behavior.callAgentTool(
       PR_APPROVAL_TOOL_NAME,
       sampleInput,
       { threadId: "thr_queue" },
     );
-    const interaction = await waitForInteraction(host);
     const pending = store.pending("thr_queue")!;
-
-    host.harness.sdk.stub("threads.interactions.list", async () => [
-      {
-        id: interaction.id,
-        status: "pending",
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: PR_APPROVAL_RENDERER_ID,
-        },
-        payload: { kind: "plugin", data: { durableId: pending.id } },
-      },
-    ]);
-    host.harness.sdk.stub(
-      "threads.interactions.respond",
-      async ({ interactionId, value }) => {
-        host.harness.submitInteraction(interactionId, value);
-        return {};
-      },
-    );
 
     await store.answer("thr_queue", pending.id, {
       kind: "pull-request-approval",
@@ -342,7 +245,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     const { result: parsed } = deliveredPayload(send);
     expect(parsed.decision).toBe("approved");
     expect(parsed.edited).toBe(false);
@@ -378,7 +281,6 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       { threadId: "thr_update" },
     );
 
-    const interaction = await waitForInteraction(host);
     const pending = store.pending("thr_update")!;
     expect(isPrApprovalPayload(pending.payload)).toBe(true);
     if (isPrApprovalPayload(pending.payload)) {
@@ -391,7 +293,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       expect(pending.payload.pullRequests[0]?.draft).toBe(true);
     }
 
-    host.harness.submitInteraction(interaction.id, {
+    await store.answer("thr_update", pending.id, {
       kind: "pull-request-approval",
       decision: "changes_requested",
       feedback: "Keep the old bullet too.",
@@ -406,7 +308,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       ],
     });
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
     const { result: parsed } = deliveredPayload(send);
     expect(parsed.decision).toBe("changes_requested");
     expect(parsed.feedbackTarget).toEqual({
@@ -447,7 +349,6 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       { threadId: "thr_evidence" },
     );
 
-    const interaction = await waitForInteraction(host);
     const pending = store.pending("thr_evidence")!;
     expect(isPrApprovalPayload(pending.payload)).toBe(true);
     if (isPrApprovalPayload(pending.payload)) {
@@ -467,7 +368,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
       expect(pr.pushed).toBe(false);
     }
 
-    host.harness.submitInteraction(interaction.id, {
+    await store.answer("thr_evidence", pending.id, {
       kind: "pull-request-approval",
       decision: "approved",
       pullRequests: [
@@ -479,7 +380,7 @@ describe("RequestPullRequestApproval tool and durable store", () => {
         },
       ],
     });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -499,7 +400,7 @@ describe("RequestPullRequestApproval update links", () => {
       action: "update",
       ...extra,
     });
-    void host.harness.behavior.callAgentTool(
+    await host.harness.behavior.callAgentTool(
       PR_APPROVAL_TOOL_NAME,
       {
         pullRequests: [
@@ -513,7 +414,6 @@ describe("RequestPullRequestApproval update links", () => {
       },
       { threadId: "thr_pr" },
     );
-    await waitForInteraction(host);
     expect(notices).toEqual([
       [
         "thr_pr",

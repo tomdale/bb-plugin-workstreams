@@ -134,39 +134,18 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("answers the active native waiter from the queue", async () => {
+  it("answers a pending durable form via store.answer (inline and queue paths)", async () => {
     const { host, store, send } = setup();
-    const call = host.harness.callAgentTool("AskUserQuestion", input);
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = host.harness.pendingInteractions[0]!;
-    const pending = store().pending(interaction.threadId)!;
-    host.harness.sdk.stub("threads.interactions.list", async () => [
-      {
-        id: interaction.id,
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        status: "pending",
-        payload: { kind: "plugin", data: { durableId: pending.id } },
-      },
-    ]);
-    host.harness.sdk.stub(
-      "threads.interactions.respond",
-      async ({ interactionId, value }) => {
-        host.harness.submitInteraction(interactionId, value);
-        return {};
-      },
-    );
+    await host.harness.callAgentTool("AskUserQuestion", input);
+    expect(host.harness.pendingInteractions).toHaveLength(0);
+    const threadId = "thread-test";
+    const pending = store().pending(threadId)!;
+    expect(pending.recoverable).toBe(true);
     const value = { answers: { q0: { selected: [], freeText: "Tomorrow" } } };
-    await store().answer(interaction.threadId, pending.id, value);
-    await call;
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(store().pending(interaction.threadId)).toBeNull();
-    const history = await store().history(interaction.threadId);
+    await store().answer(threadId, pending.id, value);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store().pending(threadId)).toBeNull();
+    const history = await store().history(threadId);
     expect(history[0]?.status).toBe("answered");
     expect(
       history[0] &&
@@ -176,9 +155,9 @@ describe("durable questions", () => {
         ? history[0].result.answers
         : undefined,
     ).toEqual({ "Ship it?": "Tomorrow" });
-    await expect(
-      store().answer(interaction.threadId, pending.id, value),
-    ).rejects.toThrow("no longer pending");
+    await expect(store().answer(threadId, pending.id, value)).rejects.toThrow(
+      "no longer pending",
+    );
     await host.harness.lifecycle.dispose();
   });
 
@@ -262,21 +241,15 @@ describe("durable questions", () => {
   });
   it("survives plugin reload and delivers the answer without recovery details", async () => {
     const { host, send, plugin, store } = setup();
-    const call = host.harness.callAgentTool("AskUserQuestion", input);
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const threadId = host.harness.pendingInteractions[0]!.threadId;
+    await host.harness.callAgentTool("AskUserQuestion", input);
+    expect(host.harness.pendingInteractions).toHaveLength(0);
+    const threadId = "thread-test";
     const saved = store().pending(threadId)!;
     await host.harness.lifecycle.reload(plugin);
-    await call;
     expect(store().pending(threadId)).toEqual({ ...saved, recoverable: true });
-    await store().recover(
-      threadId,
-      saved.id,
-      { answers: { q0: { selected: [], freeText: "Ship tomorrow" } } },
-      false,
-    );
+    await store().answer(threadId, saved.id, {
+      answers: { q0: { selected: [], freeText: "Ship tomorrow" } },
+    });
     expect(send).toHaveBeenCalledOnce();
     const record = (await store().history(threadId))[0]!;
     if (!("result" in record)) throw new Error("Expected a question record");
@@ -304,22 +277,17 @@ describe("durable questions", () => {
 
   it("delivers normal answers and resolves explicit dismissal without sending a message", async () => {
     const { host, send, store } = setup();
+    const threadId = "thread-test";
     for (const dismiss of [false, true]) {
-      const call = host.harness.callAgentTool("AskUserQuestion", input);
-      await vi.waitFor(() =>
-        expect(host.harness.pendingInteractions).toHaveLength(1),
-      );
-      const interaction = host.harness.pendingInteractions[0]!;
-      await call;
-      if (dismiss) host.harness.cancelInteraction(interaction.id);
+      await host.harness.callAgentTool("AskUserQuestion", input);
+      const pending = store().pending(threadId)!;
+      if (dismiss) await store().recover(threadId, pending.id, null, true);
       else
-        host.harness.submitInteraction(interaction.id, {
+        await store().answer(threadId, pending.id, {
           answers: { q0: { selected: [], freeText: "Yes" } },
         });
-      await vi.waitFor(() =>
-        expect(store().pending(interaction.threadId)).toBeNull(),
-      );
-      expect((await store().history(interaction.threadId))[0]).toMatchObject({
+      expect(store().pending(threadId)).toBeNull();
+      expect((await store().history(threadId))[0]).toMatchObject({
         status: dismiss ? "dismissed" : "answered",
       });
     }
@@ -367,66 +335,27 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  /** A live question whose native interaction the stubs can list and cancel. */
-  async function liveQuestion(ctx: ReturnType<typeof setup>) {
-    const call = ctx.host.harness.callAgentTool("AskUserQuestion", input);
-    await vi.waitFor(() =>
-      expect(ctx.host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = ctx.host.harness.pendingInteractions[0]!;
-    const { threadId } = interaction;
-    const pending = ctx.store().pending(threadId)!;
-    ctx.host.harness.sdk.stub("threads.interactions.list", async () => [
-      {
-        id: interaction.id,
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-        status: "pending",
-        payload: { kind: "plugin", data: { durableId: pending.id } },
-      },
-    ]);
-    return { call, interaction, threadId, id: pending.id };
-  }
-
-  it("ends a live question's wait when its card is dismissed, keeping the question open", async () => {
-    const ctx = setup();
-    const { host, send, store } = ctx;
-    const { call, interaction, threadId, id } = await liveQuestion(ctx);
-    const cancel = vi.fn(
-      async ({ interactionId }: { interactionId: string }) => {
-        host.harness.cancelInteraction(interactionId);
-        return {};
-      },
-    );
-    host.harness.sdk.stub("threads.interactions.cancel", cancel);
-    expect(store().pending(threadId)).toMatchObject({
-      recoverable: false,
+  it("hides and restores a durable form without locking the composer", async () => {
+    const { host, send, store } = setup();
+    await host.harness.callAgentTool("AskUserQuestion", input);
+    const threadId = "thread-test";
+    const pending = store().pending(threadId)!;
+    expect(pending).toMatchObject({
+      recoverable: true,
       hidden: false,
     });
 
-    await store().setHidden(threadId, id, true);
-    await call;
-
-    expect(cancel).toHaveBeenCalledWith({
-      threadId,
-      interactionId: interaction.id,
-    });
+    await store().setHidden(threadId, pending.id, true);
     expect(send).not.toHaveBeenCalled();
-    // The question stays open and answerable, with its card dismissed.
-    await vi.waitFor(() =>
-      expect(store().pending(threadId)).toMatchObject({
-        id,
-        recoverable: true,
-        hidden: true,
-      }),
-    );
-    // The card comes back, and the user's own message closes the question.
-    await store().setHidden(threadId, id, false);
+    expect(store().pending(threadId)).toMatchObject({
+      id: pending.id,
+      recoverable: true,
+      hidden: true,
+    });
+
+    await store().setHidden(threadId, pending.id, false);
     expect(store().pending(threadId)).toMatchObject({ hidden: false });
-    await store().recover(threadId, id, null, true);
+    await store().recover(threadId, pending.id, null, true);
     expect(send).not.toHaveBeenCalled();
     expect(store().pending(threadId)).toBeNull();
     expect((await store().history(threadId))[0]).toMatchObject({
@@ -435,27 +364,31 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("shows the card again and keeps waiting when the wait cannot be ended", async () => {
-    const ctx = setup();
-    const { host, store } = ctx;
-    const { call, interaction, threadId, id } = await liveQuestion(ctx);
+  it("restores hidden state when cancelling a legacy live native waiter fails", async () => {
+    const { host, store } = setup();
+    const id = store().open("thread", buildInteractionPayload(input));
+    host.harness.sdk.stub("threads.interactions.list", async () => [
+      {
+        id: "pint_live",
+        origin: {
+          kind: "plugin",
+          pluginId: "workstreams",
+          rendererId: "ask-user-question",
+        },
+        status: "pending",
+        payload: { kind: "plugin", data: { durableId: id } },
+      },
+    ]);
     host.harness.sdk.stub("threads.interactions.cancel", async () => {
       throw new Error("offline");
     });
 
-    await expect(store().setHidden(threadId, id, true)).rejects.toThrow(
+    await expect(store().setHidden("thread", id, true)).rejects.toThrow(
       "offline",
     );
-    expect(store().pending(threadId)).toMatchObject({
+    expect(store().pending("thread")).toMatchObject({
       recoverable: false,
       hidden: false,
-    });
-    // The failed dismissal leaves no mark: a later cancellation is the
-    // user's own, which resolves the question as dismissed.
-    host.harness.cancelInteraction(interaction.id);
-    await call;
-    expect((await store().history(threadId))[0]).toMatchObject({
-      status: "dismissed",
     });
     await host.harness.lifecycle.dispose();
   });
@@ -537,18 +470,12 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
-  it("supersedes a live question on dispatch, cancels its native waiter, and keeps the superseded outcome", async () => {
-    const ctx = setup();
-    const { host, store } = ctx;
-    const { call, interaction, threadId, id } = await liveQuestion(ctx);
-    store().attach(threadId, interaction.id, { id });
-    const cancel = vi.fn(
-      async ({ interactionId }: { interactionId: string }) => {
-        host.harness.cancelInteraction(interactionId);
-        return {};
-      },
-    );
-    host.harness.sdk.stub("threads.interactions.cancel", cancel);
+  it("supersedes a pending question on dispatch and keeps the superseded outcome", async () => {
+    const { host, store } = setup();
+    await host.harness.callAgentTool("AskUserQuestion", input);
+    const threadId = "thread-test";
+    const pending = store().pending(threadId)!;
+    store().attach(threadId, "pint_disp", { id: pending.id });
 
     expect(
       await store().onDispatch({
@@ -556,20 +483,13 @@ describe("durable questions", () => {
         input: { text: "[bb message from thread:thr_other]\nSkip this." },
       }),
     ).toBe(true);
-    await call;
 
-    expect(cancel).toHaveBeenCalledWith({
-      threadId,
-      interactionId: interaction.id,
-    });
     expect(store().pending(threadId)).toBeNull();
-    expect(await store().atInteraction(threadId, interaction.id)).toMatchObject(
-      {
-        id,
-        status: "superseded",
-        result: null,
-      },
-    );
+    expect(await store().atInteraction(threadId, "pint_disp")).toMatchObject({
+      id: pending.id,
+      status: "superseded",
+      result: null,
+    });
     await host.harness.lifecycle.dispose();
   });
 
@@ -760,35 +680,26 @@ describe("durable questions", () => {
 });
 
 it.each([false, true])(
-  "retains the identical full submission through reload and event reconstruction (interrupted: %s)",
-  async (interrupted) => {
+  "retains the identical full submission through reload and event reconstruction (reloaded: %s)",
+  async (reloaded) => {
     const { host: initialHost, plugin, store, send, events } = setup();
     let host = initialHost;
     const { original, submission, result } =
       await import("../../app/question/submission-fixture.ts");
-    const call = host.harness.callAgentTool("AskUserQuestion", original);
-    await vi.waitFor(() =>
-      expect(host.harness.pendingInteractions).toHaveLength(1),
-    );
-    const interaction = host.harness.pendingInteractions[0]!;
-    const saved = store().pending(interaction.threadId)!;
-    store().attach(interaction.threadId, interaction.id);
+    await host.harness.callAgentTool("AskUserQuestion", original);
+    const threadId = "thread-test";
+    const saved = store().pending(threadId)!;
+    store().attach(threadId, "pint_sub");
     // Use same-project attachments so both paths preserve the exact references.
     const answer = JSON.parse(JSON.stringify(submission));
     for (const attachment of answer.answers.q2.attachments)
       attachment.projectId = "thread-project";
-    if (interrupted) {
+    if (reloaded) {
       host = await host.harness.lifecycle.reload(plugin);
-      await call;
-      await store().answer(interaction.threadId, saved.id, answer);
-    } else {
-      await call;
-      host.harness.submitInteraction(interaction.id, answer);
-      await vi.waitFor(() =>
-        expect(store().pending(interaction.threadId)).toBeNull(),
-      );
     }
-    const history = (await store().history(interaction.threadId))[0]!;
+    await store().answer(threadId, saved.id, answer);
+    expect(store().pending(threadId)).toBeNull();
+    const history = (await store().history(threadId))[0]!;
     if (!("result" in history)) throw new Error("Expected a question record");
     expect(history.result).toMatchObject({
       questions: result.questions,
@@ -796,17 +707,15 @@ it.each([false, true])(
       submission: answer,
     });
     host = await host.harness.lifecycle.reload(plugin);
-    expect(
-      await store().atInteraction(interaction.threadId, interaction.id),
-    ).toEqual(history);
+    expect(await store().atInteraction(threadId, "pint_sub")).toEqual(history);
     const retained = JSON.stringify(history.result);
     // Simulate history without the plugin database: only retained BB events remain.
     events.current = [
       {
         id: "answer-event",
         createdAt: 123,
-        type: interrupted ? "client/turn/requested" : "item/completed",
-        data: interrupted
+        type: reloaded ? "client/turn/requested" : "item/completed",
+        data: reloaded
           ? {
               input: [
                 {

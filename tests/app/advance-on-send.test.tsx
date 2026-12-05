@@ -422,7 +422,7 @@ it("advances after submitting a recoverable question card via QuestionAnchor", a
     pendingQuestions: ["beta"],
     rpc: {
       question_pending: () => pending,
-      question_recover: async () => ({ ok: true }),
+      question_answer: async () => ({ ok: true }),
     },
     children: <QuestionAnchor />,
   });

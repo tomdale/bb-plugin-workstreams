@@ -950,10 +950,15 @@ it is on:
   Workstreams skips composition for interrupted or failed turns, recap
   reminders, waiting-check turns, empty turns, reply blocks, single fenced code
   blocks, short waiting replies under 800 characters, short directory-switch
-  turns, short interactive card handoffs or plugin-reload card retries under 800
-  characters, short plain replies under 450 characters with no links, paths,
-  commits, mentions, code, lists, tables, or questions, and responses over
-  24,000 characters.
+  turns, bare interactive card acknowledgements under 200 characters with no
+  lists, headings, or tables, plugin-reload card retries under 800 characters,
+  short plain replies under 450 characters with no links, paths, commits,
+  mentions, code, lists, tables, or questions, and responses over 24,000
+  characters. When an agent writes context immediately before calling
+  `AskUserQuestion`, `RequestPullRequestApproval`, or
+  `RequestPullRequestReviewApproval` and ends with a short closing line,
+  Workstreams includes that pre-tool context in the Turn Brief and hides the
+  duplicate prose until you click **Show agent response**.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
   A top-ruled document header sits directly on BB's thread background, aligned
   with every section below. When the brief includes a short result label (such
@@ -971,11 +976,16 @@ it is on:
   When you switch to a thread whose latest turn ends with a Turn Brief,
   Workstreams scrolls the thread viewport to the top of that brief (or to the
   unread **New** divider immediately above it) below any visible thread heading,
-  unless you scroll first or open an explicit message link (`#msg=`). A **Show
+  unless you scroll first or open an explicit message link (`#msg=`). When the
+  turn opened an interactive form (`AskUserQuestion`,
+  `RequestPullRequestApproval`, or `RequestPullRequestReviewApproval`),
+  Workstreams renders the form inline at the bottom of that Turn Brief (and
+  reveals it together with the brief as soon as composition finishes). A **Show
   agent response** toggle below the brief expands BB's original Markdown
-  underneath it without hiding the brief. If a brief arrives after a message has
-  already been visible for more than two seconds, Workstreams shows a **Turn
-  brief ready · Show brief** bar so text never shifts mid-read.
+  underneath it without hiding the brief. If a brief without a waiting form
+  arrives after a message has already been visible for more than two seconds,
+  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
+  mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
@@ -1101,16 +1111,14 @@ pick) that supports structured JSON Schema outputs.
 ### Structured question card (`AskUserQuestion`)
 
 When an agent needs a structured decision (and the active provider does not
-supply its own native question tool), `AskUserQuestion` renders a compact card
-above the composer with a lightly tinted `needsInput` border, a neutral surface,
-and foreground text, keeping the composer visible beneath it as a recap card
-does. The agent instructions direct agents to write context, findings, and
-trade-offs in the timeline before calling the tool so the card focuses on the
-decision itself. The composer keeps its model, reasoning, service tier, and
-permission controls available while the question is open. Choices apply to the
-next message. Plan mode and read-only permission settings still apply. While the
-agent is waiting, BB blocks sending from the composer, so **Dismiss** ends the
-wait (below); answering also unblocks it:
+supply its own native question tool), `AskUserQuestion` opens a durable form
+without locking BB's composer. Nothing pops up mid-turn; after the turn ends,
+Workstreams shows a **Preparing brief and questions…** bar with a **Show now**
+button while the Turn Brief composes, then renders the form inline at the bottom
+of that Turn Brief (or inline at the end of the timeline when Enhanced responses
+are off, skipped, or fail). Submitting sends your answer as the next message in
+the thread, and typing your own reply directly in the composer supersedes the
+form:
 
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (concise labels, optional short descriptions, number-key
@@ -1131,15 +1139,13 @@ wait (below); answering also unblocks it:
   Switching between questions or options keeps the text you have typed.
 - Draft answers save automatically to `sessionStorage` (`250 ms` debounce) and
   recover across page reloads or interrupted turns.
-- A question outlives its turn when the turn is interrupted, so it stays
-  answerable above the composer until you answer it. Any newer turn or message
-  (a reply of your own, an inter-thread message, a later turn's recap, or a new
-  question) supersedes it, closes the card, and cancels any live waiter.
-- **Dismiss** hides the card, ends the agent's wait, and leaves the question
-  open: BB blocks the composer's Send while the agent waits, so the wait ends to
-  let you send a steering message, which supersedes the question. The agent is
-  told you dismissed it without answering. **Show question** brings the card
-  back; answering it then reaches the agent as your next message.
+- A question outlives its turn when the turn is interrupted, so you can still
+  answer it inline until a newer turn or message (a reply of your own, an
+  inter-thread message, a later turn's recap, or a new question) supersedes it
+  and closes the form.
+- **Dismiss** hides the form while leaving the question open so you can bring it
+  back with **Show question**. Sending your own message in the composer
+  supersedes the open question.
 - Submitted questions remain inline as read-only cards, collapsed by default to
   a compact summary of each question and answer. Expand a card to see the
   original question text, details, artifacts, all options and previews, selected
@@ -1159,9 +1165,11 @@ pull request's title or description, agents call `RequestPullRequestApproval`.
 Workstreams registers this tool for every non-worker, non-side-chat thread
 across all providers, including providers that supply their own question tool.
 
-The tool renders a dedicated pull request review card above the composer (and
-inside the Workstreams page queue) using the same durable wait, recovery, and
-supersession lifecycle as `AskUserQuestion`:
+The tool renders a dedicated pull request review form inline at the bottom of
+the Turn Brief (or inline at the end of the timeline when no Turn Brief is
+produced, and inside the Workstreams page queue) using the same unlocked
+composer, composing-placeholder, recovery, and supersession lifecycle as
+`AskUserQuestion`:
 
 - The card leads with the action being approved (**New pull request**, **New
   draft pull request**, **Update pull request #N**, or **Review N pull
@@ -1198,8 +1206,8 @@ supersession lifecycle as `AskUserQuestion`:
 - **Request changes** opens an inline feedback field (with pasted images, file
   attachments, and a **PR K** / **Whole stack** scope switch on stacks) and
   sends revision instructions back to the agent without publishing.
-- **Dismiss** hides the card, ends the agent's wait without approving, and
-  leaves a **Show PR review** button above the composer.
+- **Dismiss** hides the form without approving and leaves a **Show PR approval**
+  button at the bottom edge of the thread.
 - Completed reviews appear inline in the timeline as neutral collapsible cards
   showing the outcome (**Approved**, **Approved with edits**, **Changes
   requested**, **Dismissed**, or **Superseded**), final PR details, original
@@ -1212,14 +1220,13 @@ into Workstreams with `AddPullRequestReviewFinding` and finalize the review with
 `RequestPullRequestReviewApproval`. Workstreams registers both tools for every
 non-worker, non-side-chat thread across all providers.
 
-The card opens inline at the end of the thread timeline as soon as the first
-finding arrives, so it scrolls naturally below the agent's response without
-blocking earlier messages while later findings stream into the rail:
+After the turn finishes, Workstreams shows a **Preparing brief and PR review…**
+bar with a **Show now** button while the Turn Brief composes, then renders the
+review inline at the bottom of the Turn Brief (or inline at the end of the
+timeline when no Turn Brief is produced), leaving BB's composer unlocked:
 
-- Scroll up freely to read the agent's response or earlier turns. When the card
-  scrolls out of view, Workstreams shows a **Jump to PR review** button at the
-  bottom edge of the thread; **Dismiss** hides the card from the timeline and
-  replaces it with **Show PR review**.
+- Scroll up freely to read the brief or earlier turns; **Dismiss** hides the
+  form and leaves a **Show PR review** button at the bottom edge of the thread.
 - Each finding displays orientation (file and GitHub blob links), a numbered
   trace of what happens, an assessment (disposition, origin, verification
   evidence, and fix), and the draft GitHub comment at full height without an

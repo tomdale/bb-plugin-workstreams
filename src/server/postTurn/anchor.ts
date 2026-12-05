@@ -21,6 +21,14 @@ type Sdk = BbPluginApi["sdk"];
 export type FinalMessage = AssistantMessageRef & {
   messageId: string;
   text: string;
+  /**
+   * Text passed to Turn Brief composition when the turn also wrote context
+   * immediately before an interactive card tool call and ended with a short
+   * waiting note after it. Absent when `text` itself is the full context.
+   */
+  composeText?: string;
+  /** Earlier same-turn assistant message IDs whose prose was absorbed into `composeText`. */
+  absorbedMessageIds?: readonly string[];
   seq: number;
   /** The `client/turn/requested` prompt that initiated this turn, when found. */
   userPrompt?: string | null;
@@ -31,6 +39,13 @@ export type FinalMessage = AssistantMessageRef & {
   /** True when this turn is the thread's first root turn. */
   isFirstTurn?: boolean;
 };
+
+const INTERACTIVE_CARD_TOOLS = new Set([
+  "AskUserQuestion",
+  "RequestPullRequestApproval",
+  "RequestPullRequestReviewApproval",
+  "AddPullRequestReviewFinding",
+]);
 
 const TOOL_CALLBACK_PREFIX =
   /^Your earlier \S+ tool call (?:has finished|failed)\b/;
@@ -152,8 +167,12 @@ export async function findFinalMessage(
     event.data.item.text.trim().length > 0;
   let final: LooseEvent | undefined;
   const turnToolsSet = new Set<string>();
+  const rootItems: Array<
+    | { kind: "message"; id: string; text: string; seq: number }
+    | { kind: "tool"; tool: string; seq: number }
+  > = [];
   let before = completed.seq;
-  for (let page = 0; page < ITEM_PAGES && !final; page++) {
+  for (let page = 0; page < ITEM_PAGES; page++) {
     const items = await list({
       types: ["item/completed"],
       afterSeq: String(started.seq),
@@ -163,20 +182,56 @@ export async function findFinalMessage(
     });
     for (const event of items) {
       if (
-        event.type === "item/completed" &&
-        turnOf(event) === turnId &&
-        event.data?.item?.type === "toolCall" &&
-        !event.data.item.parentToolCallId &&
-        typeof event.data.item.tool === "string" &&
-        event.data.item.tool.length > 0
+        event.type !== "item/completed" ||
+        turnOf(event) !== turnId ||
+        typeof event.seq !== "number"
       ) {
-        turnToolsSet.add(event.data.item.tool);
+        continue;
+      }
+      const evItem = event.data?.item;
+      if (!evItem || evItem.parentToolCallId) continue;
+      if (
+        evItem.type === "toolCall" &&
+        typeof evItem.tool === "string" &&
+        evItem.tool.length > 0
+      ) {
+        turnToolsSet.add(evItem.tool);
+        rootItems.push({ kind: "tool", tool: evItem.tool, seq: event.seq });
+      } else if (
+        evItem.type === "agentMessage" &&
+        typeof evItem.id === "string" &&
+        typeof evItem.text === "string" &&
+        evItem.text.trim().length > 0
+      ) {
+        rootItems.push({
+          kind: "message",
+          id: evItem.id,
+          text: evItem.text,
+          seq: event.seq,
+        });
       }
     }
-    final = items.find(isFinal);
+    if (!final) final = items.find(isFinal);
     const oldest = items.at(-1)?.seq;
     if (items.length < ITEM_PAGE || typeof oldest !== "number") break;
     before = oldest;
+    if (final) {
+      // Stop immediately for ordinary turns; for turns that called an
+      // interactive card tool before `final`, continue scanning only while the
+      // preceding items are still interactive card tools so we can pick up the
+      // context message written immediately before the card call.
+      const finalSeq = final.seq!;
+      const beforeFinal = rootItems
+        .filter((entry) => entry.seq < finalSeq)
+        .sort((a, b) => b.seq - a.seq);
+      const needsMore =
+        beforeFinal.length > 0 &&
+        beforeFinal.every(
+          (entry) =>
+            entry.kind === "tool" && INTERACTIVE_CARD_TOOLS.has(entry.tool),
+        );
+      if (!needsMore) break;
+    }
   }
   const item = final?.data?.item;
   if (!final || typeof final.seq !== "number" || !item?.id || !item.text)
@@ -190,6 +245,29 @@ export async function findFinalMessage(
       reason:
         "The turn's final message differs from the finished response; the thread changed.",
     };
+  // When an agent wrote findings/options immediately before calling an
+  // interactive card tool and ended with a closing message after it, absorb
+  // that preceding message into the composition text so the Turn Brief gets
+  // the full explanation and hides the duplicate pre-tool prose.
+  let composeText: string | undefined;
+  let absorbedMessageIds: string[] | undefined;
+  const beforeFinal = rootItems
+    .filter((entry) => entry.seq < final.seq!)
+    .sort((a, b) => b.seq - a.seq);
+  let sawInteractiveBeforeFinal = false;
+  for (const entry of beforeFinal) {
+    if (entry.kind === "tool" && INTERACTIVE_CARD_TOOLS.has(entry.tool)) {
+      sawInteractiveBeforeFinal = true;
+      continue;
+    }
+    if (sawInteractiveBeforeFinal && entry.kind === "message") {
+      composeText = `${entry.text}\n\n${item.text}`;
+      absorbedMessageIds = [
+        assistantMessageId({ threadId, turnId, itemId: entry.id }),
+      ];
+    }
+    break;
+  }
   const startedIdx = roots.indexOf(started);
   const previousRootSeq =
     startedIdx >= 0 ? (roots[startedIdx + 1]?.seq ?? -1) : -1;
@@ -233,6 +311,8 @@ export async function findFinalMessage(
       ...ref,
       messageId: assistantMessageId(ref),
       text: item.text,
+      ...(composeText !== undefined ? { composeText } : {}),
+      ...(absorbedMessageIds !== undefined ? { absorbedMessageIds } : {}),
       seq: final.seq,
       ...(userPrompt !== null ? { userPrompt } : {}),
       ...(recentRequests.length > 0 ? { recentRequests } : {}),
