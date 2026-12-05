@@ -51,9 +51,12 @@ describe("Disclosure", () => {
     expect(slot.queryByTestId("lazy-body")).toBeNull();
     expect(onMount).not.toHaveBeenCalled();
 
-    // Uses a single rotating ChevronRight rather than swapping icons on open.
-    expect(trigger.querySelectorAll('[data-icon="ChevronRight"]')).toHaveLength(
-      1,
+    // Uses a single rotating ChevronRight rather than swapping icons on open,
+    // transitioning CSS `rotate` (which Tailwind v4's `rotate-90` emits).
+    const chevrons = trigger.querySelectorAll('[data-icon="ChevronRight"]');
+    expect(chevrons).toHaveLength(1);
+    expect(chevrons[0]?.getAttribute("class")).toContain(
+      "transition-[color,rotate]",
     );
 
     fireEvent.click(trigger);

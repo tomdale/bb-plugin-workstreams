@@ -22,7 +22,7 @@ export function DisclosureChevron({ className }: { className?: string }) {
       name="ChevronRight"
       aria-hidden
       className={cn(
-        "size-3.5 shrink-0 text-muted-foreground transition-[color,transform] duration-150 motion-reduce:transition-none group-hover/disclosure:text-foreground group-data-[state=open]/disclosure:rotate-90 group-data-[state=open]/disclosure:text-foreground",
+        "size-3.5 shrink-0 text-muted-foreground transition-[color,rotate] duration-150 motion-reduce:transition-none group-hover/disclosure:text-foreground group-data-[state=open]/disclosure:rotate-90 group-data-[state=open]/disclosure:text-foreground",
         className,
       )}
     />
