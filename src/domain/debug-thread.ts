@@ -105,26 +105,31 @@ function callSection(call: Trace): string[] {
 }
 
 /**
- * The opening message: what the user saw, what to do with it, and one section
- * per recorded call.
+ * The opening message: an optional user question or feedback, what the user
+ * saw, what to do with it, and one section per recorded call.
  */
 export function debugThreadMessage(
   subject: DebugSubject,
   calls: readonly Trace[],
+  note?: string,
 ): string {
+  const question = note?.trim();
   const facts = subject.facts
     .filter((fact) => fact.value.trim().length > 0)
     // A value's own newlines stay inside its line, so the list holds together.
     .map((fact) => `- ${fact.label}: ${fact.value.split("\n").join("\n  ")}`);
   const lines = [
     "A Workstreams debug thread. Workstreams generated the result below and I want to understand it.",
+    ...(question ? ["", "## Question", question] : []),
     "",
     "## The result",
     `- Where: ${subject.surface}`,
     ...facts,
     "",
     "## What to do",
-    "Diagnose why this came out the way it did. If the prompt, the output schema, or the code that applied the answer is at fault, name the change and where it lives. Nothing in this thread changes Workstreams' stored suggestions or organization by itself.",
+    question
+      ? "Answer the question above and diagnose why this came out the way it did. If the prompt, the output schema, or the code that applied the answer is at fault, name the change and where it lives. Nothing in this thread changes Workstreams' stored suggestions or organization by itself."
+      : "Diagnose why this came out the way it did. If the prompt, the output schema, or the code that applied the answer is at fault, name the change and where it lives. Nothing in this thread changes Workstreams' stored suggestions or organization by itself.",
   ];
   if (!calls.length)
     lines.push(

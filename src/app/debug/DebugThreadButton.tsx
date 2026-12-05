@@ -1,17 +1,28 @@
 /**
- * The button the debug UI adds beside an AI-generated result: it starts a
- * thread about that one result in Workstreams' own project, with the
- * suggestion, its facts, and the recorded model traces in the opening message,
- * then opens it. It renders nothing while the debug UI is off.
+ * The button the debug UI adds beside an AI-generated result: it opens a
+ * compact prompt for an optional question or feedback, starts a thread about
+ * that result in Workstreams' own project with the note, facts, and recorded
+ * model traces in the opening message, then opens it. It renders nothing while
+ * the debug UI is off.
  *
  * The trace inspector answers "what did the model see?"; this answers
  * "why did it do that, and what do we change?", which needs somewhere to reply.
  */
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { useBbNavigate, useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import {
   debugThreadMessage,
@@ -30,6 +41,10 @@ type Rpc = ReturnType<typeof useRpc<RpcContract>>;
 
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
+
+const isMac = () =>
+  typeof navigator !== "undefined" &&
+  /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
 
 /**
  * The recorded traces to put in the brief: the ids the surface named, or the
@@ -71,28 +86,69 @@ export function DebugThreadButton({
   const debug = useDebugMode("discuss");
   const rpc = useRpc<RpcContract>();
   const navigate = useBbNavigate();
+  const [open, setOpen] = useState(false);
+  // Keep the opened subject stable while the dialog animates closed.
+  const [activeSubject, setActiveSubject] = useState<DebugSubject | null>(null);
+  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
   if (!debug) return null;
+
+  const openPrompt = () => {
+    if (busy) return;
+    setActiveSubject(subject);
+    setDraft("");
+    setError(null);
+    setOpen(true);
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (busy) return;
+    setOpen(next);
+  };
+
   const start = async () => {
+    const target = activeSubject ?? subject;
     if (busy) return;
     setBusy(true);
+    setError(null);
     try {
-      const calls = await loadCalls(rpc, subject.calls);
+      const calls = await loadCalls(rpc, target.calls);
       const { threadId } = await rpc.call("debugThread", {
-        title: debugThreadTitle(subject),
-        message: debugThreadMessage(subject, calls),
+        title: debugThreadTitle(target),
+        message: debugThreadMessage(target, calls, draft),
       });
+      setOpen(false);
+      setDraft("");
       navigate.toThread(threadId);
     } catch (cause) {
-      toast.error(`Couldn't start a debug thread: ${message(cause)}`);
+      const text = message(cause);
+      setError(text);
+      toast.error(`Couldn't start a debug thread: ${text}`);
     } finally {
       setBusy(false);
     }
   };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.key === "Enter" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void start();
+    }
+  };
+
   const control = (
     <button
       type="button"
       aria-label={text ? undefined : label}
+      aria-haspopup="dialog"
+      aria-expanded={open}
       aria-busy={busy || undefined}
       disabled={busy}
       data-workstreams-discuss=""
@@ -102,7 +158,7 @@ export function DebugThreadButton({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        void start();
+        openPrompt();
       }}
       className={cn(
         text
@@ -123,9 +179,108 @@ export function DebugThreadButton({
       {text ? <span>{text}</span> : null}
     </button>
   );
-  return !text || label !== text ? (
-    <Hint label={label}>{control}</Hint>
-  ) : (
-    control
+
+  const trigger =
+    !text || label !== text ? <Hint label={label}>{control}</Hint> : control;
+
+  const dialogSubject = activeSubject ?? subject;
+  const subtitle = dialogSubject.headline.trim() || dialogSubject.surface;
+
+  return (
+    <>
+      {trigger}
+      {activeSubject ? (
+        <Dialog open={open} onOpenChange={handleOpenChange}>
+          <DialogContent
+            data-ws-debug-thread-dialog=""
+            className="max-w-lg gap-3"
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            onOpenAutoFocus={(event) => {
+              event.preventDefault();
+              textareaRef.current?.focus();
+            }}
+          >
+            <DialogHeader className="gap-1">
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Icon
+                  name="Beaker"
+                  className="size-4 text-muted-foreground"
+                  aria-hidden
+                />
+                <span>Debug in new thread</span>
+              </DialogTitle>
+              <DialogDescription className="truncate text-xs text-muted-foreground">
+                {subtitle}
+              </DialogDescription>
+            </DialogHeader>
+
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void start();
+              }}
+            >
+              <div className="overflow-hidden rounded-lg border border-border bg-background/50 focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
+                <DraftTextarea
+                  ref={textareaRef}
+                  aria-label="Question or feedback (optional)"
+                  rows={3}
+                  value={draft}
+                  disabled={busy}
+                  placeholder="Ask a question or add feedback (optional)…"
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={onKeyDown}
+                  className="block max-h-60 min-h-20 w-full resize-y bg-transparent px-3 py-2.5 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
+                />
+              </div>
+
+              {error ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {error}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  The new thread includes the result and recorded model traces.
+                  Leave blank for a general diagnosis.
+                </p>
+              )}
+
+              <DialogFooter className="gap-2 sm:justify-end">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => handleOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy} className="gap-1.5">
+                  {busy ? (
+                    <>
+                      <Icon
+                        name="Spinner"
+                        className="size-3.5 animate-spin motion-reduce:animate-none"
+                        aria-hidden
+                      />
+                      <span>Starting…</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Start thread</span>
+                      <span className="text-[11px] opacity-70">
+                        {isMac() ? "⌘↵" : "Ctrl↵"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
   );
 }

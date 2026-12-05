@@ -149,4 +149,27 @@ describe("debugThreadMessage", () => {
     expect(failed).not.toContain("#### Raw response");
     expect(failed).toContain("#### Prompt");
   });
+
+  it("includes an optional question or feedback ahead of the result", () => {
+    const withNote = debugThreadMessage(
+      subject(),
+      [trace()],
+      "Why did it suggest merging Payments into Billing?\nPayments is separate.",
+    );
+    expect(withNote).toContain(
+      "## Question\nWhy did it suggest merging Payments into Billing?\nPayments is separate.",
+    );
+    expect(withNote.indexOf("## Question")).toBeLessThan(
+      withNote.indexOf("## The result"),
+    );
+    expect(withNote).toContain(
+      "Answer the question above and diagnose why this came out the way it did.",
+    );
+  });
+
+  it("omits the question section when the note is empty or whitespace", () => {
+    const blank = debugThreadMessage(subject(), [trace()], "   \n  ");
+    expect(blank).toBe(message);
+    expect(blank).not.toContain("## Question");
+  });
 });

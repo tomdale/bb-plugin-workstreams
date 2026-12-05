@@ -105,13 +105,23 @@ it("stays out of the UI unless the debug UI shows it", async () => {
   ).toBeTruthy();
 });
 
-it("starts a thread carrying the suggestion and its model call", async () => {
+it("opens a prompt and starts a thread carrying the suggestion and its model call when left blank", async () => {
   const slot = mount({ debugUi: true, debugDiscuss: true });
   fireEvent.click(
     await screen.findByRole("button", {
       name: "Debug in new thread",
     }),
   );
+  // Clicking the trigger opens the optional prompt instead of starting right away.
+  const dialog = await screen.findByRole("dialog", {
+    name: "Debug in new thread",
+  });
+  expect(dialog.textContent).toContain("Merge Payments into Billing");
+  expect(
+    slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+  ).toBe(false);
+
+  fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
@@ -123,6 +133,7 @@ it("starts a thread carrying the suggestion and its model call", async () => {
   expect(sent.title).toBe("Debug: Merge Payments into Billing");
   expect(sent.message).toContain("Organizing suggestions in the sidebar");
   expect(sent.message).toContain("prompt for tr_1");
+  expect(sent.message).not.toContain("## Question");
   // The thread opens once it exists, so the click lands where the work is.
   await waitFor(() =>
     expect(slot.inspection.navigateCalls).toContainEqual({
@@ -130,6 +141,67 @@ it("starts a thread carrying the suggestion and its model call", async () => {
       threadId: "th_debug",
     }),
   );
+});
+
+it("includes optional question or feedback typed in the prompt", async () => {
+  const slot = mount({ debugUi: true, debugDiscuss: true });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Debug in new thread",
+    }),
+  );
+  const input = await screen.findByLabelText("Question or feedback (optional)");
+  fireEvent.change(input, {
+    target: { value: "Why were there no suggested next actions?" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+    ).toBe(true),
+  );
+  const sent = slot.inspection.rpcCalls.find(
+    (call) => call.method === "debugThread",
+  )!.input as { title: string; message: string };
+  expect(sent.message).toContain(
+    "## Question\nWhy were there no suggested next actions?",
+  );
+  expect(sent.message).toContain(
+    "Answer the question above and diagnose why this came out the way it did.",
+  );
+});
+
+it("submits from the textarea with Cmd/Ctrl+Enter and closes on Cancel", async () => {
+  const slot = mount({ debugUi: true, debugDiscuss: true });
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Debug in new thread",
+    }),
+  );
+  await screen.findByRole("dialog", { name: "Debug in new thread" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(
+    slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+  ).toBe(false);
+
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Debug in new thread",
+    }),
+  );
+  const input = await screen.findByLabelText("Question or feedback (optional)");
+  fireEvent.change(input, { target: { value: "Check the title prompt" } });
+  fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+    ).toBe(true),
+  );
+  const sent = slot.inspection.rpcCalls.find(
+    (call) => call.method === "debugThread",
+  )!.input as { message: string };
+  expect(sent.message).toContain("## Question\nCheck the title prompt");
 });
 
 it("reads the calls linked to an entry rather than a named id", async () => {
@@ -143,6 +215,7 @@ it("reads the calls linked to an entry rather than a named id", async () => {
       name: "Debug in new thread",
     }),
   );
+  fireEvent.click(await screen.findByRole("button", { name: /Start thread/ }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
@@ -157,7 +230,7 @@ it("reads the calls linked to an entry rather than a named id", async () => {
   expect(sent.message).toContain("prompt for tr_2");
 });
 
-it("says so when the thread cannot start, and opens nothing", async () => {
+it("says so when the thread cannot start, keeps the draft, and opens nothing", async () => {
   const slot = mount({ debugUi: true, debugDiscuss: true }, subject(), {
     debugThread: () => {
       throw new Error("Choose a debug threads project");
@@ -168,16 +241,45 @@ it("says so when the thread cannot start, and opens nothing", async () => {
       name: "Debug in new thread",
     }),
   );
+  const input = (await screen.findByLabelText(
+    "Question or feedback (optional)",
+  )) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Keep this question" } });
+  fireEvent.click(screen.getByRole("button", { name: /Start thread/ }));
   await vi.waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith(
       "Couldn't start a debug thread: Choose a debug threads project",
     ),
   );
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Choose a debug threads project",
+  );
+  expect(input.value).toBe("Keep this question");
   expect(slot.inspection.navigateCalls).toEqual([]);
 });
 
 it("stops the click before the row around it hears it", async () => {
-  const slot = mount({ debugUi: true, debugDiscuss: true });
+  const reactHeard = vi.fn();
+  function Wrapped({ subject: target }: { subject: DebugSubject }) {
+    return (
+      <div onClick={reactHeard} onPointerDown={reactHeard}>
+        <DebugThreadButton subject={target} />
+      </div>
+    );
+  }
+  const slot = renderSlot(
+    { component: Wrapped },
+    { subject: subject() },
+    {
+      settings: {},
+      rpc: {
+        prefs: () => prefs({ debugUi: true, debugDiscuss: true }),
+        traces: () => ({ traces: [] }),
+        trace: ({ id }: { id: string }) => ({ trace: trace(id) }),
+        debugThread: () => ({ threadId: "th_debug" }),
+      } as never,
+    },
+  );
   const button = await screen.findByRole("button", {
     name: "Debug in new thread",
   });
@@ -189,16 +291,23 @@ it("stops the click before the row around it hears it", async () => {
     fireEvent.pointerDown(button);
     fireEvent.click(button);
     expect(heard).not.toHaveBeenCalled();
-    // The button's own work still happened.
-    await waitFor(() =>
-      expect(
-        slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
-      ).toBe(true),
-    );
+    expect(reactHeard).not.toHaveBeenCalled();
   } finally {
     document.body.removeEventListener("click", heard);
     document.body.removeEventListener("pointerdown", heard);
   }
+  // Clicking inside the portaled dialog does not bubble to the React row either.
+  const startButton = await screen.findByRole("button", {
+    name: /Start thread/,
+  });
+  fireEvent.pointerDown(startButton);
+  fireEvent.click(startButton);
+  expect(reactHeard).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.some((call) => call.method === "debugThread"),
+    ).toBe(true),
+  );
 });
 
 it("labels a composer preview's synthesized reason without attributing it to the model", () => {
