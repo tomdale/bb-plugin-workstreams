@@ -1843,6 +1843,25 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-plan][data-ws-accented] {
   --ws-brief-ws: var(--ws-accent);
 }
+/* Inline interactive cards inherit the thread's workstream OKLCH accent ladder
+   for their border tint, subtle surface wash, active selections, and checkmarks
+   when the thread belongs to a workstream. */
+[data-ws-inline-form][data-ws-accented] {
+  --ws-needs-input: var(--ws-accent);
+  --ws-needs-input-text: var(--ws-accent);
+  --ws-needs-input-strong: var(--ws-accent);
+  --ws-needs-input-on-strong: var(--canvas);
+  --ws-needs-input-border: color-mix(
+    in oklab,
+    var(--ws-accent) 32%,
+    var(--border)
+  );
+  --ws-needs-input-surface: color-mix(
+    in oklab,
+    var(--ws-accent) 4%,
+    var(--background)
+  );
+}
 
 /* Opening masthead for Turn Briefs: sits directly on BB's thread canvas so
    the header aligns flush-left with every section below and opens one

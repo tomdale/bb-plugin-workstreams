@@ -161,7 +161,10 @@ describe("inline forms inside Turn Briefs", () => {
             items: [
               {
                 messageId: finalId,
-                workstream: null,
+                workstream: {
+                  name: "Workstreams",
+                  color: { hue: 209, level: 0 },
+                },
                 document: BRIEF,
                 outcome: null,
                 absorbedMessageIds: [preId],
@@ -192,9 +195,11 @@ describe("inline forms inside Turn Briefs", () => {
     const finalRow = findRow(finalId);
     const preRow = findRow(preId);
     expect(formRegion.dataset.wsInlineFormPlacement).toBe("brief");
-    // Rendered with the bordered question card treatment inside the Turn Brief.
+    // Rendered with the bordered question card treatment and inherits workstream accent tint.
     expect(formRegion.className).toContain("rounded-lg");
     expect(formRegion.className).toContain("border");
+    expect(formRegion.hasAttribute("data-ws-accented")).toBe(true);
+    expect(formRegion.style.getPropertyValue("--ws-hue")).toBe("209");
     // Rendered inside the Turn Brief's timeline row, with no duplicate standalone form.
     expect(finalRow.contains(formRegion)).toBe(true);
     expect(

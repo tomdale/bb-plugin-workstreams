@@ -34,6 +34,7 @@ import { formatQuestionText } from "./question-markdown.ts";
 import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { cn } from "@/lib/utils";
@@ -186,39 +187,34 @@ function QuestionTabs({
       </div>
     );
   return (
-    <div
-      className={cn(
-        "flex shrink-0 gap-5 border-b border-border/70",
-        inline ? "mb-3" : "mb-1",
-      )}
+    <Tabs
+      value={String(currentIndex)}
+      onValueChange={(value) => onSelect(Number(value))}
+      className={cn("shrink-0", inline ? "mb-3" : "mb-2")}
     >
-      {steps.map(({ question, index, active, answered }) => (
-        <button
-          key={question.id}
-          type="button"
-          onClick={() => onSelect(index)}
-          aria-current={active ? "step" : undefined}
-          title={plainText(question.prompt)}
-          // The active tab's underline overlays the strip's baseline.
-          className={cn(
-            "-mb-px flex min-w-0 max-w-[180px] shrink cursor-pointer items-center gap-1 border-b-2 pb-1.5 pt-0 text-[12px] font-medium leading-[1.5] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-            active
-              ? "border-(--ws-needs-input-strong) text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {answered ? (
-            <Icon
-              name="Check"
-              aria-hidden
-              className="size-3 shrink-0 text-(--ws-needs-input-text)"
-            />
-          ) : null}
-          <span className="truncate">{question.shortLabel}</span>
-          {answered ? <span className="sr-only">, answered</span> : null}
-        </button>
-      ))}
-    </div>
+      <TabsList className="h-8 max-w-full justify-start overflow-x-auto">
+        {steps.map(({ question, index, active, answered }) => (
+          <TabsTrigger
+            key={question.id}
+            value={String(index)}
+            onClick={() => onSelect(index)}
+            aria-current={active ? "step" : undefined}
+            title={plainText(question.prompt)}
+            className="h-6 max-w-[180px] cursor-pointer gap-1.5 px-2.5 text-[12px]"
+          >
+            {answered ? (
+              <Icon
+                name="Check"
+                aria-hidden
+                className="size-3 shrink-0 text-(--ws-needs-input-text)"
+              />
+            ) : null}
+            <span className="truncate">{question.shortLabel}</span>
+            {answered ? <span className="sr-only">, answered</span> : null}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 

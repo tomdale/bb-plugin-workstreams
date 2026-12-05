@@ -14,6 +14,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
@@ -45,10 +46,13 @@ import {
 } from "../upNext/advanceOnSend.ts";
 import { clearShowFormNow } from "./briefFormState.ts";
 import { findThreadScroller } from "./briefScroll.ts";
+import type { DocumentWorkstream } from "../../domain/postTurn/message.ts";
+import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
+import { useGoalContext } from "../goalContext.ts";
 
 /** Bordered interactive card surface shared across inline brief and standalone timeline forms. */
 const SURFACE_CLASS =
-  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
+  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--ws-needs-input)_3%,var(--background))] px-4 py-3 text-foreground";
 
 export type InlineFormKind =
   "question" | "pull_request_approval" | "pull_request_review";
@@ -263,6 +267,8 @@ export interface BriefInlineFormProps {
   pending: PendingQuestion | null;
   /** Optional active PR review session when findings streamed without finalization yet. */
   prReviewSession?: PrReviewSession | null;
+  /** Thread workstream, used to tint the inline card from the workstream accent ladder. */
+  workstream?: DocumentWorkstream | null;
   /** `"brief"` renders flush inside a Turn Brief; `"standalone"` renders inline in the timeline. */
   variant: "brief" | "standalone";
   /** Docked fallback when no thread timeline column exists. */
@@ -275,12 +281,22 @@ export function BriefInlineForm({
   threadId,
   pending,
   prReviewSession = null,
+  workstream,
   variant,
   docked = false,
   onStepChange,
   onFocusWithinChange,
 }: BriefInlineFormProps) {
   const rpc = useRpc<RpcContract>();
+  const goalContext = useGoalContext(threadId);
+  const resolvedWorkstream =
+    workstream !== undefined ? workstream : (goalContext?.workstream ?? null);
+  const accented = Boolean(resolvedWorkstream?.color);
+  const accentStyle = (
+    resolvedWorkstream?.color
+      ? workstreamColorStyle(resolvedWorkstream.color)
+      : undefined
+  ) as CSSProperties | undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -366,6 +382,8 @@ export function BriefInlineForm({
       data-ws-inline-form-placement={
         variant === "brief" ? "brief" : docked ? "docked" : "timeline"
       }
+      data-ws-accented={accented ? "" : undefined}
+      style={accentStyle}
       {...dataAttrs}
       onFocusCapture={() => onFocusWithinChange?.(true)}
       onBlurCapture={(event) => {

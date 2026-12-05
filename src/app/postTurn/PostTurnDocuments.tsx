@@ -624,7 +624,7 @@ function DocumentPanel({
   const threadId = ref?.threadId ?? null;
   const turnId = ref?.turnId ?? null;
   const goalContext = useGoalContext(threadId);
-  const workstream = goalContext ? goalContext.workstream : item.workstream;
+  const workstream = goalContext?.workstream ?? item.workstream;
   const docked = useDockedTurn(threadId, turnId);
   const brief = isBriefDocument(item.document);
   const thread = useSidebarThread(threadId);
@@ -998,6 +998,7 @@ function DocumentPanel({
               threadId={threadId}
               pending={matchesPending ? pending : null}
               prReviewSession={matchesStreamingReview ? prReview : null}
+              workstream={workstream}
               variant="brief"
             />
           ) : null}
