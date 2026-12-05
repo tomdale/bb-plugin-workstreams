@@ -85,6 +85,32 @@
   display: flex;
 }
 
+/* Multi-line hover timestamps overlay Line 1's right edge with a fade mask so
+   the title and right-aligned workstream label stay stationary on hover. */
+.ws-row-floating-time {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+@media not (pointer: coarse) {
+  .ws-row:is(:hover, :has(:focus-visible), :has([data-state="open"]))
+    .ws-row-title-hover-mask {
+    /* slop-ok: 1 user requested hover timestamp overlay with edge fade */
+    -webkit-mask-image: linear-gradient(
+      to right,
+      black calc(100% - 44px),
+      transparent calc(100% - 26px)
+    );
+    mask-image: linear-gradient(
+      to right,
+      black calc(100% - 44px),
+      transparent calc(100% - 26px)
+    );
+  }
+}
+
 :where(.group\/row):has(:focus-visible) .ws-row-hover-action,
 :where(.group\/row):has([data-state="open"]) .ws-row-hover-action {
   max-width: calc(var(--spacing) * 6);

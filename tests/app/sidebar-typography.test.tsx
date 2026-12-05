@@ -768,14 +768,21 @@ describe.skipIf(browserUnavailable)(
             const wsText = ws.firstElementChild as HTMLElement;
             const age = row.querySelector("[data-timestamp]") as HTMLElement;
             const ageRect = age.getBoundingClientRect();
+            const mask = row.querySelector(
+              ".ws-row-title-hover-mask",
+            ) as HTMLElement;
+            const maskImage =
+              getComputedStyle(mask).webkitMaskImage ||
+              getComputedStyle(mask).maskImage;
             return {
               titleLineRight: titleLine.right,
               titleRight: title.right,
               wsLeft: wsRect.left,
               wsRight: wsRect.right,
               wsTruncated: wsText.scrollWidth > wsText.clientWidth + 1,
-              ageLeft: ageRect.left,
+              ageRight: ageRect.right,
               ageVisible: getComputedStyle(age).display !== "none",
+              masked: maskImage !== "none" && maskImage !== "",
             };
           });
 
@@ -784,18 +791,25 @@ describe.skipIf(browserUnavailable)(
         // with empty breathing room between the short title and the label,
         // and uses the remaining width instead of truncating at 45%.
         expect(rest.ageVisible).toBe(false);
+        expect(rest.masked).toBe(false);
         expect(rest.wsLeft - rest.titleRight).toBeGreaterThan(20);
         expect(
           Math.abs(rest.titleLineRight - rest.wsRight),
         ).toBeLessThanOrEqual(1);
         expect(rest.wsTruncated).toBe(false);
 
-        // Hover reveals the timestamp on the right; the label sits beside it
-        // without needlessly truncating while space remains.
+        // Hover overlays the timestamp at the right edge and fades Line 1's
+        // tail without shifting the title or workstream label.
         await page.locator(".ws-row").hover();
         const hovered = await measure();
         expect(hovered.ageVisible).toBe(true);
-        expect(hovered.wsRight).toBeLessThanOrEqual(hovered.ageLeft);
+        expect(hovered.masked).toBe(true);
+        expect(hovered.titleRight).toBe(rest.titleRight);
+        expect(hovered.wsLeft).toBe(rest.wsLeft);
+        expect(hovered.wsRight).toBe(rest.wsRight);
+        expect(
+          Math.abs(hovered.titleLineRight - hovered.ageRight),
+        ).toBeLessThanOrEqual(1);
         expect(hovered.wsTruncated).toBe(false);
       },
     );

@@ -390,13 +390,16 @@ export function Row({
     </span>
   );
 
-  // Right-aligned age (or snoozed wake time) for multi-line rows.
+  // Right-aligned age (or snoozed wake time) for multi-line rows. Hover-only
+  // timestamps float over Line 1's right edge with a fade mask instead of
+  // shifting the workstream label on hover.
+  const hoverTimestamp = !(isSnoozed && context) && timestamp?.mode === "hover";
   const trailingTimeEl =
     isSnoozed && context ? (
       <span className="ml-auto shrink-0 text-[11px] font-normal leading-[14px] tabular-nums text-muted-foreground/70">
         {context}
       </span>
-    ) : timestamp ? (
+    ) : timestamp && !hoverTimestamp ? (
       <span
         data-timestamp={timestamp.mode}
         className="ml-auto shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
@@ -443,28 +446,45 @@ export function Row({
         <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
           {pinBadgeEl}
           {statusSlotEl}
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            {titleEl}
-            {workstream ? (
+          <div className="relative flex min-w-0 flex-1 items-center">
+            <span
+              className={cn(
+                "flex min-w-0 flex-1 items-center gap-2",
+                hoverTimestamp && "ws-row-title-hover-mask",
+              )}
+            >
+              {titleEl}
+              {workstream ? (
+                <span
+                  className="ws-row-workstream ml-auto flex min-w-0 items-center justify-end"
+                  style={
+                    workstreamColorStyle(workstream.color) as CSSProperties
+                  }
+                >
+                  <WorkstreamName
+                    name={workstream.name}
+                    prefixColor={workstream.prefixColor}
+                    accent
+                    showSeparator
+                    className="min-w-0 text-[11px] font-medium leading-tight"
+                  />
+                </span>
+              ) : null}
+              {!workstream && !isSnoozed && context ? (
+                <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
+                  {context}
+                </span>
+              ) : null}
+            </span>
+            {hoverTimestamp && timestamp ? (
               <span
-                className="ws-row-workstream ml-auto flex min-w-0 items-center justify-end"
-                style={workstreamColorStyle(workstream.color) as CSSProperties}
+                data-timestamp="hover"
+                className="ws-row-floating-time pointer-events-none text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
               >
-                <WorkstreamName
-                  name={workstream.name}
-                  prefixColor={workstream.prefixColor}
-                  accent
-                  showSeparator
-                  className="min-w-0 text-[11px] font-medium leading-none"
-                />
+                {timestamp.text}
               </span>
             ) : null}
-            {!workstream && !isSnoozed && context ? (
-              <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
-                {context}
-              </span>
-            ) : null}
-          </span>
+          </div>
           {trailingTimeEl}
           {shortcutEl}
         </div>
@@ -536,7 +556,7 @@ export function Row({
                 prefixColor={workstream.prefixColor}
                 accent
                 showSeparator
-                className="min-w-0 text-[11px] font-medium leading-none"
+                className="min-w-0 text-[11px] font-medium leading-tight"
               />
             </span>
           ) : null}
