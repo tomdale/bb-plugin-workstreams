@@ -39,10 +39,10 @@ CDP counters and traces, frame capture, the real-scale fixture, and server pass
 and payload benchmarks.
 
 Every attempt that can spend provider money (a model call, an enhanced-response
-composition, a debug thread, a recap reminder or waiting check) calls
-`UsageGate.admit` before it is sent and `UsageGate.record` after it ends, so the
-usage ledger (`src/server/usage.ts`, `docs/usage.md`) holds every one. A new
-spending path joins the allowlist in
+composition, a debug thread, a waiting check, or a pull request watch wake)
+calls `UsageGate.admit` before it is sent and `UsageGate.record` after it ends,
+so the usage ledger (`src/server/usage.ts`, `docs/usage.md`) holds every one. A
+new spending path joins the allowlist in
 `tests/server/usage-instrumentation.test.ts`. A cost the provider did not report
 is `null`, never `0`. A refused call (`SpendCapError`) changes no thread state
 and counts no retry attempt; work it deferred restarts through

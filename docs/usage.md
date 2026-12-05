@@ -14,8 +14,8 @@ fails when a new one appears.
 
 A row is one attempt: a model call, a start repair retry (its own row), a replay
 from the inspector, one enhanced-response composition (`calls` holds the number
-of requests it made), a debug thread, or a recap reminder or waiting check sent
-to a thread.
+of requests it made), a debug thread, a waiting check, or a pull request watch
+wake sent to a thread.
 
 A row's status:
 

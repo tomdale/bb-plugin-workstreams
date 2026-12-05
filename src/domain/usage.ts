@@ -20,7 +20,9 @@ import type { Prefs } from "./prefs.ts";
 /**
  * What asked for the spend: a model call kind, a composed enhanced response, a
  * debug thread (a full agent thread, whose cost BB does not report to the
- * plugin), or a recap reminder (an extra turn in a user's own thread).
+ * plugin), a waiting check, or a pull request watch wake. Historical
+ * `recap-reminder` rows stay in the enum so existing 90-day ledger entries
+ * remain readable until pruned.
  */
 export const USAGE_SOURCES = [
   ...TRACE_KINDS,
