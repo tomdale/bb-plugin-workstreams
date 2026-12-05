@@ -61,6 +61,7 @@ import {
   useIsStandaloneFormFocused,
 } from "./briefFormState.ts";
 import { BriefInlineForm } from "./BriefInlineForm.tsx";
+import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { usePendingQuestion } from "../question/pending.ts";
 import { usePrReviewSession } from "../prReview/store.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
@@ -505,6 +506,7 @@ function DocumentPanel({
   anchor,
   lateArrival,
   isLatestBrief,
+  onFreshInlineBrief,
 }: {
   item: Item;
   row: HTMLElement;
@@ -512,6 +514,7 @@ function DocumentPanel({
   anchor: HTMLElement;
   lateArrival: boolean;
   isLatestBrief: boolean;
+  onFreshInlineBrief?: (row: HTMLElement, threadId: string) => void;
 }) {
   const scope = usePortalScopeProps();
   const panel = experimental_useAppPanel();
@@ -575,6 +578,25 @@ function DocumentPanel({
       isLastTopLevelTimelineRow(row),
     );
   }, [threadId, turnId, brief, deferredLate, row]);
+
+  // When a Turn Brief hosting an inline form arrives while the user is waiting
+  // at the bottom of the thread, align the viewport to the top of the brief so
+  // the headline and body stay in view above the form.
+  const alignedFormIdRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!hasInlineForm || !threadId || !brief || deferredLate) return;
+    if (alignedFormIdRef.current === activeFormId) return;
+    alignedFormIdRef.current = activeFormId;
+    onFreshInlineBrief?.(row, threadId);
+  }, [
+    activeFormId,
+    brief,
+    deferredLate,
+    hasInlineForm,
+    onFreshInlineBrief,
+    row,
+    threadId,
+  ]);
 
   useLayoutEffect(() => {
     // Briefs sit above the original response so "Show agent response" reveals
@@ -819,56 +841,73 @@ function DocumentPanel({
       }
     >
       <Stack gap="block">
-        <CommitScopeProvider
-          environmentId={environmentId}
-          openCommit={openCommit}
-          openUrl={(url) => openThreadUrl(threadId, url)}
+        <Stack
+          gap="module"
+          style={
+            brief && workstream?.color
+              ? (workstreamColorStyle(workstream.color) as React.CSSProperties)
+              : undefined
+          }
         >
-          <DocumentInteractionsContext.Provider value={interactions}>
-            <DocumentView
-              document={item.document}
-              workstream={workstream}
-              plan={isPlanDocument(item.document) ? plan : undefined}
-              showVerdict={docked === false}
-              original={
-                brief
-                  ? undefined
-                  : {
-                      label: "Original",
-                      onClick: () => {
-                        setToggled(true);
-                        setShowOriginal(true);
-                      },
-                    }
-              }
-              copy={{
-                label: copied ? "Copied" : "Copy",
-                icon: (
-                  <Icon name="Copy" aria-hidden className="size-3.5 shrink-0" />
-                ),
-                onClick: () => {
-                  // A refused clipboard leaves the label as it was.
-                  void navigator.clipboard
-                    ?.writeText(documentText(item.document))
-                    .then(
-                      () => setCopied(true),
-                      () => {},
-                    );
-                },
-              }}
+          <CommitScopeProvider
+            environmentId={environmentId}
+            openCommit={openCommit}
+            openUrl={(url) => openThreadUrl(threadId, url)}
+          >
+            <DocumentInteractionsContext.Provider value={interactions}>
+              <DocumentView
+                document={item.document}
+                workstream={workstream}
+                plan={isPlanDocument(item.document) ? plan : undefined}
+                showVerdict={docked === false}
+                original={
+                  brief
+                    ? undefined
+                    : {
+                        label: "Original",
+                        onClick: () => {
+                          setToggled(true);
+                          setShowOriginal(true);
+                        },
+                      }
+                }
+                copy={{
+                  label: copied ? "Copied" : "Copy",
+                  icon: (
+                    <Icon
+                      name="Copy"
+                      aria-hidden
+                      className="size-3.5 shrink-0"
+                    />
+                  ),
+                  onClick: () => {
+                    // A refused clipboard leaves the label as it was.
+                    void navigator.clipboard
+                      ?.writeText(documentText(item.document))
+                      .then(
+                        () => setCopied(true),
+                        () => {},
+                      );
+                  },
+                }}
+              />
+            </DocumentInteractionsContext.Provider>
+          </CommitScopeProvider>
+          {hasInlineForm && threadId ? (
+            <BriefInlineForm
+              threadId={threadId}
+              pending={matchesPending ? pending : null}
+              prReviewSession={matchesStreamingReview ? prReview : null}
+              variant="brief"
             />
-          </DocumentInteractionsContext.Provider>
-        </CommitScopeProvider>
-        {hasInlineForm && threadId ? (
-          <BriefInlineForm
-            threadId={threadId}
-            pending={matchesPending ? pending : null}
-            prReviewSession={matchesStreamingReview ? prReview : null}
-            variant="brief"
-          />
-        ) : null}
+          ) : null}
+        </Stack>
         {brief ? (
-          <div className="flex items-center">
+          <div
+            className={
+              hasInlineForm ? "flex items-center pt-1" : "flex items-center"
+            }
+          >
             <button
               type="button"
               data-ws-toggle-original=""
@@ -912,6 +951,13 @@ export function PostTurnDocuments() {
   const [targets, setTargets] = useState<Target[]>([]);
   const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
   const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const composingThreadsRef = useRef<Set<string>>(new Set());
+  const alignFreshInlineBrief = useCallback(
+    (row: HTMLElement, threadId: string) => {
+      briefScrollRef.current?.alignFreshBrief(row, threadId);
+    },
+    [],
+  );
   /** Set by the effect: drop a thread's cached list (null: every thread) and reconcile. */
   const invalidate = useRef<
     (threadId: string | null, options?: { clearBriefTurns?: boolean }) => void
@@ -950,6 +996,8 @@ export function PostTurnDocuments() {
     const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
     const loadedBriefIds = new Map<string, Set<string>>();
     loadedBriefIdsRef.current = loadedBriefIds;
+    const composingThreads = new Set<string>();
+    composingThreadsRef.current = composingThreads;
     const briefScroll = createBriefScrollCoordinator();
     briefScrollRef.current = briefScroll;
     /** When a row was first seen without a stored document, to avoid late mid-read swaps. */
@@ -993,8 +1041,9 @@ export function PostTurnDocuments() {
           pendingTurnIds: [],
           briefTurnIds: [],
         });
+        composingThreads.delete(threadId);
         loadedBriefIds.set(threadId, new Set());
-        briefScroll.settleLoaded(loadedBriefIds);
+        briefScroll.settleLoaded(loadedBriefIds, composingThreads);
         return;
       }
       retryAttempts.set(threadId, attempt + 1);
@@ -1048,6 +1097,14 @@ export function PostTurnDocuments() {
                 pendingTurnIds: enabled ? (pendingTurns ?? []) : [],
                 briefTurnIds: enabled ? briefTurnIds : [],
               });
+              if (
+                enabled &&
+                (Boolean(checking) || (pendingTurns?.length ?? 0) > 0)
+              ) {
+                composingThreads.add(threadId);
+              } else {
+                composingThreads.delete(threadId);
+              }
               loadedBriefIds.set(
                 threadId,
                 enabled ? briefMessageIds : new Set(),
@@ -1182,7 +1239,7 @@ export function PostTurnDocuments() {
       );
       if (!active) return;
       if (changed || results.some(Boolean)) publish();
-      else briefScroll.settleLoaded(loadedBriefIds);
+      else briefScroll.settleLoaded(loadedBriefIds, composingThreads);
     };
     const schedule = () => {
       if (scheduled) return;
@@ -1247,6 +1304,7 @@ export function PostTurnDocuments() {
     briefScrollRef.current?.syncTargets(
       targets.map((target) => target.row),
       loadedBriefIdsRef.current,
+      composingThreadsRef.current,
     );
   }, [targets]);
 
@@ -1284,6 +1342,7 @@ export function PostTurnDocuments() {
           anchor={target.anchor}
           lateArrival={target.lateArrival}
           isLatestBrief={isLatestBrief}
+          onFreshInlineBrief={alignFreshInlineBrief}
         />
       </Boundary>,
       target.anchor,

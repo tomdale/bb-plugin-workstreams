@@ -1840,6 +1840,15 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   border-top-width: 0;
   padding-top: 0;
 }
+/* Canvas-native inline question section at the end of a Turn Brief: shares the
+   same hairline weight and workstream accent tint as the brief header divider. */
+.ws-brief-inline-question {
+  border-top: 1px solid
+    var(
+      --ws-accent-hairline,
+      color-mix(in oklab, var(--border) 65%, transparent)
+    );
+}
 /* When BB's unread NEW divider sits immediately above a Turn Brief's timeline
    row, suppress the brief's own top rule and tighten its top spacing so two
    horizontal rules never stack back-to-back. */

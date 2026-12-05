@@ -120,6 +120,7 @@ interface QuestionTabsProps {
   formState: QuestionFormState;
   onSelect: (index: number) => void;
   questions: readonly Question[];
+  inline?: boolean;
 }
 
 /**
@@ -132,6 +133,7 @@ function QuestionTabs({
   formState,
   onSelect,
   questions,
+  inline = false,
 }: QuestionTabsProps) {
   const compact = useIsCompactViewport();
   const steps = questions.map((question, index) => ({
@@ -184,7 +186,12 @@ function QuestionTabs({
       </div>
     );
   return (
-    <div className="mb-1 flex shrink-0 gap-5 border-b border-border/70">
+    <div
+      className={cn(
+        "flex shrink-0 gap-5 border-b border-border/70",
+        inline ? "mb-3" : "mb-1",
+      )}
+    >
       {steps.map(({ question, index, active, answered }) => (
         <button
           key={question.id}
@@ -584,6 +591,8 @@ function useScrollFade(ref: RefObject<HTMLElement | null>) {
   return { ...edges, onScroll: update };
 }
 
+export type QuestionFormLayout = "docked" | "inline";
+
 interface QuestionFormProps {
   persistenceKey?: string;
   projectId?: string | null;
@@ -594,6 +603,10 @@ interface QuestionFormProps {
   onCancel: () => void;
   /** A failed submit or cancel, shown in the footer beside the buttons. */
   error?: string | null;
+  /** Inline flows at full height in the timeline; docked caps height for card shells. */
+  layout?: QuestionFormLayout;
+  /** Offset footer to bleed into a card's px-4 py-3 padding (true in cards, false on brief canvas). */
+  edgeFooter?: boolean;
 }
 
 export function QuestionForm({
@@ -605,7 +618,10 @@ export function QuestionForm({
   onSubmit,
   onCancel,
   error,
+  layout = "docked",
+  edgeFooter = true,
 }: QuestionFormProps) {
+  const isInline = layout === "inline";
   const storageKey = persistenceKey
     ? `ws-question-draft:${persistenceKey}`
     : null;
@@ -889,9 +905,10 @@ export function QuestionForm({
       }}
       className={cn(
         "flex min-h-0 flex-col text-foreground focus-visible:outline-none",
-        currentQuestion.artifacts?.length
-          ? "max-h-[min(30rem,56dvh)]"
-          : "max-h-[min(24rem,46dvh)]",
+        !isInline &&
+          (currentQuestion.artifacts?.length
+            ? "max-h-[min(30rem,56dvh)]"
+            : "max-h-[min(24rem,46dvh)]"),
       )}
     >
       {totalQuestions > 1 ? (
@@ -900,16 +917,20 @@ export function QuestionForm({
           formState={formState}
           onSelect={selectIndex}
           questions={questions}
+          inline={isInline}
         />
       ) : null}
       <div className="relative flex min-h-0 flex-col">
         <div
           ref={scrollRef}
-          // Extends 8px into the card's padding so an option row's hover fill
-          // and focus outline are not clipped; the bottom padding does the same
-          // for the last row's outline.
-          className="-mx-2 flex min-h-0 flex-col touch-pan-y overflow-y-auto overscroll-contain px-2 pb-1"
-          onScroll={scrollFade.onScroll}
+          // Extends 8px outward so an option row's hover fill and focus
+          // outline are not clipped; the bottom padding does the same for the
+          // last row's outline.
+          className={cn(
+            "-mx-2 flex min-h-0 flex-col px-2 pb-1",
+            !isInline && "touch-pan-y overflow-y-auto overscroll-contain",
+          )}
+          onScroll={isInline ? undefined : scrollFade.onScroll}
           onKeyDown={(event) => {
             if (
               event.target !== event.currentTarget &&
@@ -945,7 +966,7 @@ export function QuestionForm({
             projectId={projectId}
           />
         </div>
-        {scrollFade.top ? (
+        {!isInline && scrollFade.top ? (
           <div
             aria-hidden
             data-ws-question-fade="top"
@@ -957,7 +978,7 @@ export function QuestionForm({
             }}
           />
         ) : null}
-        {scrollFade.bottom ? (
+        {!isInline && scrollFade.bottom ? (
           <div
             aria-hidden
             data-ws-question-fade="bottom"
@@ -970,10 +991,15 @@ export function QuestionForm({
           />
         ) : null}
       </div>
-      {/* An edge-to-edge footer strip like the recap card's, offset by the
-          card's px-4 py-3 padding; its controls sit on the content's 16px
-          insets (the ghost Dismiss's padding is pulled back to match). */}
-      <div className="-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5">
+      {/* In bordered cards, bleed edge-to-edge into px-4 py-3 padding; on the
+          borderless Turn Brief canvas, keep controls flush with the brief. */}
+      <div
+        className={
+          edgeFooter
+            ? "-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5"
+            : "mt-3 flex shrink-0 items-center justify-between gap-2 pt-2"
+        }
+      >
         <Button
           type="button"
           size="sm"

@@ -351,6 +351,9 @@ type Session = {
   cleanupListeners: () => void;
 };
 
+/** Distance from bottom within which a freshly arrived brief aligns from the bottom. */
+const NEAR_BOTTOM_PX = 80;
+
 export interface BriefScrollCoordinator {
   /** Registers a timeline row's scroller early (before RPC finishes) so user scrolls cancel auto-scroll. */
   observeRow(row: HTMLElement, threadId: string): void;
@@ -358,11 +361,20 @@ export interface BriefScrollCoordinator {
   syncTargets(
     rows: readonly HTMLElement[],
     loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    composingThreads?: ReadonlySet<string>,
   ): void;
   /** Finalizes pending scrollers for threads whose initial presentations load confirmed no brief on the latest row. */
   settleLoaded(
     loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    composingThreads?: ReadonlySet<string>,
   ): void;
+  /**
+   * Aligns the viewport to the top of a newly revealed Turn Brief on the
+   * latest row (for example, when a brief + inline form finishes composing
+   * while the reader is waiting at the bottom of the thread). Does nothing if
+   * the reader has scrolled up to earlier messages.
+   */
+  alignFreshBrief(row: HTMLElement, threadId: string): void;
   /** Cancels all active timers, frames, and listeners on unmount. */
   dispose(): void;
 }
@@ -500,6 +512,7 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
   const evaluatePending = (
     session: Session,
     loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    composingThreads?: ReadonlySet<string>,
   ) => {
     if (session.state === "done") return;
     if (!session.scroller.isConnected) {
@@ -519,6 +532,10 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     }
     const loadedBriefs = loadedBriefIdsByThread.get(session.threadId);
     if (!loadedBriefs) return;
+    // Keep the initial switch session open while this thread's latest Turn
+    // Brief is still composing (unless the user scrolls first), so the
+    // viewport lands cleanly at the top of the brief as soon as it arrives.
+    if (composingThreads?.has(session.threadId)) return;
     const lastId = lastRow.dataset.timelineRowId ?? "";
     // If the thread's initial presentations load finished and the latest row is
     // not a live brief (plain reply, running turn, or deferred late bar),
@@ -534,7 +551,7 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
       if (!scroller) return;
       ensureSession(scroller, threadId);
     },
-    syncTargets(rows, loadedBriefIdsByThread) {
+    syncTargets(rows, loadedBriefIdsByThread, composingThreads) {
       const seen = new Set<Session>();
       for (const row of rows) {
         if (!row.isConnected) continue;
@@ -543,18 +560,47 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
         const session = sessionsByScroller.get(scroller);
         if (!session || session.state === "done" || seen.has(session)) continue;
         seen.add(session);
-        evaluatePending(session, loadedBriefIdsByThread);
+        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
       }
       for (const session of [...activeSessions]) {
         if (seen.has(session) || session.state === "done") continue;
-        evaluatePending(session, loadedBriefIdsByThread);
+        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
       }
     },
-    settleLoaded(loadedBriefIdsByThread) {
+    settleLoaded(loadedBriefIdsByThread, composingThreads) {
       for (const session of [...activeSessions]) {
         if (session.state === "done") continue;
-        evaluatePending(session, loadedBriefIdsByThread);
+        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
       }
+    },
+    alignFreshBrief(row, threadId) {
+      if (!row.isConnected || !hasActiveBrief(row)) return;
+      const scroller = findThreadScroller(row);
+      if (!scroller || !scroller.isConnected) return;
+      if (hasMessageJumpTarget(scroller, threadId)) return;
+      const rows = topLevelTimelineRows(scroller);
+      if (rows.at(-1) !== row) return;
+      const column = findMessageColumn(scroller);
+      const isAttached = column?.hasAttribute("data-scroll-attached") ?? false;
+      const maxScrollTop = Math.max(
+        0,
+        scroller.scrollHeight - scroller.clientHeight,
+      );
+      const nearBottom = maxScrollTop - scroller.scrollTop <= NEAR_BOTTOM_PX;
+      const existing = sessionsByScroller.get(scroller);
+      if (
+        existing &&
+        existing.threadId === threadId &&
+        existing.state !== "done"
+      ) {
+        alignToBrief(existing, row);
+        return;
+      }
+      if (!isAttached && !nearBottom) return;
+      if (existing) finish(existing);
+      sessionsByScroller.delete(scroller);
+      const fresh = ensureSession(scroller, threadId);
+      alignToBrief(fresh, row);
     },
     dispose() {
       for (const session of [...activeSessions]) finish(session);

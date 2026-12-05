@@ -1077,4 +1077,97 @@ describe("briefScroll on thread switch", () => {
     expect(scrollTop).toBe(1784);
     expect(attached).toBe(false);
   });
+
+  it("aligns to the top of a freshly arrived brief with an inline form when waiting at the bottom, and skips if scrolled up", async () => {
+    installRectMock();
+    const { createBriefScrollCoordinator } =
+      await import("../../src/app/postTurn/briefScroll.ts");
+
+    const t1 = assistantMessageId({
+      threadId: "thr_fresh",
+      turnId: "t1",
+      itemId: "final",
+    });
+    const pane = createThreadPane({
+      rows: [{ id: t1, docY: 1800, height: 1100 }],
+      clientHeight: 600,
+      scrollHeight: 3000,
+      initiallyAttached: true,
+    });
+    const row = pane.rowElements.get(t1)!;
+    const coordinator = createBriefScrollCoordinator();
+    // Simulate a thread whose initial session already settled earlier while idle (no brief yet).
+    coordinator.observeRow(row, "thr_fresh");
+    coordinator.settleLoaded(new Map([["thr_fresh", new Set()]]));
+    expect(pane.isAttached()).toBe(true);
+    expect(pane.getScrollTop()).toBe(2400);
+
+    // Later, a Turn Brief with a waiting inline form swaps in while attached at bottom.
+    const anchor = document.createElement("div");
+    anchor.setAttribute("data-ws-post-turn-anchor", "");
+    const brief = document.createElement("section");
+    brief.setAttribute("data-ws-brief", "");
+    anchor.append(brief);
+    row.append(anchor);
+
+    // `alignFreshBrief` scrolls to the top of the brief (1800 - 16 = 1784).
+    coordinator.alignFreshBrief(row, "thr_fresh");
+    expect(pane.isAttached()).toBe(false);
+    expect(pane.getScrollTop()).toBe(1784);
+
+    // If the user has scrolled up reading earlier history, `alignFreshBrief` leaves scrollTop untouched.
+    pane.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    pane.scroller.scrollTop = 300;
+    pane.scroller.dispatchEvent(new Event("scroll"));
+    expect(pane.getScrollTop()).toBe(300);
+    coordinator.alignFreshBrief(row, "thr_fresh");
+    expect(pane.getScrollTop()).toBe(300);
+
+    coordinator.dispose();
+  });
+
+  it("keeps the initial thread-switch scroll session open while a brief is composing", async () => {
+    installRectMock();
+    const { createBriefScrollCoordinator } =
+      await import("../../src/app/postTurn/briefScroll.ts");
+
+    const t1 = assistantMessageId({
+      threadId: "thr_comp",
+      turnId: "t1",
+      itemId: "final",
+    });
+    const pane = createThreadPane({
+      rows: [{ id: t1, docY: 1800, height: 1100 }],
+      clientHeight: 600,
+      scrollHeight: 3000,
+      initiallyAttached: true,
+    });
+    const row = pane.rowElements.get(t1)!;
+    const coordinator = createBriefScrollCoordinator();
+    coordinator.observeRow(row, "thr_comp");
+
+    // Initial load finishes while composition is still running: must not finalize yet.
+    coordinator.settleLoaded(
+      new Map([["thr_comp", new Set()]]),
+      new Set(["thr_comp"]),
+    );
+    expect(pane.getScrollTop()).toBe(2400);
+
+    // Brief finishes composing and mounts: syncTargets aligns cleanly to the top of the brief.
+    const anchor = document.createElement("div");
+    anchor.setAttribute("data-ws-post-turn-anchor", "");
+    const brief = document.createElement("section");
+    brief.setAttribute("data-ws-brief", "");
+    anchor.append(brief);
+    row.append(anchor);
+    coordinator.syncTargets(
+      [row],
+      new Map([["thr_comp", new Set([t1])]]),
+      new Set(),
+    );
+    expect(pane.isAttached()).toBe(false);
+    expect(pane.getScrollTop()).toBe(1784);
+
+    coordinator.dispose();
+  });
 });
