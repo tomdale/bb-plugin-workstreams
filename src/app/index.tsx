@@ -6,7 +6,6 @@ import { ServerStateRealtime } from "./serverState.ts";
 import { StickyGoalHeader } from "./StickyGoalHeader.tsx";
 import { ArchiveHeaderAction } from "./header/ArchiveHeaderAction.tsx";
 import { PinHeaderAction } from "./header/PinHeaderAction.tsx";
-import { AdvanceOnSendToggle } from "./composer/AdvanceOnSendToggle.tsx";
 import { RecapCard } from "./composer/RecapCard.tsx";
 import { PostTurnDocuments } from "./postTurn/PostTurnDocuments.tsx";
 import {
@@ -202,7 +201,6 @@ export default definePluginApp((app) => {
   app.composer.customize({
     id: "recap",
     scopes: ["thread"],
-    actions: [{ id: "advance-on-send", component: AdvanceOnSendToggle }],
     banners: [
       { id: "recap", chrome: "bare", component: RecapCard },
       { id: "question", chrome: "bare", component: QuestionAnchor },
@@ -224,7 +222,6 @@ export default definePluginApp((app) => {
   app.composer.customize({
     id: "new-work",
     scopes: ["new-thread"],
-    actions: [{ id: "advance-on-send", component: AdvanceOnSendToggle }],
     banners: [{ id: "routing", chrome: "bare", component: NewThreadRouting }],
   });
   // On phones BB's new-thread view lists recent threads under its composer;

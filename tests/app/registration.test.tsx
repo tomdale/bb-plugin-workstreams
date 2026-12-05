@@ -13,8 +13,6 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/sidebar/ThreadList.tsx");
   const { HomeSection } = await import("../../src/app/home/HomeSection.tsx");
   const { WorkstreamsPage } = await import("../../src/app/page/Page.tsx");
-  const { AdvanceOnSendToggle } =
-    await import("../../src/app/composer/AdvanceOnSendToggle.tsx");
   const { RecapCard } = await import("../../src/app/composer/RecapCard.tsx");
   const { QuestionInteraction, QuestionAnchor } =
     await import("../../src/app/question/QuestionCard.tsx");
@@ -69,9 +67,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   const recap = app.composerCustomizations.find(
     (entry) => entry.id === "recap",
   );
-  expect(
-    recap?.actions?.find((entry) => entry.id === "advance-on-send")?.component,
-  ).toBe(AdvanceOnSendToggle);
+  expect(recap?.actions).toBeUndefined();
   expect(recap?.banners?.find((entry) => entry.id === "recap")?.component).toBe(
     RecapCard,
   );
@@ -101,10 +97,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
   const newWork = app.composerCustomizations.find(
     (entry) => entry.id === "new-work",
   );
-  expect(
-    newWork?.actions?.find((entry) => entry.id === "advance-on-send")
-      ?.component,
-  ).toBe(AdvanceOnSendToggle);
+  expect(newWork?.actions).toBeUndefined();
   expect(
     newWork?.banners?.find((entry) => entry.id === "routing")?.component,
   ).toBe(NewThreadRouting);

@@ -17,7 +17,6 @@ import {
   useComposer,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { AdvanceOnSendToggle } from "../../src/app/composer/AdvanceOnSendToggle.tsx";
 import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import { UpNextAdvanceSwitch } from "../../src/app/upNext/UpNextAdvanceSwitch.tsx";
@@ -740,14 +739,15 @@ it("reacts to realtime preference changes without reloading", async () => {
   ]);
 });
 
-it("shows the composer toggle only while Advance after sending is enabled", async () => {
+it("shows the Up Next header switch only while Advance after sending is enabled", async () => {
   const slot = await mount({
     viewed: "beta",
     advanceOnSend: false,
-    children: <AdvanceOnSendToggle />,
+    children: <UpNextAdvanceSwitch />,
   });
+  expect(isAdvanceOnSendEnabled()).toBe(false);
   expect(
-    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
+    slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
   ).toBeNull();
 
   await act(async () => {
@@ -755,19 +755,21 @@ it("shows the composer toggle only while Advance after sending is enabled", asyn
       prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
     });
   });
-  const toggle = slot.getByRole("checkbox", {
+  expect(isAdvanceOnSendEnabled()).toBe(true);
+  const toggle = slot.getByRole("switch", {
     name: "Advance to Up Next after sending",
   });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(toggle.textContent).toBe("Up Next");
+  expect(toggle.textContent).toBe("Auto");
 
   await act(async () => {
     await slot.emitRealtime("prefs", {
       prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
     });
   });
+  expect(isAdvanceOnSendEnabled()).toBe(false);
   expect(
-    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
+    slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
   ).toBeNull();
 });
 
@@ -797,20 +799,18 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
     children: (
       <>
         <RecapCard />
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
         <SendButton />
       </>
     ),
   });
 
-  const toggle = slot.getByRole("checkbox", {
+  const toggle = slot.getByRole("switch", {
     name: "Advance to Up Next after sending",
   });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 
-  // Mouse-down keeps focus where it is so typing + toggling + Enter still sends.
-  const preventDefault = vi.fn();
-  fireEvent.mouseDown(toggle, { preventDefault });
+  // Mouse-down keeps focus in the composer or approval card.
   const mousedown = new MouseEvent("mousedown", {
     bubbles: true,
     cancelable: true,
@@ -818,10 +818,11 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   toggle.dispatchEvent(mousedown);
   expect(mousedown.defaultPrevented).toBe(true);
 
-  // Uncheck to pause session-wide.
+  // Flip off to pause session-wide.
   await act(async () => {
     fireEvent.click(toggle);
   });
+  expect(isAdvanceOnSendPaused()).toBe(true);
   expect(toggle.getAttribute("aria-checked")).toBe("false");
 
   // 1. Composer send does not advance while paused.
@@ -841,7 +842,7 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   await act(async () => {
     slot.rerender(
       <Host sidebar={slot.sidebar}>
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
         <QuestionInteraction
           interaction={interaction as never}
           submit={submit}
@@ -867,7 +868,7 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
     );
     slot.rerender(
       <Host sidebar={slot.sidebar}>
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
       </Host>,
     );
   });
@@ -879,21 +880,22 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
     );
     slot.rerender(
       <Host sidebar={slot.sidebar}>
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
       </Host>,
     );
   });
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([]);
 
-  // Check again to resume; subsequent send advances normally. Since beta is no
+  // Flip on to resume; subsequent send advances normally. Since beta is no
   // longer in Up Next after going active above, it opens the top row ("ask").
-  const resumedToggle = slot.getByRole("checkbox", {
+  const resumedToggle = slot.getByRole("switch", {
     name: "Advance to Up Next after sending",
   });
   await act(async () => {
     fireEvent.click(resumedToggle);
   });
+  expect(isAdvanceOnSendPaused()).toBe(false);
   expect(resumedToggle.getAttribute("aria-checked")).toBe("true");
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
@@ -902,18 +904,18 @@ it("pauses and resumes auto-advance across composer sends, cards, and native int
   ]);
 });
 
-it("keeps pause state synced session-wide across composers and cancels in-flight advances", async () => {
+it("keeps pause state synced session-wide across surfaces and cancels in-flight advances", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mount({
     viewed: "beta",
     children: (
       <>
-        <AdvanceOnSendToggle />
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
+        <UpNextAdvanceSwitch />
       </>
     ),
   });
-  const toggles = slot.getAllByRole("checkbox", {
+  const toggles = slot.getAllByRole("switch", {
     name: "Advance to Up Next after sending",
   });
   expect(toggles).toHaveLength(2);
@@ -935,13 +937,13 @@ it("keeps pause state synced session-wide across composers and cancels in-flight
     routeState.threadId = "ask";
     slot.rerender(
       <Host sidebar={slot.sidebar}>
-        <AdvanceOnSendToggle />
+        <UpNextAdvanceSwitch />
       </Host>,
     );
   });
   expect(
     slot
-      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getByRole("switch", { name: "Advance to Up Next after sending" })
       .getAttribute("aria-checked"),
   ).toBe("false");
   await act(async () => notifyThreadSubmitted("ask"));
@@ -954,12 +956,12 @@ it("clears the temporary pause when Advance after sending is disabled in Setting
   const slot = await mount({
     viewed: "beta",
     advanceOnSend: true,
-    children: <AdvanceOnSendToggle />,
+    children: <UpNextAdvanceSwitch />,
   });
   await act(async () => setAdvanceOnSendPaused(true));
   expect(
     slot
-      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getByRole("switch", { name: "Advance to Up Next after sending" })
       .getAttribute("aria-checked"),
   ).toBe("false");
 
@@ -976,7 +978,7 @@ it("clears the temporary pause when Advance after sending is disabled in Setting
 
   expect(
     slot
-      .getByRole("checkbox", { name: "Advance to Up Next after sending" })
+      .getByRole("switch", { name: "Advance to Up Next after sending" })
       .getAttribute("aria-checked"),
   ).toBe("true");
   await act(async () => notifyThreadSubmitted("beta"));
@@ -984,39 +986,6 @@ it("clears the temporary pause when Advance after sending is disabled in Setting
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "other" },
   ]);
-});
-
-it("shows the composer toggle in the primary New thread composer but not inside dialogs", async () => {
-  const slot = await mount({
-    viewed: null,
-    advanceOnSend: true,
-    children: (
-      <>
-        <main data-app-composer-role="primary">
-          <AdvanceOnSendToggle />
-        </main>
-        <div role="dialog">
-          <div data-app-composer-role="primary">
-            <AdvanceOnSendToggle />
-          </div>
-        </div>
-      </>
-    ),
-  });
-  const toggles = slot.getAllByRole("checkbox", {
-    name: "Advance to Up Next after sending",
-  });
-  expect(toggles).toHaveLength(1);
-  expect(toggles[0]!.getAttribute("aria-checked")).toBe("true");
-
-  await act(async () => {
-    await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
-    });
-  });
-  expect(
-    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
-  ).toBeNull();
 });
 
 it("advances to the top Up Next thread after starting a new thread, including when BB opens the new thread first", async () => {
@@ -1031,7 +1000,6 @@ it("advances to the top Up Next thread after starting a new thread, including wh
     children: (
       <main data-app-composer-role="primary">
         <NewThreadRouting />
-        <AdvanceOnSendToggle />
         <SendButton />
       </main>
     ),
@@ -1119,7 +1087,7 @@ it("advances from New thread when BB stays on compose and links Go back to the c
   });
 });
 
-it("pauses and resumes auto-advance from the New thread composer toggle", async () => {
+it("pauses and resumes auto-advance for new threads from the Up Next header switch", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   const slot = await mount({
     viewed: null,
@@ -1129,20 +1097,22 @@ it("pauses and resumes auto-advance from the New thread composer toggle", async 
       draftIdentity: () => ({ ok: true }),
     },
     children: (
-      <main data-app-composer-role="primary">
-        <NewThreadRouting />
-        <AdvanceOnSendToggle />
-        <SendButton />
-      </main>
+      <>
+        <UpNextAdvanceSwitch />
+        <main data-app-composer-role="primary">
+          <NewThreadRouting />
+          <SendButton />
+        </main>
+      </>
     ),
   });
 
-  const toggle = slot.getByRole("checkbox", {
+  const toggle = slot.getByRole("switch", {
     name: "Advance to Up Next after sending",
   });
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 
-  // Uncheck in the New thread composer to pause session-wide.
+  // Flip off to pause session-wide.
   await act(async () => {
     fireEvent.click(toggle);
   });
@@ -1155,35 +1125,11 @@ it("pauses and resumes auto-advance from the New thread composer toggle", async 
   expect(slot.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
 
-  // Switching to a thread preserves the session-wide pause.
+  // Flip back on to resume and verify new-thread sends advance again.
   await act(async () => {
-    routeState.threadId = "beta";
-    await slot.behavior.setComposerScope({
-      kind: "thread",
-      threadId: "beta",
-      projectId: "proj_1",
-      environmentId: null,
-    });
-    slot.rerender(
-      <Host sidebar={slot.sidebar}>
-        <AdvanceOnSendToggle />
-      </Host>,
-    );
+    fireEvent.click(toggle);
   });
-  const threadToggle = slot.getByRole("checkbox", {
-    name: "Advance to Up Next after sending",
-  });
-  expect(threadToggle.getAttribute("aria-checked")).toBe("false");
-
-  // Resume from the thread composer and verify new-thread sends advance again.
-  await act(async () => {
-    fireEvent.click(threadToggle);
-  });
-  expect(threadToggle.getAttribute("aria-checked")).toBe("true");
-  await act(async () => {
-    routeState.threadId = null;
-    slot.rerender(<Host sidebar={slot.sidebar} />);
-  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
   await act(async () => notifyNewThreadSubmitted());
   await waitDelay();
   expect(slot.inspection.navigateCalls).toEqual([
@@ -1243,72 +1189,4 @@ it("cancels a pending new-thread advance on manual navigation or when Up Next is
   await waitDelay();
   expect(empty.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
-});
-
-it("shows the Up Next header switch only while enabled, syncs with the composer toggle, and keeps focus", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const slot = await mount({
-    viewed: "beta",
-    advanceOnSend: false,
-    children: (
-      <>
-        <UpNextAdvanceSwitch />
-        <AdvanceOnSendToggle />
-      </>
-    ),
-  });
-  expect(isAdvanceOnSendEnabled()).toBe(false);
-  expect(
-    slot.queryByRole("switch", { name: "Advance to Up Next after sending" }),
-  ).toBeNull();
-
-  await act(async () => {
-    await slot.emitRealtime("prefs", {
-      prefs: parsePrefs({ upNext: { advanceOnSend: true } }),
-    });
-  });
-  expect(isAdvanceOnSendEnabled()).toBe(true);
-
-  const headerSwitch = slot.getByRole("switch", {
-    name: "Advance to Up Next after sending",
-  });
-  const composerToggle = slot.getByRole("checkbox", {
-    name: "Advance to Up Next after sending",
-  });
-  expect(headerSwitch.getAttribute("aria-checked")).toBe("true");
-  expect(composerToggle.getAttribute("aria-checked")).toBe("true");
-
-  // Mouse-down keeps focus in the composer or approval card.
-  const mousedown = new MouseEvent("mousedown", {
-    bubbles: true,
-    cancelable: true,
-  });
-  headerSwitch.dispatchEvent(mousedown);
-  expect(mousedown.defaultPrevented).toBe(true);
-
-  // Clicking the header switch pauses session-wide and flips the composer checkbox.
-  await act(async () => {
-    fireEvent.click(headerSwitch);
-  });
-  expect(isAdvanceOnSendPaused()).toBe(true);
-  expect(headerSwitch.getAttribute("aria-checked")).toBe("false");
-  expect(composerToggle.getAttribute("aria-checked")).toBe("false");
-
-  await act(async () => notifyThreadSubmitted("beta"));
-  await waitDelay();
-  expect(slot.inspection.navigateCalls).toEqual([]);
-
-  // Clicking the composer checkbox resumes and flips the header switch back on.
-  await act(async () => {
-    fireEvent.click(composerToggle);
-  });
-  expect(isAdvanceOnSendPaused()).toBe(false);
-  expect(headerSwitch.getAttribute("aria-checked")).toBe("true");
-  expect(composerToggle.getAttribute("aria-checked")).toBe("true");
-
-  await act(async () => notifyThreadSubmitted("beta"));
-  await waitDelay();
-  expect(slot.inspection.navigateCalls).toEqual([
-    { method: "toThread", threadId: "other" },
-  ]);
 });
