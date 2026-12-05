@@ -30,7 +30,13 @@ describe("next-action instruction contract", () => {
     (_, text) => {
       expect(text).toMatch(/required on complete/);
       expect(text).toMatch(
-        /only a short factual answer with nothing left open omits it/,
+        /omit only when no concrete follow-up exists \(rare, even on factual answers\)/,
+      );
+      expect(text).toMatch(
+        /a gap, limit, or natural next step an answer surfaces/,
+      );
+      expect(text).toMatch(
+        /a short factual answer states the answer itself and omits latest, review, and links\./,
       );
       expect(text).toMatch(/a PR unopened, unmerged, or awaiting review/);
       expect(text).toMatch(/a result only the user can check/);
@@ -55,7 +61,12 @@ describe("next-action instruction contract", () => {
   );
   it("states the same Next requirement in the recap field schema", () => {
     const description = recapToolSchema.shape.next.description ?? "";
-    expect(description).toContain("except for a short factual answer");
+    expect(description).toContain(
+      "omitting only when no concrete follow-up exists (rare, even on factual answers)",
+    );
+    expect(description).toContain(
+      "a gap, limit, or natural next step the answer surfaces",
+    );
     expect(description).toContain("how the destination reports back");
   });
   it("carries its Next example in the tool instructions alone", () => {

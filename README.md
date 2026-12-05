@@ -908,15 +908,16 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   link when `origin` points to GitHub; without a Git workspace (or when a linked
   commit is missing locally), clicking opens the GitHub URL or copies the full
   hash.
-- **Next actions:** Up to `3` follow-up actions. After completed work, agents
-  surface concrete useful recommendations and unresolved optional improvements
-  as self-contained actions, including recommendations in the reply. Agents
-  execute authorized continuations and use question cards for blocking input or
-  approval. Answers without a useful follow-up need no action. **Click** an
-  action to send its message immediately; **Shift-click** to insert it for
-  editing. When the actions do not fit, **Next actions** collapses into a menu
-  where a pick sends its message, and holding `Shift` shows an **Edit in
-  composer** hint that makes the pick insert it instead.
+- **Next actions:** Up to `3` follow-up actions. After completed work and
+  factual answers, agents surface concrete follow-ups, gaps or limits worth
+  addressing, and unresolved optional improvements as self-contained actions,
+  including recommendations in the reply. Agents execute authorized
+  continuations and use question cards for blocking input or approval. An answer
+  omits actions only when no concrete follow-up exists. **Click** an action to
+  send its message immediately; **Shift-click** to insert it for editing. When
+  the actions do not fit, **Next actions** collapses into a menu where a pick
+  sends its message, and holding `Shift` shows an **Edit in composer** hint that
+  makes the pick insert it instead.
 - **Dismiss and restore:** Click **Dismiss recap** (`×`) to hide the card (and
   cancel any pending waiting-recap countdown or active pull request watches);
   click the **Show recap** pill to restore it.
