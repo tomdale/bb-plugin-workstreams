@@ -92,6 +92,10 @@ import {
   openThreadUrl,
 } from "../commit/panel.ts";
 import { useGoalContext } from "../goalContext.ts";
+import {
+  createBriefScrollCoordinator,
+  type BriefScrollCoordinator,
+} from "./briefScroll.ts";
 import { useThreadWorkspace } from "./workspace.ts";
 import { useDockedTurn } from "./useDockedTurn.ts";
 import {
@@ -718,6 +722,8 @@ function sameItem(a: Item, b: Item): boolean {
 export function PostTurnDocuments() {
   const rpc = useRpc<RpcContract>();
   const [targets, setTargets] = useState<Target[]>([]);
+  const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
+  const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
   /** Set by the effect: drop a thread's cached list (null: every thread) and reconcile. */
   const invalidate = useRef<
     (threadId: string | null, options?: { clearBriefTurns?: boolean }) => void
@@ -754,6 +760,10 @@ export function PostTurnDocuments() {
     const drawn = new Map<HTMLElement, Target>();
     const retryAttempts = new Map<string, number>();
     const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const loadedBriefIds = new Map<string, Set<string>>();
+    loadedBriefIdsRef.current = loadedBriefIds;
+    const briefScroll = createBriefScrollCoordinator();
+    briefScrollRef.current = briefScroll;
     /** When a row was first seen without a stored document, to avoid late mid-read swaps. */
     const seenWithoutDoc = new WeakMap<HTMLElement, number>();
 
@@ -789,6 +799,8 @@ export function PostTurnDocuments() {
         // Exhausted retries without loading briefs; let RecapCard render its
         // full layout rather than waiting on a brief that did not arrive.
         setThreadBriefTurns(threadId, []);
+        loadedBriefIds.set(threadId, new Set());
+        briefScroll.settleLoaded(loadedBriefIds);
         return;
       }
       retryAttempts.set(threadId, attempt + 1);
@@ -811,6 +823,7 @@ export function PostTurnDocuments() {
           .then(({ enabled, items }) => {
             const byId = new Map<string, Item>();
             const briefTurnIds = new Set<string>();
+            const briefMessageIds = new Set<string>();
             if (enabled) {
               for (const entry of items) {
                 const valid = validateDocument(entry.document);
@@ -822,6 +835,7 @@ export function PostTurnDocuments() {
                     outcome: entry.outcome ?? null,
                   });
                   if (isBriefDocument(valid.document)) {
+                    briefMessageIds.add(entry.messageId);
                     const parsed = parseAssistantRowId(entry.messageId);
                     if (parsed) briefTurnIds.add(parsed.turnId);
                   }
@@ -831,6 +845,10 @@ export function PostTurnDocuments() {
             if (active && lists.get(threadId) === settled) {
               clearRetry(threadId);
               setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
+              loadedBriefIds.set(
+                threadId,
+                enabled ? briefMessageIds : new Set(),
+              );
             }
             return byId;
           });
@@ -875,6 +893,7 @@ export function PostTurnDocuments() {
         existing?.host ??
         row.querySelector<HTMLElement>("[data-message-column]");
       if (!host || host.closest(ROW) !== row) return false;
+      briefScroll.observeRow(row, ref.threadId);
       const list = load(ref.threadId);
       let items: Map<string, Item>;
       try {
@@ -960,6 +979,7 @@ export function PostTurnDocuments() {
       );
       if (!active) return;
       if (changed || results.some(Boolean)) publish();
+      else briefScroll.settleLoaded(loadedBriefIds);
     };
     const schedule = () => {
       if (scheduled) return;
@@ -989,9 +1009,11 @@ export function PostTurnDocuments() {
       clearRetry(threadId);
       if (threadId === null) {
         lists.clear();
+        loadedBriefIds.clear();
         if (options?.clearBriefTurns) clearAllBriefTurns();
       } else {
         lists.delete(threadId);
+        loadedBriefIds.delete(threadId);
       }
       markReconcile(threadId);
       full = true;
@@ -1004,12 +1026,21 @@ export function PostTurnDocuments() {
     return () => {
       active = false;
       clearRetry(null);
+      briefScroll.dispose();
+      if (briefScrollRef.current === briefScroll) briefScrollRef.current = null;
       observer.disconnect();
       invalidate.current = () => {};
       reconnected.current = () => {};
       for (const row of [...drawn.keys()]) release(row);
     };
   }, [rpc]);
+
+  useLayoutEffect(() => {
+    briefScrollRef.current?.syncTargets(
+      targets.map((target) => target.row),
+      loadedBriefIdsRef.current,
+    );
+  }, [targets]);
 
   return targets.map((target) =>
     createPortal(

@@ -963,11 +963,15 @@ it is on:
   thread belongs to a workstream, the top rule, divider, headline, and module
   headings inherit that workstream's color. When BB's unread **New** divider
   sits immediately above the brief's timeline row, Workstreams hides the brief's
-  own top rule so the two lines do not stack. A **Show agent response** toggle
-  below the brief expands BB's original Markdown underneath it without hiding
-  the brief. If a brief arrives after a message has already been visible for
-  more than two seconds, Workstreams shows a **Turn brief ready · Show brief**
-  bar so text never shifts mid-read.
+  own top rule so the two lines do not stack. When you switch to a thread whose
+  latest turn ends with a Turn Brief, Workstreams scrolls the thread viewport to
+  the top of that brief (or to the unread **New** divider immediately above it)
+  below any visible thread heading, unless you scroll first or open an explicit
+  message link (`#msg=`). A **Show agent response** toggle below the brief
+  expands BB's original Markdown underneath it without hiding the brief. If a
+  brief arrives after a message has already been visible for more than two
+  seconds, Workstreams shows a **Turn brief ready · Show brief** bar so text
+  never shifts mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero

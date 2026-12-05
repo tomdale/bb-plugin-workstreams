@@ -41,6 +41,7 @@ import {
   changedSubtreesMatch,
   mutationTargetElement,
 } from "./mutationRecords.ts";
+import { isProgrammaticBriefScroll } from "./postTurn/briefScroll.ts";
 
 const SCROLLER = "[data-thread-window] .thread-scrollbar";
 const CONTEXT_CARD = ":scope > [data-thread-context-card]";
@@ -801,11 +802,13 @@ function useSettled(
       readScroll.current();
       setState({ mount, settled: true, userScrolled: interacted });
     };
-    const mark = () => {
+    const mark = (event: Event) => {
+      if (event.type === "wheel" && isProgrammaticBriefScroll(scroller)) return;
       interacted = true;
+      scroller.removeEventListener("wheel", mark);
     };
     const scroller = mount.scroller;
-    scroller.addEventListener("wheel", mark, { passive: true, once: true });
+    scroller.addEventListener("wheel", mark, { passive: true });
     scroller.addEventListener("touchmove", mark, { passive: true, once: true });
     scroller.addEventListener("pointerdown", mark, {
       passive: true,
@@ -1024,6 +1027,19 @@ export function StickyGoalHeader(): React.ReactElement | null {
   const scrollPadding = anchored
     ? plateAt(restingProgress)
     : height * (1 - restingProgress);
+  const hasPlacement = placement !== null;
+  const collapsedClearance = floating
+    ? height
+    : anchored
+      ? plateAnchoredHeight
+      : 0;
+  const collapseDistance = floating
+    ? Infinity
+    : placement?.short
+      ? 0
+      : anchored
+        ? exitDistance
+        : limit;
   // Fade holds the expanded heading in place. Start the shadow under the goal
   // instead of leaving a separate solid band below it, without changing the
   // reserved heading height, scroll padding, or the other transition modes.
@@ -1037,6 +1053,17 @@ export function StickyGoalHeader(): React.ReactElement | null {
     if (!mount) return;
     if (mount.root.dataset.collapsed !== String(collapsed))
       mount.root.dataset.collapsed = String(collapsed);
+    if (hasPlacement) {
+      const expandedValue = String(height);
+      const collapsedValue = String(collapsedClearance);
+      const distanceValue = String(collapseDistance);
+      if (mount.root.dataset.wsExpandedClearance !== expandedValue)
+        mount.root.dataset.wsExpandedClearance = expandedValue;
+      if (mount.root.dataset.wsCollapsedClearance !== collapsedValue)
+        mount.root.dataset.wsCollapsedClearance = collapsedValue;
+      if (mount.root.dataset.wsCollapseDistance !== distanceValue)
+        mount.root.dataset.wsCollapseDistance = distanceValue;
+    }
     // Wrapped text changes the reserved space, but must not detach a reader
     // who is following the newest message. A choreographed heading sets the
     // gap itself, frame by frame.
@@ -1053,7 +1080,16 @@ export function StickyGoalHeader(): React.ReactElement | null {
     }
     if (mount.scroller.style.scrollPaddingTop !== `${scrollPadding}px`)
       mount.scroller.style.scrollPaddingTop = `${scrollPadding}px`;
-  }, [mount, collapsed, choreographed, height, scrollPadding]);
+  }, [
+    mount,
+    collapsed,
+    choreographed,
+    height,
+    scrollPadding,
+    hasPlacement,
+    collapsedClearance,
+    collapseDistance,
+  ]);
 
   // The heading replaces BB's own thread title in the title bar. The title
   // stays hidden while the heading waits for the incoming thread's column and
