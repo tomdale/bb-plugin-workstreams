@@ -1491,7 +1491,7 @@ stay below the scrollable cards, including long questions. When Up Next is
 clear, the page says so and offers to go through the earlier open threads, which
 include threads still waiting on something else.
 
-The **⋯** menu in the corner opens:
+A top tab bar switches directly between **Queue** and the other views:
 
 - **Activity:** Day-grouped log of automatic and outside changes. Each entry
   says what changed, who made the change (**You**, **Workstreams**, or **Outside
@@ -1555,17 +1555,20 @@ The **⋯** menu in the corner opens:
   thread report no cost, and neither does a request that failed or was aborted
   before it answered. The page labels every amount **reported** and counts
   beside it the requests that amount leaves out. A group none of whose requests
-  reported a cost shows a dash and **No cost reported**, never `$0.00`. The menu
-  item reads **Paused**, **Warning**, or the number of flags while one applies.
-  See [docs/usage.md](docs/usage.md) for the rules behind the ledger, limits,
-  and flags.
+  reported a cost shows a dash and **No cost reported**, never `$0.00`. The
+  **Usage** tab shows **Paused**, **Warning**, or the number of flags while one
+  applies. See [docs/usage.md](docs/usage.md) for the rules behind the ledger,
+  limits, and flags.
 
-- **Model traces** (debug UI only): Activity filtered to the recorded model
-  calls behind Workstreams' decisions.
+- **Traces** (debug UI, badged with the debug bug icon): Activity filtered to
+  the recorded model calls behind Workstreams' decisions.
+- **Gallery** (debug UI, badged with the debug bug icon): embeds the built
+  standalone Workstreams design system gallery inside a sandboxed iframe
+  matching BB's active theme.
 
-Each opens as its own view with **Back**. Deep links open them directly:
-`/plugins/workstreams/home/activity`, `/organize`, `/usage`, `/debug` (model
-traces), and `/overview/<workstream>`.
+Deep links open any view directly: `/plugins/workstreams/home/activity`,
+`/organize`, `/usage`, `/traces` (or `/debug`), `/gallery`, and
+`/overview/<workstream>`.
 
 #### Overview
 

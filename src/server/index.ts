@@ -107,6 +107,7 @@ import { costText, type Usage } from "../domain/trace.ts";
 import type { UsageStatus } from "../domain/usage.ts";
 import { runWorker as completeWithWorker } from "./inference/worker.ts";
 import { registerQueueLab } from "./queueLab.ts";
+import { registerGalleryRoute } from "./gallery.ts";
 import { PrWatchStore } from "./prWatch/store.ts";
 import {
   isPrWatchWake,
@@ -170,6 +171,7 @@ const pullRequestRowsSchema = z.record(
 
 export default async function plugin(bb: BbPluginApi) {
   registerQueueLab(bb);
+  registerGalleryRoute(bb);
   const db = openDatabase(bb);
   seedPrefs(db);
   const journal = new Journal(db);

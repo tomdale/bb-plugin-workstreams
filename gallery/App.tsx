@@ -116,10 +116,19 @@ function IntroductionPreview() {
   );
 }
 
+function initialThemeFromQuery(): Theme {
+  try {
+    const param = new URLSearchParams(window.location.search).get("theme");
+    if (param === "light" || param === "dark" || param === "system")
+      return param;
+  } catch {}
+  return "system";
+}
+
 export default function App() {
   const [page, setPage] = useState(pageFromHash);
   const [query, setQuery] = useState("");
-  const [theme, setTheme] = useState<Theme>("system");
+  const [theme, setTheme] = useState<Theme>(initialThemeFromQuery);
   const [width, setWidth] = useState<PreviewWidth>("wide");
   const [navigationOpen, setNavigationOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);

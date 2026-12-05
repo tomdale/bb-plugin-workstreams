@@ -1,31 +1,32 @@
 /**
- * The Workstreams page is the queue: one thing at a time that needs the
- * user (see `Queue`). Everything else waits behind the dim ⋯ in the corner:
- * Activity (the journal), Organize (organizing suggestions and every
+ * The Workstreams page opens on Queue (one thing at a time that needs the
+ * user; see `Queue`) and keeps a top tab bar for direct switching between
+ * Queue, Activity (the journal), Organize (organizing suggestions and every
  * workstream and group), Usage (what the plugin's model calls cost), and,
- * with the debug UI on, the model traces. Each opens as a full view.
+ * with the debug UI on, debug-badged Traces and Gallery tabs.
  */
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { PluginNavPanelProps, useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { MENU_ITEM_HIGHLIGHT_TEXT_CLASS } from "../primitives/menu.ts";
-import { usePortalScopeProps } from "@/lib/portal-scope";
 import { useWorkstreams } from "../useWorkstreams.ts";
-import { useDebugMode } from "../debug/debug.ts";
-import {
-  menuItemClass,
-  snoozeMenuContentClass,
-} from "../snooze/SnoozeMenuItems.tsx";
+import { useDebugMode, useDebugUi } from "../debug/debug.ts";
 import { Activity } from "./Activity.tsx";
+import { GalleryView } from "./GalleryView.tsx";
 import { OrganizeTab } from "./organize/OrganizeTab.tsx";
 import { Queue } from "./queue/Queue.tsx";
 import { Usage } from "./Usage.tsx";
 import { UsageMark } from "../usage/UsageMark.tsx";
 import { useUsageIndicator } from "../usage/useUsage.ts";
-import { BackButton, Overview } from "./overview/Overview.tsx";
+import { Overview } from "./overview/Overview.tsx";
 import { PageFrame } from "../layout/PageFrame.tsx";
 import { setOpenOverview } from "./overview/route.ts";
 
@@ -33,13 +34,17 @@ type View =
   | { kind: "queue" }
   | { kind: "organize" }
   | { kind: "usage" }
+  | { kind: "gallery" }
   | { kind: "overview"; id: string }
   | { kind: "activity"; focus: string | null; modelCalls: boolean };
 
+type TabId = "queue" | "activity" | "organize" | "usage" | "traces" | "gallery";
+
 /**
- * `subPath` deep links open a view: `activity[/<entry>]`, `debug` (model
- * traces), `organize`, `usage`, and `overview/<workstream>` (a sidebar
- * workstream's id, or `other` for Other).
+ * `subPath` deep links open a view: `activity[/<entry>]`, `debug` / `traces`
+ * (recorded model traces), `gallery` (design system gallery), `organize`,
+ * `usage`, and `overview/<workstream>` (a sidebar workstream's id, or `other`
+ * for Other).
  */
 function viewOf(subPath: string): View {
   const [head, ...rest] = subPath.split("/");
@@ -51,11 +56,29 @@ function viewOf(subPath: string): View {
       modelCalls: false,
     };
   if (head === "usage") return { kind: "usage" };
+  if (head === "gallery") return { kind: "gallery" };
   if (head === "overview" && rest.length)
     return { kind: "overview", id: decodeURIComponent(rest.join("/")) };
-  if (head === "debug")
+  if (head === "debug" || head === "traces")
     return { kind: "activity", focus: null, modelCalls: true };
   return { kind: "queue" };
+}
+
+function activeTabOf(view: View, debugActivity: boolean): TabId | null {
+  switch (view.kind) {
+    case "queue":
+      return "queue";
+    case "organize":
+      return "organize";
+    case "usage":
+      return "usage";
+    case "gallery":
+      return "gallery";
+    case "activity":
+      return view.modelCalls && debugActivity ? "traces" : "activity";
+    case "overview":
+      return null;
+  }
 }
 
 export function WorkstreamsPage({
@@ -66,6 +89,8 @@ export function WorkstreamsPage({
   useLayoutEffect(() => {
     setView(viewOf(subPath));
   }, [subPath]);
+  const debugUi = useDebugUi();
+  const debugActivity = useDebugMode("activity");
   const { projection } = ws;
   // The sidebar marks the workstream whose Overview is open.
   const overviewId = view.kind === "overview" ? view.id : null;
@@ -77,42 +102,53 @@ export function WorkstreamsPage({
     (id: string) => projection.rowOf.get(id)?.workstreamId ?? null,
     [projection],
   );
+  const activeTab = activeTabOf(view, debugActivity);
 
-  if (view.kind === "queue")
-    return (
-      <div className="relative flex h-full min-h-0 flex-1 flex-col">
-        <Queue ws={ws} onOrganize={() => setView({ kind: "organize" })} />
-        <PageMenu rpc={ws.rpc} onOpen={setView} />
-      </div>
-    );
-  if (view.kind === "overview")
-    return (
-      <Overview
-        ws={ws}
-        id={view.id}
-        onBack={() => setView({ kind: "queue" })}
-      />
-    );
   return (
-    <PageFrame width="reading">
-      <BackButton onClick={() => setView({ kind: "queue" })} />
-      <h1 className="mt-3 text-[15px] font-semibold tracking-tight">
-        {VIEW_TITLES[view.kind]}
-      </h1>
-      {view.kind === "organize" ? (
-        <OrganizeTab ws={ws} query="" />
-      ) : view.kind === "usage" ? (
-        <Usage rpc={ws.rpc} />
-      ) : (
-        <Activity
-          rpc={ws.rpc}
-          focus={view.focus}
-          modelCalls={view.modelCalls}
-          sections={ws.sections}
-          workstreamOf={workstreamOf}
-        />
-      )}
-    </PageFrame>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <PageTabs
+        active={activeTab}
+        rpc={ws.rpc}
+        debugUi={debugUi}
+        debugActivity={debugActivity}
+        onSelect={setView}
+      />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {view.kind === "queue" ? (
+          <Queue ws={ws} onOrganize={() => setView({ kind: "organize" })} />
+        ) : view.kind === "overview" ? (
+          <Overview
+            ws={ws}
+            id={view.id}
+            onBack={() => setView({ kind: "queue" })}
+          />
+        ) : view.kind === "gallery" ? (
+          <GalleryView />
+        ) : (
+          <PageFrame width="reading">
+            <h1 className="text-[15px] font-semibold tracking-tight">
+              {view.kind === "activity" && view.modelCalls && debugActivity
+                ? "Traces"
+                : VIEW_TITLES[view.kind]}
+            </h1>
+            {view.kind === "organize" ? (
+              <OrganizeTab ws={ws} query="" />
+            ) : view.kind === "usage" ? (
+              <Usage rpc={ws.rpc} />
+            ) : (
+              <Activity
+                key={view.modelCalls ? "traces" : "activity"}
+                rpc={ws.rpc}
+                focus={view.focus}
+                modelCalls={view.modelCalls}
+                sections={ws.sections}
+                workstreamOf={workstreamOf}
+              />
+            )}
+          </PageFrame>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -120,74 +156,149 @@ const VIEW_TITLES: Record<View["kind"], string> = {
   queue: "",
   organize: "Organize",
   usage: "Usage",
+  gallery: "Gallery",
   overview: "Overview",
   activity: "Activity",
 };
 
+type TabSpec = {
+  id: TabId;
+  label: string;
+  debug?: boolean;
+  view: View;
+};
+
 /**
- * The dim ⋯ in the corner, for everything that isn't the queue. Its Usage
- * item carries a mark while model calls are paused, a warning is reached, or
- * flags are raised.
+ * Top tab strip for switching between Workstreams views. Its Usage tab carries
+ * a mark while model calls are paused, a warning is reached, or flags are
+ * raised. Debug-only tabs (Traces and Gallery) sit after a subtle hairline and
+ * show the debug Bug icon.
  */
-function PageMenu({
+function PageTabs({
+  active,
   rpc,
-  onOpen,
+  debugUi,
+  debugActivity,
+  onSelect,
 }: {
+  active: TabId | null;
   rpc: ReturnType<typeof useRpc<RpcContract>>;
-  onOpen: (view: View) => void;
+  debugUi: boolean;
+  debugActivity: boolean;
+  onSelect: (view: View) => void;
 }) {
-  const portalScope = usePortalScopeProps();
   const usage = useUsageIndicator(rpc);
-  const debug = useDebugMode("activity");
-  const item = cn(menuItemClass, MENU_ITEM_HIGHLIGHT_TEXT_CLASS);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const primaryTabs: TabSpec[] = [
+    { id: "queue", label: "Queue", view: { kind: "queue" } },
+    {
+      id: "activity",
+      label: "Activity",
+      view: { kind: "activity", focus: null, modelCalls: false },
+    },
+    { id: "organize", label: "Organize", view: { kind: "organize" } },
+    { id: "usage", label: "Usage", view: { kind: "usage" } },
+  ];
+  const debugTabs: TabSpec[] = [
+    ...(debugActivity
+      ? [
+          {
+            id: "traces" as const,
+            label: "Traces",
+            debug: true,
+            view: { kind: "activity", focus: null, modelCalls: true } as const,
+          },
+        ]
+      : []),
+    ...(debugUi
+      ? [
+          {
+            id: "gallery" as const,
+            label: "Gallery",
+            debug: true,
+            view: { kind: "gallery" } as const,
+          },
+        ]
+      : []),
+  ];
+  const tabs = [...primaryTabs, ...debugTabs];
+
+  const onKeyDown = (
+    index: number,
+    event: KeyboardEvent<HTMLButtonElement>,
+  ) => {
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft")
+      next = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = tabs.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const target = tabs[next]!;
+    onSelect(target.view);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        aria-label="More"
-        className="absolute right-5 top-4 flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-state-hover hover:text-foreground data-[state=open]:bg-state-hover data-[state=open]:text-foreground"
-      >
-        <Icon name="MoreHorizontal" className="size-4" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          {...portalScope}
-          align="end"
-          sideOffset={4}
-          className={snoozeMenuContentClass}
-        >
-          <DropdownMenu.Item
-            className={item}
-            onSelect={() =>
-              onOpen({ kind: "activity", focus: null, modelCalls: false })
-            }
-          >
-            Activity
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={item}
-            onSelect={() => onOpen({ kind: "organize" })}
-          >
-            Organize
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className={item}
-            onSelect={() => onOpen({ kind: "usage" })}
-          >
-            Usage
-            <UsageMark indicator={usage} />
-          </DropdownMenu.Item>
-          {debug ? (
-            <DropdownMenu.Item
-              className={item}
-              onSelect={() =>
-                onOpen({ kind: "activity", focus: null, modelCalls: true })
-              }
+    <div
+      role="tablist"
+      aria-label="Workstreams views"
+      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-background px-5 pt-2"
+    >
+      {tabs.map((tab, index) => {
+        const selected = active === tab.id;
+        const firstDebug = tab.debug && index === primaryTabs.length;
+        return (
+          <div key={tab.id} className="flex shrink-0 items-center">
+            {firstDebug ? (
+              <span
+                aria-hidden="true"
+                className="mx-1 mb-2 h-3.5 w-px shrink-0 bg-border/80"
+              />
+            ) : null}
+            <button
+              ref={(node) => {
+                tabRefs.current[index] = node;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              tabIndex={selected || (active === null && index === 0) ? 0 : -1}
+              onClick={() => onSelect(tab.view)}
+              onKeyDown={(event) => onKeyDown(index, event)}
+              className={cn(
+                "relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2.5 pt-1 pb-2.5 text-[13px] font-medium leading-[18px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                selected
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
             >
-              Model traces
-            </DropdownMenu.Item>
-          ) : null}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+              {tab.debug ? (
+                <Icon
+                  name="Bug"
+                  aria-hidden
+                  data-ws-debug-badge=""
+                  className={cn(
+                    "size-3.5 shrink-0",
+                    selected
+                      ? "text-foreground/80"
+                      : "text-muted-foreground/80",
+                  )}
+                />
+              ) : null}
+              <span>{tab.label}</span>
+              {tab.id === "usage" ? <UsageMark indicator={usage} /> : null}
+              {selected ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded-full bg-foreground"
+                />
+              ) : null}
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

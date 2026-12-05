@@ -997,15 +997,14 @@ it("does not change the selected item when an earlier question finishes sending"
   sessionStorage.clear();
 });
 
-it("opens the activity log from the menu, with undo", async () => {
+it("switches between Queue and Activity from the top tab bar, with undo", async () => {
   const slot = await mount();
-  const more = slot.getByRole("button", { name: "More" });
-  fireEvent.pointerDown(more, {
-    button: 0,
-    ctrlKey: false,
-    pointerType: "mouse",
-  });
-  fireEvent.click(await slot.findByRole("menuitem", { name: "Activity" }));
+  expect(slot.queryByRole("button", { name: "More" })).toBeNull();
+  const queueTab = slot.getByRole("tab", { name: "Queue" });
+  expect(queueTab.getAttribute("aria-selected")).toBe("true");
+  const activityTab = slot.getByRole("tab", { name: "Activity" });
+  fireEvent.click(activityTab);
+  expect(activityTab.getAttribute("aria-selected")).toBe("true");
   expect(await slot.findByText("Moved from Other to Beta")).toBeTruthy();
   fireEvent.click(slot.getByRole("button", { name: "Undo" }));
   await waitFor(() =>
@@ -1015,11 +1014,47 @@ it("opens the activity log from the menu, with undo", async () => {
       entryId: "e1",
     }),
   );
-  fireEvent.click(slot.getByRole("button", { name: "Back" }));
-  await waitFor(() =>
-    expect(slot.getByRole("button", { name: "More" })).toBeTruthy(),
-  );
+  fireEvent.click(queueTab);
+  await waitFor(() => expect(heading(slot)).toBe("Beta question"));
+  expect(queueTab.getAttribute("aria-selected")).toBe("true");
   slot.lifecycle.unmount();
+});
+
+it("shows debug-badged Traces and Gallery tabs only when debug UI is on", async () => {
+  const withDebug = await mount(undefined, [], {
+    prefs: () => ({
+      prefs: {
+        sidebar: { showUpNext: true, showRecent: true, recentLimit: 5 },
+        threads: {
+          autoTitle: true,
+          analysisModel: { kind: "gateway", model: "m" },
+        },
+        newWork: {
+          organizeAsYouWrite: true,
+          suggestionsModel: { kind: "gateway", model: "m" },
+        },
+        organize: { model: { kind: "gateway", model: "m" } },
+        advanced: { hostId: "", debugUi: true, debugActivity: true },
+      },
+    }),
+    traces: () => ({ traces: [] }),
+  });
+  const tracesTab = await withDebug.findByRole("tab", { name: "Traces" });
+  const galleryTab = withDebug.getByRole("tab", { name: "Gallery" });
+  expect(tracesTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
+  expect(galleryTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
+
+  fireEvent.click(tracesTab);
+  expect(withDebug.getByRole("heading", { name: "Traces" })).toBeTruthy();
+
+  fireEvent.click(galleryTab);
+  const frame = withDebug.getByTitle("Workstreams design system gallery");
+  expect(frame.tagName).toBe("IFRAME");
+  expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+  expect(frame.getAttribute("src")).toContain(
+    "/api/v1/plugins/workstreams/http/gallery/index.html",
+  );
+  withDebug.lifecycle.unmount();
 });
 
 it("re-reads the queue's suggestions only for writes beyond recaps and analysis", async () => {

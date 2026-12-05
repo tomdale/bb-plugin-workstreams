@@ -41,37 +41,34 @@ async function mount(
 
 type Slot = Awaited<ReturnType<typeof mount>>;
 
-async function usageItem(slot: Slot) {
-  fireEvent.pointerDown(slot.getByRole("button", { name: "More" }), {
-    button: 0,
-    ctrlKey: false,
-    pointerType: "mouse",
-  });
-  return slot.findByRole("menuitem", { name: /^Usage/ });
-}
+const usageTab = (slot: Slot) => slot.getByRole("tab", { name: /^Usage/ });
 
 const statusReads = (slot: Slot) =>
   slot.inspection.rpcCalls.filter((call) => call.method === "usageStatus")
     .length;
 
-it("opens Usage from its deep link, and Back returns to the queue", async () => {
+it("opens Usage from its deep link, and the Queue tab returns to the queue", async () => {
   const slot = await mount("usage");
   expect(slot.getByRole("heading", { level: 1 }).textContent).toBe("Usage");
+  expect(usageTab(slot).getAttribute("aria-selected")).toBe("true");
   await slot.findByRole("list", {
     name: "Reported cost over the last 24 hours",
   });
-  fireEvent.click(slot.getByRole("button", { name: "Back" }));
+  fireEvent.click(slot.getByRole("tab", { name: "Queue" }));
   await waitFor(() =>
-    expect(slot.getByRole("button", { name: "More" })).toBeTruthy(),
+    expect(
+      slot.getByRole("tab", { name: "Queue" }).getAttribute("aria-selected"),
+    ).toBe("true"),
   );
 });
 
-it("opens Usage from the menu without the debug UI", async () => {
+it("opens Usage from the tab bar without the debug UI", async () => {
   const slot = await mount("");
-  const item = await usageItem(slot);
-  expect(item.textContent).toBe("Usage");
-  expect(slot.queryByRole("menuitem", { name: "Model traces" })).toBeNull();
-  fireEvent.click(item);
+  const tab = usageTab(slot);
+  expect(tab.textContent).toBe("Usage");
+  expect(slot.queryByRole("tab", { name: "Traces" })).toBeNull();
+  expect(slot.queryByRole("tab", { name: "Gallery" })).toBeNull();
+  fireEvent.click(tab);
   expect((await slot.findByRole("heading", { level: 1 })).textContent).toBe(
     "Usage",
   );
@@ -87,11 +84,11 @@ it.each([
   [{ level: "ok", flags: 2 }, "Usage2 flags"],
   [{ level: "ok", flags: 0 }, "Usage"],
 ] as [UsageIndicator, string][])(
-  "marks the menu item for %o",
+  "marks the Usage tab for %o",
   async (indicator, text) => {
     const slot = await mount("", { usageStatus: () => indicator });
     await waitFor(() => expect(statusReads(slot)).toBe(1));
-    expect((await usageItem(slot)).textContent).toBe(text);
+    expect(usageTab(slot).textContent).toBe(text);
   },
 );
 
@@ -102,7 +99,7 @@ it("re-reads the mark on the server's usage signal", async () => {
   indicator = { level: "capped", flags: 0 };
   await slot.behavior.emitRealtime("usage", { state: spendState().state });
   await waitFor(() => expect(statusReads(slot)).toBe(2));
-  expect((await usageItem(slot)).textContent).toBe("UsagePaused");
+  expect(usageTab(slot).textContent).toBe("UsagePaused");
 });
 
 it("shows no mark when the status cannot be read", async () => {
@@ -112,5 +109,5 @@ it("shows no mark when the status cannot be read", async () => {
     },
   });
   await waitFor(() => expect(statusReads(slot)).toBe(1));
-  expect((await usageItem(slot)).textContent).toBe("Usage");
+  expect(usageTab(slot).textContent).toBe("Usage");
 });

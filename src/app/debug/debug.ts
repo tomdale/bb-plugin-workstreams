@@ -31,6 +31,12 @@ const SWITCHES = {
   feedback: "debugFeedback",
 } as const satisfies Record<DebugSurface, keyof Prefs["advanced"]>;
 
+/** Whether the master Debug UI switch is enabled. */
+export function useDebugUi(): boolean {
+  usePrefsRealtime();
+  return usePrefsSelector((prefs) => Boolean(prefs?.advanced?.debugUi));
+}
+
 /**
  * Whether the debug UI shows `surface`: its master switch governs every
  * surface, and that surface's own switch can narrow it further. Recording is
