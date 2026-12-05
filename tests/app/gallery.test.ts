@@ -759,6 +759,83 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
+    "suppresses the Turn Brief top rule when BB's unread divider precedes its timeline row",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      await page
+        .locator("[data-ws-brief] [data-doc-brief-header]")
+        .first()
+        .waitFor();
+      const result = await page.evaluate(() => {
+        const brief = document.querySelector<HTMLElement>(
+          "[data-ws-brief][data-ws-accented]",
+        );
+        if (!brief || !brief.parentElement) return null;
+
+        const list = document.createElement("div");
+        list.setAttribute("data-timeline-items", "");
+
+        const divider = document.createElement("div");
+        divider.setAttribute(
+          "data-scroll-landmark-id",
+          "thread-unread-divider",
+        );
+        divider.setAttribute(
+          "data-timeline-window-key",
+          "divider:thread-unread-divider",
+        );
+        const inner = document.createElement("div");
+        inner.setAttribute("data-testid", "thread-unread-divider");
+        divider.appendChild(inner);
+
+        const row = document.createElement("div");
+        row.setAttribute("data-timeline-row-id", "msg_1");
+        const postTurn = document.createElement("div");
+        postTurn.setAttribute("data-ws-post-turn", "");
+        postTurn.className = "mt-4 mb-2 px-2";
+        const clone = brief.cloneNode(true) as HTMLElement;
+        postTurn.appendChild(clone);
+        row.appendChild(postTurn);
+
+        list.appendChild(divider);
+        list.appendChild(row);
+        document.body.appendChild(list);
+
+        const header = clone.querySelector<HTMLElement>(
+          "[data-doc-brief-header]",
+        )!;
+        const withDivider = {
+          borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
+          borderBottomWidth: parseFloat(
+            getComputedStyle(header).borderBottomWidth,
+          ),
+          marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+        };
+
+        divider.remove();
+        const withoutDivider = {
+          borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
+          borderBottomWidth: parseFloat(
+            getComputedStyle(header).borderBottomWidth,
+          ),
+          marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+        };
+
+        list.remove();
+        return { withDivider, withoutDivider };
+      });
+      expect(result).not.toBeNull();
+      expect(result!.withDivider.borderTopWidth).toBe(0);
+      expect(result!.withDivider.borderBottomWidth).toBe(1);
+      expect(result!.withDivider.marginTop).toBe(0);
+      expect(result!.withoutDivider.borderTopWidth).toBe(2);
+      expect(result!.withoutDivider.borderBottomWidth).toBe(1);
+      expect(result!.withoutDivider.marginTop).toBe(16);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
     "renders single-newline lines and nested indentation on separate visual lines in quote excerpts",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);

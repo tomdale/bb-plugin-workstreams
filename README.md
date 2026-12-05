@@ -953,7 +953,9 @@ it is on:
   omitted when the headline stands alone), the headline, and the full-contrast
   summary, followed by a hairline divider before any body sections. When the
   thread belongs to a workstream, the top rule, divider, headline, and module
-  headings inherit that workstream's color. A **Show agent response** toggle
+  headings inherit that workstream's color. When BB's unread **New** divider
+  sits immediately above the brief's timeline row, Workstreams hides the brief's
+  own top rule so the two lines do not stack. A **Show agent response** toggle
   below the brief expands BB's original Markdown underneath it without hiding
   the brief. If a brief arrives after a message has already been visible for
   more than two seconds, Workstreams shows a **Turn brief ready · Show brief**
