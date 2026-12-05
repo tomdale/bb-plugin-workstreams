@@ -1,8 +1,10 @@
 /**
  * Composer action toggle that temporarily pauses or resumes Advance after
- * sending for the current BB session. Appears in thread composers only while
- * `upNext.advanceOnSend` is enabled in Settings → Workstreams → Up Next.
+ * sending for the current BB session. Appears in thread composers and the
+ * primary New thread composer only while `upNext.advanceOnSend` is enabled in
+ * Settings → Workstreams → Up Next.
  */
+import { useLayoutEffect, useState } from "react";
 import { useComposer } from "@get-bb/plugin-sdk/app";
 import { Button } from "../../../components/ui/button.tsx";
 import { COARSE_POINTER_PROMPT_ACTION_BUTTON_CLASS } from "../../../components/ui/coarse-pointer-sizing.ts";
@@ -14,14 +16,43 @@ import { useAdvanceOnSendPaused } from "../upNext/AdvanceOnSend.tsx";
 import { setAdvanceOnSendPaused } from "../upNext/advanceOnSend.ts";
 
 export function AdvanceOnSendToggle() {
-  usePrefsRealtime();
   const composer = useComposer();
+  if (composer.scope.kind === "thread") return <AdvanceOnSendToggleControl />;
+  if (composer.scope.kind === "new-thread") return <NewThreadAdvanceToggle />;
+  return null;
+}
+
+/**
+ * Mounts the toggle in the primary New thread composer outside dialogs,
+ * matching `NewThreadRouting` so embedded or modal composers stay untouched.
+ */
+function NewThreadAdvanceToggle() {
+  const [probe, setProbe] = useState<HTMLSpanElement | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [eligible, setEligible] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!probe) return;
+    const primary = probe.closest<HTMLElement>(
+      '[data-app-composer-role="primary"]',
+    );
+    setEligible(Boolean(primary && !primary.closest('[role="dialog"]')));
+    setChecked(true);
+  }, [probe]);
+
+  if (eligible) return <AdvanceOnSendToggleControl />;
+  if (checked) return null;
+  return <span ref={setProbe} hidden />;
+}
+
+function AdvanceOnSendToggleControl() {
+  usePrefsRealtime();
   const enabled = usePrefsSelector(
     (prefs) => prefs?.upNext.advanceOnSend ?? false,
   );
   const paused = useAdvanceOnSendPaused();
 
-  if (!enabled || composer.scope.kind !== "thread") return null;
+  if (!enabled) return null;
 
   const active = !paused;
   const hint = active

@@ -18,6 +18,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { AdvanceOnSendToggle } from "../../src/app/composer/AdvanceOnSendToggle.tsx";
+import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import { PrApprovalInteraction } from "../../src/app/prApproval/PrApprovalCard.tsx";
 import {
@@ -32,6 +33,7 @@ import {
 } from "../../src/app/upNext/AdvanceOnSend.tsx";
 import {
   markWorkstreamsInteractionDismissed,
+  notifyNewThreadSubmitted,
   notifyThreadSubmitted,
   resetAdvanceOnSendState,
   setAdvanceOnSendPaused,
@@ -106,16 +108,33 @@ async function mount({
   composer,
   children,
 }: {
-  viewed: string;
+  viewed: string | null;
   threads?: PluginSidebarThread[];
   advanceOnSend?: boolean;
   pendingQuestions?: string[];
   rpc?: Record<string, (...args: any[]) => unknown>;
-  composer?: { text?: string; threadId?: string };
+  composer?: {
+    text?: string;
+    threadId?: string;
+    kind?: "thread" | "new-thread";
+    projectId?: string | null;
+  };
   children?: ReactNode;
 }) {
   routeState.threadId = viewed;
   const sidebar: Sidebar = { threads };
+  const scope =
+    composer?.kind === "new-thread" || viewed === null
+      ? {
+          kind: "new-thread" as const,
+          projectId: composer?.projectId ?? "proj_1",
+        }
+      : {
+          kind: "thread" as const,
+          threadId: composer?.threadId ?? viewed,
+          projectId: composer?.projectId ?? "proj_1",
+          environmentId: null,
+        };
   const slot = renderSlot({ component: Host }, { sidebar, children }, {
     context: { threadId: viewed, projectId: null },
     sidebarThreads: {
@@ -127,12 +146,7 @@ async function mount({
     },
     composer: {
       text: composer?.text ?? "Sounds good",
-      scope: {
-        kind: "thread",
-        threadId: composer?.threadId ?? viewed,
-        projectId: "proj_1",
-        environmentId: null,
-      },
+      scope,
     },
     settings: {},
     rpc: {
@@ -967,4 +981,263 @@ it("clears the temporary pause when Advance after sending is disabled in Setting
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "other" },
   ]);
+});
+
+it("shows the composer toggle in the primary New thread composer but not inside dialogs", async () => {
+  const slot = await mount({
+    viewed: null,
+    advanceOnSend: true,
+    children: (
+      <>
+        <main data-app-composer-role="primary">
+          <AdvanceOnSendToggle />
+        </main>
+        <div role="dialog">
+          <div data-app-composer-role="primary">
+            <AdvanceOnSendToggle />
+          </div>
+        </div>
+      </>
+    ),
+  });
+  const toggles = slot.getAllByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(toggles).toHaveLength(1);
+  expect(toggles[0]!.getAttribute("aria-checked")).toBe("true");
+
+  await act(async () => {
+    await slot.emitRealtime("prefs", {
+      prefs: parsePrefs({ upNext: { advanceOnSend: false } }),
+    });
+  });
+  expect(
+    slot.queryByRole("checkbox", { name: "Advance to Up Next after sending" }),
+  ).toBeNull();
+});
+
+it("advances to the top Up Next thread after starting a new thread, including when BB opens the new thread first", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: null,
+    rpc: {
+      preview: () => ({ title: null, workstream: null }),
+      previewCancel: () => ({ ok: true }),
+      draftIdentity: () => ({ ok: true }),
+    },
+    children: (
+      <main data-app-composer-role="primary">
+        <NewThreadRouting />
+        <AdvanceOnSendToggle />
+        <SendButton />
+      </main>
+    ),
+  });
+
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Host send" }));
+  });
+  // Simulate BB's default post-create behavior: the new thread enters the
+  // sidebar and BB navigates from null to the new thread before 50ms.
+  await act(async () => {
+    slot.sidebar.threads = [
+      ...slot.sidebar.threads,
+      sidebarThread("thr_new", {
+        sectionId: "sec_a",
+        status: "active",
+        displayTitle: "Fix parser bug",
+      }),
+    ];
+    routeState.threadId = "thr_new";
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await waitDelay();
+
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+  expect(toast).toHaveBeenCalledOnce();
+  const [title, options] = toast.mock.calls[0]!;
+  expect(title).toBe("Opened “Title ask”");
+  expect(options.id).toBe(ADVANCE_ON_SEND_TOAST_ID);
+  expect(options.description).toBe("From “Fix parser bug”");
+
+  await act(async () => options.action.onClick());
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+    { method: "toThread", threadId: "thr_new" },
+  ]);
+});
+
+it("advances from New thread when BB stays on compose and links Go back to the created thread or compose", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({ viewed: null });
+
+  // Case 1: BB stays on `/` and adds the newly created thread to the sidebar.
+  await act(async () => notifyNewThreadSubmitted());
+  await act(async () => {
+    slot.sidebar.threads = [
+      ...slot.sidebar.threads,
+      sidebarThread("thr_created", {
+        sectionId: "sec_a",
+        status: "starting",
+        displayTitle: "Draft release notes",
+      }),
+    ];
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+  const [, firstOptions] = toast.mock.calls[0]!;
+  expect(firstOptions.description).toBe("From “Draft release notes”");
+  await act(async () => firstOptions.action.onClick());
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+    { method: "toThread", threadId: "thr_created" },
+  ]);
+
+  // Case 2: BB stays on `/` and no new thread is in the sidebar yet.
+  toast.mockClear();
+  await act(async () => notifyNewThreadSubmitted());
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+    { method: "toThread", threadId: "thr_created" },
+    { method: "toThread", threadId: "ask" },
+  ]);
+  const [, secondOptions] = toast.mock.calls[0]!;
+  expect(secondOptions.description).toBe("From new thread");
+  await act(async () => secondOptions.action.onClick());
+  expect(slot.inspection.navigateCalls[3]).toEqual({
+    method: "toCompose",
+    options: undefined,
+  });
+});
+
+it("pauses and resumes auto-advance from the New thread composer toggle", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({
+    viewed: null,
+    rpc: {
+      preview: () => ({ title: null, workstream: null }),
+      previewCancel: () => ({ ok: true }),
+      draftIdentity: () => ({ ok: true }),
+    },
+    children: (
+      <main data-app-composer-role="primary">
+        <NewThreadRouting />
+        <AdvanceOnSendToggle />
+        <SendButton />
+      </main>
+    ),
+  });
+
+  const toggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+
+  // Uncheck in the New thread composer to pause session-wide.
+  await act(async () => {
+    fireEvent.click(toggle);
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+  await act(async () => {
+    fireEvent.click(slot.getByRole("button", { name: "Host send" }));
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+
+  // Switching to a thread preserves the session-wide pause.
+  await act(async () => {
+    routeState.threadId = "beta";
+    await slot.behavior.setComposerScope({
+      kind: "thread",
+      threadId: "beta",
+      projectId: "proj_1",
+      environmentId: null,
+    });
+    slot.rerender(
+      <Host sidebar={slot.sidebar}>
+        <AdvanceOnSendToggle />
+      </Host>,
+    );
+  });
+  const threadToggle = slot.getByRole("checkbox", {
+    name: "Advance to Up Next after sending",
+  });
+  expect(threadToggle.getAttribute("aria-checked")).toBe("false");
+
+  // Resume from the thread composer and verify new-thread sends advance again.
+  await act(async () => {
+    fireEvent.click(threadToggle);
+  });
+  expect(threadToggle.getAttribute("aria-checked")).toBe("true");
+  await act(async () => {
+    routeState.threadId = null;
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await act(async () => notifyNewThreadSubmitted());
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([
+    { method: "toThread", threadId: "ask" },
+  ]);
+});
+
+it("cancels a pending new-thread advance on manual navigation or when Up Next is empty", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const slot = await mount({ viewed: null });
+
+  // Manual click onto an existing thread before 50ms cancels.
+  await act(async () => notifyNewThreadSubmitted());
+  await act(async () => {
+    routeState.threadId = "beta";
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+
+  // Manual navigation from the newly created thread onto another thread cancels.
+  await act(async () => {
+    routeState.threadId = null;
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await act(async () => notifyNewThreadSubmitted());
+  await act(async () => {
+    routeState.threadId = "thr_new";
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await act(async () => {
+    routeState.threadId = "beta";
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await waitDelay();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+
+  // Navigating away to a non-thread page (e.g. Settings) cancels.
+  await act(async () => {
+    routeState.threadId = null;
+    slot.rerender(<Host sidebar={slot.sidebar} />);
+  });
+  await act(async () => notifyNewThreadSubmitted());
+  window.history.pushState({}, "", "/settings");
+  try {
+    await waitDelay();
+    expect(slot.inspection.navigateCalls).toEqual([]);
+  } finally {
+    window.history.pushState({}, "", "/");
+  }
+
+  // When Up Next has no eligible thread, stay put with no toast.
+  slot.lifecycle.unmount();
+  const empty = await mount({ viewed: null, threads: [] });
+  await act(async () => notifyNewThreadSubmitted());
+  await waitDelay();
+  expect(empty.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
 });

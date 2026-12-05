@@ -1,12 +1,12 @@
 /**
- * Opens the next Up Next thread after the user sends a message, clicks a recap
- * next action, or submits a question, approval, review, or plan card in the
- * thread currently in view, while `upNext.advanceOnSend` is enabled.
+ * Opens the next Up Next thread after the user starts a new thread, sends a
+ * message, clicks a recap next action, or submits a question, approval, review,
+ * or plan card while `upNext.advanceOnSend` is enabled.
  *
  * Uses the same Up Next order and next-thread rule as the next-Up-Next command
- * (`nextUpNextThread`), staying on the current thread when Up Next has no other
- * thread to open. Unlike archiving or snoozing, the thread stays open and
- * running, so this observer never falls back to threads outside Up Next.
+ * (`nextUpNextThread`), staying put when Up Next has no other thread to open.
+ * Unlike archiving or snoozing, the thread stays open and running, so this
+ * observer never falls back to threads outside Up Next.
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
@@ -54,11 +54,27 @@ const ACTIVE_RUNNING_STATUSES: ReadonlySet<string> = new Set([
   "active",
 ]);
 
-type PendingAdvance = {
-  readonly fromThreadId: string;
-  readonly fromTitle: string;
-  readonly target: string;
-};
+type PendingAdvance =
+  | {
+      readonly kind: "thread";
+      readonly fromThreadId: string;
+      readonly fromTitle: string;
+      readonly target: string;
+    }
+  | {
+      readonly kind: "new-thread";
+      /**
+       * Thread ids present before the new thread was created, so BB's own
+       * post-create navigation to the new thread is distinguished from manual
+       * navigation to an existing thread during the advance delay.
+       */
+      readonly knownThreadIds: ReadonlySet<string>;
+      /** Pathname at submit time, so navigating to Settings or Home cancels. */
+      readonly startPath: string | null;
+      /** Populated when BB opens the newly created thread before the delay settles. */
+      createdThreadId: string | null;
+      readonly target: string;
+    };
 
 type ObservedPending = {
   readonly threadId: string;
@@ -129,10 +145,12 @@ function AdvanceOnSendActive(): null {
   const collectLeaving = (
     projection: Projection<PluginSidebarThread>,
     order: readonly string[],
-    fromThreadId: string,
+    fromThreadId: string | null,
     now: number,
   ): Set<string> => {
-    const leaving = new Set<string>([fromThreadId]);
+    const leaving = new Set<string>(
+      fromThreadId === null ? [] : [fromThreadId],
+    );
     for (const [id, submitted] of recentlySubmittedRef.current) {
       if (now - submitted.at >= RECENT_SUBMIT_GRACE_MS) {
         recentlySubmittedRef.current.delete(id);
@@ -153,86 +171,152 @@ function AdvanceOnSendActive(): null {
     return leaving;
   };
 
-  const openTarget = (
-    fromThreadId: string,
-    fromTitle: string,
-    target: string,
-    openedTitle: string,
-  ) => {
+  const resolveTarget = (
+    current: UpNextReading,
+    preferredTarget: string,
+    fromThreadId: string | null,
+  ): { id: string; title: string } | null => {
+    const row = current.projection.rowOf.get(preferredTarget);
+    if (row && !isRunning(row.thread) && preferredTarget !== fromThreadId) {
+      return { id: preferredTarget, title: row.thread.displayTitle };
+    }
+    // Target left or started running during the brief delay; try the next one.
+    const fallbackLeaving = collectLeaving(
+      current.projection,
+      current.order,
+      fromThreadId,
+      Date.now(),
+    );
+    fallbackLeaving.add(preferredTarget);
+    const fallback = nextUpNextThread(
+      current.projection,
+      current.order,
+      fromThreadId,
+      fallbackLeaving,
+    );
+    if (!fallback) return null;
+    return { id: fallback, title: titleOf(current.projection, fallback) };
+  };
+
+  const openTarget = ({
+    fromTitle,
+    target,
+    openedTitle,
+    goBack,
+  }: {
+    fromTitle: string | null;
+    target: string;
+    openedTitle: string;
+    goBack: () => void;
+  }) => {
     navigateRef.current.toThread(target);
     announceSendAdvance({
       fromTitle,
       openedTitle,
-      goBack: () => navigateRef.current.toThread(fromThreadId),
+      goBack,
     });
   };
 
   const scheduleAdvance = (
-    fromThreadId: string,
+    fromThreadId: string | null,
     priorReading?: UpNextReading | null,
   ) => {
     if (routeRef.current !== fromThreadId) return;
-    if (pendingRef.current?.fromThreadId === fromThreadId) return;
+    if (
+      fromThreadId === null
+        ? pendingRef.current?.kind === "new-thread"
+        : pendingRef.current?.kind === "thread" &&
+          pendingRef.current.fromThreadId === fromThreadId
+    ) {
+      return;
+    }
     clearPending();
     const { projection, order } = priorReading ?? readUpNextRef.current();
     const now = Date.now();
-    const fromRow = projection.rowOf.get(fromThreadId);
-    recentlySubmittedRef.current.set(fromThreadId, {
-      at: now,
-      hadPendingInteraction: fromRow?.thread.hasPendingInteraction === true,
-    });
+    if (fromThreadId !== null) {
+      const fromRow = projection.rowOf.get(fromThreadId);
+      recentlySubmittedRef.current.set(fromThreadId, {
+        at: now,
+        hadPendingInteraction: fromRow?.thread.hasPendingInteraction === true,
+      });
+    }
     if (pausedRef.current || isAdvanceOnSendPaused()) return;
     const leaving = collectLeaving(projection, order, fromThreadId, now);
     const target = nextUpNextThread(projection, order, fromThreadId, leaving);
     if (!target) return;
-    const entry: PendingAdvance = {
-      fromThreadId,
-      fromTitle: titleOf(projection, fromThreadId),
-      target,
-    };
+    const entry: PendingAdvance =
+      fromThreadId !== null
+        ? {
+            kind: "thread",
+            fromThreadId,
+            fromTitle: titleOf(projection, fromThreadId),
+            target,
+          }
+        : {
+            kind: "new-thread",
+            knownThreadIds: new Set(projection.rowOf.keys()),
+            startPath: currentPathname(),
+            createdThreadId: null,
+            target,
+          };
     pendingRef.current = entry;
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       if (pendingRef.current !== entry) return;
       pendingRef.current = null;
       if (isAdvanceOnSendPaused()) return;
-      if (routeRef.current !== entry.fromThreadId) return;
       const current = readUpNextRef.current();
-      const fromTitle =
-        current.projection.rowOf.get(entry.fromThreadId)?.thread.displayTitle ??
-        entry.fromTitle;
-      const row = current.projection.rowOf.get(entry.target);
-      if (row && !isRunning(row.thread)) {
-        openTarget(
-          entry.fromThreadId,
+      if (entry.kind === "thread") {
+        if (routeRef.current !== entry.fromThreadId) return;
+        const fromTitle =
+          current.projection.rowOf.get(entry.fromThreadId)?.thread
+            .displayTitle ?? entry.fromTitle;
+        const chosen = resolveTarget(current, entry.target, entry.fromThreadId);
+        if (!chosen) return;
+        openTarget({
           fromTitle,
-          entry.target,
-          row.thread.displayTitle,
-        );
+          target: chosen.id,
+          openedTitle: chosen.title,
+          goBack: () => navigateRef.current.toThread(entry.fromThreadId),
+        });
         return;
       }
-      // Target left or started running during the brief delay; try the next one.
-      const fallbackLeaving = collectLeaving(
-        current.projection,
-        current.order,
-        entry.fromThreadId,
-        Date.now(),
-      );
-      fallbackLeaving.add(entry.target);
-      const fallback = nextUpNextThread(
-        current.projection,
-        current.order,
-        entry.fromThreadId,
-        fallbackLeaving,
-      );
-      if (fallback) {
-        openTarget(
-          entry.fromThreadId,
-          fromTitle,
-          fallback,
-          titleOf(current.projection, fallback),
-        );
+
+      if (routeRef.current === null) {
+        if (entry.startPath !== null && currentPathname() !== entry.startPath) {
+          return;
+        }
+      } else if (
+        entry.createdThreadId === null ||
+        routeRef.current !== entry.createdThreadId
+      ) {
+        return;
       }
+
+      const createdId =
+        entry.createdThreadId ??
+        findSingleCreatedThread(current.projection, entry.knownThreadIds);
+      if (createdId !== null) {
+        recentlySubmittedRef.current.set(createdId, {
+          at: Date.now(),
+          hadPendingInteraction: false,
+        });
+      }
+      const chosen = resolveTarget(current, entry.target, createdId);
+      if (!chosen) return;
+      const createdRow =
+        createdId !== null
+          ? current.projection.rowOf.get(createdId)
+          : undefined;
+      openTarget({
+        fromTitle: createdRow?.thread.displayTitle ?? null,
+        target: chosen.id,
+        openedTitle: chosen.title,
+        goBack: () => {
+          if (createdId !== null) navigateRef.current.toThread(createdId);
+          else navigateRef.current.toCompose();
+        },
+      });
     }, ADVANCE_ON_SEND_DELAY_MS);
   };
 
@@ -244,7 +328,28 @@ function AdvanceOnSendActive(): null {
   }, [paused]);
 
   useEffect(() => {
-    if (pendingRef.current && pendingRef.current.fromThreadId !== threadId) {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    if (pending.kind === "thread") {
+      if (pending.fromThreadId !== threadId) clearPending();
+      return;
+    }
+    if (threadId === null) {
+      if (pending.createdThreadId !== null) clearPending();
+      return;
+    }
+    if (
+      pending.createdThreadId === null &&
+      !pending.knownThreadIds.has(threadId)
+    ) {
+      pending.createdThreadId = threadId;
+      recentlySubmittedRef.current.set(threadId, {
+        at: Date.now(),
+        hadPendingInteraction: false,
+      });
+      return;
+    }
+    if (pending.createdThreadId !== threadId) {
       clearPending();
     }
   }, [threadId]);
@@ -297,3 +402,19 @@ function AdvanceOnSendActive(): null {
 
 const titleOf = (projection: Projection<PluginSidebarThread>, id: string) =>
   projection.rowOf.get(id)?.thread.displayTitle ?? "Untitled thread";
+
+const currentPathname = () =>
+  typeof window === "undefined" ? null : window.location.pathname;
+
+function findSingleCreatedThread(
+  projection: Projection<PluginSidebarThread>,
+  knownThreadIds: ReadonlySet<string>,
+): string | null {
+  let created: string | null = null;
+  for (const [id, row] of projection.rowOf) {
+    if (knownThreadIds.has(id) || row.thread.parentThreadId) continue;
+    if (created !== null) return null;
+    created = id;
+  }
+  return created;
+}

@@ -23,6 +23,7 @@ import {
 } from "../../domain/workstreamProject.ts";
 import { ProjectDefaultOffer } from "./ProjectDefaultOffer.tsx";
 import { ComposerPullRequests } from "./ComposerPullRequests.tsx";
+import { notifyNewThreadSubmitted } from "../upNext/advanceOnSend.ts";
 
 export function NewThreadRouting() {
   const rpc = useRpc<RpcContract>();
@@ -78,7 +79,10 @@ export function NewThreadRouting() {
     nativeModel.observeSelection(composer.selection);
     setModel(nativeModel);
     // BB clears the draft after sending it; the next draft starts over.
-    const unsubscribe = composer.onSubmitted(() => nativeModel.markSubmitted());
+    const unsubscribe = composer.onSubmitted(() => {
+      nativeModel.markSubmitted();
+      notifyNewThreadSubmitted();
+    });
     return () => {
       unsubscribe();
       releaseRoutingModel(draftKey, nativeModel);

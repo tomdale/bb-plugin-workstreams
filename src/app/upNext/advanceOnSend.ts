@@ -1,7 +1,7 @@
 /**
- * Coordinates advancing to the next Up Next thread after the user sends a
- * message or submits a question, approval, review, or plan card in the active
- * thread (see `AdvanceOnSend`).
+ * Coordinates advancing to the next Up Next thread after the user starts a new
+ * thread, sends a message, or submits a question, approval, review, or plan
+ * card (see `AdvanceOnSend`).
  *
  * Workstreams' pending-interaction surfaces register while mounted and report
  * explicit submissions and dismissals, so `AdvanceOnSend` distinguishes them
@@ -9,7 +9,7 @@
  * elicitations, goal confirmations) that resolve through sidebar thread state.
  */
 
-type SubmitListener = (threadId: string) => void;
+type SubmitListener = (threadId: string | null) => void;
 
 const listeners = new Set<SubmitListener>();
 const mountedInteractions = new Map<string, number>();
@@ -42,6 +42,11 @@ export function subscribeAdvanceOnSendPaused(listener: () => void): () => void {
 export function notifyThreadSubmitted(threadId: string): void {
   dismissedUntil.delete(threadId);
   for (const listener of [...listeners]) listener(threadId);
+}
+
+/** Announces a confirmed new-thread submission from the New thread composer. */
+export function notifyNewThreadSubmitted(): void {
+  for (const listener of [...listeners]) listener(null);
 }
 
 export function subscribeThreadSubmitted(listener: SubmitListener): () => void {

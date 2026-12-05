@@ -218,6 +218,7 @@ export default definePluginApp((app) => {
   app.composer.customize({
     id: "new-work",
     scopes: ["new-thread"],
+    actions: [{ id: "advance-on-send", component: AdvanceOnSendToggle }],
     banners: [{ id: "routing", chrome: "bare", component: NewThreadRouting }],
   });
   // On phones BB's new-thread view lists recent threads under its composer;

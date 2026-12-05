@@ -98,10 +98,15 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
       (entry) => entry.id === "pull-request-approval",
     )?.component,
   ).toBe(PrApprovalInteraction);
+  const newWork = app.composerCustomizations.find(
+    (entry) => entry.id === "new-work",
+  );
   expect(
-    app.composerCustomizations
-      .find((entry) => entry.id === "new-work")
-      ?.banners?.find((entry) => entry.id === "routing")?.component,
+    newWork?.actions?.find((entry) => entry.id === "advance-on-send")
+      ?.component,
+  ).toBe(AdvanceOnSendToggle);
+  expect(
+    newWork?.banners?.find((entry) => entry.id === "routing")?.component,
   ).toBe(NewThreadRouting);
   for (const [id, component] of [
     ["sidebar", features.SidebarSettings],

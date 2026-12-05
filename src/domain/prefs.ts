@@ -182,9 +182,9 @@ const GROUPS = {
      */
     freshWindow: [z.enum(freshWindows), "off"],
     /**
-     * Open the next Up Next thread after you send a message, pick a recap next
-     * action, or submit a question, approval, review, or plan card in the
-     * active thread.
+     * Open the next Up Next thread after you start a new thread, send a
+     * message, pick a recap next action, or submit a question, approval,
+     * review, or plan card.
      */
     advanceOnSend: [z.boolean(), false],
   },

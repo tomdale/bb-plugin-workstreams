@@ -321,7 +321,7 @@ it("describes each Up Next setting as it is set now", async () => {
   expect(slot.getByText("Unread threads come before read ones.")).toBeTruthy();
   expect(
     slot.getByText(
-      "Keeps the current thread open after you send a message or submit a question, approval, or review card.",
+      "Keeps the thread open after you start a thread, send a message, or submit a question, approval, or review card.",
     ),
   ).toBeTruthy();
   fireEvent.click(slot.getByRole("switch", { name: "Show read threads" }));
@@ -341,7 +341,7 @@ it("describes each Up Next setting as it is set now", async () => {
   ).toBeTruthy();
   expect(
     slot.getByText(
-      "Opens the next Up Next thread after you send a message, pick a next action, or submit a question, approval, or review card.",
+      "Opens the next Up Next thread after you start a thread, send a message, pick a next action, or submit a question, approval, or review card.",
     ),
   ).toBeTruthy();
   // The labels hold still while the lines under them follow the setting.

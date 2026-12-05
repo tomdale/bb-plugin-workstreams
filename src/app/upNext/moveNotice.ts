@@ -42,16 +42,20 @@ export function announceMove(move: Move): void {
 }
 
 export type SendAdvance = {
-  readonly fromTitle: string;
+  /** Title of the thread sent from, or null when advancing from a new thread without a title yet. */
+  readonly fromTitle: string | null;
   readonly openedTitle: string;
-  /** Reopens the thread the user sent from. */
+  /** Reopens the thread the user started or sent from (or the New thread screen). */
   readonly goBack: () => void;
 };
 
 export function announceSendAdvance(advance: SendAdvance): void {
   toast(`Opened ${quote(advance.openedTitle)}`, {
     id: ADVANCE_ON_SEND_TOAST_ID,
-    description: `From ${quote(advance.fromTitle)}`,
+    description:
+      advance.fromTitle !== null
+        ? `From ${quote(advance.fromTitle)}`
+        : "From new thread",
     action: {
       label: "Go back",
       onClick: () => {
