@@ -18,10 +18,7 @@ import {
 } from "./contracts.ts";
 
 type SessionKey = { threadId: string; session: string };
-type ReviewContext = Pick<
-  PrReviewSession,
-  "existingPendingReview" | "currentHeadSha"
->;
+import type { ReviewContext } from "./pending-snapshot.ts";
 function upsert(s: PrReviewSession, f: PrReviewFindingInput) {
   const i = s.findings.findIndex((old) => old.id === f.id);
   const old = s.findings[i];
@@ -218,10 +215,14 @@ export class PrReviewSessionStore {
       s.proposedEvent = input.proposedEvent;
     }
     s.status = "awaiting_review";
+    delete s.approval;
     s.hidden = false;
     s.submissionError = input.submissionError;
     if (input.currentHeadSha !== undefined)
       s.currentHeadSha = input.currentHeadSha;
+    if (input.reviewer) s.reviewer = input.reviewer;
+    if (input.latestSubmittedReview !== undefined)
+      s.priorReviewId = input.latestSubmittedReview?.id ?? null;
     if (input.existingPendingReview !== undefined) {
       s.existingPendingReview = input.existingPendingReview;
       if (input.existingPendingReview?.nodeId)
@@ -270,9 +271,11 @@ export class PrReviewSessionStore {
     session,
     outcome,
     response,
+    approval,
   }: SessionKey & {
     outcome: PrReviewToolResult["outcome"];
     response?: PrReviewResponse | null;
+    approval?: string;
   }) {
     const s = this.require(threadId, session);
     if (response) {
@@ -298,6 +301,8 @@ export class PrReviewSessionStore {
           pendingReviewStrategy: response.review.pendingReviewStrategy,
         };
     }
+    if (outcome === "submit" && approval) s.approval = approval;
+    else delete s.approval;
     s.status =
       outcome === "submit"
         ? "submitted"

@@ -43,6 +43,16 @@ export type PullRequestCommandDeps = {
    * that says what is missing.
    */
   hostOf(threadId: string): Promise<string>;
+  /**
+   * How GitHub differs from what the user approved in a review card's
+   * session, or null when it matches; `approval` names the approval behind
+   * the agent's plan. Throws when the session is unknown.
+   */
+  checkReview?(
+    threadId: string,
+    session: string,
+    approval: string,
+  ): Promise<string | null>;
   now?(): number;
 };
 
@@ -301,6 +311,11 @@ export function pullRequestCommands(
             };
       },
     }),
+    ...(deps.checkReview
+      ? {
+          "pr review-check": reviewCheck(deps.checkReview),
+        }
+      : {}),
     "pr track": cliCommand({
       summary:
         "Link a GitHub pull request to this thread and track it. Read-only: nothing is written to GitHub",
@@ -489,4 +504,65 @@ export function pullRequestCommands(
       },
     }),
   };
+}
+
+/**
+ * `bb workstreams pr review-check <session>`: the agent's last read before
+ * posting an approved review. The card plans against GitHub as it read it; a
+ * moved head or a pending review the user changed since means the plan would
+ * publish something the user did not see.
+ */
+function reviewCheck(
+  check: NonNullable<PullRequestCommandDeps["checkReview"]>,
+): PluginCliCommand {
+  return cliCommand({
+    summary:
+      "Check an approved pull request review still matches GitHub before posting it. Read-only",
+    description:
+      "Confirms the approval is the card's current one, then rereads the pull request with the gh login on this thread's machine and compares its head commit and the user's pending review (summary and every draft) with what the review card showed. Exits 1, saying what differs and what to do, when they no longer match or GitHub cannot be read.",
+    positionals: [
+      {
+        name: "session",
+        description: "The review card's session ID",
+        required: true,
+      },
+    ],
+    options: {
+      approval: {
+        type: "string",
+        description: "The approval ID from the review card's result",
+      },
+      thread: {
+        type: "string",
+        description:
+          "Thread the review card belongs to; defaults to the thread running this command",
+      },
+    },
+    async run({ positionals, options }, ctx) {
+      const threadId = threadArg(options.thread, ctx.threadId);
+      if (!options.approval)
+        throw new PluginCliError(
+          "Pass --approval with the approval ID from the review card's result.",
+          { code: "missing_approval" },
+        );
+      let drift: string | null;
+      try {
+        drift = await check(threadId, positionals.session, options.approval);
+      } catch (error) {
+        throw new PluginCliError(
+          error instanceof Error ? error.message : String(error),
+          { code: "unknown_session" },
+        );
+      }
+      if (drift)
+        throw new PluginCliError(`${drift}.`, {
+          code: "review_changed",
+        });
+      return {
+        exitCode: 0,
+        stdout:
+          "The pull request's head and the pending review match what the user approved.",
+      };
+    },
+  });
 }

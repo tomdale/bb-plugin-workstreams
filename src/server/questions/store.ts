@@ -986,6 +986,7 @@ export class QuestionStore {
         session: result.session,
         outcome: result.outcome,
         response,
+        approval: result.approval,
       });
       this.finish(id, result, "answered");
     })();

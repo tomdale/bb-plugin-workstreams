@@ -77,6 +77,10 @@ import {
 } from "./prReview/contracts.ts";
 import { reviewTarget } from "./prReview/target.ts";
 import { registerPrReviewTools } from "./prReview/tool.ts";
+import {
+  reviewDrift,
+  type ReviewContext,
+} from "./prReview/pending-snapshot.ts";
 import { PrReviewSessionStore } from "./prReview/session-store.ts";
 import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
@@ -954,17 +958,24 @@ export default async function plugin(bb: BbPluginApi) {
   const pullRequestStore = new PullRequestStore(db);
   const prWatchStore = new PrWatchStore(db);
   let watchSummaries = prWatchStore.activeSummaries();
-  const activeCheckout = async (threadId: string) => {
+  /** The thread's machine when it is connected and active, with its checkout path if it has one. */
+  const activeMachine = async (threadId: string) => {
     const thread = await bb.sdk.threads.get({ threadId });
     if (!thread.environmentId) return null;
     const env = await bb.sdk.environments.get({
       environmentId: thread.environmentId,
     });
-    if (!env.hostId || !env.path) return null;
+    if (!env.hostId) return null;
     const machine = await bb.sdk.hosts.get({ hostId: env.hostId });
     return machine.status === "connected" &&
       machine.lifecycle.phase === "active"
-      ? { hostId: env.hostId, path: env.path }
+      ? { hostId: env.hostId, path: env.path || null }
+      : null;
+  };
+  const activeCheckout = async (threadId: string) => {
+    const machine = await activeMachine(threadId);
+    return machine?.path
+      ? { hostId: machine.hostId, path: machine.path }
       : null;
   };
   registerQuestionTool(bb, questions);
@@ -1046,28 +1057,38 @@ export default async function plugin(bb: BbPluginApi) {
   );
   const cachedReview = (pr: PrReviewTarget) =>
     pullRequestStore.findByUrl(reviewTarget(pr).url)?.item;
+  /**
+   * Reads a pull request's head and the reviewer's reviews on GitHub with the
+   * gh login of the thread's machine; no checkout is needed. Without a
+   * connected machine or a reachable GitHub, only the tracked head is known.
+   */
+  const readThreadReviewContext = async (
+    pr: PrReviewTarget,
+    threadId: string,
+    signal?: AbortSignal,
+  ): Promise<ReviewContext> => {
+    try {
+      const machine = await activeMachine(threadId);
+      if (machine)
+        return await hostRpc.call(
+          "readReviewContext",
+          {
+            repository: pr.repository,
+            number: pr.number,
+            ...(pr.url ? { url: pr.url } : {}),
+          },
+          { hostId: machine.hostId, timeoutMs: 5000, signal },
+        );
+    } catch {
+      /* Use the tracked head when GitHub is unavailable. */
+    }
+    return { currentHeadSha: cachedReview(pr)?.headRefOid || undefined };
+  };
   registerPrReviewTools({
     bb,
     store: questions,
     sessionStore: reviewSessions,
-    lookupContext: async (pr, threadId, signal) => {
-      try {
-        const env = await activeCheckout(threadId);
-        if (env)
-          return await hostRpc.call(
-            "readReviewContext",
-            {
-              repository: pr.repository,
-              number: pr.number,
-              ...(pr.url ? { url: pr.url } : {}),
-            },
-            { hostId: env.hostId, timeoutMs: 3500, signal },
-          );
-      } catch {
-        /* Use the tracked head when GitHub is unavailable. */
-      }
-      return { currentHeadSha: cachedReview(pr)?.headRefOid || undefined };
-    },
+    lookupContext: readThreadReviewContext,
   });
   const presentations = new PresentationStore(db);
   registerBriefImageRoute(bb, presentations);
@@ -3243,6 +3264,24 @@ export default async function plugin(bb: BbPluginApi) {
       tracker,
       watches,
       hostOf,
+      checkReview: async (threadId, session, approval) => {
+        const superseded =
+          "This is not the user's current approval of this review: the card is awaiting an answer, or was approved again since this plan. Post nothing; use the plan from the latest approval";
+        const current = () => {
+          const s = reviewSessions.require(threadId, session);
+          return s.status === "submitted" && s.approval === approval ? s : null;
+        };
+        const before = current();
+        if (!before) return superseded;
+        const context = await readThreadReviewContext(
+          before.pullRequest,
+          threadId,
+        );
+        // The card can reopen while GitHub is read, retiring this approval.
+        const after = current();
+        if (!after) return superseded;
+        return reviewDrift(after, context);
+      },
     },
     workstreamMigration,
     arrangement: {

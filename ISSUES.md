@@ -176,6 +176,24 @@ not an access-control or data-loss-prevention boundary. Inspect diagnostic
 exports before sharing; don't put secrets in prompts. Provider processing
 policies apply to conversation excerpts sent for analysis.
 
+### Joining a pending GitHub review
+
+**Evidence:** `src/server/prReview/pending-snapshot.ts` and
+`src/server/prReview/pending-review.ts`.
+
+`bb workstreams pr review-check` rereads the pending review right before the
+agent posts, but GitHub offers no way to lock it: a draft added on GitHub
+between that check and the agent's mutations still publishes. Draft matching
+compares file, lines, the end line's diff side, and wording; a range's start
+side is not compared, and a draft whose side GitHub's diff hunk does not give
+matches no line comment, so a retry can post that comment a second time. When
+the card's own read of GitHub failed and the agent passed an abbreviated head
+commit, the check compares only that prefix. After a reported failure,
+Workstreams refuses the retry when the user's latest submitted review differs
+from the one GitHub showed when the card last opened, including a review the
+user submitted separately. A session opened before the card recorded that review
+compares times instead, allowing five minutes of clock difference.
+
 ## Audit findings that are not defects
 
 - **Completed threads in workstreams:** A completed thread stays in its
@@ -244,3 +262,8 @@ policies apply to conversation excerpts sent for analysis.
 - Unknown worker usage: `tests/server/worker.test.ts`.
 - Bounded inspector history explicitly reports truncation:
   `tests/app/inspector-limit.test.tsx`.
+- Pull request feedback card joining a pending review, retrying a partial
+  submit, Enterprise hosts, and the gh login check:
+  `tests/server/prReview/github-builder.test.ts`,
+  `tests/server/prReview/pending-review.test.ts`,
+  `tests/server/prReview/tool.test.ts`, `tests/app/prReview/`.

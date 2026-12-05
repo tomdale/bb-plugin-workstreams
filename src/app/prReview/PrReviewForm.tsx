@@ -68,6 +68,7 @@ import {
   pullRequestLabel,
   reviewCounts,
   submitBlockedReason,
+  submitCommentCount,
   submitLabel,
   toDecisionInput,
   unverifiedBlocking,
@@ -768,7 +769,7 @@ export function PrReviewForm({
     if (reason) postProblems[finding.id] = reason;
   }
   const blockedReason =
-    submitBlockedReason(reviewEvent, counts, envelope.summary) ??
+    submitBlockedReason(reviewEvent, counts, envelope.summary, session) ??
     (Object.keys(postProblems).length > 0
       ? "Fix or skip the approved comments that can't post."
       : gatedEvent
@@ -1180,7 +1181,10 @@ export function PrReviewForm({
                 >
                   {hasNotes
                     ? notesLabel(counts.discuss)
-                    : submitLabel(reviewEvent, counts.inline)}
+                    : submitLabel(
+                        reviewEvent,
+                        submitCommentCount(reviewEvent, counts, session),
+                      )}
                 </Button>
               </span>
             </Hint>

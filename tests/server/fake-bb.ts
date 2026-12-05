@@ -146,6 +146,8 @@ export async function fakeWorld(
   options: {
     complete?: FakeCompletion;
     readPrReviewCode?: (input: unknown, hostId: string) => unknown;
+    /** The host's pending-review read; absent: no pending review at head abcdef1. */
+    readReviewContext?: (input: unknown) => unknown | Promise<unknown>;
     beforeActivate?: (
       host: Awaited<ReturnType<typeof createInitializedTestPluginHost>>,
     ) => void;
@@ -282,7 +284,9 @@ export async function fakeWorld(
       if (call.method === "readPrReviewCode")
         return options.readPrReviewCode?.(call.input, call.hostId);
       if (call.method === "readReviewContext")
-        return { existingPendingReview: null, currentHeadSha: "abcdef1" };
+        return options.readReviewContext
+          ? options.readReviewContext(call.input)
+          : { existingPendingReview: null, currentHeadSha: "abcdef1" };
       if (call.method === "readPullRequests") {
         const input = call.input as { hostname: string; urls: string[] };
         pullRequestReads.push({ hostId: call.hostId, ...input });

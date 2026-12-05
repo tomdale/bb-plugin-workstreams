@@ -6,6 +6,7 @@
  * Request changes, and the exact response sent back to the agent.
  */
 import type {
+  ExistingPendingReview,
   PrReviewCode,
   PrReviewComment,
   PrReviewCommentTarget,
@@ -24,6 +25,11 @@ import type {
   PrReviewHistory,
   PrReviewHistoryFinding,
 } from "../../server/prReview/history.ts";
+import {
+  isPendingSnapshotComplete,
+  matchPendingDrafts,
+} from "../../server/prReview/pending-snapshot.ts";
+import { parsePullRequestUrl } from "../../domain/pullRequests.ts";
 
 export type FeedbackScope = "finding" | "undecided";
 
@@ -282,6 +288,9 @@ export function githubBlobUrl(
   side: PrReviewSide = "RIGHT",
 ): string | null {
   if (!GITHUB_SLUG.test(pullRequest.repository)) return null;
+  const parsed = pullRequest.url ? parsePullRequestUrl(pullRequest.url) : null;
+  if (parsed && !parsed.ok) return null;
+  const hostname = parsed?.target.hostname ?? "github.com";
   const sha =
     side === "LEFT" && pullRequest.baseSha
       ? pullRequest.baseSha
@@ -292,7 +301,7 @@ export function githubBlobUrl(
       : startLine !== undefined && startLine !== line
         ? `#L${Math.min(startLine, line)}-L${Math.max(startLine, line)}`
         : `#L${line}`;
-  return `https://github.com/${pullRequest.repository}/blob/${encodeURIComponent(sha.trim())}/${encodePath(path)}${anchor}`;
+  return `https://${hostname}/${pullRequest.repository}/blob/${encodeURIComponent(sha.trim())}/${encodePath(path)}${anchor}`;
 }
 
 export function pullRequestLabel(pullRequest: PrReviewTarget): string {
@@ -597,6 +606,8 @@ export interface ReviewCounts {
   posted: number;
   /** Posted line and file comments (review-body findings fold into the summary). */
   inline: number;
+  /** Posted inline comments the existing pending review already holds, which are not added again. */
+  alreadyPending: number;
   skipped: number;
   discuss: number;
   undecided: number;
@@ -611,6 +622,7 @@ export function reviewCounts(
     total: session.findings.length,
     posted: 0,
     inline: 0,
+    alreadyPending: 0,
     skipped: 0,
     discuss: 0,
     undecided: 0,
@@ -637,7 +649,59 @@ export function reviewCounts(
         counts.undecided += 1;
     }
   }
+  counts.alreadyPending =
+    pendingReviewView(session, drafts)?.approvedInDraft.size ?? 0;
   return counts;
+}
+
+/** What the reviewer's existing pending review holds, against the card's decisions. */
+export interface PendingReviewView {
+  review: ExistingPendingReview;
+  /** Whether the card read the pending review's summary and every draft. */
+  complete: boolean;
+  /** Approved comments a draft already holds, which are not added again. */
+  approvedInDraft: ReadonlySet<string>;
+  /** Findings not posting whose comment a draft already holds, which still publishes. */
+  skippedInDraft: ReadonlySet<string>;
+  /** Drafts that hold one of the card's comments, by index. */
+  matchedDrafts: ReadonlySet<number>;
+}
+
+export function pendingReviewView(
+  session: Pick<PrReviewSession, "existingPendingReview" | "findings">,
+  drafts: Readonly<Record<string, FindingDraft>>,
+): PendingReviewView | null {
+  const review = session.existingPendingReview;
+  if (!review) return null;
+  const posting = (finding: PrReviewStoredFinding) => {
+    const draft = drafts[finding.id];
+    return !!draft && !isWithdrawn(finding, draft) && draft.decision === "post";
+  };
+  // Approved comments claim their drafts first, as the GitHub plan does; a
+  // finding left out can still match a draft nobody claimed.
+  const approved = session.findings.filter(posting);
+  const others = session.findings.filter((f) => !posting(f));
+  const ordered = [...approved, ...others];
+  const matches = matchPendingDrafts(
+    review,
+    ordered.map((finding) => drafts[finding.id]?.comment ?? finding.comment),
+  );
+  const approvedInDraft = new Set<string>();
+  const skippedInDraft = new Set<string>();
+  const matchedDrafts = new Set<number>();
+  ordered.forEach((finding, i) => {
+    const match = matches[i];
+    if (match === null || match === undefined) return;
+    matchedDrafts.add(match);
+    (i < approved.length ? approvedInDraft : skippedInDraft).add(finding.id);
+  });
+  return {
+    review,
+    complete: isPendingSnapshotComplete(review),
+    approvedInDraft,
+    skippedInDraft,
+    matchedDrafts,
+  };
 }
 
 export function firstUndecidedId(
@@ -700,6 +764,21 @@ export const EVENT_ORDER: readonly PrReviewEvent[] = [
   "PENDING",
 ];
 
+/**
+ * Comments the submit button's label counts. Every event but Save as pending
+ * publishes the joined pending review, so its existing draft comments are
+ * published too; comments it already holds are counted once.
+ */
+export function submitCommentCount(
+  event: PrReviewEvent,
+  counts: ReviewCounts,
+  session: Pick<PrReviewSession, "existingPendingReview">,
+): number {
+  const added = counts.inline - counts.alreadyPending;
+  if (event === "PENDING") return added;
+  return added + (session.existingPendingReview?.commentCount ?? 0);
+}
+
 /** The primary button's exact effect, such as "Request changes with 4 comments". */
 export function submitLabel(event: PrReviewEvent, inline: number): string {
   const comments = plural(inline, "comment");
@@ -726,9 +805,15 @@ export function submitBlockedReason(
   event: PrReviewEvent,
   counts: ReviewCounts,
   summary: string,
+  session?: Pick<PrReviewSession, "existingPendingReview">,
 ): string | null {
+  const pending = session?.existingPendingReview;
+  if (pending && !isPendingSnapshotComplete(pending))
+    return "This card couldn't read all of your pending review. Submit or discard it on GitHub, or ask the agent to reopen the card.";
   if (event === "APPROVE" || event === "PENDING") return null;
   if (counts.posted > 0 || summary.trim().length > 0) return null;
+  if (pending && (pending.commentCount > 0 || pending.body?.trim()))
+    return null;
   return "Approve a comment or write a summary first.";
 }
 

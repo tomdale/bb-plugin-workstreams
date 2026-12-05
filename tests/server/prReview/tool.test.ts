@@ -436,3 +436,523 @@ it.each(["composer", "queue", "restart"] as const)(
     }
   },
 );
+async function reviewWorld() {
+  let context: unknown = {
+    existingPendingReview: null,
+    currentHeadSha: "abcdef1",
+    reviewer: { id: "U_me", login: "me" },
+    latestSubmittedReview: null,
+  };
+  // The fake machine's environment has no checkout path: reading GitHub
+  // needs only the machine's gh login.
+  const w = await fakeWorld({
+    readReviewContext: () => {
+      if (context instanceof Error) throw context;
+      return context;
+    },
+  });
+  w.addThread(threadId);
+  const tool = (name: string, args: unknown) =>
+    w.harness.behavior.callAgentTool(name, args, { threadId }) as Promise<{
+      isError?: boolean;
+      content: { text: string }[];
+    }>;
+  const fileNote = {
+    ...finding("c"),
+    comment: {
+      body: "File note",
+      target: { kind: "file" as const, path: "widget.ts" },
+    },
+  };
+  const open = async () => {
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    return w.harness.pendingInteractions[0]!;
+  };
+  expect(
+    await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [finding("a"), finding("b"), fileNote],
+      summary: "Summary",
+    }),
+  ).toEqual({ content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }] });
+  const first = await open();
+  const session = (first.payload as { session: string }).session;
+  const answer: PrReviewResponse = {
+    kind: "pull-request-review",
+    session,
+    outcome: "submit",
+    review: { event: "COMMENT", body: "Summary" },
+    findings: ["a", "b", "c"].map((id) => ({
+      id,
+      decision: "post" as const,
+      edited: false,
+    })),
+  };
+  const delivered = (n: number) =>
+    prReviewToolResultSchema.parse(
+      deliveredPrReviewResult(
+        (w.sent[n]!.input as { text: string }[])[0]!.text,
+      ),
+    );
+  w.harness.submitInteraction(first.id, answer);
+  await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+  return {
+    w,
+    tool,
+    open,
+    answer,
+    session,
+    delivered,
+    setContext: (next: unknown) => {
+      context = next;
+    },
+  };
+}
+
+it("retries a partly applied submit by joining the pending review it left, without reposting its comments", async () => {
+  const { w, tool, open, answer, session, delivered, setContext } =
+    await reviewWorld();
+  try {
+    const initial = delivered(0).github!;
+    expect(initial.createReview?.body.comments).toHaveLength(2);
+    expect(initial.addThreads).toHaveLength(1);
+
+    // createReview landed (summary and both line comments); the file thread failed.
+    const retry = {
+      pullRequest,
+      session,
+      submissionError: "addPullRequestReviewThread failed",
+    };
+    setContext(new Error("GitHub is unreachable"));
+    const unreadable = await tool("RequestPullRequestReviewApproval", retry);
+    expect(unreadable.isError).toBe(true);
+    expect(unreadable.content[0]!.text).toContain("Could not read");
+
+    const line = {
+      subjectType: "LINE",
+      line: 3,
+      startLine: null,
+      side: "RIGHT",
+    };
+    setContext({
+      currentHeadSha: "abcdef1",
+      reviewer: { id: "U_me", login: "me" },
+      latestSubmittedReview: null,
+      existingPendingReview: {
+        id: 12,
+        nodeId: "PRR_left",
+        commentCount: 2,
+        body: "Summary",
+        comments: [
+          { id: "PRRC_a", path: "widget.ts", body: "Keep a", ...line },
+          { id: "PRRC_b", path: "widget.ts", body: "Keep b", ...line },
+        ],
+      },
+    });
+    expect(await tool("RequestPullRequestReviewApproval", retry)).toEqual({
+      content: [{ type: "text", text: AWAITING_USER_RESULT_TEXT }],
+    });
+    w.harness.submitInteraction((await open()).id, answer);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    const plan = delivered(1).github!;
+    expect(plan.createReview).toBeUndefined();
+    expect(plan.addThreads?.map((t) => t.variables.input)).toEqual([
+      {
+        pullRequestReviewId: "PRR_left",
+        path: "widget.ts",
+        body: "File note",
+        subjectType: "FILE",
+      },
+    ]);
+    expect(plan.submit?.variables.input).toEqual({
+      pullRequestReviewId: "PRR_left",
+      event: "COMMENT",
+      body: "Summary",
+    });
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("refuses to plan again when the reported failure may have published the review", async () => {
+  const { w, tool, session, setContext } = await reviewWorld();
+  try {
+    // The final submit landed but the agent lost its response: no pending
+    // review is left, and the reviewer's latest review is a new one.
+    setContext({
+      currentHeadSha: "abcdef1",
+      existingPendingReview: null,
+      reviewer: { id: "U_me", login: "me" },
+      latestSubmittedReview: {
+        id: "PRR_new",
+        submittedAt: "2026-12-04T12:00:40Z",
+        url: "https://github.com/example/widgets/pull/7#pullrequestreview-1",
+      },
+    });
+    const retry = {
+      pullRequest,
+      session,
+      submissionError: "The connection closed",
+    };
+    const refused = await tool("RequestPullRequestReviewApproval", retry);
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain("may have published");
+    // So is a read that could not find the reviewer's latest review.
+    setContext({ currentHeadSha: "abcdef1", existingPendingReview: null });
+    expect(
+      (await tool("RequestPullRequestReviewApproval", retry)).content[0]!.text,
+    ).toContain("Could not read");
+    expect(w.harness.pendingInteractions).toHaveLength(0);
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("lets a retry through when the reviewer's earlier review predates the card", async () => {
+  const earlier = {
+    id: "PRR_old",
+    // Inside any clock allowance: identity, not time, decides.
+    submittedAt: new Date().toISOString(),
+    url: "https://github.com/example/widgets/pull/7#pullrequestreview-0",
+  };
+  const w = await fakeWorld({
+    readReviewContext: () => ({
+      currentHeadSha: "abcdef1",
+      existingPendingReview: null,
+      latestSubmittedReview: earlier,
+    }),
+  });
+  w.addThread(threadId);
+  try {
+    const tool = (args: unknown) =>
+      w.harness.behavior.callAgentTool(
+        "RequestPullRequestReviewApproval",
+        args,
+        { threadId },
+      ) as Promise<{ isError?: boolean }>;
+    await tool({ pullRequest, findings: [finding("a")] });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    const first = w.harness.pendingInteractions[0]!;
+    const session = (first.payload as { session: string }).session;
+    w.harness.submitInteraction(first.id, {
+      kind: "pull-request-review",
+      session,
+      outcome: "submit",
+      review: { event: "COMMENT", body: "" },
+      findings: [{ id: "a", decision: "post", edited: false }],
+    } satisfies PrReviewResponse);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    expect(
+      (
+        await tool({
+          pullRequest,
+          session,
+          submissionError: "createReview failed",
+        })
+      ).isError,
+    ).toBeUndefined();
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("checks before posting that GitHub still matches the user's current approval", async () => {
+  const pending = {
+    id: 12,
+    nodeId: "PRR_mine",
+    commentCount: 1,
+    body: "Notes",
+    comments: [
+      {
+        id: "PRRC_1",
+        path: "widget.ts",
+        body: "My draft",
+        subjectType: "LINE",
+        line: 8,
+        startLine: null,
+        side: "RIGHT",
+      },
+    ],
+  };
+  const { w, tool, open, answer, session, delivered, setContext } =
+    await reviewWorld();
+  try {
+    const check = (approval?: string) =>
+      w.harness.behavior.runCli(
+        [
+          "pr",
+          "review-check",
+          session,
+          ...(approval ? ["--approval", approval] : []),
+        ],
+        { threadId },
+      );
+    const first = delivered(0).approval!;
+    expect(delivered(0).instruction).toContain(
+      `bb workstreams pr review-check ${session} --approval ${first}`,
+    );
+    // The card opened with no pending review and the head at abcdef1.
+    expect(await check(first)).toMatchObject({ exitCode: 0 });
+    expect(await check()).toMatchObject({ exitCode: 1 });
+    expect((await check("other")).stderr).toContain(
+      "not the user's current approval",
+    );
+    setContext({
+      currentHeadSha: "fedcba9",
+      existingPendingReview: null,
+      reviewer: { id: "U_me", login: "me" },
+      latestSubmittedReview: null,
+    });
+    expect(await check(first)).toMatchObject({ exitCode: 1 });
+    expect((await check(first)).stderr).toContain(
+      "head moved to fedcba9; the user approved comments on abcdef1. Post nothing; the comments need a new review of the new head, requested without this session",
+    );
+    setContext(new Error("GitHub is unreachable"));
+    expect((await check(first)).stderr).toContain("Could not read");
+    setContext({
+      currentHeadSha: "abcdef1",
+      existingPendingReview: pending,
+      reviewer: { id: "U_me", login: "me" },
+      latestSubmittedReview: null,
+    });
+    expect((await check(first)).stderr).toContain(
+      "started a pending review on GitHub after approving this one. Post nothing; reopen this session",
+    );
+
+    // Reopening the card retires the plan the agent held.
+    await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      session,
+      submissionError: "review-check: the user started a pending review",
+    });
+    const reopened = await open();
+    expect((await check(first)).stderr).toContain(
+      "not the user's current approval",
+    );
+    w.harness.submitInteraction(reopened.id, answer);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    const second = delivered(1).approval!;
+    expect(second).not.toBe(first);
+    expect(await check(second)).toMatchObject({ exitCode: 0 });
+    expect(await check(first)).toMatchObject({ exitCode: 1 });
+    expect(
+      await w.harness.behavior.runCli(
+        ["pr", "review-check", "nope", "--approval", second],
+        { threadId },
+      ),
+    ).toMatchObject({ exitCode: 1 });
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("does not open a fresh card for a failed submit retried without its session", async () => {
+  const { w, tool } = await reviewWorld();
+  try {
+    const refused = await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [finding("a")],
+      submissionError: "The connection closed",
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain("pass session");
+    expect(w.harness.pendingInteractions).toHaveLength(0);
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("records an answer that bypassed the partial-snapshot block as not approved and keeps the session open", async () => {
+  const w = await fakeWorld({
+    readReviewContext: () => ({
+      currentHeadSha: "abcdef1",
+      // A pending review with more drafts than the read returned.
+      existingPendingReview: {
+        id: 12,
+        nodeId: "PRR_mine",
+        commentCount: 140,
+        body: "",
+        comments: [],
+      },
+      reviewer: { id: "U_me", login: "me" },
+      latestSubmittedReview: null,
+    }),
+  });
+  w.addThread(threadId);
+  try {
+    const tool = (args: unknown) =>
+      w.harness.behavior.callAgentTool(
+        "RequestPullRequestReviewApproval",
+        args,
+        { threadId },
+      );
+    await tool({ pullRequest, findings: [finding("a")] });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    const card = w.harness.pendingInteractions[0]!;
+    const session = (card.payload as { session: string }).session;
+    // An older client lets the user submit anyway.
+    w.harness.submitInteraction(card.id, {
+      kind: "pull-request-review",
+      session,
+      outcome: "submit",
+      review: { event: "COMMENT", body: "" },
+      findings: [{ id: "a", decision: "post", edited: false }],
+    } satisfies PrReviewResponse);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    const result = prReviewToolResultSchema.parse(
+      deliveredPrReviewResult(
+        (w.sent[0]!.input as { text: string }[])[0]!.text,
+      ),
+    );
+    expect(result).toMatchObject({ outcome: "cancelled" });
+    expect(result.github).toBeUndefined();
+    const history = new QuestionStore(w.bb.storage.database(), w.bb);
+    expect(await history.history(threadId)).toMatchObject([
+      { status: "cancelled" },
+    ]);
+    // The session still awaits approval, so the agent can reopen it.
+    await tool({ pullRequest, session });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("refuses an approval the card retired while review-check read GitHub", async () => {
+  let release: (() => void) | null = null;
+  let paused = false;
+  const w = await fakeWorld({
+    readReviewContext: async () => {
+      if (paused) await new Promise<void>((resolve) => (release = resolve));
+      return {
+        currentHeadSha: "abcdef1",
+        existingPendingReview: null,
+        reviewer: { id: "U_me", login: "me" },
+        latestSubmittedReview: null,
+      };
+    },
+  });
+  w.addThread(threadId);
+  try {
+    const tool = (args: unknown) =>
+      w.harness.behavior.callAgentTool(
+        "RequestPullRequestReviewApproval",
+        args,
+        { threadId },
+      );
+    await tool({ pullRequest, findings: [finding("a")] });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    const card = w.harness.pendingInteractions[0]!;
+    const session = (card.payload as { session: string }).session;
+    w.harness.submitInteraction(card.id, {
+      kind: "pull-request-review",
+      session,
+      outcome: "submit",
+      review: { event: "COMMENT", body: "" },
+      findings: [{ id: "a", decision: "post", edited: false }],
+    } satisfies PrReviewResponse);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    const { approval } = prReviewToolResultSchema.parse(
+      deliveredPrReviewResult(
+        (w.sent[0]!.input as { text: string }[])[0]!.text,
+      ),
+    );
+    paused = true;
+    const check = w.harness.behavior.runCli(
+      ["pr", "review-check", session, "--approval", approval!],
+      { threadId },
+    );
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    // The agent reopens the card while the check waits on GitHub.
+    paused = false;
+    await tool({
+      pullRequest,
+      session,
+      submissionError: "addPullRequestReviewThread failed",
+    });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    release!();
+    const result = await check;
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("not the user's current approval");
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("does not let an approval whose opening read failed post until the card reads GitHub", async () => {
+  let online = false;
+  const me = { id: "U_me", login: "me" };
+  const w = await fakeWorld({
+    readReviewContext: () => {
+      if (!online) throw new Error("offline");
+      return {
+        currentHeadSha: "abcdef1",
+        existingPendingReview: null,
+        reviewer: me,
+        latestSubmittedReview: null,
+      };
+    },
+  });
+  w.addThread(threadId);
+  try {
+    const tool = (args: unknown) =>
+      w.harness.behavior.callAgentTool(
+        "RequestPullRequestReviewApproval",
+        args,
+        { threadId },
+      );
+    await tool({ pullRequest, findings: [finding("a")] });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    const card = w.harness.pendingInteractions[0]!;
+    const session = (card.payload as { session: string }).session;
+    const answer = {
+      kind: "pull-request-review",
+      session,
+      outcome: "submit",
+      review: { event: "COMMENT", body: "" },
+      findings: [{ id: "a", decision: "post", edited: false }],
+    } satisfies PrReviewResponse;
+    w.harness.submitInteraction(card.id, answer);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(1));
+    const approval = (n: number) =>
+      prReviewToolResultSchema.parse(
+        deliveredPrReviewResult(
+          (w.sent[n]!.input as { text: string }[])[0]!.text,
+        ),
+      ).approval!;
+    const check = (token: string) =>
+      w.harness.behavior.runCli(
+        ["pr", "review-check", session, "--approval", token],
+        { threadId },
+      );
+    online = true;
+    const refused = await check(approval(0));
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain("could not read GitHub when it opened");
+    // Reopening reads GitHub and binds the account; the next approval passes.
+    await tool({ pullRequest, session, submissionError: refused.stderr });
+    await vi.waitFor(() =>
+      expect(w.harness.pendingInteractions).toHaveLength(1),
+    );
+    w.harness.submitInteraction(w.harness.pendingInteractions[0]!.id, answer);
+    await vi.waitFor(() => expect(w.sent).toHaveLength(2));
+    expect(await check(approval(1))).toMatchObject({ exitCode: 0 });
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});

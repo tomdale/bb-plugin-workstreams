@@ -1,3 +1,4 @@
+import { retryRefusal, type ReviewContext } from "./pending-snapshot.ts";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   addPrReviewFindingToolInputSchema,
@@ -67,9 +68,7 @@ export function registerPrReviewTools({
     pr: PrReviewTarget,
     threadId: string,
     signal?: AbortSignal,
-  ) => Promise<
-    Pick<PrReviewSession, "existingPendingReview" | "currentHeadSha">
-  >;
+  ) => Promise<ReviewContext>;
 }) {
   bb.agents.registerTool({
     name: PR_REVIEW_ADD_FINDING_TOOL_NAME,
@@ -118,6 +117,17 @@ export function registerPrReviewTools({
           store.latestTurn(threadId, signal),
         ]);
         if (signal?.aborted) throw new Error("Review cancelled");
+        if (input.submissionError) {
+          if (!input.session)
+            throw new Error(
+              "A failed submit is retried with the session of the card the user approved; pass session",
+            );
+          const refusal = retryRefusal(
+            context,
+            sessionStore.require(threadId, input.session),
+          );
+          if (refusal) throw new Error(refusal);
+        }
         session = sessionStore.prepareForApproval({
           ...input,
           ...context,

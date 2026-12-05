@@ -149,6 +149,28 @@ export const runGh = (
     child.stdin.end(stdin);
   });
 
+/**
+ * Whether `gh` may contact `hostname` from this machine. github.com always
+ * may. Any other host needs a stored gh login first: gh attaches an exported
+ * GH_ENTERPRISE_TOKEN to every host other than github.com, and `gh auth status`
+ * does not count that token, so asking first keeps a host the user never
+ * signed in to from receiving it, or any request at all. Throws
+ * {@link GhMissingError} when gh is not installed.
+ */
+export async function ghMayContact(
+  run: GhRunner,
+  hostname: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (hostname === "github.com") return true;
+  const status = await run(
+    ["auth", "status", "--hostname", hostname],
+    "",
+    signal,
+  );
+  return status.code === 0;
+}
+
 // --- Query ------------------------------------------------------------------
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -714,30 +736,21 @@ export async function readPullRequests(
         results.set(url, failure(url, kind, message, retry));
   };
 
-  if (hostname !== "github.com") {
-    // gh sends no credentials to a host it has no login for, but asking
-    // first gives a clear answer and never contacts a host it cannot sign in to.
-    try {
-      const status = await run(
-        ["auth", "status", "--hostname", hostname],
-        "",
-        signal,
-      );
-      if (status.code !== 0) {
-        failAll("auth", describe("auth", hostname, ""), null);
-        return urls.map((url) => results.get(url)!);
-      }
-    } catch (error) {
-      if (error instanceof GhMissingError)
-        failAll("gh_missing", error.message, null);
-      else
-        failAll(
-          "unavailable",
-          error instanceof Error ? error.message : "gh failed.",
-          null,
-        );
+  try {
+    if (!(await ghMayContact(run, hostname, signal))) {
+      failAll("auth", describe("auth", hostname, ""), null);
       return urls.map((url) => results.get(url)!);
     }
+  } catch (error) {
+    if (error instanceof GhMissingError)
+      failAll("gh_missing", error.message, null);
+    else
+      failAll(
+        "unavailable",
+        error instanceof Error ? error.message : "gh failed.",
+        null,
+      );
+    return urls.map((url) => results.get(url)!);
   }
 
   const first = await query(

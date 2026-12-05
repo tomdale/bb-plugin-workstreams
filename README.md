@@ -752,6 +752,10 @@ stops tracking it for every thread. For event watches (`pr watch`, `pr watches`,
 and `pr unwatch`), see
 [Pull request watches](#pull-request-watches-watchpullrequest).
 
+`bb workstreams pr review-check <session> --approval <id> [--thread <id>]` is
+the agent's last read before posting an approved review; see
+[Pull request feedback card](#pull-request-feedback-card-addpullrequestreviewfinding-and-requestpullrequestreviewapproval).
+
 ### Phone Home screen
 
 On compact viewports (when **Sidebar → Home screen → Up Next and workstreams on
@@ -1229,6 +1233,33 @@ blocking earlier messages while later findings stream into the rail:
   approved blocking finding passes cross-family verification. After you confirm,
   Workstreams waits 5 seconds with an **Undo** button before it sends the GitHub
   review payloads to the agent.
+- GitHub allows one pending review per reviewer, so when you already have one on
+  the pull request, the approved comments join it. The **Submit review** step
+  shows that review's summary, which the submitted review keeps with yours added
+  after it, and lists its draft comments. Submitting with any event but **Save
+  as pending** publishes those drafts too, and the submit button includes them
+  in its count. When the pending review already holds an approved comment (same
+  file, lines, and wording), the card labels it **Already in your pending
+  review** and Workstreams leaves it out of the GitHub payloads. The card also
+  flags a skipped finding whose comment is already a draft, since submitting
+  still publishes that draft. When the card cannot read the whole pending review
+  (for example, one with more than `100` drafts), it does not submit; submit or
+  discard the pending review on GitHub first.
+- Right before posting, the agent runs `bb workstreams pr review-check`, which
+  stops the post when the card was approved again since the agent's plan, the
+  card could not read GitHub when it opened, gh is signed in to a different
+  GitHub account than the card read as, the pull request's head moved, or your
+  pending review's summary or drafts changed on GitHub since the card read them.
+- The GitHub payloads include the host from the pull request URL the agent
+  passed, and the agent runs every call against it, so reviews of GitHub
+  Enterprise pull requests post there.
+- When GitHub rejects part of the review, the agent reopens the card.
+  Workstreams first reads the pull request's reviews on GitHub and leaves out of
+  the new payloads every comment the failed attempt already added to the pending
+  review. Workstreams refuses to reopen the card, and returns an error to the
+  agent, when it cannot read GitHub or your latest submitted review is not the
+  one GitHub showed when the card opened, which may mean the failed attempt
+  published after all.
 - Completed rounds and submitted reviews appear inline in the timeline as
   collapsible cards showing the review event, summary, posted comments (with
   **Show edits** when modified), skipped findings, and discussion notes.

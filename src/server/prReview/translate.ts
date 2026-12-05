@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
   PrReviewSession,
@@ -8,7 +9,12 @@ import type {
   PrReviewResultFinding,
 } from "./contracts.ts";
 import { prReviewResultRecord } from "./history.ts";
-import { buildPrReviewGithubPlan, githubReviewBody } from "./github-builder.ts";
+import {
+  buildPrReviewGithubPlan,
+  submittedReviewBody,
+} from "./github-builder.ts";
+import { isPendingSnapshotComplete } from "./pending-snapshot.ts";
+import { reviewTarget } from "./target.ts";
 
 export function buildPrReviewPayload({
   session,
@@ -28,11 +34,24 @@ export function buildPrReviewInteractionTitle(
 ) {
   return `Review comments for ${pr.repository}#${pr.number}`;
 }
+/** How the agent runs the approved GitHub plan. */
+function submitInstruction(s: PrReviewSession, approval: string) {
+  const { hostname } = reviewTarget(s.pullRequest);
+  return [
+    `Right before posting, run bb workstreams pr review-check ${s.session} --approval ${approval}. It confirms this is the user's current approval, the PR head is still commitId, and the user's pending review is as the card showed it; if it fails, post nothing and do what its output says.`,
+    `Run every GitHub call with gh api --hostname ${hostname}.`,
+    "Execute only the provided operations: createReview, then addThreads in order, then submit. Replace $createReview.node_id in pullRequestReviewId with the node_id returned by createReview.",
+    "A call fails when GitHub returns an error or an addPullRequestReviewThread response with a null thread. If any call fails, stop, leave the pending review in place, and reopen this session with submissionError describing which calls succeeded; the reopened card skips comments already in the pending review.",
+    "Track the PR with bb workstreams pr track <url> --role review.",
+  ].join(" ");
+}
+
 export function buildPrReviewToolResult(
   s: PrReviewSession,
   response: PrReviewResponse | "dismissed" | "cancelled",
 ): PrReviewToolResult {
   const outcome = typeof response === "string" ? response : response.outcome;
+  const approval = randomBytes(6).toString("hex");
   const result: PrReviewToolResult = {
     kind: "pull-request-review",
     session: s.session,
@@ -40,8 +59,7 @@ export function buildPrReviewToolResult(
     outcome,
     findings: [],
     instruction: {
-      submit:
-        "Verify the PR head still matches commitId before posting. Execute only the provided operations: createReview, then addThreads in order, then submit. Replace $createReview.node_id in pullRequestReviewId with the node_id returned by createReview. If any call fails, stop and reopen this session with submissionError describing which calls succeeded. Track the PR with bb workstreams pr track <url> --role review.",
+      submit: submitInstruction(s, approval),
       discuss:
         "Do not post. Address the Discuss notes in each finding’s reply and request approval again with this session and only the revised findings.",
       dismissed:
@@ -73,13 +91,26 @@ export function buildPrReviewToolResult(
       throw new Error(
         "Confirm the review and decide every finding before submitting",
       );
+    const pending = s.existingPendingReview;
     result.review = {
       ...response.review,
-      body: githubReviewBody(response.review.body, result.findings),
+      body: submittedReviewBody(response.review.body, result.findings, pending),
       commitId: s.pullRequest.headSha,
     };
-    if (s.existingPendingReview && !s.existingPendingReview.nodeId)
-      result.instruction = `Look up the node ID of pending review ${s.existingPendingReview.id} and replace $pendingReview.node_id before executing any operation. Do not create a second review. ${result.instruction}`;
+    // The card refuses to submit into a pending review it could not read in
+    // full; this keeps an answer that bypassed it from posting.
+    if (pending && !isPendingSnapshotComplete(pending)) {
+      const { review: _, ...withoutReview } = result;
+      return {
+        ...withoutReview,
+        outcome: "cancelled",
+        instruction:
+          "Do not post. The card could not read the user's whole pending review on GitHub, so it was not approved. Ask the user to submit or discard it on GitHub, then request approval again with this session.",
+      };
+    }
+    if (pending && !pending.nodeId)
+      result.instruction = `Look up the node ID of pending review ${pending.id} and replace $pendingReview.node_id before executing any operation. Do not create a second review. ${result.instruction}`;
+    result.approval = approval;
     result.github = buildPrReviewGithubPlan({
       pullRequest: s.pullRequest,
       review: response.review,
@@ -96,9 +127,11 @@ export function describePrReviewSubmission(
   const result = buildPrReviewToolResult(s, response);
   return {
     title:
-      response.outcome === "submit"
+      result.outcome === "submit"
         ? "Approved review"
-        : "Requested discussion",
+        : result.outcome === "discuss"
+          ? "Requested discussion"
+          : "Review not approved",
     detail: buildPrReviewInteractionTitle(s.pullRequest, s.findings.length),
     payload: prReviewResultRecord(result, s),
   };

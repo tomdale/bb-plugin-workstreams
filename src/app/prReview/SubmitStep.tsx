@@ -24,6 +24,7 @@ import {
   EVENT_ORDER,
   firstLine,
   isWithdrawn,
+  pendingReviewView,
   plural,
   stripInlineMarkdown,
   targetLocation,
@@ -136,9 +137,12 @@ export function SubmitStep({
     return isWithdrawn(finding, draft) || draft.decision === "skip";
   });
   const gated = envelope.event === "REQUEST_CHANGES" && unverified.length > 0;
-  const pendingUrl = session.existingPendingReview?.url
-    ? safeExternalUrl(session.existingPendingReview.url)
-    : null;
+  const pendingView = pendingReviewView(session, drafts);
+  const pending = pendingView?.review ?? null;
+  const pendingUrl = pending?.url ? safeExternalUrl(pending.url) : null;
+  const pendingSummary = pending?.body?.trim() ? pending.body : null;
+  // Save as pending keeps the drafts; every other event publishes them.
+  const publishesDrafts = envelope.event !== "PENDING";
   const expected = Math.max(
     session.expectedCount ?? session.findings.length,
     session.findings.length,
@@ -282,11 +286,13 @@ export function SubmitStep({
               </Button>
             </div>
           ) : null}
-          {session.existingPendingReview ? (
+          {pending ? (
             <p className="m-0 mt-3 text-[12.5px] leading-[1.45] text-muted-foreground">
               You have a pending review here with{" "}
-              {plural(session.existingPendingReview.commentCount, "comment")}.
-              Approved comments join it.
+              {plural(pending.commentCount, "comment")}.{" "}
+              {pendingView?.complete
+                ? "Approved comments join it."
+                : "This card couldn't read all of it, so it can't submit into it."}
               {pendingUrl ? (
                 <>
                   {" "}
@@ -303,6 +309,51 @@ export function SubmitStep({
         </section>
 
         <div className="min-w-0 space-y-4">
+          {pendingSummary ? (
+            <section aria-labelledby="ws-pr-review-pending-summary">
+              <SectionHeading id="ws-pr-review-pending-summary">
+                Pending review summary
+              </SectionHeading>
+              <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+                This stays. The summary below is added after it.
+              </p>
+              <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border px-3 py-2.5 text-muted-foreground">
+                <Markdown content={pendingSummary} />
+              </div>
+            </section>
+          ) : null}
+          {pending?.comments?.length ? (
+            <section aria-labelledby="ws-pr-review-pending-drafts">
+              <SectionHeading id="ws-pr-review-pending-drafts">
+                In your pending review
+              </SectionHeading>
+              <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
+                {publishesDrafts
+                  ? "Submitting publishes these drafts."
+                  : "These stay as drafts."}
+              </p>
+              <ul className="m-0 mt-1 max-h-48 list-none space-y-1.5 overflow-y-auto p-0">
+                {pending.comments.map((draft) => (
+                  <li
+                    key={draft.id}
+                    className="min-w-0 text-[12.5px] leading-[1.45]"
+                  >
+                    <code className="font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                      {draft.subjectType === "FILE" || draft.line === null
+                        ? draft.path
+                        : draft.startLine !== null &&
+                            draft.startLine !== draft.line
+                          ? `${draft.path}:${draft.startLine}-${draft.line}`
+                          : `${draft.path}:${draft.line}`}
+                    </code>
+                    <span className="block whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                      {draft.body}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           <section aria-label="Review summary">
             <div className="flex min-w-0 items-center justify-between gap-2">
               <SectionHeading>Summary</SectionHeading>
@@ -362,7 +413,13 @@ export function SubmitStep({
 
           <section aria-labelledby="ws-pr-review-posted">
             <SectionHeading id="ws-pr-review-posted">
-              {posted.length > 0 ? "Comments to post" : "No comments to post"}
+              {pending
+                ? posted.length > 0
+                  ? "Approved comments"
+                  : "No new comments to add"
+                : posted.length > 0
+                  ? "Comments to post"
+                  : "No comments to post"}
             </SectionHeading>
             {posted.length > 0 ? (
               <ul className="m-0 mt-1 list-none space-y-1 p-0">
@@ -373,6 +430,8 @@ export function SubmitStep({
                     firstLine(draft.comment.body),
                   );
                   const problem = postProblems[finding.id];
+                  const alreadyPending =
+                    pendingView?.approvedInDraft.has(finding.id) ?? false;
                   return (
                     <li
                       key={finding.id}
@@ -391,6 +450,11 @@ export function SubmitStep({
                         {preview ? (
                           <span className="block truncate text-muted-foreground">
                             {preview}
+                          </span>
+                        ) : null}
+                        {alreadyPending ? (
+                          <span className="block text-muted-foreground">
+                            Already in your pending review
                           </span>
                         ) : null}
                         {problem ? (
@@ -427,6 +491,13 @@ export function SubmitStep({
                     {isWithdrawn(finding, drafts[finding.id]!)
                       ? ". Withdrawn"
                       : ""}
+                    {pendingView?.skippedInDraft.has(finding.id) ? (
+                      <span className="block text-(--ws-needs-input-text)">
+                        {publishesDrafts
+                          ? "Already in your pending review, so submitting publishes it. Delete the draft on GitHub to leave it out."
+                          : "Already in your pending review as a draft."}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>

@@ -1,12 +1,16 @@
 import { reviewTarget } from "./target.ts";
 import type {
   ExistingPendingReview,
-  PrReviewCommentTarget,
   PrReviewGithubPlan,
   PrReviewResponse,
   PrReviewResultFinding,
   PrReviewTarget,
 } from "./contracts.ts";
+import {
+  lineRange,
+  matchPendingDrafts,
+  pendingReviewBody,
+} from "./pending-snapshot.ts";
 
 export const CREATED_REVIEW_NODE_ID = "$createReview.node_id";
 const addThread =
@@ -32,12 +36,16 @@ export function githubReviewBody(
     .join("\n\n");
 }
 
-function lineRange(target: Extract<PrReviewCommentTarget, { kind: "line" }>) {
-  const { line, side, startLine, startSide = side } = target;
-  if (startLine === undefined || line === startLine) return { line, side };
-  return startLine < line
-    ? { line, side, startLine, startSide }
-    : { line: startLine, side: startSide, startLine: line, startSide: side };
+/** The review text GitHub ends with: the joined pending review's summary is kept. */
+export function submittedReviewBody(
+  summary: string,
+  findings: PrReviewResultFinding[],
+  existingPendingReview: ExistingPendingReview | null | undefined,
+) {
+  const body = githubReviewBody(summary, findings);
+  return existingPendingReview
+    ? pendingReviewBody(existingPendingReview, body)
+    : body;
 }
 
 export function buildPrReviewGithubPlan({
@@ -51,16 +59,22 @@ export function buildPrReviewGithubPlan({
   findings: PrReviewResultFinding[];
   existingPendingReview?: ExistingPendingReview | null;
 }): PrReviewGithubPlan {
-  reviewTarget(pullRequest);
+  const { hostname } = reviewTarget(pullRequest);
   const pendingId = existingPendingReview
     ? existingPendingReview.nodeId || "$pendingReview.node_id"
     : null;
+  const posted = findings.map(({ decision, comment }) =>
+    decision === "post" && comment && comment.target.kind !== "review_body"
+      ? comment
+      : null,
+  );
+  const landed = matchPendingDrafts(existingPendingReview, posted);
   const inline: Record<string, unknown>[] = [];
   const threads: NonNullable<PrReviewGithubPlan["addThreads"]> = [];
-  for (const { decision, comment } of findings) {
-    if (decision !== "post" || !comment) continue;
+  posted.forEach((comment, i) => {
+    if (!comment || landed[i] !== null) return;
     const { target, body } = comment;
-    if (target.kind === "review_body") continue;
+    if (target.kind === "review_body") return;
     if (!pendingId && target.kind === "line") {
       const { line, side, startLine, startSide } = lineRange(target);
       inline.push({
@@ -72,7 +86,7 @@ export function buildPrReviewGithubPlan({
           ? { start_line: startLine, start_side: startSide }
           : {}),
       });
-      continue;
+      return;
     }
     threads.push({
       query: addThread,
@@ -87,9 +101,13 @@ export function buildPrReviewGithubPlan({
         },
       },
     });
-  }
-  const body = githubReviewBody(review.body, findings);
-  const plan: PrReviewGithubPlan = {};
+  });
+  const body = submittedReviewBody(
+    review.body,
+    findings,
+    existingPendingReview,
+  );
+  const plan: PrReviewGithubPlan = { hostname };
   if (!pendingId)
     plan.createReview = {
       method: "POST",
@@ -115,7 +133,12 @@ export function buildPrReviewGithubPlan({
         },
       },
     };
-  else if (review.event === "PENDING" && pendingId && body)
+  else if (
+    review.event === "PENDING" &&
+    pendingId &&
+    body &&
+    body !== existingPendingReview?.body
+  )
     plan.addThreads = [
       ...threads,
       {

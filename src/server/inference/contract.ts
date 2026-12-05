@@ -107,6 +107,15 @@ export const hostContract = defineRpcContract({
     output: z.object({
       currentHeadSha: z.string(),
       existingPendingReview: existingPendingReviewSchema.nullable(),
+      /**
+       * The reviewer's latest submitted review; absent from a machine running
+       * an older reader, where a retry then refuses.
+       */
+      reviewer: z.object({ id: z.string(), login: z.string() }).optional(),
+      latestSubmittedReview: z
+        .object({ id: z.string(), submittedAt: z.string(), url: z.string() })
+        .nullable()
+        .optional(),
     }),
   },
   /** Reads commits, diffstat, changed files, and push status in the checkout. */

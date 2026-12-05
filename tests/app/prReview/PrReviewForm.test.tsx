@@ -504,8 +504,85 @@ describe("PrReviewForm submit step", () => {
     expect(
       view.queryByRole("radio", { name: "Start a new review" }),
     ).toBeNull();
-    expect(view.getByText(/Approved comments join it/)).toBeTruthy();
+    // Stored before the reader fetched the pending review's summary and
+    // drafts: the card cannot show what submitting would publish.
+    expect(
+      view.getByText(
+        /This card couldn't read all of it, so it can't submit into it/,
+      ),
+    ).toBeTruthy();
     expect(view.getByText("View it on GitHub")).toBeTruthy();
+    expect(
+      (view.getByRole("button", { name: /^Post/ }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("shows the pending review's summary and drafts and counts the drafts a submit publishes", () => {
+    const f = finding("a");
+    const target = f.comment.target as { path: string; line: number };
+    const draft = (body: string, line = target.line) => ({
+      id: `${line}-${body}`,
+      path: target.path,
+      body,
+      subjectType: "LINE" as const,
+      line,
+      startLine: null,
+      side: "RIGHT" as const,
+    });
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session(
+          [
+            f,
+            finding("b", { comment: { ...f.comment, body: "Another note." } }),
+            finding("c", { comment: { ...f.comment, body: "Left over." } }),
+          ],
+          {
+            decisions: {
+              a: { findingId: "a", decision: "post", updatedAt: 2000 },
+              b: { findingId: "b", decision: "post", updatedAt: 2000 },
+              c: { findingId: "c", decision: "skip", updatedAt: 2000 },
+            },
+            existingPendingReview: {
+              id: 4,
+              commentCount: 3,
+              body: "My earlier draft notes",
+              comments: [
+                draft(f.comment.body),
+                draft("Left over."),
+                draft("Rename this variable.\n\nIt shadows the import.", 2),
+              ],
+            },
+          },
+        ),
+      }),
+    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(view.getByText("My earlier draft notes")).toBeTruthy();
+    expect(
+      view.getByText("This stays. The summary below is added after it."),
+    ).toBeTruthy();
+    expect(view.getByText("Submitting publishes these drafts.")).toBeTruthy();
+    // The whole draft, not its first line.
+    expect(view.getByText(/It shadows the import\./)).toBeTruthy();
+    expect(view.getByText("Approved comments")).toBeTruthy();
+    expect(view.getByText(`${target.path}:2`)).toBeTruthy();
+    expect(view.getByText("Already in your pending review")).toBeTruthy();
+    // c is not posting, but its draft is already on GitHub.
+    expect(
+      view.getByText(
+        /Already in your pending review, so submitting publishes it/,
+      ),
+    ).toBeTruthy();
+    // b is new; the pending review's three drafts publish with it.
+    expect(view.getByRole("button", { name: "Post 4 comments" })).toBeTruthy();
+    fireEvent.click(view.getByRole("radio", { name: /^Save as pending/ }));
+    expect(view.getByText("These stay as drafts.")).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: "Save 1 comment as pending" }),
+    ).toBeTruthy();
   });
 
   it("keeps the event and the summary independent", async () => {

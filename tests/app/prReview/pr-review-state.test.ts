@@ -18,6 +18,10 @@ import {
   serverDraft,
   splitSuggestions,
   stripInlineMarkdown,
+  pendingReviewView,
+  reviewCounts,
+  submitBlockedReason,
+  submitCommentCount,
   submitLabel,
   toDecisionInput,
   unverifiedBlocking,
@@ -183,6 +187,91 @@ describe("pr review state", () => {
     ).toBe(
       "https://github.com/kestrel-dev/flag-router/blob/3f9c2e1aa0/docs/my%20file%231.md#L4-L9",
     );
+  });
+
+  it("links an Enterprise pull request's files on its own host", () => {
+    const { pullRequest } = session([]);
+    expect(
+      githubBlobUrl(
+        {
+          ...pullRequest,
+          url: "https://ghe.corp/kestrel-dev/flag-router/pull/42",
+        },
+        "src/a.ts",
+        3,
+      ),
+    ).toBe(
+      "https://ghe.corp/kestrel-dev/flag-router/blob/3f9c2e1aa0/src/a.ts#L3",
+    );
+  });
+
+  it("counts the pending review's comments a submit publishes, and approved ones it already holds once", () => {
+    const at = (
+      line: number,
+      body = "The cache key needs the tenant.",
+      side: "LEFT" | "RIGHT" | "BOTH" | null = "RIGHT",
+    ) => ({
+      id: `${line}-${body}-${side}`,
+      path: "src/router/resolve.ts",
+      body,
+      subjectType: "LINE" as const,
+      line,
+      startLine: null,
+      side,
+    });
+    const s = session([finding("a"), finding("b"), finding("c")], {
+      decisions: {
+        a: { findingId: "a", decision: "post", updatedAt: 2000 },
+        b: { findingId: "b", decision: "post", updatedAt: 2000 },
+        c: { findingId: "c", decision: "skip", updatedAt: 2000 },
+      },
+      existingPendingReview: {
+        id: 4,
+        commentCount: 4,
+        body: "",
+        // a's comment at its own line; the same words on another line and on
+        // the other side; and c's comment, which c skips.
+        comments: [
+          at(6),
+          at(60),
+          at(6, undefined, "LEFT"),
+          at(6, "Third", "BOTH"),
+        ],
+      },
+    });
+    const drafts = draftsFor({}, s);
+    drafts.b = {
+      ...drafts.b!,
+      comment: { ...drafts.b!.comment, body: "Another note." },
+    };
+    drafts.c = {
+      ...drafts.c!,
+      comment: { ...drafts.c!.comment, body: "Third" },
+    };
+    const counts = reviewCounts(s, drafts);
+    expect(counts).toMatchObject({ inline: 2, alreadyPending: 1 });
+    expect(pendingReviewView(s, drafts)).toMatchObject({
+      complete: true,
+      approvedInDraft: new Set(["a"]),
+      skippedInDraft: new Set(["c"]),
+      matchedDrafts: new Set([0, 3]),
+    });
+    expect(submitCommentCount("COMMENT", counts, s)).toBe(5);
+    expect(submitCommentCount("PENDING", counts, s)).toBe(1);
+    expect(
+      submitBlockedReason("COMMENT", { ...counts, posted: 0 }, "", s),
+    ).toBeNull();
+  });
+
+  it("does not submit into a pending review it could not read in full", () => {
+    const s = session([finding("a")], {
+      existingPendingReview: { id: 4, commentCount: 2 },
+    });
+    const counts = reviewCounts(s, draftsFor({}, s));
+    for (const event of ["COMMENT", "APPROVE", "PENDING"] as const)
+      expect(submitBlockedReason(event, counts, "Summary", s)).toContain(
+        "couldn't read all of your pending review",
+      );
   });
 
   it("gates Request changes on confirmed blocking comments", () => {

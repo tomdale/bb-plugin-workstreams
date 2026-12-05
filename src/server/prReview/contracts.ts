@@ -343,11 +343,41 @@ export const prReviewEnvelopeDraftSchema = z.strictObject({
 });
 export type PrReviewEnvelopeDraft = z.infer<typeof prReviewEnvelopeDraftSchema>;
 
+/** Draft comments one read of a pending review returns. */
+export const MAX_PENDING_REVIEW_COMMENTS = 100;
+
+export const pendingReviewDraftSchema = z.strictObject({
+  id: z.string(),
+  path: z.string(),
+  body: z.string(),
+  subjectType: z.enum(["LINE", "FILE"]).nullable(),
+  /** End line in the current diff; null when the draft is outdated or on a file. */
+  line: z.number().int().positive().nullable(),
+  startLine: z.number().int().positive().nullable(),
+  /**
+   * Diff side of the end line: BOTH on an unchanged line both sides number
+   * alike, null when GitHub's hunk does not say (and on file drafts).
+   */
+  side: z.enum([...PR_REVIEW_SIDES, "BOTH"]).nullable(),
+});
+
+/**
+ * The signed-in reviewer's pending review on GitHub. Submitting the card joins
+ * it, so the card shows its summary and drafts. `body` and `comments` are
+ * absent on sessions stored before the reader fetched them.
+ */
+export type PendingReviewDraft = z.infer<typeof pendingReviewDraftSchema>;
+
 export const existingPendingReviewSchema = z.strictObject({
   id: z.number().int().positive(),
   nodeId: z.string().optional(),
   commentCount: z.number().int().nonnegative(),
   url: z.string().optional(),
+  body: z.string().optional(),
+  comments: z
+    .array(pendingReviewDraftSchema)
+    .max(MAX_PENDING_REVIEW_COMMENTS)
+    .optional(),
 });
 export type ExistingPendingReview = z.infer<typeof existingPendingReviewSchema>;
 
@@ -378,6 +408,15 @@ export const prReviewSessionSchema = z.strictObject({
   submissionError: z.string().max(4000).optional(),
   existingPendingReview: existingPendingReviewSchema.nullable().optional(),
   currentHeadSha: z.string().nullable().optional(),
+  /**
+   * The reviewer's latest submitted review when the card last opened (null:
+   * none), to recognize a review that published despite a reported failure.
+   */
+  priorReviewId: z.string().nullable().optional(),
+  /** The GitHub account the card read the reviews as, so a switched gh login is caught. */
+  reviewer: z.strictObject({ id: z.string(), login: z.string() }).optional(),
+  /** The approval behind the GitHub plan the agent holds; cleared when the card reopens. */
+  approval: z.string().optional(),
   hidden: z.boolean().default(false),
   updatedAt: z.number(),
 });
@@ -551,6 +590,8 @@ export const prReviewResultFindingSchema = prReviewResponseFindingSchema.extend(
 export type PrReviewResultFinding = z.infer<typeof prReviewResultFindingSchema>;
 
 export const prReviewGithubPlanSchema = z.strictObject({
+  /** GitHub host every call targets (`gh api --hostname`); absent on records stored before it was added. */
+  hostname: z.string().optional(),
   createReview: z
     .strictObject({
       endpoint: z.string(),
@@ -590,6 +631,8 @@ export const prReviewToolResultSchema = z.strictObject({
     })
     .optional(),
   github: prReviewGithubPlanSchema.optional(),
+  /** Names this approval for `bb workstreams pr review-check`. */
+  approval: z.string().optional(),
   instruction: z.string(),
 });
 export type PrReviewToolResult = z.infer<typeof prReviewToolResultSchema>;

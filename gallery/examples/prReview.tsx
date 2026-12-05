@@ -373,6 +373,38 @@ const submitSession: PrReviewSession = {
   ),
 };
 
+const pendingSubmitSession: PrReviewSession = {
+  ...submitSession,
+  session: "gallery-submit-pending",
+  existingPendingReview: {
+    id: 4,
+    nodeId: "PRR_gallery",
+    commentCount: 2,
+    url: "https://github.com/kestrel-dev/flag-router/pull/214#pullrequestreview-4",
+    body: "Started this pass yesterday; the rollout math still needs a look.",
+    comments: [
+      {
+        id: "PRRC_1",
+        path: PATH,
+        body: findings[0]!.comment.body,
+        subjectType: "LINE",
+        side: "RIGHT",
+        line: (findings[0]!.comment.target as { line: number }).line,
+        startLine: null,
+      },
+      {
+        id: "PRRC_2",
+        path: "src/router/rules.ts",
+        body: "Nit: rename `r` to `rule`.\n\nIt reads as a route elsewhere.",
+        subjectType: "LINE",
+        side: "RIGHT",
+        line: 12,
+        startLine: null,
+      },
+    ],
+  },
+};
+
 const historySubmitted: PrReviewHistory = {
   kind: "pull-request-review",
   status: "submitted",
@@ -482,6 +514,9 @@ function PrReviewExample() {
               session={{ ...submitSession, session: "gallery-submit" }}
               onResult={setResult}
             />
+          </Variant>
+          <Variant label="Submit into a pending review" wide>
+            <Card session={pendingSubmitSession} onResult={setResult} />
           </Variant>
         </Variants>
       </LiveExample>

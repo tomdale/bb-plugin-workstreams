@@ -17,6 +17,7 @@ import {
 } from "../../domain/githubContext.ts";
 import {
   GhMissingError,
+  ghMayContact,
   type GhResult,
   type GhRunner,
 } from "../pullRequests/github.ts";
@@ -283,30 +284,21 @@ export async function readGitHubContext(
         results.set(url, failure(url, kind, message, retryAfterMs));
   };
 
-  if (hostname !== "github.com") {
-    // Check local gh auth before contacting any non-github.com hostname so
-    // non-GitHub URLs fail locally without sending credentials or traffic.
-    try {
-      const status = await run(
-        ["auth", "status", "--hostname", hostname],
-        "",
-        signal,
-      );
-      if (status.code !== 0) {
-        failAll("auth", describeFailure("auth", hostname, ""), null);
-        return urls.map((url) => results.get(url)!);
-      }
-    } catch (error) {
-      if (error instanceof GhMissingError)
-        failAll("gh_missing", error.message, null);
-      else
-        failAll(
-          "unavailable",
-          error instanceof Error ? error.message : "gh failed.",
-          null,
-        );
+  try {
+    if (!(await ghMayContact(run, hostname, signal))) {
+      failAll("auth", describeFailure("auth", hostname, ""), null);
       return urls.map((url) => results.get(url)!);
     }
+  } catch (error) {
+    if (error instanceof GhMissingError)
+      failAll("gh_missing", error.message, null);
+    else
+      failAll(
+        "unavailable",
+        error instanceof Error ? error.message : "gh failed.",
+        null,
+      );
+    return urls.map((url) => results.get(url)!);
   }
 
   let result: GhResult;
