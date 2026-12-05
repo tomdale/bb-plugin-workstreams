@@ -3,7 +3,10 @@ import {
   DocumentView,
   type DocumentInteractions,
 } from "../../src/app/postTurn/DocumentView";
-import type { BriefDocument } from "../../src/domain/postTurn/document";
+import type {
+  BriefDocument,
+  PlanDocument,
+} from "../../src/domain/postTurn/document";
 import { LiveExample, Variant, Variants } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
@@ -906,9 +909,112 @@ function TurnBriefExample() {
           </Variant>
         </Variants>
       </LiveExample>
+      <LiveExample
+        name="Approval plan sequence"
+        sources={[
+          "src/app/postTurn/DocumentView.tsx",
+          "src/app/styles.css",
+          "src/app/theme/tokens.css",
+        ]}
+      >
+        <Variants minWidth="100%">
+          <Variant label="Accented plan awaiting approval">
+            <div className="max-w-[700px]">
+              <DocumentView
+                document={rolloutPlan}
+                workstream={{
+                  name: "Core Storage",
+                  color: { hue: 47, level: 0 },
+                }}
+                original={{ label: "Original" }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+          <Variant label="Plan, narrow width (no workstream color)">
+            <div className="max-w-[360px]">
+              <DocumentView
+                document={rolloutPlan}
+                workstream={{ name: "Core Storage", color: null }}
+                original={{ label: "Original" }}
+                copy={COPY}
+              />
+            </div>
+          </Variant>
+        </Variants>
+      </LiveExample>
     </div>
   );
 }
+
+const rolloutPlan: PlanDocument = {
+  version: 1,
+  plan: {
+    title: "Move workspace preferences from JSON to SQLite",
+    summary:
+      "Prevent concurrent windows from overwriting shared preference keys while keeping one release of rollback compatibility.",
+    steps: [
+      {
+        title: "Create the preference table and dual-write helper",
+        detail: [
+          "Add a migration creating ",
+          { code: "ws_preferences" },
+          " with primary key ",
+          { code: "scope_key" },
+          ", JSON payload column ",
+          { code: "value_json" },
+          ", and monotonic ",
+          { code: "updated_at" },
+          ". Update ",
+          { code: "src/storage/prefs.ts" },
+          " so writes commit to SQLite first and mirror to ",
+          { code: "prefs.json" },
+          " for one release.",
+        ],
+      },
+      {
+        title: "Switch reads to SQLite with one-time backfill",
+        detail: [
+          "On startup in ",
+          { code: "src/server/boot.ts" },
+          ", copy existing keys from ",
+          { code: "prefs.json" },
+          " inside a single transaction when ",
+          { code: "ws_preferences" },
+          " is empty, then read exclusively from SQLite.",
+        ],
+      },
+      {
+        title: "Verify concurrent writes and remove legacy fallback",
+        detail: [
+          "Run ",
+          { code: "npm test -- tests/storage/prefs.test.ts" },
+          " with two simulated writers, confirm zero lost updates, and remove ",
+          { code: "prefs.json" },
+          " mirroring in the following minor release.",
+        ],
+      },
+    ],
+    risks: [
+      [
+        "Downgrading after step 2 reads the last mirrored ",
+        { code: "prefs.json" },
+        " snapshot instead of newer SQLite writes.",
+      ],
+    ],
+    notes: [
+      {
+        label: "Alternative",
+        text: "Advisory file locks on JSON avoid a migration, but still race across network-mounted home directories.",
+      },
+    ],
+    replies: [
+      "Skip the JSON mirror",
+      "What if backfill fails?",
+      "Keep both for two releases",
+    ],
+  },
+};
 
 export const briefExample: GalleryExample = {
   id: "turn-brief",

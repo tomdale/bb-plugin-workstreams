@@ -532,6 +532,7 @@ describe("plan documents", () => {
     options: {
       outcome?: Outcome;
       refuse?: string;
+      color?: { hue: number; level: number } | null;
     } = {},
   ) {
     let outcome: Outcome = options.outcome ?? null;
@@ -540,7 +541,7 @@ describe("plan documents", () => {
       items: [
         {
           messageId: T1,
-          workstream: { name: "Workstreams", color: null },
+          workstream: { name: "Workstreams", color: options.color ?? null },
           document: SETTINGS_PLAN,
           outcome,
         },
@@ -610,6 +611,37 @@ describe("plan documents", () => {
     expect(replies(target).map((button) => button.textContent)).toEqual(
       SETTINGS_PLAN.plan.replies,
     );
+  });
+
+  it("styles the plan masthead, step sequence, and sections with Turn Brief typography and workstream accent", async () => {
+    const { target } = mountPlan({ color: { hue: 47, level: 0 } });
+    await waitFor(() => expect(plan(target)).not.toBeNull());
+    const view = plan(target)!;
+    expect(view.hasAttribute("data-ws-accented")).toBe(true);
+    expect(view.className).toContain("ws-t-body");
+    expect(view.querySelector("[data-doc-plan-label]")?.className).toContain(
+      "ws-t-eyebrow",
+    );
+    expect(view.querySelector("h3")?.className).toContain("ws-t-h1");
+    expect(view.querySelector("h3")?.className).toContain("--ws-brief-ws");
+    expect(
+      view.querySelector('[data-doc-path="plan.summary"]')?.className,
+    ).toContain("ws-t-lead");
+    expect(
+      view.querySelector('[data-doc-path="plan.summary"]')?.className,
+    ).toContain("text-foreground");
+    const firstStep = view.querySelector('[data-doc-path="plan.steps[0]"]')!;
+    expect(firstStep.querySelector("p.ws-t-h3")?.textContent).toBe(
+      "Add SQLite storage",
+    );
+    expect(firstStep.querySelector("p.ws-t-detail")?.textContent).toContain(
+      "ws_setting",
+    );
+    expect(firstStep.querySelector("p.ws-t-detail")?.className).not.toContain(
+      "leading-4",
+    );
+    expect(firstStep.querySelector("div")?.className).toContain("max-w-[58ch]");
+    expect(view.querySelector("h4")?.className).toContain("ws-t-h2");
   });
 
   it("approves through the server and removes the replies", async () => {

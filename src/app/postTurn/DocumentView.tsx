@@ -3301,7 +3301,7 @@ function CopyButton({ copy }: { copy: DocumentCopy }) {
     <button
       type="button"
       onClick={copy.onClick}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] leading-[18px] text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      className="ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
     >
       {copy.icon}
       {copy.label}
@@ -3322,32 +3322,41 @@ function PlanSection({
   return (
     <section
       {...{ [PATH]: path }}
-      className="border-t border-border pt-3.5 pb-4"
+      className="border-t border-border/60 pt-4 pb-4"
     >
-      <h4 className="m-0 mb-2 text-[13px] font-semibold leading-4">{title}</h4>
+      <h4 className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
+        {title}
+      </h4>
       {children}
     </section>
   );
 }
 
 /**
- * A plan awaiting approval, drawn without the document surface: the Plan
- * label, its title and summary, numbered steps, risks, notes, and Approve, all
- * at a reading measure, then the suggested replies across the full width.
- * Once the plan is answered, Approve gives way to a sent line or is disabled,
- * and the replies to the one that was sent or to nothing.
+ * A plan awaiting approval, drawn directly on BB's thread canvas with the Turn
+ * Brief masthead and typography scale: the Plan eyebrow, workstream-accented
+ * title, summary, numbered steps, risks, notes, and Approve at the prose
+ * reading measure, then the suggested replies across the full width. Once the
+ * plan is answered, Approve gives way to a sent line or is disabled, and the
+ * replies to the one that was sent or to nothing.
  */
 function PlanView({
   plan,
+  workstream,
   copy,
   original,
   controls,
 }: {
   plan: Plan;
+  workstream: DocumentWorkstream | null;
   copy: DocumentCopy;
   original?: DocumentAction;
   controls?: PlanControls;
 }) {
+  const accented = Boolean(workstream?.color);
+  const style = (
+    workstream?.color ? workstreamColorStyle(workstream.color) : {}
+  ) as CSSProperties;
   const outcome = controls?.outcome ?? null;
   const sending = controls?.sending ?? null;
   const approved = outcome?.kind === "approved" || sending?.kind === "approve";
@@ -3364,57 +3373,73 @@ function PlanView({
     <section
       data-ws-document=""
       data-ws-plan=""
-      className="@container/plan min-w-0 text-[13px] leading-[21px] text-foreground [overflow-wrap:break-word]"
+      data-ws-accented={accented ? "" : undefined}
+      style={style}
+      className="ws-t-body @container/plan min-w-0 text-foreground [overflow-wrap:anywhere]"
     >
-      <div className="max-w-[420px]">
-        <header className="flex min-w-0 items-center gap-3">
-          <span className="min-w-0 flex-1 text-[13px] font-semibold leading-4">
+      <header
+        data-doc-plan-header=""
+        data-has-body=""
+        data-has-eyebrow=""
+        className="ws-brief-header pt-0 pb-4"
+      >
+        <div className="ws-brief-top-row mb-2 flex min-w-0 items-center gap-2.5">
+          <span
+            data-doc-plan-label=""
+            className="ws-t-eyebrow min-w-0 max-w-full shrink-0 truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Matches the Turn Brief inline uppercase eyebrow */
+          >
             Plan
           </span>
-          <div className="flex shrink-0 items-center gap-1">
+          <span
+            aria-hidden="true"
+            className="ws-brief-top-rule min-w-0 flex-1"
+          />
+          <div className="flex shrink-0 items-center gap-0.5">
             {original ? <HeaderAction action={original} /> : null}
             <CopyButton copy={copy} />
           </div>
-        </header>
+        </div>
         <h3
           {...{ [PATH]: "plan.title" }}
-          className="ws-t-h1 m-0 mt-2 mb-1.5 text-foreground [text-wrap:balance]"
+          className="ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]"
         >
           <Rich text={plan.title} />
         </h3>
         {plan.summary ? (
           <p
             {...{ [PATH]: "plan.summary" }}
-            className="ws-t-lead m-0 mb-5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+            className="ws-t-lead m-0 mt-2 max-w-[58ch] text-foreground [text-wrap:pretty]"
           >
             <Rich text={plan.summary} />
           </p>
         ) : null}
+      </header>
+      <div className="pt-4">
         <ol role="list" className="m-0 list-none p-0 pb-4">
           {plan.steps.map((step, i) => (
             <li
               key={i}
               {...{ [PATH]: `plan.steps[${i}]` }}
-              className="relative flex items-start gap-2.5 pb-4 last:pb-0"
+              className="relative flex items-start gap-3 pb-5 last:pb-0"
             >
               {i < plan.steps.length - 1 ? (
                 <span
                   aria-hidden
-                  className="absolute top-6 bottom-0 left-[11.5px] w-px bg-border"
+                  className="absolute top-6 bottom-0 left-[11.5px] w-px bg-(--ws-accent-hairline,var(--border))"
                 />
               ) : null}
               <span
                 aria-hidden
-                className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border text-[12px] leading-4 tabular-nums text-muted-foreground" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
+                className="ws-t-label flex size-6 shrink-0 items-center justify-center rounded-full border border-(--ws-accent-hairline,var(--border)) bg-(--ws-accent-surface,transparent) tabular-nums text-(--ws-brief-ws,var(--muted-foreground))" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
               >
                 {i + 1}
               </span>
-              <div className="min-w-0 flex-1 pt-0.5">
-                <p className="m-0 font-semibold [text-wrap:pretty]">
+              <div className="min-w-0 max-w-[58ch] flex-1 pt-0.5">
+                <p className="ws-t-h3 m-0 text-foreground [text-wrap:pretty]">
                   <Rich text={step.title} />
                 </p>
                 {step.detail ? (
-                  <p className="m-0 mt-1 text-[12px] leading-4 text-muted-foreground [text-wrap:pretty]">
+                  <p className="ws-t-detail m-0 mt-1 text-muted-foreground [text-wrap:pretty]">
                     <Rich text={step.detail} />
                   </p>
                 ) : null}
@@ -3424,9 +3449,9 @@ function PlanView({
         </ol>
         {plan.risks ? (
           <PlanSection title="Risks" path="plan.risks">
-            <ul className="m-0 list-disc space-y-1.5 pl-5">
+            <ul className="m-0 max-w-[58ch] list-disc space-y-1.5 pl-4 text-foreground marker:text-(--ws-brief-ws,var(--muted-foreground))">
               {plan.risks.map((risk, i) => (
-                <li key={i} className="[text-wrap:pretty]">
+                <li key={i} className="ws-t-body [text-wrap:pretty]">
                   <Rich text={risk} />
                 </li>
               ))}
@@ -3435,12 +3460,15 @@ function PlanView({
         ) : null}
         {plan.notes ? (
           <PlanSection title="Notes" path="plan.notes">
-            <div className="flex flex-col gap-2">
+            <div className="flex max-w-[58ch] flex-col gap-2">
               {plan.notes.map((note, i) => (
-                <p key={i} className="m-0 [text-wrap:pretty]">
+                <p
+                  key={i}
+                  className="ws-t-body m-0 text-foreground [text-wrap:pretty]"
+                >
                   {note.label ? (
                     <>
-                      <strong className="font-semibold">
+                      <strong className="font-semibold text-foreground">
                         <Rich text={note.label} />:
                       </strong>{" "}
                     </>
@@ -3455,7 +3483,7 @@ function PlanView({
           <p
             role="status"
             data-plan-approved=""
-            className="m-0 flex items-center gap-1.5 border-t border-border pt-4 text-[12px] leading-4 text-muted-foreground"
+            className="ws-t-detail m-0 flex items-center gap-1.5 border-t border-border/60 pt-4 text-muted-foreground"
           >
             <Glyph
               path={CHECK}
@@ -3464,24 +3492,21 @@ function PlanView({
             Approved
           </p>
         ) : outcome?.kind === "superseded" ? null : (
-          <div className="border-t border-border pt-4">
+          <div className="border-t border-border/60 pt-4">
             <Button
               type="button"
               size="sm"
               data-plan-approve=""
               disabled={controls ? !open || busy : undefined}
               onClick={controls?.onApprove}
-              className="h-8 px-3 text-[13px] font-semibold"
+              className="ws-t-control h-8 px-3 font-semibold"
             >
               Approve
             </Button>
           </div>
         )}
         {controls?.error ? (
-          <p
-            role="alert"
-            className="m-0 mt-2 text-[12px] leading-4 text-destructive"
-          >
+          <p role="alert" className="ws-t-detail m-0 mt-2 text-destructive">
             {controls.error}
           </p>
         ) : null}
@@ -3492,7 +3517,7 @@ function PlanView({
             role="status"
             aria-label={`Sent: ${sent}`}
             data-plan-sent=""
-            className="m-0 max-w-[85%] rounded-xl border border-border bg-surface-recessed px-3 py-2 [text-wrap:pretty]" /* slop-ok: 1 Tom approved the sent reply bubble in the plan design */
+            className="ws-t-body m-0 max-w-[85%] rounded-xl border border-border bg-surface-recessed px-3 py-2 [text-wrap:pretty]" /* slop-ok: 1 Tom approved the sent reply bubble in the plan design */
           >
             {sent}
           </p>
@@ -3512,7 +3537,7 @@ function PlanView({
               disabled={controls ? busy : undefined}
               onClick={() => controls?.onReply(reply)}
               {...{ [PATH]: `plan.replies[${i}]` }}
-              className="flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left text-[12px] leading-4 text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
+              className="ws-t-control flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left font-normal text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
             >
               <span className="min-w-0">{reply}</span>
               <Glyph
@@ -3561,6 +3586,7 @@ export function DocumentView({
     return (
       <PlanView
         plan={document.plan}
+        workstream={workstream}
         copy={copy}
         original={original}
         controls={plan}

@@ -1839,7 +1839,8 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 /* Workstream identity accent inside a Turn Brief: aliases --ws-accent from
    src/app/theme/tokens.css when assigned, leaving elements to fall back to
    neutral colors when the thread has no workstream. */
-[data-ws-brief][data-ws-accented] {
+[data-ws-brief][data-ws-accented],
+[data-ws-plan][data-ws-accented] {
   --ws-brief-ws: var(--ws-accent);
 }
 
@@ -1896,7 +1897,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     :has(> [data-testid="thread-unread-divider"])
   )
   + [data-timeline-row-id]
-  [data-ws-post-turn]:has([data-ws-brief]) {
+  [data-ws-post-turn]:has([data-ws-brief], [data-ws-plan]) {
   margin-top: 0;
 }
 :is(

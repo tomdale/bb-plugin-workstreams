@@ -937,18 +937,14 @@ function DocumentPanel({
       data-ws-post-turn=""
       // Briefs and plans align with BB's prose column (`px-2`).
       className={
-        brief
-          ? "mt-4 mb-2 px-2"
-          : isPlanDocument(item.document)
-            ? "mt-2 mb-2 px-2"
-            : "mt-1 mb-2"
+        brief || isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-1 mb-2"
       }
     >
       <Stack gap="block">
         <Stack
           gap="module"
           style={
-            brief && workstream?.color
+            (brief || isPlanDocument(item.document)) && workstream?.color
               ? (workstreamColorStyle(workstream.color) as React.CSSProperties)
               : undefined
           }
