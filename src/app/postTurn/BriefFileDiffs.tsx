@@ -297,7 +297,7 @@ export function useBriefFileDiffs(options: {
   }, [active, commitIndices, isLatestBrief, uncommittedIndex, workspaceRoot]);
 }
 
-function UnifiedPatchView({
+export function UnifiedPatchView({
   patch,
   filePath,
 }: {

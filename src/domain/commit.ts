@@ -7,8 +7,36 @@ import { z } from "zod";
 /** A 4–40 character hexadecimal commit SHA accepted by git and `bb--git`. */
 export const COMMIT_SHA_PATTERN = /^[0-9a-f]{4,40}$/i;
 
+export const COMMIT_FILE_CHANGE_KINDS = [
+  "added",
+  "modified",
+  "deleted",
+  "renamed",
+  "copied",
+  "type_changed",
+] as const;
+
+export const commitFileChangeSchema = z.object({
+  path: z.string().min(1).max(1000),
+  previousPath: z.string().min(1).max(1000).nullable().optional(),
+  changeKind: z.enum(COMMIT_FILE_CHANGE_KINDS),
+  additions: z.number().int().min(0),
+  deletions: z.number().int().min(0),
+  binary: z.boolean().optional(),
+  /** Optional unified patch (populated by the GitHub commit fallback). */
+  patch: z.string().max(40_000).nullable().optional(),
+});
+export type CommitFileChange = z.infer<typeof commitFileChangeSchema>;
+
+export const commitDiffstatSchema = z.object({
+  filesChanged: z.number().int().min(0),
+  additions: z.number().int().min(0),
+  deletions: z.number().int().min(0),
+});
+export type CommitDiffstat = z.infer<typeof commitDiffstatSchema>;
+
 export const commitMetadataSchema = z.object({
-  /** True when the commit exists in the workspace's git object store. */
+  /** True when the commit exists in the workspace's git object store or GitHub. */
   found: z.boolean(),
   /** Full 40-char SHA when found, otherwise the requested SHA. */
   sha: z.string().regex(COMMIT_SHA_PATTERN),
@@ -17,8 +45,16 @@ export const commitMetadataSchema = z.object({
   authorName: z.string().max(200).nullable(),
   authorDate: z.string().max(100).nullable(),
   parents: z.array(z.string().regex(COMMIT_SHA_PATTERN)).max(16),
-  /** Canonical GitHub commit page when the checkout's `origin` remote is GitHub. */
+  /** Canonical GitHub commit page when the checkout's `origin` remote is GitHub or fetched from GitHub. */
   githubUrl: z.string().url().max(2048).nullable(),
+  /** Where commit metadata was hydrated from. */
+  source: z.enum(["local", "github"]).optional(),
+  /** Aggregate diffstat across all changed files in the commit. */
+  stats: commitDiffstatSchema.nullable().optional(),
+  /** Bounded changed-file list with per-file diffstats (and optional patches for GitHub fallback). */
+  files: z.array(commitFileChangeSchema).max(60).optional(),
+  /** True when the commit touched more files than included in `files`. */
+  filesTruncated: z.boolean().optional(),
 });
 export type CommitMetadata = z.infer<typeof commitMetadataSchema>;
 

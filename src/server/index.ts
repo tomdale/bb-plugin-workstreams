@@ -49,6 +49,8 @@ import {
   type WorkstreamAssignment,
 } from "../domain/workstreams.ts";
 import { assignmentEvidence, threadEvidence } from "./evidence.ts";
+import type { CommitMetadata } from "../domain/commit.ts";
+import { parseGitHubCommitUrl } from "../domain/commitHash.ts";
 import { rpcContract, projectChoiceSchema } from "./contract.ts";
 import { hostContract } from "./inference/contract.ts";
 import { openDatabase } from "./db.ts";
@@ -290,6 +292,13 @@ export default async function plugin(bb: BbPluginApi) {
     if (persistent.length === 1) return persistent[0]!.id;
     return null;
   };
+  const githubCommitCache = new Map<
+    string,
+    { commit: CommitMetadata | null; expiresAt: number }
+  >();
+  const GITHUB_COMMIT_CACHE_TTL_MS = 10 * 60_000;
+  const GITHUB_COMMIT_CACHE_MAX = 100;
+
   const githubContext = new GitHubContextFetcher({
     host: githubContextHost,
     read: async (hostId, request, signal) =>
@@ -2840,25 +2849,69 @@ export default async function plugin(bb: BbPluginApi) {
         outcome: await planOutcomes.answer(threadId, messageId, answer),
       })),
     recapPrefs: async () => ({ prefs: loadRecapPrefs(db) }),
-    commitMetadata: async ({ environmentId, sha }) => {
-      try {
-        const environment = await bb.sdk.environments.get({ environmentId });
-        if (!environment.hostId || !environment.path) return { commit: null };
-        const machine = await bb.sdk.hosts.get({ hostId: environment.hostId });
-        if (
-          machine.status !== "connected" ||
-          machine.lifecycle.phase !== "active"
-        ) {
-          return { commit: null };
+    commitMetadata: async ({ environmentId, sha, url }) => {
+      let localCommit: CommitMetadata | null = null;
+      let preferredHostId: string | null = null;
+      if (environmentId) {
+        try {
+          const environment = await bb.sdk.environments.get({ environmentId });
+          if (environment.hostId && environment.path) {
+            preferredHostId = environment.hostId;
+            const machine = await bb.sdk.hosts.get({
+              hostId: environment.hostId,
+            });
+            if (
+              machine.status === "connected" &&
+              machine.lifecycle.phase === "active"
+            ) {
+              const res = await hostRpc.call(
+                "readCommitMetadata",
+                { workspacePath: environment.path, sha },
+                { hostId: environment.hostId, timeoutMs: 10_000 },
+              );
+              localCommit = res.commit;
+              if (localCommit?.found) return { commit: localCommit };
+            }
+          }
+        } catch {
+          // Fall through to optional GitHub fallback.
         }
-        return await hostRpc.call(
-          "readCommitMetadata",
-          { workspacePath: environment.path, sha },
-          { hostId: environment.hostId, timeoutMs: 10_000 },
-        );
-      } catch {
-        return { commit: null };
       }
+
+      const parsedUrl = url ? parseGitHubCommitUrl(url) : null;
+      if (parsedUrl) {
+        const cacheKey = parsedUrl.url.toLowerCase();
+        const now = Date.now();
+        const cached = githubCommitCache.get(cacheKey);
+        if (cached && cached.expiresAt > now) {
+          if (cached.commit) return { commit: cached.commit };
+          return { commit: localCommit };
+        }
+        try {
+          const hostId = await githubContextHost(preferredHostId);
+          if (hostId) {
+            const hostname = new URL(parsedUrl.url).hostname.toLowerCase();
+            const res = await hostRpc.call(
+              "readGitHubCommit",
+              { hostname, url: parsedUrl.url },
+              { hostId, timeoutMs: 10_000 },
+            );
+            if (githubCommitCache.size >= GITHUB_COMMIT_CACHE_MAX) {
+              const oldest = githubCommitCache.keys().next().value;
+              if (oldest !== undefined) githubCommitCache.delete(oldest);
+            }
+            githubCommitCache.set(cacheKey, {
+              commit: res.commit,
+              expiresAt: now + GITHUB_COMMIT_CACHE_TTL_MS,
+            });
+            if (res.commit?.found) return { commit: res.commit };
+          }
+        } catch {
+          // Fall back to local result (or null) when GitHub lookup fails.
+        }
+      }
+
+      return { commit: localCommit };
     },
     setRecapPrefs: async ({ patch }) => {
       const prefs = saveRecapPrefs(db, patch);

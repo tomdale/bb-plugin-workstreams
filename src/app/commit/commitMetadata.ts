@@ -1,8 +1,9 @@
 /**
- * Per-RPC on-demand cache of git commit metadata read through the existing
- * `commitMetadata` RPC. Popover bodies subscribe only while open, so closed
- * SHA chips issue no RPCs, re-hovers reuse cached results, and separate RPC
- * instances (such as independent test mounts) never share state.
+ * Per-RPC on-demand cache of git commit metadata read through the
+ * `commitMetadata` RPC (local git checkout first, with optional host `gh`
+ * fallback for GitHub commit URLs). Shared by `ShaPopover` and Turn Brief
+ * commit disclosures so hydrated commits are fetched once per RPC instance and
+ * independent test mounts never share state.
  */
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { useCallback, useSyncExternalStore } from "react";
@@ -24,8 +25,12 @@ const IDLE: CommitMetadataLookup = { status: "idle" };
 const LOADING: CommitMetadataLookup = { status: "loading" };
 const UNAVAILABLE: CommitMetadataLookup = { status: "ready", commit: null };
 
-function cacheKey(environmentId: string, sha: string): string {
-  return `${environmentId}\0${sha.trim().toLowerCase()}`;
+function cacheKey(
+  environmentId: string | null,
+  sha: string,
+  url?: string,
+): string {
+  return `${environmentId ?? ""}\0${sha.trim().toLowerCase()}\0${url ?? ""}`;
 }
 
 class CommitMetadataStore {
@@ -35,23 +40,28 @@ class CommitMetadataStore {
 
   constructor(private readonly rpc: Rpc) {}
 
-  snapshot(environmentId: string, sha: string): CommitMetadataLookup {
-    return this.cache.get(cacheKey(environmentId, sha)) ?? LOADING;
+  snapshot(
+    environmentId: string | null,
+    sha: string,
+    url?: string,
+  ): CommitMetadataLookup {
+    return this.cache.get(cacheKey(environmentId, sha, url)) ?? LOADING;
   }
 
   subscribe(
-    environmentId: string,
+    environmentId: string | null,
     sha: string,
+    url: string | undefined,
     listener: () => void,
   ): () => void {
-    const key = cacheKey(environmentId, sha);
+    const key = cacheKey(environmentId, sha, url);
     let set = this.listeners.get(key);
     if (!set) {
       set = new Set();
       this.listeners.set(key, set);
     }
     set.add(listener);
-    this.ensure(key, environmentId, sha.trim());
+    this.ensure(key, environmentId, sha.trim(), url);
     return () => {
       const current = this.listeners.get(key);
       if (!current) return;
@@ -60,10 +70,20 @@ class CommitMetadataStore {
     };
   }
 
-  private ensure(key: string, environmentId: string, sha: string): void {
+  private ensure(
+    key: string,
+    environmentId: string | null,
+    sha: string,
+    url?: string,
+  ): void {
     if (this.cache.has(key) || this.inFlight.has(key)) return;
     this.inFlight.add(key);
-    void this.rpc.call("commitMetadata", { environmentId, sha }).then(
+    const input = {
+      ...(environmentId ? { environmentId } : {}),
+      sha,
+      ...(url ? { url } : {}),
+    };
+    void this.rpc.call("commitMetadata", input).then(
       ({ commit }) => {
         this.inFlight.delete(key);
         this.cache.set(key, commit ? { status: "ready", commit } : UNAVAILABLE);
@@ -96,31 +116,31 @@ function storeFor(rpc: Rpc): CommitMetadataStore {
 }
 
 /**
- * Reads commit metadata for `(environmentId, sha)` on demand. Pass `null` for
- * `environmentId` when no workspace is available; no RPC is sent and `idle` is
- * returned immediately.
+ * Reads commit metadata for `(environmentId, sha, url)` on demand. When
+ * neither `environmentId` nor a GitHub `url` is supplied, no RPC is sent and
+ * `idle` is returned immediately.
  */
 export function useCommitMetadata(
   environmentId: string | null,
   sha: string,
+  url?: string,
 ): CommitMetadataLookup {
   const rpc = useRpc<RpcContract>();
   const store = storeFor(rpc);
   const trimmed = sha.trim();
-  const valid = Boolean(environmentId && COMMIT_SHA_PATTERN.test(trimmed));
+  const valid = Boolean(
+    (environmentId || url) && COMMIT_SHA_PATTERN.test(trimmed),
+  );
 
   const subscribe = useCallback(
     (listener: () => void) =>
-      valid && environmentId
-        ? store.subscribe(environmentId, trimmed, listener)
-        : () => {},
-    [store, valid, environmentId, trimmed],
+      valid ? store.subscribe(environmentId, trimmed, url, listener) : () => {},
+    [store, valid, environmentId, trimmed, url],
   );
 
   const getSnapshot = useCallback(
-    () =>
-      valid && environmentId ? store.snapshot(environmentId, trimmed) : IDLE,
-    [store, valid, environmentId, trimmed],
+    () => (valid ? store.snapshot(environmentId, trimmed, url) : IDLE),
+    [store, valid, environmentId, trimmed, url],
   );
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

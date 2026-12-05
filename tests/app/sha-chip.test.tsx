@@ -80,6 +80,40 @@ describe("Sha chip and popover", () => {
       authorDate: new Date(Date.now() - 8 * 60_000).toISOString(),
       parents: ["2d5b41a76ac0271c3b3500e813e58b0968e6b942"],
       githubUrl: `https://github.com/tomdale/bb-plugin-workstreams/commit/${fullSha}`,
+      source: "local",
+      stats: { filesChanged: 5, additions: 142, deletions: 18 },
+      files: [
+        {
+          path: "src/app/thread/ThreadChip.tsx",
+          changeKind: "added",
+          additions: 80,
+          deletions: 0,
+        },
+        {
+          path: "src/app/thread/ThreadPopover.tsx",
+          changeKind: "added",
+          additions: 40,
+          deletions: 0,
+        },
+        {
+          path: "src/app/styles.css",
+          changeKind: "modified",
+          additions: 22,
+          deletions: 4,
+        },
+        {
+          path: "src/app/page/ActivityThreadLink.tsx",
+          changeKind: "deleted",
+          additions: 0,
+          deletions: 14,
+        },
+        {
+          path: "README.md",
+          changeKind: "modified",
+          additions: 6,
+          deletions: 2,
+        },
+      ],
     };
     const commitMetadata = vi.fn(async () => ({ commit }));
     const openCommit = vi.fn(() => true);
@@ -120,6 +154,11 @@ describe("Sha chip and popover", () => {
     expect(popover.textContent).toContain("Tom Dale");
     expect(popover.textContent).toContain("8 minutes ago");
     expect(popover.textContent).toContain("Replace bordered pills");
+    expect(popover.textContent).toContain("5 files changed");
+    expect(popover.textContent).toContain("+142");
+    expect(popover.textContent).toContain("−18");
+    expect(popover.textContent).toContain("ThreadChip.tsx");
+    expect(popover.textContent).toContain("+1 more file");
     expect(popover.textContent).toContain(fullSha);
     expect(popover.textContent).toContain("Parent");
     expect(popover.textContent).toContain("2d5b41a");
@@ -306,9 +345,31 @@ describe("Sha chip and popover", () => {
     expect(openUrl).toHaveBeenCalledWith(githubUrl);
   });
 
-  it("opens GitHub commit links directly without issuing RPCs when no workspace is available", async () => {
+  it("hydrates GitHub commit links via GitHub fallback when no workspace is available, and falls back cleanly on null", async () => {
     const githubUrl = "https://github.com/acme/web/commit/e2b460a1b5cd";
-    const commitMetadata = vi.fn();
+    const commitMetadata = vi.fn(async () => ({
+      commit: {
+        found: true,
+        sha: "e2b460a1b5cd334e6106ca1fc76587d431ed729c",
+        subject: "Hydrated from GitHub",
+        body: "",
+        authorName: "Octocat",
+        authorDate: new Date(Date.now() - 3 * 60_000).toISOString(),
+        parents: [],
+        githubUrl,
+        source: "github" as const,
+        stats: { filesChanged: 1, additions: 9, deletions: 2 },
+        files: [
+          {
+            path: "src/index.ts",
+            changeKind: "modified" as const,
+            additions: 9,
+            deletions: 2,
+          },
+        ],
+      },
+    }));
+    const openCommit = vi.fn(() => true);
     const openUrl = vi.fn(() => true);
 
     const slot = renderSlot(
@@ -316,7 +377,7 @@ describe("Sha chip and popover", () => {
         component: () => (
           <CommitScopeProvider
             environmentId={null}
-            openCommit={null}
+            openCommit={openCommit}
             openUrl={openUrl}
           >
             <Sha sha="e2b460a1b5cd" url={githubUrl} repository="acme/web" />
@@ -331,12 +392,50 @@ describe("Sha chip and popover", () => {
     expect(chip.textContent).toBe("e2b460a");
     fireEvent.focus(chip);
     const popover = await screen.findByRole("tooltip");
-    expect(popover.textContent).toContain("acme/web");
-    expect(popover.textContent).toContain("e2b460a1b5cd");
-    expect(popover.textContent).toContain("Click to open on GitHub");
-    expect(commitMetadata).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(popover.textContent).toContain("Hydrated from GitHub");
+    });
+    expect(commitMetadata).toHaveBeenCalledWith({
+      sha: "e2b460a1b5cd",
+      url: githubUrl,
+    });
+    expect(popover.textContent).toContain("1 file changed");
+    expect(popover.textContent).toContain("index.ts");
 
+    // Clicking a GitHub-hydrated commit opens GitHub, not the local Commit tab.
     fireEvent.click(chip);
+    expect(openCommit).not.toHaveBeenCalled();
     expect(openUrl).toHaveBeenCalledWith(githubUrl);
+  });
+
+  it("falls back to Click to open on GitHub when GitHub hydration returns null", async () => {
+    const githubUrl = "https://github.com/acme/web/commit/9f8e7d6c5b4a";
+    const commitMetadata = vi.fn(async () => ({ commit: null }));
+    const openUrl = vi.fn(() => true);
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider
+            environmentId={null}
+            openCommit={null}
+            openUrl={openUrl}
+          >
+            <Sha sha="9f8e7d6c5b4a" url={githubUrl} repository="acme/web" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("link", { name: "Open commit 9f8e7d6c5b4a" });
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    await waitFor(() => {
+      expect(popover.textContent).toContain("Click to open on GitHub");
+    });
+    expect(popover.textContent).toContain("acme/web");
+    expect(popover.textContent).toContain("9f8e7d6c5b4a");
   });
 });

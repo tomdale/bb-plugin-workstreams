@@ -1236,13 +1236,15 @@ export const rpcContract = defineRpcContract({
     output: z.object({ removed: z.boolean() }),
   },
   /**
-   * Reads commit metadata (subject, body, author, date, parents, and GitHub
-   * URL from `origin`) for one commit in an environment's workspace.
+   * Reads commit metadata (subject, body, author, date, parents, diffstat,
+   * changed files, and GitHub URL) from an environment's local git checkout,
+   * falling back to GitHub via the host's `gh` CLI when a commit URL is given.
    */
   commitMetadata: {
     input: z.object({
-      environmentId: z.string().min(1),
+      environmentId: z.string().min(1).nullable().optional(),
       sha: z.string().regex(COMMIT_SHA_PATTERN),
+      url: z.string().url().max(2048).optional(),
     }),
     output: z.object({ commit: commitMetadataSchema.nullable() }),
   },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
 import {
+  extractBriefCommitPlacement,
   extractBriefDiffContext,
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
@@ -152,5 +153,57 @@ describe("shortDiffFileLabels", () => {
       "classify/prompt.ts",
     );
     expect(labels.get("eval/brief-cases.ts")).toBe("brief-cases.ts");
+  });
+});
+
+describe("extractBriefCommitPlacement", () => {
+  it("deduplicates prefix-matching SHAs, preserves GitHub URLs, and places row vs trailing commits", () => {
+    const fullSha = "a314086088e180a4078784ee25b912d7c525f2f6";
+    const ghUrl = `https://github.com/tomdale/bb-plugin-workstreams/commit/${fullSha}`;
+    const otherUrl = "https://github.com/acme/web/commit/4d5e6f7a9999";
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Landed a3140860 on main" },
+      lead: "Summary referencing only a short hash in the header.",
+      artifacts: [
+        { label: "Commit on GitHub", url: ghUrl },
+        { label: "Follow-up", url: otherUrl },
+      ],
+      modules: [
+        {
+          type: "rows",
+          title: "Changes",
+          items: [
+            {
+              label: "Chips",
+              text: ["Updated chip in ", { code: "a314086" }],
+            },
+            {
+              label: "Repeat",
+              text: "Same commit a3140860 should not duplicate.",
+            },
+          ],
+        },
+      ],
+    };
+
+    const placement = extractBriefCommitPlacement(brief);
+    expect(placement.byItem.get("modules[0].items[0]")).toEqual([
+      {
+        sha: fullSha,
+        url: ghUrl,
+        repository: "tomdale/bb-plugin-workstreams",
+      },
+    ]);
+    expect(placement.byItem.has("modules[0].items[1]")).toBe(false);
+    expect(placement.trailing).toEqual([
+      {
+        sha: "4d5e6f7a9999",
+        url: otherUrl,
+        repository: "acme/web",
+      },
+    ]);
+    expect(placement.all).toHaveLength(2);
   });
 });

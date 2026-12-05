@@ -371,3 +371,386 @@ export function shortDiffFileLabels(
 
   return new Map(unique.map((p) => [p, labelFor(p)]));
 }
+
+/** A commit reference discovered in a Turn Brief, carrying any GitHub URL it came from. */
+export type BriefCommitRef = {
+  readonly sha: string;
+  readonly url?: string;
+  readonly repository?: string;
+};
+
+/** Maximum distinct commits hydrated into inline disclosures per Turn Brief. */
+export const MAX_BRIEF_COMMIT_DISCLOSURES = 3;
+/** Maximum commit disclosures attached under a single row or list item. */
+export const MAX_ROW_COMMIT_DISCLOSURES = 2;
+
+const BARE_URL_IN_TEXT = /https?:\/\/[^\s<>()]+/g;
+const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
+
+function sameCommitSha(a: string, b: string): boolean {
+  return a === b || a.startsWith(b) || b.startsWith(a);
+}
+
+function upsertCommitRef(
+  list: BriefCommitRef[],
+  incoming: BriefCommitRef,
+): void {
+  const sha = incoming.sha.trim().toLowerCase();
+  if (!sha) return;
+  const idx = list.findIndex((entry) => sameCommitSha(entry.sha, sha));
+  if (idx === -1) {
+    list.push({
+      sha,
+      ...(incoming.url ? { url: incoming.url } : {}),
+      ...(incoming.repository ? { repository: incoming.repository } : {}),
+    });
+    return;
+  }
+  const prev = list[idx]!;
+  list[idx] = {
+    sha: sha.length > prev.sha.length ? sha : prev.sha,
+    ...(prev.url || incoming.url ? { url: prev.url ?? incoming.url } : {}),
+    ...(prev.repository || incoming.repository
+      ? { repository: prev.repository ?? incoming.repository }
+      : {}),
+  };
+}
+
+function scanPlainTextCommitRefs(text: string, out: BriefCommitRef[]): void {
+  for (const match of text.matchAll(BARE_URL_IN_TEXT)) {
+    const clean = match[0].replace(TRAILING_URL_PUNCT, "");
+    const commit = parseGitHubCommitUrl(clean);
+    if (commit) {
+      upsertCommitRef(out, {
+        sha: commit.sha,
+        url: commit.url,
+        repository: commit.repository,
+      });
+    }
+  }
+  for (const part of splitCommitHashes(text)) {
+    if (typeof part !== "string") {
+      upsertCommitRef(out, { sha: part.sha });
+    }
+  }
+}
+
+function visitRichTextCommitRefs(
+  value: RichText | undefined,
+  out: BriefCommitRef[],
+): void {
+  if (!value) return;
+  if (typeof value === "string") {
+    scanPlainTextCommitRefs(value, out);
+    return;
+  }
+  for (const span of value) {
+    if (typeof span === "string") {
+      scanPlainTextCommitRefs(span, out);
+      continue;
+    }
+    if ("code" in span) {
+      const trimmed = span.code.trim();
+      if (isCommitHash(trimmed)) upsertCommitRef(out, { sha: trimmed });
+      continue;
+    }
+    if ("url" in span) {
+      const commit = parseGitHubCommitUrl(span.url);
+      if (commit) {
+        upsertCommitRef(out, {
+          sha: commit.sha,
+          url: commit.url,
+          repository: commit.repository,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Extracts unique commit references (SHAs and GitHub commit URLs) from one or
+ * more `RichText` values, merging prefix-matching SHAs to keep full hashes and
+ * GitHub URLs.
+ */
+export function extractRichTextCommitRefs(
+  values: readonly (RichText | undefined)[],
+): BriefCommitRef[] {
+  const out: BriefCommitRef[] = [];
+  for (const value of values) visitRichTextCommitRefs(value, out);
+  return out;
+}
+
+export type BriefCommitPlacement = {
+  /** Keyed by `${blockOrModulePath}.items[${itemIndex}]` for `rows` and `list` items. */
+  readonly byItem: ReadonlyMap<string, readonly BriefCommitRef[]>;
+  /** Cited commits not placed under any `rows` or `list` item. */
+  readonly trailing: readonly BriefCommitRef[];
+  /** All placed commits across the brief (capped at `MAX_BRIEF_COMMIT_DISCLOSURES`). */
+  readonly all: readonly BriefCommitRef[];
+};
+
+function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
+  switch (mod.type) {
+    case "rows":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const item of mod.items) {
+        visitRichTextCommitRefs(item.label, out);
+        visitRichTextCommitRefs(item.text, out);
+        visitRichTextCommitRefs(item.detail, out);
+      }
+      break;
+    case "list":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const item of mod.items) {
+        const parts = listItemParts(item);
+        visitRichTextCommitRefs(parts.text, out);
+        visitRichTextCommitRefs(parts.detail, out);
+      }
+      break;
+    case "findings":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const item of mod.items) {
+        visitRichTextCommitRefs(item.summary, out);
+        visitRichTextCommitRefs(item.glance, out);
+        visitRichTextCommitRefs(item.detail, out);
+        visitRichTextCommitRefs(item.action, out);
+      }
+      break;
+    case "checks":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const item of mod.items) {
+        visitRichTextCommitRefs(item.name, out);
+        visitRichTextCommitRefs(item.detail, out);
+      }
+      break;
+    case "comparison":
+      visitRichTextCommitRefs(mod.title, out);
+      visitRichTextCommitRefs(mod.note, out);
+      for (const row of mod.rows) {
+        for (const cell of row.cells) {
+          if (typeof cell !== "number") visitRichTextCommitRefs(cell, out);
+        }
+      }
+      break;
+    case "caveat":
+      visitRichTextCommitRefs(mod.title, out);
+      visitRichTextCommitRefs(mod.text, out);
+      break;
+    case "review":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const item of mod.items) visitRichTextCommitRefs(item, out);
+      break;
+    case "discussion":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const p of mod.paragraphs) visitRichTextCommitRefs(p, out);
+      break;
+    case "links":
+      for (const item of mod.items) {
+        if ("url" in item) {
+          const commit = parseGitHubCommitUrl(item.url);
+          if (commit) {
+            upsertCommitRef(out, {
+              sha: commit.sha,
+              url: commit.url,
+              repository: commit.repository,
+            });
+          }
+        }
+      }
+      break;
+    case "excerpt":
+    case "images":
+    case "slack":
+    case "pull_request":
+      break;
+  }
+}
+
+/**
+ * Computes deterministic, deduplicated placement for collapsed git-hydrated
+ * commit disclosures across a Turn Brief (v2 `modules` or v1 `blocks`). Each
+ * unique commit appears at most once: on the first `rows` or `list` item that
+ * cites it, or in `trailing` if cited only in the header, artifacts, links, or
+ * other modules.
+ */
+export function extractBriefCommitPlacement(
+  document: EnhancedDocument,
+): BriefCommitPlacement {
+  const merged: BriefCommitRef[] = [];
+  const itemCandidates: Array<{ key: string; refs: BriefCommitRef[] }> = [];
+
+  if (isBriefDocument(document)) {
+    visitRichTextCommitRefs(document.verdict?.headline, merged);
+    visitRichTextCommitRefs(document.lead, merged);
+    for (const point of document.leadPoints ?? []) {
+      visitRichTextCommitRefs(point, merged);
+    }
+    for (const artifact of document.artifacts ?? []) {
+      if ("url" in artifact) {
+        const commit = parseGitHubCommitUrl(artifact.url);
+        if (commit) {
+          upsertCommitRef(merged, {
+            sha: commit.sha,
+            url: commit.url,
+            repository: commit.repository,
+          });
+        }
+      }
+    }
+    document.modules.forEach((mod, modIndex) => {
+      visitModuleCommitRefs(mod, merged);
+      if (mod.type === "rows") {
+        mod.items.forEach((item, itemIndex) => {
+          const refs = extractRichTextCommitRefs([
+            item.label,
+            item.text,
+            item.detail,
+          ]);
+          if (refs.length > 0) {
+            itemCandidates.push({
+              key: `modules[${modIndex}].items[${itemIndex}]`,
+              refs,
+            });
+          }
+        });
+      } else if (mod.type === "list") {
+        mod.items.forEach((item, itemIndex) => {
+          const parts = listItemParts(item);
+          const refs = extractRichTextCommitRefs([parts.text, parts.detail]);
+          if (refs.length > 0) {
+            itemCandidates.push({
+              key: `modules[${modIndex}].items[${itemIndex}]`,
+              refs,
+            });
+          }
+        });
+      }
+    });
+  } else if ("blocks" in document) {
+    const visitBlocks = (
+      blocks: typeof document.blocks,
+      prefix: string,
+    ): void => {
+      blocks.forEach((block, blockIndex) => {
+        const at = `${prefix}[${blockIndex}]`;
+        switch (block.type) {
+          case "rows":
+            visitRichTextCommitRefs(block.title, merged);
+            block.items.forEach((item, itemIndex) => {
+              const refs = extractRichTextCommitRefs([
+                item.label,
+                item.text,
+                item.detail,
+              ]);
+              for (const ref of refs) upsertCommitRef(merged, ref);
+              if (refs.length > 0) {
+                itemCandidates.push({
+                  key: `${at}.items[${itemIndex}]`,
+                  refs,
+                });
+              }
+            });
+            break;
+          case "list":
+            block.items.forEach((item, itemIndex) => {
+              const parts = listItemParts(item);
+              const refs = extractRichTextCommitRefs([
+                parts.text,
+                parts.detail,
+              ]);
+              for (const ref of refs) upsertCommitRef(merged, ref);
+              if (refs.length > 0) {
+                itemCandidates.push({
+                  key: `${at}.items[${itemIndex}]`,
+                  refs,
+                });
+              }
+            });
+            break;
+          case "links":
+            for (const item of block.items) {
+              if ("url" in item) {
+                const commit = parseGitHubCommitUrl(item.url);
+                if (commit) {
+                  upsertCommitRef(merged, {
+                    sha: commit.sha,
+                    url: commit.url,
+                    repository: commit.repository,
+                  });
+                }
+              }
+            }
+            break;
+          case "callout":
+            visitRichTextCommitRefs(block.title, merged);
+            visitRichTextCommitRefs(block.text, merged);
+            break;
+          case "paragraph":
+          case "note":
+            visitRichTextCommitRefs(block.text, merged);
+            break;
+          case "checks":
+            visitRichTextCommitRefs(block.title, merged);
+            for (const item of block.items) {
+              visitRichTextCommitRefs(item.name, merged);
+              visitRichTextCommitRefs(item.detail, merged);
+            }
+            break;
+          case "table":
+            visitRichTextCommitRefs(block.title, merged);
+            visitRichTextCommitRefs(block.caption, merged);
+            for (const row of block.rows) {
+              for (const cell of row) {
+                if (typeof cell !== "number")
+                  visitRichTextCommitRefs(cell, merged);
+              }
+            }
+            break;
+          case "section":
+            visitRichTextCommitRefs(block.title, merged);
+            visitBlocks(block.blocks, `${at}.blocks`);
+            break;
+          case "code":
+            break;
+        }
+      });
+    };
+    visitBlocks(document.blocks, "blocks");
+  }
+
+  const canonicalOf = (sha: string): BriefCommitRef | undefined =>
+    merged.find((entry) => sameCommitSha(entry.sha, sha));
+
+  const byItem = new Map<string, BriefCommitRef[]>();
+  const placed: BriefCommitRef[] = [];
+  const isPlaced = (sha: string) =>
+    placed.some((entry) => sameCommitSha(entry.sha, sha));
+
+  for (const candidate of itemCandidates) {
+    if (placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES) break;
+    const itemRefs: BriefCommitRef[] = [];
+    for (const ref of candidate.refs) {
+      if (
+        itemRefs.length >= MAX_ROW_COMMIT_DISCLOSURES ||
+        placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES
+      ) {
+        break;
+      }
+      const canonical = canonicalOf(ref.sha) ?? ref;
+      if (isPlaced(canonical.sha)) continue;
+      placed.push(canonical);
+      itemRefs.push(canonical);
+    }
+    if (itemRefs.length > 0) byItem.set(candidate.key, itemRefs);
+  }
+
+  const trailing: BriefCommitRef[] = [];
+  for (const ref of merged) {
+    if (placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES) break;
+    if (isPlaced(ref.sha)) continue;
+    placed.push(ref);
+    trailing.push(ref);
+  }
+
+  return { byItem, trailing, all: placed };
+}

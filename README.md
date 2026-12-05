@@ -904,13 +904,14 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   with both letters and digits) and GitHub commit URLs (`/commit/<sha>` or
   `/pull/<number>/commits/<sha>`, bare or Markdown links) render as shortened
   `7`-character commit chips. Hovering or focusing a commit chip loads its
-  subject, author, date, full SHA, body excerpt, and parents on demand when a
-  workspace is available, or shows the hash with a GitHub or copy hint
-  otherwise. Clicking a commit chip opens Workstreams' Commit side-panel tab
-  with commit details, diffs from `bb--git`, a Copy SHA button, and a GitHub
-  link when `origin` points to GitHub; without a Git workspace (or when a linked
-  commit is missing locally), clicking opens the GitHub URL or copies the full
-  hash.
+  subject, author, date, diffstat, changed files, full SHA, body excerpt, and
+  parents on demand from local Git (falling back to the host's `gh` CLI for
+  GitHub commit links missing locally), or shows the hash with a GitHub or copy
+  hint when neither source is available. Clicking a commit chip opens
+  Workstreams' Commit side-panel tab with commit details, diffs from `bb--git`,
+  a Copy SHA button, and a GitHub link when `origin` points to GitHub; without a
+  Git workspace (or when a linked commit is missing locally), clicking opens the
+  GitHub URL or copies the full hash.
 - **Next actions:** Up to `3` follow-up actions. After completed work and
   factual answers, agents surface concrete follow-ups, gaps or limits worth
   addressing, and unresolved optional improvements as self-contained actions,
@@ -1013,7 +1014,13 @@ it is on:
   (or in the working tree on the thread's latest brief), Workstreams attaches a
   collapsed **Diff** toggle with the file's diffstat underneath that item; when
   you expand it, Workstreams reads the file's unified patch from `bb--git` and
-  draws it inline with syntax highlighting. GitHub pull request references use
+  draws it inline with syntax highlighting. Likewise, when a brief cites a
+  commit resolvable in local Git or through the host's `gh` CLI for a GitHub
+  commit URL, Workstreams attaches a collapsed commit toggle showing the short
+  SHA, subject, file count, and diffstat; expanding it reveals the commit
+  details, Copy SHA, Commit tab and GitHub links, and changed files whose
+  unified patches expand inline with syntax highlighting. GitHub pull request
+  references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the brief
   (`#number` in the thread's primary repository and `repo#number` across

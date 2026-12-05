@@ -187,6 +187,7 @@ export type DocumentInteractions = {
   prLookup?: PullRequestLookupScope;
   file?: (props: DocumentFileLinkProps) => ReactNode;
   fileDiff?: (props: DocumentFileDiffProps) => ReactNode;
+  commitDisclosure?: (placementKey: string | "trailing") => ReactNode;
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
   imageSrc?: (file: string) => string | null;
@@ -540,6 +541,7 @@ function Rows({
               item.text,
               item.detail,
             ])}
+            {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
           </KeyValueRow>
         ))}
       </KeyValueList>
@@ -1120,6 +1122,7 @@ function ListModule({
                 </div>
               ) : null}
               {renderInlineFileDiffs(interactions, [parts.text, parts.detail])}
+              {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
             </li>
           );
         })}
@@ -3120,9 +3123,11 @@ function BriefView({
   const style = (
     workstream?.color ? workstreamColorStyle(workstream.color) : {}
   ) as CSSProperties;
+  const interactions = useContext(DocumentInteractionsContext);
   const label = document.verdict?.label?.trim() || null;
   const headline = document.verdict?.headline ?? null;
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
+  const trailingCommits = interactions?.commitDisclosure?.("trailing") ?? null;
   const hasBody = document.modules.length > 0 || showArtifacts;
   const hasTopRow = Boolean(label || original);
   return (
@@ -3201,10 +3206,13 @@ function BriefView({
           className="ws-brief-body pt-4"
         >
           <BriefModules modules={document.modules} />
+          {trailingCommits}
           {showArtifacts && document.artifacts ? (
             <BriefArtifactLinks artifacts={document.artifacts} />
           ) : null}
         </Stack>
+      ) : trailingCommits ? (
+        <div className="pt-2 empty:hidden">{trailingCommits}</div>
       ) : null}
     </section>
   );
@@ -3441,6 +3449,11 @@ function PlanView({
   );
 }
 
+function DocumentTrailingCommits() {
+  const interactions = useContext(DocumentInteractionsContext);
+  return <>{interactions?.commitDisclosure?.("trailing") ?? null}</>;
+}
+
 export function DocumentView({
   document,
   workstream,
@@ -3498,6 +3511,7 @@ export function DocumentView({
         className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
       >
         <Blocks blocks={document.blocks} path="blocks" depth={0} />
+        <DocumentTrailingCommits />
       </div>
     </section>
   );

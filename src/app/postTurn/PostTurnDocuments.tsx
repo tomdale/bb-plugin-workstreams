@@ -110,6 +110,8 @@ import {
 } from "./briefScroll.ts";
 import { useThreadWorkspace } from "./workspace.ts";
 import { useDockedTurn } from "./useDockedTurn.ts";
+import { extractBriefCommitPlacement } from "../../domain/postTurn/fileDiffs.ts";
+import { BriefCommitDisclosures } from "./BriefCommitDisclosures.tsx";
 import { BriefRowFileDiffs, useBriefFileDiffs } from "./BriefFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
@@ -649,6 +651,14 @@ function DocumentPanel({
     workspaceRoot: files?.root ?? null,
     isLatestBrief,
   });
+  const commitPlacement = useMemo(
+    () => extractBriefCommitPlacement(item.document),
+    [item.document],
+  );
+  const canHydrateCommits =
+    commitPlacement.all.length > 0 &&
+    (Boolean(environmentId) ||
+      commitPlacement.all.some((commit) => Boolean(commit.url)));
   const interactions = useMemo<DocumentInteractions>(
     () => ({
       thread: drawThread,
@@ -712,6 +722,24 @@ function DocumentPanel({
               />
             )
           : undefined,
+      commitDisclosure: canHydrateCommits
+        ? (placementKey: string | "trailing") => {
+            const commits =
+              placementKey === "trailing"
+                ? commitPlacement.trailing
+                : commitPlacement.byItem.get(placementKey);
+            if (!commits || commits.length === 0) return null;
+            return (
+              <BriefCommitDisclosures
+                commits={commits}
+                environmentId={environmentId}
+                threadId={threadId}
+                openCommit={openCommit}
+                openUrl={(url) => openThreadUrl(threadId, url)}
+              />
+            );
+          }
+        : undefined,
       url: ({ url, label, chip }: DocumentUrlLinkProps) => (
         <UrlLink
           href={url}
@@ -730,6 +758,8 @@ function DocumentPanel({
       imageSrc: (file: string) => briefImageUrl(item.messageId, file),
     }),
     [
+      canHydrateCommits,
+      commitPlacement,
       environmentId,
       files,
       item.messageId,

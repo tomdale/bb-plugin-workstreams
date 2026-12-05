@@ -148,6 +148,21 @@ export const hostContract = defineRpcContract({
     }),
   },
   /**
+   * Reads commit metadata, diffstat, and bounded file patches from GitHub via
+   * the machine's `gh` CLI when a commit link is not in the local checkout.
+   */
+  readGitHubCommit: {
+    input: z
+      .object({
+        hostname: z.string().min(1).max(255),
+        url: z.string().url().max(2048),
+      })
+      .strict(),
+    output: z.object({
+      commit: commitMetadataSchema.nullable(),
+    }),
+  },
+  /**
    * Composes one enhanced response document on this machine via structured
    * output. The server validates the returned document again before storing it.
    */
