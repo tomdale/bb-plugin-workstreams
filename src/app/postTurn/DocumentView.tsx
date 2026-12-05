@@ -65,6 +65,7 @@ import {
   type GitHubBlock,
   type GitHubInline,
 } from "../../domain/postTurn/githubMarkdown.ts";
+import { parseInlineCode } from "../../domain/postTurn/inlineMarkdown.ts";
 import {
   buildExcerptDiffRows,
   resolveHighlightFamily,
@@ -3401,13 +3402,37 @@ function PlanSection({
   );
 }
 
+function PlanReplyText({ text }: { text: string }) {
+  const spans = parseInlineCode(text);
+  if (spans.length === 1 && typeof spans[0] === "string")
+    return <>{spans[0]}</>;
+  return (
+    <>
+      {spans.map((span, i) =>
+        typeof span === "string" ? (
+          <span key={i}>{span}</span>
+        ) : (
+          <code
+            key={i}
+            className="ws-t-code-dense rounded-sm bg-surface-recessed px-1 py-px [overflow-wrap:anywhere]"
+          >
+            {span.code}
+          </code>
+        ),
+      )}
+    </>
+  );
+}
+
 /**
  * A plan awaiting approval, drawn directly on BB's thread canvas with the Turn
  * Brief masthead and typography scale: the Plan eyebrow, workstream-accented
  * title, summary, numbered steps, risks, notes, and Approve at the prose
- * reading measure, then the suggested replies across the full width. Once the
- * plan is answered, Approve gives way to a sent line or is disabled, and the
- * replies to the one that was sent or to nothing.
+ * reading measure, then the suggested replies across the full width. Once
+ * approved, Approve becomes an inline Approved status and the replies
+ * disappear; once a suggested reply is sent or the plan is superseded, Approve
+ * and the replies disappear so BB's own user message below the plan is the
+ * only copy of the reply.
  */
 function PlanView({
   plan,
@@ -3429,12 +3454,7 @@ function PlanView({
   const outcome = controls?.outcome ?? null;
   const sending = controls?.sending ?? null;
   const approved = outcome?.kind === "approved" || sending?.kind === "approve";
-  const sent =
-    outcome?.kind === "replied"
-      ? outcome.message
-      : sending?.kind === "reply"
-        ? sending.message
-        : null;
+  const replied = outcome?.kind === "replied" || sending?.kind === "reply";
   const open = outcome === null;
   const busy = sending !== null;
   const replies = plan.replies ?? [];
@@ -3560,7 +3580,7 @@ function PlanView({
             />
             Approved
           </p>
-        ) : outcome?.kind === "superseded" ? null : (
+        ) : replied || outcome?.kind === "superseded" ? null : (
           <div className="border-t border-border/60 pt-4">
             <Button
               type="button"
@@ -3580,18 +3600,7 @@ function PlanView({
           </p>
         ) : null}
       </div>
-      {sent !== null ? (
-        <div className="mt-4 flex justify-end">
-          <p
-            role="status"
-            aria-label={`Sent: ${sent}`}
-            data-plan-sent=""
-            className="ws-t-body m-0 max-w-[85%] rounded-xl border border-border bg-surface-recessed px-3 py-2 [text-wrap:pretty]" /* slop-ok: 1 Tom approved the sent reply bubble in the plan design */
-          >
-            {sent}
-          </p>
-        </div>
-      ) : open && !approved && replies.length ? (
+      {open && !approved && !replied && replies.length ? (
         <div
           role="group"
           aria-label="Suggested replies"
@@ -3608,7 +3617,9 @@ function PlanView({
               {...{ [PATH]: `plan.replies[${i}]` }}
               className="ws-t-control flex min-h-[34px] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-dashed border-input py-1.5 pr-2 pl-2.5 text-left font-normal text-foreground hover:border-solid hover:border-border hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:border-dashed disabled:hover:border-input disabled:hover:bg-transparent" /* slop-ok: 1 Tom approved dashed reply drafts in the plan design */
             >
-              <span className="min-w-0">{reply}</span>
+              <span className="min-w-0">
+                <PlanReplyText text={reply} />
+              </span>
               <Glyph
                 path={CHEVRON_UP}
                 className="h-3 w-3 shrink-0 text-muted-foreground"

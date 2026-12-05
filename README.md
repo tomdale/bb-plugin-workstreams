@@ -1063,11 +1063,11 @@ it is on:
   plan leaves out effort estimates and deadlines; the original response keeps
   them. Below the plan, up to four suggested replies (questions, or changes to
   the plan) span the full width. **Approve** sends `Approved.` to the thread as
-  your message, and the replies disappear; a reply sends its own text, stays
-  shown as the sent message, and disables **Approve**. A plan takes one answer,
-  shared by every pane, and only while it is current: once you or another thread
-  sends the thread a message, its **Approve** and replies are gone. Waiting
-  checks leave it open.
+  your message, and the replies disappear; clicking a reply sends its text as
+  your message and hides **Approve** and the remaining replies. A plan takes one
+  answer, shared by every pane, and only while it is current: once you or
+  another thread sends the thread a message, its **Approve** and replies are
+  gone. Waiting checks leave it open.
 
 A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
 and declarative headline), an optional plain-English context sentence with

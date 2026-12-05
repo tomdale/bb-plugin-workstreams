@@ -69,6 +69,73 @@ function parseLinkTarget(label: string, rawTarget: string): TextSpan | null {
   };
 }
 
+export type InlineCodeSpan = string | { code: string };
+
+/**
+ * Scans an inline backtick code span starting at `start` (where `input[start] === "\`"`).
+ * Returns the parsed code text and next index, or the opening delimiter as literal text
+ * when no matching closing delimiter appears on the same line.
+ */
+function scanCodeSpan(
+  input: string,
+  start: number,
+): { code: string; end: number } | { literal: string; end: number } {
+  const n = input.length;
+  let ticks = 1;
+  while (start + ticks < n && input[start + ticks] === "`") ticks++;
+  const delim = "`".repeat(ticks);
+  const close = input.indexOf(delim, start + ticks);
+  if (close !== -1) {
+    let code = input.slice(start + ticks, close);
+    if (
+      ticks > 1 &&
+      code.startsWith(" ") &&
+      code.endsWith(" ") &&
+      code.trim().length > 0
+    )
+      code = code.slice(1, -1);
+    if (code.length > 0 && !code.includes("\n"))
+      return { code, end: close + ticks };
+  }
+  return { literal: delim, end: start + ticks };
+}
+
+/**
+ * Splits a string into literal text and inline `` `code` `` spans only.
+ * Links and all other Markdown remain literal text, making it safe inside
+ * interactive buttons such as plan suggested replies.
+ */
+export function parseInlineCode(input: string): InlineCodeSpan[] {
+  const spans: InlineCodeSpan[] = [];
+  let literal = "";
+  const flush = () => {
+    if (literal) {
+      spans.push(literal);
+      literal = "";
+    }
+  };
+  let i = 0;
+  const n = input.length;
+  while (i < n) {
+    const ch = input[i]!;
+    if (ch === "`") {
+      const scanned = scanCodeSpan(input, i);
+      if ("code" in scanned) {
+        flush();
+        spans.push({ code: scanned.code });
+      } else {
+        literal += scanned.literal;
+      }
+      i = scanned.end;
+      continue;
+    }
+    literal += ch;
+    i++;
+  }
+  flush();
+  return spans;
+}
+
 /**
  * Converts a string containing `` `code` `` and `[label](target)` into a
  * canonical `RichText` value (a plain string when no spans are present, or an
@@ -88,28 +155,14 @@ export function parseInlineMarkdown(input: string): RichText {
   while (i < n) {
     const ch = input[i]!;
     if (ch === "`") {
-      let ticks = 1;
-      while (i + ticks < n && input[i + ticks] === "`") ticks++;
-      const delim = "`".repeat(ticks);
-      const close = input.indexOf(delim, i + ticks);
-      if (close !== -1) {
-        let code = input.slice(i + ticks, close);
-        if (
-          ticks > 1 &&
-          code.startsWith(" ") &&
-          code.endsWith(" ") &&
-          code.trim().length > 0
-        )
-          code = code.slice(1, -1);
-        if (code.length > 0 && !code.includes("\n")) {
-          flush();
-          spans.push({ code });
-          i = close + ticks;
-          continue;
-        }
+      const scanned = scanCodeSpan(input, i);
+      if ("code" in scanned) {
+        flush();
+        spans.push({ code: scanned.code });
+      } else {
+        literal += scanned.literal;
       }
-      literal += delim;
-      i += ticks;
+      i = scanned.end;
       continue;
     }
     if (ch === "[") {

@@ -533,6 +533,7 @@ describe("plan documents", () => {
       outcome?: Outcome;
       refuse?: string;
       color?: { hue: number; level: number } | null;
+      document?: typeof SETTINGS_PLAN;
     } = {},
   ) {
     let outcome: Outcome = options.outcome ?? null;
@@ -542,7 +543,7 @@ describe("plan documents", () => {
         {
           messageId: T1,
           workstream: { name: "Workstreams", color: options.color ?? null },
-          document: SETTINGS_PLAN,
+          document: options.document ?? SETTINGS_PLAN,
           outcome,
         },
       ],
@@ -663,7 +664,7 @@ describe("plan documents", () => {
   });
 
   it.each(SETTINGS_PLAN.plan.replies!.map((reply) => [reply]))(
-    "sends %s and keeps it as the sent message, disabling Approve",
+    "sends %s and hides Approve and suggested replies without a duplicate sent bubble",
     async (reply) => {
       const { target, presentation_answer } = mountPlan();
       await waitFor(() => expect(replies(target)).toHaveLength(4));
@@ -676,25 +677,57 @@ describe("plan documents", () => {
           }),
         ),
       );
-      const sent = target.querySelector("[data-plan-sent]")!;
-      expect(sent.textContent).toBe(reply);
-      expect(sent.getAttribute("role")).toBe("status");
+      expect(target.querySelector("[data-plan-sent]")).toBeNull();
       expect(replies(target)).toHaveLength(0);
-      expect(approve(target)!.disabled).toBe(true);
-      fireEvent.click(approve(target)!);
+      expect(approve(target)).toBeNull();
       expect(presentation_answer).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("renders inline code spans in suggested replies while sending the exact original text", async () => {
+    const replyWithCode =
+      "Keep `ws_setting` dual-writes for two releases instead.";
+    const { target, presentation_answer } = mountPlan({
+      document: {
+        version: 1,
+        plan: {
+          ...SETTINGS_PLAN.plan,
+          replies: [replyWithCode],
+        },
+      },
+    });
+    await waitFor(() => expect(replies(target)).toHaveLength(1));
+    const button = replies(target)[0]!;
+    expect(button.textContent).toBe(
+      "Keep ws_setting dual-writes for two releases instead.",
+    );
+    expect(button.textContent).not.toContain("`");
+    const code = button.querySelector("code");
+    expect(code).not.toBeNull();
+    expect(code!.textContent).toBe("ws_setting");
+
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(presentation_answer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageId: T1,
+          answer: { kind: "reply", message: replyWithCode },
+        }),
+      ),
+    );
+    expect(target.querySelector("[data-plan-sent]")).toBeNull();
+    expect(approve(target)).toBeNull();
+    expect(replies(target)).toHaveLength(0);
+  });
 
   it("draws a stored outcome after a reload", async () => {
     const replied = mountPlan({
       outcome: { kind: "replied", message: "What if the copy fails?" },
     });
     await waitFor(() => expect(plan(replied.target)).not.toBeNull());
-    expect(replied.target.querySelector("[data-plan-sent]")!.textContent).toBe(
-      "What if the copy fails?",
-    );
-    expect(approve(replied.target)!.disabled).toBe(true);
+    expect(replied.target.querySelector("[data-plan-sent]")).toBeNull();
+    expect(approve(replied.target)).toBeNull();
+    expect(replies(replied.target)).toHaveLength(0);
     cleanup();
     document.body.innerHTML = "";
     const passed = mountPlan({ outcome: { kind: "superseded" } });

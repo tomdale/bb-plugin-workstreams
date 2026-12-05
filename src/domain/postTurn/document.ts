@@ -326,7 +326,8 @@ export type Block = BlockShape;
  * A plan that waits for the user's approval. It draws as its own form rather
  * than as blocks: numbered steps, then risks and notes, then Approve, with
  * the replies the user might send instead of approving beside it. Each reply
- * is the exact message a click sends, so it is plain text with no code spans.
+ * is the exact message a click sends; inline code spans render as code on the
+ * button while sending the original string.
  */
 const planSchema = z.strictObject({
   title: richText,

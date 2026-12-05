@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { validateDocument } from "../../src/domain/postTurn/document.ts";
-import { parseInlineMarkdown } from "../../src/domain/postTurn/inlineMarkdown.ts";
+import {
+  parseInlineCode,
+  parseInlineMarkdown,
+} from "../../src/domain/postTurn/inlineMarkdown.ts";
 import {
   normalizePresentationOutput,
   presentationOutputSchema,
@@ -74,6 +77,32 @@ describe("parseInlineMarkdown", () => {
     expect(parseInlineMarkdown("Unclosed `tick and [broken](link")).toBe(
       "Unclosed `tick and [broken](link",
     );
+  });
+});
+
+describe("parseInlineCode", () => {
+  it("splits inline backtick code spans while leaving links and other Markdown literal", () => {
+    expect(parseInlineCode("Plain reply.")).toEqual(["Plain reply."]);
+    expect(parseInlineCode("")).toEqual([]);
+    expect(
+      parseInlineCode(
+        "Keep `ws_setting` dual-writes for two releases instead.",
+      ),
+    ).toEqual([
+      "Keep ",
+      { code: "ws_setting" },
+      " dual-writes for two releases instead.",
+    ]);
+    expect(
+      parseInlineCode("Escaped ``a`b`` and [link](https://example.com)"),
+    ).toEqual([
+      "Escaped ",
+      { code: "a`b" },
+      " and [link](https://example.com)",
+    ]);
+    expect(parseInlineCode("Unclosed `tick stays literal")).toEqual([
+      "Unclosed `tick stays literal",
+    ]);
   });
 });
 
