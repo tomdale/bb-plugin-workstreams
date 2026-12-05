@@ -248,6 +248,11 @@
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
   --ws-gh-check-done: #1a7f37;
 
+  /* Turn Brief interactive finding row hover tint: lighter than --state-hover
+     (calibrated for compact buttons) for wide multi-line editorial rows
+     between hairline dividers. */
+  --ws-finding-hover: color-mix(in oklab, var(--foreground) 3.5%, transparent);
+
   /* Turn Brief typography scale — 13/20 reading body harmonized with BB's
      timeline prose (13px) and headings (18 / 15 / 13px) subordinate to the
      thread's sticky goal title, anchored to RecapCard's unchanged
@@ -453,6 +458,8 @@
   --ws-gh-label-fg: #8b949e;
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 7%, transparent);
   --ws-gh-check-done: #3fb950;
+
+  --ws-finding-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
 }
 
 /* Workstream accent tint ladder: derived from a workstream's --ws-color-light

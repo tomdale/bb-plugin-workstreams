@@ -651,6 +651,59 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
+    "keeps Turn Brief finding row hover flush with dividers and neutral in summary color",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      const gutterRow = page
+        .locator('[data-doc-findings] .ws-finding-row[data-interactive="true"]')
+        .first();
+      const markRow = page
+        .locator(
+          '[data-doc-findings] .ws-finding-mark-row[data-interactive="true"]',
+        )
+        .first();
+      await gutterRow.waitFor();
+      await markRow.waitFor();
+
+      for (const row of [gutterRow, markRow]) {
+        const before = await row.evaluate((el) => {
+          const summary = el.querySelector(".ws-t-body");
+          const chevron = el.querySelector('[aria-hidden="true"]:last-child');
+          return {
+            summaryColor: summary ? getComputedStyle(summary).color : null,
+            chevronColor: chevron ? getComputedStyle(chevron).color : null,
+          };
+        });
+        await row.hover();
+        await page.waitForTimeout(160);
+        const after = await row.evaluate((el) => {
+          const li = el.closest("li");
+          const rowRect = el.getBoundingClientRect();
+          const liRect = li?.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const summary = el.querySelector(".ws-t-body");
+          const chevron = el.querySelector('[aria-hidden="true"]:last-child');
+          return {
+            leftDelta: liRect ? Math.abs(rowRect.left - liRect.left) : 99,
+            rightDelta: liRect ? Math.abs(rowRect.right - liRect.right) : 99,
+            borderRadius: cs.borderRadius,
+            backgroundColor: cs.backgroundColor,
+            summaryColor: summary ? getComputedStyle(summary).color : null,
+            chevronColor: chevron ? getComputedStyle(chevron).color : null,
+          };
+        });
+        expect(after.leftDelta).toBeLessThanOrEqual(1);
+        expect(after.rightDelta).toBeLessThanOrEqual(1);
+        expect(after.borderRadius).toBe("0px");
+        expect(after.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        expect(after.summaryColor).toBe(before.summaryColor);
+        expect(after.chevronColor).toBe(after.summaryColor);
+      }
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
     "preserves Turn Brief typographic hierarchy across headline, module headings, body, discussion, and labels",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);

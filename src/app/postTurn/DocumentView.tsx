@@ -1233,7 +1233,7 @@ function FindingsModule({
             );
             const stackNode = (
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty] group-hover/finding-summary:text-(--ws-brief-ws,var(--ws-info-text))">
+                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
                   <Rich text={item.summary} />
                 </span>
                 {item.glance ? (
@@ -1246,7 +1246,7 @@ function FindingsModule({
             const chevronNode = (
               <span
                 aria-hidden="true"
-                className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/finding:rotate-90"
+                className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-[color,transform] duration-150 group-hover/finding-summary:text-foreground group-open/finding:rotate-90 group-open/finding:text-foreground"
               >
                 ›
               </span>
@@ -1304,7 +1304,7 @@ function FindingsModule({
                       <summary
                         data-trailing="true"
                         data-interactive="true"
-                        className="ws-finding-row group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                        className="ws-finding-row group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
                       >
                         {labelNode}
                         <span className="min-w-0">{stackNode}</span>
@@ -1366,7 +1366,7 @@ function FindingsModule({
                       mark={markNode}
                       trailing={trailingNode}
                       interactive
-                      className="group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
+                      className="ws-finding-mark-row group/finding-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden"
                     >
                       {stackNode}
                     </MarkRow>
@@ -1376,7 +1376,7 @@ function FindingsModule({
                   <MarkRow
                     mark={markNode}
                     trailing={trailingNode}
-                    className="py-2.5"
+                    className="ws-finding-mark-row py-2.5"
                   >
                     {stackNode}
                   </MarkRow>
