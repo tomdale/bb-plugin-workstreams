@@ -968,8 +968,6 @@ type RecapResponse = {
   dismissed: boolean;
   waitingCancelled: boolean;
   hasBrief?: boolean;
-  capped: boolean;
-  reminders: number;
   files: RecapFiles | null;
 };
 const EMPTY: RecapResponse = {
@@ -977,8 +975,6 @@ const EMPTY: RecapResponse = {
   dismissed: false,
   waitingCancelled: false,
   hasBrief: false,
-  capped: false,
-  reminders: 0,
   files: null,
 };
 
@@ -997,7 +993,7 @@ function rememberOptimisticDismiss(recapId: string, dismissed: boolean): void {
  * answers with, or null when the snapshot has none (not loaded yet, no recap,
  * or an archived or hidden thread). The snapshot marks a cancelled Waiting
  * recap on the recap itself; `recap_get` reports that beside the recap. The
- * workspace location and reminder state come only from `recap_get`.
+ * workspace location comes only from `recap_get`.
  */
 function useSnapshotRecap(threadId: string | null): RecapResponse | null {
   // Two narrow selections: the recap keeps its identity across snapshots that
@@ -1962,7 +1958,6 @@ export function RecapCard() {
   const {
     recap,
     dismissed,
-    capped,
     files,
     waitingCancelled,
     hasBrief,
@@ -2316,16 +2311,6 @@ export function RecapCard() {
               Show recap
             </Button>
           </div>
-        ) : null}
-        {!frame && available && capped ? (
-          <p
-            role="status"
-            className="mx-auto mb-3 w-full max-w-4xl px-1 text-center text-xs text-muted-foreground"
-            style={FIRST}
-          >
-            No recap recorded. Automatic continuation is paused. Send a message
-            to continue the thread.
-          </p>
         ) : null}
       </div>
     </CommitScopeProvider>

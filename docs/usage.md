@@ -87,21 +87,21 @@ request, reported cost or not. Reaching a threshold counts (`used >= cap`), so
 the call that crosses a cap is the last one let through. Below a cap the guard
 throttles and delays nothing.
 
-A reached cap pauses every Workstreams model call: the Inference calls on both
-the gateway and worker paths, enhanced-response composition, debug threads, and
-recap reminders. Calls already in flight finish, and your agents' own turns
-continue. Workstreams work that asks no model carries on too: moving threads
-yourself, snoozes, a recap an agent reports, the organizer's layout pass,
-pruning categories after a departure, and a composer draft that names its
-workstream.
+A reached cap pauses every Workstreams model call and automated thread wake: the
+Inference calls on both the gateway and worker paths, enhanced-response
+composition, debug threads, waiting checks, and pull request watch wakes. Calls
+already in flight finish, and your agents' own turns continue. Workstreams work
+that asks no model carries on too: moving threads yourself, snoozes, a recap an
+agent reports, the organizer's layout pass, pruning categories after a
+departure, and a composer draft that names its workstream.
 
 A refused call counts as never asked. It writes no trace, ledger row, Activity
 entry, or failure, moves no thread, and leaves stored analysis, workstreams,
-categories, and waiting suggestions as they were. It uses no retry attempt and
-no reminder. An action you started (a replay, **Suggest changes**, a debug
-thread, **Automatic**, a drop into a group) reports the pause instead. The
-composer makes no new workstream suggestion during a pause, and its **Debug**
-disclosure gives the reason.
+categories, and waiting suggestions as they were. It uses no retry attempt. An
+action you started (a replay, **Suggest changes**, a debug thread,
+**Automatic**, a drop into a group) reports the pause instead. The composer
+makes no new workstream suggestion during a pause, and its **Debug** disclosure
+gives the reason.
 
 A pause ends when the window resets, when you resume, or when the cap is raised
 or turned off. While paused the guard looks again at the next local midnight or

@@ -14,7 +14,7 @@ import {
   type AssistantMessageRef,
 } from "../../domain/postTurn/message.ts";
 import { subagentEnvelope } from "../../domain/subagentDelivery.ts";
-import { inputText, isSubstantiveRequest } from "../requests.ts";
+import { inputText, isSubstantiveRequest, isUserRequest } from "../requests.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -30,14 +30,31 @@ export type FinalMessage = AssistantMessageRef & {
   /** Earlier same-turn assistant message IDs whose prose was absorbed into `composeText`. */
   absorbedMessageIds?: readonly string[];
   seq: number;
-  /** The `client/turn/requested` prompt that initiated this turn, when found. */
+  /**
+   * The user-facing prompt this turn is answering. When the turn was started
+   * by a synthetic, system, or agent-only plugin request, falls back to the
+   * latest real user request before this turn.
+   */
   userPrompt?: string | null;
+  /**
+   * The raw text of the synthetic/plugin/system `client/turn/requested` event
+   * that triggered this turn, when one did.
+   */
+  triggerPrompt?: string | null;
+  /** True when the turn was initiated by a synthetic, system, or agent-only request. */
+  isSyntheticTurn?: boolean;
   /** Substantive human requests in this thread up to this turn, oldest first. */
   recentRequests?: readonly string[];
   /** Root-level tool names completed during this turn. */
   turnTools?: readonly string[];
   /** True when this turn is the thread's first root turn. */
   isFirstTurn?: boolean;
+  /**
+   * True when this turn is a synthetic or implicit continuation of the
+   * thread's single opening user request (no second user request arrived yet),
+   * so opening trigger cards still attach if the first turn got no brief.
+   */
+  isOpeningContinuation?: boolean;
 };
 
 const INTERACTIVE_CARD_TOOLS = new Set([
@@ -49,6 +66,8 @@ const INTERACTIVE_CARD_TOOLS = new Set([
 
 const TOOL_CALLBACK_PREFIX =
   /^Your earlier \S+ tool call (?:has finished|failed)\b/;
+
+type InputBlock = { type?: string; text?: string; visibility?: string };
 
 const isOrientationRequest = (text: string) =>
   isSubstantiveRequest(text) &&
@@ -78,6 +97,8 @@ type LooseEvent = {
   data?: {
     parentToolCallId?: string;
     status?: string;
+    initiator?: string;
+    systemMessageKind?: string;
     input?: unknown;
     item?: {
       type?: string;
@@ -88,6 +109,38 @@ type LooseEvent = {
     };
   };
 };
+
+/**
+ * True when a `client/turn/requested` event is a synthetic trigger rather than
+ * a visible user prompt: a system initiator, a labeled BB system message
+ * (directory switch, tool callback, child outcome), an all-`agent-only` plugin
+ * wake/continuation, or a known internal/callback/subagent envelope.
+ */
+export function isSyntheticTurnRequest(event: LooseEvent): boolean {
+  const data = event.data;
+  if (!data) return false;
+  if (data.initiator === "system") return true;
+  if (
+    typeof data.systemMessageKind === "string" &&
+    data.systemMessageKind !== "unlabeled"
+  ) {
+    return true;
+  }
+  const blocks = Array.isArray(data.input) ? (data.input as InputBlock[]) : [];
+  if (
+    blocks.length > 0 &&
+    blocks.every((block) => block?.visibility === "agent-only")
+  ) {
+    return true;
+  }
+  const text = inputText(data.input);
+  if (!text) return false;
+  return (
+    !isUserRequest(text) ||
+    TOOL_CALLBACK_PREFIX.test(text.trim()) ||
+    subagentEnvelope(text) !== null
+  );
+}
 
 const turnOf = (event: LooseEvent) =>
   event.scope?.kind === "turn" ? (event.scope.turnId ?? null) : null;
@@ -280,16 +333,34 @@ export async function findFinalMessage(
       event.seq < started.seq! &&
       event.seq > previousRootSeq,
   );
-  const userPrompt = matchedRequest
-    ? inputText(matchedRequest.data?.input) || null
-    : null;
-  const substantive = requests
-    .filter(
-      (event) =>
-        event.type === "client/turn/requested" &&
-        typeof event.seq === "number" &&
-        event.seq < started.seq!,
-    )
+  const isSyntheticTurn = matchedRequest
+    ? isSyntheticTurnRequest(matchedRequest)
+    : false;
+  const triggerPrompt =
+    isSyntheticTurn && matchedRequest
+      ? inputText(matchedRequest.data?.input) || null
+      : null;
+  const userRequestsBefore = requests.filter(
+    (event) =>
+      event.type === "client/turn/requested" &&
+      typeof event.seq === "number" &&
+      event.seq < started.seq! &&
+      !isSyntheticTurnRequest(event) &&
+      inputText(event.data?.input).length > 0,
+  );
+  const userPrompt =
+    matchedRequest && !isSyntheticTurn
+      ? inputText(matchedRequest.data?.input) || null
+      : userRequestsBefore[0]
+        ? inputText(userRequestsBefore[0].data?.input) || null
+        : null;
+  const isOpeningContinuation =
+    !isFirstTurn &&
+    (isSyntheticTurn || !matchedRequest) &&
+    starts.length < Number(TURN_WINDOW) &&
+    requests.length < Number(TURN_WINDOW) &&
+    userRequestsBefore.length === 1;
+  const substantive = [...userRequestsBefore]
     .reverse()
     .map((event) => inputText(event.data?.input))
     .filter(isOrientationRequest);
@@ -315,9 +386,12 @@ export async function findFinalMessage(
       ...(absorbedMessageIds !== undefined ? { absorbedMessageIds } : {}),
       seq: final.seq,
       ...(userPrompt !== null ? { userPrompt } : {}),
+      ...(triggerPrompt !== null ? { triggerPrompt } : {}),
+      ...(isSyntheticTurn ? { isSyntheticTurn: true } : {}),
       ...(recentRequests.length > 0 ? { recentRequests } : {}),
       ...(turnTools.length > 0 ? { turnTools } : {}),
       ...(isFirstTurn ? { isFirstTurn: true } : {}),
+      ...(isOpeningContinuation ? { isOpeningContinuation: true } : {}),
     },
   };
 }

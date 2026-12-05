@@ -1,29 +1,15 @@
 /*
- * Agent recaps: the recap tool, its per-thread store, and the
- * bounded reminders that ask an agent for a recap when a turn ends without
- * one.
+ * Agent recaps: the recap tool, its per-thread store, and waiting checks that
+ * wake a thread when a reported async task or pull request settles.
  *
  * A recap belongs to the turn that reported it. Any fresh input clears it, so
- * a stored recap always describes the thread's latest turn. A pending question
- * card also ends a turn properly; it stores no recap.
+ * a stored recap always describes the thread's latest turn.
  *
- * BB applies a tool set only when it constructs a provider session, and
- * `configure` can't tell a session start from a turn submit. So reminders go
- * only to threads eligible for recap reporting: threads created since agents
- * started getting it, and threads whose agent has called the recap tool. A fork
- * continues its source's session, so eligibility dates from the first thread in
- * its fork chain.
- *
- * BB reports turn completion as an observation, not a veto: the turn's final
- * reply is already visible when a reminder asks for the recap. Reminders
- * carry an epoch and a token that `message.dispatch` checks, so input that
- * arrives first cancels a stale reminder.
- *
- * A reminder or a waiting check starts a turn in the user's thread, which
- * spends on that thread's model. Each asks the spend guard first and leaves a
- * usage row after. While a cap pauses calls nothing is sent and nothing is
- * reserved: the reminder budget and the waiting check stay as they were, and
- * `sendDeferred` sends what was held back once calls resume.
+ * A waiting check starts a turn in the user's thread, which spends on that
+ * thread's model. It asks the spend guard first and leaves a usage row after.
+ * While a cap pauses calls nothing is sent and nothing is reserved: the
+ * waiting check stays as it was, and `sendDeferred` sends what was held back
+ * once calls resume.
  */
 import { randomUUID } from "node:crypto";
 import type {
@@ -32,7 +18,6 @@ import type {
 } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
-  RECAP_REMINDER,
   RECAP_INSTRUCTIONS,
   RECAP_TOOL,
   RECAP_TOOL_DESCRIPTION,
@@ -49,7 +34,6 @@ import type { UsageSource, UsageStatus } from "../domain/usage.ts";
 import { MAX_WATCHDOG_EXTENSIONS } from "../domain/waitingWatchdog.ts";
 import type { Database } from "./db.ts";
 import { UserError } from "./service.ts";
-import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
 import { SpendCapError } from "./spendGuard.ts";
 import { ToolLoopGuard } from "./toolLoopGuard.ts";
 import { isPrivateWorkstreamsInput } from "./internalDispatch.ts";
@@ -59,17 +43,11 @@ import type { WaitingWatchdogService } from "./waitingWatchdog.ts";
 type Row = {
   thread_id: string;
   epoch: number;
-  intercepts: number;
-  checked_seq: number;
   accepted_turn: string | null;
   recap: string | null;
   dismissed: number;
   enrolled: number;
-  capped: number;
-  reminder_token: string | null;
   input_key: string | null;
-  /** The thread's agent has called the recap tool. */
-  proven: number;
   waiting_nudged: number;
   waiting_cancelled: number;
   waiting_next_at: number | null;
@@ -79,30 +57,6 @@ type Row = {
 const COMPACT_COMMAND = /^\/compact(?:\s|$)/i;
 
 const PR_WAKE_GRACE_MS = 5 * 60_000;
-const REMINDER_MARKER = /^\[Workstreams recap ([a-f0-9-]+) (\d+) (\d+)\]/;
-const reminderSchema = z.object({
-  recapReminder: z.object({
-    epoch: z.number().int(),
-    completedSeq: z.number().int(),
-    token: z.string().uuid(),
-  }),
-});
-
-/** Interactions that put a question to the user and end the turn properly. */
-function asksUser(
-  interaction: {
-    payload: { kind: string };
-    origin?: { kind: string; pluginId?: string; rendererId?: string } | null;
-  },
-  pluginId: string,
-): boolean {
-  return (
-    interaction.payload.kind === "user_question" ||
-    (interaction.origin?.kind === "plugin" &&
-      interaction.origin.pluginId === pluginId &&
-      interaction.origin.rendererId === ASK_USER_QUESTION_RENDERER_ID)
-  );
-}
 
 /**
  * The stored recap as clients read it: a Waiting recap whose status check was
@@ -124,8 +78,7 @@ export class AgentRecaps {
   >();
   private readonly waitingInFlight = new Set<string>();
   private readonly waitingChecks = new Set<Promise<void>>();
-  /** Threads whose reminder or waiting check a spend cap held back. */
-  private readonly heldReminders = new Set<string>();
+  /** Threads whose waiting check a spend cap held back. */
   private readonly heldWaiting = new Set<string>();
   /**
    * Whether each thread's turns are guarded against tool loops: recaps are
@@ -140,9 +93,7 @@ export class AgentRecaps {
       bb: BbPluginApi;
       db: Database;
       prefs: () => RecapPrefs;
-      /** See `recapToolSince` in recapPrefs.ts. */
-      since: () => number;
-      /** Asked before a reminder or waiting check is sent, and told after. */
+      /** Asked before a waiting check is sent, and told after. */
       usage: UsageGate;
       /** Optional server-side watchdog for awaited agents and tracked PRs. */
       watchdog?: WaitingWatchdogService;
@@ -164,12 +115,6 @@ export class AgentRecaps {
         const guarded = deps.prefs().required && row?.enrolled === 1;
         this.guarded.set(threadId, guarded);
         return guarded;
-      },
-      onLoop: (threadId) => {
-        deps.db
-          .prepare("UPDATE ws_agent_recap SET capped = 1 WHERE thread_id = ?")
-          .run(threadId);
-        deps.onChange(threadId);
       },
     });
   }
@@ -202,9 +147,6 @@ export class AgentRecaps {
       execute: async (input, ctx) => {
         const validated = recapInputSchema.parse(withHeadline(input));
         const epoch = this.row(ctx.threadId).epoch;
-        this.deps.db
-          .prepare("UPDATE ws_agent_recap SET proven = 1 WHERE thread_id = ?")
-          .run(ctx.threadId);
         const turnId = await this.latestTurn(ctx.threadId, ctx.signal);
         const recap = toRecap(validated, {
           id: randomUUID(),
@@ -246,8 +188,8 @@ export class AgentRecaps {
   }
 
   /**
-   * The `message.dispatch` decision for a reminder this class sent, or null
-   * for any other input, which clears the thread's recap.
+   * The `message.dispatch` decision for a waiting check this class sent, or
+   * null for any other input, which clears the thread's recap.
    */
   async onDispatch(ctx: MessageDispatchHookContext) {
     const mayHaveMarker =
@@ -289,43 +231,8 @@ export class AgentRecaps {
       this.deps.onChange(ctx.thread.id);
       return { action: "proceed" } as const;
     }
-    const queued = mayHaveMarker ? REMINDER_MARKER.exec(ctx.input.text) : null;
-    const submitted =
-      ctx.experimental_submission?.pluginId === this.deps.bb.pluginId
-        ? reminderSchema.safeParse(ctx.experimental_submission.data)
-        : null;
-    if (queued || submitted?.success) {
-      // Submission metadata is transient; a queued retry keeps the marker in
-      // its text instead.
-      const marker = queued
-        ? {
-            token: queued[1]!,
-            epoch: Number(queued[2]),
-            completedSeq: Number(queued[3]),
-          }
-        : submitted!.data!.recapReminder;
-      const row = this.row(ctx.thread.id);
-      const current =
-        this.deps.prefs().required &&
-        row.enrolled === 1 &&
-        row.capped === 0 &&
-        ctx.thread.status === "idle" &&
-        ctx.thread.archivedAt === null &&
-        ctx.thread.visibility === "visible" &&
-        ctx.thread.queuedMessageCount <= ctx.queuedMessages.length &&
-        row.reminder_token === marker.token &&
-        row.epoch === marker.epoch &&
-        row.checked_seq === marker.completedSeq;
-      return current
-        ? ({ action: "proceed" } as const)
-        : ({
-            action: "reject",
-            message:
-              "Recap reminder cancelled because the conversation changed.",
-          } as const);
-    }
     // Bare `/compact` compacts context without running an agent turn; keep the
-    // prior recap intact instead of wiping it and triggering a reminder.
+    // prior recap intact instead of wiping it.
     if (
       ctx.queuedMessages.length === 0 &&
       COMPACT_COMMAND.test(ctx.input.text.trim())
@@ -341,49 +248,19 @@ export class AgentRecaps {
     return null;
   }
 
-  async onInteractionPending(
-    threadId: string,
-    interaction: Parameters<typeof asksUser>[0] & { turnId?: string | null },
-  ) {
-    if (
-      !this.row(threadId).enrolled ||
-      !asksUser(interaction, this.deps.bb.pluginId)
-    )
-      return;
-    const epoch = this.row(threadId).epoch;
-    // A plugin's form opened from a detached tool call has no turn of its own.
-    const turnId =
-      interaction.turnId ??
-      (await this.latestTurn(threadId, this.controller.signal).catch(
-        () => null,
-      ));
-    if (turnId) this.accept(threadId, epoch, turnId, null);
-    this.deps.onChange(threadId);
-  }
-
   /**
-   * A durable Workstreams interactive form opened during `turnId` without a
-   * native BB interaction waiter: mark the turn as properly ended and clear
-   * any stale recap from an earlier turn.
+   * Notifies listeners when a durable Workstreams interactive form opens so
+   * recap card surfaces stay synchronized.
    */
-  async onQuestionOpened(threadId: string, turnId: string | null) {
+  onQuestionOpened(threadId: string, _turnId?: string | null) {
     if (!this.row(threadId).enrolled) return;
-    const epoch = this.row(threadId).epoch;
-    const resolvedTurnId =
-      turnId ??
-      (await this.latestTurn(threadId, this.controller.signal).catch(
-        () => null,
-      ));
-    if (resolvedTurnId) this.accept(threadId, epoch, resolvedTurnId, null);
     this.deps.onChange(threadId);
   }
 
   /** Coalesces idle events per thread; a repeat during a check runs again. */
   onIdle(threadId: string): Promise<void> {
     this.loopGuard.forget(threadId);
-    // A capped turn's notice shows only once the thread is idle.
-    if (this.row(threadId).capped) this.deps.onChange(threadId);
-    return this.check(threadId);
+    return this.reconcileOnIdle(threadId);
   }
 
   /**
@@ -436,24 +313,21 @@ export class AgentRecaps {
   }
 
   /**
-   * Calls resumed after a spend cap: sends the reminders and waiting checks
-   * the cap held back, each still subject to every check it had to pass.
+   * Calls resumed after a spend cap: reschedules the waiting checks the cap
+   * held back, each still subject to every check it had to pass.
    */
   sendDeferred(): void {
     if (this.controller.signal.aborted) return;
-    const reminders = [...this.heldReminders];
     const waiting = [...this.heldWaiting];
-    this.heldReminders.clear();
     this.heldWaiting.clear();
-    for (const threadId of reminders) void this.check(threadId);
     for (const threadId of waiting) {
       const recap = this.get(threadId)?.recap;
       if (recap) this.scheduleWaiting(threadId, recap);
     }
   }
 
-  /** Runs the reminder check for a thread, one at a time per thread. */
-  private check(threadId: string): Promise<void> {
+  /** Reconciles waiting state on idle, one run at a time per thread. */
+  private reconcileOnIdle(threadId: string): Promise<void> {
     const running = this.pending.get(threadId);
     if (running) {
       this.repeat.add(threadId);
@@ -463,13 +337,12 @@ export class AgentRecaps {
       do {
         this.repeat.delete(threadId);
         await this.reconcileWaitingOnIdle(threadId);
-        await this.enforce(threadId);
       } while (this.repeat.has(threadId) && !this.controller.signal.aborted);
     })()
       .catch((error: unknown) => {
         if (!this.controller.signal.aborted)
           this.deps.bb.log.warn(
-            `Recap reminder failed for ${threadId}: ${String(error)}`,
+            `Waiting reconcile failed for ${threadId}: ${String(error)}`,
           );
       })
       .finally(() => {
@@ -493,7 +366,6 @@ export class AgentRecaps {
     this.cancelWaitingTimer(threadId);
     this.loopGuard.forget(threadId);
     this.guarded.delete(threadId);
-    this.heldReminders.delete(threadId);
     this.heldWaiting.delete(threadId);
     this.deps.db
       .prepare("DELETE FROM ws_agent_recap WHERE thread_id = ?")
@@ -576,16 +448,6 @@ export class AgentRecaps {
       if (recap) out[row.thread_id] = recap;
     }
     return out;
-  }
-
-  /** Whether reminders ran out for this thread's latest turn. */
-  capped(threadId: string): { capped: boolean; reminders: number } {
-    const row = this.row(threadId);
-    const { required } = this.deps.prefs();
-    return {
-      capped: required && row.capped === 1,
-      reminders: row.intercepts,
-    };
   }
 
   /**
@@ -675,71 +537,26 @@ export class AgentRecaps {
     return start.scope.turnId;
   }
 
-  /**
-   * Whether the thread's provider session may predate the recap tool. A fork
-   * carries on its source's session, so the session dates from the first
-   * thread in the fork chain. A chain that can't be read counts as predating.
-   */
-  private async sessionPredatesTool(
-    thread: {
-      createdAt: number;
-      originKind: string | null;
-      sourceThreadId: string | null;
-    },
-    signal: AbortSignal,
-  ): Promise<boolean> {
-    const since = this.deps.since();
-    let current = thread;
-    for (let depth = 0; depth < 16; depth++) {
-      if (current.createdAt < since) return true;
-      if (current.originKind !== "fork" || !current.sourceThreadId)
-        return false;
-      try {
-        current = await this.deps.bb.sdk.threads.get({
-          threadId: current.sourceThreadId,
-          signal,
-        });
-      } catch {
-        return true;
-      }
-    }
-    return true;
-  }
-
-  /** Records the turn's ending, unless fresh input arrived since `epoch`. */
+  /** Records the turn's recap, unless fresh input arrived since `epoch`. */
   private accept(
     threadId: string,
     epoch: number,
     turnId: string,
-    recap: Recap | null,
+    recap: Recap,
   ): boolean {
     return (
       this.deps.db
         .prepare(
-          `UPDATE ws_agent_recap SET accepted_turn = ?, capped = 0,
-             recap = COALESCE(?, recap),
-             waiting_nudged = CASE WHEN ? IS NULL THEN waiting_nudged ELSE 0 END,
-             waiting_cancelled = CASE WHEN ? IS NULL THEN waiting_cancelled ELSE 0 END,
-             waiting_next_at = CASE WHEN ? IS NULL THEN waiting_next_at ELSE NULL END,
-             waiting_checks = CASE WHEN ? IS NULL THEN waiting_checks ELSE 0 END,
-             dismissed = CASE WHEN ? IS NULL THEN dismissed ELSE 0 END
+          `UPDATE ws_agent_recap SET accepted_turn = ?, recap = ?,
+             waiting_nudged = 0, waiting_cancelled = 0,
+             waiting_next_at = NULL, waiting_checks = 0, dismissed = 0
            WHERE thread_id = ? AND epoch = ?`,
         )
-        .run(
-          turnId,
-          recap ? JSON.stringify(recap) : null,
-          recap ? 1 : null,
-          recap ? 1 : null,
-          recap ? 1 : null,
-          recap ? 1 : null,
-          recap ? 1 : null,
-          threadId,
-          epoch,
-        ).changes === 1
+        .run(turnId, JSON.stringify(recap), threadId, epoch).changes === 1
     );
   }
 
-  /** Fresh input: a new epoch, a fresh reminder budget, and no recap. */
+  /** Fresh input: a new epoch and no recap. */
   private reset(threadId: string, inputKey: string | null) {
     const row = this.row(threadId);
     // A queued group dispatches more than once; only its first attempt is new.
@@ -748,9 +565,9 @@ export class AgentRecaps {
     this.loopGuard.forget(threadId);
     this.deps.db
       .prepare(
-        `UPDATE ws_agent_recap SET epoch = epoch + 1, intercepts = 0, capped = 0,
+        `UPDATE ws_agent_recap SET epoch = epoch + 1,
            accepted_turn = NULL, recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0,
-           waiting_next_at = NULL, waiting_checks = 0, reminder_token = NULL, input_key = ?
+           waiting_next_at = NULL, waiting_checks = 0, input_key = ?
          WHERE thread_id = ?`,
       )
       .run(inputKey, threadId);
@@ -780,7 +597,7 @@ export class AgentRecaps {
    */
   private async startTurn(
     threadId: string,
-    source: "recap-reminder" | "waiting-check",
+    source: "waiting-check",
     send: () => Promise<unknown>,
   ): Promise<void> {
     const started = Date.now();
@@ -1109,190 +926,6 @@ export class AgentRecaps {
     } finally {
       this.waitingInFlight.delete(threadId);
     }
-  }
-
-  /**
-   * Turns that cannot or must not emit a recap: compaction-only `/compact`
-   * turns (no LLM step) and `update_environment_directory` handoff turns where
-   * BB immediately starts the next turn in the new directory.
-   */
-  private async turnSkipsRecap(
-    threadId: string,
-    turnId: string,
-    signal: AbortSignal,
-  ): Promise<boolean> {
-    const events = await this.deps.bb.sdk.threads.events
-      .list({
-        threadId,
-        types: [
-          "thread/compacted",
-          "system/operation",
-          "item/started",
-          "item/completed",
-          "turn/started",
-        ],
-        order: "desc",
-        limit: "30",
-        signal,
-      })
-      .catch(() => []);
-    let sawCompaction = false;
-    let sawAgentOutput = false;
-    for (const event of events) {
-      if (event.scope.kind !== "turn" || event.scope.turnId !== turnId)
-        continue;
-      if (event.type === "thread/compacted") {
-        sawCompaction = true;
-      } else if (event.type === "system/operation") {
-        const data = event.data as {
-          operation?: unknown;
-          status?: unknown;
-        } | null;
-        if (
-          data?.operation === "environment_directory_update" &&
-          data?.status === "completed"
-        )
-          return true;
-      } else if (event.type === "item/started") {
-        const item = (event.data as { item?: { type?: unknown } } | null)?.item;
-        if (item?.type === "contextCompaction") sawCompaction = true;
-      } else if (event.type === "item/completed") {
-        const item = (
-          event.data as {
-            item?: { type?: unknown; tool?: unknown; status?: unknown };
-          } | null
-        )?.item;
-        if (
-          item?.type === "toolCall" &&
-          item?.tool === "update_environment_directory" &&
-          item?.status !== "failed"
-        )
-          return true;
-        if (item?.type === "agentMessage" || item?.type === "toolCall")
-          sawAgentOutput = true;
-      }
-    }
-    return sawCompaction && !sawAgentOutput;
-  }
-
-  private async enforce(threadId: string) {
-    const { required, reminders } = this.deps.prefs();
-    // A durable question remains a valid turn ending after BB loses its waiter.
-    if (
-      this.deps.db
-        .prepare(
-          "SELECT 1 FROM ws_question WHERE thread_id = ? AND status IN ('pending', 'sending')",
-        )
-        .get(threadId)
-    )
-      return;
-    const row = this.row(threadId);
-    if (!required || reminders === 0 || !row.enrolled || row.capped) return;
-    const signal = this.controller.signal;
-    const sdk = this.deps.bb.sdk;
-    const [completed] = await sdk.threads.events.list({
-      threadId,
-      types: ["turn/completed"],
-      order: "desc",
-      limit: "1",
-      signal,
-    });
-    if (
-      !completed ||
-      completed.type !== "turn/completed" ||
-      completed.data.status !== "completed" ||
-      completed.scope.kind !== "turn" ||
-      completed.seq <= row.checked_seq
-    )
-      return;
-    if ((await this.latestTurn(threadId, signal)) !== completed.scope.turnId)
-      return;
-    if (row.accepted_turn === completed.scope.turnId) {
-      this.deps.db
-        .prepare(
-          "UPDATE ws_agent_recap SET checked_seq = ? WHERE thread_id = ?",
-        )
-        .run(completed.seq, threadId);
-      return;
-    }
-    if (await this.turnSkipsRecap(threadId, completed.scope.turnId, signal)) {
-      this.deps.db
-        .prepare(
-          "UPDATE ws_agent_recap SET checked_seq = ? WHERE thread_id = ?",
-        )
-        .run(completed.seq, threadId);
-      return;
-    }
-    const thread = await sdk.threads.get({ threadId, signal });
-    if (
-      thread.status !== "idle" ||
-      thread.archivedAt !== null ||
-      thread.visibility !== "visible" ||
-      thread.queuedMessageCount > 0 ||
-      signal.aborted
-    )
-      return;
-    // A session constructed before the tool existed can't call it.
-    if (!row.proven && (await this.sessionPredatesTool(thread, signal))) return;
-    // Asked before the reservation and only while a reminder is left to send:
-    // a paused reminder spends none of the budget, and a spent budget is
-    // still marked below.
-    if (
-      row.intercepts < reminders &&
-      !this.admitted(threadId, "recap-reminder", this.heldReminders)
-    )
-      return;
-    const token = randomUUID();
-    // Reserved before sending, so a reload or a repeated idle event can't
-    // refund a reminder.
-    const reserved =
-      this.deps.db
-        .prepare(
-          `UPDATE ws_agent_recap SET intercepts = intercepts + 1, checked_seq = ?, reminder_token = ?
-           WHERE thread_id = ? AND epoch = ? AND checked_seq < ? AND intercepts < ? AND enrolled = 1`,
-        )
-        .run(
-          completed.seq,
-          token,
-          threadId,
-          row.epoch,
-          completed.seq,
-          reminders,
-        ).changes === 1;
-    if (!reserved) {
-      this.deps.db
-        .prepare(
-          "UPDATE ws_agent_recap SET capped = 1, checked_seq = ? WHERE thread_id = ? AND epoch = ? AND intercepts >= ?",
-        )
-        .run(completed.seq, threadId, row.epoch, reminders);
-      this.deps.onChange(threadId);
-      return;
-    }
-    this.deps.onChange(threadId);
-    await this.startTurn(threadId, "recap-reminder", () =>
-      sdk.threads.send({
-        threadId,
-        mode: "start",
-        pluginSubmission: {
-          pluginId: this.deps.bb.pluginId,
-          data: {
-            recapReminder: {
-              epoch: row.epoch,
-              completedSeq: completed.seq,
-              token,
-            },
-          },
-        },
-        input: [
-          {
-            type: "text",
-            visibility: "agent-only",
-            text: `[Workstreams recap ${token} ${row.epoch} ${completed.seq}]\n${RECAP_REMINDER} Reminder ${row.intercepts + 1} of ${reminders}.`,
-            mentions: [],
-          },
-        ],
-      }),
-    );
   }
 }
 

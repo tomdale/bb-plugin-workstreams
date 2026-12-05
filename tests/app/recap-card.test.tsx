@@ -163,7 +163,6 @@ async function mount(
     composer?: { text?: string };
     recap?: Record<string, unknown> | null;
     hasBrief?: boolean;
-    capped?: boolean;
     files?: RecapFiles | null;
     archivable?: boolean;
     archiveStatus?: () =>
@@ -224,7 +223,6 @@ async function mount(
         recapPrefs: () => ({
           prefs: {
             required: true,
-            reminders: 3,
             layout: options.layout ?? "full",
           },
         }),
@@ -241,8 +239,6 @@ async function mount(
           dismissed,
           waitingCancelled,
           hasBrief: options.hasBrief ?? false,
-          capped: options.capped ?? false,
-          reminders: 3,
           files:
             options.files === undefined
               ? { environmentId: "env_1", root: "/work", hostId: "host_1" }
@@ -1529,15 +1525,6 @@ it("restores a dismissed recap without archiving", async () => {
   expect(slot.inspection.rpcCalls.some((c) => c.method === "archive")).toBe(
     false,
   );
-});
-
-it("says so when the agent ran out of reminders without a recap", async () => {
-  const slot = await mount({ recap: null, capped: true });
-  expect(
-    await slot.findByText(
-      /No recap recorded\. Automatic continuation is paused/,
-    ),
-  ).toBeTruthy();
 });
 
 it("lets a live question card supersede the recap", async () => {

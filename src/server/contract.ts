@@ -588,7 +588,7 @@ export const rpcContract = defineRpcContract({
   },
   /**
    * The recap card's contents: the agent's recap for the thread's latest
-   * turn, its dismissal state, and whether corrections ran out without one.
+   * turn and its dismissal state.
    */
   recap_get: {
     input: z.object({ threadId: z.string().min(1) }),
@@ -598,8 +598,6 @@ export const rpcContract = defineRpcContract({
       waitingCancelled: z.boolean(),
       /** True when a Canvas brief is stored for this recap's turn and briefs are enabled. */
       hasBrief: z.boolean().optional(),
-      capped: z.boolean(),
-      reminders: z.number(),
       /** The thread's workstream, for threads outside the `state` snapshot. */
       assignment: workstreamAssignmentSchema,
       /** Where the thread's files live, to resolve the recap's file links. */

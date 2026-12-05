@@ -61,16 +61,8 @@ async function world(
       recap: { id: string; state: string; latest: string[] } | null;
       dismissed: boolean;
       waitingCancelled: boolean;
-      capped: boolean;
-      reminders: number;
       files: RecapFiles | null;
     }>;
-  const reminders = () =>
-    w.sent.filter(
-      (send) =>
-        (send.pluginSubmission as { data?: { recapReminder?: unknown } })?.data
-          ?.recapReminder,
-    );
   return {
     w,
     thread,
@@ -79,7 +71,6 @@ async function world(
     idle,
     report,
     card,
-    reminders,
     configure,
   };
 }
@@ -379,18 +370,6 @@ describe("waiting status checks", () => {
 });
 
 describe("agent recaps", () => {
-  it("does not send recap corrections while a recovered question awaits an answer", async () => {
-    const s = await world();
-    s.w.bb.storage
-      .database()
-      .prepare(
-        "INSERT INTO ws_question (id, thread_id, payload, status) VALUES (?, ?, ?, 'pending')",
-      )
-      .run("question", "t1", "{}");
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-  });
   it("rejects incomplete state-specific input before recording a recap", async () => {
     const s = await world();
     s.w.turn("t1");
@@ -415,7 +394,7 @@ describe("agent recaps", () => {
         links: [],
       });
       await s.idle();
-      expect(s.reminders()).toHaveLength(0);
+      expect(s.w.sent).toHaveLength(0);
       expect((await s.card()).recap).toMatchObject({
         state: "complete",
         review: [],
@@ -431,8 +410,8 @@ describe("agent recaps", () => {
     },
   );
 
-  it("stops a live failing-tool loop and suppresses mandatory recap corrections", async () => {
-    const s = await world({ reminders: 0 });
+  it("stops a live failing-tool loop", async () => {
+    const s = await world();
     s.w.turn("t1");
     s.w.threads.set("t1", { ...s.thread(), status: "active" });
     let completed = false;
@@ -486,14 +465,9 @@ describe("agent recaps", () => {
     expect(s.w.harness.inspection.sdk.callsTo("threads.stop")).toHaveLength(1);
     completed = true;
     s.w.threads.set("t1", { ...s.thread(), status: "idle" });
-    expect((await s.card()).capped).toBe(true);
     await s.configure();
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-    expect((await s.card()).capped).toBe(true);
-    await s.dispatch();
-    await s.configure();
-    expect((await s.card()).capped).toBe(false);
+    expect(s.w.sent).toHaveLength(0);
   });
   it("shows the agent's recap for its turn and asks for nothing more", async () => {
     const s = await world();
@@ -503,7 +477,7 @@ describe("agent recaps", () => {
       latest: ["Moved the recap tool into Workstreams."],
     });
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
+    expect(s.w.sent).toHaveLength(0);
     expect(await s.card()).toMatchObject({
       recap: {
         state: "complete",
@@ -519,7 +493,7 @@ describe("agent recaps", () => {
     expect(state.recaps.t1).toMatchObject({ state: "complete" });
   });
 
-  it("accepts continuing work without a reminder and clears it on fresh input", async () => {
+  it("accepts continuing work without sending anything and clears it on fresh input", async () => {
     const s = await world();
     s.w.turn("t1");
     const output = await s.report({
@@ -530,7 +504,7 @@ describe("agent recaps", () => {
       timeout: 60,
     });
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
+    expect(s.w.sent).toHaveLength(0);
     expect((await s.card()).recap).toMatchObject({
       state: "waiting",
       headline: "Workers are running",
@@ -627,174 +601,12 @@ describe("agent recaps", () => {
     ).rejects.toThrow();
   });
 
-  it("enrolls a new thread even when initializing its world takes over a second", async () => {
-    let now = Date.now();
-    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
-    try {
-      const s = await world({}, undefined, () => {
-        now += 2_000;
-        return fakeWorld();
-      });
-      s.w.turn("t1");
-      await s.idle();
-      expect(s.reminders()).toHaveLength(1);
-    } finally {
-      clock.mockRestore();
-    }
-  });
-
-  it("asks for a missing recap, caps the reminders, and resets on fresh input", async () => {
-    const s = await world({ reminders: 2 });
-    s.w.turn("t1");
-    await s.idle();
-    await s.idle();
-    expect(s.reminders()).toHaveLength(1);
-    expect(s.reminders()[0]).toMatchObject({
-      input: [{ visibility: "agent-only" }],
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(2);
-    expect((await s.card()).capped).toBe(false);
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(2);
-    expect(await s.card()).toMatchObject({ capped: true, reminders: 2 });
-    await s.dispatch();
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(3);
-  });
-
-  it("reminds an older thread only once its agent has used the tool", async () => {
-    // Created before the tool existed: its live session may lack it.
-    const s = await world({}, 1);
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-    // A recap call proves this session has the tool.
-    s.w.turn("t1");
-    await s.report();
-    await s.dispatch();
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(1);
-  });
-
-  it("dates a fork's session from the thread its fork chain started from", async () => {
-    const s = await world();
-    // Created before the tool existed; its fork carries on that session.
-    s.w.addThread("old", { createdAt: 1 });
-    s.w.addThread("mid", {
-      createdAt: Date.now() + 1_000,
-      originKind: "fork",
-      sourceThreadId: "old",
-    });
-    s.w.threads.set("t1", {
-      ...s.thread(),
-      originKind: "fork",
-      sourceThreadId: "mid",
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-
-    // A fork whose chain starts after the tool existed has it.
-    s.w.threads.set("old", {
-      ...s.w.threads.get("old")!,
-      createdAt: Date.now() + 1_000,
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(1);
-  });
-
-  it("doesn't remind a fork whose source can't be read", async () => {
-    const s = await world();
-    s.w.threads.set("t1", {
-      ...s.thread(),
-      originKind: "fork",
-      sourceThreadId: "gone",
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-  });
-
-  it("restarts the clock when recaps are turned back on", async () => {
-    const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
-    const s = await world();
-    // Created after the first load, but before recaps come back on.
-    await tick();
-    s.w.threads.set("t1", { ...s.thread(), createdAt: Date.now() });
-    await tick();
-    await s.w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { required: false },
-    });
-    await s.w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { required: true },
-    });
-    await s.configure();
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-  });
-
-  it("counts an open question card, even one without a turn of its own", async () => {
+  it("sends no reminder when a turn ends without a recap", async () => {
     const s = await world();
     s.w.turn("t1");
-    await s.w.harness.behavior.emitThreadEvent("interaction.pending", {
-      thread: s.thread(),
-      interaction: {
-        id: "i1",
-        threadId: "t1",
-        turnId: null,
-        status: "pending",
-        payload: { kind: "plugin" },
-        origin: {
-          kind: "plugin",
-          pluginId: "workstreams",
-          rendererId: "ask-user-question",
-        },
-      } as never,
-    });
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
+    expect(s.w.sent).toHaveLength(0);
     expect((await s.card()).recap).toBeNull();
-  });
-
-  it("proceeds with a current reminder and rejects one that fresh input overtook", async () => {
-    const s = await world();
-    s.w.turn("t1");
-    await s.idle();
-    const sent = s.reminders()[0]!;
-    const reminder = () =>
-      s.hook()(
-        makeMessageDispatchHookContext({
-          thread: s.thread(),
-          experimental_submission: sent.pluginSubmission as never,
-        }),
-      );
-    expect(await reminder()).toEqual({ action: "proceed" });
-    await s.dispatch();
-    expect(await reminder()).toMatchObject({ action: "reject" });
-  });
-
-  it("recognizes a queued reminder by its marker after its metadata is lost", async () => {
-    const s = await world({ reminders: 1 });
-    s.w.turn("t1");
-    await s.idle();
-    const text = (s.reminders()[0]!.input as { text: string }[])[0]!.text;
-    const queued = makeMessageDispatchHookContext({
-      thread: { ...s.thread(), queuedMessageCount: 1 },
-      input: { text },
-      queuedMessages: [makeQueueEntry({ id: "queued-reminder" })],
-      experimental_submission: null,
-    });
-    expect(await s.hook()(queued)).toEqual({ action: "proceed" });
-    s.w.turn("t1");
-    await s.idle();
-    expect(await s.card()).toMatchObject({ capped: true, reminders: 1 });
   });
 
   it("clears the recap on fresh input; dismissing hides only the card", async () => {
@@ -836,29 +648,7 @@ describe("agent recaps", () => {
     expect(after.recaps.t1).toBeUndefined();
   });
 
-  it.each(["failed", "interrupted"])(
-    "doesn't remind after %s turns",
-    async (status) => {
-      const s = await world();
-      s.w.turn("t1", status);
-      await s.idle();
-      expect(s.reminders()).toHaveLength(0);
-    },
-  );
-
-  it.each([
-    { visibility: "hidden" },
-    { status: "active" },
-    { queuedMessageCount: 1 },
-  ])("doesn't remind a thread that is %j", async (patch) => {
-    const s = await world();
-    s.w.threads.set("t1", { ...s.thread(), ...patch } as never);
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
-  });
-
-  it("leaves side chats, and every thread when recaps are off, without the tool or reminders", async () => {
+  it("leaves side chats, and every thread when recaps are off, without the tool", async () => {
     const s = await world();
     const side = await s.configure({ kind: "fork", pluginId: "side-chat" });
     const recapTools = (config: { tools: { name: string }[] }) =>
@@ -866,13 +656,13 @@ describe("agent recaps", () => {
     expect(recapTools(side)).toEqual([]);
     s.w.turn("t1");
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
+    expect(s.w.sent).toHaveLength(0);
 
     const off = await world({ required: false });
     expect(recapTools(await off.configure())).toEqual([]);
     off.w.turn("t1");
     await off.idle();
-    expect(off.reminders()).toHaveLength(0);
+    expect(off.w.sent).toHaveLength(0);
   });
 });
 

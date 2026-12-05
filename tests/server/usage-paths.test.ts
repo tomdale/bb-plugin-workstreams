@@ -264,7 +264,7 @@ describe("debug threads", () => {
   });
 });
 
-describe("recap reminders", () => {
+describe("waiting checks", () => {
   async function setup(options: Parameters<typeof fakeWorld>[0] = {}) {
     const w = await world(options);
     w.addThread("t1", {
@@ -277,89 +277,15 @@ describe("recap reminders", () => {
         thread: { id: "t1", parentThreadId: null },
       }),
     );
-    const idle = () =>
-      w.harness.behavior.emitThreadEvent("thread.idle", {
-        thread: w.threads.get("t1")!,
-        lastAssistantText: "Done.",
-      });
-    const sentWith = (key: "recapReminder" | "waitingRecapId") =>
+    const sentWith = (key: "waitingRecapId") =>
       w.sent.filter(
         (send) =>
           (send.pluginSubmission as { data?: Record<string, unknown> })?.data?.[
             key
           ],
       );
-    const budget = async () =>
-      (await w.harness.behavior.callRpc("recap_get", {
-        threadId: "t1",
-      })) as { reminders: number; capped: boolean };
-    return { w, idle, sentWith, budget };
+    return { w, sentWith };
   }
-  const reminderRow = {
-    source: "recap-reminder",
-    path: "thread",
-    model: "BB thread",
-    thread_id: "t1",
-    status: "ok",
-    calls: 1,
-    input_tokens: null,
-    output_tokens: null,
-    cost: null,
-  };
-
-  it("counts a reminder as one request of unknown cost in the user's thread", async () => {
-    const s = await setup();
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.sentWith("recapReminder")).toHaveLength(1);
-    expect(rows(s.w)).toMatchObject([reminderRow]);
-  });
-
-  it("counts a reminder whose send failed, since a turn may have started", async () => {
-    const s = await setup({
-      send: async () => {
-        throw new Error("The thread is busy.");
-      },
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(rows(s.w)).toMatchObject([{ ...reminderRow, status: "failed" }]);
-  });
-
-  it("holds a reminder back while a cap pauses calls, spending none of the budget", async () => {
-    const s = await setup();
-    pause(s.w);
-    s.w.turn("t1");
-    await s.idle();
-    await s.idle();
-    expect(s.sentWith("recapReminder")).toEqual([]);
-    expect(await s.budget()).toMatchObject({ reminders: 0, capped: false });
-    expect(rows(s.w)).toEqual([]);
-
-    // Calls resume: the same turn's reminder goes out, once.
-    await resume(s.w);
-    await vi.waitFor(() => expect(s.sentWith("recapReminder")).toHaveLength(1));
-    expect(await s.budget()).toMatchObject({ reminders: 1, capped: false });
-    expect(rows(s.w)).toMatchObject([reminderRow]);
-    expect(s.sentWith("recapReminder")[0]!.input).toMatchObject([
-      { text: expect.stringContaining("Reminder 1 of") },
-    ]);
-  });
-
-  it("still marks a spent budget while paused, without asking to send", async () => {
-    const s = await setup();
-    await s.w.harness.behavior.callRpc("setRecapPrefs", {
-      patch: { reminders: 1 },
-    });
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.sentWith("recapReminder")).toHaveLength(1);
-    pause(s.w);
-    s.w.turn("t1");
-    await s.idle();
-    expect(s.sentWith("recapReminder")).toHaveLength(1);
-    expect(await s.budget()).toMatchObject({ reminders: 1, capped: true });
-  });
 
   it("holds a waiting check back while paused and sends it once calls resume", async () => {
     const s = await setup();
@@ -387,7 +313,17 @@ describe("recap reminders", () => {
     expect(s.sentWith("waitingRecapId")).toHaveLength(1);
     expect(nudged()).toEqual({ waiting_nudged: 1 });
     expect(rows(s.w)).toMatchObject([
-      { ...reminderRow, source: "waiting-check" },
+      {
+        source: "waiting-check",
+        path: "thread",
+        model: "BB thread",
+        thread_id: "t1",
+        status: "ok",
+        calls: 1,
+        input_tokens: null,
+        output_tokens: null,
+        cost: null,
+      },
     ]);
   });
 

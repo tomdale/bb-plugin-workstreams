@@ -27,19 +27,9 @@ export const RECAP_LAYOUT_OPTIONS: readonly {
   },
 ];
 
-export const REMINDERS = { min: 0, max: 10, fallback: 3 } as const;
-
 export const recapPrefsSchema = z.object({
   /** Agents get the recap tool and are asked for a recap after each turn. */
   required: z.boolean().catch(true),
-  /** Automatic reminders per turn when an agent ends it without a recap. */
-  reminders: z
-    .number()
-    .int()
-    .catch(REMINDERS.fallback)
-    .transform((value) =>
-      Math.min(REMINDERS.max, Math.max(REMINDERS.min, value)),
-    ),
   layout: z.enum(RECAP_LAYOUTS).catch("full"),
 });
 export type RecapPrefs = z.infer<typeof recapPrefsSchema>;
@@ -48,7 +38,6 @@ export function parseRecapPrefs(raw: unknown): RecapPrefs {
   const value = raw && typeof raw === "object" ? raw : {};
   return recapPrefsSchema.parse({
     required: true,
-    reminders: REMINDERS.fallback,
     layout: "full",
     ...value,
   });

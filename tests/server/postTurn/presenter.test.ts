@@ -13,6 +13,7 @@ import {
   type ComposeResult,
 } from "../../../src/server/postTurn/presenter.ts";
 import type { Recap } from "../../../src/domain/recap.ts";
+import { isBriefDocument } from "../../../src/domain/postTurn/document.ts";
 import {
   assistantMessageId,
   pullRequestSummary,
@@ -962,6 +963,142 @@ describe("PostTurnPresenter", () => {
       messageId: idOf("t5"),
     });
     expect(w.compose).toHaveBeenCalledTimes(1);
+  });
+
+  it("composes a brief for a substantive historical recap-reminder turn and resolves the human prompt", async () => {
+    let currentRecap: Recap | null = {
+      id: "r1",
+      turnId: "t2",
+      at: 2,
+      state: "complete",
+      headline: "Aligned Turn Brief labels",
+      latest: ["Right-aligned first-column labels"],
+      review: [],
+      unblock: [],
+      links: [],
+      next: [],
+    };
+    const w = await setup({ recap: () => currentRecap });
+    w.log.request("Right-align the first column labels in Turn Briefs.", {
+      originPluginId: "workstreams",
+    });
+    w.log.turn(
+      "t1",
+      'Inspecting the gallery.\n\n::browser-preview{session="s1"}',
+    );
+    w.log.request(
+      "[Workstreams recap 3c4207a0-2536-4974-a69a-86ee21ce955d 1 418]\nYour turn ended without a recap.",
+      { visibility: "agent-only", originPluginId: "workstreams" },
+    );
+    const substantiveReply =
+      "Turn Brief first-column labels are now right-aligned in BB.\n\n### What changed\n\n" +
+      '- `src/app/layout/KeyValueList.tsx`: Added `labelAlign` prop emitting `data-label-align="end"`.\n'.repeat(
+        10,
+      );
+    w.log.turn("t2", substantiveReply);
+    expect(await w.presenter.present(THREAD, substantiveReply)).toEqual({
+      kind: "stored",
+      messageId: idOf("t2"),
+    });
+    expect(w.compose).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userPrompt: "Right-align the first column labels in Turn Briefs.",
+        recentRequests: ["Right-align the first column labels in Turn Briefs."],
+        isFirstTurn: true,
+      }),
+    );
+  });
+
+  it("handles other plugins' agent-only and system continuation turns without breaking briefs or opening triggers", async () => {
+    const briefFromModel = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: {
+        state: "review" as const,
+        headline: "Cache key bug in src/cache.ts needs a regression test",
+      },
+      modules: [
+        {
+          type: "list" as const,
+          title: "Summary",
+          items: ["Found one cache key bug in `src/cache.ts`."],
+        },
+      ],
+    };
+    const w = await setup({
+      resolvePullRequestTriggers: async (_threadId, refs) =>
+        refs.map((ref) => ({
+          type: "pull_request" as const,
+          repository: ref.repository,
+          number: ref.number,
+          url: ref.url,
+          title: "Fix cache invalidation",
+          state: "open" as const,
+        })),
+      compose: async () => ({ kind: "document", document: briefFromModel }),
+    });
+    const prPrompt =
+      "Please review https://github.com/acme/web/pull/77 for regressions.";
+    w.log.request(prPrompt);
+    // Turn 1 only switches directories and gets skipped without a brief.
+    w.log.startTurn("t1");
+    w.log.toolCall("t1", "call-dir", "update_environment_directory");
+    const switched = "Moved this thread to `/tmp/acme-web`.";
+    w.log.message("t1", "t1-final", switched);
+    w.log.endTurn("t1");
+    expect(await w.presenter.present(THREAD, switched)).toEqual({
+      kind: "skipped",
+      reason: "The turn only switched directories.",
+    });
+
+    // Turn 2 is started by BB's directory-updated system continuation.
+    w.log.request("This thread now runs in `/tmp/acme-web`. Continue.", {
+      initiator: "system",
+      systemMessageKind: "environment-directory-updated",
+    });
+    const reviewBody =
+      "Reviewed [acme/web#77](https://github.com/acme/web/pull/77): found one cache key bug in `src/cache.ts`.";
+    w.log.turn("t2", reviewBody);
+    expect(await w.presenter.present(THREAD, reviewBody)).toEqual({
+      kind: "stored",
+      messageId: idOf("t2"),
+    });
+    expect(w.compose).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        userPrompt: prPrompt,
+        recentRequests: [prPrompt],
+        isFirstTurn: true,
+        hasPullRequestTrigger: true,
+      }),
+    );
+    const storedT2 = w.store.get(idOf("t2"));
+    expect(
+      storedT2 &&
+        isBriefDocument(storedT2.document) &&
+        storedT2.document.modules[0]?.type,
+    ).toBe("pull_request");
+
+    // Turn 3 is triggered by another plugin's agent-only wake after a brief
+    // already exists: it composes cleanly, keeps the human userPrompt, excludes
+    // the agent-only text from recentRequests, and does NOT re-trigger isFirstTurn.
+    w.log.request("Workflow run wf_9 finished with 1 warning.", {
+      visibility: "agent-only",
+      originPluginId: "workflows",
+    });
+    const followUp =
+      "Workflow `wf_9` finished: lint passed, and `src/cache.ts` still needs the regression test.";
+    w.log.turn("t3", followUp);
+    expect(await w.presenter.present(THREAD, followUp)).toEqual({
+      kind: "stored",
+      messageId: idOf("t3"),
+    });
+    const thirdCompose = w.compose.mock.calls.at(-1)?.[0];
+    expect(thirdCompose).toMatchObject({
+      userPrompt: prPrompt,
+      recentRequests: [prPrompt],
+    });
+    expect(thirdCompose?.isFirstTurn).toBeUndefined();
+    expect(thirdCompose?.hasPullRequestTrigger).toBeUndefined();
   });
 
   it("passes userPrompt and turn-matched recap to compose, omitting stale recaps", async () => {

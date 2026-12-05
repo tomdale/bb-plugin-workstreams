@@ -48,7 +48,6 @@ function mount(dismissed: boolean) {
         recapPrefs: () => ({
           prefs: {
             required: true,
-            reminders: 3,
             layout: "full",
           },
         }),

@@ -925,15 +925,9 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
 - **Dismiss and restore:** Click **Dismiss recap** (`×`) to hide the card (and
   cancel any pending waiting-recap countdown or active pull request watches);
   click the **Show recap** pill to restore it.
-- **Reminders and loop guard:** If an enrolled agent ends a turn without a valid
-  recap or a question card, Workstreams sends up to `3` automatic reminders
-  (configurable `0–10`), each labeled **Reminder N of M**. Reminders name the
-  recap tool rather than assuming the latest setting changed the session, tell
-  the agent not to repeat an answer already visible to the user, and leave it
-  one short line to end the turn with. If an active thread makes `5` identical
-  tool calls in a row — the same failures, or the same arguments and the same
-  output — Workstreams stops the turn and pauses automatic continuation to
-  prevent an infinite retry loop.
+- **Tool loop guard:** If an active thread makes `5` identical tool calls in a
+  row (the same failures, or the same arguments and the same output),
+  Workstreams stops the turn to prevent an infinite retry loop.
 
 ### Enhanced responses (experiment)
 
@@ -948,18 +942,22 @@ it is on:
 - When a turn in a visible top-level thread finishes, Workstreams reads the
   thread's events to find that turn's final assistant message by its turn and
   item ids, then composes a Turn Brief for it on the analysis machine.
-  Workstreams skips composition for interrupted or failed turns, recap
-  reminders, waiting-check turns, empty turns, reply blocks, single fenced code
-  blocks, short waiting replies under 800 characters, short directory-switch
-  turns, bare interactive card acknowledgements under 200 characters with no
-  lists, headings, or tables, plugin-reload card retries under 800 characters,
-  short plain replies under 450 characters with no links, paths, commits,
-  mentions, code, lists, tables, or questions, and responses over 24,000
-  characters. When an agent writes context immediately before calling
-  `AskUserQuestion`, `RequestPullRequestApproval`, or
+  Workstreams skips composition for interrupted or failed turns, waiting-check
+  turns that stay waiting or return a short reply, empty turns, reply blocks,
+  single fenced code blocks, short waiting replies under 800 characters, short
+  directory-switch turns, bare interactive card acknowledgements under 200
+  characters with no lists, headings, or tables, plugin-reload card retries
+  under 800 characters, short plain replies under 450 characters with no links,
+  paths, commits, mentions, code, lists, tables, or questions, and responses
+  over 24,000 characters. When an agent writes context immediately before
+  calling `AskUserQuestion`, `RequestPullRequestApproval`, or
   `RequestPullRequestReviewApproval` and ends with a short closing line,
   Workstreams includes that pre-tool context in the Turn Brief and hides the
-  duplicate prose until you click **Show agent response**.
+  duplicate prose until you click **Show agent response**. When a BB system
+  continuation or another plugin's agent-only turn finishes with a substantive
+  reply, Workstreams composes a Turn Brief using the latest visible user request
+  and preserves opening Slack or pull request trigger cards if the first turn
+  got no brief.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
   A top-ruled document header sits directly on BB's thread background, aligned
   with every section below. When the brief includes a short result label (such
@@ -1068,8 +1066,8 @@ it is on:
   your message, and the replies disappear; a reply sends its own text, stays
   shown as the sent message, and disables **Approve**. A plan takes one answer,
   shared by every pane, and only while it is current: once you or another thread
-  sends the thread a message, its **Approve** and replies are gone. Recap
-  reminders and waiting checks leave it open.
+  sends the thread a message, its **Approve** and replies are gone. Waiting
+  checks leave it open.
 
 A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
 and declarative headline), an optional plain-English context sentence with
@@ -1417,15 +1415,15 @@ the message, preventing duplicate wakes across overlapping polls, manual checks,
 or restarts; if the send fails, Workstreams marks the watch `failed`, logs the
 failure, and records a failed usage entry without replaying it. Workstreams
 cancels active watches automatically when you send a message to the thread
-(plugin reminders, waiting checks, and watch wakes do not cancel watches), when
-you dismiss the Waiting recap or the Waiting turn ends interrupted or failed,
-when you archive or delete the thread, when a command unlinks or untracks the
-pull request from that thread, or when the pull request merges or closes without
-matching the watched events. Cancelling a thread's watches also aborts any watch
-creation still in flight for that thread. Workstreams stores watches in SQLite
-across plugin restarts: on startup, it cancels watches whose thread link is
-gone, evaluates stored snapshots and deferred wakes, and prunes ended watches
-older than `30` days.
+(waiting checks and watch wakes do not cancel watches), when you dismiss the
+Waiting recap or the Waiting turn ends interrupted or failed, when you archive
+or delete the thread, when a command unlinks or untracks the pull request from
+that thread, or when the pull request merges or closes without matching the
+watched events. Cancelling a thread's watches also aborts any watch creation
+still in flight for that thread. Workstreams stores watches in SQLite across
+plugin restarts: on startup, it cancels watches whose thread link is gone,
+evaluates stored snapshots and deferred wakes, and prunes ended watches older
+than `30` days.
 
 ### Workstreams page (`/plugins/workstreams/home`)
 
@@ -1759,7 +1757,6 @@ Open **Settings → Workstreams** to configure:
 | **Threads**           | **Scroll style**                                                                                                  | `Latch`                                           | Under **Heading**: chooses how scrolling drives `Scroll`, `Morph`, `Stagger`, `Flip`, `Rack focus`, and `Cascade` (`Direct` tracks the scroll position; `Latch` tracks it briefly before a spring finishes the handoff). The Threads section shows this control when **Title on scroll** is `Minimize` and **Title transition** is not `Fade`.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Threads**           | **Title alignment**                                                                                               | `Left`                                            | Under **Heading**: chooses where the minimized title's slot sits in the title bar (`Left` after the thread's controls, or `Centered` in the bar's middle). `Fade` keeps title and workstream text left aligned; the other transitions center it on the slot's middle. The Threads section hides this control when **Title on scroll** is `Float`.                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Recap**             | **End turns with a recap**                                                                                        | `On`                                              | Gives agents `WorkstreamsRecap` and displays the recap card above the composer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| **Recap**             | **Reminders**                                                                                                     | `3` (`0–10`)                                      | Maximum turn-end reminders sent when an enrolled agent omits a recap (`0` disables reminders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **Recap**             | **Enhanced responses**                                                                                            | `Off`, `openai/gpt-6-luna`                        | Experimental. After each turn in a top-level thread, the chosen AI Gateway model composes a document below the final response. The model reasons at its provider's default; the picker's reasoning level is not sent. See [Enhanced responses](#enhanced-responses-experiment).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Recap**             | **Layout**                                                                                                        | `Full` (`Full` / `Compact`)                       | Card layout on desktop (`Compact` is always used on phones), with a live preview carousel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **Pull requests**     | **Watch opened and reviewed pull requests**                                                                       | `On`                                              | Controls whether Workstreams tells agents to watch open pull requests they open or submit a review on with `WatchPullRequest`, leaving pull requests they only read or reference unwatched unless you ask. New sessions pick up changes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1782,15 +1779,14 @@ Open **Settings → Workstreams** to configure:
 When a pause threshold is reached, Workstreams stops calling models and sending
 automated thread wakes: turn-end analysis, new-thread titles and workstream
 choices, the composer's preview, categories, suggestions, enhanced responses,
-debug threads, recap reminders, waiting checks, and pull request watch wakes.
-Calls already running finish, and your agents keep working. Nothing moves or is
-marked failed, and an action you start says that Workstreams is paused. The
-composer makes no new workstream suggestion during a pause; with **Composer
-routing diagnostics** on, its **Debug** disclosure gives the reason. The pause
-ends when its window resets, when you choose **Resume** in **Settings →
-Workstreams → Usage** or on the Usage page, or when you raise the threshold;
-Workstreams then catches up on what it deferred, except enhanced responses for
-messages that arrived meanwhile.
+debug threads, waiting checks, and pull request watch wakes. Calls already
+running finish, and your agents keep working. Nothing moves or is marked failed,
+and an action you start says that Workstreams is paused. The composer makes no
+new workstream suggestion during a pause; with **Composer routing diagnostics**
+on, its **Debug** disclosure gives the reason. The pause ends when its window
+resets, when you choose **Resume** in **Settings → Workstreams → Usage** or on
+the Usage page, or when you raise the threshold; Workstreams then catches up on
+what it deferred, except enhanced responses for messages that arrived meanwhile.
 
 | Section      | Setting                          | Default         | Details                                                                                                                                                 |
 | ------------ | -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -17,7 +17,7 @@ const ROOT = join(import.meta.dirname, "../..");
 const GATED: Record<string, string> = {
   "src/server/model.ts": "every Inference call, gateway and worker paths",
   "src/server/index.ts": "enhanced-response composition and debug threads",
-  "src/server/recap.ts": "recap reminders and waiting checks",
+  "src/server/recap.ts": "waiting checks",
   "src/server/prWatch/service.ts": "matched pull request watches",
 };
 
@@ -86,8 +86,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /threads\s*\.send\(/g,
     sites: {
       "src/server/recap.ts": [
-        3,
-        "a reminder and a waiting check, both gated; and sendNext, the user's own message",
+        2,
+        "a waiting check (gated) and sendNext, the user's own message",
       ],
       "src/server/index.ts": [
         1,

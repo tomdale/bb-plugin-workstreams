@@ -88,11 +88,7 @@ import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
 import { existingPrUrl, registerPrApprovalTool } from "./prApproval/tool.ts";
 import { PR_APPROVAL_RENDERER_ID } from "./prApproval/contracts.ts";
-import {
-  loadRecapPrefs,
-  recapToolSince,
-  saveRecapPrefs,
-} from "./recapPrefs.ts";
+import { loadRecapPrefs, saveRecapPrefs } from "./recapPrefs.ts";
 import {
   ThreadSnoozes,
   loadSnoozePrefs,
@@ -894,7 +890,6 @@ export default async function plugin(bb: BbPluginApi) {
     bb,
     db,
     prefs: () => loadRecapPrefs(db),
-    since: () => recapToolSince(db),
     usage: usageGate,
     watchdog: waitingWatchdog,
     onWaitingCancelled: (threadId) => watches.cancelForThread(threadId),
@@ -909,10 +904,9 @@ export default async function plugin(bb: BbPluginApi) {
       if (awaitingEvents()) void checkWakeEvents();
     },
   });
-  recapToolSince(db);
   recaps.register();
   bb.onDispose(() => recaps.dispose());
-  // Reminders a spend cap held back go out once calls resume.
+  // Waiting checks a spend cap held back go out once calls resume.
   bb.onDispose(spendGuard.onLift(() => recaps.sendDeferred()));
   waker = new SnoozeWaker({
     db,
@@ -1777,8 +1771,8 @@ export default async function plugin(bb: BbPluginApi) {
     ) {
       watches.cancelForThread(ctx.thread.id);
     }
-    const reminder = await recaps.onDispatch(ctx);
-    if (reminder) return reminder;
+    const waitingCheck = await recaps.onDispatch(ctx);
+    if (waitingCheck) return waitingCheck;
     if (privateInput || isPrWatchWake(ctx, bb.pluginId))
       return { action: "proceed" };
     await questions.onDispatch(ctx);
@@ -2013,7 +2007,6 @@ export default async function plugin(bb: BbPluginApi) {
         turnId: interaction.turnId ?? null,
       });
     }
-    return recaps.onInteractionPending(thread.id, interaction);
   });
   bb.events.on("thread.deleted", ({ thread }) => {
     snoozes.clear(thread.id);
@@ -2408,7 +2401,6 @@ export default async function plugin(bb: BbPluginApi) {
         parentId = parent?.parentThreadId ?? null;
       }
       const stored = recaps.get(threadId);
-      const { capped, reminders } = recaps.capped(threadId);
       const recap = stored?.recap ?? null;
       // Inline Markdown can contain file links even without artifact links.
       // Visible recaps need the workspace root to resolve those destinations.
@@ -2427,8 +2419,6 @@ export default async function plugin(bb: BbPluginApi) {
           loadPresentationPrefs(db).enabled &&
           presentations.hasBriefForTurn(threadId, recap.turnId),
         ),
-        capped: capped && thread.status === "idle",
-        reminders,
         assignment: workstreamStore.assignment(threadId, topThreadId),
         files: thread.environmentId
           ? {

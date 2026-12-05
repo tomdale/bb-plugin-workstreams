@@ -445,7 +445,6 @@ describe("guarded threads", () => {
       bb,
       db,
       prefs,
-      since: () => 0,
       usage: fakeUsageGate(),
       onChange: () => {},
     });

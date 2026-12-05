@@ -63,17 +63,11 @@ async function setup(
         (send.pluginSubmission as { data?: { waitingRecapId?: string } })?.data
           ?.waitingRecapId,
     );
-  const reminders = () =>
-    w.sent.filter(
-      (send) =>
-        (send.pluginSubmission as { data?: { recapReminder?: unknown } })?.data
-          ?.recapReminder,
-    );
   const usageRows = () =>
     openDatabase(w.bb)
       .prepare("SELECT source, status, thread_id FROM ws_usage ORDER BY rowid")
       .all() as { source: string; status: string; thread_id: string | null }[];
-  return { w, thread, hook, idle, report, card, nudges, reminders, usageRows };
+  return { w, thread, hook, idle, report, card, nudges, usageRows };
 }
 
 function stubThreadEvents(w: World, eventsByThread: Record<string, unknown[]>) {
@@ -530,8 +524,8 @@ describe("server-side waiting watchdog", () => {
   });
 });
 
-describe("recap reminder bug fixes", () => {
-  it("preserves the recap across /compact and sends no reminder on compaction-only turns", async () => {
+describe("recap lifecycle bug fixes", () => {
+  it("preserves the recap across /compact without sending anything", async () => {
     const s = await setup();
     s.w.turn("t1");
     await s.report({
@@ -593,65 +587,8 @@ describe("recap reminder bug fixes", () => {
       ],
     });
     await s.idle();
-    expect(s.reminders()).toHaveLength(0);
+    expect(s.w.sent).toHaveLength(0);
     expect((await s.card()).recap?.id).toBe(before.id);
-  });
-
-  it("skips recap reminders when the turn ended after update_environment_directory", async () => {
-    const s = await setup();
-    s.w.turn("t1");
-    stubThreadEvents(s.w, {
-      t1: [
-        {
-          id: "e1",
-          threadId: "t1",
-          seq: 11,
-          scope: { kind: "turn", turnId: "t1-t1" },
-          type: "turn/started",
-          createdAt: Date.now(),
-          data: {},
-        },
-        {
-          id: "e2",
-          threadId: "t1",
-          seq: 12,
-          scope: { kind: "turn", turnId: "t1-t1" },
-          type: "system/operation",
-          createdAt: Date.now(),
-          data: {
-            operation: "environment_directory_update",
-            status: "completed",
-          },
-        },
-        {
-          id: "e3",
-          threadId: "t1",
-          seq: 13,
-          scope: { kind: "turn", turnId: "t1-t1" },
-          type: "item/completed",
-          createdAt: Date.now(),
-          data: {
-            item: {
-              type: "agentMessage",
-              id: "m1",
-              text: "Moved environment directory.",
-            },
-          },
-        },
-        {
-          id: "e4",
-          threadId: "t1",
-          seq: 14,
-          scope: { kind: "turn", turnId: "t1-t1" },
-          type: "turn/completed",
-          createdAt: Date.now(),
-          data: { status: "completed" },
-        },
-      ],
-    });
-
-    await s.idle();
-    expect(s.reminders()).toHaveLength(0);
   });
 
   it("cancels waiting timers when the turn is manually interrupted", async () => {

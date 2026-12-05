@@ -14,7 +14,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const PREFS = { required: true, reminders: 3, layout: "full" };
+const PREFS = { required: true, layout: "full" };
 
 async function mount({
   prefs = PREFS,
@@ -56,18 +56,13 @@ it("keeps each hidden layout radio inside its positioned label", async () => {
     expect(radio.closest("label")?.className).toMatch(/(^|\s)relative(\s|$)/);
 });
 
-it("disables reminders when agents don't end turns with a recap", async () => {
+it("toggles the recap tool off and shows the off description", async () => {
   const slot = await mount();
   fireEvent.click(
     await slot.findByRole("switch", { name: "End turns with a recap" }),
   );
   expect(await slot.findByText(/don't get the recap tool/)).toBeTruthy();
-  expect(
-    slot.getByRole("button", { name: "Increase Reminders per turn" }),
-  ).toHaveProperty("disabled", true);
-  expect(
-    slot.getByRole("button", { name: "Decrease Reminders per turn" }),
-  ).toHaveProperty("disabled", true);
+  expect(slot.queryByRole("button", { name: /Reminders per turn/ })).toBeNull();
 });
 
 it("does not tick the waiting example while its slide is hidden", async () => {

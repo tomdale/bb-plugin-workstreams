@@ -166,8 +166,6 @@ async function mount({
         recap: null,
         dismissed: false,
         waitingCancelled: false,
-        capped: false,
-        reminders: 0,
         files: null,
       }),
       question_pending: () => null,
@@ -269,8 +267,6 @@ it("advances after clicking a RecapCard next action, but not on failure or Shift
         recap,
         dismissed: false,
         waitingCancelled: false,
-        capped: false,
-        reminders: 0,
         files: null,
       }),
       recap_send: async () => {

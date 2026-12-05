@@ -267,8 +267,6 @@ describe("records of threads outside the snapshot", () => {
       recap: { id: "r-old", turnId: "turn-old" },
       dismissed: false,
       waitingCancelled: false,
-      capped: false,
-      reminders: 0,
       assignment: assignment((input as { threadId: string }).threadId),
       files: null,
     }));
@@ -324,8 +322,6 @@ describe("records of threads outside the snapshot", () => {
       recap: { id: "r-old", turnId: "turn-old" },
       dismissed: true,
       waitingCancelled: false,
-      capped: false,
-      reminders: 0,
       assignment: assignment((input as { threadId: string }).threadId),
       files: null,
     }));
@@ -356,8 +352,6 @@ describe("records of threads outside the snapshot", () => {
               recap: { id: "r1", turnId: "turn" },
               dismissed: false,
               waitingCancelled: false,
-              capped: false,
-              reminders: 0,
               assignment: assignment("live"),
               files: null,
             });

@@ -61,12 +61,38 @@ export function eventLog() {
         },
       });
     },
-    /** A turn request: the user's message, another thread's, or a reminder. */
-    request(text: string) {
+    /** A turn request: the user's message, another thread's, or a plugin wake. */
+    request(
+      text: string,
+      options?: {
+        visibility?: "agent-only";
+        initiator?: "user" | "agent" | "system";
+        systemMessageKind?: string;
+        originPluginId?: string;
+      },
+    ) {
       return add({
         type: "client/turn/requested",
         scope: { kind: "thread" },
-        data: { input: [{ type: "text", text, mentions: [] }] },
+        data: {
+          ...(options?.initiator ? { initiator: options.initiator } : {}),
+          ...(options?.systemMessageKind
+            ? { systemMessageKind: options.systemMessageKind }
+            : {}),
+          ...(options?.originPluginId
+            ? { originPluginId: options.originPluginId }
+            : {}),
+          input: [
+            {
+              type: "text",
+              text,
+              mentions: [],
+              ...(options?.visibility
+                ? { visibility: options.visibility }
+                : {}),
+            },
+          ],
+        },
       });
     },
     endTurn(turnId: string, status = "completed") {

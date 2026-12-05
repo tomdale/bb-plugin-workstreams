@@ -32,11 +32,9 @@ const digest = (value: unknown) =>
  * arguments and the same output.
  *
  * The repeat case is a turn that keeps asking a question whose answer cannot
- * change, which happens when an agent has nothing left to emit but cannot end
- * the turn without a tool call: an agent-only reminder that asks for a single
- * call leaves a model that honors it with no other move. Shell commands are
- * left out because polling with `sleep`, `curl`, or `bb thread wait` repeats
- * the same command on purpose.
+ * change, which happens when an agent has nothing left to emit but keeps
+ * invoking the same tool call. Shell commands are left out because polling with
+ * `sleep`, `curl`, or `bb thread wait` repeats the same command on purpose.
  *
  * Event history includes provider-side validation failures that never reach a
  * plugin tool's execute handler. Argument wording does not reset a failure
@@ -58,7 +56,7 @@ export class ToolLoopGuard {
        * the guard checks once more before it stops a turn.
        */
       enabled: (threadId: string, fresh?: boolean) => boolean;
-      onLoop: (threadId: string) => void;
+      onLoop?: (threadId: string) => void;
     },
   ) {}
 
@@ -223,10 +221,8 @@ export class ToolLoopGuard {
           thread.archivedAt !== null
         )
           return;
-        // Suppress recap reminders before stopping, so the guard cannot cause
-        // another mandatory recap turn to repeat the same loop.
         state.stopped = true;
-        this.deps.onLoop(threadId);
+        this.deps.onLoop?.(threadId);
         bb.log.warn(`Stopped ${threadId}: ${reason}`);
         try {
           await bb.sdk.threads.stop({ threadId, signal });

@@ -88,6 +88,7 @@ const CARD_RELOAD_RETRY_PROMPT =
 export function mechanicalHandoffSkipReason(input: {
   text: string;
   userPrompt?: string | null;
+  triggerPrompt?: string | null;
   turnTools?: readonly string[];
 }): string | null {
   const trimmed = input.text.trim();
@@ -104,10 +105,11 @@ export function mechanicalHandoffSkipReason(input: {
   ) {
     return "The turn is a short interactive card handoff.";
   }
+  const retryPrompt = input.triggerPrompt ?? input.userPrompt;
   if (
     !reportedRecap &&
-    typeof input.userPrompt === "string" &&
-    CARD_RELOAD_RETRY_PROMPT.test(input.userPrompt.trim())
+    typeof retryPrompt === "string" &&
+    CARD_RELOAD_RETRY_PROMPT.test(retryPrompt.trim())
   ) {
     return "The turn is a short card retry after a plugin reload.";
   }
@@ -487,10 +489,20 @@ export class PostTurnPresenter {
         this.running.set(message.messageId, work);
         return await work;
       }
-      const slackTrigger = message.isFirstTurn
+      const hasPriorBrief = this.deps.store
+        .list(message.threadId)
+        .some(
+          (entry) =>
+            entry.turnId !== message.turnId && isBriefDocument(entry.document),
+        );
+      const treatAsFirstTurn = Boolean(
+        message.isFirstTurn ||
+        (message.isOpeningContinuation && !hasPriorBrief),
+      );
+      const slackTrigger = treatAsFirstTurn
         ? parseSlackTrigger(message.userPrompt)
         : null;
-      const promptPrRefs = message.isFirstTurn
+      const promptPrRefs = treatAsFirstTurn
         ? extractPromptPullRequests(message.userPrompt)
         : [];
       const preSkip = this.preComposeSkipReason(
@@ -515,6 +527,7 @@ export class PostTurnPresenter {
         message,
         slackTrigger,
         promptPrRefs,
+        treatAsFirstTurn,
         cancel,
       ).finally(() => this.running.delete(message.messageId));
       this.running.set(message.messageId, work);
@@ -551,23 +564,27 @@ export class PostTurnPresenter {
     if (responseText.length > PRESENTATION_LIMITS.responseChars)
       return `The response is longer than ${PRESENTATION_LIMITS.responseChars.toLocaleString("en-US")} characters.`;
     const turnRecap = this.turnRecapFor(message);
-    if (isInternalTurnPrompt(message.userPrompt)) {
+    const triggerText = message.triggerPrompt ?? message.userPrompt;
+    if (isInternalTurnPrompt(triggerText)) {
       const isRecapReminder = RECAP_REMINDER_PROMPT.test(
-        message.userPrompt?.trim() ?? "",
+        triggerText?.trim() ?? "",
       );
       const settledOutcome =
         turnRecap !== null && turnRecap.state !== "waiting";
-      const substantiveWakeOutcome =
-        !isRecapReminder &&
+      const substantiveReply =
         turnRecap?.state !== "waiting" &&
-        (settledOutcome ||
-          responseText.trim().length >= SHORT_WAITING_SKIP_CHARS);
-      if (!substantiveWakeOutcome)
+        responseText.trim().length >= SHORT_WAITING_SKIP_CHARS;
+      const shouldCompose = isRecapReminder
+        ? substantiveReply
+        : turnRecap?.state !== "waiting" &&
+          (settledOutcome || substantiveReply);
+      if (!shouldCompose)
         return "The turn is a recap reminder or waiting check.";
     }
     const handoffSkip = mechanicalHandoffSkipReason({
       text: responseText,
       userPrompt: message.userPrompt,
+      triggerPrompt: message.triggerPrompt,
       turnTools: message.turnTools,
     });
     if (handoffSkip) return handoffSkip;
@@ -657,6 +674,7 @@ export class PostTurnPresenter {
     message: FinalMessage,
     slackTrigger: ReturnType<typeof parseSlackTrigger>,
     promptPrRefs: readonly PromptPullRequestReference[],
+    treatAsFirstTurn: boolean,
     cancel: AbortController,
   ): Promise<PresentOutcome> {
     const combined = AbortSignal.any([this.controller.signal, cancel.signal]);
@@ -849,7 +867,7 @@ export class PostTurnPresenter {
           workstream,
           workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
           userPrompt,
-          ...(message.isFirstTurn ? { isFirstTurn: true } : {}),
+          ...(treatAsFirstTurn ? { isFirstTurn: true } : {}),
           ...(slackTrigger ? { hasSlackTrigger: true } : {}),
           ...(prTriggers.length > 0 ? { hasPullRequestTrigger: true } : {}),
           ...(interactiveForm ? { interactiveForm } : {}),

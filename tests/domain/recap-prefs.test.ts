@@ -4,7 +4,6 @@ import { parseRecapPrefs } from "../../src/domain/recapPrefs.ts";
 it("fills defaults for missing or invalid preferences", () => {
   expect(parseRecapPrefs(null)).toEqual({
     required: true,
-    reminders: 3,
     layout: "full",
   });
   expect(parseRecapPrefs({ layout: "huge", required: "yes" })).toMatchObject({
@@ -18,19 +17,14 @@ it("keeps a stored minimal layout and reads other stored layouts as full", () =>
   expect(parseRecapPrefs({ layout: "compact" }).layout).toBe("full");
 });
 
-it("clamps reminders to their range", () => {
-  expect(parseRecapPrefs({ reminders: 99 }).reminders).toBe(10);
-  expect(parseRecapPrefs({ reminders: -1 }).reminders).toBe(0);
-});
-
-it("ignores retired hash color fields in stored preferences", () => {
+it("ignores retired fields in stored preferences", () => {
   const prefs = parseRecapPrefs({
+    reminders: 5,
     hashDigits: "#336699",
     hashLetters: "#445566",
   });
   expect(prefs).toEqual({
     required: true,
-    reminders: 3,
     layout: "full",
   });
 });

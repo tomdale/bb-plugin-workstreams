@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import {
-  REMINDERS,
   RECAP_LAYOUT_OPTIONS,
   type RecapLayout,
   type RecapPrefs,
@@ -10,12 +9,7 @@ import { useRecapPrefs } from "./prefs.ts";
 import { RecapPreview } from "./RecapPreview.tsx";
 import { usePresentationPrefs } from "../postTurn/prefs.ts";
 import { ModelField } from "../settings/ModelField.tsx";
-import {
-  SectionRows,
-  SettingRow,
-  SettingSwitch,
-  Stepper,
-} from "../settings/ui.tsx";
+import { SectionRows, SettingRow, SettingSwitch } from "../settings/ui.tsx";
 
 function LayoutGlyph({ layout }: { layout: RecapLayout }) {
   const line = "h-[3px] rounded-full bg-current";
@@ -103,22 +97,6 @@ export function RecapSettings() {
           />
         }
       />
-      <div className={cn(!prefs.required && "opacity-50")}>
-        <SettingRow
-          label="Reminders"
-          description={`How many times to remind an agent that ends a turn without a recap (${REMINDERS.min}–${REMINDERS.max}; 0 never reminds).`}
-          control={
-            <Stepper
-              label="Reminders per turn"
-              value={prefs.reminders}
-              min={REMINDERS.min}
-              max={REMINDERS.max}
-              disabled={!prefs.required}
-              onChange={(reminders) => change({ reminders })}
-            />
-          }
-        />
-      </div>
       <EnhancedResponsesRow onError={setError} />
       <div className="space-y-3">
         <p id="ws-recap-layout" className="text-sm font-medium text-foreground">
