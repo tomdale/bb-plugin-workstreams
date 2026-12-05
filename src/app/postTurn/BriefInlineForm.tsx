@@ -52,7 +52,7 @@ import { useGoalContext } from "../goalContext.ts";
 
 /** Bordered interactive card surface shared across inline brief and standalone timeline forms. */
 const SURFACE_CLASS =
-  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--ws-needs-input)_3%,var(--background))] px-4 py-3 text-foreground";
+  "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
 export type InlineFormKind =
   "question" | "pull_request_approval" | "pull_request_review";

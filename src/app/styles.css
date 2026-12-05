@@ -1843,9 +1843,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-plan][data-ws-accented] {
   --ws-brief-ws: var(--ws-accent);
 }
-/* Inline interactive cards inherit the thread's workstream OKLCH accent ladder
-   for their border tint, subtle surface wash, active selections, and checkmarks
-   when the thread belongs to a workstream. */
+/* Inline interactive cards keep a crisp neutral surface while inheriting the
+   thread's workstream OKLCH accent ladder for their border tint, active tab
+   underline, selected indicators, and answered checkmarks. */
 [data-ws-inline-form][data-ws-accented] {
   --ws-needs-input: var(--ws-accent);
   --ws-needs-input-text: var(--ws-accent);
@@ -1853,13 +1853,8 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   --ws-needs-input-on-strong: var(--canvas);
   --ws-needs-input-border: color-mix(
     in oklab,
-    var(--ws-accent) 32%,
+    var(--ws-accent) 28%,
     var(--border)
-  );
-  --ws-needs-input-surface: color-mix(
-    in oklab,
-    var(--ws-accent) 4%,
-    var(--background)
   );
 }
 

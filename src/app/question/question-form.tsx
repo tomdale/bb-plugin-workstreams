@@ -116,6 +116,88 @@ function QuestionNotesField({
   );
 }
 
+/**
+ * Measures the tallest question's base layout height at `container`'s current
+ * width using a temporary off-screen probe (immediately removed before paint),
+ * so multi-question inline cards lock their body height across tabs without
+ * leaving extra nodes in the DOM or jumping under the cursor.
+ */
+function measureMaxQuestionHeight(
+  container: HTMLElement,
+  questions: readonly Question[],
+): number {
+  const width = container.getBoundingClientRect().width;
+  if (width <= 0 || questions.length <= 1) return 0;
+  const host = container.parentElement ?? document.body;
+  const probe = document.createElement("div");
+  probe.style.position = "fixed";
+  probe.style.visibility = "hidden";
+  probe.style.pointerEvents = "none";
+  probe.style.left = "-9999px";
+  probe.style.top = "0";
+  probe.style.width = `${width}px`;
+  probe.className = "flex flex-col pb-1";
+  host.appendChild(probe);
+
+  let maxH = 0;
+  try {
+    for (const q of questions) {
+      probe.textContent = "";
+      const prompt = document.createElement("div");
+      prompt.className = cn("pt-0.5", PROMPT_CLASS);
+      prompt.textContent = plainText(q.prompt);
+      probe.appendChild(prompt);
+
+      if (q.details) {
+        const details = document.createElement("div");
+        details.className = cn(
+          "mt-1 text-[13px] leading-[1.45]",
+          DETAILS_CLASS,
+        );
+        details.textContent = plainText(q.details);
+        probe.appendChild(details);
+      }
+
+      if (q.options.length > 0) {
+        const list = document.createElement("div");
+        list.className = "mt-1.5 space-y-px";
+        const optionCount = q.options.length + (q.allowFreeText ? 1 : 0);
+        for (let i = 0; i < optionCount; i++) {
+          const opt = q.options[i];
+          const row = document.createElement("div");
+          row.className = "flex items-start gap-2.5 py-1";
+          const mark = document.createElement("span");
+          mark.className = "mt-0.5 size-3.5 shrink-0";
+          const textWrap = document.createElement("span");
+          textWrap.className = "min-w-0 flex-1";
+          const label = document.createElement("span");
+          label.className = cn("block font-medium", LABEL_CLASS);
+          label.textContent = opt ? opt.label : OTHER_OPTION_LABEL;
+          textWrap.appendChild(label);
+          if (opt?.description) {
+            const desc = document.createElement("span");
+            desc.className = "mt-px block text-[12px] leading-[1.4]";
+            desc.textContent = opt.description;
+            textWrap.appendChild(desc);
+          }
+          row.append(mark, textWrap);
+          list.appendChild(row);
+        }
+        probe.appendChild(list);
+      } else if (q.allowFreeText) {
+        const box = document.createElement("div");
+        box.className = "mt-2 h-24";
+        probe.appendChild(box);
+      }
+
+      maxH = Math.max(maxH, Math.ceil(probe.getBoundingClientRect().height));
+    }
+  } finally {
+    probe.remove();
+  }
+  return maxH;
+}
+
 interface QuestionTabsProps {
   currentIndex: number;
   formState: QuestionFormState;
@@ -125,16 +207,15 @@ interface QuestionTabsProps {
 }
 
 /**
- * Navigation between questions. A wide card shows every label as underline
- * tabs; a narrow viewport (BB's compact layout, where the labels no longer fit)
- * shows one dot per question beside the current label.
+ * Navigation between questions. A wide card renders flat tabs inside a flush
+ * full-bleed header band mirroring the footer strip; a narrow viewport
+ * (compact layout) shows one dot per question beside the current label.
  */
 function QuestionTabs({
   currentIndex,
   formState,
   onSelect,
   questions,
-  inline = false,
 }: QuestionTabsProps) {
   const compact = useIsCompactViewport();
   const steps = questions.map((question, index) => ({
@@ -146,7 +227,7 @@ function QuestionTabs({
   const current = steps[currentIndex];
   if (compact)
     return (
-      <div className="mb-1 flex shrink-0 items-center gap-2.5">
+      <div className="-mx-4 -mt-3 mb-3 flex shrink-0 items-center gap-2.5 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed px-4 py-1">
         <div className="flex items-center">
           {steps.map(({ question, index, active, answered }) => (
             <button
@@ -156,7 +237,7 @@ function QuestionTabs({
               aria-current={active ? "step" : undefined}
               aria-label={`${question.shortLabel}${answered ? ", answered" : ""}`}
               title={plainText(question.prompt)}
-              className="group flex cursor-pointer items-center px-1 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-4"
+              className="group flex cursor-pointer items-center px-1 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-3.5"
             >
               <span
                 className={cn(
@@ -190,9 +271,9 @@ function QuestionTabs({
     <Tabs
       value={String(currentIndex)}
       onValueChange={(value) => onSelect(Number(value))}
-      className={cn("shrink-0", inline ? "mb-3" : "mb-2")}
+      className="-mx-4 -mt-3 mb-3 shrink-0"
     >
-      <TabsList className="h-8 max-w-full justify-start overflow-x-auto">
+      <TabsList className="flex h-auto w-full items-stretch justify-start gap-1 overflow-x-auto rounded-none rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed p-0 px-3 text-muted-foreground">
         {steps.map(({ question, index, active, answered }) => (
           <TabsTrigger
             key={question.id}
@@ -200,7 +281,7 @@ function QuestionTabs({
             onClick={() => onSelect(index)}
             aria-current={active ? "step" : undefined}
             title={plainText(question.prompt)}
-            className="h-6 max-w-[180px] cursor-pointer gap-1.5 px-2.5 text-[12px]"
+            className="relative h-auto max-w-[180px] shrink-0 cursor-pointer gap-1.5 rounded-none bg-transparent px-2.5 py-2 text-[12.5px] font-medium leading-[1.3] text-muted-foreground shadow-none transition-colors hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-0 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
           >
             {answered ? (
               <Icon
@@ -211,6 +292,12 @@ function QuestionTabs({
             ) : null}
             <span className="truncate">{question.shortLabel}</span>
             {answered ? <span className="sr-only">, answered</span> : null}
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-t-sm bg-(--ws-needs-input-strong)"
+              />
+            ) : null}
           </TabsTrigger>
         ))}
       </TabsList>
@@ -720,6 +807,7 @@ export function QuestionForm({
   const formRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFade = useScrollFade(scrollRef);
+  const [lockedBodyHeight, setLockedBodyHeight] = useState(0);
   const host = useQuestionFormHost();
   const { registerChoiceHandler } = host;
   // A restored question renders outside BB's question host, which then binds
@@ -817,10 +905,50 @@ export function QuestionForm({
   const selectIndex = useCallback(
     (next: number | ((index: number) => number)) => {
       syncTextDrafts();
+      if (isInline && totalQuestions > 1 && scrollRef.current) {
+        const currentHeight = Math.ceil(
+          scrollRef.current.getBoundingClientRect().height ||
+            scrollRef.current.offsetHeight,
+        );
+        if (currentHeight > 0) {
+          setLockedBodyHeight((prev) => Math.max(prev, currentHeight));
+        }
+      }
       setCurrentIndex(next);
     },
-    [syncTextDrafts],
+    [isInline, syncTextDrafts, totalQuestions],
   );
+
+  // Lock body min-height to the tallest tab for inline multi-question cards so
+  // switching tabs never shifts the card vertically under the pointer.
+  useLayoutEffect(() => {
+    if (!isInline || totalQuestions <= 1) {
+      setLockedBodyHeight(0);
+      return;
+    }
+    const el = scrollRef.current;
+    if (!el) return;
+    let lastWidth = Math.round(el.getBoundingClientRect().width);
+    const measure = () => {
+      const measured = measureMaxQuestionHeight(el, questions);
+      const live = Math.ceil(
+        el.getBoundingClientRect().height || el.offsetHeight,
+      );
+      const next = Math.max(measured, live);
+      setLockedBodyHeight((prev) => (next > 0 && next !== prev ? next : prev));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = Math.round(el.getBoundingClientRect().width);
+      if (nextWidth <= 0 || Math.abs(nextWidth - lastWidth) <= 2) return;
+      lastWidth = nextWidth;
+      const measured = measureMaxQuestionHeight(el, questions);
+      setLockedBodyHeight(measured);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isInline, questions, totalQuestions]);
 
   const submitAnswer = (): void => {
     const latest = syncTextDrafts();
@@ -919,6 +1047,11 @@ export function QuestionForm({
           // Extends 8px outward so an option row's hover fill and focus
           // outline are not clipped; the bottom padding does the same for the
           // last row's outline.
+          style={
+            isInline && totalQuestions > 1 && lockedBodyHeight > 0
+              ? { minHeight: `${lockedBodyHeight}px` }
+              : undefined
+          }
           className={cn(
             "-mx-2 flex min-h-0 flex-col px-2 pb-1",
             !isInline && "touch-pan-y overflow-y-auto overscroll-contain",
@@ -984,10 +1117,10 @@ export function QuestionForm({
           />
         ) : null}
       </div>
-      {/* An edge-to-edge footer strip like the recap card's, offset by the
-          card's px-4 py-3 padding; its controls sit on the content's 16px
+      {/* An edge-to-edge footer strip matching the header tab band, offset by
+          the card's px-4 py-3 padding; its controls sit on the content's 16px
           insets (the ghost Dismiss's padding is pulled back to match). */}
-      <div className="-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 px-4 py-1.5">
+      <div className="-mx-4 -mb-3 mt-2 flex shrink-0 items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 bg-surface-recessed px-4 py-1.5">
         <Button
           type="button"
           size="sm"

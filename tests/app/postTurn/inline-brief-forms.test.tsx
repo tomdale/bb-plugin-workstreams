@@ -513,4 +513,99 @@ describe("inline forms inside Turn Briefs", () => {
       document.querySelector("[data-ws-brief-form-placeholder]"),
     ).toBeNull();
   });
+
+  it("renders flush header-band tabs and locks inline body minHeight across tab switches", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const multiPayload: InteractionPayload = {
+      questions: [
+        {
+          id: "q0",
+          prompt: "Which database should we use?",
+          shortLabel: "Database",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [
+            { value: "q0o0", label: "Postgres", description: "Server." },
+            { value: "q0o1", label: "SQLite", description: "Embedded." },
+            { value: "q0o2", label: "MySQL", description: "Managed." },
+          ],
+        },
+        {
+          id: "q1",
+          prompt: "Ship now?",
+          shortLabel: "Ship",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "q1o0", label: "Yes" }],
+        },
+      ],
+    };
+
+    const slot = renderSlot(
+      { component: () => <ThreadHarness rowIds={[finalId]} /> },
+      {},
+      {
+        composer: {
+          scope: {
+            kind: "thread",
+            projectId: "proj_1",
+            environmentId: null,
+            threadId: THREAD,
+          },
+        },
+        sidebarThreads: {
+          threads: [sidebarThread(THREAD, { status: "idle" })],
+        },
+        rpc: {
+          presentations: () => ({
+            enabled: true,
+            items: [
+              {
+                messageId: finalId,
+                workstream: {
+                  name: "Workstreams",
+                  color: { hue: 245, level: 0 },
+                },
+                document: BRIEF,
+                outcome: null,
+              },
+            ],
+            pendingTurns: [],
+            checking: false,
+          }),
+          question_pending: () => ({
+            id: "q_tabs",
+            turnId: "t1",
+            recoverable: true,
+            hidden: false,
+            payload: multiPayload,
+          }),
+        },
+      },
+    );
+
+    const tablist = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[role="tablist"]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(tablist.className).toContain("bg-surface-recessed");
+    expect(tablist.className).toContain("border-b");
+
+    // Simulate a taller first tab (280px) before switching to the shorter second tab.
+    const body = document.querySelector<HTMLElement>(
+      '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+    )!;
+    vi.spyOn(body, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 640, 280),
+    );
+    fireEvent.click(slot.getByRole("tab", { name: "Ship" }));
+    await waitFor(() => {
+      expect(body.style.minHeight).toBe("280px");
+    });
+  });
 });
