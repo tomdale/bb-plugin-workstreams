@@ -173,6 +173,20 @@ it("keeps renamed-file hunks separate and counts blank context lines", async () 
     "unavailable",
   );
 });
+it("uses full blob indexes in diffs and keeps reviewed code when currentHeadSha is unfetched", async () => {
+  const code = await read();
+  expect(code.patch).toMatch(/^index [a-f0-9]{40}\.\.[a-f0-9]{40}\b/m);
+
+  const unfetchedHead = await read({ currentHeadSha: "ddddddd" });
+  expect(unfetchedHead.error).toBeUndefined();
+  expect(unfetchedHead.patch).toContain("+TWO");
+  expect(unfetchedHead.files.new).toContain("TWO");
+  expect(unfetchedHead.anchor).toEqual({
+    status: "unavailable",
+    message:
+      "Cannot compare against ddddddd. Run git fetch origin pull/7/head.",
+  });
+});
 it.each([
   { path: "../widget.ts" },
   { path: "/etc/hosts" },

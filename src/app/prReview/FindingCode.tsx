@@ -431,8 +431,13 @@ export function FindingCode({
     );
   } else {
     body = (
-      <p className="m-0 px-3 py-3 text-[12.5px] text-muted-foreground">
-        {shownCode.error ?? "This file has no contents at the reviewed head."}
+      <p className="m-0 flex flex-wrap items-center gap-2 px-3 py-3 text-[12.5px] text-muted-foreground">
+        <span>
+          {shownCode.error ?? "This file has no contents at the reviewed head."}
+        </span>
+        {shownCode.error && onRetry && !peeking ? (
+          <TextButton onClick={onRetry}>Retry</TextButton>
+        ) : null}
       </p>
     );
   }

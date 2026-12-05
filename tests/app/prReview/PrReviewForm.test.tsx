@@ -427,6 +427,36 @@ describe("PrReviewForm anchors and code", () => {
     );
     await waitFor(() => expect(loadCode).toHaveBeenCalledTimes(3));
   });
+
+  it("retries code that returned an error payload", async () => {
+    const loadCode = vi
+      .fn()
+      .mockResolvedValueOnce({
+        path: CODE.path,
+        patch: null,
+        files: { old: null, new: null },
+        threads: [],
+        commentable: { LEFT: [], RIGHT: [] },
+        anchor: {
+          status: "unavailable" as const,
+          message:
+            "Timed out reading the reviewed commits from git. Try again.",
+        },
+        error: "Timed out reading the reviewed commits from git. Try again.",
+      })
+      .mockResolvedValue(CODE);
+    const p = props({ session: session([finding("a")]), loadCode });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "Retry" })).toBeTruthy(),
+    );
+    expect(
+      view.getAllByText(/Timed out reading the reviewed commits/).length,
+    ).toBeGreaterThan(0);
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(view.getByText(/lee/)).toBeTruthy());
+    expect(loadCode).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("PrReviewForm submit step", () => {

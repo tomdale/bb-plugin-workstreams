@@ -9,6 +9,7 @@ import type {
 } from "./contracts.ts";
 
 const exec = promisify(execFile);
+const CODE_READ_TIMEOUT_MS = 10_000;
 const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 export function parseCommentableLines(
   patch: string,
@@ -116,7 +117,7 @@ export async function readPrReviewCodeOnHost(
       "Expected a repository-relative path and hexadecimal commit IDs.",
     );
   const stop = AbortSignal.any([
-    AbortSignal.timeout(3000),
+    AbortSignal.timeout(CODE_READ_TIMEOUT_MS),
     ...(signal ? [signal] : []),
   ]);
   const run = async (args: string[], maxBuffer = 2 * 1024 * 1024) =>
@@ -155,29 +156,37 @@ export async function readPrReviewCodeOnHost(
     requestedPath: string,
   ) => {
     // A single-file pathspec hides the source of a rename from Git.
-    const names = (
-      await run([
-        "diff",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--find-renames",
-        "--diff-filter=R",
-        "--name-status",
-        "-z",
-        from,
-        to,
-      ])
-    )
-      .toString()
-      .split("\0");
+    // On blob:none partial clones, rename scoring across unrelated deleted/added
+    // files can fail when GIT_NO_LAZY_FETCH=1 blocks fetching their blobs; fall
+    // back to the requested path unless the read timed out or was canceled
+    // (missing commits still fail the scoped diff below).
     let oldPath = requestedPath,
       newPath = requestedPath;
-    for (let i = 0; i + 2 < names.length; i += 3) {
-      if (names[i + 1] === requestedPath || names[i + 2] === requestedPath) {
-        oldPath = names[i + 1]!;
-        newPath = names[i + 2]!;
-        break;
+    try {
+      const names = (
+        await run([
+          "diff",
+          "--no-ext-diff",
+          "--no-textconv",
+          "--find-renames",
+          "--diff-filter=R",
+          "--name-status",
+          "-z",
+          from,
+          to,
+        ])
+      )
+        .toString()
+        .split("\0");
+      for (let i = 0; i + 2 < names.length; i += 3) {
+        if (names[i + 1] === requestedPath || names[i + 2] === requestedPath) {
+          oldPath = names[i + 1]!;
+          newPath = names[i + 2]!;
+          break;
+        }
       }
+    } catch (error) {
+      if (stop.aborted) throw error;
     }
     const diff = async (context: number) =>
       (
@@ -190,6 +199,9 @@ export async function readPrReviewCodeOnHost(
           "--no-ext-diff",
           "--no-textconv",
           "--no-color",
+          // Full blob OIDs skip find_unique_abbrev, which scans every packfile
+          // index and takes seconds on large partial clones with many packs.
+          "--full-index",
           "--find-renames",
           `-U${context}`,
           `${from}..${to}`,
@@ -274,19 +286,31 @@ export async function readPrReviewCodeOnHost(
       return code;
     }
     if (currentHeadSha && currentHeadSha !== headSha) {
-      let reviewed = line;
-      if (side === "LEFT") {
-        const mapped = translateLine(line, await reviewedDiff.diff(0), headSha);
-        if (mapped.status === "changed") return code;
-        reviewed = mapped.movedTo ?? line;
+      try {
+        let reviewed = line;
+        if (side === "LEFT") {
+          const mapped = translateLine(
+            line,
+            await reviewedDiff.diff(0),
+            headSha,
+          );
+          if (mapped.status === "changed") return code;
+          reviewed = mapped.movedTo ?? line;
+        }
+        code.anchor = translateLine(
+          reviewed,
+          await (
+            await comparison(headSha, currentHeadSha, reviewedDiff.newPath)
+          ).diff(0),
+          currentHeadSha,
+        );
+      } catch (error) {
+        if (stop.aborted) throw error;
+        code.anchor = {
+          status: "unavailable",
+          message: `Cannot compare against ${currentHeadSha.slice(0, 7)}. Run git fetch origin pull/${number}/head.`,
+        };
       }
-      code.anchor = translateLine(
-        reviewed,
-        await (
-          await comparison(headSha, currentHeadSha, reviewedDiff.newPath)
-        ).diff(0),
-        currentHeadSha,
-      );
     }
     if (
       code.anchor.status === "current" &&
@@ -294,7 +318,25 @@ export async function readPrReviewCodeOnHost(
     )
       code.anchor = { status: "not_in_diff" };
     return code;
-  } catch {
+  } catch (error) {
+    if (stop.aborted && !signal?.aborted) {
+      return unavailable(
+        "Timed out reading the reviewed commits from git. Try again.",
+      );
+    }
+    const stderr =
+      typeof error === "object" && error !== null && "stderr" in error
+        ? String((error as { stderr?: unknown }).stderr ?? "")
+        : "";
+    if (
+      /could not fetch .+ from promisor remote|lazy fetching disabled/i.test(
+        stderr,
+      )
+    ) {
+      return unavailable(
+        "This partial clone does not have the reviewed file blobs locally. Run git diff in the checkout and retry.",
+      );
+    }
     return unavailable(
       `Cannot read the reviewed commits. Run git fetch origin pull/${number}/head and fetch the base branch.`,
     );

@@ -1038,7 +1038,7 @@ export default async function plugin(bb: BbPluginApi) {
           base: pr.base,
           head: pr.head,
         },
-        { hostId: environment.hostId, timeoutMs: 3_500, signal },
+        { hostId: environment.hostId, timeoutMs: 10_000, signal },
       );
       return response.evidence;
     },
@@ -2452,7 +2452,7 @@ export default async function plugin(bb: BbPluginApi) {
                   ? cached.headRefOid
                   : s.currentHeadSha || cached?.headRefOid || null,
             },
-            { hostId: env.hostId, timeoutMs: 3500 },
+            { hostId: env.hostId, timeoutMs: 12_000 },
           );
       } catch {
         /* Return an unavailable anchor if the host disconnected. */
@@ -2809,7 +2809,7 @@ export default async function plugin(bb: BbPluginApi) {
         return await hostRpc.call(
           "readCommitMetadata",
           { workspacePath: environment.path, sha },
-          { hostId: environment.hostId, timeoutMs: 3_500 },
+          { hostId: environment.hostId, timeoutMs: 10_000 },
         );
       } catch {
         return { commit: null };

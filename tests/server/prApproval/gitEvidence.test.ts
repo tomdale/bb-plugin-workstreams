@@ -121,6 +121,9 @@ describe("gitEvidence", () => {
       "chore: append third line",
       "feat: add and modify files",
     ]);
+    expect(
+      beforePush?.commits?.every((c) => /^[0-9a-f]{40}$/.test(c.sha)),
+    ).toBe(true);
     expect(beforePush?.stats).toEqual({
       filesChanged: 3,
       additions: 5,

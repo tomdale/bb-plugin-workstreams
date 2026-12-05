@@ -159,10 +159,12 @@ function useCodeCache(
         .then(
           (code) => {
             cache.current.set(key, { code, error: false });
-            byPath.current.set(
-              code.path || path || finding.orientation.path,
-              code,
-            );
+            if (!code.error) {
+              byPath.current.set(
+                code.path || path || finding.orientation.path,
+                code,
+              );
+            }
           },
           () => cache.current.set(key, { code: null, error: true }),
         )
@@ -176,7 +178,8 @@ function useCodeCache(
   const retry = useCallback(
     (finding: PrReviewStoredFinding, path?: string) => {
       const key = codeKey(finding, headRef.current, path);
-      if (!cache.current.get(key)?.error) return;
+      const entry = cache.current.get(key);
+      if (!entry?.error && !entry?.code?.error) return;
       cache.current.delete(key);
       ensure(finding, path);
       bump();
@@ -1202,7 +1205,11 @@ export function PrReviewForm({
         codeLoading={
           !freshEntry || (freshEntry.code === null && !freshEntry.error)
         }
-        onRetryCode={freshEntry?.error ? () => codes.retry(current) : undefined}
+        onRetryCode={
+          freshEntry?.error || freshEntry?.code?.error
+            ? () => codes.retry(current)
+            : undefined
+        }
         codeView={effectiveCodeView}
         onCodeView={chooseCodeView}
         peek={peek}

@@ -16,7 +16,7 @@ import {
   type PrFileStatus,
 } from "./contracts.ts";
 
-const GIT_TIMEOUT_MS = 3_000;
+const GIT_TIMEOUT_MS = 8_000;
 const GIT_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 
 export type GitResult = { code: number; stdout: string; stderr: string };
@@ -120,7 +120,7 @@ function mapGitStatus(code: string): PrFileStatus {
   return "modified";
 }
 
-/** Parses `git log --format=%h%x1f%s` output into bounded commit entries. */
+/** Parses `git log --format=%H%x1f%s` output into bounded commit entries. */
 export function parseGitCommits(stdout: string): PrApprovalCommit[] {
   const commits: PrApprovalCommit[] = [];
   for (const line of stdout.split("\n")) {
@@ -243,7 +243,9 @@ export async function readBranchEvidence(
             "log",
             "--no-merges",
             `--max-count=${MAX_PR_COMMITS}`,
-            "--format=%h%x1f%s",
+            // Full %H avoids find_unique_abbrev scanning every packfile index
+            // on large partial clones; callers slice to short SHAs for display.
+            "--format=%H%x1f%s",
             range,
           ],
           signal,
