@@ -79,7 +79,7 @@ import {
   MARK_ROW_CLASS,
   PHONE_SECONDARY,
 } from "../recap/marks.tsx";
-import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
+import { CommitScopeProvider, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import {
   THREAD_COMMIT_TAB,
   openCommitTab,
@@ -2167,7 +2167,7 @@ export function RecapCard() {
     [panel, environmentId],
   );
   return (
-    <CommitOpenerContext.Provider value={openCommit}>
+    <CommitScopeProvider environmentId={environmentId} openCommit={openCommit}>
       <div ref={markerRef} className="contents">
         {frame ? (
           // flow-root keeps the card's bottom margin inside the measured slot.
@@ -2320,6 +2320,6 @@ export function RecapCard() {
           </p>
         ) : null}
       </div>
-    </CommitOpenerContext.Provider>
+    </CommitScopeProvider>
   );
 }

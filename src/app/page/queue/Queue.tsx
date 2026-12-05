@@ -47,7 +47,7 @@ import { colorForWorkstream } from "../../../domain/workstreamColor.ts";
 import type { RecapFiles } from "../../../domain/recap.ts";
 import { focusedSet } from "../../home/model.ts";
 import { usePrefs } from "../../prefs.ts";
-import { CommitOpenerContext, type CommitOpener } from "../../recap/Sha.tsx";
+import { CommitScopeProvider, type CommitOpener } from "../../recap/Sha.tsx";
 import { HOME_COMMIT_TAB, openCommitTab } from "../../commit/panel.ts";
 import { usePendingQuestion } from "../../question/pending.ts";
 import { shareJson } from "../../structuralSharing.ts";
@@ -725,7 +725,7 @@ export function Queue({
     threadAnswers.length === 0;
 
   return (
-    <CommitOpenerContext.Provider value={openCommit}>
+    <CommitScopeProvider environmentId={environmentId} openCommit={openCommit}>
       <div className="relative h-full min-h-0 flex-1">
         <div
           ref={motion.page}
@@ -869,7 +869,7 @@ export function Queue({
           if (thread) snooze(thread.id, when);
         }}
       />
-    </CommitOpenerContext.Provider>
+    </CommitScopeProvider>
   );
 }
 

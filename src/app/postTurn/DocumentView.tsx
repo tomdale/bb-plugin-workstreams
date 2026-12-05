@@ -120,6 +120,8 @@ const SLACK_LOCK =
   "M5.5 7V5.25a2.5 2.5 0 0 1 5 0V7 M4 7h8a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z";
 const PR_OPEN_PATH =
   "M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z";
+const GIT_COMMIT_PATH =
+  "M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z";
 
 export { INLINE_LINK_CLASS };
 
@@ -174,8 +176,13 @@ export const DocumentInteractionsContext =
 
 function StaticSha({ sha }: { sha: string }) {
   return (
-    <span data-doc-sha={sha} className={`ws-t-code ${INLINE_LINK_CLASS}`}>
-      {sha.slice(0, 7)}
+    <span data-doc-sha={sha} className="ws-sha-chip">
+      <span className="ws-sha-chip-icon" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d={GIT_COMMIT_PATH} />
+        </svg>
+      </span>
+      <span>{sha.slice(0, 7)}</span>
     </span>
   );
 }

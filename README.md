@@ -891,13 +891,16 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
     again**) you click once you have cleared the blocker. Use a question card
     when the agent needs a specific choice.
 - **Interactive tokens:** Workstreams renders `@thread:<id>` mentions (including
-  code-wrapped ones) as status-tinted thread chips. Hovering or focusing a chip
-  opens a popover with the thread's full title, workstream, status, summary, and
-  linked pull requests. Git commit hashes (`7–40` hex characters with both
-  letters and digits) appear as shortened commit links. Clicking a commit hash
-  opens Workstreams' Commit side-panel tab with commit details, diffs from
+  code-wrapped ones) as status-tinted thread chips. Hovering or focusing a
+  thread chip opens a popover with the thread's full title, workstream, status,
+  summary, and linked pull requests. Git commit hashes (`7–40` hex characters
+  with both letters and digits) render as shortened `7`-character commit chips.
+  Hovering or focusing a commit chip loads its subject, author, date, full SHA,
+  body excerpt, and parents on demand when a workspace is available, or shows
+  the hash with a copy hint when no workspace is attached. Clicking a commit
+  chip opens Workstreams' Commit side-panel tab with commit details, diffs from
   `bb--git`, a Copy SHA button, and a GitHub link when `origin` points to
-  GitHub. Without a Git workspace, clicking copies the hash instead.
+  GitHub; without a Git workspace, clicking copies the full hash.
 - **Next actions:** Up to `3` follow-up actions. After completed work, agents
   surface concrete useful recommendations and unresolved optional improvements
   as self-contained actions, including recommendations in the reply. Agents
@@ -967,7 +970,8 @@ it is on:
 - Interactive elements match the recap card: `@thread:<id>` mentions (including
   code-wrapped ones) render as status-tinted thread chips with the shared hover
   popover (also used in Activity entries and waiting-agent rows), lowercase
-  commit hashes open BB's Commit side-panel tab (or copy the hash without a Git
+  commit hashes render as commit chips with the on-demand commit hover popover
+  and open BB's Commit side-panel tab on click (or copy the hash without a Git
   workspace), file links open BB's file preview (workspace-relative or host
   paths, with optional line ranges), HTTP(S) URLs open directly, and code
   excerpts include a Copy button. GitHub pull request references use

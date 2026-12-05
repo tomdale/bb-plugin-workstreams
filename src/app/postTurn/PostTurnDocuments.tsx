@@ -84,7 +84,7 @@ import {
   usePullRequestSelector,
 } from "../pullRequests/store.ts";
 import { CHIP_CLASS } from "../recap/marks.tsx";
-import { CommitOpenerContext, Sha, type CommitOpener } from "../recap/Sha.tsx";
+import { CommitScopeProvider, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import {
   openThreadCommitTab,
@@ -633,7 +633,10 @@ function DocumentPanel({
         isPlanDocument(item.document) || brief ? "mt-2 mb-2 px-2" : "mt-1 mb-2"
       }
     >
-      <CommitOpenerContext.Provider value={openCommit}>
+      <CommitScopeProvider
+        environmentId={environmentId}
+        openCommit={openCommit}
+      >
         <DocumentInteractionsContext.Provider value={interactions}>
           <DocumentView
             document={item.document}
@@ -668,7 +671,7 @@ function DocumentPanel({
             }}
           />
         </DocumentInteractionsContext.Provider>
-      </CommitOpenerContext.Provider>
+      </CommitScopeProvider>
       {brief ? (
         <div className="mt-1.5 flex items-center">
           <button

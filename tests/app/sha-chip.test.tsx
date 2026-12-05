@@ -1,0 +1,244 @@
+// @vitest-environment jsdom
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  commitRepositoryLabel,
+  formatCommitRelativeDate,
+  formatParentSummary,
+  normalizeCommitBody,
+} from "../../src/app/commit/commitMetadata.ts";
+import { CommitScopeProvider, Sha } from "../../src/app/recap/Sha.tsx";
+import type { CommitMetadata } from "../../src/domain/commit.ts";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("commit metadata formatting helpers", () => {
+  it("extracts owner/repo from GitHub commit URLs and ignores non-GitHub URLs", () => {
+    expect(
+      commitRepositoryLabel(
+        "https://github.com/tomdale/bb-plugin-workstreams/commit/e2b460a1b5cd334e6106ca1fc76587d431ed729c",
+      ),
+    ).toBe("tomdale/bb-plugin-workstreams");
+    expect(
+      commitRepositoryLabel("https://gitlab.com/acme/repo/-/commit/a1b2c3d"),
+    ).toBeNull();
+    expect(commitRepositoryLabel(null)).toBeNull();
+  });
+
+  it("formats recent commits as relative ages and older commits as calendar dates", () => {
+    const now = Date.parse("2026-12-04T18:00:00Z");
+    expect(formatCommitRelativeDate("2026-12-04T17:48:00Z", now)).toBe(
+      "12 minutes ago",
+    );
+    expect(formatCommitRelativeDate("2026-12-02T18:00:00Z", now)).toBe(
+      "2 days ago",
+    );
+    const old = formatCommitRelativeDate("2025-03-10T12:00:00Z", now);
+    expect(old).toBeTruthy();
+    expect(old).not.toContain("ago");
+    expect(formatCommitRelativeDate("not-a-date", now)).toBeNull();
+  });
+
+  it("summarizes single, merge, and octopus parent lists", () => {
+    expect(formatParentSummary([])).toBeNull();
+    expect(formatParentSummary(["a1b2c3d4e5f6"])).toEqual({
+      label: "Parent",
+      shas: ["a1b2c3d"],
+      extra: 0,
+    });
+    expect(
+      formatParentSummary(["a1b2c3d4e5f6", "4d5e6f7a8b9c", "9e8d7c6b5a4f"]),
+    ).toEqual({
+      label: "Parents",
+      shas: ["a1b2c3d", "4d5e6f7"],
+      extra: 1,
+    });
+  });
+
+  it("trims and normalizes commit bodies", () => {
+    expect(normalizeCommitBody(null)).toBeNull();
+    expect(normalizeCommitBody("   \n\t  ")).toBeNull();
+    expect(normalizeCommitBody("  Line one\n\n\n\nLine two  ")).toBe(
+      "Line one\n\nLine two",
+    );
+  });
+});
+
+describe("Sha chip and popover", () => {
+  it("renders a borderless chip without issuing RPCs while closed, then fetches and caches commit metadata on open", async () => {
+    const fullSha = "e2b460a1b5cd334e6106ca1fc76587d431ed729c";
+    const commit: CommitMetadata = {
+      found: true,
+      sha: fullSha,
+      subject: "feat(thread-chips): style thread chips to match PR chips",
+      body: "Replace bordered pills with 5px borderless chips and add a two-band popover.",
+      authorName: "Tom Dale",
+      authorDate: new Date(Date.now() - 8 * 60_000).toISOString(),
+      parents: ["2d5b41a76ac0271c3b3500e813e58b0968e6b942"],
+      githubUrl: `https://github.com/tomdale/bb-plugin-workstreams/commit/${fullSha}`,
+    };
+    const commitMetadata = vi.fn(async () => ({ commit }));
+    const openCommit = vi.fn(() => true);
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider environmentId="env_1" openCommit={openCommit}>
+            <Sha sha="e2b460a1" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("button", { name: "Open commit e2b460a1" });
+    expect(chip.classList.contains("ws-sha-chip")).toBe(true);
+    expect(chip.dataset.docSha).toBe("e2b460a1");
+    expect(chip.textContent).toBe("e2b460a");
+    expect(commitMetadata).not.toHaveBeenCalled();
+
+    // Focusing opens the two-band popover and fetches commit metadata once.
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    await waitFor(() => {
+      expect(popover.textContent).toContain(
+        "feat(thread-chips): style thread chips to match PR chips",
+      );
+    });
+    expect(commitMetadata).toHaveBeenCalledTimes(1);
+    expect(commitMetadata).toHaveBeenCalledWith({
+      environmentId: "env_1",
+      sha: "e2b460a1",
+    });
+    expect(popover.textContent).toContain("tomdale/bb-plugin-workstreams");
+    expect(popover.textContent).toContain("e2b460a");
+    expect(popover.textContent).toContain("Tom Dale");
+    expect(popover.textContent).toContain("8 minutes ago");
+    expect(popover.textContent).toContain("Replace bordered pills");
+    expect(popover.textContent).toContain(fullSha);
+    expect(popover.textContent).toContain("Parent");
+    expect(popover.textContent).toContain("2d5b41a");
+
+    // Escape closes the popover.
+    fireEvent.keyDown(chip, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    // Re-focusing reuses the cached commit without a second RPC.
+    fireEvent.focus(chip);
+    const reopened = await screen.findByRole("tooltip");
+    expect(reopened.textContent).toContain(
+      "feat(thread-chips): style thread chips to match PR chips",
+    );
+    expect(commitMetadata).toHaveBeenCalledTimes(1);
+
+    // Clicking opens the Commit tab and closes the popover immediately.
+    fireEvent.click(chip);
+    expect(openCommit).toHaveBeenCalledWith("e2b460a1");
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("shows a clean fallback when the commit is missing from the workspace", async () => {
+    const commitMetadata = vi.fn(async () => ({
+      commit: {
+        found: false,
+        sha: "deadbeef1234",
+        subject: null,
+        body: null,
+        authorName: null,
+        authorDate: null,
+        parents: [],
+        githubUrl: null,
+      },
+    }));
+
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider environmentId="env_1" openCommit={() => true}>
+            <Sha sha="deadbeef1234" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("button", {
+      name: "Open commit deadbeef1234",
+    });
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    await waitFor(() => {
+      expect(popover.textContent).toContain("Not in workspace");
+    });
+    expect(popover.textContent).toContain("deadbeef1234");
+    expect(popover.textContent).toContain("Click to open commit");
+  });
+
+  it("shows a copy fallback without issuing RPCs when no workspace is available", async () => {
+    const commitMetadata = vi.fn();
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider environmentId={null} openCommit={null}>
+            <Sha sha="cef48186269c" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("button", {
+      name: "Copy commit cef48186269c",
+    });
+    expect(chip.classList.contains("ws-sha-chip")).toBe(true);
+    expect(chip.textContent).toBe("cef4818");
+
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    expect(popover.textContent).toContain("Commit");
+    expect(popover.textContent).toContain("cef48186269c");
+    expect(popover.textContent).toContain("Click to copy");
+    expect(commitMetadata).not.toHaveBeenCalled();
+
+    fireEvent.click(chip);
+    await waitFor(() => {
+      expect(slot.inspection.experimental_clipboardWrites).toEqual([
+        { text: "cef48186269c" },
+      ]);
+      expect(chip.hasAttribute("data-copied")).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+  });
+
+  it("falls back cleanly when the commitMetadata RPC fails", async () => {
+    const commitMetadata = vi.fn(async () => {
+      throw new Error("host offline");
+    });
+    const slot = renderSlot(
+      {
+        component: () => (
+          <CommitScopeProvider environmentId="env_1" openCommit={() => true}>
+            <Sha sha="a1b2c3d4e5" />
+          </CommitScopeProvider>
+        ),
+      },
+      {},
+      { rpc: { commitMetadata } as never },
+    );
+
+    const chip = slot.getByRole("button", { name: "Open commit a1b2c3d4e5" });
+    fireEvent.focus(chip);
+    const popover = await screen.findByRole("tooltip");
+    await waitFor(() => {
+      expect(popover.textContent).toContain("Click to open commit");
+    });
+    expect(popover.textContent).toContain("a1b2c3d4e5");
+  });
+});

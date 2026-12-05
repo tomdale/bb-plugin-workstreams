@@ -237,11 +237,13 @@ describe("PostTurnDocuments", () => {
         target.querySelector("[data-doc-links] a, [data-doc-links] button"),
       ).not.toBeNull(),
     );
-    // Commit hashes render shortened as commit links opening BB's Commit tab.
+    // Commit hashes render shortened as commit chips opening BB's Commit tab.
     const shaButton = target.querySelector<HTMLButtonElement>(
       'button[aria-label="Open commit a1b2c3d4e5"]',
     )!;
     expect(shaButton).not.toBeNull();
+    expect(shaButton.classList.contains("ws-sha-chip")).toBe(true);
+    expect(shaButton.dataset.docSha).toBe("a1b2c3d4e5");
     expect(shaButton.textContent).toBe("a1b2c3d");
     fireEvent.click(shaButton);
     expect(slot.inspection.experimental_panelCalls).toContainEqual({

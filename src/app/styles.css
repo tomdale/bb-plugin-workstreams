@@ -1123,6 +1123,76 @@ button.ws-thread-chip:focus-visible {
   }
 }
 
+/* Inline commit SHA chip shared across Turn Briefs, Recap cards, and Queue
+   cards: borderless 5px chip with a subtle wash and monospace 7-char hash,
+   matching `.ws-brief-pr-chip` and `.ws-thread-chip`. */
+.ws-sha-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  margin: -0.15em 0;
+  padding: 1px 6px 1px 5px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: color-mix(in oklab, var(--muted) 72%, transparent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875em;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  text-decoration: none;
+  vertical-align: baseline;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.ws-sha-chip[data-copied] {
+  background: color-mix(in oklab, var(--ws-complete-text) 11%, transparent);
+}
+[data-doc-headline] .ws-sha-chip {
+  font-size: 0.8em;
+  vertical-align: 1px;
+}
+button.ws-sha-chip {
+  cursor: pointer;
+}
+button.ws-sha-chip:hover {
+  background: var(
+    --state-hover,
+    color-mix(in oklab, var(--muted) 92%, transparent)
+  );
+  text-decoration: none;
+}
+button.ws-sha-chip[data-copied]:hover {
+  background: color-mix(in oklab, var(--ws-complete-text) 18%, transparent);
+}
+button.ws-sha-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ws-sha-chip-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.ws-sha-chip[data-copied] .ws-sha-chip-icon {
+  color: var(--ws-complete-text);
+}
+.ws-sha-chip-icon > * {
+  width: 0.95em;
+  height: 0.95em;
+}
+@media (pointer: coarse) {
+  .ws-sha-chip {
+    padding: 2px 8px 2px 6px;
+  }
+}
+
 /* A sidebar thread row's clickable linked pull request badge: status-colored
    icon paired with the neutral muted #ID (and +N more). Always pointer-events:
    auto so it remains clickable over the full-bleed row anchor. */
@@ -1184,7 +1254,8 @@ button.ws-thread-chip:focus-visible {
 .ws-pr-popover-wrap {
   line-height: 1.125rem;
 }
-.ws-pr-popover-section {
+.ws-pr-popover-section,
+.ws-pr-popover-band {
   border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
 }
 .ws-pr-pop-status {

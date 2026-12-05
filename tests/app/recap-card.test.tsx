@@ -1780,6 +1780,8 @@ it("opens the Commit tab for commit hashes and renders thread mentions as styled
   });
   await slot.findByRole("region", { name: "Latest recap" });
   const sha = slot.getByRole("button", { name: "Open commit cef48186269c" });
+  expect(sha.classList.contains("ws-sha-chip")).toBe(true);
+  expect(sha.dataset.docSha).toBe("cef48186269c");
   expect(sha.textContent).toBe("cef4818");
   const threadChip = slot.getByRole("link", { name: "Title other" });
   expect(threadChip.classList.contains("ws-thread-chip")).toBe(true);
@@ -1812,6 +1814,8 @@ it("falls back to click-to-copy for commit hashes without a workspace", async ()
   });
   await slot.findByRole("region", { name: "Latest recap" });
   const sha = slot.getByRole("button", { name: "Copy commit cef48186269c" });
+  expect(sha.classList.contains("ws-sha-chip")).toBe(true);
+  expect(sha.dataset.docSha).toBe("cef48186269c");
   expect(sha.textContent).toBe("cef4818");
   fireEvent.click(sha);
   await waitFor(() =>
