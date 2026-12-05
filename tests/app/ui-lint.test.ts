@@ -62,7 +62,7 @@ const ALLOWED_HTML_TITLE: readonly { file: string; count: number }[] = [
   { file: "src/app/postTurn/BriefCommitDisclosures.tsx", count: 1 },
   { file: "src/app/postTurn/PostTurnDocuments.tsx", count: 1 },
   { file: "src/app/prApproval/PrApprovalForm.tsx", count: 1 },
-  { file: "src/app/question/question-form.tsx", count: 3 },
+  { file: "src/app/question/question-form.tsx", count: 2 },
   { file: "src/app/recap/RecapPreview.tsx", count: 1 },
   { file: "src/app/recap/RecapSettings.tsx", count: 1 },
   { file: "src/app/settings/SpinnerSettings.tsx", count: 3 },
