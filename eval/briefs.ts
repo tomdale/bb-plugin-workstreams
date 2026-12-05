@@ -8,6 +8,7 @@ import {
   type BriefDocument,
   type BriefModule,
   type FindingKind,
+  type RichText,
 } from "../src/domain/postTurn/document.ts";
 import { gatewayKey } from "../src/server/inference/gateway.ts";
 import { presentOnHost } from "../src/server/inference/presentation/host.ts";
@@ -31,34 +32,46 @@ const outputPath = process.env.EVAL_OUTPUT ?? "/tmp/brief-eval.json";
 const STATUS_ECHO_RE =
   /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
 
+function richTextWithTargets(value: RichText): string {
+  if (typeof value === "string") return value;
+  return value
+    .map((span) => {
+      if (typeof span === "string") return span;
+      if ("code" in span) return span.code;
+      if ("url" in span) return `${span.label} ${span.url}`;
+      return `${span.label ?? span.file} ${span.file}`;
+    })
+    .join("");
+}
+
 function moduleVisibleText(mod: BriefModule): string {
   switch (mod.type) {
     case "excerpt":
       return excerptCopyText(mod);
     case "comparison":
       return [
-        mod.title ? plainText(mod.title) : "",
-        ...mod.columns.map(plainText),
+        mod.title ? richTextWithTargets(mod.title) : "",
+        ...mod.columns.map(richTextWithTargets),
         ...mod.rows.flatMap((row) =>
           row.cells.map((cell) =>
-            typeof cell === "number" ? String(cell) : plainText(cell),
+            typeof cell === "number" ? String(cell) : richTextWithTargets(cell),
           ),
         ),
       ].join(" ");
     case "rows":
       return [
-        mod.title ? plainText(mod.title) : "",
+        mod.title ? richTextWithTargets(mod.title) : "",
         ...mod.items.map(
           (row) =>
-            `${plainText(row.label)} ${plainText(row.text)} ${row.detail ? plainText(row.detail) : ""}`,
+            `${richTextWithTargets(row.label)} ${richTextWithTargets(row.text)} ${row.detail ? richTextWithTargets(row.detail) : ""}`,
         ),
       ].join(" ");
     case "list":
       return [
-        mod.title ? plainText(mod.title) : "",
+        mod.title ? richTextWithTargets(mod.title) : "",
         ...mod.items.map((item) => {
           const parts = listItemParts(item);
-          return `${plainText(parts.text)} ${parts.detail ? plainText(parts.detail) : ""}`;
+          return `${richTextWithTargets(parts.text)} ${parts.detail ? richTextWithTargets(parts.detail) : ""}`;
         }),
       ].join(" ");
     case "findings":
