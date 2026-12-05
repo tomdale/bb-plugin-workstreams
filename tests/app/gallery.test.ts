@@ -706,6 +706,59 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
+    "renders Turn Brief headers as open top-ruled document mastheads flush-left with body sections",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      await page
+        .locator("[data-ws-brief] [data-doc-brief-header]")
+        .first()
+        .waitFor();
+      const metrics = await page.evaluate(() => {
+        const brief = document.querySelector<HTMLElement>(
+          "[data-ws-brief][data-ws-accented]:has([data-doc-rows])",
+        );
+        if (!brief) return null;
+        const header = brief.querySelector<HTMLElement>(
+          "[data-doc-brief-header]",
+        );
+        const headline = brief.querySelector<HTMLElement>(
+          "[data-doc-headline]",
+        );
+        const bodyHeading = brief.querySelector<HTMLElement>(
+          "[data-doc-rows] > .ws-t-h2",
+        );
+        if (!header || !headline || !bodyHeading) return null;
+        const cs = getComputedStyle(header);
+        return {
+          backgroundColor: cs.backgroundColor,
+          borderTopWidth: parseFloat(cs.borderTopWidth),
+          borderRightWidth: parseFloat(cs.borderRightWidth),
+          borderBottomWidth: parseFloat(cs.borderBottomWidth),
+          borderLeftWidth: parseFloat(cs.borderLeftWidth),
+          borderRadius: cs.borderRadius,
+          briefLeft: brief.getBoundingClientRect().left,
+          headlineLeft: headline.getBoundingClientRect().left,
+          bodyHeadingLeft: bodyHeading.getBoundingClientRect().left,
+        };
+      });
+      expect(metrics).not.toBeNull();
+      expect(metrics!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      expect(metrics!.borderTopWidth).toBe(2);
+      expect(metrics!.borderRightWidth).toBe(0);
+      expect(metrics!.borderBottomWidth).toBe(0);
+      expect(metrics!.borderLeftWidth).toBe(0);
+      expect(metrics!.borderRadius).toBe("0px");
+      expect(
+        Math.abs(metrics!.headlineLeft - metrics!.briefLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(metrics!.headlineLeft - metrics!.bodyHeadingLeft),
+      ).toBeLessThanOrEqual(1);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
     "renders single-newline lines and nested indentation on separate visual lines in quote excerpts",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);

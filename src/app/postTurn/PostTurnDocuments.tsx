@@ -630,7 +630,11 @@ function DocumentPanel({
       data-ws-post-turn=""
       // Briefs and plans align with BB's prose column (`px-2`).
       className={
-        isPlanDocument(item.document) || brief ? "mt-2 mb-2 px-2" : "mt-1 mb-2"
+        brief
+          ? "mt-4 mb-2 px-2"
+          : isPlanDocument(item.document)
+            ? "mt-2 mb-2 px-2"
+            : "mt-1 mb-2"
       }
     >
       <CommitScopeProvider

@@ -944,16 +944,16 @@ it is on:
   commits, mentions, code, lists, tables, or questions, and responses over
   24,000 characters.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
-  A header card frames an optional plain dynamic result label (such as **Ready
-  for review**, **Draft ready**, or **Root cause**, omitted when the headline
-  stands alone), the headline, and the full-contrast summary. When the thread
-  belongs to a workstream, the card tint, headline, and module headings inherit
-  that workstream's color. Every section below the header sits directly on BB's
-  thread background. A **Show agent response** toggle below the brief expands
-  BB's original Markdown underneath it without hiding the brief. If a brief
-  arrives after a message has already been visible for more than two seconds,
-  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
-  mid-read.
+  A top-ruled document header sits directly on BB's thread background, aligned
+  with every section below, and opens with an optional plain dynamic result
+  label (such as **Ready for review**, **Draft ready**, or **Root cause**,
+  omitted when the headline stands alone), the headline, and the full-contrast
+  summary. When the thread belongs to a workstream, the top rule, headline, and
+  module headings inherit that workstream's color. A **Show agent response**
+  toggle below the brief expands BB's original Markdown underneath it without
+  hiding the brief. If a brief arrives after a message has already been visible
+  for more than two seconds, Workstreams shows a **Turn brief ready · Show
+  brief** bar so text never shifts mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero

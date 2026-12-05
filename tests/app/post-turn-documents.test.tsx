@@ -817,12 +817,14 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Turn Brief renders canvas-native with a calm header card (optional plain
-    // dynamic label, headline, lead) and no fixed status badge or dot.
+    // Turn Brief renders canvas-native with a top-ruled document header
+    // (optional plain dynamic label, headline, lead) and no card chrome or
+    // fixed status badge.
     expect(briefEl.className).not.toContain("ws-brief-card");
     const header = briefEl.querySelector("[data-doc-brief-header]")!;
     expect(header).not.toBeNull();
-    expect(header.className).toContain("ws-brief-header-card");
+    expect(header.className).toContain("ws-brief-header");
+    expect(header.className).not.toContain("ws-brief-header-card");
     expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
     expect(header.querySelector("[data-doc-verdict]")).toBeNull();
     expect(header.querySelector("[data-doc-verdict-label]")?.textContent).toBe(

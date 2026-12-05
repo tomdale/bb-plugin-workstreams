@@ -1786,23 +1786,17 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   --ws-brief-ws: var(--ws-color-dark);
 }
 
-/* Header card for Turn Briefs: calm lifted surface and border tinted by the
-   thread's workstream accent when assigned (neutral when unassigned). Only the
-   header (optional dynamic label, headline, summary) sits in the card; all
-   modules below sit directly on BB's thread canvas. */
-.ws-brief-header-card {
-  --ws-brief-base: color-mix(in oklab, var(--foreground) 3%, var(--background));
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--ws-brief-base);
+/* Opening masthead for Turn Briefs: sits directly on BB's thread canvas so
+   the header aligns flush-left with every section below and opens one
+   continuous document instead of a detached card. A top rule marks where the
+   brief starts after preceding timeline activity, tinted with the thread's
+   workstream accent when assigned. */
+.ws-brief-header {
+  border-top: 2px solid
+    color-mix(in oklab, var(--foreground) 22%, var(--border));
 }
-[data-ws-brief][data-ws-accented] .ws-brief-header-card {
-  border-color: color-mix(in oklab, var(--ws-brief-ws) 24%, var(--border));
-  background: color-mix(
-    in oklab,
-    var(--ws-brief-ws) 4.5%,
-    var(--ws-brief-base)
-  );
+[data-ws-brief][data-ws-accented] .ws-brief-header {
+  border-top-color: color-mix(in oklab, var(--ws-brief-ws) 62%, var(--border));
 }
 [data-ws-expanded-original] {
   margin-top: 8px;

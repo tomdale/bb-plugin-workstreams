@@ -3069,7 +3069,7 @@ function BriefView({
     >
       <header
         data-doc-brief-header=""
-        className="ws-brief-header-card px-4 py-3.5"
+        className="ws-brief-header pt-3.5 pb-0.5"
       >
         {hasTopRow ? (
           <div className="flex min-w-0 items-center justify-between gap-3">
@@ -3093,7 +3093,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${hasTopRow ? " mt-1.5" : ""}`}
+            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${hasTopRow ? " mt-1" : ""}`}
           >
             <Rich text={headline} />
           </h3>
@@ -3102,7 +3102,7 @@ function BriefView({
           <p
             {...{ [PATH]: "lead" }}
             data-doc-lead=""
-            className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${hasTopRow || headline ? " mt-1.5" : ""}`}
+            className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${headline ? " mt-2" : hasTopRow ? " mt-1.5" : ""}`}
           >
             <Rich text={document.lead} />
           </p>
