@@ -4,11 +4,7 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
-import {
-  resetActiveBriefsForTest,
-  setDeferredLateBrief,
-  setThreadBriefTurns,
-} from "../../src/app/postTurn/activeBriefs.ts";
+import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
 import {
   ARCHIVE_REFRESH_CHANNEL,
   archiveChannel,
@@ -2217,7 +2213,7 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   );
 });
 
-it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting Show brief", async () => {
+it("keeps the full RecapCard for waiting turns and collapses empty crown shells", async () => {
   // Waiting turns never collapse into the slim crown.
   const waitingSlot = await mount({
     hasBrief: true,
@@ -2237,36 +2233,6 @@ it("keeps the full RecapCard for waiting turns and late-arriving briefs awaiting
   expect(waitingRegion.hasAttribute("data-ws-composer-crown")).toBe(false);
   expect(waitingRegion.textContent).toContain("Waiting on CI build");
   waitingSlot.unmount();
-
-  // Late-arrival brief paused behind "Show brief" keeps the full RecapCard until clicked.
-  setThreadBriefTurns("t1", ["turn"]);
-  setDeferredLateBrief("t1", "turn", true);
-  const lateSlot = await mount({
-    hasBrief: true,
-    recap: {
-      state: "complete",
-      headline: "Finished indexing files",
-      latest: ["Indexed 12 modules"],
-      next: ["Run full checks"],
-    },
-  });
-  const lateRegion = await lateSlot.findByRole("region", {
-    name: "Latest recap",
-  });
-  expect(lateRegion.hasAttribute("data-ws-composer-crown")).toBe(false);
-  expect(lateRegion.textContent).toContain("Finished indexing files");
-
-  act(() => {
-    setDeferredLateBrief("t1", "turn", false);
-  });
-  await waitFor(() =>
-    expect(
-      lateSlot
-        .getByRole("region", { name: "Latest recap" })
-        .hasAttribute("data-ws-composer-crown"),
-    ).toBe(true),
-  );
-  lateSlot.unmount();
 
   // A live brief with links only (no Next actions or Archive) floats the links
   // above the composer without rendering an empty fused crown bar.

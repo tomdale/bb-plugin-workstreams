@@ -128,14 +128,6 @@ function hasActiveBrief(row: HTMLElement): boolean {
   );
 }
 
-function hasDeferredBriefBar(row: HTMLElement): boolean {
-  return (
-    row.querySelector(
-      ":scope > [data-ws-post-turn-anchor] [data-ws-original-bar]",
-    ) !== null
-  );
-}
-
 export function hasMessageJumpTarget(
   scroller: HTMLElement,
   threadId: string,
@@ -538,9 +530,9 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     if (composingThreads?.has(session.threadId)) return;
     const lastId = lastRow.dataset.timelineRowId ?? "";
     // If the thread's initial presentations load finished and the latest row is
-    // not a live brief (plain reply, running turn, or deferred late bar),
-    // finalize so a brief arriving later while reading never yanks the viewport.
-    if (!loadedBriefs.has(lastId) || hasDeferredBriefBar(lastRow)) {
+    // not a live brief (plain reply or running turn), finalize so a brief
+    // arriving later while reading never yanks the viewport.
+    if (!loadedBriefs.has(lastId)) {
       finish(session);
     }
   };

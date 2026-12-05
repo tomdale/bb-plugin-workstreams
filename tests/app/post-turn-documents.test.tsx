@@ -2660,4 +2660,69 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(element.querySelector("[data-ws-brief]")).not.toBeNull();
     expect(column.style.display).toBe("none");
   });
+
+  it("shows a brief automatically even when it finishes composing long after the message row rendered", async () => {
+    const target = row(T1);
+    const column = target.querySelector<HTMLElement>("[data-message-column]")!;
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Late-arriving brief renders automatically" },
+      lead: "Composed 30 seconds after the assistant message appeared.",
+      modules: [
+        {
+          type: "list",
+          title: "Details",
+          items: ["Swaps in automatically without manual reveal"],
+        },
+      ],
+    };
+
+    let now = 1_000_000;
+    const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      let items: {
+        messageId: string;
+        workstream: null;
+        document: unknown;
+        outcome: null;
+      }[] = [];
+      const presentations = vi.fn(async () => ({
+        enabled: true,
+        items,
+      }));
+      const slot = renderSlot(
+        { component: PostTurnDocuments },
+        {},
+        { rpc: { presentations } as never },
+      );
+
+      await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
+      expect(target.querySelector("[data-ws-brief]")).toBeNull();
+      expect(column.style.display).toBe("");
+
+      // Simulate 30 seconds of composition time before realtime delivers the brief.
+      now += 30_000;
+      items = [
+        {
+          messageId: T1,
+          workstream: null,
+          document: brief,
+          outcome: null,
+        },
+      ];
+      await act(async () => {
+        await slot.emitRealtime("presentations", { threadId: "thr_a" });
+      });
+
+      await waitFor(() =>
+        expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      );
+      expect(target.querySelector("[data-ws-original-bar]")).toBeNull();
+      expect(target.textContent).not.toContain("Show brief");
+      expect(column.style.display).toBe("none");
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

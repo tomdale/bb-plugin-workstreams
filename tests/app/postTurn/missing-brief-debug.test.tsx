@@ -176,9 +176,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
     )!;
     expect(retry.textContent).toBe("Retry");
 
-    // Advance past LATE_ARRIVAL_MS by simulating manual click; the newly
-    // generated brief should replace immediately rather than deferring behind
-    // "Turn brief ready".
+    // The newly generated brief should replace the message column immediately.
     fireEvent.click(retry);
     await waitFor(() =>
       expect(presentation_generate).toHaveBeenCalledWith({

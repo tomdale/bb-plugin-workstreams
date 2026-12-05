@@ -22,21 +22,17 @@ type LocalError = {
 export function MissingBriefDebugBar({
   threadId,
   turnId,
-  messageId,
   issue,
   isPending,
   isChecking,
   isLatestRow,
-  onRequestGenerate,
 }: {
   threadId: string;
   turnId: string;
-  messageId: string;
   issue: PresentationIssue | null;
   isPending: boolean;
   isChecking: boolean;
   isLatestRow: boolean;
-  onRequestGenerate: (messageId: string) => void;
 }) {
   const scope = usePortalScopeProps();
   const rpc = useRpc<RpcContract>();
@@ -62,7 +58,6 @@ export function MissingBriefDebugBar({
     if (busy) return;
     setGenerating(true);
     setLocalError(null);
-    onRequestGenerate(messageId);
     const beforeClickIssueAt = latestIssueRef.current?.updatedAt ?? null;
     void rpc
       .call("presentation_generate", { threadId, turnId })
@@ -95,7 +90,7 @@ export function MissingBriefDebugBar({
         },
       )
       .finally(() => setGenerating(false));
-  }, [busy, messageId, onRequestGenerate, rpc, threadId, turnId]);
+  }, [busy, rpc, threadId, turnId]);
 
   if (isRunning && isLatestRow && !issue && !busy && !activeLocalError) {
     return null;

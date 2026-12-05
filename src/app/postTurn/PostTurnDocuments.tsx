@@ -48,11 +48,7 @@ import {
   validateDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
-import {
-  clearAllBriefTurns,
-  setDeferredLateBrief,
-  setThreadBriefTurns,
-} from "./activeBriefs.ts";
+import { clearAllBriefTurns, setThreadBriefTurns } from "./activeBriefs.ts";
 import {
   clearAllPresentationStatuses,
   registerMountedBrief,
@@ -152,12 +148,6 @@ function rowScope(row: HTMLElement): HTMLElement | null {
   );
 }
 /**
- * When a brief arrives for a row that has already been visible on screen for
- * longer than this, offer a quiet "Show brief" bar instead of yanking text
- * mid-read. Opening a thread whose brief is already stored swaps immediately.
- */
-const LATE_ARRIVAL_MS = 2_000;
-/**
  * Bounded backoff for retrying failed `presentations` RPC reads (for example
  * while the plugin server is reloading and temporarily returns 503 or aborts
  * in-flight requests). Realtime reconnect also resets and retries immediately.
@@ -247,7 +237,6 @@ type Target = {
   host: HTMLElement;
   anchor: HTMLElement;
   item: Item;
-  lateArrival: boolean;
 };
 
 type DebugTarget = {
@@ -607,7 +596,6 @@ function DocumentPanel({
   row,
   host,
   anchor,
-  lateArrival,
   isLatestBrief,
   onFreshInlineBrief,
 }: {
@@ -615,7 +603,6 @@ function DocumentPanel({
   row: HTMLElement;
   host: HTMLElement;
   anchor: HTMLElement;
-  lateArrival: boolean;
   isLatestBrief: boolean;
   onFreshInlineBrief?: (row: HTMLElement, threadId: string) => void;
 }) {
@@ -653,59 +640,32 @@ function DocumentPanel({
     isLatestRow,
   );
   const hasInlineForm = matchesPending || matchesStreamingReview;
-  const [showOriginal, setShowOriginal] = useState(
-    lateArrival && !hasInlineForm,
-  );
-  const [toggled, setToggled] = useState(false);
-  // When an interactive form was waiting on this brief, reveal the brief and
-  // form immediately instead of deferring behind "Turn brief ready".
-  useEffect(() => {
-    if (hasInlineForm && !toggled && showOriginal) {
-      setShowOriginal(false);
-    }
-  }, [hasInlineForm, toggled, showOriginal]);
-  const deferredLate =
-    brief && lateArrival && !toggled && showOriginal && !hasInlineForm;
-
-  useEffect(() => {
-    if (!threadId || !turnId || !brief) return;
-    setDeferredLateBrief(threadId, turnId, deferredLate);
-    return () => setDeferredLateBrief(threadId, turnId, false);
-  }, [threadId, turnId, brief, deferredLate]);
+  const [showOriginal, setShowOriginal] = useState(false);
 
   useLayoutEffect(() => {
-    if (!threadId || !turnId || !brief || deferredLate) return;
+    if (!threadId || !turnId || !brief) return;
     return registerMountedBrief(
       threadId,
       turnId,
       isLastTopLevelTimelineRow(row),
     );
-  }, [threadId, turnId, brief, deferredLate, row]);
+  }, [threadId, turnId, brief, row]);
 
   // When a Turn Brief hosting an inline form arrives while the user is waiting
   // at the bottom of the thread, align the viewport to the top of the brief so
   // the headline and body stay in view above the form.
   const alignedFormIdRef = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (!hasInlineForm || !threadId || !brief || deferredLate) return;
+    if (!hasInlineForm || !threadId || !brief) return;
     if (alignedFormIdRef.current === activeFormId) return;
     alignedFormIdRef.current = activeFormId;
     onFreshInlineBrief?.(row, threadId);
-  }, [
-    activeFormId,
-    brief,
-    deferredLate,
-    hasInlineForm,
-    onFreshInlineBrief,
-    row,
-    threadId,
-  ]);
+  }, [activeFormId, brief, hasInlineForm, onFreshInlineBrief, row, threadId]);
 
   useLayoutEffect(() => {
     // Briefs sit above the original response so "Show agent response" reveals
-    // the original message directly beneath the brief. Deferred late-arrivals
-    // keep the "Turn brief ready" bar below the original message until clicked.
-    if (brief && !deferredLate) {
+    // the original message directly beneath the brief.
+    if (brief) {
       if (anchor.nextElementSibling !== host && host.parentNode) {
         host.parentNode.insertBefore(anchor, host);
       }
@@ -721,21 +681,13 @@ function DocumentPanel({
         for (const absorbed of absorbedRows) restoreHost(absorbed);
       };
     }
-    restoreHost(host, brief && !deferredLate);
+    restoreHost(host, brief);
     for (const absorbed of absorbedRows) restoreHost(absorbed, false);
     return () => {
       restoreHost(host);
       for (const absorbed of absorbedRows) restoreHost(absorbed);
     };
-  }, [
-    anchor,
-    brief,
-    deferredLate,
-    host,
-    item.absorbedMessageIds,
-    row,
-    showOriginal,
-  ]);
+  }, [anchor, brief, host, item.absorbedMessageIds, row, showOriginal]);
 
   const scopedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
@@ -904,7 +856,7 @@ function DocumentPanel({
     const timer = setTimeout(() => setCopied(false), 1_500);
     return () => clearTimeout(timer);
   }, [copied]);
-  if (deferredLate || (!brief && showOriginal)) {
+  if (!brief && showOriginal) {
     return (
       <div
         data-bb-plugin-root=""
@@ -913,20 +865,13 @@ function DocumentPanel({
         data-ws-original-bar=""
         className="mt-2 mb-1 flex items-center gap-2 px-2 text-[12px] leading-[18px] text-muted-foreground"
       >
-        <span>
-          {lateArrival && !toggled
-            ? "Turn brief ready"
-            : "Showing original response"}
-        </span>
+        <span>Showing original response</span>
         <button
           type="button"
-          onClick={() => {
-            setToggled(true);
-            setShowOriginal(false);
-          }}
+          onClick={() => setShowOriginal(false)}
           className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          Show brief
+          {isPlanDocument(item.document) ? "Show plan" : "Show document"}
         </button>
       </div>
     );
@@ -966,10 +911,7 @@ function DocumentPanel({
                     ? undefined
                     : {
                         label: "Original",
-                        onClick: () => {
-                          setToggled(true);
-                          setShowOriginal(true);
-                        },
+                        onClick: () => setShowOriginal(true),
                       }
                 }
                 copy={{
@@ -1014,10 +956,7 @@ function DocumentPanel({
               type="button"
               data-ws-toggle-original=""
               aria-expanded={showOriginal}
-              onClick={() => {
-                setToggled(true);
-                setShowOriginal((v) => !v);
-              }}
+              onClick={() => setShowOriginal((v) => !v)}
               className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
               <Icon
@@ -1058,10 +997,6 @@ export function PostTurnDocuments() {
   const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
   const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
   const composingThreadsRef = useRef<Set<string>>(new Set());
-  const manuallyRequestedRef = useRef<Set<string>>(new Set());
-  const requestGenerate = useCallback((messageId: string) => {
-    manuallyRequestedRef.current.add(messageId);
-  }, []);
   const alignFreshInlineBrief = useCallback(
     (row: HTMLElement, threadId: string) => {
       briefScrollRef.current?.alignFreshBrief(row, threadId);
@@ -1115,8 +1050,6 @@ export function PostTurnDocuments() {
     composingThreadsRef.current = composingThreads;
     const briefScroll = createBriefScrollCoordinator();
     briefScrollRef.current = briefScroll;
-    /** When a row was first seen without a stored document, to avoid late mid-read swaps. */
-    const seenWithoutDoc = new WeakMap<HTMLElement, number>();
 
     const clearRetry = (threadId: string | null) => {
       if (threadId === null) {
@@ -1332,7 +1265,6 @@ export function PostTurnDocuments() {
         return { doc: true, debug: debugCleared };
       }
       if (!item) {
-        if (!seenWithoutDoc.has(row)) seenWithoutDoc.set(row, Date.now());
         return {
           doc: false,
           debug: syncDebug(row, host, id, ref, data, debugLayout),
@@ -1341,13 +1273,6 @@ export function PostTurnDocuments() {
       if (!active || !row.isConnected || drawn.has(row))
         return { doc: false, debug: false };
       if (row.dataset.timelineRowId !== id) return { doc: false, debug: false };
-      const manuallyRequested = manuallyRequestedRef.current.delete(id);
-      const firstMissedAt = seenWithoutDoc.get(row);
-      const lateArrival =
-        !manuallyRequested &&
-        firstMissedAt !== undefined &&
-        Date.now() - firstMissedAt > LATE_ARRIVAL_MS;
-      seenWithoutDoc.delete(row);
       const debugCleared = releaseDebug(row);
       // A stale anchor from an earlier lifetime is replaced, never doubled.
       for (const stale of row.querySelectorAll(`[${ANCHOR}]`))
@@ -1361,7 +1286,6 @@ export function PostTurnDocuments() {
         host,
         anchor,
         item,
-        lateArrival,
       });
       return { doc: true, debug: debugCleared };
     };
@@ -1589,7 +1513,6 @@ export function PostTurnDocuments() {
               row={target.row}
               host={target.host}
               anchor={target.anchor}
-              lateArrival={target.lateArrival}
               isLatestBrief={isLatestBrief}
               onFreshInlineBrief={alignFreshInlineBrief}
             />
@@ -1604,12 +1527,10 @@ export function PostTurnDocuments() {
             <MissingBriefDebugBar
               threadId={target.threadId}
               turnId={target.turnId}
-              messageId={target.messageId}
               issue={target.issue}
               isPending={target.isPending}
               isChecking={target.isChecking}
               isLatestRow={target.isLatestRow}
-              onRequestGenerate={requestGenerate}
             />
           </Boundary>,
           target.anchor,

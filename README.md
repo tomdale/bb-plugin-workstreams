@@ -1003,10 +1003,8 @@ it is on:
   Workstreams renders the form inline at the bottom of that Turn Brief (and
   reveals it together with the brief as soon as composition finishes). A **Show
   agent response** toggle below the brief expands BB's original Markdown
-  underneath it without hiding the brief. If a brief without a waiting form
-  arrives after a message has already been visible for more than two seconds,
-  Workstreams shows a **Turn brief ready · Show brief** bar so text never shifts
-  mid-read.
+  underneath it without hiding the brief. Turn Briefs replace the assistant
+  message column automatically as soon as composition finishes.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
@@ -1019,7 +1017,7 @@ it is on:
   vanishes when scrolled flush to the bottom. Once the crown is dismissed or a
   newer turn starts, artifact links appear at the bottom of the Turn Brief for
   scrollback history. Workstreams shows the full recap card on turns without a
-  brief, **Waiting** turns, and late-arriving briefs waiting on **Show brief**.
+  brief and on **Waiting** turns.
 - Interactive elements match the recap card: `@thread:<id>` mentions (including
   code-wrapped ones) render as status-tinted thread chips with the shared hover
   popover (also used in Activity entries and waiting-agent rows), lowercase
