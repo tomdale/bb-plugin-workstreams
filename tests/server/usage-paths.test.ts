@@ -311,7 +311,8 @@ describe("waiting checks", () => {
     await resume(s.w);
     await vi.advanceTimersByTimeAsync(11_000);
     expect(s.sentWith("waitingRecapId")).toHaveLength(1);
-    expect(nudged()).toEqual({ waiting_nudged: 1 });
+    // Sent, and accepted by BB.
+    expect(nudged()).toEqual({ waiting_nudged: 2 });
     expect(rows(s.w)).toMatchObject([
       {
         source: "waiting-check",

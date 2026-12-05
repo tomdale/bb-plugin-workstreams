@@ -7,6 +7,7 @@ import {
   type PrWatchEvent,
 } from "../../src/domain/prWatch.ts";
 import {
+  markMissingDetails,
   trackedPullRequestSchema,
   trackedFromRead,
   pullRequestReadSchema,
@@ -64,6 +65,7 @@ const review = {
 const comment = (id: string, author: string): PullRequestComment => ({
   id,
   author,
+  authorIsBot: false,
   createdAt: null,
   updatedAt: null,
   body: `Details for ${id}`,
@@ -286,6 +288,139 @@ describe("PR watch transitions", () => {
         { reviews: [{ ...review, ...delta }] },
       );
   });
+  it("reports a review that only comments, which no reviewer's latest verdict shows", () => {
+    const commented = { ...review, id: "r2", state: "COMMENTED" };
+    matches(
+      "review_submitted",
+      { reviews: [review] },
+      { reviews: [review], recentReviews: [commented], reviewsTotal: 1 },
+      "reader: COMMENTED",
+    );
+    // More new reviews than one read returns still count.
+    matches(
+      "review_submitted",
+      { recentReviews: [commented], reviewsTotal: 1 },
+      { recentReviews: [commented], reviewsTotal: 2 },
+      "1 new review",
+    );
+    // A baseline from before reviews of every verdict were read compares only
+    // the latest verdicts, rather than reporting every past review.
+    const {
+      recentReviews: _,
+      reviewsTotal: __,
+      ...older
+    } = capturePrWatchBaseline(pr({ reviews: [review] }));
+    expect(
+      evaluatePrWatch(
+        {
+          events: ["review_submitted"],
+          baseline: prWatchSchema.shape.baseline.parse(older),
+          note: null,
+        },
+        pr({ reviews: [review], recentReviews: [commented], reviewsTotal: 1 }),
+      ),
+    ).toEqual({ matched: false });
+    // On upgrade, startup first evaluates the stored row, written before
+    // these fields existed. Its placeholders must not become the baseline the
+    // first fresh read is compared with.
+    const {
+      recentReviews: ___,
+      reviewsTotal: ____,
+      unavailable: _____,
+      ...storedRow
+    } = pr({ reviews: [review] });
+    const cached = trackedPullRequestSchema.parse(
+      markMissingDetails(storedRow),
+    );
+    expect(cached.unavailable).toEqual(["recentReviews"]);
+    const watch = {
+      events: ["review_submitted" as const],
+      baseline: prWatchSchema.shape.baseline.parse(older),
+      note: null,
+    };
+    expect(evaluatePrWatch(watch, cached)).toEqual({ matched: false });
+    const advanced = capturePrWatchBaseline(cached, watch.baseline);
+    expect(
+      evaluatePrWatch(
+        { ...watch, baseline: advanced },
+        pr({ reviews: [review], recentReviews: [commented], reviewsTotal: 1 }),
+      ),
+    ).toEqual({ matched: false });
+  });
+  it("does not read a detail GitHub could not return as everything gone, then new", () => {
+    const busy = {
+      reviews: [review],
+      recentReviews: [review],
+      reviewsTotal: 1,
+      reviewRequests: ["reader"],
+      comments: [comment("c1", "author")],
+      commentsTotal: 1,
+      reviewThreads: [thread(comment("c2", "author"))],
+      reviewThreadsTotal: 1,
+    };
+    const empty = {
+      reviews: [],
+      recentReviews: [],
+      reviewsTotal: 0,
+      reviewRequests: [],
+      comments: [],
+      commentsTotal: 0,
+      reviewThreads: [],
+      reviewThreadsTotal: 0,
+    };
+    const outage = pr({
+      ...empty,
+      unavailable: [
+        "reviews",
+        "recentReviews",
+        "reviewRequests",
+        "reviewThreads",
+        "comments",
+      ],
+    });
+    const watch = (baseline: ReturnType<typeof capturePrWatchBaseline>) => ({
+      events: ["any_change" as const],
+      baseline,
+      note: null,
+    });
+    const before = capturePrWatchBaseline(pr(busy));
+    expect(evaluatePrWatch(watch(before), outage)).toEqual({ matched: false });
+    // The outage keeps the last known values, so recovery is not news.
+    const during = capturePrWatchBaseline(outage, before);
+    expect(during).toMatchObject({
+      reviews: [review],
+      reviewRequests: ["reader"],
+      commentsTotal: 1,
+      reviewThreadsTotal: 1,
+      unknown: [],
+    });
+    expect(evaluatePrWatch(watch(during), pr(busy))).toEqual({
+      matched: false,
+    });
+    // A watch that starts during an outage learns those details from the
+    // first read that has them, without reporting them.
+    const blind = capturePrWatchBaseline(outage);
+    expect(blind.unknown).toEqual([
+      "reviews",
+      "recentReviews",
+      "reviewRequests",
+      "reviewThreads",
+      "comments",
+    ]);
+    expect(evaluatePrWatch(watch(blind), pr(busy))).toEqual({ matched: false });
+    const learned = capturePrWatchBaseline(pr(busy), blind);
+    expect(learned.unknown).toEqual([]);
+    expect(
+      evaluatePrWatch(
+        watch(learned),
+        pr({
+          ...busy,
+          comments: [...busy.comments, comment("c3", "rev")],
+          commentsTotal: 2,
+        }),
+      ),
+    ).toMatchObject({ matched: true });
+  });
   it("compares requested reviewers case-insensitively", () => {
     matches(
       "review_requested",
@@ -374,16 +509,21 @@ describe("PR watch transitions", () => {
     ).toEqual({ matched: false });
   });
   it("reports bot comments to new_comments without requesting re-review", () => {
-    const bot = comment("coverage", "coverage[bot]");
-    for (const after of [
-      { comments: [bot] },
-      { reviewThreads: [thread(bot)] },
-    ]) {
-      expect(compare("re_review_needed", { reviews: [review] }, after)).toEqual(
-        { matched: false },
-      );
-      matches("new_comments", {}, after, "coverage[bot]");
-    }
+    // REST adds `[bot]` to a bot's login; GraphQL gives the bare login and
+    // the Bot type.
+    for (const bot of [
+      comment("coverage", "coverage[bot]"),
+      { ...comment("preview", "vercel"), authorIsBot: true },
+    ])
+      for (const after of [
+        { comments: [bot] },
+        { reviewThreads: [thread(bot)] },
+      ]) {
+        expect(
+          compare("re_review_needed", { reviews: [review] }, after),
+        ).toEqual({ matched: false });
+        matches("new_comments", {}, after, bot.author!);
+      }
   });
   it("reports ready, closing, merging and both draft flips", () => {
     matches("ready_to_merge", {}, { status: "ready" });

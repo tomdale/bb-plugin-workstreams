@@ -21,18 +21,25 @@ export function isPrivateWorkstreamsInput(
   );
 }
 
-export function isPrWatchWake(
+const PR_WATCH_MARKER = /^\[Workstreams PR watch (watch_[\da-f-]+)\]\n/;
+
+/**
+ * The watch a wake came from, by its submission or, when BB dropped that, the
+ * marker its text starts with; null when this is not a watch's wake.
+ */
+export function prWatchWakeId(
   ctx: MessageDispatchHookContext,
   pluginId: string,
-) {
-  return (
-    (ctx.experimental_submission?.pluginId === pluginId &&
-      z
-        .object({ prWatchId: z.string() })
-        .safeParse(ctx.experimental_submission.data).success) ||
-    isPrivateWorkstreamsInput(
-      ctx,
-      /^\[Workstreams PR watch watch_[\da-f-]+\]\n/,
-    )
-  );
+): string | null {
+  if (ctx.experimental_submission?.pluginId === pluginId) {
+    const data = z
+      .object({ prWatchId: z.string() })
+      .safeParse(ctx.experimental_submission.data);
+    if (data.success) return data.data.prWatchId;
+  }
+  if (!isPrivateWorkstreamsInput(ctx, PR_WATCH_MARKER)) return null;
+  const block = ctx.input.blocks[0];
+  return block?.type === "text"
+    ? (PR_WATCH_MARKER.exec(block.text)?.[1] ?? null)
+    : null;
 }

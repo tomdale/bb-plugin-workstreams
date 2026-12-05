@@ -1,11 +1,13 @@
 import { z } from "zod";
 import {
+  PULL_REQUEST_DETAILS,
   hasMergeConflicts,
   needsReReview,
   pullRequestReviewSchema,
   pullRequestStatusSchema,
   type PullRequestCheck,
   type PullRequestComment,
+  type PullRequestDetail,
   type TrackedPullRequest,
 } from "./pullRequests.ts";
 
@@ -43,6 +45,9 @@ export const prWatchBaselineSchema = z.object({
   failedChecks: z.array(z.string()),
   runningChecksCount: z.number(),
   reviews: z.array(pullRequestReviewSchema),
+  /** Null in baselines captured before reviews of every verdict were read. */
+  recentReviews: z.array(pullRequestReviewSchema).nullable().default(null),
+  reviewsTotal: z.number().nullable().default(null),
   reviewRequests: z.array(z.string()),
   commentsTotal: z.number(),
   ...commentWindowSchema.shape,
@@ -54,6 +59,11 @@ export const prWatchBaselineSchema = z.object({
   unresolvedReviewThreads: z.number(),
   needsReReview: z.boolean(),
   viewerLogin: z.string().nullable(),
+  /**
+   * Details no read has returned since the watch started: their values are
+   * placeholders, so nothing is compared against them until one arrives.
+   */
+  unknown: z.array(z.enum(PULL_REQUEST_DETAILS)).default([]),
 });
 export type PrWatchBaseline = z.infer<typeof prWatchBaselineSchema>;
 
@@ -104,11 +114,57 @@ function mergeStatusKnown(
   );
 }
 
+/**
+ * The baseline a watch compares later reads with. A detail the read could not
+ * get keeps the previous baseline's value, so an outage never reads as every
+ * review or comment disappearing and then reappearing as new.
+ */
 export function capturePrWatchBaseline(
   pr: TrackedPullRequest,
   previous?: PrWatchBaseline,
 ): PrWatchBaseline {
   const merge = previous && !mergeStatusKnown(pr) ? previous : pr;
+  const missing = new Set<PullRequestDetail>(pr.unavailable);
+  const kept = (detail: PullRequestDetail) =>
+    missing.has(detail) && previous !== undefined;
+  const reviews = kept("reviews")
+    ? previous!.reviews
+    : pr.reviews.map((r) => ({ ...r }));
+  const recent = kept("recentReviews")
+    ? {
+        recentReviews: previous!.recentReviews,
+        reviewsTotal: previous!.reviewsTotal,
+      }
+    : {
+        recentReviews: pr.recentReviews.map((r) => ({ ...r })),
+        reviewsTotal: pr.reviewsTotal,
+      };
+  const reviewRequests = kept("reviewRequests")
+    ? previous!.reviewRequests
+    : [...pr.reviewRequests];
+  const threads = kept("reviewThreads")
+    ? {
+        reviewThreadsTotal: previous!.reviewThreadsTotal,
+        threadCommentCounts: previous!.threadCommentCounts,
+        unresolvedReviewThreads: previous!.unresolvedReviewThreads,
+      }
+    : {
+        reviewThreadsTotal: pr.reviewThreadsTotal,
+        threadCommentCounts: Object.fromEntries(
+          pr.reviewThreads.map((t) => [
+            t.id,
+            { commentsCount: t.commentsCount, ...commentWindow(t.comments) },
+          ]),
+        ),
+        unresolvedReviewThreads: pr.unresolvedReviewThreads,
+      };
+  const comments = kept("comments")
+    ? {
+        commentsTotal: previous!.commentsTotal,
+        latestCommentId: previous!.latestCommentId,
+        commentIds: previous!.commentIds,
+      }
+    : { commentsTotal: pr.commentsTotal, ...commentWindow(pr.comments) };
   return {
     capturedAt: pr.lastSuccessAt,
     headRefOid: pr.headRefOid,
@@ -124,20 +180,20 @@ export function capturePrWatchBaseline(
       ),
     ].sort(),
     runningChecksCount: pr.checks.filter((c) => c.state === "running").length,
-    reviews: pr.reviews.map((r) => ({ ...r })),
-    reviewRequests: [...pr.reviewRequests],
-    commentsTotal: pr.commentsTotal,
-    ...commentWindow(pr.comments),
-    reviewThreadsTotal: pr.reviewThreadsTotal,
-    threadCommentCounts: Object.fromEntries(
-      pr.reviewThreads.map((t) => [
-        t.id,
-        { commentsCount: t.commentsCount, ...commentWindow(t.comments) },
-      ]),
-    ),
-    unresolvedReviewThreads: pr.unresolvedReviewThreads,
-    needsReReview: needsReReview(pr),
+    reviews,
+    ...recent,
+    reviewRequests,
+    ...comments,
+    ...threads,
+    needsReReview:
+      previous && (missing.has("reviews") || missing.has("reviewRequests"))
+        ? previous.needsReReview
+        : needsReReview(pr),
     viewerLogin: pr.viewerLogin,
+    unknown: PULL_REQUEST_DETAILS.filter(
+      (detail) =>
+        missing.has(detail) && (!previous || previous.unknown.includes(detail)),
+    ),
   };
 }
 
@@ -170,6 +226,9 @@ export function evaluatePrWatch(
   pr: TrackedPullRequest,
 ): Evaluation {
   const before = watch.baseline;
+  // A detail this read lacks, or that the baseline never had, is not compared.
+  const known = (detail: PullRequestDetail) =>
+    !pr.unavailable.includes(detail) && !before.unknown.includes(detail);
   const matches: PrWatchMatch[] = [];
   const add = (event: PrWatchEvent, detail: string) =>
     matches.push({ event, detail });
@@ -219,30 +278,54 @@ export function evaluatePrWatch(
   const commits = `Head ${pr.headRefOid || "unknown"} (${pr.commitsCount} commits)`;
   if (headChanged || pr.commitsCount > before.commitsCount)
     add("new_commits", commits);
-  const reviews = new Map(before.reviews.map((r) => [r.id, r]));
-  const changedReviews = pr.reviews.filter((r) => {
-    const last = reviews.get(r.id);
-    return (
-      !last ||
-      r.state !== last.state ||
-      r.submittedAt !== last.submittedAt ||
-      r.commitOid !== last.commitOid
-    );
-  });
-  if (changedReviews.length)
+  const changed = (
+    now: TrackedPullRequest["reviews"],
+    then: PrWatchBaseline["reviews"],
+  ) => {
+    const last = new Map(then.map((r) => [r.id, r]));
+    return now.filter((r) => {
+      const was = last.get(r.id);
+      return (
+        !was ||
+        r.state !== was.state ||
+        r.submittedAt !== was.submittedAt ||
+        r.commitOid !== was.commitOid
+      );
+    });
+  };
+  // Each reviewer's latest verdict, and the latest reviews of any verdict: a
+  // review that only comments appears only in the second.
+  const changedReviews = new Map(
+    (known("reviews") ? changed(pr.reviews, before.reviews) : []).map((r) => [
+      r.id,
+      r,
+    ]),
+  );
+  const recentKnown =
+    known("recentReviews") &&
+    before.recentReviews !== null &&
+    before.reviewsTotal !== null;
+  if (recentKnown)
+    for (const r of changed(pr.recentReviews, before.recentReviews!))
+      changedReviews.set(r.id, r);
+  const unseen =
+    recentKnown && changedReviews.size === 0
+      ? pr.reviewsTotal - before.reviewsTotal!
+      : 0;
+  if (changedReviews.size || unseen > 0)
     add(
       "review_submitted",
       shortList(
-        changedReviews.map(
+        [...changedReviews.values()].map(
           (r) =>
             `${r.author ?? "Unknown reviewer"}: ${r.state}${r.commitOid ? ` on ${r.commitOid}` : ""}`,
         ),
-      ),
+      ) || `${unseen} new ${unseen === 1 ? "review" : "reviews"}`,
     );
   const requested = new Set(before.reviewRequests.map((r) => r.toLowerCase()));
-  const newRequests = pr.reviewRequests.filter(
-    (r) => !requested.has(r.toLowerCase()),
-  );
+  const newRequests = known("reviewRequests")
+    ? pr.reviewRequests.filter((r) => !requested.has(r.toLowerCase()))
+    : [];
   if (newRequests.length)
     add("review_requested", `Review requested from ${shortList(newRequests)}`);
   const viewer = pr.viewerLogin?.toLowerCase();
@@ -252,12 +335,16 @@ export function evaluatePrWatch(
     const text = `${comment.author ?? "Unknown author"}${location}: ${JSON.stringify(comment.body.replace(/\s+/g, " ").trim().slice(0, 180))}`;
     snippets.push(text);
     const author = comment.author?.toLowerCase();
-    if (viewer && author && author !== viewer && !author.endsWith("[bot]"))
-      otherSnippets.push(text);
+    // GraphQL reports a bot's login without the `[bot]` suffix REST adds.
+    const bot = comment.authorIsBot || author?.endsWith("[bot]");
+    if (viewer && author && author !== viewer && !bot) otherSnippets.push(text);
   };
-  for (const c of newComments(pr.comments, before)) collect(c, "");
+  const commentsKnown = known("comments");
+  const threadsKnown = known("reviewThreads");
+  if (commentsKnown)
+    for (const c of newComments(pr.comments, before)) collect(c, "");
   let threadGrew = false;
-  for (const t of pr.reviewThreads) {
+  for (const t of threadsKnown ? pr.reviewThreads : []) {
     const last = before.threadCommentCounts[t.id];
     if (t.commentsCount > (last?.commentsCount ?? 0)) threadGrew = true;
     for (const c of newComments(t.comments, last))
@@ -269,8 +356,8 @@ export function evaluatePrWatch(
   if (
     snippets.length ||
     threadGrew ||
-    pr.commentsTotal > before.commentsTotal ||
-    pr.reviewThreadsTotal > before.reviewThreadsTotal
+    (commentsKnown && pr.commentsTotal > before.commentsTotal) ||
+    (threadsKnown && pr.reviewThreadsTotal > before.reviewThreadsTotal)
   )
     add(
       "new_comments",
@@ -282,7 +369,13 @@ export function evaluatePrWatch(
   if (newRequests.some((r) => r.toLowerCase() === viewer))
     reasons.push(`Review requested from ${pr.viewerLogin}`);
   reasons.push(...otherSnippets);
-  if (!before.needsReReview && needsReReview(pr) && !reasons.length)
+  if (
+    known("reviews") &&
+    known("reviewRequests") &&
+    !before.needsReReview &&
+    needsReReview(pr) &&
+    !reasons.length
+  )
     reasons.push(`Review needed from ${pr.viewerLogin}`);
   if (reasons.length) add("re_review_needed", shortList(reasons));
   if (changedTo("ready")) add("ready_to_merge", "Ready to merge");

@@ -73,6 +73,8 @@ export type PullRequestReview = z.infer<typeof pullRequestReviewSchema>;
 export const pullRequestCommentSchema = z.object({
   id: z.string(),
   author: z.string().nullable(),
+  /** GitHub reports the author as a Bot; its login carries no `[bot]` suffix. */
+  authorIsBot: z.boolean().default(false),
   createdAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
   body: z.string(),
@@ -99,6 +101,22 @@ export const pullRequestAutoMergeSchema = z.object({
 });
 
 /**
+ * Detail fields a read can come back without (a token without `read:org`
+ * asking for a team reviewer, say). One listed in a read's `unavailable` holds
+ * an empty value that says nothing about GitHub.
+ */
+export const PULL_REQUEST_DETAILS = [
+  "author",
+  "autoMerge",
+  "reviews",
+  "recentReviews",
+  "reviewRequests",
+  "reviewThreads",
+  "comments",
+] as const;
+export type PullRequestDetail = (typeof PULL_REQUEST_DETAILS)[number];
+
+/**
  * The review, merge, and conversation facts GitHub gives beside the status.
  * Each has a default, so a snapshot or a machine's read from before a field
  * existed still decodes.
@@ -115,7 +133,12 @@ const pullRequestDetailFields = {
   autoMerge: pullRequestAutoMergeSchema.nullable().default(null),
   commitsCount: z.number().default(0),
   latestCommitAt: z.string().nullable().default(null),
+  /** Each reviewer's latest approval or change request. */
   reviews: z.array(pullRequestReviewSchema).default([]),
+  /** The latest submitted reviews of any verdict, comments included, oldest first. */
+  recentReviews: z.array(pullRequestReviewSchema).default([]),
+  /** Every submitted review; `recentReviews` holds only the latest few. */
+  reviewsTotal: z.number().default(0),
   /** Requested reviewers: user logins, and teams as `team:<slug>`. */
   reviewRequests: z.array(z.string()).default([]),
   reviewThreadsTotal: z.number().default(0),
@@ -125,7 +148,36 @@ const pullRequestDetailFields = {
   commentsTotal: z.number().default(0),
   /** The latest conversation comments, oldest first. */
   comments: z.array(pullRequestCommentSchema).default([]),
+  /** Details the read could not get; see {@link PULL_REQUEST_DETAILS}. */
+  unavailable: z.array(z.enum(PULL_REQUEST_DETAILS)).default([]),
 };
+
+/** The fields that carry each detail. */
+const DETAIL_FIELDS: Record<PullRequestDetail, readonly string[]> = {
+  author: ["author"],
+  autoMerge: ["autoMerge"],
+  reviews: ["reviews"],
+  recentReviews: ["recentReviews", "reviewsTotal"],
+  reviewRequests: ["reviewRequests"],
+  reviewThreads: ["reviewThreads", "reviewThreadsTotal"],
+  comments: ["comments", "commentsTotal"],
+};
+
+/**
+ * Marks unavailable the details a stored row or a machine's read lacks
+ * because its writer predates them: their defaults are placeholders, not
+ * GitHub's answer. Apply before parsing either.
+ */
+export function markMissingDetails(raw: unknown): unknown {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const record = raw as Record<string, unknown>;
+  const missing = PULL_REQUEST_DETAILS.filter((detail) =>
+    DETAIL_FIELDS[detail].some((field) => !(field in record)),
+  );
+  if (!missing.length) return raw;
+  const listed = Array.isArray(record.unavailable) ? record.unavailable : [];
+  return { ...record, unavailable: [...new Set([...listed, ...missing])] };
+}
 
 /** What the database stores for a pull request; its links live beside it. */
 export const pullRequestSnapshotSchema = z.object({
@@ -208,7 +260,7 @@ export const pullRequestLookupSchema = z.discriminatedUnion("outcome", [
   z.object({
     outcome: z.literal("found"),
     url: z.string(),
-    pullRequest: pullRequestReadSchema,
+    pullRequest: z.preprocess(markMissingDetails, pullRequestReadSchema),
   }),
   z.object({
     outcome: z.literal("failed"),
@@ -481,12 +533,15 @@ export function trackedFromRead(
     commitsCount: read.commitsCount,
     latestCommitAt: read.latestCommitAt,
     reviews: read.reviews,
+    recentReviews: read.recentReviews,
+    reviewsTotal: read.reviewsTotal,
     reviewRequests: read.reviewRequests,
     reviewThreadsTotal: read.reviewThreadsTotal,
     unresolvedReviewThreads: read.unresolvedReviewThreads,
     reviewThreads: read.reviewThreads,
     commentsTotal: read.commentsTotal,
     comments: read.comments,
+    unavailable: read.unavailable,
   };
 }
 

@@ -441,7 +441,7 @@ describe("server-side waiting watchdog", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(s.nudges()).toHaveLength(0);
 
-    // Next poll sees a check failure -> wakes parent immediately via onPullRequestsChanged!
+    // Next poll sees a check failure -> wakes parent immediately via onPullRequestChanged.
     prState = {
       ...prState,
       checks: [
@@ -605,5 +605,639 @@ describe("recap lifecycle bug fixes", () => {
     expect(await s.card()).toMatchObject({ waitingCancelled: true });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(s.nudges()).toHaveLength(0);
+  });
+});
+
+describe("waiting status check delivery", () => {
+  it("retries a status check whose send failed after 5 seconds", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    let failing = 1;
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub("threads.send", async (args: unknown) => {
+      sends.push(args);
+      if (failing-- > 0) throw new Error("BB rejected the send");
+      return {};
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sends).toHaveLength(1);
+    // The failed send no longer holds the check: it runs again shortly.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(sends).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(sends).toHaveLength(2);
+    expect((await s.card()).waitingCancelled).toBe(false);
+    expect(
+      s.usageRows().filter((row) => row.source === "waiting-check"),
+    ).toMatchObject([{ status: "failed" }, { status: "ok" }]);
+  });
+
+  it("doubles the delay between retries and cancels the wait two minutes in", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const at: number[] = [];
+    s.w.harness.sdk.stub("threads.send", async () => {
+      at.push(Date.now());
+      throw new Error("BB rejected the send");
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000 + 120_000);
+    // Retries 5, 10, 20, and 40 seconds apart; the next would pass two minutes.
+    expect(at.slice(1).map((t, i) => Math.round((t - at[i]!) / 1000))).toEqual([
+      5, 10, 20, 40,
+    ]);
+    expect((await s.card()).waitingCancelled).toBe(true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(at).toHaveLength(5);
+  });
+
+  it("measures the two minutes from the first failure, however long sends take", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const at: number[] = [];
+    s.w.harness.sdk.stub("threads.send", async () => {
+      at.push(Date.now());
+      // Only the first refusal is immediate.
+      if (at.length > 1) await new Promise((done) => setTimeout(done, 25_000));
+      throw new Error("BB rejected the send");
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000 + 5 * 60_000);
+    const first = at[0]!;
+    expect(at.every((t) => t - first <= 120_000)).toBe(true);
+    expect(at.length).toBeGreaterThan(1);
+    expect((await s.card()).waitingCancelled).toBe(true);
+  });
+
+  it("looks again when a retry comes due while the thread is briefly unavailable", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub("threads.send", async (args: unknown) => {
+      sends.push(args);
+      if (sends.length === 1) {
+        // Something unrelated is queued, and stays a few seconds past the retry.
+        setTimeout(() => {
+          s.w.threads.set("t1", { ...s.thread(), queuedMessageCount: 1 });
+        }, 1_000);
+        setTimeout(() => {
+          s.w.threads.set("t1", { ...s.thread(), queuedMessageCount: 0 });
+        }, 8_000);
+        throw new Error("BB rejected the send");
+      }
+      return {};
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000 + 30_000);
+    expect(sends).toHaveLength(2);
+    expect((await s.card()).waitingCancelled).toBe(false);
+  });
+
+  it("looks again when the thread cannot be read as a retry comes due", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    let unreadable = false;
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub("threads.send", async (args: unknown) => {
+      sends.push(args);
+      if (sends.length === 1) {
+        setTimeout(() => {
+          unreadable = true;
+        }, 1_000);
+        setTimeout(() => {
+          unreadable = false;
+        }, 8_000);
+        throw new Error("BB rejected the send");
+      }
+      return {};
+    });
+    s.w.harness.sdk.stub(
+      "threads.get",
+      async ({ threadId }: { threadId: string }) => {
+        if (unreadable) throw new Error("BB is unreachable");
+        return s.w.threads.get(threadId)!;
+      },
+    );
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000 + 30_000);
+    expect(sends).toHaveLength(2);
+  });
+
+  it("leaves a status check another plugin refused after this plugin's hook passed it", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub(
+      "threads.send",
+      async (args: {
+        pluginSubmission?: unknown;
+        input: { text: string }[];
+      }) => {
+        sends.push(args);
+        const text = args.input[0]!.text;
+        // BB runs every plugin's hook before deciding; a later one refuses.
+        expect(
+          await s.hook()(
+            makeMessageDispatchHookContext({
+              thread: s.thread(),
+              initiator: "system",
+              senderThreadId: null,
+              experimental_submission: args.pluginSubmission as never,
+              input: {
+                text,
+                blocks: [
+                  {
+                    type: "text",
+                    text,
+                    visibility: "agent-only",
+                    mentions: [],
+                  },
+                ],
+              },
+            }),
+          ),
+        ).toMatchObject({ action: "proceed" });
+        throw new Error("Another plugin refused the message");
+      },
+    );
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10_000 + 5 * 60_000);
+    expect(sends).toHaveLength(1);
+    expect((await s.card()).recap).toBeNull();
+  });
+});
+
+describe("pull request changes and the waiting watchdog", () => {
+  const running = {
+    id: "c1",
+    name: "unit-tests",
+    state: "running" as const,
+    url: null,
+    startedAt: null,
+    completedAt: null,
+  };
+  const read = (
+    number: number,
+    overrides: Partial<PullRequestRead> = {},
+  ): PullRequestRead => ({
+    number,
+    title: `Change ${number}`,
+    body: "",
+    state: "OPEN",
+    isDraft: false,
+    baseRefName: "main",
+    headRefName: `change-${number}`,
+    headRefOid: "abc123",
+    additions: 1,
+    deletions: 0,
+    changedFiles: 1,
+    mergedAt: null,
+    closedAt: null,
+    mergeStateStatus: "BLOCKED",
+    mergeable: "MERGEABLE",
+    reviewDecision: null,
+    ...READ_DETAILS,
+    checks: [running],
+    ...overrides,
+  });
+  async function twoPullRequests() {
+    const reads = new Map<number, PullRequestRead>([
+      [42, read(42, { isDraft: true })],
+      [7, read(7)],
+    ]);
+    const s = await setup({
+      readPullRequests: ({ urls }) =>
+        urls.map((url) => ({
+          outcome: "found" as const,
+          url,
+          pullRequest: reads.get(Number(url.split("/").at(-1)))!,
+        })),
+    });
+    s.w.harness.sdk.stub("hosts.get", async () => ({
+      id: "host_1",
+      name: "local",
+      status: "connected",
+      lifecycle: { phase: "active" },
+    }));
+    for (const number of [42, 7])
+      await s.w.harness.behavior.runCli(
+        ["pr", "track", `https://github.com/acme/web/pull/${number}`],
+        { threadId: "t1" },
+      );
+    const ids = (
+      (await s.w.harness.behavior.callRpc("pullRequests", {})) as {
+        items: { id: string; number: number }[];
+      }
+    ).items;
+    const refresh = (number: number, next: Partial<PullRequestRead>) => {
+      reads.set(number, { ...reads.get(number)!, ...next });
+      return s.w.harness.behavior.callRpc("pullRequestRefresh", {
+        id: ids.find((pr) => pr.number === number)!.id,
+      });
+    };
+    /** Changes what GitHub answers without reading it yet. */
+    const stage = (number: number, next: Partial<PullRequestRead>) => {
+      reads.set(number, { ...reads.get(number)!, ...next });
+    };
+    return { s, refresh, stage };
+  }
+
+  it("keeps a draft whose CI is still running asleep, whatever else changes", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #42",
+      timeout: 600,
+    });
+    // Another pull request changes, and the draft is read again unchanged.
+    await refresh(7, { headRefOid: "def456" });
+    await refresh(42, { title: "Retitled draft" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nudges()).toHaveLength(0);
+    // At the timeout the draft's CI is still running: the parent sleeps on.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(s.nudges()).toHaveLength(0);
+    await refresh(42, { checks: [{ ...running, state: "failed" }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nudges()).toHaveLength(1);
+    expect((s.nudges()[0]!.input as { text: string }[])[0]!.text).toContain(
+      "acme/web#42 checks failed",
+    );
+  });
+
+  it("does not wake early for a change to a pull request the recap does not wait on", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    // The awaited pull request has already settled, so nothing but the
+    // changed pull request's identity keeps the recap asleep.
+    await refresh(42, {
+      isDraft: false,
+      checks: [{ ...running, state: "passed" }],
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #42",
+      timeout: 600,
+    });
+    await refresh(7, { checks: [{ ...running, state: "failed" }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nudges()).toHaveLength(0);
+  });
+
+  it("wakes for one of a thread's open pull requests merging during a CI wait", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI",
+      timeout: 600,
+    });
+    await refresh(7, {
+      state: "MERGED",
+      mergedAt: new Date().toISOString(),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nudges()).toHaveLength(1);
+    expect((s.nudges()[0]!.input as { text: string }[])[0]!.text).toContain(
+      "acme/web#7 is now merged",
+    );
+  });
+
+  it("leaves a watched pull request's change to its watch, sending one wake", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    s.w.turn("t1");
+    await s.w.harness.behavior.runCli(
+      [
+        "pr",
+        "watch",
+        "https://github.com/acme/web/pull/42",
+        "--on",
+        "checks_failed",
+      ],
+      { threadId: "t1" },
+    );
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #42 and #7",
+      timeout: 600,
+    });
+    await refresh(42, { checks: [{ ...running, state: "failed" }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.w.sent).toHaveLength(1);
+    expect(s.nudges()).toHaveLength(0);
+  });
+
+  it("sends one wake when the timer's own refresh trips a watch", async () => {
+    const { s, stage } = await twoPullRequests();
+    vi.useFakeTimers();
+    s.w.turn("t1");
+    await s.w.harness.behavior.runCli(
+      [
+        "pr",
+        "watch",
+        "https://github.com/acme/web/pull/42",
+        "--on",
+        "checks_failed",
+      ],
+      { threadId: "t1" },
+    );
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #42 and #7",
+      timeout: 10,
+    });
+    stage(42, { isDraft: false, checks: [{ ...running, state: "failed" }] });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(s.w.sent).toHaveLength(1);
+    expect(s.nudges()).toHaveLength(0);
+  });
+
+  it("wakes for an unwatched pull request merging even when only watched ones stay open", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    s.w.turn("t1");
+    await s.w.harness.behavior.runCli(
+      [
+        "pr",
+        "watch",
+        "https://github.com/acme/web/pull/42",
+        "--on",
+        "checks_failed",
+      ],
+      { threadId: "t1" },
+    );
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks",
+      timeout: 600,
+    });
+    await refresh(7, { state: "MERGED", mergedAt: new Date().toISOString() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.nudges()).toHaveLength(1);
+    expect((s.nudges()[0]!.input as { text: string }[])[0]!.text).toContain(
+      "acme/web#7 is now merged",
+    );
+  });
+
+  it("waits out a refused wake's backoff however many pull request changes arrive", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    let refuse = true;
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub("threads.send", async (args: unknown) => {
+      sends.push(args);
+      if (refuse) {
+        refuse = false;
+        throw new Error("BB rejected the send");
+      }
+      return {};
+    });
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks for PR #42",
+      timeout: 600,
+    });
+    await refresh(42, { checks: [{ ...running, state: "failed" }] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sends).toHaveLength(1);
+    await refresh(42, {
+      checks: [
+        { ...running, state: "failed" },
+        { ...running, id: "c2", name: "lint", state: "failed" },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sends).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(sends).toHaveLength(2);
+  });
+  it("retries a refused wake for an unwatched merge though only watched pull requests stay open", async () => {
+    const { s, refresh } = await twoPullRequests();
+    vi.useFakeTimers();
+    let refuse = true;
+    const sends: unknown[] = [];
+    s.w.harness.sdk.stub("threads.send", async (args: unknown) => {
+      sends.push(args);
+      if (refuse) {
+        refuse = false;
+        throw new Error("BB rejected the send");
+      }
+      return {};
+    });
+    s.w.turn("t1");
+    await s.w.harness.behavior.runCli(
+      [
+        "pr",
+        "watch",
+        "https://github.com/acme/web/pull/42",
+        "--on",
+        "checks_failed",
+      ],
+      { threadId: "t1" },
+    );
+    await s.report({
+      state: "waiting",
+      headline: "Waiting on CI checks",
+      timeout: 600,
+    });
+    await refresh(7, { state: "MERGED", mergedAt: new Date().toISOString() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sends).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(sends).toHaveLength(2);
+    expect(
+      (sends[1] as { input: { text: string }[] }).input[0]!.text,
+    ).toContain("acme/web#7 is now merged");
+  });
+});
+
+describe("a refused status check", () => {
+  /**
+   * Sends run this plugin's hook (it passes), then another plugin refuses.
+   * After the refusal, `threads.get` behaves as `after` says: it fails, or it
+   * never answers until the plugin stops.
+   */
+  const passThenRefuse = (
+    s: Awaited<ReturnType<typeof setup>>,
+    after: "fail" | "hang" | "ok" = "ok",
+    options: { hook: boolean } = { hook: true },
+  ) => {
+    const sends: { pluginSubmission: unknown; input: { text: string }[] }[] =
+      [];
+    let mode: "ok" | "fail" | "hang" = "ok";
+    s.w.harness.sdk.stub(
+      "threads.send",
+      async (args: {
+        pluginSubmission: unknown;
+        input: { text: string }[];
+      }) => {
+        sends.push(args);
+        if (options.hook) await attempt(args);
+        mode = after;
+        throw new Error("Another plugin refused the message");
+      },
+    );
+    s.w.harness.sdk.stub(
+      "threads.get",
+      async ({
+        threadId,
+        signal,
+      }: {
+        threadId: string;
+        signal?: AbortSignal;
+      }) => {
+        if (mode === "fail") throw new Error("BB is unreachable");
+        if (mode === "hang")
+          await new Promise((_, reject) =>
+            signal?.addEventListener("abort", () =>
+              reject(new Error("aborted")),
+            ),
+          );
+        return s.w.threads.get(threadId)!;
+      },
+    );
+    const attempt = (sent: {
+      pluginSubmission: unknown;
+      input: { text: string }[];
+    }) => {
+      const text = sent.input[0]!.text;
+      return s.hook()(
+        makeMessageDispatchHookContext({
+          thread: s.thread(),
+          initiator: "system",
+          senderThreadId: null,
+          experimental_submission: sent.pluginSubmission as never,
+          input: {
+            text,
+            blocks: [
+              { type: "text", text, visibility: "agent-only", mentions: [] },
+            ],
+          },
+        }),
+      );
+    };
+    return {
+      sends,
+      attempt,
+      reachable: () => {
+        mode = "ok";
+      },
+    };
+  };
+  const report = async (s: Awaited<ReturnType<typeof setup>>) => {
+    s.w.turn("t1");
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for the nightly benchmark",
+      timeout: 10,
+    });
+  };
+
+  it("cancels the wait visibly when the thread cannot be read after a refusal", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const bb = passThenRefuse(s, "fail", { hook: false });
+    await report(s);
+    await vi.advanceTimersByTimeAsync(10_000 + 3 * 60_000);
+    bb.reachable();
+    expect(await s.card()).toMatchObject({
+      recap: { state: "waiting" },
+      waitingCancelled: true,
+    });
+  });
+
+  it("refuses a later attempt once the thread has moved to another turn", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const bb = passThenRefuse(s, "hang");
+    await report(s);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bb.sends).toHaveLength(1);
+    // BB held the message and tries again: nothing changed, so it passes.
+    expect(await bb.attempt(bb.sends[0]!)).toMatchObject({ action: "proceed" });
+    // A turn started without this plugin's hook (BB's Send now, say).
+    s.w.turn("t1");
+    expect(await bb.attempt(bb.sends[0]!)).toMatchObject({ action: "reject" });
+  });
+
+  it("retries after a restart a check refused before this plugin's hook saw it", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const bb = passThenRefuse(s, "fail", { hook: false });
+    await report(s);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bb.sends).toHaveLength(1);
+    bb.reachable();
+    await s.w.harness.lifecycle.reload(plugin);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(s.nudges()).toHaveLength(1);
+  });
+
+  it("looks again when the thread goes idle after a queue hid whether the check was queued", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const bb = passThenRefuse(s);
+    await report(s);
+    // Something else is queued when the refusal is checked.
+    s.w.harness.sdk.stub(
+      "threads.send",
+      async (args: {
+        pluginSubmission: unknown;
+        input: { text: string }[];
+      }) => {
+        bb.sends.push(args);
+        if (bb.sends.length > 1) return {};
+        s.w.threads.set("t1", { ...s.thread(), queuedMessageCount: 1 });
+        throw new Error("Another plugin refused the message");
+      },
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(bb.sends).toHaveLength(1);
+    s.w.threads.set("t1", { ...s.thread(), queuedMessageCount: 0 });
+    await s.idle();
+    await vi.advanceTimersByTimeAsync(61_000);
+    const checks = bb.sends.filter(
+      (send) =>
+        (send.pluginSubmission as { data?: { waitingRecapId?: string } })?.data
+          ?.waitingRecapId,
+    );
+    expect(checks).toHaveLength(2);
   });
 });

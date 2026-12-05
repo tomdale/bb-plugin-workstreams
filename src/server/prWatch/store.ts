@@ -86,6 +86,31 @@ export class PrWatchStore {
   listForThread(threadId: string) {
     return this.active("AND thread_id=?", threadId);
   }
+  /** The thread's active watch on a pull request, and whether it holds a wake. */
+  activeFor(threadId: string, prId: string) {
+    const row = this.db
+      .prepare(
+        `SELECT ${columns}, baseline, pending_wake IS NOT NULL AS matched FROM ws_pr_watch WHERE status='active' AND thread_id=? AND pr_id=?`,
+      )
+      .get(threadId, prId) as (Row & { matched: number }) | undefined;
+    if (!row) return null;
+    const { matched, ...watch } = row;
+    return { watch: decode(watch), matched: matched === 1 };
+  }
+  /** Changes what an unmatched watch waits for; its baseline stays. */
+  rearm(
+    id: string,
+    input: Pick<PrWatch, "events" | "note" | "expiresAt">,
+  ): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE ws_pr_watch SET events=?, note=?, expires_at=? WHERE id=? AND status='active' AND pending_wake IS NULL`,
+        )
+        .run(JSON.stringify(input.events), input.note, input.expiresAt, id)
+        .changes > 0
+    );
+  }
   isWatched(prId: string, now: number) {
     return !!this.db
       .prepare(
@@ -165,6 +190,37 @@ export class PrWatchStore {
         `UPDATE ws_pr_watch SET status='cancelled',pending_wake=NULL WHERE thread_id=? AND status='active'`,
       )
       .run(threadId).changes;
+  }
+  /**
+   * The user's own message reached the thread: every wake already sent to it
+   * is superseded. BB runs the dispatch hook on each attempt, before it
+   * decides whether to queue, so an earlier attempt that passed is no proof
+   * the wake reached the agent; a later attempt is refused.
+   */
+  supersedeWakes(threadId: string, now: number) {
+    return this.db
+      .prepare(
+        `UPDATE ws_pr_watch SET superseded_at=? WHERE thread_id=? AND status='triggered' AND superseded_at IS NULL`,
+      )
+      .run(now, threadId).changes;
+  }
+  /**
+   * Whether BB may hand this watch's wake to the thread's agent: the watch
+   * triggered for this thread and no message of the user's came after it.
+   */
+  wakeWanted(id: string, threadId: string) {
+    const row = this.db
+      .prepare(
+        `SELECT thread_id, status, superseded_at FROM ws_pr_watch WHERE id=?`,
+      )
+      .get(id) as
+      | { thread_id: string; status: string; superseded_at: number | null }
+      | undefined;
+    return (
+      row?.thread_id === threadId &&
+      row.status === "triggered" &&
+      row.superseded_at === null
+    );
   }
   expireDue(now: number) {
     return this.db

@@ -194,6 +194,28 @@ from the one GitHub showed when the card last opened, including a review the
 user submitted separately. A session opened before the card recorded that review
 compares times instead, allowing five minutes of clock difference.
 
+### Which pull requests a Waiting recap waits on
+
+**Evidence:** `awaitedPullRequests` in `src/domain/waitingWatchdog.ts` and
+`watchCoverage` in `src/server/recap.ts`.
+
+Whether pull request watches stand in for a Waiting recap's status check comes
+from its headline: the pull requests it names, or with none named, the thread's
+open linked ones when the headline uses a pull request activity word. A headline
+such as "Waiting for Sam" names nothing a watch reports, so its status check
+keeps running beside the watch; one such as "Waiting for the build benchmark"
+reads as CI and pauses its check while the thread watches a pull request.
+`WorkstreamsRecap` has no field for the pull requests a recap waits on.
+
+While a watch covers a recap, the watchdog leaves that pull request's early
+wakes to the watch. A change the watch's events do not name (a check failing
+under a `review_submitted` watch, say) waits for the recap's timer when an
+unwatched pull request keeps it running, and for the watch's deadline otherwise.
+A watch stops covering a recap after `10` minutes in which every read of its
+pull request failed; a read that succeeds without one detail (only review
+requests unreadable, say) keeps the watch in charge, and the watch compares
+nothing for that detail until it returns.
+
 ## Audit findings that are not defects
 
 - **Completed threads in workstreams:** A completed thread stays in its
@@ -267,3 +289,11 @@ compares times instead, allowing five minutes of clock difference.
   `tests/server/prReview/github-builder.test.ts`,
   `tests/server/prReview/pending-review.test.ts`,
   `tests/server/prReview/tool.test.ts`, `tests/app/prReview/`.
+- Pull request watches: bot comments, reviews that only comment, partial GitHub
+  reads, re-arming, wakes the user overtook, unreadable pull requests, and which
+  Waiting recaps watches pause: `tests/domain/prWatch.test.ts`,
+  `tests/server/pull-requests-github.test.ts`,
+  `tests/server/pr-watch-tool-cli.test.ts`, `tests/app/recap-card.test.tsx`.
+- Waiting status checks: failed turns, failed sends, and draft or unrelated pull
+  request changes: `tests/server/pr-watch-tool-cli.test.ts`,
+  `tests/server/waiting-watchdog.test.ts`.

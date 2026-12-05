@@ -170,3 +170,36 @@ describe("the thread-link migration with damaged rows", () => {
     ]);
   });
 });
+
+describe("the one-active-watch migration", () => {
+  it("keeps one active watch per thread and pull request, preferring a held wake", () => {
+    const db = new Database(":memory:");
+    const start = MIGRATIONS.findIndex((m) =>
+      m.includes("PARTITION BY thread_id, pr_id"),
+    );
+    expect(start).toBeGreaterThan(0);
+    host.bb.storage.migrate(db, MIGRATIONS.slice(0, start));
+    const insert = db.prepare(
+      `INSERT INTO ws_pr_watch (id, thread_id, pr_id, url, events, baseline, status, created_at, pending_wake)
+       VALUES (?, ?, ?, 'u', '[]', '{}', ?, ?, ?)`,
+    );
+    insert.run("old", "t1", "pr1", "active", 1, null);
+    insert.run("held", "t1", "pr1", "active", 2, '{"matches":[]}');
+    insert.run("newer", "t1", "pr1", "active", 3, null);
+    insert.run("a", "t1", "pr2", "active", 4, null);
+    insert.run("b", "t1", "pr2", "active", 5, null);
+    insert.run("ended", "t1", "pr2", "triggered", 6, null);
+    insert.run("other", "t2", "pr1", "active", 7, null);
+    host.bb.storage.migrate(db, MIGRATIONS);
+    expect(
+      db
+        .prepare(
+          "SELECT id FROM ws_pr_watch WHERE status = 'active' ORDER BY id",
+        )
+        .all(),
+    ).toEqual([{ id: "a" }, { id: "held" }, { id: "other" }]);
+    expect(() => insert.run("dup", "t1", "pr2", "active", 8, null)).toThrow(
+      /UNIQUE/,
+    );
+  });
+});

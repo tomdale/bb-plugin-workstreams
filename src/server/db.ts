@@ -991,6 +991,29 @@ export const MIGRATIONS = [
     dismissed_revision INTEGER,
     result TEXT NOT NULL
   )`,
+  // When the user's own message reached the thread after a watch's wake was
+  // sent; BB rejects the wake on any later dispatch (src/server/prWatch).
+  "ALTER TABLE ws_pr_watch ADD COLUMN superseded_at INTEGER",
+  // One active watch per thread and pull request: keep the one holding a
+  // matched wake, else the oldest, so duplicates cannot wake a thread twice.
+  `UPDATE ws_pr_watch SET status = 'cancelled', pending_wake = NULL
+   WHERE status = 'active' AND id NOT IN (
+     SELECT id FROM (
+       SELECT id, ROW_NUMBER() OVER (
+         PARTITION BY thread_id, pr_id
+         ORDER BY pending_wake IS NULL, created_at, id
+       ) AS rank FROM ws_pr_watch WHERE status = 'active'
+     ) WHERE rank = 1
+   )`,
+  "CREATE UNIQUE INDEX ws_pr_watch_one_active ON ws_pr_watch(thread_id, pr_id) WHERE status = 'active'",
+  // Failed sends of the current Waiting recap's status check (src/server/recap.ts).
+  "ALTER TABLE ws_agent_recap ADD COLUMN waiting_send_failures INTEGER NOT NULL DEFAULT 0",
+  // Why a refused status check was sent early, so its retry is sent for the
+  // same reason (src/server/recap.ts).
+  "ALTER TABLE ws_agent_recap ADD COLUMN waiting_retry_reason TEXT",
+  // When the current Waiting recap's status check first failed to send; its
+  // retries stop two minutes later (src/server/recap.ts).
+  "ALTER TABLE ws_agent_recap ADD COLUMN waiting_first_failure_at INTEGER",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

@@ -64,6 +64,14 @@ export type TrackerDeps = {
    */
   isThreadActive(threadId: string): boolean;
   onSnapshot?(pr: TrackedPullRequest): void;
+  /**
+   * One pull request's read changed what Workstreams knows of it: its
+   * content, or whether the read failed. `before` is null for a new row.
+   */
+  onPullRequestChanged?(
+    before: TrackedPullRequest | null,
+    after: TrackedPullRequest,
+  ): void;
   onUnlink?(prId: string, threadId: string): void;
   pollOverrideMs?(pr: TrackedPullRequest): number | null;
   /** The set of tracked pull requests changed. */
@@ -282,6 +290,8 @@ export class PullRequestTracker {
       );
       contentChanged = !existing || !sameTrackedContent(existing.item, item);
       hostChanged = existing !== null && existing.item.hostId !== hostId;
+      if (contentChanged)
+        this.deps.onPullRequestChanged?.(existing?.item ?? null, item);
     } else if (existing && allowCachedFallback) {
       id = existing.item.id;
       readError = machine.ok
@@ -524,7 +534,10 @@ export class PullRequestTracker {
           now,
         );
         this.deps.onSnapshot?.(item);
-        changed ||= !sameTrackedContent(current.item, item);
+        if (!sameTrackedContent(current.item, item)) {
+          changed = true;
+          this.deps.onPullRequestChanged?.(current.item, item);
+        }
         continue;
       }
       const offline = "offline" in lookup && lookup.offline === true;
@@ -544,7 +557,10 @@ export class PullRequestTracker {
         },
         now,
       );
-      changed ||= current.item.error !== item.error;
+      if (current.item.error !== item.error) {
+        changed = true;
+        this.deps.onPullRequestChanged?.(current.item, item);
+      }
     }
     return changed;
   }

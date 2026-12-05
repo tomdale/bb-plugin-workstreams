@@ -126,18 +126,29 @@ export class PrWatchService {
         return pr;
       });
       const createdAt = now();
-      const rows = prs.map((pr) =>
-        store.create({
+      const options = {
+        events: [...new Set(events)],
+        note: note ?? null,
+        expiresAt: createdAt + timeoutMinutes * MINUTE,
+      };
+      // One watch per thread and pull request (a unique index holds it): a
+      // re-arm changes the existing watch rather than adding a second that
+      // would wake the thread again for the same change. A watch already
+      // holding a matched wake keeps it.
+      const rows = prs.map((pr) => {
+        const kept = store.activeFor(threadId, pr.id);
+        if (kept?.matched) return kept.watch;
+        if (kept && store.rearm(kept.watch.id, options))
+          return { ...kept.watch, ...options };
+        return store.create({
           threadId,
           prId: pr.id,
           url: pr.url,
           baseline: capturePrWatchBaseline(pr),
-          events: [...new Set(events)],
-          note: note ?? null,
+          ...options,
           createdAt,
-          expiresAt: createdAt + timeoutMinutes * MINUTE,
-        }),
-      );
+        });
+      });
       for (const pr of prs) tracker.reschedulePr(pr.id);
       this.changed();
       return rows;
@@ -160,6 +171,15 @@ export class PrWatchService {
     const changed = this.deps.store.cancelForThread(threadId);
     if (changed) this.changed();
     return changed;
+  }
+  /** The user took the thread on: its watches end, and so do wakes still queued. */
+  onUserMessage(threadId: string) {
+    this.deps.store.supersedeWakes(threadId, this.deps.now());
+    return this.cancelForThread(threadId);
+  }
+  /** Whether a wake BB is about to hand to the agent is still wanted. */
+  wakeWanted(watchId: string, threadId: string) {
+    return this.deps.store.wakeWanted(watchId, threadId);
   }
   pollOverrideMs(pr: TrackedPullRequest) {
     return !isTerminalStatus(pr.status) &&

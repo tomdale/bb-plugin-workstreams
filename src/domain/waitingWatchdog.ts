@@ -269,38 +269,95 @@ export function matchWaitingPullRequests(
   threadId: string,
   tracked: readonly TrackedPullRequest[],
 ): TrackedPullRequest[] {
-  if (!tracked.length) return [];
+  return matchPullRequests(headline, threadId, tracked, PR_HEADLINE_HINT)
+    .pullRequests;
+}
 
-  const urls = new Set<string>();
+/** Words that make a Waiting headline about pull request activity a watch reports. */
+const PR_ACTIVITY_HINT =
+  /\b(?:pr|pull request|ci|checks?|auto-merge|merge|github actions?|workflow|runner|quality summary|build|reviews?|reviewers?|approvals?|commits?|comments?|feedback|rebase|push(?:es)?)\b/i;
+
+/**
+ * The tracked pull requests a Waiting recap waits on activity from, for
+ * deciding whether a pull request watch reports what it waits for: named
+ * ones, or with none named, the thread's open ones when the headline is about
+ * pull request activity (reviews, commits, and comments as well as CI).
+ * `unresolved` is true when the headline names one no tracked pull request
+ * answers to.
+ */
+export function awaitedPullRequests(
+  headline: string,
+  threadId: string,
+  tracked: readonly TrackedPullRequest[],
+): { pullRequests: TrackedPullRequest[]; unresolved: boolean } {
+  return matchPullRequests(headline, threadId, tracked, PR_ACTIVITY_HINT);
+}
+
+function matchPullRequests(
+  headline: string,
+  threadId: string,
+  tracked: readonly TrackedPullRequest[],
+  hint: RegExp,
+): { pullRequests: TrackedPullRequest[]; unresolved: boolean } {
+  const urls = new Map<string, number>();
   for (const match of headline.matchAll(/https:\/\/[^\s)\]>]+/g)) {
     const parsed = parsePullRequestUrl(match[0]);
-    if (parsed.ok) urls.add(parsed.target.url);
+    if (parsed.ok) urls.set(parsed.target.url, parsed.target.number);
   }
-  if (urls.size > 0) return tracked.filter((pr) => urls.has(pr.url));
-
+  // A `#N` naming a linked URL's pull request (a Markdown link's label, say)
+  // is that pull request, not another.
+  const linkedNumbers = new Set(urls.values());
   const numbers = new Set<number>();
   for (const match of headline.matchAll(
     /(?:^|[^A-Za-z0-9_])#([1-9]\d{0,8})\b/g,
   ))
-    numbers.add(Number(match[1]));
-  if (numbers.size > 0) {
+    if (!linkedNumbers.has(Number(match[1]))) numbers.add(Number(match[1]));
+  if (urls.size > 0 || numbers.size > 0) {
+    const byUrl = tracked.filter((pr) => urls.has(pr.url));
     const sameThread = tracked.filter(
       (pr) => linkedFrom(pr, threadId) && numbers.has(pr.number),
     );
-    if (sameThread.length > 0) return sameThread;
-    return tracked.filter((pr) => numbers.has(pr.number));
+    const byNumber = sameThread.length
+      ? sameThread
+      : tracked.filter((pr) => numbers.has(pr.number));
+    const found = new Set(byNumber.map((pr) => pr.number));
+    const pullRequests = [...new Set([...byUrl, ...byNumber])];
+    return {
+      pullRequests,
+      unresolved:
+        byUrl.length < urls.size || [...numbers].some((n) => !found.has(n)),
+    };
   }
 
   // A thread keeps the pull requests it linked after they end; without a URL
   // or number to say otherwise, a PR/CI wait is about one still open.
-  if (!PR_HEADLINE_HINT.test(headline)) return [];
-  return tracked.filter(
-    (pr) => linkedFrom(pr, threadId) && !isTerminalStatus(pr.status),
-  );
+  if (!hint.test(headline)) return { pullRequests: [], unresolved: false };
+  return {
+    pullRequests: tracked.filter(
+      (pr) => linkedFrom(pr, threadId) && !isTerminalStatus(pr.status),
+    ),
+    unresolved: false,
+  };
 }
 
 const linkedFrom = (pr: TrackedPullRequest, threadId: string) =>
   pr.links.some((link) => link.threadId === threadId);
+
+/**
+ * The facts {@link assessTrackedPullRequests} judges a pull request by. A
+ * read that leaves them unchanged gives no reason to re-check a Waiting recap.
+ */
+export function watchdogFacts(pr: TrackedPullRequest): string {
+  return JSON.stringify([
+    pr.status,
+    pr.error,
+    pr.checks
+      .filter((check) => check.state === "failed")
+      .map((check) => check.name)
+      .sort(),
+    pr.checks.some((check) => check.state === "running"),
+  ]);
+}
 
 /**
  * Evaluates tracked pull requests watched by a waiting recap. Keeps the parent
@@ -318,17 +375,20 @@ export function assessTrackedPullRequests(
         action: "wake",
         reason: `Could not refresh ${label}: ${pr.error}`,
       };
-    if (pr.status === "running") continue;
-    if (pr.status === "failing") {
-      const failed = pr.checks
-        .filter((check) => check.state === "failed")
-        .slice(0, 3)
-        .map((check) => check.name);
-      const detail = failed.length ? ` (${failed.join(", ")})` : "";
-      return {
-        action: "wake",
-        reason: `${label} checks failed: ${pr.reason}${detail}.`,
-      };
+    // Check outcomes, not the status shown: a draft's status hides its CI.
+    const failed = pr.checks.filter((check) => check.state === "failed");
+    const running = pr.checks.some((check) => check.state === "running");
+    if (!isTerminalStatus(pr.status)) {
+      if (failed.length) {
+        const names = failed.slice(0, 3).map((check) => check.name);
+        const why =
+          pr.status === "failing" ? pr.reason : `${failed.length} failing`;
+        return {
+          action: "wake",
+          reason: `${label} checks failed: ${why} (${names.join(", ")}).`,
+        };
+      }
+      if (running) continue;
     }
     return {
       action: "wake",

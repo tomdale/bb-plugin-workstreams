@@ -12,12 +12,15 @@ export const READ_DETAILS = {
   commitsCount: 1,
   latestCommitAt: null,
   reviews: [],
+  recentReviews: [],
+  reviewsTotal: 0,
   reviewRequests: [],
   reviewThreadsTotal: 0,
   unresolvedReviewThreads: 0,
   reviewThreads: [],
   commentsTotal: 0,
   comments: [],
+  unavailable: [],
 } satisfies Partial<PullRequestRead>;
 
 /** The same facts for a stored row, which also holds the head and mergeability. */

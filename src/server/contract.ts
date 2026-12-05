@@ -394,7 +394,13 @@ const previewSchema = z.object({
 });
 export const prWatchSummarySchema = prWatchSchema
   .omit({ baseline: true })
-  .extend({ waitingForSpendCap: z.boolean().optional() });
+  .extend({
+    waitingForSpendCap: z.boolean().optional(),
+    /** Why the watched pull request's latest read failed; null when it succeeded. */
+    readError: z.string().nullable().optional(),
+    /** Whether the watch stands in for the thread's Waiting recap status check. */
+    pausesStatusCheck: z.boolean().optional(),
+  });
 export type PrWatchSummary = z.infer<typeof prWatchSummarySchema>;
 
 /** The fields of the client snapshot, each slice's own (domain/changes.ts). */

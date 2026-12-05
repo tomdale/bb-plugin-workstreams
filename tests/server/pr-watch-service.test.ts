@@ -9,7 +9,7 @@ import {
 } from "../../src/domain/pullRequests.ts";
 import type { PrWatchEvent } from "../../src/domain/prWatch.ts";
 import { PrWatchService } from "../../src/server/prWatch/service.ts";
-import { isPrWatchWake } from "../../src/server/internalDispatch.ts";
+import { prWatchWakeId } from "../../src/server/internalDispatch.ts";
 import { PrWatchStore } from "../../src/server/prWatch/store.ts";
 import { createInitializedTestPluginHost } from "./test-host.ts";
 import { fakeUsageGate } from "./fake-usage-gate.ts";
@@ -291,12 +291,12 @@ describe("pull request watch lifecycle", () => {
       queuedMessages: [makeQueueEntry()],
       input: { blocks: [block], text: marker },
     });
-    expect(isPrWatchWake(context, "workstreams")).toBe(true);
+    expect(prWatchWakeId(context, "workstreams")).toBe("watch_ab-cd");
     expect(
-      isPrWatchWake({ ...context, queuedMessages: [] }, "workstreams"),
-    ).toBe(true);
+      prWatchWakeId({ ...context, queuedMessages: [] }, "workstreams"),
+    ).toBe("watch_ab-cd");
     expect(
-      isPrWatchWake(
+      prWatchWakeId(
         {
           ...context,
           input: {
@@ -306,6 +306,6 @@ describe("pull request watch lifecycle", () => {
         },
         "workstreams",
       ),
-    ).toBe(false);
+    ).toBeNull();
   });
 });

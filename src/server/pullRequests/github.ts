@@ -16,9 +16,11 @@ import { tmpdir } from "node:os";
 import { experimental_sanitizeInheritedChildProcessEnv as sanitizeEnv } from "@get-bb/plugin-sdk/host";
 import {
   PULL_REQUEST_BATCH_SIZE,
+  PULL_REQUEST_DETAILS,
   PULL_REQUEST_MAX_CHECKS,
   pullRequestReadSchema,
   type PullRequestCheck,
+  type PullRequestDetail,
   type PullRequestComment,
   type PullRequestFailure,
   type PullRequestLookup,
@@ -186,14 +188,16 @@ pageInfo { hasNextPage endCursor }`);
 const contexts = (cursor: string | null) =>
   `commits(last: 1) { totalCount nodes { commit { oid committedDate statusCheckRollup { contexts(first: ${CONTEXTS_PAGE}${cursor === null ? "" : `, after: ${JSON.stringify(cursor)}`}) { ${CONTEXT_NODES} } } } } }`;
 
-const COMMENT = "id author { login } createdAt updatedAt body";
+const COMMENT = "id author { __typename login } createdAt updatedAt body";
+const REVIEW = "id author { login } state submittedAt commit { oid }";
 
 const FIELDS =
   oneLine(`number title body state isDraft baseRefName headRefName headRefOid
   additions deletions changedFiles mergedAt closedAt mergeStateStatus mergeable
   reviewDecision author { login } updatedAt
   autoMergeRequest { enabledAt mergeMethod }
-  latestOpinionatedReviews(last: 20) { nodes { id author { login } state submittedAt commit { oid } } }
+  latestOpinionatedReviews(last: 20) { nodes { ${REVIEW} } }
+  reviews(last: 20, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { totalCount nodes { ${REVIEW} } }
   reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug } } } }
   reviewThreads(last: 30) { totalCount nodes { id isResolved isOutdated path line
     comments(last: 2) { totalCount nodes { ${COMMENT} } } } }
@@ -466,22 +470,62 @@ function errorsOf(
 }
 
 /**
- * Fields a read can go without: an error inside one (a token without
- * `read:org` asking for a team reviewer, say) leaves that field empty rather
- * than failing the pull request.
+ * Fields a read can go without, by the detail each fills: an error inside one
+ * (a token without `read:org` asking for a team reviewer, say) marks that
+ * detail unavailable rather than failing the pull request.
  */
-const DETAIL_PATHS = new Set([
-  "author",
-  "autoMergeRequest",
+const DETAIL_PATHS = new Map<string, PullRequestDetail>([
+  ["author", "author"],
+  ["autoMergeRequest", "autoMerge"],
+  ["latestOpinionatedReviews", "reviews"],
+  ["reviews", "recentReviews"],
+  ["reviewRequests", "reviewRequests"],
+  ["reviewThreads", "reviewThreads"],
+  ["comments", "comments"],
+]);
+/** Connections that are never null when GitHub could read them. */
+const DETAIL_CONNECTIONS = [
   "latestOpinionatedReviews",
+  "reviews",
   "reviewRequests",
   "reviewThreads",
   "comments",
-]);
-const inDetail = (error: Json) =>
-  Array.isArray(error.path) &&
-  typeof error.path[1] === "string" &&
-  DETAIL_PATHS.has(error.path[1]);
+] as const;
+const detailOf = (error: Json) =>
+  Array.isArray(error.path) && typeof error.path[1] === "string"
+    ? DETAIL_PATHS.get(error.path[1])
+    : undefined;
+const inDetail = (error: Json) => detailOf(error) !== undefined;
+
+/**
+ * Whether a connection came back whole: present, with a node list and no null
+ * nodes (GitHub nulls a node it could not resolve, sometimes without an error).
+ */
+function completeConnection(value: unknown, nested?: string): boolean {
+  if (value === null || typeof value !== "object") return false;
+  const nodes = (value as Json).nodes;
+  if (!Array.isArray(nodes)) return false;
+  return nodes.every(
+    (node) =>
+      node !== null &&
+      (nested === undefined || completeConnection((node as Json)[nested])),
+  );
+}
+
+/** The details a pull request's answer lacks: errored, or an incomplete connection. */
+function unavailableDetails(pr: Json, errors: readonly Json[]) {
+  const missing = new Set(errors.flatMap((e) => detailOf(e) ?? []));
+  for (const field of DETAIL_CONNECTIONS)
+    if (
+      field in pr &&
+      !completeConnection(
+        pr[field],
+        field === "reviewThreads" ? "comments" : undefined,
+      )
+    )
+      missing.add(DETAIL_PATHS.get(field)!);
+  return PULL_REQUEST_DETAILS.filter((detail) => missing.has(detail));
+}
 
 function errorFailure(
   url: string,
@@ -576,6 +620,7 @@ function decodeComment(node: Json): PullRequestComment | null {
   return {
     id,
     author: loginOf(node.author),
+    authorIsBot: asObject(node.author)?.__typename === "Bot",
     createdAt: dateTime(node, "createdAt"),
     updatedAt: dateTime(node, "updatedAt"),
     body: clipped(str(node, "body") ?? ""),
@@ -652,6 +697,7 @@ function decodeFirstPage(
   url: string,
   pr: Json,
   viewerLogin: string | null,
+  unavailable: PullRequestDetail[],
 ): Pending | PullRequestLookup {
   const { oid, committedAt, total, rollup } = commitOf(pr);
   const contexts: Context[] = [];
@@ -691,6 +737,10 @@ function decodeFirstPage(
     reviews: nodesOf(pr.latestOpinionatedReviews).flatMap(
       (node) => decodeReview(node) ?? [],
     ),
+    recentReviews: nodesOf(pr.reviews).flatMap(
+      (node) => decodeReview(node) ?? [],
+    ),
+    reviewsTotal: num(asObject(pr.reviews), "totalCount") ?? 0,
     reviewRequests: [
       ...new Set(
         nodesOf(pr.reviewRequests).flatMap(
@@ -703,6 +753,7 @@ function decodeFirstPage(
     reviewThreads,
     commentsTotal: num(asObject(pr.comments), "totalCount") ?? 0,
     comments: commentsOf(pr.comments),
+    unavailable,
   };
   return {
     url,
@@ -781,9 +832,8 @@ export async function readPullRequests(
   urls.forEach((url, index) => {
     const alias = `p${index}`;
     const pr = asObject(first.data?.[alias]);
-    const own = errorsOf(first.errors, alias, pr !== null).filter(
-      (error) => pr === null || !inDetail(error),
-    );
+    const answered = errorsOf(first.errors, alias, pr !== null);
+    const own = answered.filter((error) => pr === null || !inDetail(error));
     if (own.length > 0)
       return void results.set(url, errorFailure(url, hostname, own));
     if (!pr || pr.number === undefined)
@@ -800,7 +850,12 @@ export async function readPullRequests(
           "GitHub returned an unrecognized pull request.",
         ),
       );
-    const decoded = decodeFirstPage(url, pr, viewerLogin);
+    const decoded = decodeFirstPage(
+      url,
+      pr,
+      viewerLogin,
+      unavailableDetails(pr, answered),
+    );
     if ("outcome" in decoded) return void results.set(url, decoded);
     pending.push({ ...decoded, alias });
   });

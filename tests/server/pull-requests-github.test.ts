@@ -709,6 +709,18 @@ describe("reading reviews, conversation, and the viewer", () => {
           { id: null, state: "APPROVED" },
         ],
       },
+      reviews: {
+        totalCount: 9,
+        nodes: [
+          {
+            id: "rv0",
+            author: { login: "rev" },
+            state: "COMMENTED",
+            submittedAt: "2026-03-01T09:30:00Z",
+            commit: { oid: "old1" },
+          },
+        ],
+      },
       reviewRequests: {
         nodes: [
           { requestedReviewer: { __typename: "User", login: "octo" } },
@@ -749,6 +761,10 @@ describe("reading reviews, conversation, and the viewer", () => {
         nodes: [
           comment("k1", "x".repeat(2000)),
           comment("k2", "\u001b[31mred\u001b[0m"),
+          {
+            ...comment("k3", "Preview ready"),
+            author: { __typename: "Bot", login: "vercel" },
+          },
         ],
       },
     },
@@ -781,6 +797,16 @@ describe("reading reviews, conversation, and the viewer", () => {
           commitOid: "old1",
         },
       ],
+      recentReviews: [
+        {
+          id: "rv0",
+          author: "rev",
+          state: "COMMENTED",
+          submittedAt: "2026-03-01T09:30:00Z",
+          commitOid: "old1",
+        },
+      ],
+      reviewsTotal: 9,
       reviewRequests: ["octo", "team:infra"],
       reviewThreadsTotal: 40,
       unresolvedReviewThreads: 1,
@@ -798,6 +824,7 @@ describe("reading reviews, conversation, and the viewer", () => {
           {
             id: "c1",
             author: "rev",
+            authorIsBot: false,
             createdAt: "2026-03-01T11:00:00Z",
             updatedAt: "2026-03-01T11:05:00Z",
             body: "Please rename this",
@@ -814,6 +841,12 @@ describe("reading reviews, conversation, and the viewer", () => {
     expect(pr.comments[0]!.body).toHaveLength(600);
     expect(pr.comments[0]!.body.endsWith("…")).toBe(true);
     expect(pr.comments[1]!.body).toBe("red");
+    // GraphQL names a bot without REST's `[bot]` suffix; its type says so.
+    expect(pr.comments[2]).toMatchObject({
+      author: "vercel",
+      authorIsBot: true,
+    });
+    expect(pr.unavailable).toEqual([]);
     // A pull request GitHub says little about reads with empty details.
     expect(found(two)).toMatchObject({
       viewerLogin: "octo",
@@ -836,6 +869,8 @@ describe("reading reviews, conversation, and the viewer", () => {
       "commits(last: 1) { totalCount",
       "committedDate",
       "latestOpinionatedReviews(last: 20)",
+      "reviews(last: 20, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) { totalCount",
+      "author { __typename login }",
       "reviewRequests(first: 20)",
       "... on Team { slug }",
       "reviewThreads(last: 30) { totalCount",
@@ -860,6 +895,58 @@ describe("reading reviews, conversation, and the viewer", () => {
       urls: [url(1)],
     });
     expect(found(lookup).title).toBe("Shelf labels");
+    // Empty because unreadable, not because GitHub has none.
+    expect(found(lookup).unavailable).toEqual(["reviewRequests"]);
+  });
+
+  it("marks a detail unavailable when GitHub returns its connection as null", async () => {
+    const { runner } = github({
+      [url(1)]: {
+        ...rich,
+        extra: { ...rich.extra, comments: null, reviews: null },
+      },
+    });
+    const [lookup] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1)],
+    });
+    expect(found(lookup)).toMatchObject({
+      comments: [],
+      recentReviews: [],
+      unavailable: ["recentReviews", "comments"],
+    });
+  });
+
+  it("marks a detail unavailable when GitHub nulls one of its nodes without an error", async () => {
+    const { runner } = github({
+      [url(1)]: {
+        ...rich,
+        extra: {
+          ...rich.extra,
+          comments: { totalCount: 1, nodes: [null] },
+          reviewThreads: {
+            totalCount: 1,
+            nodes: [
+              {
+                id: "th1",
+                isResolved: false,
+                isOutdated: false,
+                path: "src/a.ts",
+                line: 12,
+                comments: { totalCount: 1, nodes: [null] },
+              },
+            ],
+          },
+        },
+      },
+    });
+    const [lookup] = await readPullRequests(runner, {
+      hostname: "github.com",
+      urls: [url(1)],
+    });
+    expect(found(lookup)).toMatchObject({
+      unavailable: ["reviewThreads", "comments"],
+    });
   });
 
   it("still fails a pull request for an error in a field it needs", async () => {

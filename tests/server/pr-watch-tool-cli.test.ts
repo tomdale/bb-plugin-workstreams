@@ -34,9 +34,20 @@ afterEach(async () => {
 });
 async function setup() {
   let current = { ...snapshot };
+  let readFailure: string | null = null;
   const w = (world = await fakeWorld({
     readPullRequests: ({ urls }) =>
-      urls.map((url) => ({ url, outcome: "found", pullRequest: current })),
+      urls.map((url) =>
+        readFailure
+          ? {
+              url,
+              outcome: "failed",
+              failure: "auth",
+              message: readFailure,
+              retryAfterMs: null,
+            }
+          : { url, outcome: "found", pullRequest: current },
+      ),
   }));
   const thread = w.addThread("t_shelves", { status: "idle" });
   const run = (argv: string[], threadId = thread.id) =>
@@ -59,6 +70,9 @@ async function setup() {
     list,
     update: (patch: Partial<PullRequestRead>) => {
       current = { ...current, ...patch };
+    },
+    failReads: (message: string | null) => {
+      readFailure = message;
     },
   };
 }
@@ -143,6 +157,93 @@ describe("PR watch tool and CLI", () => {
       slices: ["snoozes"],
     });
     expect(state).toHaveProperty(["snoozes", thread.id]);
+  });
+  it("re-arms the thread's watch on a pull request instead of adding a second that wakes again", async () => {
+    const { tool, list, w, update } = await setup();
+    await tool({ urls: [url], events: ["new_commits"] });
+    const [first] = await list();
+    await tool({
+      urls: [url],
+      events: ["new_commits", "checks_failed"],
+      note: "Rebase landed",
+      timeoutMinutes: 60,
+    });
+    // Re-arming with the thread's linked pull requests, URLs omitted.
+    await tool({
+      events: ["new_commits", "checks_failed"],
+      note: "Rebase landed",
+      timeoutMinutes: 60,
+    });
+    const watches = await list();
+    expect(watches).toHaveLength(1);
+    expect(watches[0]).toMatchObject({
+      id: first!.id,
+      events: ["new_commits", "checks_failed"],
+      note: "Rebase landed",
+    });
+    update({ headRefOid: "bbb" });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: first!.id,
+    });
+    expect(w.sent).toHaveLength(1);
+  });
+  it("drops a queued wake when the user's own message reaches the thread first", async () => {
+    const { tool, list, w, thread, update } = await setup();
+    const dispatch = (
+      ctx: Parameters<typeof makeMessageDispatchHookContext>[0],
+    ) =>
+      w.harness.registrations.hooks["message.dispatch"]!(
+        makeMessageDispatchHookContext({ thread, ...ctx }),
+      );
+    const wakeOf = (n: number) => {
+      const sent = w.sent[n]!;
+      const text = (sent.input as { text: string }[])[0]!.text;
+      return {
+        initiator: "user" as const,
+        senderThreadId: null,
+        experimental_submission: sent.pluginSubmission as never,
+        input: {
+          text,
+          blocks: [
+            {
+              type: "text" as const,
+              text,
+              visibility: "agent-only" as const,
+              mentions: [],
+            },
+          ],
+        },
+      };
+    };
+    await tool({ urls: [url], events: ["new_commits"] });
+    update({ headRefOid: "bbb" });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: (await list())[0]!.id,
+    });
+    expect(w.sent).toHaveLength(1);
+    // BB runs the hook before it queues the wake behind the running turn (or
+    // behind another plugin holding an idle thread); then the user steers.
+    expect(await dispatch(wakeOf(0))).toMatchObject({ action: "proceed" });
+    await dispatch({
+      initiator: "user",
+      senderThreadId: null,
+      input: { text: "Drop the PR, look at the flaky test instead" },
+    });
+    expect(await dispatch(wakeOf(0))).toMatchObject({ action: "reject" });
+    // BB can drop the submission: the marker alone names the watch.
+    expect(
+      await dispatch({ ...wakeOf(0), experimental_submission: null }),
+    ).toMatchObject({ action: "reject" });
+
+    // Without a user message in between, every attempt goes through.
+    await tool({ urls: [url], events: ["new_commits"] });
+    update({ headRefOid: "ccc" });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: (await list())[0]!.id,
+    });
+    expect(w.sent).toHaveLength(2);
+    expect(await dispatch(wakeOf(1))).toMatchObject({ action: "proceed" });
+    expect(await dispatch(wakeOf(1))).toMatchObject({ action: "proceed" });
   });
   it("takes the baseline after the thread’s own push, even on a freshly linked PR", async () => {
     const { run, list, update, w } = await setup();
@@ -252,12 +353,19 @@ describe("PR watch tool and CLI", () => {
       );
     },
   );
-  it.each(["dismiss", "interrupt", "cancel last watch"])(
+  it.each(["dismiss", "interrupt", "fail", "cancel last watch"])(
     "%s cancels a waiting recap and its overdue PR wait without waking the agent",
     async (action) => {
       const { w, thread, run, list, update } = await setup();
       vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-      w.turn(thread.id, action === "interrupt" ? "interrupted" : "completed");
+      w.turn(
+        thread.id,
+        action === "interrupt"
+          ? "interrupted"
+          : action === "fail"
+            ? "failed"
+            : "completed",
+      );
       await run(["watch", url, "--on", "new_commits"]);
       const [watch] = await list();
       await w.harness.behavior.callAgentTool(
@@ -280,7 +388,14 @@ describe("PR watch tool and CLI", () => {
           thread,
           lastAssistantText: "Stopped",
         });
-      else
+      // A failed turn emits no idle event.
+      else if (action === "fail") {
+        await w.harness.behavior.emitThreadEvent("thread.failed", {
+          thread,
+          error: "Provider overloaded",
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      } else
         await w.harness.behavior.callRpc("pullRequestWatchCancel", {
           id: watch!.id,
         });
@@ -317,7 +432,7 @@ describe("PR watch tool and CLI", () => {
         { id: watch!.id },
       );
       expect(checked).toMatchObject({
-        watch: { status: outcome === "rejected" ? "failed" : "triggered" },
+        watch: { status: outcome === "undispatched" ? "triggered" : "failed" },
       });
       expect(checked).not.toHaveProperty("watch.baseline");
       if (outcome === "undispatched") {
@@ -331,6 +446,173 @@ describe("PR watch tool and CLI", () => {
       ).toBeTruthy();
     },
   );
+  it("leaves an awaited-agent check alone when the last active watch is cancelled while another's wake is in transit", async () => {
+    const { w, thread, run, list, update } = await setup();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    w.turn(thread.id);
+    const other = url.replace("/pull/1", "/pull/2");
+    await run(["watch", url, "--on", "new_commits"]);
+    await run(["watch", other, "--on", "review_submitted"]);
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      {
+        state: "waiting",
+        headline: "Waiting for the review agent",
+        timeout: 600,
+        waitingAgents: [{ threadId: "t_child", task: "Review the PR" }],
+      },
+      { threadId: thread.id },
+    );
+    const watches = await list();
+    const commits = watches.find((watch) => watch.url === url)!;
+    const reviews = watches.find((watch) => watch.url === other)!;
+    update({ headRefOid: "bbb" });
+    await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
+      id: commits.id,
+    });
+    expect((await list()).map((watch) => watch.id)).toEqual([reviews.id]);
+    await w.harness.behavior.callRpc("pullRequestWatchCancel", {
+      id: reviews.id,
+    });
+    expect(
+      (
+        (await w.harness.behavior.callRpc("recap_get", {
+          threadId: thread.id,
+        })) as { waitingCancelled: boolean }
+      ).waitingCancelled,
+    ).toBe(false);
+  });
+  it("pauses only the status checks of recaps that wait on the watched pull request", async () => {
+    const { w, thread, run, list } = await setup();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    w.turn(thread.id);
+    await run(["watch", url, "--on", "review_submitted"]);
+    expect(await list()).toHaveLength(1);
+    const pauses = async () =>
+      (
+        (await w.harness.behavior.callRpc("stateSlices", {
+          slices: ["recaps"],
+        })) as { pullRequestWatches: { pausesStatusCheck?: boolean }[] }
+      ).pullRequestWatches[0]!.pausesStatusCheck;
+    // A wait on awaited agents keeps its own watchdog.
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      {
+        state: "waiting",
+        headline: "Waiting for the review agent",
+        timeout: 60,
+        waitingAgents: [{ threadId: "t_child", task: "Review the PR" }],
+      },
+      { threadId: thread.id },
+    );
+    expect(await pauses()).toBe(false);
+    // So does a wait on something no watch reports.
+    w.turn(thread.id);
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      {
+        state: "waiting",
+        headline: "Waiting for the nightly benchmark",
+        timeout: 1,
+      },
+      { threadId: thread.id },
+    );
+    expect(await pauses()).toBe(false);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(
+      w.sent.filter(
+        (s) =>
+          (s.pluginSubmission as { data?: { waitingRecapId?: string } })?.data
+            ?.waitingRecapId,
+      ),
+    ).toHaveLength(1);
+    // Cancelling that watch leaves the unrelated check alone.
+    w.turn(thread.id);
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      {
+        state: "waiting",
+        headline: "Waiting for the nightly benchmark",
+        timeout: 600,
+      },
+      { threadId: thread.id },
+    );
+    await w.harness.behavior.callRpc("pullRequestWatchCancel", {
+      id: (await list())[0]!.id,
+    });
+    expect(
+      (
+        (await w.harness.behavior.callRpc("recap_get", {
+          threadId: thread.id,
+        })) as { waitingCancelled: boolean }
+      ).waitingCancelled,
+    ).toBe(false);
+  });
+  it("keeps the status check for a pull request the recap names that no watch covers", async () => {
+    const { w, thread, run } = await setup();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    const nudges = () =>
+      w.sent.filter(
+        (s) =>
+          (s.pluginSubmission as { data?: { waitingRecapId?: string } })?.data
+            ?.waitingRecapId,
+      );
+    w.turn(thread.id);
+    await run(["watch", url, "--on", "review_submitted"]);
+    // #2 is not tracked at all: nothing watches it.
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      { state: "waiting", headline: "Waiting for PR #1 and #2", timeout: 1 },
+      { threadId: thread.id },
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(nudges()).toHaveLength(1);
+
+    // Linking a second, unwatched pull request ends the cover.
+    w.turn(thread.id);
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      { state: "waiting", headline: "Waiting for PR reviews", timeout: 1 },
+      { threadId: thread.id },
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(nudges()).toHaveLength(1);
+    await run(["track", url.replace("/pull/1", "/pull/2")]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(nudges()).toHaveLength(2);
+  });
+  it("stops standing in for the status check once its pull request stays unreadable", async () => {
+    const { w, thread, run, list, failReads } = await setup();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    w.turn(thread.id);
+    await run(["watch", url, "--on", "new_commits"]);
+    const [watch] = await list();
+    await w.harness.behavior.callAgentTool(
+      "WorkstreamsRecap",
+      { state: "waiting", headline: "Waiting for commits", timeout: 1 },
+      { threadId: thread.id },
+    );
+    const nudges = () =>
+      w.sent.filter(
+        (s) =>
+          (s.pluginSubmission as { data?: { waitingRecapId?: string } })?.data
+            ?.waitingRecapId,
+      );
+    failReads("gh is not signed in to github.com on this machine.");
+    await expect(
+      w.harness.behavior.callRpc("pullRequestWatchCheckNow", { id: watch!.id }),
+    ).rejects.toThrow();
+    const rows = (await w.harness.behavior.callRpc("stateSlices", {
+      slices: ["recaps"],
+    })) as { pullRequestWatches: { readError?: string | null }[] };
+    expect(rows.pullRequestWatches[0]!.readError).toContain("not signed in");
+    // A short outage leaves the watch in charge.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(nudges()).toHaveLength(0);
+    // A long one lets the status check run.
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(nudges()).toHaveLength(1);
+  });
   it("resumes the recap timeout when an unmatched watch expires", async () => {
     const { w, thread, run, list } = await setup();
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });

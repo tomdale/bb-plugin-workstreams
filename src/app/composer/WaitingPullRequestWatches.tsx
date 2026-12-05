@@ -86,6 +86,11 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
             Waiting for spend cap
           </p>
         )}
+        {watch.readError && (
+          <p role="status" className="text-muted-foreground">
+            Couldn’t read this pull request: {watch.readError}
+          </p>
+        )}
       </div>
       <div className="ml-auto flex items-center gap-1">
         <Button
@@ -137,7 +142,7 @@ export function WaitingPullRequestWatches({
     [summaries, threadId],
   );
   if (!watches?.length) return children;
-  return (
+  const list = (
     <ul
       aria-label="Watched pull requests"
       className={`thread-scrollbar max-h-[min(40dvh,18rem)] list-none overflow-y-auto overscroll-contain p-0 ${compact ? "mt-1" : "mt-1.5"}`}
@@ -146,5 +151,14 @@ export function WaitingPullRequestWatches({
         <WatchRow key={watch.id} watch={watch} />
       ))}
     </ul>
+  );
+  // Watches that report what the recap waits for replace its countdown; a
+  // recap that waits on something else keeps its status check, and shows it.
+  if (watches.some((watch) => watch.pausesStatusCheck !== false)) return list;
+  return (
+    <>
+      {list}
+      {children}
+    </>
   );
 }

@@ -522,6 +522,35 @@ it.each(["full", "minimal"])(
   },
 );
 
+it("keeps the countdown beside a watch that does not cover the wait, and shows an unreadable pull request", async () => {
+  const watch = {
+    id: "watch-1",
+    url: "https://github.com/example/compiler/pull/17",
+    prId: "pr-1",
+    threadId: "t1",
+    status: "active",
+    events: ["checks_settled"],
+    note: null,
+    pausesStatusCheck: false,
+    readError: "gh is not signed in to github.com on this machine.",
+  };
+  const slot = await mount({
+    recap: WORKING,
+    watchRpc: {
+      state: () => ({ ...emptyState(), pullRequestWatches: [watch] }),
+    },
+  });
+  expect(
+    await slot.findByRole("list", { name: "Watched pull requests" }),
+  ).toBeTruthy();
+  expect(slot.getByLabelText("Status check countdown")).toBeTruthy();
+  expect(
+    slot.getByText(
+      "Couldn’t read this pull request: gh is not signed in to github.com on this machine.",
+    ),
+  ).toBeTruthy();
+});
+
 it("shows the countdown while the shared snapshot loads and if its read fails", async () => {
   let fail!: (reason: Error) => void;
   const state = new Promise((_, reject) => {

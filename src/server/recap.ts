@@ -31,7 +31,14 @@ import {
 } from "../domain/recap.ts";
 import type { RecapPrefs } from "../domain/recapPrefs.ts";
 import type { UsageSource, UsageStatus } from "../domain/usage.ts";
-import { MAX_WATCHDOG_EXTENSIONS } from "../domain/waitingWatchdog.ts";
+import {
+  MAX_WATCHDOG_EXTENSIONS,
+  assessTrackedPullRequests,
+  awaitedPullRequests,
+  matchWaitingPullRequests,
+  watchdogFacts,
+} from "../domain/waitingWatchdog.ts";
+import type { TrackedPullRequest } from "../domain/pullRequests.ts";
 import type { Database } from "./db.ts";
 import { UserError } from "./service.ts";
 import { SpendCapError } from "./spendGuard.ts";
@@ -48,15 +55,67 @@ type Row = {
   dismissed: number;
   enrolled: number;
   input_key: string | null;
+  /**
+   * 0 until the status check is reserved; 1 while its send is unresolved
+   * (a crash leaves it here); 2 once BB accepted the send.
+   */
   waiting_nudged: number;
   waiting_cancelled: number;
   waiting_next_at: number | null;
   waiting_checks: number;
+  waiting_send_failures: number;
+  /** Why a refused status check was sent early; its retry is sent for the same reason. */
+  waiting_retry_reason: string | null;
+  /** When the status check first failed to send; see {@link waitingRetryDelay}. */
+  waiting_first_failure_at: number | null;
 };
+
+/**
+ * The input key a Waiting recap's status check resets the row with when its
+ * dispatch passes. BB runs the dispatch hook again when a held message comes
+ * back; finding the key, with the thread still on the recap's turn, that
+ * attempt goes through too.
+ */
+const waitingCheckKey = (recapId: string, turnId: string) =>
+  `waiting:${recapId}:${turnId}`;
 
 const COMPACT_COMMAND = /^\/compact(?:\s|$)/i;
 
 const PR_WAKE_GRACE_MS = 5 * 60_000;
+/**
+ * How long a watch whose pull request cannot be read still stands in for the
+ * Waiting recap's status check; after that the check runs and reports the
+ * read failure.
+ */
+const WATCH_READ_GRACE_MS = 10 * 60_000;
+/**
+ * A status check whose send fails before it reaches BB's dispatch hooks is
+ * retried after 5 seconds, then after twice as long each time; once the next
+ * retry would land more than two minutes after the first failure, the check is
+ * cancelled instead.
+ */
+const WAITING_RETRY_BASE_MS = 5_000;
+const WAITING_RETRY_WINDOW_MS = 120_000;
+/**
+ * The delay before retrying after `failures` failed sends, the first at
+ * `firstFailureAt`, or null to give up: the retry would land past the window.
+ */
+export function waitingRetryDelay(
+  failures: number,
+  firstFailureAt: number | null,
+  now: number,
+): number | null {
+  if (failures < 1 || firstFailureAt === null) return 0;
+  const delay = WAITING_RETRY_BASE_MS * 2 ** (failures - 1);
+  return now + delay > firstFailureAt + WAITING_RETRY_WINDOW_MS ? null : delay;
+}
+/** Whether a status check that failed to send is past its retry window. */
+const retryWindowClosed = (row: Row, now: number) =>
+  row.waiting_send_failures > 0 &&
+  row.waiting_first_failure_at !== null &&
+  now > row.waiting_first_failure_at + WAITING_RETRY_WINDOW_MS;
+/** Times a refused check is looked at again, a minute apart, while BB cannot say what became of it. */
+const MAX_WAITING_SEND_READS = 30;
 
 /**
  * The stored recap as clients read it: a Waiting recap whose status check was
@@ -97,6 +156,8 @@ export class AgentRecaps {
       usage: UsageGate;
       /** Optional server-side watchdog for awaited agents and tracked PRs. */
       watchdog?: WaitingWatchdogService;
+      /** Tracked pull requests, to tell which ones a Waiting recap waits on. */
+      pullRequests?: () => readonly TrackedPullRequest[];
       onWaitingCancelled?: (threadId: string) => void;
       /** A recap was accepted for this thread and turn. */
       onRecap?: (threadId: string, turnId: string) => void;
@@ -123,6 +184,19 @@ export class AgentRecaps {
   register(): void {
     for (const [threadId, recap] of Object.entries(this.all()))
       this.scheduleWaiting(threadId, recap);
+    // Status checks whose send was unresolved when the plugin stopped.
+    for (const row of this.deps.db
+      .prepare(
+        `SELECT thread_id, recap FROM ws_agent_recap
+         WHERE recap IS NOT NULL AND waiting_nudged = 1 AND waiting_cancelled = 0`,
+      )
+      .all() as Pick<Row, "thread_id" | "recap">[]) {
+      const recap = parse(row.recap);
+      if (recap)
+        void this.releaseFailedCheck(row.thread_id, recap, {
+          counted: false,
+        }).catch(() => {});
+    }
     this.deps.bb.events.on(
       "experimental_thread.events",
       ({ thread, sequence }) => {
@@ -210,24 +284,35 @@ export class AgentRecaps {
         ctx.thread.id,
         this.controller.signal,
       ).catch(() => null);
+      const row = this.row(ctx.thread.id);
       const stored = this.get(ctx.thread.id);
       const recap = stored?.recap;
-      if (
-        recap?.id !== recapId ||
-        recap.state !== "waiting" ||
-        recap.turnId !== turnId ||
-        this.row(ctx.thread.id).waiting_nudged !== 1 ||
-        stored?.waitingCancelled ||
-        ctx.thread.status !== "idle" ||
-        ctx.thread.archivedAt !== null ||
-        ctx.thread.visibility !== "visible" ||
-        ctx.thread.queuedMessageCount > ctx.queuedMessages.length
-      )
+      // BB runs this hook on every attempt, before it decides whether to
+      // queue: an earlier attempt of this check may already have taken the
+      // recap, on this same turn.
+      const again =
+        row.recap === null &&
+        turnId !== null &&
+        row.input_key === waitingCheckKey(recapId, turnId);
+      const eligible =
+        ctx.thread.status === "idle" &&
+        ctx.thread.archivedAt === null &&
+        ctx.thread.visibility === "visible" &&
+        ctx.thread.queuedMessageCount <= ctx.queuedMessages.length;
+      const current =
+        again ||
+        (recap?.id === recapId &&
+          recap.state === "waiting" &&
+          recap.turnId === turnId &&
+          row.waiting_nudged !== 0 &&
+          !stored?.waitingCancelled);
+      if (!current || !eligible || turnId === null)
         return {
           action: "reject",
           message: "Waiting check cancelled because the conversation changed.",
         } as const;
-      this.reset(ctx.thread.id, null);
+      if (again) return { action: "proceed" } as const;
+      this.reset(ctx.thread.id, waitingCheckKey(recapId, turnId));
       this.deps.onChange(ctx.thread.id);
       return { action: "proceed" } as const;
     }
@@ -264,43 +349,63 @@ export class AgentRecaps {
   }
 
   /**
-   * Re-checks non-agent waiting recaps whenever tracked pull requests update,
-   * so CI failure, completion, or merge wakes the parent immediately without
-   * waiting for the next timer tick.
+   * Re-checks the non-agent Waiting recaps that wait on a pull request when a
+   * read changes what the watchdog judges by (status, read failure, failing or
+   * running checks), so CI failure, completion, or merge wakes the parent
+   * without waiting for the next timer tick. Other changes, and changes to
+   * pull requests a recap does not wait on, leave it asleep. A pull request
+   * the thread watches is left to its watch, which wakes for its own events;
+   * the recap's timer still covers anything else it waits on.
    */
-  onPullRequestsChanged(): void {
-    const watchdog = this.deps.watchdog;
-    if (!watchdog || this.controller.signal.aborted) return;
+  onPullRequestChanged(
+    before: TrackedPullRequest | null,
+    after: TrackedPullRequest,
+  ): void {
+    // A watch over an unreadable pull request stands in only so long.
+    if (before?.error !== after.error) this.onPrWatchesChanged();
+    if (!this.deps.watchdog || this.controller.signal.aborted) return;
+    if (before && watchdogFacts(before) === watchdogFacts(after)) return;
+    const assessed = assessTrackedPullRequests([after]);
+    if (assessed.action !== "wake") return;
+    // Whether a recap waits on it is decided by the pull request as it was:
+    // one that just merged no longer counts among a thread's open ones.
+    const tracked = (this.deps.pullRequests?.() ?? [after]).map((pr) =>
+      pr.id === after.id ? (before ?? after) : pr,
+    );
     const rows = this.deps.db
       .prepare(
-        `SELECT thread_id, recap FROM ws_agent_recap
+        `SELECT thread_id, recap, waiting_send_failures, waiting_next_at FROM ws_agent_recap
          WHERE recap IS NOT NULL AND waiting_nudged = 0 AND waiting_cancelled = 0
            AND json_extract(recap, '$.state') = 'waiting'`,
       )
-      .all() as Pick<Row, "thread_id" | "recap">[];
+      .all() as Pick<
+      Row,
+      "thread_id" | "recap" | "waiting_send_failures" | "waiting_next_at"
+    >[];
     for (const row of rows) {
       const recap = parse(row.recap);
       if (!recap || recap.state !== "waiting" || recap.waitingAgents?.length)
         continue;
+      // A refused send waits out its backoff; new evidence does not shorten it.
       if (
-        this.waitingInFlight.has(row.thread_id) ||
-        this.waitsForPr(row.thread_id, recap)
+        row.waiting_send_failures > 0 &&
+        (row.waiting_next_at ?? 0) > Date.now()
       )
         continue;
-      const run = (async () => {
-        const pr = await watchdog.checkPullRequests({
-          threadId: row.thread_id,
-          recap,
-          refresh: false,
-          signal: this.controller.signal,
-        });
-        if (!pr.matched || pr.action !== "wake") return;
-        this.cancelWaitingTimer(row.thread_id);
-        await this.checkWaiting(row.thread_id, recap, {
-          trigger: "pr-changed",
-          reason: pr.reason,
-        });
-      })()
+      if (
+        !matchWaitingPullRequests(recap.headline, row.thread_id, tracked).some(
+          (pr) => pr.id === after.id,
+        ) ||
+        this.watchesPullRequest(row.thread_id, after.id, recap) ||
+        this.waitingInFlight.has(row.thread_id) ||
+        this.waitsForPr(row.thread_id, recap, "pr-changed")
+      )
+        continue;
+      this.cancelWaitingTimer(row.thread_id);
+      const run = this.checkWaiting(row.thread_id, recap, {
+        trigger: "pr-changed",
+        reason: assessed.reason,
+      })
         .catch((error: unknown) => {
           if (!this.controller.signal.aborted)
             this.deps.bb.log.warn(
@@ -310,6 +415,46 @@ export class AgentRecaps {
         .finally(() => this.waitingChecks.delete(run));
       this.waitingChecks.add(run);
     }
+  }
+
+  /**
+   * Whether the thread has a watch on this pull request that is active or
+   * triggered for this recap, so the watch, not the watchdog, reports it.
+   */
+  private watchesPullRequest(threadId: string, prId: string, recap: Recap) {
+    return (
+      this.deps.db
+        .prepare(
+          `SELECT 1 FROM ws_pr_watch WHERE thread_id = ? AND pr_id = ? AND
+           (status = 'active' OR (status = 'triggered' AND superseded_at IS NULL AND triggered_at >= ?))
+           LIMIT 1`,
+        )
+        .get(threadId, prId, recap.at) !== undefined
+    );
+  }
+
+  /**
+   * A turn failed. When it is the current Waiting recap's turn, the wait is
+   * over: its status check and the thread's watches are cancelled, as when
+   * the turn ends interrupted.
+   */
+  async onFailed(threadId: string): Promise<void> {
+    const stored = this.get(threadId);
+    if (
+      !stored ||
+      stored.recap.state !== "waiting" ||
+      stored.waitingCancelled ||
+      this.controller.signal.aborted
+    )
+      return;
+    if (
+      await this.turnEndedUnsuccessfully(
+        threadId,
+        stored.recap.turnId,
+        this.controller.signal,
+      )
+    )
+      this.cancelWaiting(threadId, stored.recap.id);
   }
 
   /**
@@ -549,7 +694,8 @@ export class AgentRecaps {
         .prepare(
           `UPDATE ws_agent_recap SET accepted_turn = ?, recap = ?,
              waiting_nudged = 0, waiting_cancelled = 0,
-             waiting_next_at = NULL, waiting_checks = 0, dismissed = 0
+             waiting_next_at = NULL, waiting_checks = 0, waiting_send_failures = 0,
+             waiting_retry_reason = NULL, waiting_first_failure_at = NULL, dismissed = 0
            WHERE thread_id = ? AND epoch = ?`,
         )
         .run(turnId, JSON.stringify(recap), threadId, epoch).changes === 1
@@ -567,7 +713,8 @@ export class AgentRecaps {
       .prepare(
         `UPDATE ws_agent_recap SET epoch = epoch + 1,
            accepted_turn = NULL, recap = NULL, dismissed = 0, waiting_nudged = 0, waiting_cancelled = 0,
-           waiting_next_at = NULL, waiting_checks = 0, input_key = ?
+           waiting_next_at = NULL, waiting_checks = 0, waiting_send_failures = 0,
+           waiting_retry_reason = NULL, waiting_first_failure_at = NULL, input_key = ?
          WHERE thread_id = ?`,
       )
       .run(inputKey, threadId);
@@ -672,6 +819,16 @@ export class AgentRecaps {
   }
 
   private async reconcileWaitingOnIdle(threadId: string): Promise<void> {
+    const reserved = this.row(threadId);
+    const reservedRecap = parse(reserved.recap);
+    if (
+      reservedRecap &&
+      reserved.waiting_nudged === 1 &&
+      reserved.waiting_cancelled === 0
+    )
+      await this.releaseFailedCheck(threadId, reservedRecap, {
+        counted: false,
+      }).catch(() => {});
     const stored = this.get(threadId);
     if (!stored || stored.recap.state !== "waiting") return;
     if (stored.waitingCancelled) {
@@ -699,27 +856,120 @@ export class AgentRecaps {
     }
   }
 
-  private waitsForPr(threadId: string, recap: Recap): boolean {
-    // A claimed wake can still be in transit when the same snapshot reaches
-    // the older PR watchdog. Neither path should wake this recap a second time.
+  /**
+   * Whether the thread's pull request watches report what this Waiting recap
+   * waits for, so its status check need not poll. They do when every pull
+   * request the recap waits on has an active watch, or one that triggered for
+   * this recap within the last few minutes (its wake may still be in transit
+   * when the same snapshot reaches the watchdog). A recap that waits on
+   * agents, or on nothing a watch reports, keeps its check; so does one whose
+   * watched pull request has gone unreadable for too long. `recheckAt` is
+   * when the answer changes without any other event.
+   */
+  private watchCoverage(
+    threadId: string,
+    recap: Recap,
+    options: { inTransit: boolean } = { inTransit: true },
+  ): { covered: boolean; recheckAt: number | null } {
+    const none = { covered: false, recheckAt: null };
+    if (recap.state !== "waiting") return none;
+    const transit = options.inTransit
+      ? this.wakeInTransit(threadId, recap)
+      : null;
+    if (transit !== null) return { covered: true, recheckAt: transit };
+    if (recap.waitingAgents?.length) return none;
+    const { pullRequests: awaited, unresolved } = awaitedPullRequests(
+      recap.headline,
+      threadId,
+      this.deps.pullRequests?.() ?? [],
+    );
+    if (unresolved || !awaited.length) return none;
     const now = Date.now();
+    const watched = new Set(
+      (
+        this.deps.db
+          .prepare(
+            `SELECT pr_id FROM ws_pr_watch WHERE thread_id = ? AND status = 'active'`,
+          )
+          .all(threadId) as { pr_id: string }[]
+      ).map((row) => row.pr_id),
+    );
+    let recheckAt: number | null = null;
+    for (const pr of awaited) {
+      if (!watched.has(pr.id)) return none;
+      if (pr.error) {
+        const readable = pr.lastSuccessAt + WATCH_READ_GRACE_MS;
+        if (readable <= now) return none;
+        recheckAt =
+          recheckAt === null ? readable : Math.min(recheckAt, readable);
+      }
+    }
+    return { covered: true, recheckAt };
+  }
+
+  /**
+   * When a wake already on its way to the thread stops answering for this
+   * Waiting recap: a watch triggered for it within the last few minutes and
+   * no message of the user's overtook it. That wake will take the recap when
+   * it starts a turn, so a status check now would wake the agent twice. Null
+   * when no wake is in transit. After the window, a wake lost to a restart
+   * between its claim and its delivery lets the check run.
+   */
+  private wakeInTransit(threadId: string, recap: Recap): number | null {
     const row = this.deps.db
       .prepare(
-        `SELECT status, triggered_at FROM ws_pr_watch WHERE thread_id = ? AND
-      (status = 'active' OR (status = 'triggered' AND triggered_at >= ? AND triggered_at > ?))
-      ORDER BY status, triggered_at DESC LIMIT 1`,
+        `SELECT MAX(triggered_at) AS at FROM ws_pr_watch WHERE thread_id = ?
+           AND status = 'triggered' AND superseded_at IS NULL
+           AND triggered_at >= ? AND triggered_at > ?`,
       )
-      .get(threadId, recap.at, now - PR_WAKE_GRACE_MS) as
-      { status: string; triggered_at: number } | undefined;
-    if (!row) return false;
+      .get(threadId, recap.at, Date.now() - PR_WAKE_GRACE_MS) as {
+      at: number | null;
+    };
+    return row.at === null ? null : row.at + PR_WAKE_GRACE_MS;
+  }
+
+  /**
+   * Whether the thread's active watches replace the current Waiting recap's
+   * status check. A wake in transit pauses the check only briefly, so it does
+   * not count: it gives Cancel on the last watch no say over the check.
+   */
+  watchesCover(threadId: string): boolean {
+    const recap = this.get(threadId)?.recap;
+    return (
+      !!recap &&
+      this.watchCoverage(threadId, recap, { inTransit: false }).covered
+    );
+  }
+
+  /**
+   * Whether the status check waits now, and if so, pauses its timer. For a
+   * timer, that is when the thread's watches cover the recap. A change to a
+   * pull request the recap waits on and no watch reports goes through even
+   * then (the change itself can leave only watched pull requests open); only
+   * a wake already in transit holds it.
+   */
+  private waitsForPr(
+    threadId: string,
+    recap: Recap,
+    trigger: "timer" | "pr-changed" = "timer",
+  ): boolean {
+    let covered: boolean;
+    let recheckAt: number | null;
+    if (trigger === "timer")
+      ({ covered, recheckAt } = this.watchCoverage(threadId, recap));
+    else {
+      recheckAt = this.wakeInTransit(threadId, recap);
+      covered = recheckAt !== null;
+    }
+    if (!covered) return false;
     this.cancelWaitingTimer(threadId);
     this.waitingOnPr.add(threadId);
-    if (row.status === "triggered") {
-      // A server restart between the claim and dispatch has no later watch
-      // event to release the recap. Recheck locally at the end of the grace.
+    if (recheckAt !== null) {
+      // A restart between a wake's claim and its dispatch, or a pull request
+      // that stays unreadable, sends no later event; recheck locally.
       const timer = setTimeout(
         () => this.scheduleWaiting(threadId, recap),
-        row.triggered_at + PR_WAKE_GRACE_MS - now,
+        Math.max(0, recheckAt - Date.now()),
       );
       timer.unref();
       this.waitingTimers.set(threadId, timer);
@@ -732,36 +982,87 @@ export class AgentRecaps {
     if (recap.state !== "waiting" || !recap.timeout) return;
     const row = this.deps.db
       .prepare(
-        "SELECT waiting_nudged, waiting_cancelled, waiting_next_at FROM ws_agent_recap WHERE thread_id = ?",
+        "SELECT waiting_nudged, waiting_cancelled, waiting_next_at, waiting_retry_reason FROM ws_agent_recap WHERE thread_id = ?",
       )
       .get(threadId) as
-      | Pick<Row, "waiting_nudged" | "waiting_cancelled" | "waiting_next_at">
+      | Pick<
+          Row,
+          | "waiting_nudged"
+          | "waiting_cancelled"
+          | "waiting_next_at"
+          | "waiting_retry_reason"
+        >
       | undefined;
+    // A refused early check retries for the change that sent it.
+    const reason = row?.waiting_retry_reason ?? null;
+    const trigger = reason === null ? "timer" : "pr-changed";
     if (
       !row ||
-      row.waiting_nudged === 1 ||
+      row.waiting_nudged !== 0 ||
       row.waiting_cancelled === 1 ||
-      this.waitsForPr(threadId, recap)
+      this.waitsForPr(threadId, recap, trigger)
     )
       return;
     const targetAt = row.waiting_next_at ?? recap.at + recap.timeout * 1000;
     const timer = setTimeout(
       () => {
         this.waitingTimers.delete(threadId);
-        const check = this.checkWaiting(threadId, recap, { trigger: "timer" })
+        const check = this.checkWaiting(
+          threadId,
+          recap,
+          reason === null ? { trigger } : { trigger, reason },
+        )
           .catch((error: unknown) => {
             if (!this.controller.signal.aborted)
               this.deps.bb.log.warn(
                 `Waiting check failed for ${threadId}: ${String(error)}`,
               );
           })
-          .finally(() => this.waitingChecks.delete(check));
+          .finally(() => {
+            this.waitingChecks.delete(check);
+            this.keepRetrying(threadId, recap);
+          });
         this.waitingChecks.add(check);
       },
       Math.max(0, targetAt - Date.now()),
     );
     timer.unref();
     this.waitingTimers.set(threadId, timer);
+  }
+
+  /**
+   * A retry of a status check that failed to send came due but went nowhere:
+   * the thread could not be read, or was busy or had something queued. While
+   * the recap is current and its window open, look again shortly; once the
+   * window closes, cancel the wait so the card says so.
+   */
+  private keepRetrying(threadId: string, recap: Recap) {
+    if (this.controller.signal.aborted) return;
+    const row = this.row(threadId);
+    if (
+      row.waiting_send_failures === 0 ||
+      row.waiting_nudged !== 0 ||
+      row.waiting_cancelled === 1 ||
+      this.get(threadId)?.recap.id !== recap.id ||
+      this.waitingTimers.has(threadId) ||
+      this.waitingInFlight.has(threadId) ||
+      this.waitingOnPr.has(threadId)
+    )
+      return;
+    const now = Date.now();
+    if (retryWindowClosed(row, now)) {
+      this.cancelWaiting(threadId, recap.id);
+      return;
+    }
+    const deadline =
+      (row.waiting_first_failure_at ?? now) + WAITING_RETRY_WINDOW_MS;
+    this.deps.db
+      .prepare(
+        `UPDATE ws_agent_recap SET waiting_next_at = ? WHERE thread_id = ? AND waiting_nudged = 0
+           AND json_extract(recap, '$.id') = ?`,
+      )
+      .run(Math.min(now + WAITING_RETRY_BASE_MS, deadline), threadId, recap.id);
+    this.scheduleWaiting(threadId, recap);
   }
 
   private deferWaiting(
@@ -792,7 +1093,10 @@ export class AgentRecaps {
       trigger: "timer",
     },
   ) {
-    if (this.waitingInFlight.has(threadId) || this.waitsForPr(threadId, recap))
+    if (
+      this.waitingInFlight.has(threadId) ||
+      this.waitsForPr(threadId, recap, options.trigger)
+    )
       return;
     this.waitingInFlight.add(threadId);
     try {
@@ -815,12 +1119,12 @@ export class AgentRecaps {
       )
         return;
 
-      if (this.waitsForPr(threadId, recap)) return;
+      if (this.waitsForPr(threadId, recap, options.trigger)) return;
       let wakeReason: string | null = options.reason ?? null;
       const watchdog = this.deps.watchdog;
       if (watchdog && options.trigger === "timer") {
         const row = this.row(threadId);
-        if (row.waiting_nudged === 1 || row.waiting_cancelled === 1) return;
+        if (row.waiting_nudged !== 0 || row.waiting_cancelled === 1) return;
         if (recap.waitingAgents?.length) {
           if (row.waiting_checks >= MAX_WATCHDOG_EXTENSIONS) {
             wakeReason = `Awaited agents were checked ${row.waiting_checks} times; waking parent to confirm progress.`;
@@ -890,9 +1194,14 @@ export class AgentRecaps {
         this.get(threadId)?.waitingCancelled
       )
         return;
-      if (this.waitsForPr(threadId, recap)) return;
+      if (this.waitsForPr(threadId, recap, options.trigger)) return;
       // Asked before the reservation, so a paused check can still be sent later.
       if (!this.admitted(threadId, "waiting-check", this.heldWaiting)) return;
+      // A retry that comes due after its window closed is not sent.
+      if (retryWindowClosed(this.row(threadId), Date.now())) {
+        this.cancelWaiting(threadId, recap.id);
+        return;
+      }
       // Reserve once durably before sending; a reload cannot duplicate the prompt.
       const reserved = this.deps.db
         .prepare(
@@ -905,27 +1214,136 @@ export class AgentRecaps {
       const promptText = wakeReason
         ? `[Workstreams waiting ${recap.id}]\nThe waiting watchdog woke this thread: ${wakeReason}\nInspect the task, take recovery action or continue authorized work if ready, and report a recap. If it is still running normally, report waiting with a realistic timeout.`
         : `[Workstreams waiting ${recap.id}]\nThe waiting timeout expired. Check the status of the async task you reported, continue authorized work if ready, and report a recap. If it is still running, report waiting with a realistic timeout.`;
-      await this.startTurn(threadId, "waiting-check", () =>
-        sdk.threads.send({
-          threadId,
-          mode: "start",
-          pluginSubmission: {
-            pluginId: this.deps.bb.pluginId,
-            data: { waitingRecapId: recap.id },
-          },
-          input: [
-            {
-              type: "text",
-              visibility: "agent-only",
-              mentions: [],
-              text: promptText,
+      try {
+        await this.startTurn(threadId, "waiting-check", () =>
+          sdk.threads.send({
+            threadId,
+            mode: "start",
+            pluginSubmission: {
+              pluginId: this.deps.bb.pluginId,
+              data: { waitingRecapId: recap.id },
             },
-          ],
-        }),
-      );
+            input: [
+              {
+                type: "text",
+                visibility: "agent-only",
+                mentions: [],
+                text: promptText,
+              },
+            ],
+          }),
+        );
+        // BB accepted it; a hold or the turn's start is BB's to finish.
+        this.deps.db
+          .prepare(
+            `UPDATE ws_agent_recap SET waiting_nudged = 2 WHERE thread_id = ? AND waiting_nudged = 1
+               AND json_extract(recap, '$.id') = ?`,
+          )
+          .run(threadId, recap.id);
+      } catch (error) {
+        await this.releaseFailedCheck(threadId, recap, {
+          counted: true,
+          reason: options.trigger === "pr-changed" ? wakeReason : null,
+          ownSend: true,
+        });
+        throw error;
+      }
     } finally {
       this.waitingInFlight.delete(threadId);
     }
+  }
+
+  /**
+   * A status check's send failed before BB's dispatch hooks took it, or its
+   * fate is unknown (at startup, or when the thread goes idle, `counted`
+   * false). While the check is still reserved for this recap and no turn
+   * started (the thread is idle on the recap's turn with nothing queued), the
+   * check is released and retried by {@link waitingRetryDelay}, for the same
+   * reason it was sent; when the retries run out, the wait is cancelled so the
+   * card says so. A check BB's hooks already took is BB's: a refusal or a
+   * deletion after that ends it. A thread that cannot be read is asked again
+   * a few times, then the wait is cancelled; a busy thread or a queue is
+   * looked at again later, and when the thread next goes idle. A look whose
+   * check has since been retried, accepted, or taken does nothing.
+   */
+  private async releaseFailedCheck(
+    threadId: string,
+    recap: Recap,
+    options: {
+      counted: boolean;
+      reason?: string | null;
+      ownSend?: boolean;
+      reads?: number;
+    },
+  ): Promise<void> {
+    const signal = this.controller.signal;
+    const reads = options.reads ?? 0;
+    if (options.counted)
+      this.deps.db
+        .prepare(
+          `UPDATE ws_agent_recap SET waiting_send_failures = waiting_send_failures + 1,
+             waiting_retry_reason = ?, waiting_first_failure_at = COALESCE(waiting_first_failure_at, ?)
+           WHERE thread_id = ? AND waiting_nudged = 1 AND json_extract(recap, '$.id') = ?`,
+        )
+        .run(options.reason ?? null, Date.now(), threadId, recap.id);
+    const failures = this.row(threadId).waiting_send_failures;
+    const reserved = () => {
+      const row = this.row(threadId);
+      return (
+        parse(row.recap)?.id === recap.id &&
+        row.waiting_nudged === 1 &&
+        row.waiting_cancelled === 0 &&
+        row.waiting_send_failures === failures &&
+        (options.ownSend === true || !this.waitingInFlight.has(threadId))
+      );
+    };
+    if (!reserved()) return;
+    const later = () => {
+      const timer = setTimeout(
+        () =>
+          void this.releaseFailedCheck(threadId, recap, {
+            counted: false,
+            reads: reads + 1,
+          }).catch(() => {}),
+        60_000,
+      );
+      timer.unref();
+    };
+    let thread: Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
+    let turnId: string | null;
+    try {
+      thread = await this.deps.bb.sdk.threads.get({ threadId, signal });
+      turnId = await this.latestTurn(threadId, signal);
+    } catch {
+      if (signal.aborted) return;
+      if (reads + 1 < 3) later();
+      else if (reserved()) this.cancelWaiting(threadId, recap.id);
+      return;
+    }
+    if (signal.aborted || !reserved()) return;
+    // The conversation moved on; the recap's own turn is past.
+    if (turnId !== recap.turnId) return;
+    if (thread.status !== "idle" || thread.queuedMessageCount > 0) {
+      if (reads + 1 < MAX_WAITING_SEND_READS) later();
+      return;
+    }
+    const delay = waitingRetryDelay(
+      failures,
+      this.row(threadId).waiting_first_failure_at,
+      Date.now(),
+    );
+    if (delay === null) {
+      this.cancelWaiting(threadId, recap.id);
+      return;
+    }
+    const released = this.deps.db
+      .prepare(
+        `UPDATE ws_agent_recap SET waiting_nudged = 0, waiting_next_at = ?
+         WHERE thread_id = ? AND waiting_nudged = 1 AND waiting_cancelled = 0
+           AND json_extract(recap, '$.id') = ?`,
+      )
+      .run(Date.now() + delay, threadId, recap.id).changes;
+    if (released) this.scheduleWaiting(threadId, recap);
   }
 }
 

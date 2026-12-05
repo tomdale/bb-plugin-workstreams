@@ -5,6 +5,7 @@ import {
   assessAwaitedAgents,
   assessTrackedPullRequests,
   clampWatchdogDelaySeconds,
+  awaitedPullRequests,
   matchWaitingPullRequests,
   parseWaitingWatchdog,
   waitingWatchdogPrompt,
@@ -305,6 +306,42 @@ describe("tracked pull request waiting checks", () => {
         pr99,
       ]),
     ).toEqual([]);
+  });
+
+  it("reports a named pull request nothing tracks, whether named by URL or number", () => {
+    const pr42 = basePr({
+      id: "pr_42",
+      url: "https://github.com/acme/web/pull/42",
+      number: 42,
+      links: [linkFrom("t1")],
+    });
+    const awaited = (headline: string) => {
+      const { pullRequests, unresolved } = awaitedPullRequests(headline, "t1", [
+        pr42,
+      ]);
+      return { ids: pullRequests.map((pr) => pr.id), unresolved };
+    };
+    expect(
+      awaited("Waiting for https://github.com/acme/web/pull/42 and #123"),
+    ).toEqual({ ids: ["pr_42"], unresolved: true });
+    expect(awaited("Waiting for PR #42 and #123")).toEqual({
+      ids: ["pr_42"],
+      unresolved: true,
+    });
+    // A Markdown link's label names the same pull request as its URL.
+    expect(
+      awaited(
+        "Waiting for reviews on [#42](https://github.com/acme/web/pull/42)",
+      ),
+    ).toEqual({ ids: ["pr_42"], unresolved: false });
+    expect(awaited("Waiting for review comments")).toEqual({
+      ids: ["pr_42"],
+      unresolved: false,
+    });
+    expect(awaited("Waiting for the benchmark")).toEqual({
+      ids: [],
+      unresolved: false,
+    });
   });
 
   it("defers while checks are running and wakes on failure, ready, merge, or error", () => {

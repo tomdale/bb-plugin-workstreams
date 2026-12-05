@@ -109,7 +109,7 @@ import { registerQueueLab } from "./queueLab.ts";
 import { registerGalleryRoute } from "./gallery.ts";
 import { PrWatchStore } from "./prWatch/store.ts";
 import {
-  isPrWatchWake,
+  prWatchWakeId,
   isPrivateWorkstreamsInput,
 } from "./internalDispatch.ts";
 import { PrWatchService } from "./prWatch/service.ts";
@@ -923,6 +923,7 @@ export default async function plugin(bb: BbPluginApi) {
     prefs: () => loadRecapPrefs(db),
     usage: usageGate,
     watchdog: waitingWatchdog,
+    pullRequests: () => pullRequests?.list() ?? [],
     onWaitingCancelled: (threadId) => watches.cancelForThread(threadId),
     onRecap: (threadId, turnId) => {
       void questions.onRecap(threadId, turnId);
@@ -1813,12 +1814,20 @@ export default async function plugin(bb: BbPluginApi) {
       !ours &&
       !privateInput
     ) {
-      watches.cancelForThread(ctx.thread.id);
+      watches.onUserMessage(ctx.thread.id);
     }
+    // A wake queued behind a running turn reaches the agent later; the user
+    // may have taken the thread elsewhere by then.
+    const wake = prWatchWakeId(ctx, bb.pluginId);
+    if (wake !== null && !watches.wakeWanted(wake, ctx.thread.id))
+      return {
+        action: "reject",
+        message:
+          "Pull request watch wake cancelled because the conversation changed.",
+      };
     const waitingCheck = await recaps.onDispatch(ctx);
     if (waitingCheck) return waitingCheck;
-    if (privateInput || isPrWatchWake(ctx, bb.pluginId))
-      return { action: "proceed" };
+    if (privateInput || wake !== null) return { action: "proceed" };
     await questions.onDispatch(ctx);
     // Sending a snoozed thread a message means you're back on it.
     if (
@@ -2073,6 +2082,12 @@ export default async function plugin(bb: BbPluginApi) {
       silent: thread.visibility === "hidden",
     });
     waker?.onFailed(thread.id);
+    if (thread.visibility !== "hidden")
+      void recaps
+        .onFailed(thread.id)
+        .catch((error: unknown) =>
+          bb.log.warn(`Ending a failed turn's wait failed: ${String(error)}`),
+        );
     if (awaitingEvents()) reconcileSoon();
   });
   /**
@@ -2184,7 +2199,11 @@ export default async function plugin(bb: BbPluginApi) {
       }
       return {
         recaps: visible,
-        pullRequestWatches: watchSummaries,
+        pullRequestWatches: watchSummaries.map((watch) => ({
+          ...watch,
+          readError: pullRequests?.get(watch.prId)?.error ?? null,
+          pausesStatusCheck: recaps.watchesCover(watch.threadId),
+        })),
         dismissedRecaps: recaps.visibleDismissedIds(),
         briefRecaps,
       };
@@ -2222,6 +2241,15 @@ export default async function plugin(bb: BbPluginApi) {
     onSnapshot: (pr) => {
       void watches.onSnapshot(pr).catch(logWatchError);
     },
+    onPullRequestChanged: (before, after) => {
+      recaps.onPullRequestChanged(before, after);
+      // Watch rows show their pull request's latest read failure.
+      if (
+        before?.error !== after.error &&
+        watchSummaries.some((watch) => watch.prId === after.id)
+      )
+        notify({ slices: ["recaps"], threadIds: [] });
+    },
     onUnlink: (prId, threadId) => {
       for (const watch of watches.list(threadId)) {
         if (watch.prId === prId) watches.cancel(watch.id);
@@ -2252,7 +2280,10 @@ export default async function plugin(bb: BbPluginApi) {
     isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
     changed: () => {
       bb.realtime.publish("pull-requests-changed", {});
-      recaps.onPullRequestsChanged();
+      // A link added or removed changes which pull requests a Waiting recap
+      // waits on, and so whether watches still cover it.
+      recaps.onPrWatchesChanged();
+      if (watchSummaries.length) notify({ slices: ["recaps"], threadIds: [] });
     },
     log: (message) => bb.log.warn(message),
   });
@@ -3124,10 +3155,14 @@ export default async function plugin(bb: BbPluginApi) {
     }),
     pullRequestWatchCancel: async ({ id }) => {
       const watch = watchSummaries.find((w) => w.id === id);
+      // Cancelling the last watch that stood in for the Waiting recap's
+      // status check cancels that check too.
+      const covered = watch ? recaps.watchesCover(watch.threadId) : false;
       const cancelled = watches.cancel(id);
       if (
         cancelled &&
         watch &&
+        covered &&
         !watchSummaries.some((w) => w.threadId === watch.threadId)
       ) {
         recaps.cancelCurrentWaiting(watch.threadId);

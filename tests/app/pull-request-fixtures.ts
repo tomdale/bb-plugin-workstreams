@@ -51,12 +51,15 @@ export function trackedPullRequest(
     commitsCount: 1,
     latestCommitAt: null,
     reviews: [],
+    recentReviews: [],
+    reviewsTotal: 0,
     reviewRequests: [],
     reviewThreadsTotal: 0,
     unresolvedReviewThreads: 0,
     reviewThreads: [],
     commentsTotal: 0,
     comments: [],
+    unavailable: [],
     ...overrides,
   };
 }

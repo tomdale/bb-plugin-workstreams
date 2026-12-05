@@ -10,6 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  markMissingDetails,
   pullRequestSnapshotSchema,
   type PullRequestLinkRole,
   type PullRequestLinkSource,
@@ -72,7 +73,9 @@ function decode(
   links: readonly PullRequestThreadLink[],
 ): StoredPullRequest | null {
   try {
-    const parsed = pullRequestSnapshotSchema.safeParse(JSON.parse(row.data));
+    const parsed = pullRequestSnapshotSchema.safeParse(
+      markMissingDetails(JSON.parse(row.data)),
+    );
     return parsed.success
       ? {
           item: { ...parsed.data, id: row.id, links: [...links] },
