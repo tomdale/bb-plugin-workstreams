@@ -651,7 +651,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "keeps Turn Brief finding row hover flush with dividers and neutral in summary color",
+    "keeps Turn Brief disclosure and finding row hovers flush with dividers and quiet in fill",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       const gutterRow = page
@@ -662,9 +662,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           '[data-doc-findings] .ws-finding-mark-row[data-interactive="true"]',
         )
         .first();
+      const discussionSummary = page
+        .locator("[data-doc-discussion] > summary")
+        .first();
+      const checksSummary = page.locator("[data-doc-checks] > summary").first();
       await gutterRow.waitFor();
       await markRow.waitFor();
+      await discussionSummary.waitFor();
+      await checksSummary.waitFor();
 
+      let findingHoverBg: string | null = null;
       for (const row of [gutterRow, markRow]) {
         const before = await row.evaluate((el) => {
           const summary = el.querySelector(".ws-t-body");
@@ -698,7 +705,47 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         expect(after.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         expect(after.summaryColor).toBe(before.summaryColor);
         expect(after.chevronColor).toBe(after.summaryColor);
+        findingHoverBg = after.backgroundColor;
       }
+
+      await discussionSummary.scrollIntoViewIfNeeded();
+      await discussionSummary.hover();
+      await page.waitForTimeout(160);
+      const discAfter = await discussionSummary.evaluate((el) => {
+        const details = el.closest("details");
+        const rowRect = el.getBoundingClientRect();
+        const detailsRect = details?.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return {
+          leftDelta: detailsRect
+            ? Math.abs(rowRect.left - detailsRect.left)
+            : 99,
+          rightDelta: detailsRect
+            ? Math.abs(rowRect.right - detailsRect.right)
+            : 99,
+          borderRadius: cs.borderRadius,
+          backgroundColor: cs.backgroundColor,
+        };
+      });
+      expect(discAfter.leftDelta).toBeLessThanOrEqual(1);
+      expect(discAfter.rightDelta).toBeLessThanOrEqual(1);
+      expect(discAfter.borderRadius).toBe("0px");
+      expect(discAfter.backgroundColor).toBe(findingHoverBg);
+
+      await checksSummary.scrollIntoViewIfNeeded();
+      await checksSummary.hover();
+      await page.waitForTimeout(160);
+      const checksAfter = await checksSummary.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const chevron = el.querySelector('[aria-hidden="true"]');
+        return {
+          backgroundColor: cs.backgroundColor,
+          chevronColor: chevron ? getComputedStyle(chevron).color : null,
+          summaryColor: cs.color,
+        };
+      });
+      expect(checksAfter.backgroundColor).toBe(findingHoverBg);
+      expect(checksAfter.chevronColor).toBe(checksAfter.summaryColor);
     },
     60_000,
   );

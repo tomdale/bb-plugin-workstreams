@@ -2766,7 +2766,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     transition: background-color 120ms ease;
   }
   .ws-finding-row[data-interactive="true"]:hover {
-    background: var(--ws-finding-hover);
+    background: var(--ws-brief-row-hover);
   }
   .ws-mark-row.ws-finding-mark-row {
     padding-inline-end: var(--ws-space-2);
@@ -2778,7 +2778,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     border-radius: 0;
   }
   .ws-mark-row.ws-finding-mark-row[data-interactive="true"]:hover {
-    background: var(--ws-finding-hover);
+    background: var(--ws-brief-row-hover);
+  }
+  .ws-brief-disclosure {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-brief-disclosure:hover {
+    background: var(--ws-brief-row-hover);
   }
   .ws-finding-label {
     min-width: 0;

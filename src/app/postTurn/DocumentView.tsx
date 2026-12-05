@@ -745,14 +745,14 @@ function Checks({
       {...{ [PATH]: path }}
       data-doc-checks=""
       open={failing || undefined}
-      className={`group/checks min-w-0 rounded-lg border ${
+      className={`group/checks min-w-0 overflow-hidden rounded-lg border ${
         failing ? "border-(--ws-failed-border)" : "border-border"
       }`}
     >
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 px-3.5 py-2.5 [&::-webkit-details-marker]:hidden">
+      <summary className="ws-brief-disclosure group/checks-summary flex list-none items-baseline gap-2 rounded-lg px-3.5 py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
         <Glyph
           path={CHEVRON}
-          className={`${MARK_CLASS} shrink-0 self-start text-muted-foreground transition-transform group-open/checks:rotate-90`}
+          className={`${MARK_CLASS} shrink-0 self-start text-muted-foreground transition-[color,transform] duration-150 group-hover/checks-summary:text-foreground group-open/checks:rotate-90 group-open/checks:text-foreground`}
         />
         <span
           className={`min-w-0 flex-1 font-medium ${
@@ -1411,10 +1411,10 @@ function BriefChecksModule({
       open={failing || undefined}
       className="group/checks min-w-0 overflow-hidden rounded-lg border border-border"
     >
-      <summary className="ws-t-body flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-brief-disclosure group/checks-summary ws-t-body flex list-none items-center gap-2 rounded-lg px-3 py-2 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
-          className="text-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-transform duration-150 group-open/checks:rotate-90"
+          className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-[color,transform] duration-150 group-hover/checks-summary:text-foreground group-open/checks:rotate-90 group-open/checks:text-foreground"
         >
           ›
         </span>
@@ -1638,10 +1638,10 @@ function DiscussionModule({
       data-brief-divided=""
       className="group/discussion min-w-0"
     >
-      <summary className="ws-t-h3 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-(--ws-brief-ws,var(--foreground)) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-brief-disclosure group/discussion-summary ws-t-h3 flex list-none items-center gap-2 py-1 pr-2 text-(--ws-brief-ws,var(--foreground)) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
           aria-hidden="true"
-          className="text-center text-[13px] leading-(--ws-t-h3-lh) text-(--ws-brief-ws,var(--muted-foreground)) transition-transform duration-150 group-open/discussion:rotate-90"
+          className="inline-flex h-(--ws-t-h3-lh) w-3.5 items-center justify-center text-[13px] leading-(--ws-t-h3-lh) text-(--ws-brief-ws,var(--muted-foreground)) transition-[color,transform] duration-150 group-hover/discussion-summary:text-(--ws-brief-ws,var(--foreground)) group-open/discussion:rotate-90 group-open/discussion:text-(--ws-brief-ws,var(--foreground))"
         >
           ›
         </span>
@@ -1899,7 +1899,7 @@ function ExcerptModule({
         >
           <summary
             ref={summaryRef}
-            className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-3 py-1.5 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-open/excerpt:border-b group-open/excerpt:border-border/60 group-open/excerpt:bg-muted/30 [&::-webkit-details-marker]:hidden"
+            className="ws-brief-disclosure flex min-w-0 list-none items-center gap-2 rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/excerpt:rounded-b-none group-open/excerpt:border-b group-open/excerpt:border-border/60 group-open/excerpt:bg-muted/30 [&::-webkit-details-marker]:hidden"
           >
             {headerContent}
           </summary>
