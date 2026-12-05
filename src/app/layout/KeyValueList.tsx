@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 export type KeyValueLabelWidth = "compact" | "default" | "wide";
+export type KeyValueLabelAlign = "start" | "end";
 
 export interface KeyValueItem {
   key?: string | number;
@@ -18,6 +19,8 @@ export interface KeyValueListProps extends HTMLAttributes<HTMLDListElement> {
   divided?: boolean;
   /** Minimum label column width before growing to fit: compact (3.5rem), default (4.5rem), wide (6rem). */
   labelWidth?: KeyValueLabelWidth;
+  /** Horizontal alignment of labels in the two-column track. Resets to "start" when stacked below `24rem`. Defaults to "start". */
+  labelAlign?: KeyValueLabelAlign;
   children?: ReactNode;
 }
 
@@ -29,6 +32,7 @@ export function KeyValueList({
   items,
   divided = true,
   labelWidth = "default",
+  labelAlign = "start",
   className,
   children,
   ...rest
@@ -40,6 +44,7 @@ export function KeyValueList({
         data-ws-kv=""
         data-divided={divided ? "true" : undefined}
         data-label-width={labelWidth === "default" ? undefined : labelWidth}
+        data-label-align={labelAlign === "start" ? undefined : labelAlign}
         className={cn("ws-kv", className)}
       >
         {items

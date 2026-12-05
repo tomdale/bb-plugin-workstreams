@@ -486,6 +486,7 @@ function Rows({
         </p>
       ) : null}
       <KeyValueList
+        labelAlign="end"
         className={
           block.title
             ? "ws-t-detail border-t border-border/60 pt-2"
@@ -1508,7 +1509,7 @@ function ReviewModule({
       data-brief-divided=""
       className="ws-t-body min-w-0"
     >
-      <KeyValueList divided={false}>
+      <KeyValueList divided={false} labelAlign="end">
         <KeyValueRow
           className="py-0"
           label={mod.title ? <Rich text={mod.title} /> : "Review"}

@@ -125,6 +125,7 @@ describe("Workstreams layout primitives", () => {
       <>
         <KeyValueList
           labelWidth="compact"
+          labelAlign="end"
           items={[
             { label: "Branch", value: "tomdale/layout-system" },
             { label: "Status", value: "Ready" },
@@ -140,9 +141,11 @@ describe("Workstreams layout primitives", () => {
     expect(lists).toHaveLength(2);
     expect(lists[0]?.getAttribute("data-divided")).toBe("true");
     expect(lists[0]?.getAttribute("data-label-width")).toBe("compact");
+    expect(lists[0]?.getAttribute("data-label-align")).toBe("end");
     expect(lists[0]?.closest(".ws-layout-container")).not.toBeNull();
     expect(lists[0]?.querySelectorAll("[data-ws-kv-row]")).toHaveLength(2);
     expect(lists[1]?.getAttribute("data-divided")).toBeNull();
+    expect(lists[1]?.getAttribute("data-label-align")).toBeNull();
   });
 
   it("renders Split, AutoGrid, and PageFrame with expected container and width contracts", () => {

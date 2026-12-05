@@ -1732,10 +1732,16 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(leadPoints.className).not.toContain("text-muted-foreground");
     expect(leadPoints.className).toContain("--ws-brief-ws");
 
-    // Module headings and key labels inherit the workstream accent variable.
+    // Module headings and key labels inherit the workstream accent variable,
+    // and first-column key/review labels right-align against the value gutter.
     expect(briefEl.querySelector("[data-doc-rows] p")?.className).toContain(
       "--ws-brief-ws",
     );
+    expect(
+      briefEl
+        .querySelector("[data-doc-rows] dl[data-ws-kv]")
+        ?.getAttribute("data-label-align"),
+    ).toBe("end");
     expect(briefEl.querySelector("[data-doc-rows] dt")?.className).toContain(
       "--ws-brief-ws",
     );
@@ -1749,6 +1755,11 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       briefEl.querySelector("[data-doc-comparison] tr[data-recommended]")
         ?.className,
     ).toContain("--ws-brief-ws");
+    expect(
+      briefEl
+        .querySelector("[data-doc-review] dl[data-ws-kv]")
+        ?.getAttribute("data-label-align"),
+    ).toBe("end");
     expect(briefEl.querySelector("[data-doc-review] dt")?.className).toContain(
       "--ws-brief-ws",
     );

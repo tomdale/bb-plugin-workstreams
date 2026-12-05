@@ -16,6 +16,7 @@ export {
   KeyValueList,
   KeyValueRow,
   type KeyValueItem,
+  type KeyValueLabelAlign,
   type KeyValueLabelWidth,
   type KeyValueListProps,
   type KeyValueRowProps,
