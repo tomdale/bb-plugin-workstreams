@@ -7,9 +7,22 @@
  * navigation, and the Workstreams debug panel always compute the exact same
  * score and factor breakdown.
  */
-import { DAY_MS } from "./project.ts";
+import {
+  DAY_MS,
+  withPendingQuestions,
+  type Projection,
+  type WorkstreamThread,
+} from "./project.ts";
 import type { Recap } from "./recap.ts";
-import type { UpNextKind } from "./status.ts";
+import { isSnoozed, type ThreadSnooze } from "./snooze.ts";
+import { upNextKind, workView, type UpNextKind } from "./status.ts";
+import {
+  agedKind,
+  selectUpNext,
+  type UpNextOptions,
+  type UpNextThread,
+} from "./upNext.ts";
+import type { StoredAnalysis } from "./analysis.ts";
 import {
   deriveProtectionTier,
   isEscalatedProtection,
@@ -354,4 +367,171 @@ export function describeUpNextCategory(input: {
 
   if (!input.unreadFirst) return `${freshPrefix}${kindLabel}`;
   return `${freshPrefix}${input.isUnread ? "Unread" : "Read"} · ${kindLabel}`;
+}
+
+export type UpNextPlacement = "up-next" | "more" | "trimmed" | "excluded";
+
+export type UpNextPriorityRow<T extends UpNextThread = UpNextThread> = {
+  readonly thread: T;
+  readonly workstreamId: string | null;
+  readonly placement: UpNextPlacement;
+  /** 1-based position across `up-next` and `more`, or null for `trimmed` / `excluded`. */
+  readonly rank: number | null;
+  readonly kind: UpNextKind;
+  readonly category: string;
+  readonly priority: UpNextPriority;
+  readonly signals: StoredUpNextSignals | undefined;
+};
+
+/**
+ * Builds the full active-thread priority diagnostics list for the Workstreams
+ * debug Priority view, tagging each visible top-level thread with its exact
+ * live Up Next placement, category, computed score, and factor breakdown.
+ */
+export function buildUpNextPriorityRows<
+  T extends UpNextThread & WorkstreamThread,
+>(input: {
+  readonly threads: readonly T[];
+  readonly projection: Projection<T>;
+  readonly upNextOptions: UpNextOptions<T>;
+  readonly focused?: ReadonlySet<string>;
+  readonly analysis: Readonly<Record<string, StoredAnalysis>>;
+  readonly upNextSignals?: Readonly<Record<string, StoredUpNextSignals>>;
+  readonly recaps: Readonly<Record<string, Recap>>;
+  readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
+  readonly pendingQuestions?: readonly string[];
+  readonly protectWaiting: boolean;
+  readonly unreadFirst: boolean;
+  readonly freshWithinMs: number;
+  readonly sort?: "up-next" | "score";
+}): {
+  readonly rows: readonly UpNextPriorityRow<T>[];
+  readonly focused: boolean;
+  readonly shownCount: number;
+  readonly moreCount: number;
+  readonly protectedCount: number;
+} {
+  const { now } = input.upNextOptions;
+  const selection = selectUpNext(input.projection, {
+    ...input.upNextOptions,
+    focused: input.focused,
+  });
+  const placementById = new Map<
+    string,
+    { placement: UpNextPlacement; rank: number | null; order: number }
+  >();
+  let order = 0;
+  selection.rows.forEach((row, index) => {
+    placementById.set(row.thread.id, {
+      placement: "up-next",
+      rank: index + 1,
+      order: order++,
+    });
+  });
+  selection.more.forEach((row, index) => {
+    placementById.set(row.thread.id, {
+      placement: "more",
+      rank: selection.rows.length + index + 1,
+      order: order++,
+    });
+  });
+  for (const row of selection.trimmed) {
+    if (!placementById.has(row.thread.id)) {
+      placementById.set(row.thread.id, {
+        placement: "trimmed",
+        rank: null,
+        order: order++,
+      });
+    }
+  }
+
+  const enriched = withPendingQuestions(input.threads, input.pendingQuestions);
+  const topLevel = enriched.filter(
+    (thread) =>
+      !thread.isArchived && !thread.isHidden && !thread.parentThreadId,
+  );
+
+  const built: (UpNextPriorityRow<T> & { readonly upNextOrder: number })[] =
+    topLevel.map((thread) => {
+      const work = workView(
+        thread,
+        input.analysis[thread.id],
+        input.recaps[thread.id],
+      );
+      const kind = agedKind(thread, upNextKind(thread, work), now);
+      const signals = input.upNextSignals?.[thread.id];
+      const priority = computeUpNextPriority({
+        thread,
+        kind,
+        signals,
+        recap: input.recaps[thread.id],
+        protectWaiting: input.protectWaiting,
+        now,
+      });
+      const snoozed = isSnoozed(input.snoozes[thread.id], now);
+      const place = placementById.get(thread.id);
+      const category =
+        !place && selection.focused && !snoozed && kind !== "waiting"
+          ? "Excluded · Outside focus"
+          : describeUpNextCategory({
+              status: thread.status,
+              isArchived: thread.isArchived,
+              isHidden: thread.isHidden,
+              parentThreadId: thread.parentThreadId,
+              snoozed,
+              hasPendingInteraction: thread.hasPendingInteraction,
+              isUnread: thread.isUnread,
+              kind,
+              protection: priority.protection,
+              escalated: priority.escalated,
+              unreadFirst: input.unreadFirst,
+              fresh:
+                input.freshWithinMs > 0 &&
+                now - thread.latestAttentionAt <= input.freshWithinMs,
+              freshWithinMs: input.freshWithinMs,
+              latestAttentionAt: thread.latestAttentionAt,
+              now,
+            });
+      return {
+        thread,
+        workstreamId:
+          input.projection.rowOf.get(thread.id)?.workstreamId ?? null,
+        placement: place?.placement ?? "excluded",
+        rank: place?.rank ?? null,
+        kind,
+        category,
+        priority,
+        signals,
+        upNextOrder: place?.order ?? Number.POSITIVE_INFINITY,
+      };
+    });
+
+  const sortMode = input.sort ?? "up-next";
+  built.sort((a, b) => {
+    if (sortMode === "score") {
+      return (
+        b.priority.raw - a.priority.raw ||
+        b.thread.latestAttentionAt - a.thread.latestAttentionAt ||
+        a.thread.id.localeCompare(b.thread.id)
+      );
+    }
+    if (a.upNextOrder !== b.upNextOrder) return a.upNextOrder - b.upNextOrder;
+    return (
+      b.priority.raw - a.priority.raw ||
+      b.thread.latestAttentionAt - a.thread.latestAttentionAt ||
+      a.thread.id.localeCompare(b.thread.id)
+    );
+  });
+
+  const rows: UpNextPriorityRow<T>[] = built.map(
+    ({ upNextOrder: _ignored, ...row }) => row,
+  );
+  return {
+    rows,
+    focused: selection.focused,
+    shownCount: selection.rows.length,
+    moreCount: selection.more.length,
+    protectedCount: rows.filter((row) => row.priority.protection !== "normal")
+      .length,
+  };
 }

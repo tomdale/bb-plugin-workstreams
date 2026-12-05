@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS } from "../../src/domain/project.ts";
+import { DAY_MS, projectWorkstreams } from "../../src/domain/project.ts";
 import {
+  buildUpNextPriorityRows,
   computeUpNextPriority,
   describeUpNextCategory,
 } from "../../src/domain/upNextPriority.ts";
 import {
+  deriveProtectionTier,
   UP_NEXT_SIGNAL_MODEL,
   type StoredUpNextSignals,
   type UpNextSignalProbs,
 } from "../../src/domain/upNextSignals.ts";
+import { agedKind } from "../../src/domain/upNext.ts";
+import { thread } from "./fixtures.ts";
 
 const MIN = 60_000;
 const base = 100 * DAY_MS;
@@ -252,5 +256,115 @@ describe("describeUpNextCategory", () => {
         now: base + 20 * MIN,
       }),
     ).toBe("Recent · Escalated · colleague-waiting");
+  });
+});
+
+describe("buildUpNextPriorityRows", () => {
+  it("tags live Up Next placement, excludes archived/child threads, and switches between Up Next order and Score order", () => {
+    const now = base + 25 * MIN;
+    const sections = [{ id: "sec_a", name: "GitHub" }];
+    const review = thread("t_rev", {
+      sectionId: "sec_a",
+      isUnread: false,
+      latestAttentionAt: base, // 25m ago, escalated colleague-waiting
+    });
+    const freshLookup = thread("t_look", {
+      sectionId: "sec_a",
+      isUnread: true,
+      latestAttentionAt: now - 1 * MIN,
+    });
+    const running = thread("t_run", {
+      sectionId: "sec_a",
+      status: "active",
+      isUnread: false,
+      latestAttentionAt: now - 2 * MIN,
+    });
+    const archived = thread("t_arch", {
+      sectionId: "sec_a",
+      isArchived: true,
+      latestAttentionAt: now,
+    });
+    const child = thread("t_child", {
+      sectionId: "sec_a",
+      parentThreadId: "t_rev",
+      latestAttentionAt: now,
+    });
+
+    const threads = [review, freshLookup, running, archived, child];
+    const signals: Record<string, StoredUpNextSignals> = {
+      t_rev: makeSignals({
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.9,
+        undeliveredHandoff: 0.96,
+        quickActionRemaining: 0.95,
+      }),
+      t_look: makeSignals(
+        { alreadyCompleted: 1, exploratoryOrIterative: 0.95 },
+        { revision: now - 1 * MIN },
+      ),
+    };
+    const projection = projectWorkstreams(threads, sections, { now });
+    const kindOf = () => "other" as const;
+    const upNextOptions = {
+      kindOf,
+      protectionOf: (item: (typeof threads)[number]) =>
+        deriveProtectionTier(signals[item.id], item, now),
+      priorityOf: (item: (typeof threads)[number]) =>
+        computeUpNextPriority({
+          thread: item,
+          kind: agedKind(item, kindOf(), now),
+          signals: signals[item.id],
+          protectWaiting: true,
+          now,
+        }).raw,
+      now,
+      shown: 1,
+    };
+
+    const byUpNext = buildUpNextPriorityRows({
+      threads,
+      projection,
+      upNextOptions,
+      analysis: {},
+      upNextSignals: signals,
+      recaps: {},
+      snoozes: {},
+      protectWaiting: true,
+      unreadFirst: true,
+      freshWithinMs: 0,
+      sort: "up-next",
+    });
+
+    expect(
+      byUpNext.rows.map((r) => [r.thread.id, r.placement, r.rank]),
+    ).toEqual([
+      ["t_rev", "up-next", 1],
+      ["t_look", "more", 2],
+      ["t_run", "excluded", null],
+    ]);
+    expect(byUpNext.protectedCount).toBe(1);
+    expect(byUpNext.shownCount).toBe(1);
+    expect(byUpNext.moreCount).toBe(1);
+
+    // In score order, running (no negative dampers, recency +15) outscores the
+    // damped completed lookup (raw < 0) even though running is excluded from Up Next.
+    const byScore = buildUpNextPriorityRows({
+      threads,
+      projection,
+      upNextOptions,
+      analysis: {},
+      upNextSignals: signals,
+      recaps: {},
+      snoozes: {},
+      protectWaiting: true,
+      unreadFirst: true,
+      freshWithinMs: 0,
+      sort: "score",
+    });
+    expect(byScore.rows.map((r) => r.thread.id)).toEqual([
+      "t_rev",
+      "t_run",
+      "t_look",
+    ]);
   });
 });

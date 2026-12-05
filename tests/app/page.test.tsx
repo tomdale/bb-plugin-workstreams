@@ -1040,12 +1040,19 @@ it("shows debug-badged Traces and Gallery tabs only when debug UI is on", async 
     traces: () => ({ traces: [] }),
   });
   const tracesTab = await withDebug.findByRole("tab", { name: "Traces" });
+  const priorityTab = withDebug.getByRole("tab", { name: "Priority" });
   const galleryTab = withDebug.getByRole("tab", { name: "Gallery" });
   expect(tracesTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
+  expect(priorityTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
   expect(galleryTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
 
   fireEvent.click(tracesTab);
   expect(withDebug.getByRole("heading", { name: "Traces" })).toBeTruthy();
+
+  fireEvent.click(priorityTab);
+  expect(
+    withDebug.getByRole("heading", { name: "Up Next priority" }),
+  ).toBeTruthy();
 
   fireEvent.click(galleryTab);
   const frame = withDebug.getByTitle("Workstreams design system gallery");
