@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "description": "Organizes BB threads into workstreams and keeps each one's title, goal, and status current.",
   "type": "module",
+  "packageManager": "npm@11.21.1",
   "engines": {
     "bb": ">=0.44",
     "bbPluginSdk": ">=0.6.188"
@@ -76,6 +77,7 @@
     "sonner": "^1.7.4",
     "tailwind-merge": "^3.4.0",
     "tailwindcss": "^4.3.4",
+    "turbo": "^2.11.13",
     "typescript": "^5.7.0",
     "unified": "^11.0.5",
     "vite": "^8.3.6",

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "lint": {
+      "tags": ["ci"]
+    },
+    "typecheck": {
+      "tags": ["ci"]
+    },
+    "format:check": {
+      "tags": ["ci"]
+    },
+    "gallery:build": {
+      "tags": ["ci"],
+      "outputs": ["gallery/dist/**"]
+    },
+    "test": {
+      "tags": ["ci", "ci:cpus:8"]
+    }
+  }
+}
