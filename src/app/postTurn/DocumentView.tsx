@@ -57,6 +57,7 @@ import {
 import {
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
+  firstFileMentionIndices,
 } from "../../domain/postTurn/fileDiffs.ts";
 import {
   parseGitHubMarkdown,
@@ -169,10 +170,20 @@ export type DocumentShaProps = {
   label?: string;
 };
 
-export type DocumentFileDiffProps = {
+export type DocumentRowDiffScopeProps = {
   files: readonly string[];
   commitShas: readonly string[];
+  children: ReactNode;
 };
+
+export type DocumentRowDiffContextValue = {
+  renderStatChip: (rawFile: string) => ReactNode;
+  renderPanels: () => ReactNode;
+};
+
+export const RowDiffContext = createContext<DocumentRowDiffContextValue | null>(
+  null,
+);
 
 /**
  * Interactive renderers supplied by the live BB host (`PostTurnDocuments`).
@@ -186,7 +197,7 @@ export type DocumentInteractions = {
   /** Pull request lookup scope for resolving plain-text PR refs in stored briefs. */
   prLookup?: PullRequestLookupScope;
   file?: (props: DocumentFileLinkProps) => ReactNode;
-  fileDiff?: (props: DocumentFileDiffProps) => ReactNode;
+  wrapRowDiff?: (props: DocumentRowDiffScopeProps) => ReactNode;
   commitDisclosure?: (placementKey: string | "trailing") => ReactNode;
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
@@ -435,8 +446,15 @@ function Literal({ text }: { text: string }) {
   );
 }
 
-function Rich({ text }: { text: RichText }) {
+function Rich({
+  text,
+  diffSpanIndices,
+}: {
+  text: RichText;
+  diffSpanIndices?: ReadonlySet<number>;
+}) {
   const interactions = useContext(DocumentInteractionsContext);
+  const rowDiff = useContext(RowDiffContext);
   if (typeof text === "string") return <Literal text={text} />;
   return (
     <>
@@ -454,42 +472,59 @@ function Rich({ text }: { text: RichText }) {
           if (pr) return <PullRequestRefChip key={i} pr={pr} />;
           if (isCommitHash(span.code))
             return <CommitHash key={i} sha={span.code.trim()} />;
+          const chip =
+            diffSpanIndices?.has(i) && rowDiff
+              ? rowDiff.renderStatChip(span.code)
+              : null;
           return (
-            <code
-              key={i}
-              className="ws-t-code rounded-sm bg-surface-recessed px-1 py-px [overflow-wrap:anywhere]"
-            >
-              {span.code}
-            </code>
+            <Fragment key={i}>
+              <code className="ws-t-code rounded-sm bg-surface-recessed px-1 py-px [overflow-wrap:anywhere]">
+                {span.code}
+              </code>
+              {chip}
+            </Fragment>
           );
         }
         if ("url" in span)
           return <InlineUrlLink key={i} url={span.url} label={span.label} />;
+        const chip =
+          diffSpanIndices?.has(i) && rowDiff
+            ? rowDiff.renderStatChip(span.file)
+            : null;
         return (
-          <InlineFileLink
-            key={i}
-            file={span.file}
-            label={
-              span.label ?? fileDisplayLabel(span.file, span.line, span.endLine)
-            }
-            line={span.line}
-            endLine={span.endLine}
-          />
+          <Fragment key={i}>
+            <InlineFileLink
+              file={span.file}
+              label={
+                span.label ??
+                fileDisplayLabel(span.file, span.line, span.endLine)
+              }
+              line={span.line}
+              endLine={span.endLine}
+            />
+            {chip}
+          </Fragment>
         );
       })}
     </>
   );
 }
 
-function renderInlineFileDiffs(
+function RowDiffPanels() {
+  const rowDiff = useContext(RowDiffContext);
+  return rowDiff ? <>{rowDiff.renderPanels()}</> : null;
+}
+
+function wrapWithRowDiff(
   interactions: DocumentInteractions | null,
   values: readonly (RichText | undefined)[],
+  children: ReactNode,
 ): ReactNode {
-  if (!interactions?.fileDiff) return null;
+  if (!interactions?.wrapRowDiff) return children;
   const files = extractRawRichTextFileRefs(values);
-  if (files.length === 0) return null;
+  if (files.length === 0) return children;
   const commitShas = extractRichTextCommitShas(values);
-  return interactions.fileDiff({ files, commitShas });
+  return interactions.wrapRowDiff({ files, commitShas, children });
 }
 
 function Rows({
@@ -515,35 +550,44 @@ function Rows({
             : "ws-t-detail"
         }
       >
-        {block.items.map((item, i) => (
-          <KeyValueRow
-            key={i}
-            {...{ [PATH]: `${path}.items[${i}]` }}
-            label={<Rich text={item.label} />}
-            labelClassName="leading-(--ws-t-detail-lh)"
-          >
-            <div
-              className={
-                item.detail
-                  ? "font-medium text-foreground [text-wrap:pretty]"
-                  : "[text-wrap:pretty]"
-              }
-            >
-              <Rich text={item.text} />
-            </div>
-            {item.detail ? (
-              <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                <Rich text={item.detail} />
+        {block.items.map((item, i) => {
+          const mentionIndices = interactions?.wrapRowDiff
+            ? firstFileMentionIndices([item.text, item.detail])
+            : null;
+          const body = (
+            <>
+              <div
+                className={
+                  item.detail
+                    ? "font-medium text-foreground [text-wrap:pretty]"
+                    : "[text-wrap:pretty]"
+                }
+              >
+                <Rich text={item.text} diffSpanIndices={mentionIndices?.[0]} />
               </div>
-            ) : null}
-            {renderInlineFileDiffs(interactions, [
-              item.label,
-              item.text,
-              item.detail,
-            ])}
-            {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
-          </KeyValueRow>
-        ))}
+              {item.detail ? (
+                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                  <Rich
+                    text={item.detail}
+                    diffSpanIndices={mentionIndices?.[1]}
+                  />
+                </div>
+              ) : null}
+              <RowDiffPanels />
+              {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
+            </>
+          );
+          return (
+            <KeyValueRow
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              label={<Rich text={item.label} />}
+              labelClassName="leading-(--ws-t-detail-lh)"
+            >
+              {wrapWithRowDiff(interactions, [item.text, item.detail], body)}
+            </KeyValueRow>
+          );
+        })}
       </KeyValueList>
     </div>
   );
@@ -1103,26 +1147,37 @@ function ListModule({
           const primary = mod.ordered
             ? stripLeadingNumber(parts.text)
             : parts.text;
+          const mentionIndices = interactions?.wrapRowDiff
+            ? firstFileMentionIndices([primary, parts.detail])
+            : null;
+          const body = (
+            <>
+              {parts.detail ? (
+                <span className="font-medium text-foreground">
+                  <Rich text={primary} diffSpanIndices={mentionIndices?.[0]} />
+                </span>
+              ) : (
+                <Rich text={primary} diffSpanIndices={mentionIndices?.[0]} />
+              )}
+              {parts.detail ? (
+                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                  <Rich
+                    text={parts.detail}
+                    diffSpanIndices={mentionIndices?.[1]}
+                  />
+                </div>
+              ) : null}
+              <RowDiffPanels />
+              {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
+            </>
+          );
           return (
             <li
               key={i}
               {...{ [PATH]: `${path}.items[${i}]` }}
               className="ws-t-body [text-wrap:pretty]"
             >
-              {parts.detail ? (
-                <span className="font-medium text-foreground">
-                  <Rich text={primary} />
-                </span>
-              ) : (
-                <Rich text={primary} />
-              )}
-              {parts.detail ? (
-                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={parts.detail} />
-                </div>
-              ) : null}
-              {renderInlineFileDiffs(interactions, [parts.text, parts.detail])}
-              {interactions?.commitDisclosure?.(`${path}.items[${i}]`)}
+              {wrapWithRowDiff(interactions, [primary, parts.detail], body)}
             </li>
           );
         })}
@@ -1734,6 +1789,8 @@ function ExcerptModule({
   const family = resolveHighlightFamily(mod.language, sourceFile?.file);
   const baseLine = mod.startLine ?? sourceFile?.line ?? 1;
   const collapsed = mod.collapsed === true;
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const summaryRef = useRef<HTMLElement | null>(null);
 
   const diffRows =
     format === "diff"
@@ -1763,7 +1820,7 @@ function ExcerptModule({
       {collapsed &&
       diffStats &&
       (diffStats.additions > 0 || diffStats.deletions > 0) ? (
-        <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
+        <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium tabular-nums">
           {diffStats.additions > 0 ? (
             <span className="text-(--ws-complete-text)">
               +{diffStats.additions}
@@ -1771,7 +1828,8 @@ function ExcerptModule({
           ) : null}
           {diffStats.deletions > 0 ? (
             <span className="text-(--ws-failed-text)">
-              -{diffStats.deletions}
+              {"\u2212"}
+              {diffStats.deletions}
             </span>
           ) : null}
         </span>
@@ -1805,7 +1863,12 @@ function ExcerptModule({
       ) : null}
       {copy ? (
         collapsed ? (
-          <span onClick={(event) => event.stopPropagation()}>{copy}</span>
+          <span
+            className="hidden group-open/excerpt:inline-flex"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {copy}
+          </span>
         ) : (
           copy
         )
@@ -1817,14 +1880,25 @@ function ExcerptModule({
     if (collapsed) {
       return (
         <details
+          ref={detailsRef}
           {...{ [PATH]: path, ...attrs }}
           data-doc-excerpt=""
           data-doc-excerpt-format={format}
           data-doc-excerpt-collapsed=""
           data-brief-boxed=""
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && detailsRef.current?.open) {
+              event.stopPropagation();
+              detailsRef.current.open = false;
+              summaryRef.current?.focus();
+            }
+          }}
           className="group/excerpt min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
         >
-          <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-3 py-1.5 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-open/excerpt:border-b group-open/excerpt:border-border/60 [&::-webkit-details-marker]:hidden">
+          <summary
+            ref={summaryRef}
+            className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-3 py-1.5 transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring group-open/excerpt:border-b group-open/excerpt:border-border/60 group-open/excerpt:bg-muted/30 [&::-webkit-details-marker]:hidden"
+          >
             {headerContent}
           </summary>
           {body}

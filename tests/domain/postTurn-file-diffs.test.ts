@@ -6,6 +6,7 @@ import {
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
   extractRichTextFileRefs,
+  firstFileMentionIndices,
   normalizeWorkspaceFilePath,
   shortDiffFileLabels,
 } from "../../src/domain/postTurn/fileDiffs.ts";
@@ -153,6 +154,28 @@ describe("shortDiffFileLabels", () => {
       "classify/prompt.ts",
     );
     expect(labels.get("eval/brief-cases.ts")).toBe("brief-cases.ts");
+  });
+});
+
+describe("firstFileMentionIndices", () => {
+  it("marks only the first mention of each file across text and detail", () => {
+    const text = [
+      "Updated ",
+      { file: "src/prompt.ts", label: "prompt" },
+      " and ",
+      { code: "./src/prompt.ts:12" },
+      ".",
+    ];
+    const detail = [
+      "See ",
+      { file: "src/prompt.ts#L80", label: "prompt.ts:80" },
+      " and ",
+      { code: "eval/brief-cases.ts" },
+      ".",
+    ];
+    const [textSet, detailSet] = firstFileMentionIndices([text, detail]);
+    expect([...textSet!]).toEqual([1]);
+    expect([...detailSet!]).toEqual([3]);
   });
 });
 

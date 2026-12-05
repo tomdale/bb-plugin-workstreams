@@ -116,17 +116,17 @@ import { useThreadWorkspace } from "./workspace.ts";
 import { useDockedTurn } from "./useDockedTurn.ts";
 import { extractBriefCommitPlacement } from "../../domain/postTurn/fileDiffs.ts";
 import { BriefCommitDisclosures } from "./BriefCommitDisclosures.tsx";
-import { BriefRowFileDiffs, useBriefFileDiffs } from "./BriefFileDiffs.tsx";
+import { BriefRowDiffScope, useBriefFileDiffs } from "./BriefFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
   DocumentView,
   FileChipLabel,
   INLINE_LINK_CLASS,
   UrlChipLabel,
-  type DocumentFileDiffProps,
   type DocumentFileLinkProps,
   type DocumentInteractions,
   type DocumentPullRequestProps,
+  type DocumentRowDiffScopeProps,
   type DocumentShaProps,
   type DocumentUrlLinkProps,
   type PlanControls,
@@ -833,17 +833,19 @@ function DocumentPanel({
           </span>
         );
       },
-      fileDiff:
+      wrapRowDiff:
         resolveFileDiff && environmentId && threadId
-          ? (props: DocumentFileDiffProps) => (
-              <BriefRowFileDiffs
+          ? (props: DocumentRowDiffScopeProps) => (
+              <BriefRowDiffScope
                 files={props.files}
                 commitShas={props.commitShas}
                 resolve={resolveFileDiff}
                 environmentId={environmentId}
                 threadId={threadId}
                 openCommit={openCommit}
-              />
+              >
+                {props.children}
+              </BriefRowDiffScope>
             )
           : undefined,
       commitDisclosure: canHydrateCommits

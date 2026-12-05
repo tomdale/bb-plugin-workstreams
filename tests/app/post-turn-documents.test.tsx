@@ -1248,7 +1248,13 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     const summary = collapsed?.querySelector("summary");
     expect(summary?.textContent).toContain("Presentation prompt");
     expect(summary?.textContent).toContain("+2");
-    expect(summary?.textContent).toContain("-1");
+    expect(summary?.textContent).toContain("\u22121");
+
+    // Pressing Escape inside an open collapsed excerpt closes it and returns focus to summary.
+    if (collapsed) collapsed.open = true;
+    fireEvent.keyDown(collapsed!, { key: "Escape" });
+    expect(collapsed?.open).toBe(false);
+    expect(document.activeElement).toBe(summary);
 
     const openDiff = target.querySelector(
       'div[data-doc-excerpt-format="diff"]:not([data-doc-excerpt-collapsed])',

@@ -83,6 +83,32 @@ function visitRichTextFiles(
   }
 }
 
+function rawFileSpanCandidate(
+  span: Exclude<RichText, string>[number],
+): string | null {
+  if (typeof span === "string" || "url" in span) return null;
+  if ("file" in span) {
+    const trimmed = span.file.trim();
+    return trimmed && !URL_SCHEME.test(trimmed) ? trimmed : null;
+  }
+  const candidate = span.code.trim();
+  const stripped = candidate.replace(LINE_SUFFIX, "");
+  if (
+    !/\s/.test(stripped) &&
+    !URL_SCHEME.test(stripped) &&
+    (LIKELY_FILE_PATH.test(stripped) || ABSOLUTE_FILE_PATH.test(stripped))
+  ) {
+    return stripped;
+  }
+  return null;
+}
+
+function rawFileDedupeKey(raw: string): string {
+  let key = raw.trim().replace(/\\/g, "/").replace(LINE_SUFFIX, "");
+  while (key.startsWith("./")) key = key.slice(2);
+  return key;
+}
+
 /**
  * Extracts raw file path candidates referenced by `FileSpan`s or path-shaped
  * code spans in one or more `RichText` values (before workspace-root
@@ -96,24 +122,36 @@ export function extractRawRichTextFileRefs(
   for (const value of values) {
     if (!value || typeof value === "string") continue;
     for (const span of value) {
-      if (typeof span === "string" || "url" in span) continue;
-      if ("file" in span) {
-        const trimmed = span.file.trim();
-        if (trimmed && !URL_SCHEME.test(trimmed)) addUnique(out, seen, trimmed);
-        continue;
-      }
-      const candidate = span.code.trim();
-      const stripped = candidate.replace(LINE_SUFFIX, "");
-      if (
-        !/\s/.test(stripped) &&
-        !URL_SCHEME.test(stripped) &&
-        (LIKELY_FILE_PATH.test(stripped) || ABSOLUTE_FILE_PATH.test(stripped))
-      ) {
-        addUnique(out, seen, stripped);
-      }
+      const candidate = rawFileSpanCandidate(span);
+      if (candidate) addUnique(out, seen, candidate);
     }
   }
   return out;
+}
+
+/**
+ * For a sequence of `RichText` fields inside one row or list item, returns one
+ * `Set<number>` per field containing the span indices that are the first
+ * mention of each file path across the item. Pure and StrictMode-safe so
+ * duplicate mentions in the same row do not render duplicate stat chips.
+ */
+export function firstFileMentionIndices(
+  values: readonly (RichText | undefined)[],
+): Set<number>[] {
+  const seen = new Set<string>();
+  return values.map((value) => {
+    const indices = new Set<number>();
+    if (!value || typeof value === "string") return indices;
+    value.forEach((span, index) => {
+      const candidate = rawFileSpanCandidate(span);
+      if (!candidate) return;
+      const key = rawFileDedupeKey(candidate);
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      indices.add(index);
+    });
+    return indices;
+  });
 }
 
 /**

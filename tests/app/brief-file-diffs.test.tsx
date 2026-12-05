@@ -4,14 +4,14 @@ import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
 import {
-  BriefRowFileDiffs,
+  BriefRowDiffScope,
   useBriefFileDiffs,
 } from "../../src/app/postTurn/BriefFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
   DocumentView,
-  type DocumentFileDiffProps,
   type DocumentInteractions,
+  type DocumentRowDiffScopeProps,
 } from "../../src/app/postTurn/DocumentView.tsx";
 
 afterEach(cleanup);
@@ -59,6 +59,11 @@ const BRIEF_WITH_COMMIT: BriefDocument = {
             },
             ".",
           ],
+          detail: [
+            "Also checks ",
+            { code: "src/server/inference/presentation/prompt.ts:80" },
+            " without duplicating the stat chip.",
+          ],
         },
         {
           label: "Eval",
@@ -93,16 +98,18 @@ function TestBriefHarness({
     isLatestBrief,
   });
   const interactions: DocumentInteractions = {
-    fileDiff: resolve
-      ? (props: DocumentFileDiffProps) => (
-          <BriefRowFileDiffs
+    wrapRowDiff: resolve
+      ? (props: DocumentRowDiffScopeProps) => (
+          <BriefRowDiffScope
             files={props.files}
             commitShas={props.commitShas}
             resolve={resolve}
             environmentId="env_1"
             threadId="thr_1"
             openCommit={openCommit ?? null}
-          />
+          >
+            {props.children}
+          </BriefRowDiffScope>
         )
       : undefined,
   };
@@ -156,24 +163,31 @@ describe("Turn Brief collapsed inline file diffs", () => {
 
     const toggle = await waitFor(() => {
       const el = slot.container.querySelector<HTMLButtonElement>(
-        '[data-ws-diff-path="src/server/inference/presentation/prompt.ts"] [data-ws-inline-diff-toggle]',
+        '[data-ws-inline-diff-toggle][data-ws-diff-path="src/server/inference/presentation/prompt.ts"]',
       );
       expect(el).toBeTruthy();
       return el!;
     });
 
-    // Collapsed by default, with diffstat and no diff panel rendered yet.
+    // Duplicate mentions of the same file in one row produce only one inline stat chip.
+    expect(
+      slot.container.querySelectorAll(
+        '[data-ws-inline-diff-toggle][data-ws-diff-path="src/server/inference/presentation/prompt.ts"]',
+      ),
+    ).toHaveLength(1);
+
+    // Collapsed by default: inline +8 −4 stat chip beside the file link, no Diff word, no panel yet.
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.textContent).toContain("Diff");
-    expect(toggle.textContent).toContain("prompt.ts");
-    expect(toggle.textContent).toContain("+8");
-    expect(toggle.textContent).toContain("-4");
+    expect(toggle.textContent).toBe("+8\u22124");
+    expect(toggle.textContent).not.toContain("Diff");
     expect(
       slot.container.querySelector("[data-ws-inline-diff-panel]"),
     ).toBeNull();
     // Unchanged files do not get a diff toggle.
     expect(
-      slot.container.querySelector('[data-ws-diff-path="src/domain/recap.ts"]'),
+      slot.container.querySelector(
+        '[data-ws-inline-diff-toggle][data-ws-diff-path="src/domain/recap.ts"]',
+      ),
     ).toBeNull();
 
     // Expanding shows the inline diff immediately without calling `bb--git · diff`.
@@ -195,6 +209,14 @@ describe("Turn Brief collapsed inline file diffs", () => {
     // Clicking the commit SHA button in the diff header opens the Commit tab.
     fireEvent.click(slot.getByRole("button", { name: "b66a2cd" }));
     expect(openCommit).toHaveBeenCalledWith("b66a2cde");
+
+    // Pressing Escape inside the panel collapses it and returns focus to the stat chip.
+    fireEvent.keyDown(panel!, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      slot.container.querySelector("[data-ws-inline-diff-panel]"),
+    ).toBeNull();
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("lazily fetches bb--git diff when a file is not in initialPatches", async () => {
@@ -236,7 +258,7 @@ describe("Turn Brief collapsed inline file diffs", () => {
 
     const toggle = await waitFor(() => {
       const el = slot.container.querySelector<HTMLButtonElement>(
-        '[data-ws-diff-path="eval/brief-cases.ts"] [data-ws-inline-diff-toggle]',
+        '[data-ws-inline-diff-toggle][data-ws-diff-path="eval/brief-cases.ts"]',
       );
       expect(el).toBeTruthy();
       return el!;

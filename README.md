@@ -1007,18 +1007,18 @@ it is on:
   open BB's file preview (workspace-relative or host paths, with optional line
   ranges), HTTP(S) URLs open directly, and code excerpts include a Copy button
   (secondary diffs and code snippets with `collapsed: true` start folded behind
-  their header bar, with diffstat counts for diff excerpts). When a `rows` or
-  `list` item references a workspace file changed in a commit cited by the brief
-  (or in the working tree on the thread's latest brief), Workstreams attaches a
-  collapsed **Diff** toggle with the file's diffstat underneath that item; when
-  you expand it, Workstreams reads the file's unified patch from `bb--git` and
-  draws it inline with syntax highlighting. Likewise, when a brief cites a
-  commit resolvable in local Git or through the host's `gh` CLI for a GitHub
-  commit URL, Workstreams attaches a collapsed commit toggle showing the short
-  SHA, subject, file count, and diffstat; expanding it reveals the commit
-  details, Copy SHA, Commit tab and GitHub links, and changed files whose
-  unified patches expand inline with syntax highlighting. GitHub pull request
-  references use
+  a full-width header bar, showing `+N −N` diffstat counts for diff excerpts and
+  revealing Copy once open). If a `rows` or `list` item mentions a file modified
+  in a cited commit, or in the working tree on the thread's latest brief,
+  Workstreams adds a clickable `+N −N` diffstat chip right after the file link.
+  When you click that chip, Workstreams reads the file's unified patch from
+  `bb--git` and draws it inline below the row with syntax highlighting.
+  Likewise, when a brief cites a commit resolvable in local Git or through the
+  host's `gh` CLI for a GitHub commit URL, Workstreams attaches a collapsed
+  commit toggle showing the short SHA, subject, file count, and diffstat;
+  expanding it reveals the commit details, Copy SHA, Commit tab and GitHub
+  links, and changed files whose unified patches expand inline with syntax
+  highlighting. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the brief
   (`#number` in the thread's primary repository and `repo#number` across

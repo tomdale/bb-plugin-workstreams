@@ -5,7 +5,14 @@
  * tree changes are queried only for the thread's latest brief when referenced
  * files are not already covered by a cited commit.
  */
-import { useMemo, useState } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   experimental_FileLink as FileLink,
   experimental_useRpcQuery,
@@ -16,7 +23,6 @@ import type { EnhancedDocument } from "../../domain/postTurn/document.ts";
 import {
   extractBriefDiffContext,
   normalizeWorkspaceFilePath,
-  shortDiffFileLabels,
 } from "../../domain/postTurn/fileDiffs.ts";
 import {
   gitCommitContract,
@@ -31,6 +37,10 @@ import {
   tokenizeCodeLine,
   type SyntaxTokenKind,
 } from "./codeHighlight.ts";
+import {
+  RowDiffContext,
+  type DocumentRowDiffContextValue,
+} from "./DocumentView.tsx";
 
 const MAX_DIFFS_PER_ROW = 3;
 const DUMMY_SHA = "0000000";
@@ -389,22 +399,39 @@ export function UnifiedPatchView({
   );
 }
 
-function InlineFileDiffDisclosure({
+function diffStatSummary(file: GitCommitFile): string {
+  if (file.binary) return "binary file";
+  const parts: string[] = [];
+  if (file.additions > 0) {
+    parts.push(
+      `${file.additions} ${file.additions === 1 ? "addition" : "additions"}`,
+    );
+  }
+  if (file.deletions > 0) {
+    parts.push(
+      `${file.deletions} ${file.deletions === 1 ? "deletion" : "deletions"}`,
+    );
+  }
+  return parts.length > 0 ? parts.join(", ") : file.changeKind;
+}
+
+function InlineFileDiffPanel({
+  panelId,
   entry,
-  shortLabel,
   environmentId,
   threadId,
   openCommit,
+  onClose,
 }: {
+  panelId: string;
   entry: IndexedFileDiff;
-  shortLabel: string;
   environmentId: string;
   threadId: string;
   openCommit: CommitOpener | null;
+  onClose: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const { file, target, initialPatch } = entry;
-  const needsFullDiff = expanded && !initialPatch && !file.binary;
+  const needsFullDiff = !initialPatch && !file.binary;
 
   const fullDiffQuery = experimental_useRpcQuery({
     pluginId: "bb--git",
@@ -432,141 +459,117 @@ function InlineFileDiffDisclosure({
     path: file.path,
     ...(commitRef ? { experimental_ref: commitRef } : {}),
   };
+  const displayPath = file.previousPath
+    ? `${file.previousPath} \u2192 ${file.path}`
+    : file.path;
 
   return (
     <div
-      data-ws-inline-diff=""
+      id={panelId}
+      data-ws-inline-diff-panel=""
       data-ws-diff-path={file.path}
-      className="min-w-0"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+      className="overflow-hidden rounded-md border border-border/70 bg-card"
     >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        data-ws-inline-diff-toggle=""
-        onClick={() => setExpanded((prev) => !prev)}
-        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded py-0.5 text-left text-[12px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <Icon
-          name={expanded ? "ChevronDown" : "ChevronRight"}
-          aria-hidden
-          className="size-3.5 shrink-0 opacity-75"
-        />
-        <span className="shrink-0 font-medium">Diff</span>
-        <span className="min-w-0 truncate font-mono text-[11px] opacity-85">
-          {shortLabel}
-        </span>
-        {file.additions > 0 || file.deletions > 0 ? (
-          <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums">
-            {file.additions > 0 ? (
-              <span className="text-[color:var(--ws-complete-text)]">
-                +{file.additions}
-              </span>
-            ) : null}
-            {file.deletions > 0 ? (
-              <span className="text-[color:var(--ws-failed-text)]">
-                -{file.deletions}
-              </span>
-            ) : null}
-          </span>
-        ) : null}
-      </button>
-      {expanded ? (
-        <div
-          data-ws-inline-diff-panel=""
-          className="mt-1.5 overflow-hidden rounded-md border border-border/70 bg-card"
+      <div className="flex min-h-7 items-center gap-2 border-b border-border/60 bg-muted/30 px-2.5 py-1">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={`Hide diff for ${file.path}`}
+          className="min-w-0 flex-1 cursor-pointer truncate rounded text-left font-mono text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <div className="flex min-h-7 items-center gap-2 border-b border-border/60 bg-muted/30 px-2.5 py-1">
-            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
-              {file.previousPath
-                ? `${file.previousPath} → ${file.path}`
-                : file.path}
-            </span>
-            {commitRef && openCommit ? (
-              <Hint label="Open commit diff" side="top">
-                <button
-                  type="button"
-                  onClick={() => openCommit(commitRef)}
-                  className="shrink-0 cursor-pointer rounded px-1 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {commitRef.slice(0, 7)}
-                </button>
-              </Hint>
-            ) : null}
-            {file.changeKind !== "deleted" ? (
-              <Hint
-                label={
-                  commitRef ? "Open file at this commit" : "Open file preview"
+          {displayPath}
+        </button>
+        {commitRef && openCommit ? (
+          <Hint label="Open commit diff" side="top">
+            <button
+              type="button"
+              onClick={() => openCommit(commitRef)}
+              className="shrink-0 cursor-pointer rounded px-1 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              {commitRef.slice(0, 7)}
+            </button>
+          </Hint>
+        ) : null}
+        {file.changeKind !== "deleted" ? (
+          <Hint
+            label={commitRef ? "Open file at this commit" : "Open file preview"}
+            side="top"
+          >
+            <FileLink
+              target={fileTarget}
+              aria-label={`Open ${file.path}`}
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              onClick={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.altKey ||
+                  event.shiftKey
+                ) {
+                  return;
                 }
-                side="top"
-              >
-                <FileLink
-                  target={fileTarget}
-                  aria-label={`Open ${file.path}`}
-                  className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  onClick={(event) => {
-                    if (
-                      event.defaultPrevented ||
-                      event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.altKey ||
-                      event.shiftKey
-                    ) {
-                      return;
-                    }
-                    if (
-                      openThreadFilePreview(threadId, {
-                        target: fileTarget,
-                        location: null,
-                      })
-                    ) {
-                      event.preventDefault();
-                    }
-                  }}
-                >
-                  <Icon name="ExternalLink" aria-hidden className="size-3" />
-                </FileLink>
-              </Hint>
-            ) : null}
-          </div>
-          {file.binary ? (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Binary file changed.
+                if (
+                  openThreadFilePreview(threadId, {
+                    target: fileTarget,
+                    location: null,
+                  })
+                ) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <Icon name="ExternalLink" aria-hidden className="size-3" />
+            </FileLink>
+          </Hint>
+        ) : null}
+      </div>
+      {file.binary ? (
+        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+          Binary file changed.
+        </p>
+      ) : resolvedPatch ? (
+        <>
+          <UnifiedPatchView patch={resolvedPatch.patch} filePath={file.path} />
+          {resolvedPatch.truncated ? (
+            <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
+              Diff truncated for display.
             </p>
-          ) : resolvedPatch ? (
-            <>
-              <UnifiedPatchView
-                patch={resolvedPatch.patch}
-                filePath={file.path}
-              />
-              {resolvedPatch.truncated ? (
-                <p className="m-0 border-t border-border/60 px-2.5 py-1 text-[11px] text-muted-foreground">
-                  Diff truncated for display.
-                </p>
-              ) : null}
-            </>
-          ) : fullDiffQuery.isLoading || fullDiffQuery.isFetching ? (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Loading diff…
-            </p>
-          ) : (
-            <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
-              Diff unavailable.
-            </p>
-          )}
-        </div>
-      ) : null}
+          ) : null}
+        </>
+      ) : fullDiffQuery.isLoading || fullDiffQuery.isFetching ? (
+        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+          Loading diff…
+        </p>
+      ) : (
+        <p className="m-0 px-3 py-2 text-[12px] text-muted-foreground">
+          Diff unavailable.
+        </p>
+      )}
     </div>
   );
 }
 
-export function BriefRowFileDiffs({
+/**
+ * Provides Option A inline `+N −N` stat chips beside file mentions inside one
+ * Turn Brief `rows` or `list` item, and draws any expanded patch panels
+ * directly beneath that item.
+ */
+export function BriefRowDiffScope({
   files,
   commitShas,
   resolve,
   environmentId,
   threadId,
   openCommit,
+  children,
 }: {
   files: readonly string[];
   commitShas: readonly string[];
@@ -574,42 +577,137 @@ export function BriefRowFileDiffs({
   environmentId: string;
   threadId: string;
   openCommit: CommitOpener | null;
+  children: ReactNode;
 }) {
-  const matched = useMemo(() => {
-    const out: IndexedFileDiff[] = [];
-    const seen = new Set<string>();
+  const scopeId = useId();
+  const [openPaths, setOpenPaths] = useState<string[]>([]);
+  const chipRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+
+  const { matched, byPath } = useMemo(() => {
+    const list: IndexedFileDiff[] = [];
+    const map = new Map<string, IndexedFileDiff>();
     for (const raw of files) {
       const hit = resolve(raw, commitShas);
-      if (!hit || seen.has(hit.file.path)) continue;
-      seen.add(hit.file.path);
-      out.push(hit);
-      if (out.length >= MAX_DIFFS_PER_ROW) break;
+      if (!hit || map.has(hit.file.path)) continue;
+      map.set(hit.file.path, hit);
+      list.push(hit);
+      if (list.length >= MAX_DIFFS_PER_ROW) break;
     }
-    return out;
+    return { matched: list, byPath: map };
   }, [commitShas, files, resolve]);
 
-  const labels = useMemo(
-    () => shortDiffFileLabels(matched.map((entry) => entry.file.path)),
-    [matched],
-  );
+  const togglePath = useCallback((path: string) => {
+    setOpenPaths((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path],
+    );
+  }, []);
 
-  if (matched.length === 0) return null;
+  const closePath = useCallback((path: string) => {
+    setOpenPaths((prev) => prev.filter((p) => p !== path));
+    chipRefs.current.get(path)?.focus();
+  }, []);
 
+  const contextValue = useMemo<DocumentRowDiffContextValue | null>(() => {
+    if (matched.length === 0) return null;
+    const panelIdFor = (path: string) =>
+      `${scopeId}-${path.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+
+    return {
+      renderStatChip: (rawFile: string) => {
+        const hit = resolve(rawFile, commitShas);
+        if (!hit) return null;
+        const entry = byPath.get(hit.file.path);
+        if (!entry) return null;
+        const { file } = entry;
+        const isOpen = openPaths.includes(file.path);
+        const panelId = panelIdFor(file.path);
+        const hasCounts =
+          !file.binary && (file.additions > 0 || file.deletions > 0);
+        const word = file.binary
+          ? "Binary"
+          : file.changeKind === "renamed"
+            ? "Renamed"
+            : "Changed";
+        const label = `${isOpen ? "Hide" : "Show"} diff for ${file.path}, ${diffStatSummary(file)}`;
+
+        return (
+          <button
+            ref={(el) => {
+              if (el) chipRefs.current.set(file.path, el);
+              else chipRefs.current.delete(file.path);
+            }}
+            type="button"
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            aria-label={label}
+            data-ws-inline-diff-toggle=""
+            data-ws-diff-path={file.path}
+            onClick={() => togglePath(file.path)}
+            className="ws-diff-stat-chip" /* slop-ok: 1 Tom selected Option A inline stat chip matching ws-sha-chip */
+          >
+            {hasCounts ? (
+              <>
+                {file.additions > 0 ? (
+                  <span className="text-(--ws-complete-text)">
+                    +{file.additions}
+                  </span>
+                ) : null}
+                {file.deletions > 0 ? (
+                  <span className="text-(--ws-failed-text)">
+                    {"\u2212"}
+                    {file.deletions}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-muted-foreground">{word}</span>
+            )}
+          </button>
+        );
+      },
+      renderPanels: () => {
+        const openEntries = matched.filter((entry) =>
+          openPaths.includes(entry.file.path),
+        );
+        if (openEntries.length === 0) return null;
+        return (
+          <div
+            data-ws-inline-diffs=""
+            className="mt-2 flex min-w-0 flex-col gap-1.5"
+          >
+            {openEntries.map((entry) => (
+              <InlineFileDiffPanel
+                key={`${entry.target.type === "commit" ? entry.target.sha : "uncommitted"}:${entry.file.path}`}
+                panelId={panelIdFor(entry.file.path)}
+                entry={entry}
+                environmentId={environmentId}
+                threadId={threadId}
+                openCommit={openCommit}
+                onClose={() => closePath(entry.file.path)}
+              />
+            ))}
+          </div>
+        );
+      },
+    };
+  }, [
+    byPath,
+    closePath,
+    commitShas,
+    environmentId,
+    matched,
+    openCommit,
+    openPaths,
+    resolve,
+    scopeId,
+    threadId,
+    togglePath,
+  ]);
+
+  if (!contextValue) return <>{children}</>;
   return (
-    <div
-      data-ws-inline-diffs=""
-      className="mt-1.5 flex min-w-0 flex-col gap-0.5"
-    >
-      {matched.map((entry) => (
-        <InlineFileDiffDisclosure
-          key={`${entry.target.type === "commit" ? entry.target.sha : "uncommitted"}:${entry.file.path}`}
-          entry={entry}
-          shortLabel={labels.get(entry.file.path) ?? entry.file.path}
-          environmentId={environmentId}
-          threadId={threadId}
-          openCommit={openCommit}
-        />
-      ))}
-    </div>
+    <RowDiffContext.Provider value={contextValue}>
+      {children}
+    </RowDiffContext.Provider>
   );
 }
