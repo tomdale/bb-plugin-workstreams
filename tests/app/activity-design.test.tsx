@@ -157,7 +157,7 @@ it("does not rerender settled terms and call rows for an unrelated disclosure", 
     {},
     { rpc: { prefs: () => ({ prefs: { advanced: { debugUi: true } } }) } },
   );
-  await slot.findByRole("button", { name: "Inspect this model call" });
+  await slot.findByRole("button", { name: "Inspect trace" });
   termRender.mockClear();
   callRender.mockClear();
   fireEvent.click(slot.getByRole("button", { name: "Local disclosure" }));

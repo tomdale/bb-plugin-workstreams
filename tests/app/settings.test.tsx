@@ -23,12 +23,11 @@ import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
 
 /** What the debug UI shows, each with its own switch. */
 const SURFACES = [
-  "Inspect buttons",
+  "Inspect trace buttons",
   "Debug thread buttons",
   "Feedback composer",
-  "Show model traces",
+  "Model traces in Activity",
   "Composer routing diagnostics",
-  "Reply diagnostics",
   "Thread Info and context card",
 ];
 
@@ -811,11 +810,13 @@ it("records on its own, and shows the debug UI only while its switch is on", asy
       true,
     );
 
-  fireEvent.click(slot.getByRole("switch", { name: "Reply diagnostics" }));
+  fireEvent.click(
+    slot.getByRole("switch", { name: "Composer routing diagnostics" }),
+  );
   await waitFor(() =>
     expect(
       slot
-        .getByRole("switch", { name: "Reply diagnostics" })
+        .getByRole("switch", { name: "Composer routing diagnostics" })
         .getAttribute("aria-checked"),
     ).toBe("false"),
   );
@@ -825,12 +826,12 @@ it("records on its own, and shows the debug UI only while its switch is on", asy
       .map((call) => call.input),
   ).toEqual([
     { patch: { advanced: { debugUi: true } } },
-    { patch: { advanced: { debugReplies: false } } },
+    { patch: { advanced: { debugComposer: false } } },
   ]);
   // The other surfaces keep the debug UI they were given.
   expect(
     slot
-      .getByRole("switch", { name: "Inspect buttons" })
+      .getByRole("switch", { name: "Inspect trace buttons" })
       .getAttribute("aria-checked"),
   ).toBe("true");
 });

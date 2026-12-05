@@ -706,12 +706,11 @@ export function AdvancedSettings() {
     >;
     label: string;
   }[] = [
-    { key: "debugInspect", label: "Inspect buttons" },
+    { key: "debugInspect", label: "Inspect trace buttons" },
     { key: "debugDiscuss", label: "Debug thread buttons" },
     { key: "debugFeedback", label: "Feedback composer" },
-    { key: "debugActivity", label: "Show model traces" },
+    { key: "debugActivity", label: "Model traces in Activity" },
     { key: "debugComposer", label: "Composer routing diagnostics" },
-    { key: "debugReplies", label: "Reply diagnostics" },
     { key: "debugThreadInfo", label: "Thread Info and context card" },
   ];
   const workerProjectOptions = [

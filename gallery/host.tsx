@@ -63,6 +63,7 @@ const assets: Readonly<Record<string, string>> = {
   "workstreams/pr-open": new URL("../assets/pr-open.svg", import.meta.url).href,
   "workstreams/pr-draft": new URL("../assets/pr-draft.svg", import.meta.url)
     .href,
+  "workstreams/trace": new URL("../assets/trace.svg", import.meta.url).href,
 };
 
 function GalleryIcon({

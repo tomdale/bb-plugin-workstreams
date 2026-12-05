@@ -9,14 +9,12 @@ import { usePrefsRealtime, usePrefsSelector } from "../prefs.ts";
  * preference that guards it.
  */
 export type DebugSurface =
-  /** Recorded calls listed in Activity. */
+  /** Recorded model traces listed in Activity. */
   | "activity"
-  /** The bug buttons that open a decision's recorded calls. */
+  /** The trace buttons and menu actions that open recorded model traces. */
   | "inspect"
   /** The composer's routing disclosure. */
   | "composer"
-  /** Raw agent output and syntax diagnosis on assistant replies. */
-  | "replies"
   /** The Workstreams debug section in a thread's Info tab and context card. */
   | "threadInfo"
   /** The button that starts a thread about an AI-generated result. */
@@ -28,7 +26,6 @@ const SWITCHES = {
   activity: "debugActivity",
   inspect: "debugInspect",
   composer: "debugComposer",
-  replies: "debugReplies",
   threadInfo: "debugThreadInfo",
   discuss: "debugDiscuss",
   feedback: "debugFeedback",

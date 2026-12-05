@@ -189,7 +189,7 @@ it("lists model calls in the Activity log in Debug mode", async () => {
   );
   expect(
     within(summaryLine.closest("li")!).getByRole("button", {
-      name: "Inspect this model call",
+      name: "Inspect trace",
     }),
   ).toBeTruthy();
 

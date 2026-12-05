@@ -3,10 +3,10 @@
  * classification facts (status, workstream and provenance, settled title,
  * latest analysis run), full-width goal and context digest prose (clamped to
  * two lines with click-to-expand in the narrow context card, expanded in full
- * in the wider Info tab), and a collapsed-by-default Activity disclosure below.
- * Header trailing actions open the latest analysis trace or start a debug
- * thread. Shown with the debug UI only; the slots are feature-detected, so bb
- * builds without them skip the registrations.
+ * in the wider Info tab), paired labeled action buttons to inspect the latest
+ * trace or start a debug thread, and a collapsed-by-default Activity
+ * disclosure below. Shown with the debug UI only; the slots are
+ * feature-detected, so bb builds without them skip the registrations.
  */
 import { useState, type CSSProperties } from "react";
 import {
@@ -116,8 +116,11 @@ function DebugBody({
       ? colorForWorkstream(workstream.parentId, tree, workstream.parentId)
       : undefined;
 
+  const showInspect = Boolean(analysis?.traceId) && useDebugMode("inspect");
+  const showDiscuss = Boolean(analysis) && useDebugMode("discuss");
   const hasFacts = Boolean(analysis || assignment);
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
+  const hasActions = showInspect || showDiscuss;
 
   return (
     <div
@@ -258,6 +261,26 @@ function DebugBody({
               ) : null}
             </div>
           ) : null}
+
+          {hasActions && analysis ? (
+            <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2.5">
+              {analysis.traceId ? (
+                <InspectButton
+                  target={{ traceIds: [analysis.traceId] }}
+                  title={`Analysis for ${analysis.title ?? "thread"}`}
+                  label="Inspect latest analysis trace"
+                  text="Inspect trace"
+                  className="ws-debug-action-btn"
+                />
+              ) : null}
+              <DebugThreadButton
+                subject={analysisSubject({ threadId, analysis, assignment })}
+                label="Debug in new thread"
+                text="Debug thread"
+                className="ws-debug-action-btn"
+              />
+            </div>
+          ) : null}
         </>
       )}
 
@@ -282,23 +305,8 @@ function WorkstreamsDebugContent({
     (record) => record.assignment,
   );
 
-  const trailing = analysis ? (
-    <div className="flex items-center gap-0.5">
-      {analysis.traceId ? (
-        <InspectButton
-          target={{ traceIds: [analysis.traceId] }}
-          title={`Analysis for ${analysis.title ?? "thread"}`}
-          label="Inspect latest analysis trace"
-        />
-      ) : null}
-      <DebugThreadButton
-        subject={analysisSubject({ threadId, analysis, assignment })}
-      />
-    </div>
-  ) : undefined;
-
   return (
-    <InfoSection label="Workstreams debug" trailing={trailing}>
+    <InfoSection label="Workstreams debug">
       <DebugBody
         key={threadId}
         threadId={threadId}

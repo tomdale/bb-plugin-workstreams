@@ -21,7 +21,8 @@
         "pr-merged": "./assets/pr-merged.svg",
         "pr-closed": "./assets/pr-closed.svg",
         "git-commit": "./assets/git-commit.svg",
-        "crop": "./assets/crop.svg"
+        "crop": "./assets/crop.svg",
+        "trace": "./assets/trace.svg"
       }
     },
     "server": "./src/server/index.ts",

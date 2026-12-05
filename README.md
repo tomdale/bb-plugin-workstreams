@@ -656,10 +656,10 @@ or workstream leaves the scroll position alone. Unread titles use medium weight.
   menu (the same menu as the thread header's **⋯** button), listing BB's core
   actions, other plugins' thread actions, and Workstreams' registered actions
   (**Open parent** on child threads, **Snooze**, **Move to workstream**, and
-  **Inspect model calls…** while the debug UI is on). A workstream header's menu
-  holds **Overview** and its hover actions: **Focus / Stop focusing**, **New
-  work**, and **Snooze \<N\> threads**. On touch screens, a long press opens
-  either menu.
+  **Inspect model traces…** while the debug UI is on). A workstream header's
+  menu holds **Overview** and its hover actions: **Focus / Stop focusing**,
+  **New work**, and **Snooze \<N\> threads**. On touch screens, a long press
+  opens either menu.
 
 #### Pull requests
 
@@ -855,7 +855,7 @@ Stream Deck plugin gets that token from the `bb` CLI.
   sidebar right-click, Overview right-click, and phone Home long-press) lists
   Workstreams' **Open parent** (on child threads), **Snooze** (with your
   presets, after **Wake now** while snoozed), **Move to workstream**
-  (**Automatic** or any leaf workstream), and **Inspect model calls…** (while
+  (**Automatic** or any leaf workstream), and **Inspect model traces…** (while
   the debug UI is on). Add **Snooze** or **Move to workstream** to the Quick
   Actions plugin's ring under its **Actions** settings. Snooze in BB's menus
   lists preset names without wake times and omits **Custom…**.
@@ -1713,12 +1713,11 @@ messages that arrived meanwhile.
 | **Advanced** | **Worker project**               | `First project` | Where Workstreams' own background threads run when a model call runs as a BB thread. **First project** uses the first project BB lists.                 |
 | **Advanced** | **Record model traces**          | `On`            | Saves each model call's prompt, reasoning, and response as a redacted model trace (`7` days / `1,000` records), whether or not the debug UI is showing. |
 | **Advanced** | **Debug UI**                     | `Off`           | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                  |
-| **Advanced** | **Inspect buttons**              | `On`            | The bug button on rows and banners that opens the model traces behind a decision.                                                                       |
-| **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread carrying that result and the model calls behind it.                                 |
-| **Advanced** | **Feedback composer**            | `On`            | The **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.             |
-| **Advanced** | **Show model traces**            | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
+| **Advanced** | **Inspect trace buttons**        | `On`            | The trace buttons and thread menu item that open the recorded model traces behind a decision.                                                           |
+| **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread with that result and its recorded model traces.                                     |
+| **Advanced** | **Feedback composer**            | `On`            | The bug **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.         |
+| **Advanced** | **Model traces in Activity**     | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
 | **Advanced** | **Composer routing diagnostics** | `On`            | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                |
-| **Advanced** | **Reply diagnostics**            | `On`            | **Raw agent output** and reply syntax diagnosis on assistant replies.                                                                                   |
 | **Advanced** | **Thread Info and context card** | `On`            | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                            |
 | **Advanced** | **Debug threads project**        | `Automatic`     | Where debug and feedback threads start. **Automatic** picks `bb-plugin-workstreams` when BB knows it, else the worker project.                          |
 | **Advanced** | **Debug threads workstream**     | `Automatic`     | Which workstream a feedback thread starts in. **Automatic** picks the workstream linked to the debug project.                                           |
@@ -1903,27 +1902,27 @@ What gets recorded:
 
 What the UI shows:
 
-- **Thread Inspector:** Click the bug (`Inspect`) button on an Activity row or
-  model trace to open the side-pane inspector. Inspect every recorded call for a
-  thread, copy the full trace with **Copy JSON**, or click **Replay** to replay
-  the stored prompt against the current model and compare canonical results
-  (`Same result` vs. `Differs in <fields>`) without mutating thread state.
-  Replays use the recorded output schema when available; a trace without one
-  replays without a schema. The current parser interprets the reply, so a
-  comparison can also differ when the output contract has changed.
+- **Thread Inspector:** Click an **Inspect trace** button or **Inspect model
+  traces…** in a thread menu to open the side-pane inspector. Inspect every
+  recorded trace for a thread, copy the full trace with **Copy JSON**, or click
+  **Replay** to replay the stored prompt against the current model and compare
+  canonical results (`Same result` vs. `Differs in <fields>`) without mutating
+  thread state. Replays use the recorded output schema when available; a trace
+  without one replays without a schema. The current parser interprets the reply,
+  so a comparison can also differ when the output contract has changed.
 - **Thread Info and context card:** Each thread's Info tab and context card
   shows a **Workstreams debug** section with the thread's status, workstream and
   provenance, title, and latest analysis model and age, plus full-width **Goal**
   and **Digest** blocks below. In the context card, **Goal** and **Digest**
   clamp to two lines and expand when clicked; the wider Info tab shows both in
-  full. Header buttons inspect the latest analysis trace or start a debug
-  thread. **Activity** starts collapsed below the metadata, shows five items at
-  a time with a button to reveal more, and combines related Activity events with
-  the thread's new-thread, turn-end, and workstream-choice calls. Turn end rows
-  label their historical assessment as **Work status**, distinct from whether
-  the call succeeded. Hovering or focusing a row reveals a chevron and the
-  debug-thread button. Click an event to open every recorded model call behind
-  it, including the exact prompt, reasoning, raw response, and parsed result.
+  full. **Inspect trace** and **Debug thread** buttons sit above **Activity**,
+  which starts collapsed with a count, shows five items at a time with a button
+  to reveal more, and combines related Activity events with the thread's
+  new-thread, turn-end, and workstream-choice traces. Turn end rows label their
+  historical assessment as **Work status**, distinct from whether the call
+  succeeded. Hovering or focusing a row reveals a chevron and the debug-thread
+  button. Click an event to open every recorded model trace behind it, including
+  the exact prompt, reasoning, raw response, and parsed result.
 - **Show model traces:** Check **Show model traces** in **Activity**, or choose
   the **Model traces** action, to list recorded calls among the entries. Filter
   them by kind (**New thread** `start`, **Turn end** `turn-end`, **Workstream

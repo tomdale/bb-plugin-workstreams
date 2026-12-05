@@ -31,7 +31,7 @@ export function TraceInspectorOverlay() {
         if (!open) setInspecting(null);
       }}
       target={{ link: { kind: "thread", ref: inspecting.threadId } }}
-      title={`Model calls for ${inspecting.title}`}
+      title={`Model traces for ${inspecting.title}`}
     />
   );
 }

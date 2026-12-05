@@ -2707,6 +2707,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-debug-status[data-state="blocked"] {
     color: var(--ws-blocked-text);
   }
+  .ws-debug-action-btn {
+    flex: 1 1 auto;
+  }
 
   @container (max-width: 24rem) {
     .ws-kv,
@@ -2753,6 +2756,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       font-size: var(--ws-t-body-size);
       line-height: var(--ws-t-body-lh);
       max-width: var(--ws-measure-prose);
+    }
+    .ws-debug-action-btn {
+      flex: 0 0 auto;
     }
     .ws-split[data-stack="medium"] {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

@@ -12,6 +12,8 @@ import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../primitives/StatusDot.tsx";
+import { Hint } from "../Hint.tsx";
+import { TRACE_ICON } from "../workstream-icon.ts";
 import { relativeAge } from "../../domain/presentation.ts";
 import {
   TRACE_KIND_TITLE,
@@ -156,7 +158,7 @@ function InspectorBody({
     <>
       <header className="flex shrink-0 items-start gap-3 border-b border-border px-4 py-3">
         <Icon
-          name="Bug"
+          name={TRACE_ICON}
           aria-hidden
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
@@ -330,7 +332,7 @@ function TraceDetail({
   if (trace === null)
     return (
       <p className="px-4 py-4 text-sm text-muted-foreground">
-        This model call is no longer stored.
+        This model trace is no longer stored.
       </p>
     );
 
@@ -380,23 +382,24 @@ function TraceDetail({
           {copied ? "Copied" : "Copy JSON"}
         </button>
         {trace.kind !== "presentation" ? (
-          <button
-            type="button"
-            onClick={() => void replay()}
-            disabled={replaying}
-            title="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes."
-            className={smallButton}
-          >
-            <Icon
-              name={replaying ? "Loading" : "ArrowReloadHorizontal"}
-              aria-hidden
-              className={cn(
-                "size-3.5",
-                replaying && "animate-spin motion-reduce:animate-none",
-              )}
-            />
-            {replaying ? "Replaying…" : "Replay"}
-          </button>
+          <Hint label="Makes a paid model call with the recorded prompt and stores the result beside the original. Nothing in your threads or workstreams changes.">
+            <button
+              type="button"
+              onClick={() => void replay()}
+              disabled={replaying}
+              className={smallButton}
+            >
+              <Icon
+                name={replaying ? "Loading" : "ArrowReloadHorizontal"}
+                aria-hidden
+                className={cn(
+                  "size-3.5",
+                  replaying && "animate-spin motion-reduce:animate-none",
+                )}
+              />
+              {replaying ? "Replaying…" : "Replay"}
+            </button>
+          </Hint>
         ) : null}
       </div>
       <p className="mt-1 text-sm">{trace.label}</p>

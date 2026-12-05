@@ -288,14 +288,12 @@ const GROUPS = {
     debugRecord: [z.boolean(), true],
     /** The debug UI's master switch: the `debug*` surfaces below appear while it is on. */
     debugUi: [z.boolean(), false],
-    /** The bug buttons that open a decision's recorded calls. */
+    /** The trace buttons that open a decision's recorded model traces. */
     debugInspect: [z.boolean(), true],
-    /** Recorded calls listed in Activity, with their filters and cost. */
+    /** Recorded model traces listed in Activity, with their filters and cost. */
     debugActivity: [z.boolean(), true],
     /** The composer's routing disclosure for a new thread. */
     debugComposer: [z.boolean(), true],
-    /** Raw agent output and syntax diagnosis on assistant replies. */
-    debugReplies: [z.boolean(), true],
     /** The Workstreams debug section in a thread's Info tab and context card. */
     debugThreadInfo: [z.boolean(), true],
     /**

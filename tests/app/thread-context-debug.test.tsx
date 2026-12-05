@@ -148,14 +148,9 @@ it("shows classification facts, full-width clamped Goal and Digest, and header a
     "The thread evaluates the Workstreams plugin's tidy suggestions across models.",
   );
 
-  // Header trailing actions carry inspect-latest-trace and debug-thread buttons.
-  const head = slot.getByTestId("bb-section-head");
-  expect(
-    within(head).getByRole("button", { name: "Inspect latest analysis trace" }),
-  ).toBeTruthy();
-  expect(
-    within(head).getByRole("button", { name: "Debug this in a new thread" }),
-  ).toBeTruthy();
+  // Labeled action buttons carry Inspect trace and Debug thread inside the pane.
+  expect(slot.getByRole("button", { name: "Inspect trace" })).toBeTruthy();
+  expect(slot.getByRole("button", { name: "Debug thread" })).toBeTruthy();
 
   // Context card prose rows start clamped to 2 lines without a chevron and expand on click.
   const goalBtn = slot.getByRole("button", { name: /Goal/ });
@@ -211,15 +206,12 @@ it("renders Goal and Digest expanded in full in the Info tab", async () => {
   const alert = within(section).getByRole("alert");
   expect(alert.textContent).toContain("Unknown workstream ws_bad");
 
-  // Without analysis.traceId, only the debug-thread button renders in header trailing.
-  const head = within(section).getByTestId("bb-section-head");
+  // Without analysis.traceId, only the Debug thread action button renders.
   expect(
-    within(head).queryByRole("button", {
-      name: "Inspect latest analysis trace",
-    }),
+    within(section).queryByRole("button", { name: "Inspect trace" }),
   ).toBeNull();
   expect(
-    within(head).getByRole("button", { name: "Debug this in a new thread" }),
+    within(section).getByRole("button", { name: "Debug thread" }),
   ).toBeTruthy();
 });
 

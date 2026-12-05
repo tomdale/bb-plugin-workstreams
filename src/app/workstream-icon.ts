@@ -38,3 +38,6 @@ export const GIT_COMMIT_ICON = "workstreams/git-commit";
 
 /** A viewfinder mark for clipping a screenshot of the current BB window. */
 export const CROP_ICON = "workstreams/crop";
+
+/** A waveform mark for inspecting recorded model traces. */
+export const TRACE_ICON = "workstreams/trace";

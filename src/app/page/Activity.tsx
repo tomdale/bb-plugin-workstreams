@@ -145,12 +145,12 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
                 Technical details
               </summary>
               {entry.traceIds?.length ? (
-                <div className="mt-2 flex items-center gap-1">
-                  <span>Inspect supporting model traces</span>
+                <div className="mt-2 flex items-center gap-2">
                   <InspectButton
                     target={{ link: { kind: "entry", ref: entry.id } }}
                     title={`Model traces behind: ${entry.rationale}`}
-                    label="Inspect the model traces behind this change"
+                    label="Inspect supporting model traces"
+                    text="Inspect traces"
                   />
                 </div>
               ) : null}
@@ -202,14 +202,16 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
             Undo
           </button>
         ) : null}
-        <DebugThreadButton
-          subject={activityEntrySubject(
-            entry,
-            ACTION_LABEL[entry.action],
-            SOURCE_LABEL[entry.source],
-            ENTRY_STATUS[entry.status].label,
-          )}
-        />
+        <span className="flex w-0 shrink-0 items-center overflow-hidden opacity-0 transition-opacity group-hover/entry:w-auto group-hover/entry:opacity-100 group-focus-within/entry:w-auto group-focus-within/entry:opacity-100">
+          <DebugThreadButton
+            subject={activityEntrySubject(
+              entry,
+              ACTION_LABEL[entry.action],
+              SOURCE_LABEL[entry.source],
+              ENTRY_STATUS[entry.status].label,
+            )}
+          />
+        </span>
       </span>
     </li>
   );
@@ -481,10 +483,10 @@ export function Activity({
           />
           <div className="mt-2 grid grid-cols-1 items-center gap-3 sm:flex sm:flex-wrap">
             <SelectField<TraceKind | "">
-              label="Filter by model call kind"
+              label="Filter by trace kind"
               value={callKind}
               options={[
-                { value: "", label: "All model call kinds" },
+                { value: "", label: "All trace kinds" },
                 ...TRACE_KINDS.map((kind) => ({
                   value: kind,
                   label: TRACE_KIND_TITLE[kind],

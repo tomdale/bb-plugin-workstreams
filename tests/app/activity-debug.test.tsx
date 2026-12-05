@@ -57,7 +57,7 @@ it("distinguishes an empty server-filtered trace result from an empty log", asyn
   });
   await slot.findByText("No activity yet.");
   chooseOption(
-    await slot.findByRole("combobox", { name: "Filter by model call kind" }),
+    await slot.findByRole("combobox", { name: "Filter by trace kind" }),
     "New thread",
   );
   expect(await slot.findByText("No matching activity.")).toBeTruthy();
@@ -122,7 +122,7 @@ it("filters internal calls, exposes metadata and event internals, and opens the 
   fireEvent.click(
     // Debug mode arrives with the asynchronously loaded preferences.
     await within(callRow).findByRole("button", {
-      name: "Inspect this model call",
+      name: "Inspect trace",
     }),
   );
   const pane = await within(document.body).findByRole("dialog");
@@ -137,7 +137,7 @@ it("filters internal calls, exposes metadata and event internals, and opens the 
   expect(slot.getByText("bad")).toBeTruthy();
   expect(slot.getByText("1 model traces shown · $0.0100")).toBeTruthy();
   chooseOption(
-    slot.getByRole("combobox", { name: "Filter by model call kind" }),
+    slot.getByRole("combobox", { name: "Filter by trace kind" }),
     "New thread",
   );
   expect(await slot.findByText("bad")).toBeTruthy();
@@ -201,7 +201,7 @@ it("connects pagination, realtime, filter changes, and unmount to the loader", a
   expect(load).not.toHaveBeenCalled();
   cancel.mockClear();
   chooseOption(
-    slot.getByRole("combobox", { name: "Filter by model call kind" }),
+    slot.getByRole("combobox", { name: "Filter by trace kind" }),
     "New thread",
   );
   await waitFor(() =>

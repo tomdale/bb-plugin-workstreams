@@ -20,6 +20,8 @@ import type { Preview } from "../../server/preview.ts";
 import { Code, json, smallButton } from "../debug/Inspector.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { draftSubject } from "../debug/subjects.ts";
+import { Hint } from "../Hint.tsx";
+import { TRACE_ICON } from "../workstream-icon.ts";
 import { previewFailure, type NewWork } from "./new-work.ts";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -108,7 +110,7 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
   return (
     <details className="ws-new-work-debug group/debug mt-3 rounded-lg border border-dashed border-border">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
-        <Icon name="Bug" aria-hidden className="size-3.5 shrink-0" />
+        <Icon name={TRACE_ICON} aria-hidden className="size-3.5 shrink-0" />
         <span className="font-medium">Debug</span>
         <span className="min-w-0 flex-1 truncate">
           {failure ?? (decision ? decisionTarget(decision) : "No preview yet")}
@@ -146,16 +148,16 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
         )}
         {decision && !traceId ? (
           <p className="mt-3 text-muted-foreground">
-            No model call was recorded: the preview needed none, or recording
+            No model trace was recorded: the preview needed none, or recording
             was off when it ran.
           </p>
         ) : null}
         {traceId && !loaded ? (
-          <p className="mt-3 text-muted-foreground">Loading the model call…</p>
+          <p className="mt-3 text-muted-foreground">Loading the model trace…</p>
         ) : null}
         {loaded && !trace ? (
           <p className="mt-3 text-muted-foreground">
-            {loaded.error ?? "This model call is no longer stored."}
+            {loaded.error ?? "This model trace is no longer stored."}
           </p>
         ) : null}
         {trace ? (
@@ -221,22 +223,23 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
           {decision ? (
             <DebugThreadButton
               subject={draftSubject(decision, state.text)}
-              className="size-7"
+              text="Debug in new thread"
             />
           ) : null}
-          <button
-            type="button"
-            onClick={() => void copy()}
-            title="Copies the preview, model call, composer state and activity as JSON"
-            className={smallButton}
-          >
-            <Icon
-              name={copied ? "Check" : "Copy"}
-              aria-hidden
-              className="size-3.5"
-            />
-            {copied ? "Copied" : "Copy diagnostics"}
-          </button>
+          <Hint label="Copies the preview, model trace, composer state, and activity as JSON">
+            <button
+              type="button"
+              onClick={() => void copy()}
+              className={smallButton}
+            >
+              <Icon
+                name={copied ? "Check" : "Copy"}
+                aria-hidden
+                className="size-3.5"
+              />
+              {copied ? "Copied" : "Copy diagnostics"}
+            </button>
+          </Hint>
         </div>
       </div>
     </details>

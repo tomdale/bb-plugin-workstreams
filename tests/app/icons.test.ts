@@ -8,6 +8,7 @@ import {
   PULL_REQUEST_ICON,
   SPARKLES_ICON,
   TAG_ICON,
+  TRACE_ICON,
   WORKSTREAM_ICON,
 } from "../../src/app/workstream-icon.ts";
 
@@ -31,6 +32,7 @@ describe("the plugin's declared icons", () => {
     ["pr-closed", PULL_REQUEST_ICON.closed],
     ["git-commit", GIT_COMMIT_ICON],
     ["crop", CROP_ICON],
+    ["trace", TRACE_ICON],
   ])("declares %s under the name the UI uses", (key, name) => {
     expect(name).toBe(`workstreams/${key}`);
     expect(declared[key]).toBeTruthy();

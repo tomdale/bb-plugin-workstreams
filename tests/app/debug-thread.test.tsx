@@ -101,7 +101,7 @@ it("stays out of the UI unless the debug UI shows it", async () => {
   narrowed.unmount();
   const on = mount({ debugUi: true, debugDiscuss: true });
   expect(
-    await screen.findByRole("button", { name: "Debug this in a new thread" }),
+    await screen.findByRole("button", { name: "Debug in new thread" }),
   ).toBeTruthy();
 });
 
@@ -109,7 +109,7 @@ it("starts a thread carrying the suggestion and its model call", async () => {
   const slot = mount({ debugUi: true, debugDiscuss: true });
   fireEvent.click(
     await screen.findByRole("button", {
-      name: "Debug this in a new thread",
+      name: "Debug in new thread",
     }),
   );
   await waitFor(() =>
@@ -140,7 +140,7 @@ it("reads the calls linked to an entry rather than a named id", async () => {
   );
   fireEvent.click(
     await screen.findByRole("button", {
-      name: "Debug this in a new thread",
+      name: "Debug in new thread",
     }),
   );
   await waitFor(() =>
@@ -165,7 +165,7 @@ it("says so when the thread cannot start, and opens nothing", async () => {
   });
   fireEvent.click(
     await screen.findByRole("button", {
-      name: "Debug this in a new thread",
+      name: "Debug in new thread",
     }),
   );
   await vi.waitFor(() =>
@@ -179,7 +179,7 @@ it("says so when the thread cannot start, and opens nothing", async () => {
 it("stops the click before the row around it hears it", async () => {
   const slot = mount({ debugUi: true, debugDiscuss: true });
   const button = await screen.findByRole("button", {
-    name: "Debug this in a new thread",
+    name: "Debug in new thread",
   });
   // Rows navigate or start a drag on the events a click is made of.
   const heard = vi.fn();

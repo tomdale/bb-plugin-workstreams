@@ -6,7 +6,7 @@
  * - Open parent: shown on child threads in BB's Open group.
  * - Move to workstream: switches between Automatic and any leaf workstream in
  *   BB's Organize group.
- * - Inspect model calls…: shown while the debug UI is on, in BB's Settings
+ * - Inspect model traces…: shown while the debug UI is on, in BB's Settings
  *   group, opening the app-wide trace inspector.
  * - Feedback: shown as a thread header button (`placement: "header"`) while
  *   the debug UI and feedback composer switch are on, opening the feedback
@@ -37,7 +37,7 @@ import {
 } from "../serverState.ts";
 import { useSidebarThreadsById } from "../useStableSidebarThreads.ts";
 import { isAutomaticWorkstream } from "./ThreadWorkstream.tsx";
-import { WORKSTREAM_ICON } from "../workstream-icon.ts";
+import { TRACE_ICON, WORKSTREAM_ICON } from "../workstream-icon.ts";
 
 /** The choice that hands a thread's workstream back to Workstreams. */
 export const AUTOMATIC_WORKSTREAM_CHOICE = "__automatic__";
@@ -174,8 +174,8 @@ export function inspectModelCallsThreadAction(
   if (!data.debug) return null;
   const title = data.listed.get(thread.id)?.displayTitle ?? thread.id;
   return {
-    label: "Inspect model calls…",
-    icon: "Bug",
+    label: "Inspect model traces…",
+    icon: TRACE_ICON,
     run: () => open(thread.id, title),
   };
 }
@@ -258,8 +258,8 @@ export function registerWorkstreamsThreadActions(app: {
     };
   const inspectModelCalls: PluginThreadActionRegistration<InspectActionData> = {
     id: "inspect-model-calls",
-    title: "Inspect model calls…",
-    icon: "Bug",
+    title: "Inspect model traces…",
+    icon: TRACE_ICON,
     group: experimental_THREAD_ACTION_GROUPS.settings,
     useData: useInspectActionData,
     item: ({ thread, data }) => inspectModelCallsThreadAction(thread, data),

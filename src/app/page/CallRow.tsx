@@ -274,14 +274,17 @@ export const CallRow = memo(function CallRow({
               ))}
             </div>
           ) : null}
-          <div className="mt-2 flex items-center gap-1">
-            <span>Inspect prompt &amp; response</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <InspectButton
               target={{ traceIds: [trace.id] }}
               title={`${TRACE_KIND_TITLE[trace.kind]}: ${trace.label}`}
-              label="Inspect this model call"
+              label="Inspect this model trace"
+              text="Inspect trace"
             />
-            <DebugThreadButton subject={modelCallSubject(trace)} />
+            <DebugThreadButton
+              subject={modelCallSubject(trace)}
+              text="Debug in new thread"
+            />
           </div>
         </details>
       </div>

@@ -174,7 +174,7 @@ describe("Workstreams thread actions", () => {
     ).toBeNull();
   });
 
-  it("offers Inspect model calls… only while the debug UI is enabled", () => {
+  it("offers Inspect model traces… only while the debug UI is enabled", () => {
     const open = vi.fn();
     const listed = new Map([["t1", sidebarThread("t1", { title: "Task" })]]);
     expect(
@@ -189,7 +189,8 @@ describe("Workstreams thread actions", () => {
       { debug: true, listed },
       open,
     )!;
-    expect(action.label).toBe("Inspect model calls…");
+    expect(action.label).toBe("Inspect model traces…");
+    expect(action.icon).toBe("workstreams/trace");
     action.run({ requestRename: () => undefined });
     expect(open).toHaveBeenCalledWith("t1", "Task");
   });

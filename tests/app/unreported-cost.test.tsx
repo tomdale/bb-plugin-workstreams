@@ -93,7 +93,7 @@ it("shows a call's unreported cost as not reported, beside its tokens", async ()
   expect(input.nextElementSibling!.textContent).toBe("100");
 
   fireEvent.click(
-    await within(row).findByRole("button", { name: "Inspect this model call" }),
+    await within(row).findByRole("button", { name: "Inspect trace" }),
   );
   const pane = await within(document.body).findByRole("dialog");
   expect(
