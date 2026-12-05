@@ -815,4 +815,67 @@ No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/su
       reviewBeforeDiscussion: true,
     },
   },
+  {
+    id: "qa-explanatory-details",
+    description:
+      "Multi-part naming and control-behavior Q&A where row detail must preserve trigger conditions, unaffected scope enumeration, guideline rationale, and code references",
+    input: {
+      title: "Refining sync details panel",
+      goal: "Make the workspace sync details panel easier to understand.",
+      workstream: { name: "Dashboard", color: null },
+      workspaceRoot: "/workspace/acme-console",
+      userPrompt:
+        "should Quota error say Sync error?\nshould the heading use title case (Sync Details) or sentence case (Sync details)?\nclarify Eye vs. Bolt buttons in the header",
+      response: `### 1. Should "Quota error" say "Sync error"?
+
+Keep **Quota error**. \`sync.quotaError\` (\`src/sync/limits.ts:88\`, \`src/server/sync.ts:214\`) is set only when a workspace hits a plan quota limit (seat cap, webhook limit, or daily event ceiling), while the rest of the sync (member list, roles, billing tier, audit cursor) still succeeded. Calling it "Sync error" would imply the entire sync run failed; "Quota error" names the specific check that failed.
+
+### 2. Sentence case (\`Sync details\`) vs. title case (\`Sync Details\`)
+
+Use **sentence case** (\`Sync details\`). The inspector sidebar uses sentence case across neighboring panels (\`Connected repos\`, \`Recent runs\`, \`Webhook secrets\`), and \`docs/ui-style-guide.md\` mandates sentence-case section headings.
+
+### 3. Eye button vs. Bolt button
+
+Both sit as bare icons in the panel header even though one is read-only and the other mutates remote state:
+
+- **Eye (\`PayloadDrawerButton\`):** Read-only local inspection. Opens the \`PayloadDrawer\` side panel on the current page showing the raw JSON payload, headers, and diff for \`sync.lastRunId\`. Makes no API requests.
+- **Bolt (\`ForceResyncButton\`):** Triggers a live full resync against the upstream provider API, consumes the workspace's hourly rate-limit budget, and redirects to the live run log.
+
+Two options to separate them clearly:
+
+1. **Header overflow menu:** Replace both bare icons with a single \`More\` menu listing **Inspect last payload** and **Run full resync**.
+2. **Keep Eye inline, label Bolt:** Leave Eye as a one-click read-only button in the header and move **Run full resync** to an explicit labeled button in the panel footer.`,
+      recap: {
+        state: "complete",
+        headline: "Answered sync panel naming and Eye vs Bolt questions",
+        latest: [
+          "Confirmed Quota error matches quota-only rejection and sentence case matches the style guide",
+          "Explained Eye (read-only payload drawer) vs Bolt (live API resync) and proposed two layouts",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [
+          "Use overflow menu: Replace Eye and Bolt with a labeled More menu",
+          "Label resync button: Keep Eye in the header and move Run full resync to the footer",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      requiredOpenModule: {
+        types: ["rows"],
+        mustContainAny: [
+          ["seat cap"],
+          ["webhook limit"],
+          ["daily event ceiling", "event ceiling"],
+          ["member list"],
+          ["billing tier"],
+          ["quotaError", "limits.ts"],
+          ["ui-style-guide.md", "style guide"],
+        ],
+      },
+      forbidModuleTypes: ["findings"],
+    },
+  },
 ];
