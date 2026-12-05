@@ -1,11 +1,37 @@
 // @vitest-environment jsdom
+/**
+ * Static and runtime lints for typing performance across `src/app/`.
+ *
+ * 1. Every textarea in `src/app/` renders through `DraftTextarea` (never raw
+ *    `<textarea>`), avoiding React's `defaultValue` rewrites that mutate
+ *    `childList` on every keystroke inside BB's thread DOM.
+ * 2. Heavy SDK code viewers (`Diff`, `SourceCode`) never receive inline object
+ *    literals for `experimental_fullFileContents` or `highlightedLines`, which
+ *    invalidate memoization on unrelated re-renders.
+ * 3. CSS under `src/app/` never pairs an ancestor `:has()` with a universal or
+ *    unattached `:not()` subject (`:has(...) > *`, `:has(...) > :not(...)`,
+ *    `:has(...) *`, `:has(...) :not(...)`) or uses an unscoped structural tag
+ *    (`section:has(...)`, `div:has(...)`), which makes Blink invalidate the
+ *    enclosing thread container on DOM edits.
+ */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { DraftTextarea } from "../../src/app/DraftTextarea.tsx";
 
-const APP_ROOT = resolve(__dirname, "../../src/app");
+const ROOT = resolve(__dirname, "../..");
+const APP_ROOT = join(ROOT, "src/app");
+
+interface LintFinding {
+  file: string;
+  line: number;
+  rule: string;
+  snippet: string;
+}
+
+const BARE_STRUCTURAL_TAG = /^(?:section|div|article|main|form|ul|li)$/i;
+const UNIVERSAL_AFTER_HAS = /^(?:\s*[>+~]\s*|\s+)(?:\*|:not\()/;
 
 function walk(dir: string, ext: string): string[] {
   const out: string[] = [];
@@ -17,33 +43,187 @@ function walk(dir: string, ext: string): string[] {
   return out;
 }
 
+/** Replaces comments with spaces while keeping line numbers intact. */
+function stripComments(source: string): string {
+  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(
+      /(^|[^:"'`\\])\/\/[^\n]*/g,
+      (match, lead: string) => lead + blank(match.slice(lead.length)),
+    );
+}
+
+function lineAt(source: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i += 1) {
+    if (source.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function lintTsxSource(file: string, rawSource: string): LintFinding[] {
+  const findings: LintFinding[] = [];
+  const source = stripComments(rawSource);
+
+  if (file !== "src/app/DraftTextarea.tsx") {
+    for (const match of source.matchAll(/<textarea\b/g)) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: "raw <textarea> (use DraftTextarea)",
+        snippet: match[0],
+      });
+    }
+  }
+
+  for (const match of source.matchAll(
+    /\b(?:experimental_fullFileContents|highlightedLines)\s*=\s*\{\s*\{/g,
+  )) {
+    findings.push({
+      file,
+      line: lineAt(source, match.index),
+      rule: "inline object literal on heavy code viewer prop (memoize with useMemo)",
+      snippet: match[0].replace(/\s+/g, " "),
+    });
+  }
+
+  return findings;
+}
+
+function lintCssSource(file: string, rawCss: string): LintFinding[] {
+  const findings: LintFinding[] = [];
+  const css = stripComments(rawCss);
+  let pos = 0;
+
+  while (pos < css.length) {
+    const start = css.indexOf(":has(", pos);
+    if (start < 0) break;
+
+    // Walk balanced parentheses to find the matching `)` of `:has(...)`.
+    let depth = 1;
+    let cursor = start + 5;
+    while (cursor < css.length && depth > 0) {
+      const ch = css[cursor];
+      if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+      cursor += 1;
+    }
+    const after = css.slice(cursor);
+    const universalMatch = UNIVERSAL_AFTER_HAS.exec(after);
+    if (universalMatch) {
+      findings.push({
+        file,
+        line: lineAt(css, start),
+        rule: "ancestor :has() with universal or negated child subject",
+        snippet: `${css.slice(start, cursor)}${universalMatch[0]}`.replace(
+          /\s+/g,
+          " ",
+        ),
+      });
+    }
+
+    // Find the start of this selector (after previous `{`, `}`, `,`, or `;`).
+    let selStart = start - 1;
+    while (selStart >= 0 && !/[{},;]/.test(css[selStart]!)) selStart -= 1;
+    const prefix = css.slice(selStart + 1, start).trim();
+    if (BARE_STRUCTURAL_TAG.test(prefix)) {
+      findings.push({
+        file,
+        line: lineAt(css, start),
+        rule: "unscoped bare structural tag :has()",
+        snippet: `${prefix}:has(...)`,
+      });
+    }
+
+    pos = start + 5;
+  }
+
+  return findings;
+}
+
+function formatFinding(f: LintFinding): string {
+  return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
+}
+
 afterEach(cleanup);
 
-describe("typing performance invariants", () => {
-  it("uses DraftTextarea instead of raw <textarea> across src/app", () => {
-    const offenders: string[] = [];
-    for (const file of walk(APP_ROOT, ".tsx")) {
-      const rel = relative(APP_ROOT, file);
-      if (rel === "DraftTextarea.tsx") continue;
-      const source = readFileSync(file, "utf8");
-      if (/<textarea\b/.test(source)) offenders.push(rel);
+describe("typing performance lint", () => {
+  it("uses DraftTextarea and memoized code viewer props across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, ".tsx")) {
+      findings.push(
+        ...lintTsxSource(relative(ROOT, full), readFileSync(full, "utf8")),
+      );
     }
-    expect(offenders).toEqual([]);
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("avoids CSS :has() selectors that invalidate whole thread subtrees on edits", () => {
-    const universalOffenders: string[] = [];
-    const bareSectionOffenders: string[] = [];
-    for (const file of walk(APP_ROOT, ".css")) {
-      const rel = relative(APP_ROOT, file);
-      const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      if (/:has\([^)]*\)\s*>\s*(?:\*|:not\()/.test(css))
-        universalOffenders.push(rel);
-      if (/(?:^|[},])\s*section:has\(/.test(css))
-        bareSectionOffenders.push(rel);
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, ".css")) {
+      findings.push(
+        ...lintCssSource(relative(ROOT, full), readFileSync(full, "utf8")),
+      );
     }
-    expect(universalOffenders).toEqual([]);
-    expect(bareSectionOffenders).toEqual([]);
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("catches each kind of typing-performance violation", () => {
+    const tsxHits = lintTsxSource(
+      "src/app/Example.tsx",
+      [
+        "/* <textarea> in a comment is ignored */",
+        "<textarea value={text} onChange={onChange} />",
+        "<Diff patch={p} experimental_fullFileContents={{ old, new: next }} />",
+        "<SourceCode content={c} highlightedLines={{ start, end }} />",
+      ].join("\n"),
+    );
+    expect(tsxHits.map((f) => `${f.line}:${f.rule}`)).toEqual([
+      "2:raw <textarea> (use DraftTextarea)",
+      "3:inline object literal on heavy code viewer prop (memoize with useMemo)",
+      "4:inline object literal on heavy code viewer prop (memoize with useMemo)",
+    ]);
+
+    const cssHits = lintCssSource(
+      "src/app/example.css",
+      [
+        "/* [data-app-composer]:has(.x) > :not(:last-child) in comment is ignored */",
+        "[data-app-composer]:has(.ws-composer-crown) > :not(:last-child) { margin: 0; }",
+        "[data-panel]:has(> :is(.a, .b)) > * { color: red; }",
+        "section:has(> [data-bb-plugin-root] > [data-ws-home]) { display: none; }",
+      ].join("\n"),
+    );
+    expect(cssHits.map((f) => `${f.line}:${f.rule}`)).toEqual([
+      "2:ancestor :has() with universal or negated child subject",
+      "3:ancestor :has() with universal or negated child subject",
+      "4:unscoped bare structural tag :has()",
+    ]);
+  });
+
+  it("allows DraftTextarea, memoized viewer props, and scoped :has() selectors", () => {
+    expect(
+      lintTsxSource(
+        "src/app/Example.tsx",
+        [
+          "<DraftTextarea value={text} onChange={onChange} />",
+          "<Diff patch={p} experimental_fullFileContents={memoized} />",
+          "<SourceCode content={c} highlightedLines={range} />",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+
+    expect(
+      lintCssSource(
+        "src/app/example.css",
+        [
+          "[data-app-composer] > div:has(.ws-composer-crown) { margin-bottom: 0; }",
+          '[data-testid="plugin-homepage-sections"] > section:has(> [data-bb-plugin-root]) { display: none; }',
+          '[data-testid="plugin-homepage-sections"]:has(> section):not(:has(> section + section)) { display: none; }',
+          "section[data-testid='plugin-interaction-shell']:has(.ws-question-portaled) { display: none; }",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
   });
 
   it("DraftTextarea avoids childList mutations during typing and syncs programmatic updates", () => {

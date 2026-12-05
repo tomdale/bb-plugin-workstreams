@@ -78,11 +78,11 @@ and memoize sibling `Markdown`, `Diff`, and `SourceCode` subtrees. In CSS under
 class subject, never a universal or negated child subject (`:has(...) > *`,
 `:has(...) > :not(...)`) or an unscoped tag (`section:has(...)`), which makes
 Blink invalidate the enclosing thread container on DOM edits.
-`tests/app/typing-invariants.test.tsx` enforces the textarea and `:has()`
-selector rules.
+`tests/app/typing-invariants.test.tsx` (run by `npm run lint`) enforces the
+textarea, code-viewer prop, and `:has()` selector rules.
 
-Checks (repository root): `npm ci`, `npm run typecheck`, `npm test`,
-`npm run build`, `npx prettier --check <changed files>`, then
+Checks (repository root): `npm ci`, `npm run lint`, `npm run typecheck`,
+`npm test`, `npm run build`, `npx prettier --check <changed files>`, then
 `scripts/bb-plugin-smoke <checkout>`, which activates the build in a throwaway
 BB server. A change under `stream-deck/` or to `src/domain/streamDeck.ts` also
 runs, in `stream-deck/`: `npm ci`, `npm run typecheck`, `npm test`,
