@@ -136,17 +136,275 @@ function inRange(line: number | null, range: LineRange | null): boolean {
   );
 }
 
-/** Scrolls the highlighted line of a plain viewer into its box. */
-function useRevealLine(range: LineRange | null) {
+const MAX_REVEAL_FRAMES = 40;
+const ESTIMATED_LINE_HEIGHT = 18;
+const ESTIMATED_TOP_PADDING = 16;
+
+function searchRoots(container: HTMLElement): ParentNode[] {
+  const roots: ParentNode[] = [container];
+  for (const host of container.querySelectorAll("diffs-container")) {
+    if (host.shadowRoot) roots.push(host.shadowRoot);
+  }
+  return roots;
+}
+
+function findCodeScroller(container: HTMLElement): HTMLElement {
+  const viewport = container.querySelector<HTMLElement>(
+    "[data-bb-source-code-viewport]",
+  );
+  if (viewport && viewport.scrollHeight > viewport.clientHeight + 1) {
+    return viewport;
+  }
+  return container;
+}
+
+function findFileLine(roots: ParentNode[], line: number): HTMLElement | null {
+  for (const root of roots) {
+    for (const el of root.querySelectorAll(`[data-line="${line}"]`)) {
+      if (el instanceof HTMLElement && el.dataset.lineIndex !== undefined) {
+        return el;
+      }
+    }
+  }
+  for (const root of roots) {
+    for (const el of root.querySelectorAll(`[data-line="${line}"]`)) {
+      if (el instanceof HTMLElement) return el;
+    }
+  }
+  return null;
+}
+
+function diffLineMatchesSide(el: HTMLElement, side: PrReviewSide): boolean {
+  const lineType = el.dataset.lineType;
+  if (side === "LEFT") {
+    if (lineType === "change-addition") return false;
+    if (el.closest("[data-additions]") && !el.closest("[data-deletions]"))
+      return false;
+    return true;
+  }
+  if (lineType === "change-deletion") return false;
+  if (el.closest("[data-deletions]") && !el.closest("[data-additions]"))
+    return false;
+  return true;
+}
+
+function findDiffLine(
+  roots: ParentNode[],
+  line: number,
+  side: PrReviewSide,
+): HTMLElement | null {
+  let fallback: HTMLElement | null = null;
+  for (const root of roots) {
+    for (const el of root.querySelectorAll(`[data-line="${line}"]`)) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (!diffLineMatchesSide(el, side)) continue;
+      if (el.dataset.lineIndex !== undefined) return el;
+      fallback ??= el;
+    }
+  }
+  return fallback;
+}
+
+function renderedLineBounds(roots: ParentNode[]): {
+  firstLine: number;
+  firstTop: number;
+  lastLine: number;
+  lastBottom: number;
+  lineHeight: number;
+} | null {
+  let firstLine = Infinity;
+  let firstTop = 0;
+  let lastLine = -Infinity;
+  let lastBottom = 0;
+  let sampleHeight = 0;
+  for (const root of roots) {
+    for (const el of root.querySelectorAll("[data-line][data-line-index]")) {
+      if (!(el instanceof HTMLElement)) continue;
+      const line = Number(el.dataset.line);
+      if (!Number.isFinite(line)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height <= 0) continue;
+      if (sampleHeight === 0) sampleHeight = rect.height;
+      if (line < firstLine) {
+        firstLine = line;
+        firstTop = rect.top;
+      }
+      if (line > lastLine) {
+        lastLine = line;
+        lastBottom = rect.bottom;
+      }
+    }
+  }
+  if (!Number.isFinite(firstLine)) return null;
+  const lineHeight =
+    lastLine > firstLine
+      ? (lastBottom - firstTop) / (lastLine - firstLine + 1)
+      : sampleHeight || ESTIMATED_LINE_HEIGHT;
+  return {
+    firstLine,
+    firstTop,
+    lastLine,
+    lastBottom,
+    lineHeight: lineHeight > 0 ? lineHeight : ESTIMATED_LINE_HEIGHT,
+  };
+}
+
+function estimateScrollToFileLine(
+  scroller: HTMLElement,
+  roots: ParentNode[],
+  targetLine: number,
+) {
+  const scrollerRect = scroller.getBoundingClientRect();
+  if (scrollerRect.height <= 0) return;
+  const halfViewport = scrollerRect.height / 2;
+  const bounds = renderedLineBounds(roots);
+  if (!bounds) {
+    const estimatedY =
+      ESTIMATED_TOP_PADDING + (targetLine - 1) * ESTIMATED_LINE_HEIGHT;
+    scroller.scrollTop = Math.max(0, estimatedY - halfViewport);
+    return;
+  }
+  if (targetLine > bounds.lastLine) {
+    const delta =
+      bounds.lastBottom -
+      scrollerRect.top +
+      (targetLine - bounds.lastLine - 1) * bounds.lineHeight -
+      halfViewport;
+    scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
+  } else if (targetLine < bounds.firstLine) {
+    const delta =
+      scrollerRect.top -
+      bounds.firstTop +
+      (bounds.firstLine - targetLine) * bounds.lineHeight +
+      halfViewport;
+    scroller.scrollTop = Math.max(0, scroller.scrollTop - delta);
+  }
+}
+
+/**
+ * Scrolls `scroller` so the target line range is comfortably visible. Leaves
+ * the scroll position alone when the range already has breathing room inside
+ * the viewport so hovering nearby trace steps does not jump the code around.
+ * Returns `false` when the element is not laid out yet.
+ */
+export function scrollElementsIntoView(
+  scroller: HTMLElement,
+  startEl: HTMLElement,
+  endEl: HTMLElement | null,
+): boolean {
+  const scrollerRect = scroller.getBoundingClientRect();
+  const startRect = startEl.getBoundingClientRect();
+  if (scrollerRect.height <= 0 || startRect.height <= 0) return false;
+  const endRect = endEl ? endEl.getBoundingClientRect() : startRect;
+  const top = Math.min(startRect.top, endRect.top);
+  const bottom = Math.max(startRect.bottom, endRect.bottom);
+  const comfortMargin = Math.min(scrollerRect.height * 0.15, 48);
+
+  if (
+    top >= scrollerRect.top + comfortMargin &&
+    bottom <= scrollerRect.bottom - comfortMargin
+  ) {
+    return true;
+  }
+
+  const rangeHeight = bottom - top;
+  let delta: number;
+  if (rangeHeight <= scrollerRect.height - comfortMargin * 2) {
+    const rangeCenter = (top + bottom) / 2;
+    const viewportCenter = scrollerRect.top + scrollerRect.height / 2;
+    delta = rangeCenter - viewportCenter;
+  } else {
+    const targetTop = scrollerRect.top + Math.min(scrollerRect.height / 4, 72);
+    delta = top - targetTop;
+  }
+
+  const rawNext = Math.max(0, scroller.scrollTop + delta);
+  const maxScrollTop = scroller.scrollHeight - scroller.clientHeight;
+  scroller.scrollTop =
+    maxScrollTop > 0 ? Math.min(maxScrollTop, rawNext) : rawNext;
+  return true;
+}
+
+/**
+ * Reveals the active line range inside BB's host `SourceCode` and `Diff`
+ * viewers. BB's `PluginSourceCode` wrapper omits `scrollToHighlightedLines`,
+ * and both viewers render lines asynchronously inside a `diffs-container`
+ * shadow root (with virtualization for long files), so this polls animation
+ * frames until the target line mounts and centers it in the scrollport.
+ */
+function useRevealHostLine({
+  enabled,
+  mode,
+  side,
+  range,
+  shownPath,
+  contentKey,
+}: {
+  enabled: boolean;
+  mode: CodeView;
+  side: PrReviewSide;
+  range: LineRange | null;
+  shownPath: string;
+  contentKey: string | null;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!enabled || !range || range.start < 1) return;
+    let frame: number | null = null;
+    let attempts = 0;
+
+    const reveal = () => {
+      frame = null;
+      const container = ref.current;
+      if (!container) return;
+      const scroller = findCodeScroller(container);
+      const roots = searchRoots(container);
+      const startEl =
+        mode === "diff"
+          ? findDiffLine(roots, range.start, side)
+          : findFileLine(roots, range.start);
+      if (startEl) {
+        const endEl =
+          range.end !== range.start
+            ? mode === "diff"
+              ? findDiffLine(roots, range.end, side)
+              : findFileLine(roots, range.end)
+            : null;
+        if (scrollElementsIntoView(scroller, startEl, endEl)) return;
+      } else if (mode === "file") {
+        estimateScrollToFileLine(scroller, roots, range.start);
+      }
+      attempts += 1;
+      if (attempts < MAX_REVEAL_FRAMES) {
+        frame = window.requestAnimationFrame(reveal);
+      }
+    };
+
+    reveal();
+    return () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, [enabled, mode, side, range, shownPath, contentKey]);
+  return ref;
+}
+
+/** Scrolls the highlighted line range of a plain viewer into its box. */
+function useRevealLine(range: LineRange | null, contentKey: string) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box || !range) return;
-    const line = box.querySelector<HTMLElement>("[data-ws-highlighted]");
-    if (!line) return;
-    const top = line.offsetTop - box.clientHeight / 3;
+    const highlighted = box.querySelectorAll<HTMLElement>(
+      "[data-ws-highlighted]",
+    );
+    const startEl = highlighted[0];
+    if (!startEl) return;
+    const endEl =
+      highlighted.length > 1 ? highlighted[highlighted.length - 1]! : null;
+    if (scrollElementsIntoView(box, startEl, endEl)) return;
+    const top = startEl.offsetTop - box.offsetTop - box.clientHeight / 3;
     box.scrollTop = Math.max(0, top);
-  }, [range?.start, range?.end]);
+  }, [range, contentKey]);
   return ref;
 }
 
@@ -162,7 +420,7 @@ function PlainDiff({
   className: string;
 }) {
   const lines = useMemo(() => parsePatch(patch), [patch]);
-  const ref = useRevealLine(highlight);
+  const ref = useRevealLine(highlight, patch);
   return (
     <div ref={ref} className={cn("overflow-auto", className)}>
       <pre className={PLAIN_CODE_CLASS}>
@@ -228,7 +486,7 @@ function PlainFile({
   className: string;
 }) {
   const lines = useMemo(() => fileLines(content), [content]);
-  const ref = useRevealLine(highlight);
+  const ref = useRevealLine(highlight, content);
   return (
     <div ref={ref} className={cn("overflow-auto", className)}>
       <pre className={PLAIN_CODE_CLASS}>
@@ -393,6 +651,26 @@ export const FindingCode = memo(function FindingCode({
         : undefined,
     [shownPath, oldContent, newContent],
   );
+  const showingHostDiff = Boolean(
+    shownCode &&
+    activeView === "diff" &&
+    shownCode.patch &&
+    hostProvides("experimental_Diff"),
+  );
+  const showingHostFile = Boolean(
+    shownCode &&
+    !(activeView === "diff" && shownCode.patch) &&
+    content !== null &&
+    hostProvides("experimental_SourceCode"),
+  );
+  const hostViewerRef = useRevealHostLine({
+    enabled: showingHostDiff || showingHostFile,
+    mode: showingHostDiff ? "diff" : "file",
+    side,
+    range,
+    shownPath,
+    contentKey: showingHostDiff ? (shownCode?.patch ?? null) : content,
+  });
 
   let body: ReactNode;
   if (!shownCode) {
@@ -419,7 +697,11 @@ export const FindingCode = memo(function FindingCode({
     );
   } else if (activeView === "diff" && shownCode.patch) {
     body = hostProvides("experimental_Diff") ? (
-      <div className={cn("min-w-0 overflow-auto", heightClass)}>
+      <div
+        key="diff"
+        ref={hostViewerRef}
+        className={cn("min-w-0 overflow-auto", heightClass)}
+      >
         <Diff
           patch={shownCode.patch}
           path={shownPath}
@@ -439,7 +721,11 @@ export const FindingCode = memo(function FindingCode({
     );
   } else if (content !== null) {
     body = hostProvides("experimental_SourceCode") ? (
-      <div className={cn("min-w-0 overflow-auto", heightClass)}>
+      <div
+        key="file"
+        ref={hostViewerRef}
+        className={cn("min-w-0 overflow-auto", heightClass)}
+      >
         <SourceCode
           content={content}
           path={shownPath}
