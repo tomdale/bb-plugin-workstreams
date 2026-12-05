@@ -269,6 +269,10 @@
   --ws-t-h2-lh: 1.25rem;
   --ws-t-h2-track: -0.01em;
 
+  --ws-t-lead-row-size: 0.9375rem;
+  --ws-t-lead-row-lh: 1.375rem;
+  --ws-t-lead-row-track: -0.01em;
+
   --ws-t-h3-size: 0.8125rem;
   --ws-t-h3-lh: 1.25rem;
   --ws-t-h3-track: 0em;
@@ -348,7 +352,24 @@
   --ws-track-kv-gap: var(--ws-space-4);
   --ws-track-kv-indent: var(--ws-space-4);
   --ws-track-kv-label-max: 6.5rem;
+  --ws-brief-margin: 8rem;
+  --ws-brief-gap: var(--ws-track-kv-gap);
+  --ws-brief-axis: calc(var(--ws-brief-margin) + var(--ws-brief-gap));
   --ws-hit-control: 1.75rem;
+
+  /* Softened Turn Brief semantic finding label tones (light theme). */
+  --ws-brief-tone-failed: oklch(
+    from var(--ws-failed-text) calc(l - 0.01) calc(c * 0.62) h
+  );
+  --ws-brief-tone-risk: oklch(
+    from var(--ws-needs-input-text) calc(l - 0.02) calc(c * 0.56) h
+  );
+  --ws-brief-tone-info: oklch(
+    from var(--ws-info-text) calc(l - 0.01) calc(c * 0.58) h
+  );
+  --ws-brief-tone-complete: oklch(
+    from var(--ws-complete-text) calc(l - 0.01) calc(c * 0.56) h
+  );
 
   /* Canonical widths and reading measures */
   --ws-measure-prose: 58ch;
@@ -464,6 +485,20 @@
   --ws-gh-check-done: #3fb950;
 
   --ws-brief-row-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+
+  /* Softened Turn Brief semantic finding label tones (dark theme). */
+  --ws-brief-tone-failed: oklch(
+    from var(--ws-failed-text) calc(l - 0.02) calc(c * 0.6) h
+  );
+  --ws-brief-tone-risk: oklch(
+    from var(--ws-needs-input-text) calc(l - 0.11) calc(c * 0.5) h
+  );
+  --ws-brief-tone-info: oklch(
+    from var(--ws-info-text) calc(l - 0.04) calc(c * 0.6) h
+  );
+  --ws-brief-tone-complete: oklch(
+    from var(--ws-complete-text) calc(l - 0.06) calc(c * 0.5) h
+  );
 }
 
 /* Workstream accent tint ladder: derived from a workstream's --ws-color-light

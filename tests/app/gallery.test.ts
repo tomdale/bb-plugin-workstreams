@@ -589,7 +589,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "[data-doc-findings] [data-ws-mark-row]",
         )) {
           const mark = row.querySelector(".ws-mark-row-mark > *");
-          const summary = row.querySelector(".ws-mark-row-body .ws-t-body");
+          const summary = row.querySelector(
+            ".ws-mark-row-body .ws-brief-finding-summary",
+          );
           const trailing = row.querySelector(".ws-mark-row-trailing > *");
           if (!mark || !summary) continue;
           const lineMid = firstLineMid(summary);
@@ -613,7 +615,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           // Narrow (<24rem) containers stack the label above the summary.
           if (row.getBoundingClientRect().width <= 384) continue;
           const label = row.querySelector("[data-doc-finding-label]");
-          const summary = row.querySelector(".ws-t-body");
+          const summary = row.querySelector(".ws-brief-finding-summary");
           const trailing =
             row.getAttribute("data-trailing") === "true"
               ? row.lastElementChild
@@ -629,6 +631,8 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             : null;
           out.push({
             kind: "label",
+            // 11px uppercase label is baseline-aligned to the 15px summary, so
+            // its vertical center sits within ~2.5px of the summary's midpoint.
             markDelta: Math.abs(labelMid - lineMid),
             trailingDelta:
               trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
@@ -643,7 +647,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         0,
       );
       for (const entry of offsets) {
-        expect(entry.markDelta).toBeLessThanOrEqual(1);
+        expect(entry.markDelta).toBeLessThanOrEqual(
+          entry.kind === "label" ? 3 : 1,
+        );
         expect(entry.trailingDelta).toBeLessThanOrEqual(1);
       }
     },
@@ -672,9 +678,12 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       await checksSummary.waitFor();
 
       let findingHoverBg: string | null = null;
-      for (const row of [gutterRow, markRow]) {
+      for (const [isGutter, row] of [
+        [true, gutterRow],
+        [false, markRow],
+      ] as const) {
         const before = await row.evaluate((el) => {
-          const summary = el.querySelector(".ws-t-body");
+          const summary = el.querySelector(".ws-brief-finding-summary");
           const chevron = el.querySelector('[aria-hidden="true"]:last-child');
           return {
             summaryColor: summary ? getComputedStyle(summary).color : null,
@@ -683,12 +692,14 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         });
         await row.hover();
         await page.waitForTimeout(160);
-        const after = await row.evaluate((el) => {
+        const after = await row.evaluate((el, gutter) => {
           const li = el.closest("li");
           const rowRect = el.getBoundingClientRect();
           const liRect = li?.getBoundingClientRect();
-          const cs = getComputedStyle(el);
-          const summary = el.querySelector(".ws-t-body");
+          const cs = gutter
+            ? getComputedStyle(el, "::after")
+            : getComputedStyle(el);
+          const summary = el.querySelector(".ws-brief-finding-summary");
           const chevron = el.querySelector('[aria-hidden="true"]:last-child');
           return {
             leftDelta: liRect ? Math.abs(rowRect.left - liRect.left) : 99,
@@ -698,13 +709,13 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             summaryColor: summary ? getComputedStyle(summary).color : null,
             chevronColor: chevron ? getComputedStyle(chevron).color : null,
           };
-        });
+        }, isGutter);
         expect(after.leftDelta).toBeLessThanOrEqual(1);
         expect(after.rightDelta).toBeLessThanOrEqual(1);
         expect(after.borderRadius).toBe("0px");
         expect(after.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         expect(after.summaryColor).toBe(before.summaryColor);
-        expect(after.chevronColor).toBe(after.summaryColor);
+        expect(after.chevronColor).not.toBe(before.chevronColor);
         findingHoverBg = after.backgroundColor;
       }
 
@@ -763,15 +774,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         };
         return {
           headline: px("[data-ws-brief] [data-doc-headline]"),
-          findingsTitle: px("[data-ws-brief] [data-doc-findings] > p"),
-          rowsTitle: px("[data-ws-brief] [data-doc-rows] > p"),
+          findingsTitle: px("[data-ws-brief] [data-doc-findings] .ws-t-h2"),
+          rowsTitle: px("[data-ws-brief] [data-doc-rows] .ws-t-h2"),
           comparisonTitle: px(
-            "[data-ws-brief] [data-doc-comparison] figcaption",
+            "[data-ws-brief] [data-doc-comparison] figcaption .ws-t-h2",
           ),
           lead: px("[data-ws-brief] [data-doc-lead]"),
           leadPoint: px("[data-ws-brief] [data-doc-lead-points] li"),
+          rowLead: px("[data-ws-brief] [data-doc-rows] .ws-brief-row-lead"),
           findingSummary: px(
-            "[data-ws-brief] [data-doc-findings] summary .ws-t-body",
+            "[data-ws-brief] [data-doc-findings] summary .ws-brief-finding-summary",
           ),
           findingGlance: px(
             "[data-ws-brief] [data-doc-findings] summary .ws-t-detail",
@@ -786,7 +798,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),
         };
       });
-      // Every role renders and obeys headline > module heading > body = detail = discussion > metadata label.
+      // Every role renders and obeys headline > module heading = row/finding leads > body = detail = discussion > margin labels.
       expect(Object.values(sizes).every((v) => typeof v === "number")).toBe(
         true,
       );
@@ -794,15 +806,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(sizes.findingsTitle).toBe(15);
       expect(sizes.rowsTitle).toBe(15);
       expect(sizes.comparisonTitle).toBe(15);
+      expect(sizes.rowLead).toBe(15);
+      expect(sizes.findingSummary).toBe(15);
       expect(sizes.lead).toBe(13);
       expect(sizes.leadPoint).toBe(13);
-      expect(sizes.findingSummary).toBe(13);
       expect(sizes.findingGlance).toBe(13);
       expect(sizes.tableCell).toBe(13);
       expect(sizes.discussionSummary).toBe(13);
       expect(sizes.verdictLabel).toBe(11);
-      expect(sizes.findingLabel).toBe(12);
-      expect(sizes.rowLabel).toBe(12);
+      expect(sizes.findingLabel).toBe(11);
+      expect(sizes.rowLabel).toBe(11);
       expect(sizes.tableHeader).toBe(12);
     },
     60_000,
@@ -831,8 +844,10 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           "[data-doc-headline]",
         );
         const uBodyHeading = unlabeled.querySelector<HTMLElement>(
-          "[data-doc-rows] > .ws-t-h2",
+          "[data-doc-rows] .ws-t-h2",
         );
+        const uRowValue =
+          unlabeled.querySelector<HTMLElement>("[data-doc-rows] dd");
         const lHeader = labeled.querySelector<HTMLElement>(
           "[data-doc-brief-header]",
         );
@@ -847,6 +862,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           !uHeader ||
           !uHeadline ||
           !uBodyHeading ||
+          !uRowValue ||
           !lHeader ||
           !lEyebrow ||
           !lHeadline ||
@@ -866,7 +882,8 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           borderRadius: ucs.borderRadius,
           briefLeft: unlabeled.getBoundingClientRect().left,
           headlineLeft: uHeadline.getBoundingClientRect().left,
-          bodyHeadingLeft: uBodyHeading.getBoundingClientRect().left,
+          bodyHeadingRight: uBodyHeading.getBoundingClientRect().right,
+          rowValueLeft: uRowValue.getBoundingClientRect().left,
           labeledTopBorder: parseFloat(lcs.borderTopWidth),
           labeledBottomBorder: parseFloat(lcs.borderBottomWidth),
           eyebrowTransform: ecs.textTransform,
@@ -883,11 +900,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(metrics!.unlabeledBottomBorder).toBe(1);
       expect(metrics!.unlabeledLeftBorder).toBe(0);
       expect(metrics!.borderRadius).toBe("0px");
+      // Margin gutter: masthead and row values share the 144px spine while the
+      // module heading hangs right-aligned in the 128px margin (16px gap).
       expect(
-        Math.abs(metrics!.headlineLeft - metrics!.briefLeft),
+        Math.abs(metrics!.headlineLeft - (metrics!.briefLeft + 144)),
       ).toBeLessThanOrEqual(1);
       expect(
-        Math.abs(metrics!.headlineLeft - metrics!.bodyHeadingLeft),
+        Math.abs(metrics!.headlineLeft - metrics!.rowValueLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(metrics!.headlineLeft - (metrics!.bodyHeadingRight + 16)),
       ).toBeLessThanOrEqual(1);
       expect(metrics!.labeledTopBorder).toBe(0);
       expect(metrics!.labeledBottomBorder).toBe(1);

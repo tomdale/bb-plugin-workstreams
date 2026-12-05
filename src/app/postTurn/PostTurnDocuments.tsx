@@ -880,6 +880,7 @@ function DocumentPanel({
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-post-turn=""
+      data-ws-has-brief={brief ? "" : undefined}
       // Briefs and plans align with BB's prose column (`px-2`).
       className={
         brief || isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-1 mb-2"
@@ -948,7 +949,9 @@ function DocumentPanel({
         {brief ? (
           <div
             className={
-              hasInlineForm ? "flex items-center pt-1" : "flex items-center"
+              hasInlineForm
+                ? "ws-brief-toggle-row flex items-center pt-1"
+                : "ws-brief-toggle-row flex items-center"
             }
           >
             <button

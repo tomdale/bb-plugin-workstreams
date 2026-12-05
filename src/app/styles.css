@@ -1854,14 +1854,12 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   );
 }
 
-/* Opening masthead for Turn Briefs: sits directly on BB's thread canvas so
-   the header aligns flush-left with every section below and opens one
-   continuous document instead of a detached card. A 2px top rule marks where
-   the brief starts after preceding timeline activity (extending from the right
-   edge of the inline uppercase eyebrow when one is present), and a subtle
-   bottom hairline separates the header block from body modules when modules
-   follow. Both rules draw from the workstream accent tint ladder when assigned. */
+/* Opening masthead for Turn Briefs: sits on the interior margin-gutter spine
+   (--ws-brief-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
+   bottom divider, boxed modules, and body values share one vertical axis while
+   module headings and labels hang right-aligned in the 8rem left margin. */
 .ws-brief-header {
+  margin-left: var(--ws-brief-axis);
   border-top: 2px solid
     var(
       --ws-accent-rule,
@@ -1885,18 +1883,211 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       color-mix(in oklab, var(--border) 65%, transparent)
     );
 }
-/* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm, and
-   divided modules (review, discussion) draw a symmetric hairline only when
-   separated from a preceding unboxed module — never right below the header
-   divider or immediately after a bordered box (checks, excerpt, warning
-   caveat, slack, pull request). */
-.ws-brief-body > [data-brief-divided]:not(:first-child) {
+/* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm.
+   Non-gutter children (Checks, Excerpt, Caveat, Discussion, Slack, PR,
+   artifacts, trailing commits) sit on the margin-gutter spine, while gutter
+   modules (Rows, Findings, Review, titled Lists/Tables/Images/Links) hang
+   their right-aligned headings and labels in the 8rem left margin. */
+[data-ws-brief] .ws-brief-body > :not([data-brief-gutter]) {
+  margin-left: var(--ws-brief-axis);
+}
+.ws-brief-body
+  > [data-brief-divided]:not([data-brief-gutter]):not(:first-child) {
   border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   padding-top: var(--ws-gap-module);
 }
-.ws-brief-body > [data-brief-boxed] + [data-brief-divided] {
+.ws-brief-body
+  > [data-brief-boxed]
+  + [data-brief-divided]:not([data-brief-gutter]) {
   border-top-width: 0;
   padding-top: 0;
+}
+[data-ws-brief] .ws-brief-head {
+  display: grid;
+  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
+  column-gap: var(--ws-brief-gap);
+  align-items: end;
+  min-width: 0;
+}
+[data-ws-brief] .ws-brief-head > .ws-t-h2 {
+  text-align: end;
+  color: var(--ws-accent-muted, var(--muted-foreground));
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.ws-brief-head-rule {
+  display: none;
+}
+[data-ws-brief] .ws-brief-head-rule {
+  display: block;
+  height: 1px;
+  margin-bottom: 0.625rem;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-brief] .ws-brief-spine {
+  margin-left: var(--ws-brief-axis);
+}
+.ws-brief-review-head {
+  margin-bottom: var(--ws-space-2-5);
+}
+.ws-brief-row-lead {
+  font-size: var(--ws-t-lead-row-size);
+  line-height: var(--ws-t-lead-row-lh);
+  letter-spacing: var(--ws-t-lead-row-track);
+  font-weight: var(--ws-w-display);
+  color: color-mix(in oklab, var(--foreground) 76%, var(--muted-foreground));
+  max-width: var(--ws-measure-prose);
+}
+.ws-brief-row-detail {
+  margin-top: var(--ws-space-0-5);
+  color: var(--muted-foreground);
+  max-width: var(--ws-measure-prose);
+}
+.ws-brief-finding-summary {
+  font-size: var(--ws-t-lead-row-size);
+  line-height: var(--ws-t-lead-row-lh);
+  letter-spacing: var(--ws-t-lead-row-track);
+  font-weight: var(--ws-w-medium);
+  color: color-mix(in oklab, var(--foreground) 88%, var(--muted-foreground));
+  max-width: var(--ws-measure-prose);
+}
+.ws-brief-gutter-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-brief-gutter-list > li {
+  position: relative;
+}
+.ws-brief-gutter-list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--ws-brief-axis);
+  right: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+/* Review steps: numerals hang left of the text edge so step prose lands on the
+   margin-gutter spine. */
+.ws-brief-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: ws-brief-step;
+  max-width: var(--ws-measure-prose);
+  color: var(--foreground);
+}
+.ws-brief-steps > li {
+  position: relative;
+  counter-increment: ws-brief-step;
+}
+.ws-brief-steps > li + li {
+  margin-top: var(--ws-space-1-5);
+}
+.ws-brief-steps > li::before {
+  content: counter(ws-brief-step) ".";
+  position: absolute;
+  top: 0;
+  right: calc(100% + var(--ws-space-1-5));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+/* Turn Brief KeyValueList override: hang bright uppercase labels in the 8rem
+   left margin and draw row dividers from the spine onward. */
+[data-ws-brief] .ws-kv {
+  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
+  column-gap: var(--ws-brief-gap);
+}
+[data-ws-brief] .ws-kv-row {
+  position: relative;
+  align-items: baseline;
+  padding-block: var(--ws-space-2-5);
+}
+[data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row {
+  border-top: 0;
+}
+[data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--ws-brief-axis);
+  right: 0;
+  height: 1px;
+  background: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-brief] .ws-kv-label,
+[data-ws-brief] .ws-kv[data-label-align="end"] .ws-kv-label {
+  max-width: none;
+  padding-inline-start: 0;
+  font-size: var(--ws-t-eyebrow-size);
+  line-height: var(--ws-t-eyebrow-lh);
+  letter-spacing: var(--ws-t-eyebrow-track);
+  font-weight: var(--ws-w-semibold);
+  text-transform: uppercase; /* slop-ok: 1 Tom approved uppercase margin-gutter labels in Turn Briefs */
+  color: var(--foreground);
+  text-align: end;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+[data-ws-post-turn][data-ws-has-brief] {
+  container-type: inline-size;
+}
+[data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
+  margin-left: var(--ws-brief-axis);
+}
+@container (max-width: 24rem) {
+  [data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
+    margin-left: 0;
+  }
+}
+@container doc (max-width: 24rem) {
+  .ws-brief-header {
+    margin-left: 0;
+  }
+  [data-ws-brief] .ws-brief-body > :not([data-brief-gutter]) {
+    margin-left: 0;
+  }
+  [data-ws-brief] .ws-brief-spine {
+    margin-left: 0;
+  }
+  [data-ws-brief] .ws-brief-head {
+    display: block;
+  }
+  [data-ws-brief] .ws-brief-head > .ws-t-h2 {
+    margin-bottom: var(--ws-space-2);
+    text-align: start;
+  }
+  [data-ws-brief] .ws-brief-head-rule {
+    display: none;
+  }
+  .ws-brief-review-head {
+    margin-bottom: 0;
+  }
+  [data-ws-brief] .ws-kv {
+    grid-template-columns: minmax(0, 1fr);
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  }
+  [data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row::before {
+    left: 0;
+  }
+  [data-ws-brief] .ws-kv-label,
+  [data-ws-brief] .ws-kv[data-label-align="end"] .ws-kv-label {
+    text-align: start;
+    text-wrap: pretty;
+  }
+  .ws-brief-gutter-list {
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  }
+  .ws-brief-gutter-list > li + li::before {
+    left: 0;
+  }
+  .ws-brief-steps {
+    padding-left: var(--ws-space-4);
+  }
 }
 /* When BB's unread NEW divider sits immediately above a Turn Brief's timeline
    row, suppress the brief's own top rule and tighten its top spacing so two
@@ -2743,20 +2934,29 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 
   .ws-finding-row {
     display: grid;
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    column-gap: var(--ws-track-kv-gap);
-    align-items: start;
+    grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
+    column-gap: var(--ws-brief-gap);
+    align-items: baseline;
     min-width: 0;
     padding-inline-end: var(--ws-space-2);
   }
   .ws-finding-row[data-trailing="true"] {
-    grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+    grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr) auto;
   }
   .ws-finding-row[data-interactive="true"] {
+    position: relative;
+    isolation: isolate;
     cursor: pointer;
+  }
+  .ws-finding-row[data-interactive="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 var(--ws-brief-axis);
+    z-index: -1;
+    border-radius: 0;
     transition: background-color 120ms ease;
   }
-  .ws-finding-row[data-interactive="true"]:hover {
+  .ws-finding-row[data-interactive="true"]:hover::after {
     background: var(--ws-brief-row-hover);
   }
   .ws-mark-row.ws-finding-mark-row {
@@ -2780,13 +2980,20 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
   .ws-finding-label {
     min-width: 0;
-    padding-inline-start: var(--ws-track-kv-indent);
+    padding-inline-start: 0;
+    font-size: var(--ws-t-eyebrow-size);
+    line-height: var(--ws-t-eyebrow-lh);
+    letter-spacing: var(--ws-t-eyebrow-track);
+    font-weight: var(--ws-w-semibold);
+    text-transform: uppercase; /* slop-ok: 1 Tom approved uppercase margin-gutter labels in Turn Briefs */
     justify-content: flex-end;
     text-align: end;
-    overflow-wrap: break-word;
+    text-wrap: balance;
+    overflow-wrap: normal;
+    word-break: normal;
   }
   .ws-finding-detail {
-    padding-left: calc(5.5rem + var(--ws-track-kv-gap));
+    padding-left: var(--ws-brief-axis);
   }
 
   .ws-split {
@@ -2928,13 +3135,17 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     .ws-finding-row[data-trailing="true"] {
       grid-template-columns: minmax(0, 1fr) auto;
     }
+    .ws-finding-row[data-interactive="true"]::after {
+      left: 0;
+    }
     .ws-finding-label {
       grid-column: 1 / -1;
       padding-inline-start: 0;
       justify-content: flex-start;
       text-align: start;
+      text-wrap: pretty;
       min-height: 0;
-      line-height: var(--ws-t-label-lh);
+      line-height: var(--ws-t-eyebrow-lh);
     }
     .ws-finding-detail {
       padding-left: 0;

@@ -562,37 +562,32 @@ function Rows({
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   return (
-    <div {...{ [PATH]: path }} data-doc-rows="" className="min-w-0">
+    <div
+      {...{ [PATH]: path }}
+      data-doc-rows=""
+      data-brief-gutter=""
+      className="min-w-0"
+    >
       {block.title ? (
-        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-          <Rich text={block.title} />
-        </p>
+        <div className="ws-brief-head">
+          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <Rich text={block.title} />
+          </p>
+          <span className="ws-brief-head-rule" aria-hidden="true" />
+        </div>
       ) : null}
-      <KeyValueList
-        labelAlign="end"
-        className={
-          block.title
-            ? "ws-t-detail border-t border-border/60 pt-2"
-            : "ws-t-detail"
-        }
-      >
+      <KeyValueList labelAlign="end" className="ws-t-detail">
         {block.items.map((item, i) => {
           const mentionIndices = interactions?.wrapRowDiff
             ? firstFileMentionIndices([item.text, item.detail])
             : null;
           const body = (
             <>
-              <div
-                className={
-                  item.detail
-                    ? "font-medium text-foreground [text-wrap:pretty]"
-                    : "[text-wrap:pretty]"
-                }
-              >
+              <div className="ws-brief-row-lead [text-wrap:pretty]">
                 <Rich text={item.text} diffSpanIndices={mentionIndices?.[0]} />
               </div>
               {item.detail ? (
-                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                <div className="ws-brief-row-detail ws-t-detail [text-wrap:pretty]">
                   <Rich
                     text={item.detail}
                     diffSpanIndices={mentionIndices?.[1]}
@@ -608,7 +603,6 @@ function Rows({
               key={i}
               {...{ [PATH]: `${path}.items[${i}]` }}
               label={<Rich text={item.label} />}
-              labelClassName="leading-(--ws-t-detail-lh)"
             >
               {wrapWithRowDiff(interactions, [item.text, item.detail], body)}
             </KeyValueRow>
@@ -691,15 +685,22 @@ function LinksBlock({
     );
   };
   return (
-    <div {...{ [PATH]: path }} data-doc-links="" className="min-w-0">
+    <div
+      {...{ [PATH]: path }}
+      data-doc-links=""
+      data-brief-gutter={block.title ? "" : undefined}
+      className="min-w-0"
+    >
       {block.title ? (
-        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-          <Rich text={block.title} />
-        </p>
+        <div className="ws-brief-head mb-2">
+          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <Rich text={block.title} />
+          </p>
+        </div>
       ) : null}
       <ul
         aria-label={block.title ? plainText(block.title) : "Links"}
-        className="m-0 flex list-none flex-wrap gap-1.5 p-0"
+        className={`m-0 flex list-none flex-wrap gap-1.5 p-0${block.title ? " ws-brief-spine" : ""}`}
       >
         {block.items.map((item, i) => (
           <li
@@ -1053,11 +1054,11 @@ const WARNING = "M8 2.5 14 13H2L8 2.5Z M8 6.5v3 M8 11.25v.01";
 
 const FINDING_SEMANTICS: Record<FindingKind, { label: string; tone: string }> =
   {
-    bug: { label: "Defect", tone: "text-(--ws-failed-text)" },
-    risk: { label: "Risk", tone: "text-(--ws-needs-input-text)" },
-    question: { label: "Question", tone: "text-(--ws-info-text)" },
-    fixed: { label: "Fixed", tone: "text-(--ws-complete-text)" },
-    win: { label: "Verified", tone: "text-(--ws-complete-text)" },
+    bug: { label: "Defect", tone: "text-(--ws-brief-tone-failed)" },
+    risk: { label: "Risk", tone: "text-(--ws-brief-tone-risk)" },
+    question: { label: "Question", tone: "text-(--ws-brief-tone-info)" },
+    fixed: { label: "Fixed", tone: "text-(--ws-brief-tone-complete)" },
+    win: { label: "Verified", tone: "text-(--ws-brief-tone-complete)" },
     cause: { label: "Cause", tone: "text-muted-foreground" },
     gap: { label: "Gap", tone: "text-muted-foreground" },
     change: { label: "Changed", tone: "text-muted-foreground" },
@@ -1157,16 +1158,23 @@ function ListModule({
   const interactions = useContext(DocumentInteractionsContext);
   const List = mod.ordered ? "ol" : "ul";
   return (
-    <div {...{ [PATH]: path }} data-doc-list="" className="min-w-0">
+    <div
+      {...{ [PATH]: path }}
+      data-doc-list=""
+      data-brief-gutter={mod.title ? "" : undefined}
+      className="min-w-0"
+    >
       {mod.title ? (
-        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-          <Rich text={mod.title} />
-        </p>
+        <div className="ws-brief-head mb-2">
+          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <Rich text={mod.title} />
+          </p>
+        </div>
       ) : null}
       <List
         className={`m-0 max-w-[58ch] space-y-2 pl-4 text-foreground marker:text-muted-foreground ${
-          mod.ordered ? "list-decimal marker:tabular-nums" : "list-disc"
-        }`}
+          mod.title ? "ws-brief-spine " : ""
+        }${mod.ordered ? "list-decimal marker:tabular-nums" : "list-disc"}`}
       >
         {mod.items.map((item, i) => {
           const parts = listItemParts(item);
@@ -1239,12 +1247,26 @@ function FindingsModule({
   const List = mod.ordered ? "ol" : "ul";
 
   return (
-    <div {...{ [PATH]: path }} data-doc-findings="" className="min-w-0">
-      <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-        <Rich text={mod.title} />
-      </p>
+    <div
+      {...{ [PATH]: path }}
+      data-doc-findings=""
+      data-brief-gutter=""
+      className="min-w-0"
+    >
+      <div className="ws-brief-head">
+        <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </p>
+        <span className="ws-brief-head-rule" aria-hidden="true" />
+      </div>
       <div className="ws-layout-container w-full">
-        <List className="m-0 list-none border-t border-border/60 p-0">
+        <List
+          className={
+            useGutterLabels
+              ? "ws-brief-gutter-list"
+              : "ws-brief-spine m-0 list-none p-0"
+          }
+        >
           {resolved.map(({ item, semantic, label }, i) => {
             const sources = item.sources ?? [];
             const hasExpand = Boolean(
@@ -1257,7 +1279,7 @@ function FindingsModule({
             );
             const stackNode = (
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
+                <span className="ws-brief-finding-summary [text-wrap:pretty]">
                   <Rich text={item.summary} />
                 </span>
                 {item.glance ? (
@@ -1270,7 +1292,7 @@ function FindingsModule({
             const chevronNode = (
               <span
                 aria-hidden="true"
-                className="inline-flex h-(--ws-t-body-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-body-lh) text-muted-foreground transition-[color,transform] duration-150 group-hover/finding-summary:text-foreground group-open/finding:rotate-90 group-open/finding:text-foreground"
+                className="inline-flex h-(--ws-t-lead-row-lh) w-3.5 items-center justify-center text-[14px] leading-(--ws-t-lead-row-lh) text-muted-foreground transition-[color,transform] duration-150 group-hover/finding-summary:text-foreground group-open/finding:rotate-90 group-open/finding:text-foreground"
               >
                 ›
               </span>
@@ -1312,17 +1334,13 @@ function FindingsModule({
               const labelNode = (
                 <span
                   data-doc-finding-label=""
-                  className={`ws-finding-label ws-t-label inline-flex min-h-(--ws-t-body-lh) items-center ${semantic.tone}`}
+                  className={`ws-finding-label inline-flex ${semantic.tone}`}
                 >
                   {label}
                 </span>
               );
               return (
-                <li
-                  key={i}
-                  {...{ [PATH]: `${path}.items[${i}]` }}
-                  className="border-b border-border/60 last:border-b-0"
-                >
+                <li key={i} {...{ [PATH]: `${path}.items[${i}]` }}>
                   {hasExpand ? (
                     <details className="group/finding">
                       <summary
@@ -1349,13 +1367,13 @@ function FindingsModule({
             }
 
             const markNode = mod.ordered ? (
-              <span className="inline-flex h-(--ws-t-body-lh) items-center justify-center text-[13px] leading-(--ws-t-body-lh) tabular-nums text-muted-foreground">
+              <span className="inline-flex h-(--ws-t-lead-row-lh) items-center justify-center text-[13px] leading-(--ws-t-lead-row-lh) tabular-nums text-muted-foreground">
                 {i + 1}
               </span>
             ) : (
               <span
                 aria-hidden="true"
-                className="inline-flex h-(--ws-t-body-lh) items-center justify-center text-sm font-semibold leading-(--ws-t-body-lh) text-muted-foreground"
+                className="inline-flex h-(--ws-t-lead-row-lh) items-center justify-center text-sm font-semibold leading-(--ws-t-lead-row-lh) text-muted-foreground"
               >
                 ·
               </span>
@@ -1363,7 +1381,7 @@ function FindingsModule({
             const orderedTrailingLabel = showOrderedLabel ? (
               <span
                 data-doc-finding-label=""
-                className={`ws-t-label inline-flex h-(--ws-t-body-lh) items-center leading-(--ws-t-body-lh) ${semantic.tone}`}
+                className={`ws-t-eyebrow inline-flex h-(--ws-t-lead-row-lh) items-center leading-(--ws-t-lead-row-lh) ${semantic.tone}`}
               >
                 {label}
               </span>
@@ -1526,11 +1544,14 @@ function ComparisonModule({
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
+      data-brief-gutter={mod.title ? "" : undefined}
       className="m-0 min-w-0"
     >
       {mod.title ? (
-        <figcaption className="ws-t-h2 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-          <Rich text={mod.title} />
+        <figcaption className="ws-brief-head mb-2">
+          <span className="ws-t-h2 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <Rich text={mod.title} />
+          </span>
         </figcaption>
       ) : null}
       <div
@@ -1538,7 +1559,7 @@ function ComparisonModule({
         aria-label={label}
         tabIndex={0}
         data-doc-scroll=""
-        className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className={`min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring${mod.title ? " ws-brief-spine" : ""}`}
       >
         <table className="ws-t-detail w-full border-separate border-spacing-0 text-left">
           <thead>
@@ -1594,7 +1615,9 @@ function ComparisonModule({
         </table>
       </div>
       {mod.note ? (
-        <p className="ws-t-detail m-0 mt-1.5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
+        <p
+          className={`ws-t-detail m-0 mt-1.5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]${mod.title ? " ws-brief-spine" : ""}`}
+        >
           <Rich text={mod.note} />
         </p>
       ) : null}
@@ -1622,28 +1645,28 @@ function ReviewModule({
     <div
       {...{ [PATH]: path }}
       data-doc-review=""
-      data-brief-divided=""
+      data-brief-gutter=""
       className="ws-t-body min-w-0"
     >
-      <KeyValueList divided={false} labelAlign="end">
-        <KeyValueRow
-          className="py-0"
-          label={mod.title ? <Rich text={mod.title} /> : "Review"}
-          labelClassName="leading-(--ws-t-body-lh)"
-        >
-          <ol className="m-0 max-w-[58ch] list-decimal space-y-1.5 pl-4 text-foreground">
-            {mod.items.map((step, i) => (
-              <li
-                key={i}
-                {...{ [PATH]: `${path}.items[${i}]` }}
-                className="[text-wrap:pretty]"
-              >
-                <Rich text={stripLeadingNumber(step)} />
-              </li>
-            ))}
-          </ol>
-        </KeyValueRow>
-      </KeyValueList>
+      <div className="ws-brief-head ws-brief-review-head">
+        <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          {mod.title ? <Rich text={mod.title} /> : "Review"}
+        </p>
+        <span className="ws-brief-head-rule" aria-hidden="true" />
+      </div>
+      <div className="ws-brief-spine">
+        <ol className="ws-brief-steps">
+          {mod.items.map((step, i) => (
+            <li
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              className="[text-wrap:pretty]"
+            >
+              <Rich text={stripLeadingNumber(step)} />
+            </li>
+          ))}
+        </ol>
+      </div>
     </div>
   );
 }
@@ -2244,14 +2267,19 @@ function ImagesModule({
       ref={rootRef}
       {...{ [PATH]: path }}
       data-doc-images=""
+      data-brief-gutter={mod.title ? "" : undefined}
       className="min-w-0"
     >
       {mod.title ? (
-        <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
-          <Rich text={mod.title} />
-        </p>
+        <div className="ws-brief-head mb-2">
+          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <Rich text={mod.title} />
+          </p>
+        </div>
       ) : null}
-      <div className={`grid gap-2.5 ${gridClass}`}>
+      <div
+        className={`grid gap-2.5 ${gridClass}${mod.title ? " ws-brief-spine" : ""}`}
+      >
         {resolved.map((item, i) => {
           const where = `${path}.items[${i}]`;
           if (!item.src) {

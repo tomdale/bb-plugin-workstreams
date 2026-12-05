@@ -1546,7 +1546,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       "ws-t-lead",
     );
     expect(
-      briefEl.querySelector("[data-doc-findings] > p")?.className,
+      briefEl.querySelector("[data-doc-findings] .ws-t-h2")?.className,
     ).toContain("ws-t-h2");
     expect(
       briefEl.querySelector("[data-doc-discussion] summary")?.className,
@@ -1854,12 +1854,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(leadPoints.className).not.toContain("text-muted-foreground");
     expect(leadPoints.className).toContain("--ws-brief-ws");
 
-    // Module headings inherit the workstream accent variable, while
-    // first-column key/review labels stay neutral muted text right-aligned
-    // against the value gutter.
-    expect(briefEl.querySelector("[data-doc-rows] p")?.className).toContain(
-      "--ws-brief-ws",
-    );
+    // Module headings hang in the margin with the muted workstream accent,
+    // while rows keep right-aligned labels and review uses a hanging margin
+    // heading above spine-aligned steps.
+    expect(
+      briefEl.querySelector("[data-doc-rows] .ws-t-h2")?.className,
+    ).toContain("--ws-accent-muted");
     expect(
       briefEl
         .querySelector("[data-doc-rows] dl[data-ws-kv]")
@@ -1868,12 +1868,13 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(
       briefEl.querySelector("[data-doc-rows] dt")?.className,
     ).not.toContain("--ws-brief-ws");
-    expect(briefEl.querySelector("[data-doc-findings] p")?.className).toContain(
-      "--ws-brief-ws",
-    );
     expect(
-      briefEl.querySelector("[data-doc-comparison] figcaption")?.className,
-    ).toContain("--ws-brief-ws");
+      briefEl.querySelector("[data-doc-findings] .ws-t-h2")?.className,
+    ).toContain("--ws-accent-muted");
+    expect(
+      briefEl.querySelector("[data-doc-comparison] figcaption .ws-t-h2")
+        ?.className,
+    ).toContain("--ws-accent-muted");
     const comparisonTable = briefEl.querySelector(
       "[data-doc-comparison] table",
     );
@@ -1894,13 +1895,11 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         ?.className,
     ).toContain("first:rounded-bl-md");
     expect(
-      briefEl
-        .querySelector("[data-doc-review] dl[data-ws-kv]")
-        ?.getAttribute("data-label-align"),
-    ).toBe("end");
-    expect(
-      briefEl.querySelector("[data-doc-review] dt")?.className,
-    ).not.toContain("--ws-brief-ws");
+      briefEl.querySelector("[data-doc-review] .ws-t-h2")?.className,
+    ).toContain("--ws-accent-muted");
+    expect(briefEl.querySelector("[data-doc-review] ol")?.className).toContain(
+      "ws-brief-steps",
+    );
     expect(
       briefEl.querySelector("[data-doc-discussion] summary")?.className,
     ).toContain("--ws-brief-ws");
