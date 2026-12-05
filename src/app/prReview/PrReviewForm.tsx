@@ -190,7 +190,10 @@ function useCodeCache(
     (path: string) => byPath.current.get(path) ?? null,
     [],
   );
-  return { read, ensure, retry, lastFor };
+  return useMemo(
+    () => ({ read, ensure, retry, lastFor }),
+    [read, ensure, retry, lastFor],
+  );
 }
 
 function readStorage(key: string): string | null {
@@ -307,7 +310,16 @@ export function PrReviewForm({
   } | null>(null);
   const [advancing, setAdvancing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [noteSyncVersion, bumpNoteSyncVersion] = useReducer(
+    (value: number) => value + 1,
+    0,
+  );
   const waitingForNext = useRef(false);
+  // Holds in-progress NoteDrawer text without re-rendering PrReviewForm on
+  // every keystroke; merged into `local` on save, close, or navigation.
+  const feedbackDraftsRef = useRef<
+    Record<string, { revision: number; feedback: string }>
+  >({});
 
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
@@ -344,7 +356,41 @@ export function PrReviewForm({
     setHold(null);
   }, []);
 
+  const readDraft = useCallback((finding: PrReviewStoredFinding) => {
+    const base = effectiveDraft(localRef.current, sessionRef.current, finding);
+    const pending = feedbackDraftsRef.current[finding.id];
+    return pending &&
+      pending.revision === finding.revision &&
+      pending.feedback !== base.feedback
+      ? { ...base, feedback: pending.feedback }
+      : base;
+  }, []);
+
+  const syncFeedbackDrafts = useCallback(() => {
+    const entries = Object.entries(feedbackDraftsRef.current);
+    if (entries.length === 0) return localRef.current;
+    feedbackDraftsRef.current = {};
+    const current = sessionRef.current;
+    let nextLocal = localRef.current;
+    let changed = false;
+    for (const [id, pending] of entries) {
+      const finding = current.findings.find((f) => f.id === id);
+      if (!finding || finding.revision !== pending.revision) continue;
+      const base = effectiveDraft(nextLocal, current, finding);
+      if (base.feedback === pending.feedback) continue;
+      if (!changed) nextLocal = { ...nextLocal };
+      nextLocal[id] = { ...base, feedback: pending.feedback };
+      changed = true;
+    }
+    if (changed) {
+      localRef.current = nextLocal;
+      setLocal(nextLocal);
+    }
+    return nextLocal;
+  }, []);
+
   const setExpanded = (value: boolean) => {
+    syncFeedbackDrafts();
     setExpandedState(value);
     writeStorage(`${storageKey}:expanded`, value ? "1" : null);
   };
@@ -386,12 +432,9 @@ export function PrReviewForm({
         (f) => f.id === findingId,
       );
       if (!finding) return;
-      persist(
-        finding,
-        effectiveDraft(localRef.current, sessionRef.current, finding),
-      );
+      persist(finding, readDraft(finding));
     },
-    [persist],
+    [persist, readDraft],
   );
 
   /** Updates a finding's draft and saves it, at once or after typing pauses. */
@@ -405,7 +448,8 @@ export function PrReviewForm({
       const finding = current.findings.find((f) => f.id === findingId);
       if (!finding) return null;
       cancelHold();
-      const next = update(effectiveDraft(localRef.current, current, finding));
+      const next = update(readDraft(finding));
+      delete feedbackDraftsRef.current[findingId];
       localRef.current = { ...localRef.current, [findingId]: next };
       setLocal(localRef.current);
       const pending = saveTimers.current.get(findingId);
@@ -417,12 +461,44 @@ export function PrReviewForm({
           findingId,
           window.setTimeout(() => {
             saveTimers.current.delete(findingId);
-            persist(finding, next);
+            const latestFinding = sessionRef.current.findings.find(
+              (f) => f.id === findingId,
+            );
+            if (!latestFinding) return;
+            persist(latestFinding, readDraft(latestFinding));
           }, TEXT_SAVE_MS),
         );
       return next;
     },
-    [persist, cancelHold],
+    [persist, cancelHold, readDraft],
+  );
+
+  /** Records NoteDrawer typing in a ref and schedules a debounced save without re-rendering the form. */
+  const updateFeedback = useCallback(
+    (findingId: string, feedback: string) => {
+      const current = sessionRef.current;
+      const finding = current.findings.find((f) => f.id === findingId);
+      if (!finding) return;
+      cancelHold();
+      feedbackDraftsRef.current[findingId] = {
+        revision: finding.revision,
+        feedback,
+      };
+      const pending = saveTimers.current.get(findingId);
+      if (pending !== undefined) window.clearTimeout(pending);
+      saveTimers.current.set(
+        findingId,
+        window.setTimeout(() => {
+          saveTimers.current.delete(findingId);
+          const latestFinding = sessionRef.current.findings.find(
+            (f) => f.id === findingId,
+          );
+          if (!latestFinding) return;
+          persist(latestFinding, readDraft(latestFinding));
+        }, TEXT_SAVE_MS),
+      );
+    },
+    [persist, cancelHold, readDraft],
   );
 
   /** Saves the envelope as the card shows it now. */
@@ -484,21 +560,27 @@ export function PrReviewForm({
   const stepIndex =
     step.kind === "finding" ? findings.findIndex((f) => f.id === step.id) : -1;
   const current = stepIndex >= 0 ? findings[stepIndex]! : null;
+  const currentRef = useRef(current);
+  currentRef.current = current;
   const currentDraft = current ? drafts[current.id]! : null;
 
-  const select = useCallback((next: ReviewStep) => {
-    if (advanceTimer.current !== null) {
-      window.clearTimeout(advanceTimer.current);
-      advanceTimer.current = null;
-    }
-    setAdvancing(false);
-    setPeekState(null);
-    setIndexOpen(false);
-    waitingForNext.current = false;
-    setStep(next);
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    else if (inlineRef.current) onStepChangeRef.current?.();
-  }, []);
+  const select = useCallback(
+    (next: ReviewStep) => {
+      syncFeedbackDrafts();
+      if (advanceTimer.current !== null) {
+        window.clearTimeout(advanceTimer.current);
+        advanceTimer.current = null;
+      }
+      setAdvancing(false);
+      setPeekState(null);
+      setIndexOpen(false);
+      waitingForNext.current = false;
+      setStep(next);
+      if (scrollRef.current) scrollRef.current.scrollTop = 0;
+      else if (inlineRef.current) onStepChangeRef.current?.();
+    },
+    [syncFeedbackDrafts],
+  );
 
   // A finding id that vanished (a revised session) falls back to the first.
   useEffect(() => {
@@ -590,12 +672,14 @@ export function PrReviewForm({
 
   const openNote = (prefill?: string) => {
     if (!current) return;
-    if (prefill !== undefined)
+    if (prefill !== undefined) {
       updateDraft(
         current.id,
         (draft) => ({ ...draft, feedback: prefill }),
         false,
       );
+      bumpNoteSyncVersion();
+    }
     setNoteOpen((prev) => ({ ...prev, [current.id]: true }));
     requestAnimationFrame(() => {
       const node = noteRef.current;
@@ -617,11 +701,7 @@ export function PrReviewForm({
 
   const saveNote = (send: boolean) => {
     if (!current) return;
-    const latest = effectiveDraft(
-      localRef.current,
-      sessionRef.current,
-      current,
-    );
+    const latest = readDraft(current);
     if (!latest.feedback.trim()) return;
     const next = updateDraft(
       current.id,
@@ -629,8 +709,9 @@ export function PrReviewForm({
       true,
     );
     if (!next) return;
+    const syncedLocal = syncFeedbackDrafts();
     setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
-    const decided = { ...drafts, [current.id]: next };
+    const decided = draftsFor(syncedLocal, session);
     if (send) sendDiscuss(decided);
     else advanceFrom(current.id, decided, false);
   };
@@ -703,8 +784,9 @@ export function PrReviewForm({
     !hold;
 
   const startSubmit = () => {
+    const syncedDrafts = draftsFor(syncFeedbackDrafts(), session);
     if (hasNotes) {
-      sendDiscuss(drafts);
+      sendDiscuss(syncedDrafts);
       return;
     }
     if (!canPost) return;
@@ -712,7 +794,7 @@ export function PrReviewForm({
     if (envelopeTimer.current !== null) saveEnvelope();
     const next = {
       remaining: UNDO_SECONDS,
-      response: buildSubmitResponse(session, drafts, envelope),
+      response: buildSubmitResponse(session, syncedDrafts, envelope),
     };
     holdRef.current = next;
     setHold(next);
@@ -760,7 +842,7 @@ export function PrReviewForm({
       codes.ensure(current, peek.path);
   }, [codes, current, findings, stepIndex, peek]);
 
-  const setPeek = (next: Peek | null) => {
+  const setPeek = useCallback((next: Peek | null) => {
     if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
     peekTimer.current = null;
     if (next) setPeekState(next);
@@ -769,28 +851,59 @@ export function PrReviewForm({
         peekTimer.current = null;
         setPeekState(null);
       }, PEEK_CLEAR_MS);
-  };
+  }, []);
 
   // A finding opens on the diff unless the diff can't show its anchored
   // lines; then it opens on the whole file, where they are highlighted. A
   // view the reviewer picked for this finding stays.
   const chosenCodeView = current ? codeViewFor[current.id] : undefined;
-  const effectiveCodeView: CodeView = (() => {
-    const preferred = chosenCodeView ?? codeView;
-    if (preferred !== "diff" || !displayCode || !current || !currentDraft)
-      return preferred;
-    if (!displayCode.patch) return "file";
+  const preferredCodeView = chosenCodeView ?? codeView;
+  const currentRange =
+    current && currentDraft ? anchorRange(current, currentDraft) : null;
+  const displayPatch = displayCode?.patch ?? null;
+  const hasDisplayFile =
+    displayCode !== null &&
+    (displayCode.files.new ?? displayCode.files.old) !== null;
+  const rangeSide = currentRange?.side ?? null;
+  const rangeStart = currentRange?.start ?? null;
+  const rangeEnd = currentRange?.end ?? null;
+  const effectiveCodeView = useMemo<CodeView>(() => {
+    if (
+      preferredCodeView !== "diff" ||
+      !displayCode ||
+      rangeSide === null ||
+      rangeStart === null ||
+      rangeEnd === null
+    )
+      return preferredCodeView;
+    if (!displayPatch) return "file";
     if (chosenCodeView) return "diff";
-    const range = anchorRange(current, currentDraft);
-    const hasFile = (displayCode.files.new ?? displayCode.files.old) !== null;
-    return hasFile && !patchShowsRange(displayCode.patch, range.side, range)
+    return hasDisplayFile &&
+      !patchShowsRange(displayPatch, rangeSide, {
+        start: rangeStart,
+        end: rangeEnd,
+      })
       ? "file"
       : "diff";
-  })();
-  const chooseCodeView = (view: CodeView) => {
+  }, [
+    preferredCodeView,
+    displayCode,
+    displayPatch,
+    chosenCodeView,
+    hasDisplayFile,
+    rangeSide,
+    rangeStart,
+    rangeEnd,
+  ]);
+  const chooseCodeView = useCallback((view: CodeView) => {
     setCodeView(view);
-    if (current) setCodeViewFor((prev) => ({ ...prev, [current.id]: view }));
-  };
+    const active = currentRef.current;
+    if (active) setCodeViewFor((prev) => ({ ...prev, [active.id]: view }));
+  }, []);
+  const retryCurrentCode = useCallback(() => {
+    const active = currentRef.current;
+    if (active) codes.retry(active);
+  }, [codes]);
 
   // Comment --------------------------------------------------------------
 
@@ -855,7 +968,7 @@ export function PrReviewForm({
   const primary = () => {
     if (step.kind === "submit") startSubmit();
     else if (current && noteOpen[current.id]) {
-      if (currentDraft?.feedback.trim()) saveNote(false);
+      if (readDraft(current).feedback.trim()) saveNote(false);
       else noteRef.current?.focus();
     } else decide("post", { advance: true });
   };
@@ -1207,7 +1320,7 @@ export function PrReviewForm({
         }
         onRetryCode={
           freshEntry?.error || freshEntry?.code?.error
-            ? () => codes.retry(current)
+            ? retryCurrentCode
             : undefined
         }
         codeView={effectiveCodeView}
@@ -1228,13 +1341,13 @@ export function PrReviewForm({
         }
         note={{
           open: noteIsOpen,
-          feedback: currentDraft.feedback,
+          feedback: readDraft(current).feedback,
+          feedbackVersion: noteSyncVersion,
           scope: currentDraft.feedbackScope,
           undecidedCount,
           canSendNow: submittable && !streaming,
           noteRef,
-          onFeedback: (feedback) =>
-            updateDraft(current.id, (draft) => ({ ...draft, feedback }), false),
+          onFeedback: (feedback) => updateFeedback(current.id, feedback),
           onScope: (feedbackScope: FeedbackScope) =>
             updateDraft(
               current.id,
@@ -1243,8 +1356,10 @@ export function PrReviewForm({
             ),
           onSave: () => saveNote(false),
           onSend: () => saveNote(true),
-          onClose: () =>
-            setNoteOpen((prev) => ({ ...prev, [current.id]: false })),
+          onClose: () => {
+            syncFeedbackDrafts();
+            setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
+          },
         }}
         commentRef={commentRef}
         environmentId={environmentId}

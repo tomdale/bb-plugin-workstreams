@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   act,
@@ -8,6 +10,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as FindingCodeModule from "../../../src/app/prReview/FindingCode.tsx";
 import { PrReviewForm } from "../../../src/app/prReview/PrReviewForm.tsx";
 import { CODE, finding, session } from "./fixtures.ts";
 
@@ -677,5 +680,91 @@ describe("PrReviewForm inline layout and findings index", () => {
     const form = formOf(view);
     expect(form.getAttribute("data-ws-pr-review-layout")).toBe("docked");
     expect(form.className).toContain("max-h-");
+  });
+});
+
+describe("PrReviewForm typing performance", () => {
+  it("keeps Note to the agent typing local without re-running form/patch work and preserves drafts across actions", async () => {
+    const patchSpy = vi.spyOn(FindingCodeModule, "patchShowsRange");
+    const p = props();
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    vi.useFakeTimers();
+
+    fireEvent.keyDown(formOf(view), { key: "d" });
+    const note = view.getByLabelText(
+      "Note to the agent",
+    ) as HTMLTextAreaElement;
+    patchSpy.mockClear();
+
+    const text = "Can you explain this fix?";
+    for (let i = 1; i <= text.length; i += 1) {
+      fireEvent.change(note, { target: { value: text.slice(0, i) } });
+    }
+    expect(note.value).toBe(text);
+    // Typing in NoteDrawer must not re-render PrReviewForm or re-parse the diff.
+    expect(patchSpy).not.toHaveBeenCalled();
+    expect(p.saveDraft).not.toHaveBeenCalled();
+
+    // Debounced save still persists the latest draft after typing pauses.
+    await act(async () => vi.advanceTimersByTime(450));
+    expect(p.saveDraft).toHaveBeenCalledTimes(1);
+    expect(p.saveDraft).toHaveBeenLastCalledWith({
+      decision: expect.objectContaining({
+        findingId: "a",
+        feedback: text,
+      }),
+    });
+
+    // Changing scope preserves the typed text and saves immediately.
+    fireEvent.click(view.getByRole("radio", { name: "All undecided" }));
+    expect(p.saveDraft).toHaveBeenLastCalledWith({
+      decision: expect.objectContaining({
+        findingId: "a",
+        feedback: text,
+        feedbackScope: "undecided",
+      }),
+    });
+
+    // Further typing followed by Cancel + reopen keeps the latest text.
+    const extended = `${text} And edge cases?`;
+    fireEvent.change(note, { target: { value: extended } });
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    expect(view.queryByLabelText("Note to the agent")).toBeNull();
+    fireEvent.keyDown(formOf(view), { key: "d" });
+    expect(
+      (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
+    ).toBe(extended);
+
+    // Expanding into the dialog preserves in-progress typed text.
+    const expandedText = `${extended} Expanded.`;
+    fireEvent.change(view.getByLabelText("Note to the agent"), {
+      target: { value: expandedText },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Expand" }));
+    expect(
+      (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
+    ).toBe(expandedText);
+
+    patchSpy.mockRestore();
+  });
+
+  it("avoids ancestor :has() with universal child subjects that invalidate whole thread subtrees", () => {
+    const styles = readFileSync(
+      resolve(__dirname, "../../../src/app/styles.css"),
+      "utf8",
+    );
+    const home = readFileSync(
+      resolve(__dirname, "../../../src/app/home/home.css"),
+      "utf8",
+    );
+    // Strip block comments before scanning selectors.
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(strip(styles)).not.toMatch(/:has\([^)]*\)\s*>\s*(?:\*|:not\()/);
+    expect(strip(styles)).toMatch(
+      /\[data-app-composer\]\s*>\s*div:has\(\.ws-composer-crown\)/,
+    );
+    // Bare `section:has(...)` marks every <section> across the app as :has()-affected.
+    expect(strip(home)).not.toMatch(/(?:^|[},])\s*section:has\(/);
   });
 });

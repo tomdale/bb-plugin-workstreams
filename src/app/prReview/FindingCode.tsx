@@ -8,7 +8,14 @@
  * keeps passing the last loaded code while the next finding's loads, and only
  * the highlighted lines change.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Markdown,
   UrlLink,
@@ -154,7 +161,7 @@ function PlainDiff({
   side: PrReviewSide;
   className: string;
 }) {
-  const lines = parsePatch(patch);
+  const lines = useMemo(() => parsePatch(patch), [patch]);
   const ref = useRevealLine(highlight);
   return (
     <div ref={ref} className={cn("overflow-auto", className)}>
@@ -220,7 +227,7 @@ function PlainFile({
   highlight: LineRange | null;
   className: string;
 }) {
-  const lines = fileLines(content);
+  const lines = useMemo(() => fileLines(content), [content]);
   const ref = useRevealLine(highlight);
   return (
     <div ref={ref} className={cn("overflow-auto", className)}>
@@ -260,7 +267,7 @@ function fileContent(code: PrReviewCode, side: PrReviewSide): string | null {
     : (code.files.new ?? code.files.old);
 }
 
-export function ExistingThreads({
+export const ExistingThreads = memo(function ExistingThreads({
   threads,
 }: {
   threads: readonly PrReviewThreadComment[];
@@ -317,7 +324,7 @@ export function ExistingThreads({
       })}
     </ul>
   );
-}
+});
 
 export interface FindingCodeProps {
   path: string;
@@ -337,7 +344,7 @@ export interface FindingCodeProps {
   onRetry?: () => void;
 }
 
-export function FindingCode({
+export const FindingCode = memo(function FindingCode({
   path,
   side,
   code,
@@ -355,9 +362,18 @@ export function FindingCode({
   const shownPath = peek?.path ?? path;
   const shownCode = peeking ? peekCode : code;
   const activeView: CodeView = peeking ? "file" : view;
-  const range: LineRange | null = peek
-    ? { start: peek.line, end: peek.line }
-    : highlight;
+  const peekLine = peek?.line ?? null;
+  const highlightStart = highlight?.start ?? null;
+  const highlightEnd = highlight?.end ?? null;
+  const range = useMemo<LineRange | null>(
+    () =>
+      peekLine !== null
+        ? { start: peekLine, end: peekLine }
+        : highlightStart !== null && highlightEnd !== null
+          ? { start: highlightStart, end: highlightEnd }
+          : null,
+    [peekLine, highlightStart, highlightEnd],
+  );
   const heightClass = tall
     ? "max-h-[min(60dvh,40rem)]"
     : inline
@@ -365,6 +381,18 @@ export function FindingCode({
       : "max-h-[min(18rem,32dvh)]";
   const hasPatch = Boolean(code?.patch);
   const content = shownCode ? fileContent(shownCode, side) : null;
+  const oldContent = shownCode?.files.old ?? null;
+  const newContent = shownCode?.files.new ?? null;
+  const fullFileContents = useMemo(
+    () =>
+      oldContent !== null && newContent !== null
+        ? {
+            old: { path: shownPath, content: oldContent },
+            new: { path: shownPath, content: newContent },
+          }
+        : undefined,
+    [shownPath, oldContent, newContent],
+  );
 
   let body: ReactNode;
   if (!shownCode) {
@@ -390,21 +418,14 @@ export function FindingCode({
       </p>
     );
   } else if (activeView === "diff" && shownCode.patch) {
-    const old = shownCode.files.old;
-    const next = shownCode.files.new;
     body = hostProvides("experimental_Diff") ? (
       <div className={cn("min-w-0 overflow-auto", heightClass)}>
         <Diff
           patch={shownCode.patch}
           path={shownPath}
           overflow="wrap"
-          {...(old !== null && next !== null
-            ? {
-                experimental_fullFileContents: {
-                  old: { path: shownPath, content: old },
-                  new: { path: shownPath, content: next },
-                },
-              }
+          {...(fullFileContents
+            ? { experimental_fullFileContents: fullFileContents }
             : {})}
         />
       </div>
@@ -491,4 +512,4 @@ export function FindingCode({
       {body}
     </section>
   );
-}
+});

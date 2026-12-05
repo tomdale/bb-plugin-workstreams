@@ -1849,8 +1849,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 
 /* Composer crown: fuses onto the top of BB's follow-up composer with one
    shared outline, zero gap, and a single internal hairline. Relevant links
-   float above the crown so Next actions keep full width. */
-[data-app-composer]:has(.ws-composer-crown) > :not(:last-child) {
+   float above the crown so Next actions keep full width. Keep :has() on the
+   child subject itself rather than `[data-app-composer]:has(...) > :not(...)`:
+   a universal child subject under an ancestor :has() makes Blink invalidate
+   the enclosing thread container's whole subtree on every childList edit. */
+[data-app-composer] > div:has(.ws-composer-crown) {
   margin-bottom: 0;
 }
 [data-app-composer]:has(.ws-composer-crown) > [data-follow-up-composer-anchor] {

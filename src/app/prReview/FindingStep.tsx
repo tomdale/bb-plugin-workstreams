@@ -5,7 +5,15 @@
  * with its Discuss note. At 44rem and wider the code stays put on the left
  * while the narrative and comment scroll on the right.
  */
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import {
+  memo,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   Markdown,
   UrlLink,
@@ -58,6 +66,8 @@ export interface Peek {
 export interface NoteDrawerProps {
   open: boolean;
   feedback: string;
+  /** Bumped only when feedback changes from outside the textarea (e.g. prefill). */
+  feedbackVersion: number;
   scope: FeedbackScope;
   undecidedCount: number;
   canSendNow: boolean;
@@ -71,6 +81,7 @@ export interface NoteDrawerProps {
 
 function NoteDrawer({
   feedback,
+  feedbackVersion,
   scope,
   undecidedCount,
   canSendNow,
@@ -82,7 +93,15 @@ function NoteDrawer({
   onSend,
   onClose,
 }: NoteDrawerProps & { disabled: boolean }) {
-  const empty = feedback.trim().length === 0;
+  // Keep typing local so keystrokes only re-render this drawer rather than
+  // the entire review card, code diff, and Markdown sections.
+  const [text, setText] = useState(feedback);
+  const syncedVersion = useRef(feedbackVersion);
+  if (feedbackVersion !== syncedVersion.current) {
+    syncedVersion.current = feedbackVersion;
+    if (text !== feedback) setText(feedback);
+  }
+  const empty = text.trim().length === 0;
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -126,11 +145,15 @@ function NoteDrawer({
         ref={noteRef}
         aria-label="Note to the agent"
         rows={2}
-        value={feedback}
+        value={text}
         disabled={disabled}
         maxLength={MAX_DISCUSS_FEEDBACK_LENGTH}
         placeholder="Ask a question or say what to change"
-        onChange={(event) => onFeedback(event.target.value)}
+        onChange={(event) => {
+          const next = event.target.value;
+          setText(next);
+          onFeedback(next);
+        }}
         onKeyDown={onKeyDown}
         className="block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
       />
@@ -265,6 +288,111 @@ export interface FindingStepProps {
   inline?: boolean;
 }
 
+const FindingNarrative = memo(function FindingNarrative({
+  finding,
+  onPeek,
+}: {
+  finding: PrReviewStoredFinding;
+  onPeek: (peek: Peek | null) => void;
+}) {
+  const { orientation, assessment, explanation } = finding;
+  const verification = assessment.verification;
+  return (
+    <>
+      <section aria-labelledby={`ws-pr-review-trace-${finding.id}`}>
+        <SectionHeading id={`ws-pr-review-trace-${finding.id}`}>
+          What happens
+        </SectionHeading>
+        <ol className={cn("m-0 mt-1 list-none space-y-0.5 p-0", PROSE_CLASS)}>
+          {explanation.steps.map((step, index) => (
+            <TraceStep
+              key={index}
+              step={step}
+              index={index}
+              path={orientation.path}
+              onPeek={onPeek}
+            />
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby={`ws-pr-review-why-${finding.id}`}>
+        <SectionHeading id={`ws-pr-review-why-${finding.id}`}>
+          Why it matters
+        </SectionHeading>
+        <div className={cn("mt-1", PROSE_CLASS)}>
+          <InlineMarkdown content={assessment.impact} />
+        </div>
+        <KeyValueList divided={false} className="mt-2">
+          <Definition term="Evidence">
+            {verification.command ? (
+              <code className="block font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+                {verification.command}
+              </code>
+            ) : null}
+            {verification.result ? (
+              <span className="block">{verification.result}</span>
+            ) : !verification.command ? (
+              <span className="block text-muted-foreground">
+                {verification.method === "executed"
+                  ? "Checked by running the code."
+                  : "Checked by reading the code."}
+              </span>
+            ) : null}
+          </Definition>
+          <Definition term="Verified">
+            {verification.verifierModel && verification.verifierOutcome ? (
+              <>
+                {OUTCOME[verification.verifierOutcome]} by{" "}
+                {verification.verifierModel}. Found by{" "}
+                {verification.finderModel}.
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                Not independently verified. Found by {verification.finderModel}.
+              </span>
+            )}
+          </Definition>
+          {assessment.fix ? (
+            <Definition term="Fix">
+              <InlineMarkdown content={assessment.fix} />
+            </Definition>
+          ) : null}
+        </KeyValueList>
+      </section>
+
+      {finding.reply ? (
+        <section
+          aria-label="Discussion"
+          data-ws-pr-review-reply=""
+          className="space-y-2"
+        >
+          {finding.lastUserNote ? (
+            <div>
+              <SectionHeading>Your note</SectionHeading>
+              <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+                {finding.lastUserNote}
+              </p>
+            </div>
+          ) : null}
+          <div>
+            <SectionHeading>Agent's reply</SectionHeading>
+            <div className={cn("mt-0.5", PROSE_CLASS)}>
+              <InlineMarkdown content={finding.reply} />
+            </div>
+          </div>
+          {finding.previousBody !== undefined &&
+          finding.previousBody !== finding.comment.body ? (
+            <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
+              Revised the comment.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+    </>
+  );
+});
+
 export function FindingStep({
   session,
   finding,
@@ -290,11 +418,14 @@ export function FindingStep({
   tall,
   inline = false,
 }: FindingStepProps) {
-  const { orientation, assessment, explanation } = finding;
-  const verification = assessment.verification;
+  const { orientation } = finding;
   const disposition = dispositionSentence(finding);
   const { start, end } = anchorRange(finding, draft);
-  const highlight = { start, end };
+  const highlight = useMemo(() => ({ start, end }), [start, end]);
+  const codePeek = useMemo(
+    () => (peek ? { ...peek, code: peekCode } : null),
+    [peek, peekCode],
+  );
   const githubUrl = githubBlobUrl(
     session.pullRequest,
     orientation.path,
@@ -431,7 +562,7 @@ export function FindingStep({
             view={codeView}
             onViewChange={onCodeView}
             highlight={highlight}
-            peek={peek ? { ...peek, code: peekCode } : null}
+            peek={codePeek}
             tall={tall}
             inline={inline}
             onRetry={onRetryCode}
@@ -442,99 +573,7 @@ export function FindingStep({
         </div>
 
         <div className="min-w-0 space-y-4">
-          <section aria-labelledby={`ws-pr-review-trace-${finding.id}`}>
-            <SectionHeading id={`ws-pr-review-trace-${finding.id}`}>
-              What happens
-            </SectionHeading>
-            <ol
-              className={cn("m-0 mt-1 list-none space-y-0.5 p-0", PROSE_CLASS)}
-            >
-              {explanation.steps.map((step, index) => (
-                <TraceStep
-                  key={index}
-                  step={step}
-                  index={index}
-                  path={orientation.path}
-                  onPeek={onPeek}
-                />
-              ))}
-            </ol>
-          </section>
-
-          <section aria-labelledby={`ws-pr-review-why-${finding.id}`}>
-            <SectionHeading id={`ws-pr-review-why-${finding.id}`}>
-              Why it matters
-            </SectionHeading>
-            <div className={cn("mt-1", PROSE_CLASS)}>
-              <InlineMarkdown content={assessment.impact} />
-            </div>
-            <KeyValueList divided={false} className="mt-2">
-              <Definition term="Evidence">
-                {verification.command ? (
-                  <code className="block font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
-                    {verification.command}
-                  </code>
-                ) : null}
-                {verification.result ? (
-                  <span className="block">{verification.result}</span>
-                ) : !verification.command ? (
-                  <span className="block text-muted-foreground">
-                    {verification.method === "executed"
-                      ? "Checked by running the code."
-                      : "Checked by reading the code."}
-                  </span>
-                ) : null}
-              </Definition>
-              <Definition term="Verified">
-                {verification.verifierModel && verification.verifierOutcome ? (
-                  <>
-                    {OUTCOME[verification.verifierOutcome]} by{" "}
-                    {verification.verifierModel}. Found by{" "}
-                    {verification.finderModel}.
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    Not independently verified. Found by{" "}
-                    {verification.finderModel}.
-                  </span>
-                )}
-              </Definition>
-              {assessment.fix ? (
-                <Definition term="Fix">
-                  <InlineMarkdown content={assessment.fix} />
-                </Definition>
-              ) : null}
-            </KeyValueList>
-          </section>
-
-          {finding.reply ? (
-            <section
-              aria-label="Discussion"
-              data-ws-pr-review-reply=""
-              className="space-y-2"
-            >
-              {finding.lastUserNote ? (
-                <div>
-                  <SectionHeading>Your note</SectionHeading>
-                  <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
-                    {finding.lastUserNote}
-                  </p>
-                </div>
-              ) : null}
-              <div>
-                <SectionHeading>Agent's reply</SectionHeading>
-                <div className={cn("mt-0.5", PROSE_CLASS)}>
-                  <InlineMarkdown content={finding.reply} />
-                </div>
-              </div>
-              {finding.previousBody !== undefined &&
-              finding.previousBody !== finding.comment.body ? (
-                <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
-                  Revised the comment.
-                </p>
-              ) : null}
-            </section>
-          ) : null}
+          <FindingNarrative finding={finding} onPeek={onPeek} />
 
           {withdrawn ? null : (
             <section aria-labelledby={`ws-pr-review-comment-${finding.id}`}>
@@ -558,7 +597,13 @@ export function FindingStep({
                 tall={tall}
                 inline={inline}
               />
-              {note.open ? <NoteDrawer {...note} disabled={disabled} /> : null}
+              {note.open ? (
+                <NoteDrawer
+                  key={`${finding.id}:${finding.revision}`}
+                  {...note}
+                  disabled={disabled}
+                />
+              ) : null}
             </section>
           )}
         </div>

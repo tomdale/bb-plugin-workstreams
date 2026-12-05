@@ -6,7 +6,13 @@
  * anchor the pull request's head has moved or changed, and for a line
  * GitHub can't take a comment on because it is outside the diff.
  */
-import { useLayoutEffect, type KeyboardEvent, type RefObject } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { Markdown, experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -115,14 +121,17 @@ function SuggestionPreview({
 }
 
 /** The comment body as GitHub will show it, suggestion blocks as diffs. */
-export function CommentPreview({
+export const CommentPreview = memo(function CommentPreview({
   comment,
   code,
 }: {
   comment: PrReviewComment;
   code: PrReviewCode | null;
 }) {
-  const segments = splitSuggestions(comment.body);
+  const segments = useMemo(
+    () => splitSuggestions(comment.body),
+    [comment.body],
+  );
   const target = comment.target;
   const source =
     target.kind === "line" && target.side === "RIGHT"
@@ -159,7 +168,7 @@ export function CommentPreview({
       )}
     </div>
   );
-}
+});
 
 const GUARD_ROW_CLASS =
   "mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12.5px] leading-[1.45]";
