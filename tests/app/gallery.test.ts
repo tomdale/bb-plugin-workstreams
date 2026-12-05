@@ -745,7 +745,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(metrics!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect(metrics!.borderTopWidth).toBe(2);
       expect(metrics!.borderRightWidth).toBe(0);
-      expect(metrics!.borderBottomWidth).toBe(0);
+      expect(metrics!.borderBottomWidth).toBe(1);
       expect(metrics!.borderLeftWidth).toBe(0);
       expect(metrics!.borderRadius).toBe("0px");
       expect(

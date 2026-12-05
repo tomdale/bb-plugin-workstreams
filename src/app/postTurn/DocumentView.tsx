@@ -3069,7 +3069,8 @@ function BriefView({
     >
       <header
         data-doc-brief-header=""
-        className="ws-brief-header pt-3.5 pb-0.5"
+        data-has-body={hasBody ? "" : undefined}
+        className={`ws-brief-header pt-3.5 ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
         {hasTopRow ? (
           <div className="flex min-w-0 items-center justify-between gap-3">

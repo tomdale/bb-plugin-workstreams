@@ -825,6 +825,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(header).not.toBeNull();
     expect(header.className).toContain("ws-brief-header");
     expect(header.className).not.toContain("ws-brief-header-card");
+    expect(header.hasAttribute("data-has-body")).toBe(true);
     expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
     expect(header.querySelector("[data-doc-verdict]")).toBeNull();
     expect(header.querySelector("[data-doc-verdict-label]")?.textContent).toBe(

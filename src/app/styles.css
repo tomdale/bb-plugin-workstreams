@@ -1790,13 +1790,32 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
    the header aligns flush-left with every section below and opens one
    continuous document instead of a detached card. A top rule marks where the
    brief starts after preceding timeline activity, tinted with the thread's
-   workstream accent when assigned. */
+   workstream accent when assigned, and a subtle bottom hairline separates the
+   header block from body modules when modules follow. */
 .ws-brief-header {
   border-top: 2px solid
     color-mix(in oklab, var(--foreground) 22%, var(--border));
 }
+.ws-brief-header[data-has-body] {
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+}
 [data-ws-brief][data-ws-accented] .ws-brief-header {
   border-top-color: color-mix(in oklab, var(--ws-brief-ws) 62%, var(--border));
+}
+[data-ws-brief][data-ws-accented] .ws-brief-header[data-has-body] {
+  border-bottom-color: color-mix(
+    in oklab,
+    var(--ws-brief-ws) 18%,
+    var(--border)
+  );
+}
+/* Avoid stacking a second hairline right below the header divider when the
+   first body module opens with its own top rule (review or discussion). */
+.ws-brief-header[data-has-body]
+  + [data-doc-brief-body]
+  > :first-child:is([data-doc-review], [data-doc-discussion]) {
+  border-top-width: 0;
+  padding-top: 0;
 }
 [data-ws-expanded-original] {
   margin-top: 8px;
