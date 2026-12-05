@@ -448,12 +448,30 @@ function Literal({ text }: { text: string }) {
   );
 }
 
+/** Max unbreakable code token length kept intact inside table cells. */
+const TABLE_CODE_NO_BREAK_MAX = 32;
+
+function hasLongUnbreakableToken(value: string): boolean {
+  let run = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) <= 32) {
+      run = 0;
+    } else {
+      run += 1;
+      if (run > TABLE_CODE_NO_BREAK_MAX) return true;
+    }
+  }
+  return false;
+}
+
 function Rich({
   text,
   diffSpanIndices,
+  inTableCell = false,
 }: {
   text: RichText;
   diffSpanIndices?: ReadonlySet<number>;
+  inTableCell?: boolean;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   const rowDiff = useContext(RowDiffContext);
@@ -478,9 +496,15 @@ function Rich({
             diffSpanIndices?.has(i) && rowDiff
               ? rowDiff.renderStatChip(span.code)
               : null;
+          const wrapClass =
+            inTableCell && !hasLongUnbreakableToken(span.code)
+              ? "[overflow-wrap:break-word]"
+              : "[overflow-wrap:anywhere]";
           return (
             <Fragment key={i}>
-              <code className="ws-t-code rounded-sm bg-surface-recessed px-1 py-px [overflow-wrap:anywhere]">
+              <code
+                className={`ws-t-code rounded-sm bg-surface-recessed px-1 py-px ${wrapClass}`}
+              >
                 {span.code}
               </code>
               {chip}
@@ -863,7 +887,7 @@ function Table({
                     {typeof value === "number" ? (
                       value.toLocaleString("en-US")
                     ) : (
-                      <Rich text={value} />
+                      <Rich text={value} inTableCell />
                     )}
                   </td>
                 ))}
@@ -1550,9 +1574,9 @@ function ComparisonModule({
                     } ${
                       row.recommended
                         ? `font-semibold text-foreground ${
-                            i === 0
+                            i === mod.rows.length - 1
                               ? "first:rounded-bl-md last:rounded-br-md"
-                              : "first:rounded-l-md last:rounded-r-md"
+                              : ""
                           }`
                         : "text-foreground/85"
                     } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
@@ -1560,7 +1584,7 @@ function ComparisonModule({
                     {typeof value === "number" ? (
                       value.toLocaleString("en-US")
                     ) : (
-                      <Rich text={value} />
+                      <Rich text={value} inTableCell />
                     )}
                   </td>
                 ))}

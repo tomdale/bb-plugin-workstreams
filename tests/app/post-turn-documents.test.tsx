@@ -1906,6 +1906,99 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     ).toContain("--ws-brief-ws");
   });
 
+  it("keeps short inline code tokens intact in comparison cells and rounds only bottom corners on the last recommended row", async () => {
+    const target = row(T1);
+    mount(() => [
+      {
+        messageId: T1,
+        workstream: { name: "Workstreams", color: { hue: 215, level: 0 } },
+        document: {
+          version: 2,
+          kind: "brief",
+          verdict: { state: "complete", headline: "Comparison cell rules" },
+          lead: "Table cells preserve short identifiers and clean row corners.",
+          modules: [
+            {
+              type: "comparison",
+              title: "Plan approaches",
+              columns: ["Approach", "Notes"],
+              rows: [
+                {
+                  cells: [
+                    ["Dedicated ", { code: "RequestPlanApproval" }, " tool"],
+                    "Explicit tool call",
+                  ],
+                  recommended: true,
+                },
+                {
+                  cells: [
+                    [
+                      "Long path ",
+                      {
+                        code: "src/server/postTurn/very-long-unbreakable-identifier-name.ts",
+                      },
+                    ],
+                    "Allowed to break anywhere",
+                  ],
+                },
+              ],
+            },
+            {
+              type: "comparison",
+              title: "Fallback choice",
+              columns: ["Approach", "Notes"],
+              rows: [
+                { cells: ["Custom flow", "Extra maintenance"] },
+                {
+                  cells: [["Use ", { code: "AskUserQuestion" }], "Works today"],
+                  recommended: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-comparison]")).toHaveLength(2),
+    );
+
+    const tables = [
+      ...target.querySelectorAll<HTMLElement>("[data-doc-comparison]"),
+    ];
+    // Non-last recommended row keeps square corners against top/bottom dividers.
+    const firstTableRecCells = [
+      ...tables[0]!.querySelectorAll("tr[data-recommended] td"),
+    ];
+    expect(firstTableRecCells).toHaveLength(2);
+    expect(firstTableRecCells[0]?.className).not.toContain("rounded-");
+    expect(firstTableRecCells[1]?.className).not.toContain("rounded-");
+
+    // Last recommended row rounds only bottom corners, never top corners.
+    const secondTableRecCells = [
+      ...tables[1]!.querySelectorAll("tr[data-recommended] td"),
+    ];
+    expect(secondTableRecCells).toHaveLength(2);
+    expect(secondTableRecCells[0]?.className).toContain("first:rounded-bl-md");
+    expect(secondTableRecCells[1]?.className).toContain("last:rounded-br-md");
+    expect(secondTableRecCells[0]?.className).not.toContain("rounded-l-md");
+    expect(secondTableRecCells[0]?.className).not.toContain("rounded-tl-md");
+
+    // Short code tokens avoid overflow-wrap:anywhere inside table cells; long ones keep it.
+    const codes = [
+      ...target.querySelectorAll<HTMLElement>("[data-doc-comparison] td code"),
+    ];
+    expect(codes.map((el) => el.textContent)).toEqual([
+      "RequestPlanApproval",
+      "src/server/postTurn/very-long-unbreakable-identifier-name.ts",
+      "AskUserQuestion",
+    ]);
+    expect(codes[0]?.className).toContain("[overflow-wrap:break-word]");
+    expect(codes[0]?.className).not.toContain("[overflow-wrap:anywhere]");
+    expect(codes[1]?.className).toContain("[overflow-wrap:anywhere]");
+    expect(codes[2]?.className).toContain("[overflow-wrap:break-word]");
+  });
+
   it("omits data-ws-accented when the thread has no workstream color", async () => {
     const target = row(T1);
     mount(() => [
