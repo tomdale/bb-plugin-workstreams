@@ -790,14 +790,14 @@ function Table({
         data-doc-scroll=""
         className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        <table className="w-full border-collapse text-left">
+        <table className="w-full border-separate border-spacing-0 text-left">
           <thead>
             <tr>
               {block.columns.map((column, i) => (
                 <th
                   key={i}
                   scope="col"
-                  className="border-b border-border py-2 pr-4 align-bottom font-medium whitespace-nowrap text-muted-foreground last:pr-0"
+                  className="ws-t-label border-b border-border bg-muted/60 py-2 pr-4 align-bottom font-semibold whitespace-nowrap text-foreground/85 first:rounded-tl-md first:pl-2.5 last:rounded-tr-md last:pr-2.5"
                 >
                   <Rich text={column} />
                 </th>
@@ -810,9 +810,9 @@ function Table({
                 {row.map((value, j) => (
                   <td
                     key={j}
-                    className={`border-b border-border py-2 pr-4 align-top tabular-nums last:pr-0 ${
-                      typeof value === "number" ? "whitespace-nowrap" : ""
-                    }`}
+                    className={`border-b border-border/80 py-2 pr-4 align-top tabular-nums first:pl-2.5 last:pr-2.5 ${
+                      i === block.rows.length - 1 ? "border-b-0" : ""
+                    } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
                   >
                     {typeof value === "number" ? (
                       value.toLocaleString("en-US")
@@ -1459,14 +1459,14 @@ function ComparisonModule({
         data-doc-scroll=""
         className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        <table className="ws-t-detail w-full border-collapse text-left">
+        <table className="ws-t-detail w-full border-separate border-spacing-0 text-left">
           <thead>
             <tr>
               {mod.columns.map((column, i) => (
                 <th
                   key={i}
                   scope="col"
-                  className="ws-t-label border-b border-border pb-1.5 pr-3 align-bottom whitespace-nowrap text-muted-foreground first:pl-2 last:pr-2"
+                  className="ws-t-label border-b border-border bg-muted/60 py-2 pr-4 align-bottom font-semibold whitespace-nowrap text-foreground/85 first:rounded-tl-md first:pl-2.5 last:rounded-tr-md last:pr-2.5"
                 >
                   <Rich text={column} />
                 </th>
@@ -1488,11 +1488,15 @@ function ComparisonModule({
                 {row.cells.map((value, j) => (
                   <td
                     key={j}
-                    className={`border-b border-border/60 py-2 pr-3 align-top tabular-nums first:pl-2 last:pr-2 ${
+                    className={`border-b border-border/80 py-2 pr-4 align-top tabular-nums first:pl-2.5 last:pr-2.5 ${
                       i === mod.rows.length - 1 ? "border-b-0" : ""
                     } ${
                       row.recommended
-                        ? "font-semibold text-foreground first:rounded-l-md last:rounded-r-md"
+                        ? `font-semibold text-foreground ${
+                            i === 0
+                              ? "first:rounded-bl-md last:rounded-br-md"
+                              : "first:rounded-l-md last:rounded-r-md"
+                          }`
                         : "text-foreground/85"
                     } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
                   >

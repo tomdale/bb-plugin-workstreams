@@ -1803,10 +1803,25 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(
       briefEl.querySelector("[data-doc-comparison] figcaption")?.className,
     ).toContain("--ws-brief-ws");
+    const comparisonTable = briefEl.querySelector(
+      "[data-doc-comparison] table",
+    );
+    expect(comparisonTable?.className).toContain("border-separate");
+    const comparisonHeader = briefEl.querySelector("[data-doc-comparison] th");
+    expect(comparisonHeader?.className).toContain("ws-t-label");
+    expect(comparisonHeader?.className).toContain("bg-muted/60");
+    expect(comparisonHeader?.className).toContain("font-semibold");
+    expect(comparisonHeader?.className).toContain("text-foreground/85");
+    expect(comparisonHeader?.className).toContain("first:rounded-tl-md");
+    expect(comparisonHeader?.className).toContain("last:rounded-tr-md");
     expect(
       briefEl.querySelector("[data-doc-comparison] tr[data-recommended]")
         ?.className,
     ).toContain("--ws-accent-surface");
+    expect(
+      briefEl.querySelector("[data-doc-comparison] tr[data-recommended] td")
+        ?.className,
+    ).toContain("first:rounded-bl-md");
     expect(
       briefEl
         .querySelector("[data-doc-review] dl[data-ws-kv]")
