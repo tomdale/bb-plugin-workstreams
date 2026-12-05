@@ -4,8 +4,8 @@ import { PR_WATCH_EVENTS, type PrWatch } from "../../domain/prWatch.ts";
 import type { PrWatchService } from "./service.ts";
 
 export const WATCH_PULL_REQUEST = "WatchPullRequest";
-export const WATCH_PULL_REQUEST_INSTRUCTIONS =
-  "Watch every open pull request this thread opens or submits a review on by default with WatchPullRequest, unless the user asks not to. For a PR this thread opened, watch checks_settled, merge_conflicts, review_submitted, new_comments, and state_changed. For a PR this thread reviewed (after submitting APPROVE, COMMENT, or REQUEST_CHANGES), watch re_review_needed and state_changed; skip PENDING drafts. This default applies only to PRs this thread opens or reviews: leave PRs this thread only reads, inspects, references, or interacts with unwatched unless the user asks to watch them, so threads do not wake on unrelated PR activity. Set note to the action to take on wake. Report a waiting recap when this thread will resume work on the PR (such as fixing CI, resolving conflicts, or re-reviewing after requesting changes); report complete when the requested task is finished (such as an approval) and the watch monitors for later updates. Archiving the thread cancels its watches and stops polling PRs no other active thread links.";
+export const WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS =
+  "Watch every open pull request this thread opens or submits a review on by default with WatchPullRequest, unless the user asks not to. For a PR this thread opened, watch checks_settled, merge_conflicts, review_submitted, new_comments, and state_changed. For a PR this thread reviewed (APPROVE, COMMENT, or REQUEST_CHANGES; skip PENDING drafts), watch re_review_needed and state_changed. Leave PRs this thread only reads, inspects, or references unwatched unless the user asks, so threads do not wake on unrelated PR activity. Set note to the action to take on wake. Report a waiting recap when this thread will resume work on the PR, or complete when finished work only monitors for later updates. Archiving the thread cancels its watches and stops polling PRs no other active thread links.";
 export const watchParameters = z
   .object({
     action: z.enum(["watch", "list", "cancel"]).default("watch"),
@@ -45,8 +45,7 @@ export function registerWatchPullRequest(
   bb.agents.registerTool({
     name: WATCH_PULL_REQUEST,
     description:
-      "Wake this thread once per pull request when a watched event occurs. Watch every open PR this thread creates or submits a review on by default, and watch PRs it only reads or references only when the user asks. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 1440).",
-    instructions: WATCH_PULL_REQUEST_INSTRUCTIONS,
+      "Wake this thread once per pull request when a watched event occurs. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 1440).",
     parameters: watchParameters,
     execute: async (input, ctx) => {
       if (input.action === "cancel")

@@ -35,20 +35,27 @@ export function buildPrReviewInteractionTitle(
   return `Review comments for ${pr.repository}#${pr.number}`;
 }
 /** How the agent runs the approved GitHub plan. */
-function submitInstruction(s: PrReviewSession, approval: string) {
+function submitInstruction(
+  s: PrReviewSession,
+  approval: string,
+  watchByDefault: boolean,
+) {
   const { hostname } = reviewTarget(s.pullRequest);
   return [
     `Right before posting, run bb workstreams pr review-check ${s.session} --approval ${approval}. It confirms this is the user's current approval, the PR head is still commitId, and the user's pending review is as the card showed it; if it fails, post nothing and do what its output says.`,
     `Run every GitHub call with gh api --hostname ${hostname}.`,
     "Execute only the provided operations: createReview, then addThreads in order, then submit. Replace $createReview.node_id in pullRequestReviewId with the node_id returned by createReview.",
     "A call fails when GitHub returns an error or an addPullRequestReviewThread response with a null thread. If any call fails, stop, leave the pending review in place, and reopen this session with submissionError describing which calls succeeded; the reopened card skips comments already in the pending review.",
-    "Track the PR with bb workstreams pr track <url> --role review, and watch it by default with WatchPullRequest (skip PENDING drafts).",
+    watchByDefault
+      ? "Track the PR with bb workstreams pr track <url> --role review, and watch it by default with WatchPullRequest (skip PENDING drafts)."
+      : "Track the PR with bb workstreams pr track <url> --role review.",
   ].join(" ");
 }
 
 export function buildPrReviewToolResult(
   s: PrReviewSession,
   response: PrReviewResponse | "dismissed" | "cancelled",
+  watchByDefault = true,
 ): PrReviewToolResult {
   const outcome = typeof response === "string" ? response : response.outcome;
   const approval = randomBytes(6).toString("hex");
@@ -59,7 +66,7 @@ export function buildPrReviewToolResult(
     outcome,
     findings: [],
     instruction: {
-      submit: submitInstruction(s, approval),
+      submit: submitInstruction(s, approval, watchByDefault),
       discuss:
         "Do not post. Address the Discuss notes in each finding’s reply and request approval again with this session and only the revised findings.",
       dismissed:
@@ -123,8 +130,9 @@ export function buildPrReviewToolResult(
 export function describePrReviewSubmission(
   s: PrReviewSession,
   response: PrReviewResponse,
+  watchByDefault = true,
 ) {
-  const result = buildPrReviewToolResult(s, response);
+  const result = buildPrReviewToolResult(s, response, watchByDefault);
   return {
     title:
       result.outcome === "submit"

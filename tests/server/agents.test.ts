@@ -6,7 +6,7 @@ import { RECAP_INSTRUCTIONS, recapToolSchema } from "../../src/domain/recap.ts";
 import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definition.ts";
 import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
 import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
-import { WATCH_PULL_REQUEST_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
+import { WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 
 /**
@@ -130,12 +130,12 @@ describe("configure", () => {
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
-    expect(delivered(task)).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
-    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toContain(
+    expect(delivered(task)).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "opens or submits a review on by default",
     );
-    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toContain(
-      "leave PRs this thread only reads",
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
+      "Leave PRs this thread only reads",
     );
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
     expect(delivered(kid)).toEqual(delivered(task));
@@ -228,6 +228,31 @@ describe("configure", () => {
     expect(delivered(copy)).toEqual(delivered(fresh));
     expect(copy.tools.map((tool) => tool.name)).toEqual(
       fresh.tools.map((tool) => tool.name),
+    );
+  });
+
+  it("omits default PR-watch instructions when pullRequests.watchByDefault is off", async () => {
+    const w = await setup();
+    const enabled = await resolve(w, { id: "task" });
+    expect(enabled.instructions).toContain(
+      WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
+    );
+    await w.harness.behavior.callRpc("setPrefs", {
+      patch: { pullRequests: { watchByDefault: false } },
+    });
+    const disabled = await resolve(w, { id: "task" });
+    expect(delivered(disabled)).not.toContain(
+      WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
+    );
+    expect(delivered(disabled)).not.toContain("watch it by default");
+    expect(disabled.tools.map((tool) => tool.name)).toContain(
+      "WatchPullRequest",
+    );
+    await w.harness.behavior.callRpc("setPrefs", {
+      patch: { pullRequests: { watchByDefault: true } },
+    });
+    expect((await resolve(w, { id: "task" })).instructions).toContain(
+      WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
     );
   });
 
@@ -333,10 +358,10 @@ describe("configure", () => {
       expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
       if (!options.sideChat) {
         expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
-        expect(text).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
+        expect(text).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
       } else {
         expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
-        expect(text).not.toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
+        expect(text).not.toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
       }
 
       const recap = !options.sideChat && !options.noRecap;

@@ -29,6 +29,7 @@ import {
   AdvancedSettings,
   ModelsSettings,
   NewWorkSettings,
+  PullRequestsSettings,
   SidebarSettings,
   ThreadsSettings,
   UpNextSettings,
@@ -335,6 +336,11 @@ export default definePluginApp((app) => {
     id: "recap",
     title: "Recap",
     component: RecapSettings,
+  });
+  app.slots.settingsSection({
+    id: "pull-requests",
+    title: "Pull requests",
+    component: PullRequestsSettings,
   });
   app.slots.settingsSection({
     id: "snooze",

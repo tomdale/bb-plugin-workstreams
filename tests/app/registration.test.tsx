@@ -298,6 +298,7 @@ it("registers settings in feature order", async () => {
     ["colors", "Colors"],
     ["threads", "Threads"],
     ["recap", "Recap"],
+    ["pull-requests", "Pull requests"],
     ["snooze", "Snooze"],
     ["new-work", "New threads"],
     ["models", "Models"],

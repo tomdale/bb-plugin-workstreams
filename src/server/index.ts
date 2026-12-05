@@ -1054,6 +1054,7 @@ export default async function plugin(bb: BbPluginApi) {
       return response.evidence;
     },
     (threadId, urls) => linkNamedPullRequests(threadId, urls, "approval"),
+    () => loadPrefs(db).pullRequests.watchByDefault,
   );
   const cachedReview = (pr: PrReviewTarget) =>
     pullRequestStore.findByUrl(reviewTarget(pr).url)?.item;
@@ -1089,6 +1090,7 @@ export default async function plugin(bb: BbPluginApi) {
     store: questions,
     sessionStore: reviewSessions,
     lookupContext: readThreadReviewContext,
+    watchByDefault: () => loadPrefs(db).pullRequests.watchByDefault,
   });
   const presentations = new PresentationStore(db);
   registerBriefImageRoute(bb, presentations);
@@ -2288,7 +2290,13 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const logWatchError = (error: unknown) =>
     bb.log.warn(`Pull request watch failed: ${String(error)}`);
-  registerAgentInstructions(bb, recaps, presenter, watches);
+  registerAgentInstructions(
+    bb,
+    recaps,
+    presenter,
+    watches,
+    () => loadPrefs(db).pullRequests.watchByDefault,
+  );
   tracker.start(reconciled);
   void reconciled.then(() => watches.start()).catch(logWatchError);
   bb.onDispose(

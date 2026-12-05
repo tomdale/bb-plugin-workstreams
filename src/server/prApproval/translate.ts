@@ -91,20 +91,25 @@ export function buildPrApprovalInteractionTitle(
 function buildInstruction(
   decision: PrApprovalResponse["decision"],
   edited: boolean,
+  watchByDefault: boolean,
 ): string {
   if (decision === "changes_requested") {
     return "Changes requested. Do not publish yet. Revise the pull request(s) based on the user's feedback (and any edits included in pullRequests) and call RequestPullRequestApproval again.";
   }
+  const followUp = watchByDefault
+    ? "Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest."
+    : "Track each opened PR with `bb workstreams pr track <url> --role author`.";
   if (edited) {
-    return "Approved with user edits. Publish directly using the exact updated title, body, draft setting, repository, and branches returned in pullRequests — do not ask for approval again unless you change them further. Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest.";
+    return `Approved with user edits. Publish directly using the exact updated title, body, draft setting, repository, and branches returned in pullRequests — do not ask for approval again unless you change them further. ${followUp}`;
   }
-  return "Approved as shown. Publish using the exact title, body, draft setting, repository, and branches returned in pullRequests. Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest.";
+  return `Approved as shown. Publish using the exact title, body, draft setting, repository, and branches returned in pullRequests. ${followUp}`;
 }
 
 export function buildPrApprovalToolResult(
   payload: PrApprovalPayload,
   response: PrApprovalResponse,
   answerProjectId?: string,
+  watchByDefault = true,
 ): PrApprovalToolResult {
   const byId = new Map(response.pullRequests.map((item) => [item.id, item]));
   let anyEdited = false;
@@ -192,7 +197,7 @@ export function buildPrApprovalToolResult(
     ...(feedback ? { feedback } : {}),
     ...(feedbackTarget ? { feedbackTarget } : {}),
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
-    instruction: buildInstruction(response.decision, anyEdited),
+    instruction: buildInstruction(response.decision, anyEdited, watchByDefault),
     submission: response,
   };
 }

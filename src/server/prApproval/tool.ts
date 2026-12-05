@@ -162,6 +162,7 @@ export function registerPrApprovalTool(
   lookupExisting?: ExistingPrLookup,
   lookupEvidence?: BranchEvidenceLookup,
   onUpdate?: UpdatedPrNotice,
+  watchByDefault?: () => boolean,
 ): void {
   bb.agents.registerTool({
     name: PR_APPROVAL_TOOL_NAME,
@@ -236,7 +237,12 @@ export function registerPrApprovalTool(
             if (!parsed.success) return {};
             return describePrApprovalSubmission(
               payload,
-              buildPrApprovalToolResult(payload, parsed.data),
+              buildPrApprovalToolResult(
+                payload,
+                parsed.data,
+                undefined,
+                watchByDefault?.() ?? true,
+              ),
             );
           },
         });

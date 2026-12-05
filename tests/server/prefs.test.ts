@@ -84,6 +84,19 @@ describe("Workstreams prefs", () => {
       });
       savePrefs(db, { sidebar: { showPullRequests: true } });
       expect(loadPrefs(db).sidebar.showPullRequests).toBe(true);
+      expect(parsePrefs({}).pullRequests).toEqual({ watchByDefault: true });
+      expect(
+        parsePrefs({ pullRequests: { watchByDefault: "no" } }).pullRequests,
+      ).toEqual({ watchByDefault: true });
+      expect(
+        prefsPatchSchema.safeParse({
+          pullRequests: { watchByDefault: "no" },
+        }).success,
+      ).toBe(false);
+      savePrefs(db, { pullRequests: { watchByDefault: false } });
+      expect(loadPrefs(db).pullRequests.watchByDefault).toBe(false);
+      savePrefs(db, { pullRequests: { watchByDefault: true } });
+      expect(loadPrefs(db).pullRequests.watchByDefault).toBe(true);
     } finally {
       await world.harness.lifecycle.dispose();
     }

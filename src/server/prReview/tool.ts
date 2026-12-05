@@ -35,12 +35,13 @@ export function parseReviewAnswer(
   threadId: string,
   payload: PrReviewPayload,
   value: unknown,
+  watchByDefault = true,
 ) {
   const session = sessionStore.require(threadId, payload.session);
   if (session.status !== "awaiting_review")
     throw new Error("This review is no longer awaiting approval");
   const response = prReviewResponseSchema.parse(value);
-  const result = buildPrReviewToolResult(session, response);
+  const result = buildPrReviewToolResult(session, response, watchByDefault);
   return { session, response, result };
 }
 const content = (value: unknown) => ({
@@ -60,6 +61,7 @@ export function registerPrReviewTools({
   store,
   sessionStore,
   lookupContext,
+  watchByDefault,
 }: {
   bb: BbPluginApi;
   store: QuestionStore;
@@ -69,6 +71,7 @@ export function registerPrReviewTools({
     threadId: string,
     signal?: AbortSignal,
   ) => Promise<ReviewContext>;
+  watchByDefault?: () => boolean;
 }) {
   bb.agents.registerTool({
     name: PR_REVIEW_ADD_FINDING_TOOL_NAME,
@@ -147,13 +150,15 @@ export function registerPrReviewTools({
           keepOnOpenError: true,
           describeSubmission: (value) => {
             try {
+              const watch = watchByDefault?.() ?? true;
               const { session, response } = parseReviewAnswer(
                 sessionStore,
                 threadId,
                 payload,
                 value,
+                watch,
               );
-              return describePrReviewSubmission(session, response);
+              return describePrReviewSubmission(session, response, watch);
             } catch {
               return {};
             }

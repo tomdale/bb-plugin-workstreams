@@ -178,6 +178,25 @@ describe("prApproval contracts and translation", () => {
     expect(edited.instruction).toContain("do not ask for approval again");
     expect(edited.instruction).toContain("WatchPullRequest");
 
+    const unwatched = buildPrApprovalToolResult(
+      payload,
+      prApprovalResponseSchema.parse({
+        kind: "pull-request-approval",
+        decision: "approved",
+        pullRequests: [
+          {
+            id: "pr0",
+            title: "Original title",
+            body: "Original body",
+            draft: false,
+          },
+        ],
+      }),
+      undefined,
+      false,
+    );
+    expect(unwatched.instruction).not.toContain("WatchPullRequest");
+
     const description = describePrApprovalSubmission(payload, edited);
     expect(description.title).toBe("Approved PR with edits: Polished title");
     expect(description.detail).toContain(

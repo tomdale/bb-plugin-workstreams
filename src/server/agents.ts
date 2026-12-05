@@ -11,6 +11,7 @@ import { PR_APPROVAL_TOOL_NAME } from "./prApproval/contracts.ts";
 import {
   registerWatchPullRequest,
   WATCH_PULL_REQUEST,
+  WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
 } from "./prWatch/tool.ts";
 import type { PrWatchService } from "./prWatch/service.ts";
 import { RESPONSE_INSTRUCTIONS } from "../domain/postTurn/instructions.ts";
@@ -28,6 +29,7 @@ export function registerAgentInstructions(
     appliesTo(thread: { parentThreadId: string | null }): boolean;
   },
   watches: PrWatchService,
+  watchPrByDefault: () => boolean = () => true,
 ): void {
   registerWatchPullRequest(bb, watches);
   bb.agents.configure((context) => {
@@ -37,6 +39,7 @@ export function registerAgentInstructions(
       context.origin.kind === "fork" && context.origin.pluginId === "side-chat";
     const mode = recaps.configure(context.thread.id, !sideChat);
     const presenting = !sideChat && presentation.appliesTo(context.thread);
+    const watchByDefault = !sideChat && watchPrByDefault();
     const questions = questionConfig(
       context.provider.capabilities.supportsNativeUserQuestion,
     );
@@ -59,6 +62,7 @@ export function registerAgentInstructions(
         !sideChat
           ? "Always track PRs you open or work on while open: bb workstreams pr track <url> [--role author|review|related]. This links the PR to this thread (several threads can link one PR); GitHub reads use the last machine that successfully read it. Inspect: bb workstreams pr list --json. Unlink from this thread: bb workstreams pr unlink <url>."
           : null,
+        watchByDefault ? WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS : null,
         presenting ? RESPONSE_INSTRUCTIONS : null,
       ]
         .filter((text): text is string => text !== null)

@@ -13,6 +13,7 @@ import {
   AdvancedSettings,
   ModelsSettings,
   NewWorkSettings,
+  PullRequestsSettings,
   SidebarSettings,
   ThreadsSettings,
   UpNextSettings,
@@ -67,6 +68,7 @@ async function mount(
     "working-indicator": WorkingIndicatorSettings,
     colors: ColorSettings,
     threads: ThreadsSettings,
+    "pull-requests": PullRequestsSettings,
     "new-work": NewWorkSettings,
     models: ModelsSettings,
     advanced: AdvancedSettings,
@@ -614,6 +616,37 @@ it("saves each title bar and row hover switch under Action buttons, all on by de
         .map((call) => call.input),
     ).toContainEqual({ patch: { threads: { [key]: false } } });
   }
+});
+
+it("saves Pull requests preferences", async () => {
+  const slot = await mount("pull-requests");
+  const toggle = await slot.findByRole("switch", {
+    name: "Watch opened and reviewed pull requests",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  expect(
+    slot.getByText(
+      "Tells agents to watch open pull requests they open or submit a review on with WatchPullRequest, and leave pull requests they only read or reference unwatched unless you ask. New sessions pick up changes.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
+    ).toHaveLength(1),
+  );
+  expect(
+    slot.inspection.rpcCalls
+      .filter((call) => call.method === "setPrefs")
+      .map((call) => call.input),
+  ).toEqual([{ patch: { pullRequests: { watchByDefault: false } } }]);
+  await waitFor(() =>
+    expect(
+      slot.getByText(
+        "Off: agents watch pull requests only when you ask. New sessions pick up changes.",
+      ),
+    ).toBeTruthy(),
+  );
 });
 
 it("saves New threads preferences", async () => {

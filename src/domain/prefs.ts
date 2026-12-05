@@ -223,6 +223,13 @@ const GROUPS = {
     /** Preview a draft's workstream and title in the composer while you type. */
     organizeAsYouWrite: [z.boolean(), true],
   },
+  pullRequests: {
+    /**
+     * Inject instructions telling agents to watch open pull requests they open
+     * or submit a review on by default with WatchPullRequest.
+     */
+    watchByDefault: [z.boolean(), true],
+  },
   analysis: {
     /**
      * Names new threads and chooses their workstreams: a thread's first

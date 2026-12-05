@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import type { Database } from "../db.ts";
+import { loadPrefs } from "../prefs.ts";
 import {
   ASK_USER_QUESTION_RENDERER_ID,
   interactionResponseSchema,
@@ -1222,6 +1223,7 @@ export class QuestionStore {
         threadId,
         payload,
         value,
+        loadPrefs(this.db).pullRequests.watchByDefault,
       );
       deliver = async () => ({
         prefix: DELIVERED_PR_REVIEW_PREFIX,
@@ -1249,7 +1251,12 @@ export class QuestionStore {
             : (submitted.attachments ?? []);
         const response =
           attachments.length > 0 ? { ...submitted, attachments } : submitted;
-        const result = buildPrApprovalToolResult(payload, response);
+        const result = buildPrApprovalToolResult(
+          payload,
+          response,
+          undefined,
+          loadPrefs(this.db).pullRequests.watchByDefault,
+        );
         return {
           prefix: DELIVERED_PR_APPROVAL_PREFIX,
           result,
