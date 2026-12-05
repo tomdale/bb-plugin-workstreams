@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Button } from "../../components/ui/button";
+import { useState, type ReactNode } from "react";
 import {
   RecapCardPreview,
   type AgentView,
@@ -9,10 +8,11 @@ import {
   RECAP_LAYOUT_OPTIONS,
   type RecapLayout,
 } from "../../src/domain/recapPrefs";
-import { ExampleChoice } from "../ExampleChoice";
 import {
-  GalleryControls,
-  LiveExample,
+  Section,
+  Segmented,
+  Stage,
+  Toggle,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -248,128 +248,77 @@ function recapFor(
   }
 }
 
-const variants: readonly {
-  label: string;
-  preset: Preset;
-  state: Recap["state"];
-  note?: string;
-}[] = [
-  {
-    label: "Release summary, ready for review",
-    preset: "review",
-    state: "complete",
-  },
-  { label: "Release summary, complete", preset: "summary", state: "complete" },
-  { label: "Release summary, waiting", preset: "summary", state: "waiting" },
-  { label: "Release summary, blocked", preset: "summary", state: "blocked" },
-  { label: "Goal only", preset: "goal-only", state: "complete" },
-  { label: "Long results and review", preset: "long", state: "complete" },
-  {
-    label: "Artifacts and file locations",
-    preset: "artifacts",
-    state: "complete",
-  },
-  {
-    label: "Commit hashes",
-    preset: "hashes",
-    state: "complete",
-    note: "Shortened commit hashes open the Commit side-panel tab in BB.",
-  },
-  { label: "Multiple next actions", preset: "next", state: "complete" },
-  { label: "Awaited agent states", preset: "agents", state: "waiting" },
+type LeadState = "review" | Recap["state"];
+
+const leadStates: readonly { value: LeadState; label: string }[] = [
+  { value: "review", label: "Ready for review" },
+  { value: "complete", label: "Complete" },
+  { value: "waiting", label: "Waiting" },
+  { value: "blocked", label: "Blocked" },
 ];
 
-function RecapExample() {
-  const [layout, setLayout] = useState<RecapLayout>("full");
-  const [archive, setArchive] = useState(false);
-  const [width, setWidth] = useState<"wide" | "narrow">("wide");
-  const fixtures = agentFixtures("all");
+const fixtures = agentFixtures("all");
+const agents: Record<string, AgentView> = {
+  ...fixtures.agents,
+  "gallery-agent": {
+    title: "Layout checks",
+    href: null,
+    tone: "running",
+    label: "Running",
+  },
+};
+
+function recapForLead(state: LeadState) {
+  return state === "review"
+    ? recapFor("review", "complete", fixtures.waitingAgents)
+    : recapFor("summary", state, fixtures.waitingAgents);
+}
+
+function RecapSpecimen({
+  preset,
+  state,
+  layout = "full",
+  archive = false,
+}: {
+  preset: Preset;
+  state: Recap["state"];
+  layout?: RecapLayout;
+  archive?: boolean;
+}) {
   return (
-    <div className="space-y-5">
-      <GalleryControls label="Recap card options">
-        <div
-          className="grid gap-3"
-          style={{
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
-          }}
-        >
-          <ExampleChoice
-            label="Layout"
-            value={layout}
-            onChange={setLayout}
-            options={RECAP_LAYOUT_OPTIONS}
-          />
-          <ExampleChoice
-            label="Available width"
-            value={width}
-            onChange={setWidth}
-            options={[
-              { value: "wide", label: "Fill the pane" },
-              { value: "narrow", label: "Narrow (320px)" },
-            ]}
-          />
-          <div className="flex items-end">
-            <Button
-              type="button"
-              variant="outline"
-              aria-pressed={archive}
-              onClick={() => setArchive(!archive)}
-            >
-              {archive ? "Hide Archive" : "Show Archive"}
-            </Button>
-          </div>
-        </div>
-      </GalleryControls>
-      <LiveExample // slop-ok: 1 Keep the requested Live example frame and component identity
-        name="RecapCardPreview"
-        sources={["src/app/composer/RecapCard.tsx"]}
-      >
-        <Variants>
-          {variants.map((variant) => (
-            <Variant
-              key={variant.label}
-              label={variant.label}
-              note={variant.note}
-            >
-              <div
-                className="min-w-0 overflow-clip"
-                style={{ maxWidth: width === "narrow" ? 320 : undefined }}
-              >
-                <RecapCardPreview
-                  recap={recapFor(
-                    variant.preset,
-                    variant.state,
-                    fixtures.waitingAgents,
-                  )}
-                  layout={layout}
-                  showArchive={archive}
-                  agents={{
-                    ...fixtures.agents,
-                    "gallery-agent": {
-                      title: "Layout checks",
-                      href: null,
-                      tone: "running",
-                      label: "Running",
-                    },
-                  }}
-                />
-              </div>
-            </Variant>
-          ))}
-        </Variants>
-      </LiveExample>
+    <RecapFrame>
+      <RecapCardPreview
+        recap={recapFor(preset, state, fixtures.waitingAgents)}
+        layout={layout}
+        showArchive={archive}
+        agents={agents}
+      />
+    </RecapFrame>
+  );
+}
+
+/**
+ * Clips sideways like BB's timeline does: the card measures its next actions
+ * in an invisible row that is wider than the card.
+ */
+function RecapFrame({
+  maxWidth,
+  children,
+}: {
+  maxWidth?: number;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="gallery-trim"
+      style={{ width: "100%", maxWidth, minWidth: 0, overflowX: "clip" }}
+    >
+      {children}
     </div>
   );
 }
 
-export const recapExample: GalleryExample = {
-  id: "recap-card",
-  title: "Recap card",
-  group: "Components",
-  description:
-    "Results, review steps, artifacts, next actions, and awaited agents.",
-  source: `import { RecapCardPreview } from "../../src/app/composer/RecapCard";
+const source = `import { RecapCardPreview } from "../../src/app/composer/RecapCard";
 import type { Recap } from "../../src/domain/recap";
 
 const recap: Recap = ${JSON.stringify(recapFor("hashes", "complete", []), null, 2)};
@@ -382,6 +331,136 @@ const recap: Recap = ${JSON.stringify(recapFor("hashes", "complete", []), null, 
   ] }}
   agents={{ "gallery-agent": {
     title: "Layout checks", href: null, tone: "running", label: "Running",
-  } }} />`,
-  render: () => <RecapExample />,
+  } }} />`;
+
+function RecapPage() {
+  const [state, setState] = useState<LeadState>("review");
+  const [layout, setLayout] = useState<RecapLayout>("full");
+  const [archive, setArchive] = useState(false);
+  const [full, compact] = RECAP_LAYOUT_OPTIONS;
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label="Recap card"
+          sources={["src/app/composer/RecapCard.tsx"]}
+          source={source}
+          controls={
+            <>
+              <Segmented
+                showLabel
+                label="State"
+                value={state}
+                onChange={setState}
+                options={leadStates}
+              />
+              <Segmented
+                showLabel
+                label="Layout"
+                value={layout}
+                onChange={setLayout}
+                options={RECAP_LAYOUT_OPTIONS}
+              />
+              <Toggle
+                label="Archive button"
+                checked={archive}
+                onChange={setArchive}
+              />
+            </>
+          }
+        >
+          <RecapFrame maxWidth={720}>
+            <RecapCardPreview
+              recap={recapForLead(state)}
+              layout={layout}
+              showArchive={archive}
+              agents={agents}
+            />
+          </RecapFrame>
+        </Stage>
+      </div>
+
+      <Section title="States">
+        <Stage>
+          <Variants minWidth="20rem">
+            <Variant label="Ready for review" hideLabel>
+              <RecapSpecimen preset="review" state="complete" />
+            </Variant>
+            <Variant label="Complete" hideLabel>
+              <RecapSpecimen preset="summary" state="complete" />
+            </Variant>
+            <Variant label="Waiting" hideLabel>
+              <RecapSpecimen preset="summary" state="waiting" />
+            </Variant>
+            <Variant label="Blocked" hideLabel>
+              <RecapSpecimen preset="summary" state="blocked" />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+
+      <Section title="Layouts">
+        <Stage>
+          <Variants minWidth="20rem">
+            <Variant label={full!.label} note={full!.description}>
+              <RecapSpecimen preset="review" state="complete" layout="full" />
+            </Variant>
+            <Variant label={compact!.label} note={compact!.description}>
+              <RecapSpecimen
+                preset="review"
+                state="complete"
+                layout="minimal"
+              />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+
+      <Section title="Content">
+        <Stage>
+          <Variants minWidth="20rem">
+            <Variant label="Goal only">
+              <RecapSpecimen preset="goal-only" state="complete" />
+            </Variant>
+            <Variant label="Long results and review">
+              <RecapSpecimen preset="long" state="complete" />
+            </Variant>
+            <Variant label="Artifacts and file locations">
+              <RecapSpecimen preset="artifacts" state="complete" />
+            </Variant>
+            <Variant label="Commit hashes">
+              <RecapSpecimen preset="hashes" state="complete" />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+
+      <Section title="Actions and agents">
+        <Stage>
+          <Variants minWidth="20rem">
+            <Variant label="Multiple next actions">
+              <RecapSpecimen preset="next" state="complete" />
+            </Variant>
+            <Variant label="Awaited agent states">
+              <RecapSpecimen preset="agents" state="waiting" />
+            </Variant>
+            <Variant label="Archive button">
+              <RecapSpecimen preset="review" state="complete" archive />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const recapExample: GalleryExample = {
+  id: "recap-card",
+  title: "Recap card",
+  group: "Components",
+  description:
+    "Results, review steps, artifacts, next actions, and awaited agents.",
+  render: () => <RecapPage />,
 };

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Dialog } from "../../components/ui/dialog";
 import { CompactViewportOverrideProvider } from "../../components/ui/hooks/use-compact-viewport";
 import { SuggestionsReview } from "../../src/app/sidebar/SuggestionsReview";
@@ -17,7 +17,7 @@ import {
 import { projectWorkstreams } from "../../src/domain/project";
 import type { Split, TidyEdit } from "../../src/domain/tidy";
 import type { SuggestionsStateWire } from "../../src/server/contract";
-import { LiveExample, Variant, Variants } from "../ExampleFrame";
+import { GalleryNotes, Section, Stage, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 /**
@@ -456,103 +456,55 @@ function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {
   }, [state]);
 }
 
-/** The modal's frame at rest in the page, since the real one is portaled. */
+/**
+ * The modal's frame at rest in the page, since the real one is portaled. The
+ * desktop layout needs about 860px, the narrowest window that shows it beside
+ * BB's sidebar, so a narrower stage scrolls it sideways rather than squeezing
+ * the detail pane.
+ */
 function Frame({
   suggestions,
   compact = false,
-  children,
 }: {
   suggestions: Suggestion[];
   compact?: boolean;
-  children?: ReactNode;
 }) {
   const { feed, rpc } = useFakeFeed(suggestions);
+  const modal = (
+    <div
+      style={
+        compact
+          ? { height: 640, width: 390, maxWidth: "100%" }
+          : { height: 640, width: "100%", minWidth: 860, maxWidth: 1040 }
+      }
+      className="flex flex-col overflow-hidden rounded-lg border bg-background shadow-sm"
+    >
+      <SuggestionsReview
+        rpc={rpc}
+        feed={feed}
+        sidebar={sidebar}
+        focusInitial={{ current: () => {} }}
+        onClose={() => {}}
+        onOpenOrganize={() => {}}
+      />
+    </div>
+  );
   return (
     <CompactViewportOverrideProvider isCompactViewport={compact}>
       <Dialog open onOpenChange={() => {}}>
-        <div
-          style={{
-            height: compact ? 640 : 640,
-            width: compact ? 390 : "min(1040px, 100%)",
-          }}
-          className="flex flex-col overflow-hidden rounded-lg border bg-background shadow-sm"
-        >
-          <SuggestionsReview
-            rpc={rpc}
-            feed={feed}
-            sidebar={sidebar}
-            focusInitial={{ current: () => {} }}
-            onClose={() => {}}
-            onOpenOrganize={() => {}}
-          />
-        </div>
-        {children}
+        {compact ? modal : <div className="overflow-x-auto pb-1">{modal}</div>}
       </Dialog>
     </CompactViewportOverrideProvider>
   );
 }
 
-function SuggestionsExample() {
-  return (
-    <LiveExample
-      name="Suggestions review"
-      sources={[
-        "src/app/sidebar/SuggestionsReview.tsx",
-        "src/app/sidebar/SuggestionMiniatures.tsx",
-        "src/app/sidebar/suggestionMiniatures.ts",
-      ]}
-    >
-      <Variants minWidth="26rem">
-        <Variant
-          label="Seven suggestions"
-          wide
-          note="Accept or Decline with A and D, step with J and K, Undo with U. The ribbons name their threads on hover or focus."
-        >
-          <Frame
-            suggestions={[
-              split,
-              signIn,
-              merge,
-              group,
-              rename,
-              reparent,
-              refile,
-              retire,
-              mobile,
-            ]}
-          />
-        </Variant>
-        <Variant
-          label="One suggestion"
-          wide
-          note="A long split: one workstream into five, with a ribbon for each."
-        >
-          <Frame suggestions={[split]} />
-        </Variant>
-        <Variant
-          label="Move list fallback"
-          wide
-          note="When a split has threads that joined since or an edit depends on a new group, review lists each planned move and arrival."
-        >
-          <Frame
-            suggestions={[splitWithArrivals, dependentMove, outdatedEdit]}
-          />
-        </Variant>
-        <Variant label="Compact viewport" note="The list is a drop-down.">
-          <Frame suggestions={[merge, rename, group]} compact />
-        </Variant>
-      </Variants>
-    </LiveExample>
-  );
-}
+const SOURCES = [
+  "src/app/sidebar/SuggestionsReview.tsx",
+  "src/app/sidebar/SuggestionMiniatures.tsx",
+  "src/app/sidebar/suggestionMiniatures.ts",
+];
 
-export const suggestionsExample: GalleryExample = {
-  id: "suggestions-review",
-  title: "Suggestions review",
-  group: "Components",
-  description:
-    "The modal the Workstreams count opens: each pending change as a sentence, and the sidebar now and after accepting it.",
-  source: `import { SuggestionsReview } from "../src/app/sidebar/SuggestionsReview";
+const suggestionsSource = `import { SuggestionsReview } from "../src/app/sidebar/SuggestionsReview";
 
 <Dialog open onOpenChange={close}>
   <SuggestionsReview
@@ -563,6 +515,86 @@ export const suggestionsExample: GalleryExample = {
     onClose={close}
     onOpenOrganize={openOrganize}
   />
-</Dialog>`,
+</Dialog>`;
+
+function SuggestionsExample() {
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          label="Suggestions review"
+          sources={SOURCES}
+          source={suggestionsSource}
+        >
+          <Variant label="Seven suggestions" hideLabel>
+            <Frame
+              suggestions={[
+                split,
+                signIn,
+                merge,
+                group,
+                rename,
+                reparent,
+                refile,
+                retire,
+                mobile,
+              ]}
+            />
+          </Variant>
+        </Stage>
+        <GalleryNotes>
+          <p>
+            Accept or Decline with A and D, step with J and K, and Undo with U.
+            Each ribbon names its threads on hover or focus.
+          </p>
+        </GalleryNotes>
+      </div>
+
+      <Section
+        title="One suggestion"
+        description="A long split: one workstream into five, with a ribbon for each."
+      >
+        <Stage>
+          <Variant label="One suggestion" hideLabel>
+            <Frame suggestions={[split]} />
+          </Variant>
+        </Stage>
+      </Section>
+
+      <Section
+        title="Move list"
+        description="When a split gained threads since it was suggested, or an edit depends on a new group, review lists each planned move and arrival."
+      >
+        <Stage>
+          <Variant label="Move list fallback" hideLabel>
+            <Frame
+              suggestions={[splitWithArrivals, dependentMove, outdatedEdit]}
+            />
+          </Variant>
+        </Stage>
+      </Section>
+
+      <Section
+        title="Compact viewport"
+        description="On a phone the suggestion list becomes a drop-down."
+      >
+        <Stage>
+          <Variant label="Compact viewport" hideLabel>
+            <Frame suggestions={[merge, rename, group]} compact />
+          </Variant>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const suggestionsExample: GalleryExample = {
+  id: "suggestions-review",
+  title: "Suggestions review",
+  group: "Components",
+  fullWidth: true,
+  description:
+    "The modal the Workstreams count opens: each pending change as a sentence, and the sidebar now and after accepting it.",
   render: () => <SuggestionsExample />,
 };

@@ -25,7 +25,9 @@ import {
 import { plainMenuKit } from "../../src/app/snooze/SnoozeMenuItems";
 import {
   GalleryActivity,
-  LiveExample,
+  Section,
+  Segmented,
+  Stage,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -281,103 +283,13 @@ function OverlayButtons({ record }: { record: (message: string) => void }) {
   );
 }
 
-const presentations: readonly {
-  label: string;
-  presentation: Presentation;
-}[] = [
-  { label: "Follow viewport", presentation: "viewport" },
-  { label: "Desktop overlays", presentation: "floating" },
-  { label: "Compact drawers", presentation: "drawer" },
-];
+const presentations = [
+  { value: "viewport", label: "Follow viewport" },
+  { value: "floating", label: "Desktop overlays" },
+  { value: "drawer", label: "Compact drawers" },
+] as const satisfies readonly { value: Presentation; label: string }[];
 
-function OverlaysExample() {
-  const [log, setLog] = useState<string[]>([]);
-  const record = (message: string) =>
-    setLog((items) => [message, ...items].slice(0, 6));
-  return (
-    <div className="min-w-0 space-y-4">
-      <LiveExample
-        name="Row actions"
-        sources={[
-          "src/app/sidebar/HoverActions.tsx",
-          "src/app/snooze/SnoozeMenuItems.tsx",
-        ]}
-      >
-        <Variants>
-          <Variant label="At rest" note="Only the age shows.">
-            <ActionRow compact={false} record={record} />
-          </Variant>
-          <Variant
-            label="Actions revealed"
-            note="Hover or focus swaps the age for Archive and Copy."
-          >
-            <ActionRow compact={false} revealed record={record} />
-          </Variant>
-          <Variant
-            label="Compact, actions revealed"
-            note="Smaller buttons for a workstream header."
-          >
-            <ActionRow compact revealed record={record} />
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="Dialogs and popovers"
-        sources={[
-          "src/app/Hint.tsx",
-          "components/ui/dialog.tsx",
-          "components/ui/popover.tsx",
-          "components/ui/button.tsx",
-        ]}
-      >
-        <Variants>
-          {presentations.map(({ label, presentation }) => (
-            <Variant
-              key={label}
-              label={label}
-              note="Open each button to try it."
-            >
-              {presentation === "viewport" ? (
-                <OverlayButtons record={record} />
-              ) : (
-                <CompactViewportOverrideProvider
-                  isCompactViewport={presentation === "drawer"}
-                >
-                  <OverlayButtons record={record} />
-                </CompactViewportOverrideProvider>
-              )}
-            </Variant>
-          ))}
-          <Variant label="Dialog, open">
-            <StaticDialog />
-          </Variant>
-          <Variant label="Dialog, save rejected">
-            <StaticDialog error="Couldn’t save the name. Try again." />
-          </Variant>
-          <Variant label="Dialog, saving">
-            <StaticDialog busy />
-          </Variant>
-          <Variant label="Popover, open">
-            <div className="w-64 max-w-full space-y-3 rounded-md border bg-popover p-3 text-popover-foreground shadow-md">
-              <p className="text-sm font-medium">Options</p>
-              <Button type="button" size="sm" variant="outline">
-                Review release notes
-              </Button>
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <GalleryActivity entries={log} />
-    </div>
-  );
-}
-
-export const overlaysExample: GalleryExample = {
-  id: "actions-overlays",
-  title: "Overlays",
-  group: "Components",
-  description: "Row actions, hints, menus, popovers, and dialogs.",
-  source: `import { Icon } from "../components/ui/icon";
+const overlaysSource = `import { Icon } from "../components/ui/icon";
 import { HoverAction, HoverMenuButton, RowActions } from "../src/app/sidebar/HoverActions";
 import { plainMenuKit } from "../src/app/snooze/SnoozeMenuItems";
 
@@ -394,6 +306,119 @@ const { Item: MenuItem } = plainMenuKit;
       <Icon name="Copy" className="size-3.5" />
     </HoverMenuButton>
   </RowActions>
-</div>`,
+</div>`;
+
+function useLog() {
+  const [log, setLog] = useState<string[]>([]);
+  const record = (message: string) =>
+    setLog((items) => [message, ...items].slice(0, 6));
+  return [log, record] as const;
+}
+
+function OverlaysExample() {
+  const [presentation, setPresentation] = useState<Presentation>("viewport");
+  const [overlayLog, recordOverlay] = useLog();
+  const [rowLog, recordRow] = useLog();
+  const label = presentations.find(
+    (option) => option.value === presentation,
+  )!.label;
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label="Hint, popover, and dialog"
+          sources={[
+            "src/app/Hint.tsx",
+            "components/ui/dialog.tsx",
+            "components/ui/popover.tsx",
+          ]}
+          source={overlaysSource}
+          controls={
+            <Segmented
+              showLabel
+              label="Presentation"
+              value={presentation}
+              onChange={setPresentation}
+              options={presentations}
+            />
+          }
+        >
+          <Variant label={label} hideLabel>
+            {presentation === "viewport" ? (
+              <OverlayButtons record={recordOverlay} />
+            ) : (
+              <CompactViewportOverrideProvider
+                isCompactViewport={presentation === "drawer"}
+              >
+                <OverlayButtons key={presentation} record={recordOverlay} />
+              </CompactViewportOverrideProvider>
+            )}
+          </Variant>
+        </Stage>
+        <GalleryActivity entries={overlayLog} />
+      </div>
+
+      <Section
+        title="Row actions"
+        description="Hover or focus swaps a row's age for its actions. Workstream headers use the compact size."
+      >
+        <Stage
+          sources={[
+            "src/app/sidebar/HoverActions.tsx",
+            "src/app/snooze/SnoozeMenuItems.tsx",
+          ]}
+        >
+          <Variants minWidth="14rem">
+            <Variant label="At rest">
+              <ActionRow compact={false} record={recordRow} />
+            </Variant>
+            <Variant label="Actions revealed">
+              <ActionRow compact={false} revealed record={recordRow} />
+            </Variant>
+            <Variant label="Compact, actions revealed">
+              <ActionRow compact revealed record={recordRow} />
+            </Variant>
+          </Variants>
+        </Stage>
+        <GalleryActivity entries={rowLog} />
+      </Section>
+
+      <Section
+        title="Dialogs and popovers"
+        description="The open states at rest, without a click."
+      >
+        <Stage>
+          <Variants minWidth="18rem">
+            <Variant label="Dialog, open">
+              <StaticDialog />
+            </Variant>
+            <Variant label="Dialog, save rejected">
+              <StaticDialog error="Couldn’t save the name. Try again." />
+            </Variant>
+            <Variant label="Dialog, saving">
+              <StaticDialog busy />
+            </Variant>
+            <Variant label="Popover, open">
+              <div className="w-64 max-w-full space-y-3 rounded-md border bg-popover p-3 text-popover-foreground shadow-md">
+                <p className="text-sm font-medium">Options</p>
+                <Button type="button" size="sm" variant="outline">
+                  Review release notes
+                </Button>
+              </div>
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const overlaysExample: GalleryExample = {
+  id: "actions-overlays",
+  title: "Overlays",
+  group: "Components",
+  description: "Row actions, hints, menus, popovers, and dialogs.",
   render: () => <OverlaysExample />,
 };

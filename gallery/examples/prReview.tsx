@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
 import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
 import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
 import { PrReviewHistoryCard } from "../../src/app/prReview/PrReviewHistory";
@@ -10,9 +9,12 @@ import type {
 } from "../../src/server/prReview/contracts";
 import type { PrReviewHistory } from "../../src/server/prReview/history";
 import {
-  GalleryControls,
-  GalleryNotes,
-  LiveExample,
+  GalleryActivity,
+  Section,
+  Segmented,
+  Stage,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -265,26 +267,29 @@ function Card({
   onResult: (text: string) => void;
 }) {
   return (
-    <div className={INLINE_REVIEW_CARD_CLASS}>
-      <PrReviewForm
-        session={session}
-        streaming={streaming}
-        submittable={!streaming}
-        layout="inline"
-        {...io(moved)}
-        onSubmit={(response) =>
-          onResult(
-            `${response.outcome}: ${response.findings.filter((f) => f.decision === "post").length} comments`,
-          )
-        }
-        onDismiss={() => onResult("Dismissed")}
-        busy={false}
-      />
+    <div className="gallery-trim w-full">
+      <div className={INLINE_REVIEW_CARD_CLASS}>
+        <PrReviewForm
+          session={session}
+          streaming={streaming}
+          submittable={!streaming}
+          layout="inline"
+          {...io(moved)}
+          onSubmit={(response) =>
+            onResult(
+              `${response.outcome}: ${response.findings.filter((f) => f.decision === "post").length} comments`,
+            )
+          }
+          onDismiss={() => onResult("Dismissed")}
+          busy={false}
+        />
+      </div>
     </div>
   );
 }
 
-function StreamingDemo({ onResult }: { onResult: (text: string) => void }) {
+/** Adds one finding every 1.5 seconds until the session holds them all. */
+function useStreamedCount() {
   const [count, setCount] = useState(1);
   const timer = useRef<number | null>(null);
   useEffect(
@@ -304,35 +309,23 @@ function StreamingDemo({ onResult }: { onResult: (text: string) => void }) {
       });
     }, 1500);
   };
-  const streaming = count < findings.length;
+  return [count, start] as const;
+}
+
+/** The agent's message above the card, as it reads in BB's timeline. */
+function AgentMessage() {
   return (
-    <div className="space-y-3">
-      <GalleryControls label="Streaming">
-        <Button type="button" variant="outline" onClick={start}>
-          Stream findings
-        </Button>
-      </GalleryControls>
-      <div className="mx-auto w-full max-w-4xl space-y-2 text-[14px] leading-relaxed text-foreground">
-        <p className="m-0">
-          Reviewed <code>kestrel-dev/flag-router#214</code> against the checkout
-          at <code>9b41d07</code>. One blocking bug stands out: shortening the
-          LRU key drops <code>context.tenantId</code>, allowing cached flag
-          values to cross tenant boundaries.
-        </p>
-        <p className="m-0 text-muted-foreground">
-          I also noted two non-blocking follow-ups and one question on cache
-          expiry below.
-        </p>
-      </div>
-      <Card
-        session={{
-          ...baseSession,
-          status: streaming ? "streaming" : "awaiting_review",
-          findings: findings.slice(0, count),
-        }}
-        streaming={streaming}
-        onResult={onResult}
-      />
+    <div className="mx-auto w-full max-w-4xl space-y-2 text-[14px] leading-relaxed text-foreground">
+      <p className="m-0">
+        Reviewed <code>kestrel-dev/flag-router#214</code> against the checkout
+        at <code>9b41d07</code>. One blocking bug stands out: shortening the LRU
+        key drops <code>context.tenantId</code>, allowing cached flag values to
+        cross tenant boundaries.
+      </p>
+      <p className="m-0 text-muted-foreground">
+        I also noted two non-blocking follow-ups and one question on cache
+        expiry below.
+      </p>
     </div>
   );
 }
@@ -463,92 +456,18 @@ const historyDiscuss: PrReviewHistory = {
   ],
 };
 
-function PrReviewExample() {
-  const [result, setResult] = useState<string | null>(null);
-  return (
-    <div className="space-y-5">
-      <LiveExample
-        name="PrReviewForm"
-        sources={["src/app/prReview/PrReviewForm.tsx"]}
-      >
-        <StreamingDemo onResult={setResult} />
-      </LiveExample>
-      <LiveExample
-        name="Review steps"
-        sources={[
-          "src/app/prReview/FindingStep.tsx",
-          "src/app/prReview/SubmitStep.tsx",
-        ]}
-      >
-        <Variants>
-          <Variant label="Streaming in progress" wide>
-            <Card
-              session={{
-                ...baseSession,
-                status: "streaming",
-                findings: findings.slice(0, 2),
-              }}
-              streaming
-              onResult={setResult}
-            />
-          </Variant>
-          <Variant label="Active finding" wide>
-            <Card session={baseSession} onResult={setResult} />
-          </Variant>
-          <Variant label="Revised after discussion" wide>
-            <Card session={revised} onResult={setResult} />
-          </Variant>
-          <Variant label="Moved head warning" wide>
-            <Card
-              session={{
-                ...baseSession,
-                session: "gallery-moved",
-                currentHeadSha: "c41e9a0f3b",
-              }}
-              moved
-              onResult={setResult}
-            />
-          </Variant>
-          <Variant label="Submit review" wide>
-            <Card
-              session={{ ...submitSession, session: "gallery-submit" }}
-              onResult={setResult}
-            />
-          </Variant>
-          <Variant label="Submit into a pending review" wide>
-            <Card session={pendingSubmitSession} onResult={setResult} />
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="PrReviewHistoryCard"
-        sources={["src/app/prReview/PrReviewHistory.tsx"]}
-      >
-        <Variants>
-          <Variant label="Submitted">
-            <PrReviewHistoryCard record={historySubmitted} />
-          </Variant>
-          <Variant label="Discuss round">
-            <PrReviewHistoryCard record={historyDiscuss} />
-          </Variant>
-        </Variants>
-      </LiveExample>
-      {result ? (
-        <GalleryNotes>
-          <p role="status">{result}</p>
-        </GalleryNotes>
-      ) : null}
-    </div>
-  );
-}
+type Step = "stream" | "active" | "revised" | "moved" | "submit" | "pending";
 
-export const prReviewExample: GalleryExample = {
-  id: "pr-review",
-  title: "Pull request review comments",
-  group: "Components",
-  description:
-    "Streaming review stepper for drafting, discussing, and submitting GitHub review comments.",
-  source: `import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
+const steps = [
+  { value: "stream", label: "Streaming" },
+  { value: "active", label: "Finding" },
+  { value: "revised", label: "Revised" },
+  { value: "moved", label: "Moved head" },
+  { value: "submit", label: "Submit" },
+  { value: "pending", label: "Pending review" },
+] as const satisfies readonly { value: Step; label: string }[];
+
+const prReviewSource = `import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
 
 <PrReviewForm
   session={session}
@@ -559,6 +478,123 @@ export const prReviewExample: GalleryExample = {
   onSubmit={submit}
   onDismiss={dismiss}
   busy={false}
-/>`,
+/>`;
+
+function PrReviewExample() {
+  const [step, setStep] = useState<Step>("stream");
+  const [count, stream] = useStreamedCount();
+  const [log, setLog] = useState<string[]>([]);
+  const record = (message: string) =>
+    setLog((items) => [message, ...items].slice(0, 5));
+  const streaming = count < findings.length;
+  const card = (() => {
+    switch (step) {
+      case "stream":
+        return (
+          <Card
+            session={{
+              ...baseSession,
+              status: streaming ? "streaming" : "awaiting_review",
+              findings: findings.slice(0, count),
+            }}
+            streaming={streaming}
+            onResult={record}
+          />
+        );
+      case "active":
+        return <Card session={baseSession} onResult={record} />;
+      case "revised":
+        return <Card session={revised} onResult={record} />;
+      case "moved":
+        return (
+          <Card
+            session={{
+              ...baseSession,
+              session: "gallery-moved",
+              currentHeadSha: "c41e9a0f3b",
+            }}
+            moved
+            onResult={record}
+          />
+        );
+      case "submit":
+        return (
+          <Card
+            session={{ ...submitSession, session: "gallery-submit" }}
+            onResult={record}
+          />
+        );
+      case "pending":
+        return <Card session={pendingSubmitSession} onResult={record} />;
+    }
+  })();
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          label="Pull request review comments"
+          sources={[
+            "src/app/prReview/PrReviewForm.tsx",
+            "src/app/prReview/FindingStep.tsx",
+            "src/app/prReview/SubmitStep.tsx",
+          ]}
+          source={prReviewSource}
+          controls={
+            <ToolbarRow
+              end={
+                <ToolbarButton
+                  onClick={() => {
+                    setStep("stream");
+                    stream();
+                  }}
+                >
+                  Stream findings
+                </ToolbarButton>
+              }
+            >
+              <Segmented
+                showLabel
+                label="Step"
+                value={step}
+                onChange={setStep}
+                options={steps}
+              />
+            </ToolbarRow>
+          }
+        >
+          <div className="space-y-3">
+            <AgentMessage />
+            <div key={step}>{card}</div>
+          </div>
+        </Stage>
+        <GalleryActivity entries={log} />
+      </div>
+
+      <Section
+        title="History"
+        description="The record left in the thread after a submission or a discuss round."
+      >
+        <Stage sources={["src/app/prReview/PrReviewHistory.tsx"]}>
+          <Variants minWidth="18rem">
+            <Variant label="Submitted">
+              <PrReviewHistoryCard record={historySubmitted} />
+            </Variant>
+            <Variant label="Discuss round">
+              <PrReviewHistoryCard record={historyDiscuss} />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const prReviewExample: GalleryExample = {
+  id: "pr-review",
+  title: "Pull request review comments",
+  group: "Components",
+  description:
+    "Streaming review stepper for drafting, discussing, and submitting GitHub review comments.",
   render: () => <PrReviewExample />,
 };

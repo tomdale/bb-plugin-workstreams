@@ -270,11 +270,14 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         .getByRole("radiogroup", { name: "Preview width" })
         .getByRole("radio", { name: "Phone", exact: true })
         .check();
-      expect(
-        await page
-          .locator(".gallery-specimen-container")
-          .evaluate((element) => element.getBoundingClientRect().width),
-      ).toBeLessThanOrEqual(360);
+      const specimenWidths = await page
+        .locator(".gallery-specimen-container")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().width),
+        );
+      expect(specimenWidths.length).toBeGreaterThan(0);
+      for (const width of specimenWidths)
+        expect(width).toBeLessThanOrEqual(360);
       await page
         .getByRole("radiogroup", { name: "Theme", exact: true })
         .getByRole("radio", { name: "Light", exact: true })

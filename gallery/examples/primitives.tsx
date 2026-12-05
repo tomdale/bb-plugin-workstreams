@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { CountPill } from "../../src/app/primitives/CountPill";
 import { KeyChip } from "../../src/app/primitives/KeyChip";
 import { SectionHeading } from "../../src/app/primitives/SectionHeading";
@@ -17,14 +17,80 @@ import {
   allocateFamilyColor,
   workstreamColorStyle,
 } from "../../src/domain/workstreamColor";
-import { LiveExample, Variant, Variants } from "../ExampleFrame";
+import { Section, Stage, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 const PRIMITIVES = "src/app/primitives/";
 
-function Row({ children }: { children: ReactNode }) {
+/** `spaced` separates labeled specimens, such as a dot and its word. */
+function Row({
+  spaced = false,
+  children,
+}: {
+  spaced?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-3 text-sm">{children}</div>
+    <div
+      className={cn(
+        "flex flex-wrap items-center text-sm",
+        spaced ? "gap-x-6 gap-y-2" : "gap-3",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A primitive's page: a lead stage holding its default form, then one section
+ * per variant. Each specimen is a labeled group, so a variant can be found by
+ * its name.
+ */
+function PrimitivePage({
+  file,
+  source,
+  lead,
+  sections,
+}: {
+  file: string;
+  source: string;
+  lead: { label: string; content: ReactNode };
+  sections: readonly {
+    label: string;
+    description?: string;
+    content: ReactNode;
+  }[];
+}) {
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label={lead.label}
+          sources={[`${PRIMITIVES}${file}`]}
+          source={source}
+        >
+          <Variant label={lead.label} hideLabel>
+            {lead.content}
+          </Variant>
+        </Stage>
+      </div>
+      {sections.map((section) => (
+        <Section
+          key={section.label}
+          title={section.label}
+          description={section.description}
+        >
+          <Stage align="center">
+            <Variant label={section.label} hideLabel>
+              {section.content}
+            </Variant>
+          </Stage>
+        </Section>
+      ))}
+    </>
   );
 }
 
@@ -38,143 +104,206 @@ const dotTones = [
 
 function StatusDotExample() {
   return (
-    <LiveExample name="StatusDot" sources={[`${PRIMITIVES}StatusDot.tsx`]}>
-      <Variants minWidth="16rem">
-        <Variant
-          label="State tones"
-          note="A tone is a background class; each dot sits beside the word that names it."
-        >
-          <div className="flex flex-col gap-2 text-sm">
+    <PrimitivePage
+      file="StatusDot.tsx"
+      source={`import { StatusDot } from "../src/app/primitives/StatusDot";
+
+<StatusDot tone="bg-(--ws-complete)" />
+<StatusDot size="sm" tone="bg-(--ws-needs-input)" />
+<StatusDot size="md" workstream style={workstreamColorStyle(color)} />
+<StatusDot size="md" hollow />`}
+      lead={{
+        label: "State tones",
+        content: (
+          <Row spaced>
             {dotTones.map(({ label, tone }) => (
-              <Row key={label}>
+              <span key={label} className="flex items-center gap-2">
                 <StatusDot tone={tone} />
                 {label}
-              </Row>
-            ))}
-          </div>
-        </Variant>
-        <Variant label="Sizes" note="xs, sm, and md.">
-          <Row>
-            {(["xs", "sm", "md"] as const).map((size) => (
-              <span key={size} className="flex items-center gap-2">
-                <StatusDot size={size} tone="bg-(--ws-review)" />
-                {size}
               </span>
             ))}
           </Row>
-        </Variant>
-        <Variant
-          label="Workstream and hollow"
-          note="Home's group heads: the workstream's hue, or a ring that holds its place."
-        >
-          <div className="flex flex-col gap-2 text-sm">
-            <Row>
-              <StatusDot
-                size="md"
-                workstream
-                style={
-                  workstreamColorStyle(
-                    allocateFamilyColor([]),
-                  ) as React.CSSProperties
-                }
-              />
-              Release tools
+        ),
+      }}
+      sections={[
+        {
+          label: "Sizes",
+          description: "xs, sm, and md: 6, 7, and 8 pixels.",
+          content: (
+            <Row spaced>
+              {(["xs", "sm", "md"] as const).map((size) => (
+                <span key={size} className="flex items-center gap-2">
+                  <StatusDot size={size} tone="bg-(--ws-complete)" />
+                  {size}
+                </span>
+              ))}
             </Row>
-            <Row>
-              <StatusDot size="md" hollow />
-              Unfiled
+          ),
+        },
+        {
+          label: "Workstream and hollow",
+          description:
+            "Home's group heads: the workstream's hue, or a ring that holds its place.",
+          content: (
+            <Row spaced>
+              <span className="flex items-center gap-2">
+                <StatusDot
+                  size="md"
+                  workstream
+                  style={
+                    workstreamColorStyle(
+                      allocateFamilyColor([]),
+                    ) as CSSProperties
+                  }
+                />
+                Release tools
+              </span>
+              <span className="flex items-center gap-2">
+                <StatusDot size="md" hollow />
+                Unfiled
+              </span>
             </Row>
-          </div>
-        </Variant>
-      </Variants>
-    </LiveExample>
+          ),
+        },
+      ]}
+    />
   );
 }
 
 function CountPillExample() {
   return (
-    <LiveExample name="CountPill" sources={[`${PRIMITIVES}CountPill.tsx`]}>
-      <Variants minWidth="16rem">
-        <Variant label="Compact" note="Sidebar group headers.">
+    <PrimitivePage
+      file="CountPill.tsx"
+      source={`import { CountPill } from "../src/app/primitives/CountPill";
+
+<CountPill>2</CountPill>
+<CountPill size="roomy">2</CountPill>`}
+      lead={{
+        label: "Compact",
+        content: (
           <Row>
             Release tools <CountPill>2</CountPill>
           </Row>
-        </Variant>
-        <Variant label="Roomy" note="Home group heads.">
-          <Row>
-            Release tools <CountPill size="roomy">2</CountPill>
-          </Row>
-        </Variant>
-        <Variant label="Wide count">
-          <Row>
-            <CountPill>12</CountPill>
-            <CountPill size="roomy">12</CountPill>
-          </Row>
-        </Variant>
-      </Variants>
-    </LiveExample>
+        ),
+      }}
+      sections={[
+        {
+          label: "Roomy",
+          description: "Home group heads.",
+          content: (
+            <Row>
+              Release tools <CountPill size="roomy">2</CountPill>
+            </Row>
+          ),
+        },
+        {
+          label: "Wide count",
+          description: "Two digits in the compact and roomy sizes.",
+          content: (
+            <Row>
+              <CountPill>12</CountPill>
+              <CountPill size="roomy">12</CountPill>
+            </Row>
+          ),
+        },
+      ]}
+    />
   );
 }
 
 function KeyChipExample() {
   return (
-    <LiveExample name="KeyChip" sources={[`${PRIMITIVES}KeyChip.tsx`]}>
-      <Variants minWidth="16rem">
-        <Variant label="Default" note="Queue actions and answers.">
+    <PrimitivePage
+      file="KeyChip.tsx"
+      source={`import { KeyChip } from "../src/app/primitives/KeyChip";
+
+<KeyChip>U</KeyChip>
+<KeyChip bright>1</KeyChip>
+<KeyChip inline>j</KeyChip>`}
+      lead={{
+        label: "Default",
+        content: (
           <Row>
             Undo <KeyChip>U</KeyChip>
             Send <KeyChip>↵</KeyChip>
             Cancel <KeyChip>Esc</KeyChip>
           </Row>
-        </Variant>
-        <Variant label="Bright" note="The key that would act now.">
-          <Row>
-            Answer <KeyChip bright>1</KeyChip>
-          </Row>
-        </Variant>
-        <Variant label="Inline" note="A sentence of shortcuts.">
-          <p className="text-xs text-muted-foreground">
-            <KeyChip inline>j</KeyChip> <KeyChip inline>k</KeyChip> move ·{" "}
-            <KeyChip inline>a</KeyChip> accept
-          </p>
-        </Variant>
-      </Variants>
-    </LiveExample>
+        ),
+      }}
+      sections={[
+        {
+          label: "Bright",
+          description: "The key that would act now.",
+          content: (
+            <Row>
+              Answer <KeyChip bright>1</KeyChip>
+            </Row>
+          ),
+        },
+        {
+          label: "Inline",
+          description: "Shortcuts inside a sentence.",
+          content: (
+            <p className="m-0 text-xs text-muted-foreground">
+              <KeyChip inline>j</KeyChip> <KeyChip inline>k</KeyChip> move ·{" "}
+              <KeyChip inline>a</KeyChip> accept
+            </p>
+          ),
+        },
+      ]}
+    />
   );
 }
 
 function SectionHeadingExample() {
   return (
-    <LiveExample
-      name="SectionHeading"
-      sources={[`${PRIMITIVES}SectionHeading.tsx`]}
-    >
-      <Variants minWidth="18rem">
-        <Variant label="Title only">
-          <SectionHeading>Project associations</SectionHeading>
-        </Variant>
-        <Variant
-          label="With a count"
-          note="Trailing content sets its own type."
-        >
-          <SectionHeading className="flex items-baseline gap-2">
-            Needs review
-            <span className="font-normal normal-case tracking-normal text-muted-foreground/70">
-              3
-            </span>
-          </SectionHeading>
-        </Variant>
-        <Variant label="With an action">
-          <SectionHeading className="flex items-center gap-2">
-            Workstreams
-            <span className="flex-1" />
-            <span className="font-normal normal-case tracking-normal">
-              New workstream…
-            </span>
-          </SectionHeading>
-        </Variant>
-      </Variants>
-    </LiveExample>
+    <PrimitivePage
+      file="SectionHeading.tsx"
+      source={`import { SectionHeading } from "../src/app/primitives/SectionHeading";
+
+<SectionHeading>Project associations</SectionHeading>
+<SectionHeading className="flex items-baseline gap-2">
+  Needs review <span>3</span>
+</SectionHeading>`}
+      lead={{
+        label: "Title only",
+        content: (
+          <div className="w-80 max-w-full">
+            <SectionHeading>Project associations</SectionHeading>
+          </div>
+        ),
+      }}
+      sections={[
+        {
+          label: "With a count",
+          description: "Trailing content sets its own type.",
+          content: (
+            <div className="w-80 max-w-full">
+              <SectionHeading className="flex items-baseline gap-2">
+                Needs review
+                <span className="font-normal normal-case tracking-normal text-muted-foreground/70">
+                  3
+                </span>
+              </SectionHeading>
+            </div>
+          ),
+        },
+        {
+          label: "With an action",
+          content: (
+            <div className="w-80 max-w-full">
+              <SectionHeading className="flex items-center gap-2">
+                Workstreams
+                <span className="flex-1" />
+                <span className="font-normal normal-case tracking-normal">
+                  New workstream…
+                </span>
+              </SectionHeading>
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -204,7 +333,7 @@ function MenuSpecimen({
     <div
       role="menu"
       aria-label={`Menu, width ${width}`}
-      className={cn(menuSurfaceClass(width), "w-full")}
+      className={cn(menuSurfaceClass(width), "max-w-full")}
     >
       <div className={MENU_LABEL_CLASS}>Sort workstreams</div>
       {item("Alphabetical")}
@@ -218,22 +347,27 @@ function MenuSpecimen({
 
 function MenuExample() {
   return (
-    <LiveExample name="Menu classes" sources={[`${PRIMITIVES}menu.ts`]}>
-      <Variants minWidth="16rem">
-        <Variant
-          label="Items"
-          note="The second row shows the highlighted item; the third is disabled."
-        >
-          <MenuSpecimen width="48" highlighted="Recent activity" />
-        </Variant>
-        <Variant
-          label="Wider surface"
-          note="Surface widths: 48, 52, 56, and 60."
-        >
-          <MenuSpecimen width="60" />
-        </Variant>
-      </Variants>
-    </LiveExample>
+    <PrimitivePage
+      file="menu.ts"
+      source={`import { MENU_ITEM_CLASS, MENU_LABEL_CLASS, MENU_SEPARATOR_CLASS, menuSurfaceClass } from "../src/app/primitives/menu";
+
+<DropdownMenu.Content className={menuSurfaceClass("48")}>
+  <DropdownMenu.Label className={MENU_LABEL_CLASS}>Sort</DropdownMenu.Label>
+  <DropdownMenu.Item className={MENU_ITEM_CLASS}>Alphabetical</DropdownMenu.Item>
+  <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />
+</DropdownMenu.Content>`}
+      lead={{
+        label: "Items",
+        content: <MenuSpecimen width="48" highlighted="Recent activity" />,
+      }}
+      sections={[
+        {
+          label: "Wider surface",
+          description: "Surface widths are 48, 52, 56, and 60.",
+          content: <MenuSpecimen width="60" />,
+        },
+      ]}
+    />
   );
 }
 
@@ -242,8 +376,7 @@ export const primitiveExamples: GalleryExample[] = [
     id: "status-dot",
     title: "Status dot",
     group: "Primitives",
-    description: "A small colored circle.",
-    source: `import { StatusDot } from "../src/app/primitives/StatusDot";\n\n<StatusDot tone="bg-(--ws-complete)" />\n<StatusDot size="sm" tone="bg-(--ws-needs-input)" />\n<StatusDot size="md" workstream style={workstreamColorStyle(color)} />\n<StatusDot size="md" hollow />`,
+    description: "A small colored circle beside the word that names its state.",
     render: () => <StatusDotExample />,
   },
   {
@@ -251,7 +384,6 @@ export const primitiveExamples: GalleryExample[] = [
     title: "Count pill",
     group: "Primitives",
     description: "The Needs you count on group headers.",
-    source: `import { CountPill } from "../src/app/primitives/CountPill";\n\n<CountPill>2</CountPill>\n<CountPill size="roomy">2</CountPill>`,
     render: () => <CountPillExample />,
   },
   {
@@ -259,7 +391,6 @@ export const primitiveExamples: GalleryExample[] = [
     title: "Key chip",
     group: "Primitives",
     description: "An outlined key for a shortcut.",
-    source: `import { KeyChip } from "../src/app/primitives/KeyChip";\n\n<KeyChip>U</KeyChip>\n<KeyChip bright>1</KeyChip>\n<KeyChip inline>j</KeyChip>`,
     render: () => <KeyChipExample />,
   },
   {
@@ -267,15 +398,14 @@ export const primitiveExamples: GalleryExample[] = [
     title: "Section heading",
     group: "Primitives",
     description: "The small heading over a page section.",
-    source: `import { SectionHeading } from "../src/app/primitives/SectionHeading";\n\n<SectionHeading>Project associations</SectionHeading>\n<SectionHeading className="flex items-baseline gap-2">Needs review <span>3</span></SectionHeading>`,
     render: () => <SectionHeadingExample />,
   },
   {
     id: "menu-classes",
     title: "Menu classes",
     group: "Primitives",
-    description: "Class names for Workstreams' own menus.",
-    source: `import { MENU_ITEM_CLASS, MENU_LABEL_CLASS, MENU_SEPARATOR_CLASS, menuSurfaceClass } from "../src/app/primitives/menu";\n\n<DropdownMenu.Content className={menuSurfaceClass("48")}>\n  <DropdownMenu.Label className={MENU_LABEL_CLASS}>Sort</DropdownMenu.Label>\n  <DropdownMenu.Item className={MENU_ITEM_CLASS}>Alphabetical</DropdownMenu.Item>\n  <DropdownMenu.Separator className={MENU_SEPARATOR_CLASS} />\n</DropdownMenu.Content>`,
+    description:
+      "Class names for Workstreams' own menus: a label, items, a highlighted and a disabled item, and a separator.",
     render: () => <MenuExample />,
   },
 ];

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "../../components/ui/button";
 import {
   CompactSettingRow,
   SectionRows,
@@ -12,15 +11,18 @@ import {
 } from "../../src/app/settings/ui";
 import {
   GalleryActivity,
-  GalleryControls,
-  LiveExample,
+  Section,
+  Segmented,
+  Stage,
+  Toggle,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 type Layout = "normal" | "compact" | "stacked";
-type ControlState = "enabled" | "disabled";
 
 const projectOptions = [
   {
@@ -46,14 +48,28 @@ const timestampOptions = [
 ] as const;
 
 const layouts = [
-  { layout: "compact", label: "Compact" },
-  { layout: "normal", label: "Normal" },
-  { layout: "stacked", label: "Stacked" },
-] as const satisfies readonly { layout: Layout; label: string }[];
-const controlStates = [
-  { state: "enabled", label: "enabled" },
-  { state: "disabled", label: "disabled" },
-] as const satisfies readonly { state: ControlState; label: string }[];
+  { value: "compact", label: "Compact" },
+  { value: "normal", label: "Normal" },
+  { value: "stacked", label: "Stacked" },
+] as const satisfies readonly { value: Layout; label: string }[];
+
+const settingsSource = `import { useState } from "react";
+import { CompactSettingRow, SectionRows, SettingsGroup, SettingSwitch, Stepper } from "../src/app/settings/ui";
+
+const [recent, setRecent] = useState(true);
+const [limit, setLimit] = useState(5);
+
+<SettingsGroup title="Sections">
+  <SectionRows compact>
+    <CompactSettingRow label="Recents"
+      accessory={<div inert={!recent}>
+        <Stepper size="sm" label="threads shown" value={limit}
+          min={1} max={10} disabled={!recent} onChange={setLimit} />
+      </div>}
+      control={<SettingSwitch size="sm" label="Recents"
+        checked={recent} onChange={setRecent} />} />
+  </SectionRows>
+</SettingsGroup>`;
 
 function SettingsExample() {
   const [recent, setRecent] = useState(true);
@@ -63,6 +79,8 @@ function SettingsExample() {
     "hover",
   );
   const [project, setProject] = useState("workstreams");
+  const [layout, setLayout] = useState<Layout>("compact");
+  const [disabled, setDisabled] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const record = (message: string) =>
     setLog((items) => [message, ...items].slice(0, 5));
@@ -71,7 +89,7 @@ function SettingsExample() {
     record(`Recents: ${value} threads`);
   };
   // The variants share one set of values, so a change in one shows in all.
-  const specimen = (layout: Layout, disabled: boolean) => {
+  const specimen = (layout: Layout, disabled = false) => {
     const compact = layout === "compact";
     const size = compact ? "sm" : "md";
     const recentSwitch = (
@@ -198,45 +216,68 @@ function SettingsExample() {
     );
   };
   return (
-    <div className="min-w-0 space-y-4">
-      <GalleryControls label="Stepper bounds">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!recent}
-            onClick={() => updateLimit(1)}
-          >
-            Set minimum to 1
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={!recent}
-            onClick={() => updateLimit(10)}
-          >
-            Set maximum to 10
-          </Button>
-        </div>
-      </GalleryControls>
-      <LiveExample name="Settings rows" sources={["src/app/settings/ui.tsx"]}>
-        <Variants minWidth="26rem">
-          {controlStates.flatMap(({ state, label: stateLabel }) =>
-            layouts.map(({ layout, label }) => (
-              <Variant
-                key={`${layout}-${state}`}
-                label={`${label}, ${stateLabel}`}
-              >
-                {specimen(layout, state === "disabled")}
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label="Settings rows"
+          sources={["src/app/settings/ui.tsx"]}
+          source={settingsSource}
+          controls={
+            <ToolbarRow
+              end={
+                <>
+                  <ToolbarButton
+                    disabled={disabled || !recent}
+                    onClick={() => updateLimit(1)}
+                  >
+                    Set minimum to 1
+                  </ToolbarButton>
+                  <ToolbarButton
+                    disabled={disabled || !recent}
+                    onClick={() => updateLimit(10)}
+                  >
+                    Set maximum to 10
+                  </ToolbarButton>
+                </>
+              }
+            >
+              <Segmented
+                showLabel
+                label="Layout"
+                value={layout}
+                onChange={setLayout}
+                options={layouts}
+              />
+              <Toggle
+                label="Disabled"
+                checked={disabled}
+                onChange={setDisabled}
+              />
+            </ToolbarRow>
+          }
+        >
+          <div className="w-full max-w-[480px]">
+            {specimen(layout, disabled)}
+          </div>
+        </Stage>
+        <GalleryActivity entries={log} />
+      </div>
+
+      <Section title="Layouts and states">
+        <Stage>
+          <Variants minWidth="18rem">
+            {layouts.map(({ value, label }) => (
+              <Variant key={value} label={label}>
+                {specimen(value)}
               </Variant>
-            )),
-          )}
-        </Variants>
-      </LiveExample>
-      <GalleryActivity entries={log} />
-    </div>
+            ))}
+            <Variant label="Disabled">{specimen("normal", true)}</Variant>
+          </Variants>
+        </Stage>
+      </Section>
+    </>
   );
 }
 
@@ -245,22 +286,5 @@ export const settingsExample: GalleryExample = {
   title: "Settings",
   group: "Components",
   description: "Rows, switches, steppers, segmented choices, and a picker.",
-  source: `import { useState } from "react";
-import { CompactSettingRow, SectionRows, SettingsGroup, SettingSwitch, Stepper } from "../src/app/settings/ui";
-
-const [recent, setRecent] = useState(true);
-const [limit, setLimit] = useState(5);
-
-<SettingsGroup title="Sections">
-  <SectionRows compact>
-    <CompactSettingRow label="Recents"
-      accessory={<div inert={!recent}>
-        <Stepper size="sm" label="threads shown" value={limit}
-          min={1} max={10} disabled={!recent} onChange={setLimit} />
-      </div>}
-      control={<SettingSwitch size="sm" label="Recents"
-        checked={recent} onChange={setRecent} />} />
-  </SectionRows>
-</SettingsGroup>`,
   render: () => <SettingsExample />,
 };

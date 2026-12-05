@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "../../components/ui/button";
 import { QuestionHistoryCard } from "../../src/app/question/QuestionHistory";
 import { QuestionForm } from "../../src/app/question/question-form";
 import type {
@@ -9,9 +8,12 @@ import type {
 import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 import type { QuestionHistory } from "../../src/server/questions/history";
 import {
-  GalleryControls,
-  GalleryNotes,
-  LiveExample,
+  GalleryActivity,
+  Section,
+  Segmented,
+  Stage,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -244,13 +246,11 @@ type FormVariant = {
   label: string;
   preset: Preset;
   multiple?: boolean;
-  state?: FormState;
   wide?: boolean;
   note?: string;
 };
 
 const formVariants: readonly FormVariant[] = [
-  { label: "Focused choice (labels only)", preset: "focused" },
   { label: "Single choice", preset: "options" },
   { label: "Multiple choices", preset: "options", multiple: true },
   { label: "Freeform only", preset: "freeform" },
@@ -263,151 +263,27 @@ const formVariants: readonly FormVariant[] = [
     wide: true,
     note: "Diffs and code use BB's viewers in the app; this gallery shows their text fallback.",
   },
-  {
-    label: "All actions disabled",
-    preset: "options",
-    state: "disabled",
-    note: "Cancel and Submit are both disabled.",
-  },
-  {
-    label: "Submitting",
-    preset: "options",
-    state: "submitting",
-    note: "Submit shows Submitting…; Cancel stays available.",
-  },
-  {
-    label: "Cancel disabled",
-    preset: "options",
-    state: "cancel-disabled",
-    note: "Only Cancel is disabled; Submit stays available.",
-  },
-  {
-    label: "Submit error",
-    preset: "options",
-    state: "error",
-    note: "An error message sits beside Cancel.",
-  },
 ];
+
+const formStates = [
+  { value: "ready", label: "Ready" },
+  { value: "disabled", label: "Disabled" },
+  { value: "submitting", label: "Submitting" },
+  { value: "cancel-disabled", label: "Cancel disabled" },
+  { value: "error", label: "Submit error" },
+] as const satisfies readonly { value: FormState; label: string }[];
 
 const historyVariants: readonly {
   label: string;
   status: QuestionHistory["status"];
 }[] = [
-  { label: "History, answered", status: "answered" },
-  { label: "History, dismissed", status: "dismissed" },
-  { label: "History, pending", status: "pending" },
-  { label: "History, answer unavailable", status: "unknown" },
+  { label: "Answered", status: "answered" },
+  { label: "Dismissed", status: "dismissed" },
+  { label: "Pending", status: "pending" },
+  { label: "Answer unavailable", status: "unknown" },
 ];
 
-function QuestionExample() {
-  const [reset, setReset] = useState(0);
-  const [result, setResult] = useState<string | null>(null);
-  const submit = (
-    questions: readonly Question[],
-    answers: Record<string, QuestionAnswer>,
-  ) => {
-    const labels = questions.flatMap((question) => {
-      const answer = answers[question.id];
-      if (!answer) return [];
-      return [
-        ...question.options
-          .filter((item) => answer.selected.includes(item.value))
-          .map((item) => item.label),
-        ...(answer.freeText ? [answer.freeText] : []),
-      ];
-    });
-    setResult(`Answer: ${labels.join(", ")}`);
-  };
-  return (
-    <div className="space-y-5">
-      <GalleryControls label="Question forms">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setReset(reset + 1);
-            setResult("Form reset");
-          }}
-        >
-          Reset form
-        </Button>
-      </GalleryControls>
-      <LiveExample
-        name="QuestionForm"
-        sources={[
-          "src/app/question/question-form.tsx",
-          "src/app/question/question-presentation.tsx",
-        ]}
-      >
-        <Variants>
-          {formVariants.map((variant) => {
-            const questions = questionsFor(
-              variant.preset,
-              variant.multiple ?? false,
-            );
-            const state = variant.state ?? "ready";
-            return (
-              <Variant
-                key={variant.label}
-                label={variant.label}
-                wide={variant.wide}
-                note={variant.note}
-              >
-                <div className={QUESTION_CARD_CLASS}>
-                  <QuestionForm
-                    key={`${variant.label}-${reset}`}
-                    questions={questions}
-                    disabled={state === "disabled" || state === "submitting"}
-                    cancelDisabled={
-                      state === "disabled" || state === "cancel-disabled"
-                    }
-                    error={
-                      state === "error"
-                        ? "Couldn’t submit the answer. Try again."
-                        : null
-                    }
-                    onSubmit={(answers) => submit(questions, answers)}
-                    onCancel={() => {
-                      setReset(reset + 1);
-                      setResult("Answer cancelled");
-                    }}
-                  />
-                </div>
-              </Variant>
-            );
-          })}
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="QuestionHistoryCard"
-        sources={["src/app/question/QuestionHistory.tsx"]}
-      >
-        <Variants>
-          {historyVariants.map((variant) => (
-            <Variant key={variant.status} label={variant.label}>
-              <QuestionHistoryCard
-                key={`${variant.status}-${reset}`}
-                record={historyRecord(variant.status)}
-              />
-            </Variant>
-          ))}
-        </Variants>
-      </LiveExample>
-      {result && (
-        <GalleryNotes>
-          <p role="status">{result}</p>
-        </GalleryNotes>
-      )}
-    </div>
-  );
-}
-
-export const questionExample: GalleryExample = {
-  id: "question-form",
-  title: "Question form",
-  group: "Components",
-  description: "Choices, freeform answers, history, and form states.",
-  source: `import { QuestionForm } from "../../src/app/question/question-form";
+const questionSource = `import { QuestionForm } from "../../src/app/question/question-form";
 import { QuestionHistoryCard } from "../../src/app/question/QuestionHistory";
 import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 
@@ -417,6 +293,167 @@ const questions = ${JSON.stringify([layoutQuestion, freeformQuestion], null, 2)}
   <QuestionForm questions={questions} disabled={false} cancelDisabled={false}
     onSubmit={submit} onCancel={reset} />
 </div>
-<QuestionHistoryCard record={historyRecord("answered")} />`,
+<QuestionHistoryCard record={historyRecord("answered")} />`;
+
+function useLog() {
+  const [log, setLog] = useState<string[]>([]);
+  const record = (message: string) =>
+    setLog((items) => [message, ...items].slice(0, 5));
+  return [log, record] as const;
+}
+
+function answerSummary(
+  questions: readonly Question[],
+  answers: Record<string, QuestionAnswer>,
+) {
+  const labels = questions.flatMap((question) => {
+    const answer = answers[question.id];
+    if (!answer) return [];
+    return [
+      ...question.options
+        .filter((item) => answer.selected.includes(item.value))
+        .map((item) => item.label),
+      ...(answer.freeText ? [answer.freeText] : []),
+    ];
+  });
+  return `Answer: ${labels.join(", ")}`;
+}
+
+function Card({
+  questions,
+  state = "ready",
+  onAnswer,
+  onCancel,
+}: {
+  questions: readonly Question[];
+  state?: FormState;
+  onAnswer: (summary: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="gallery-trim w-full">
+      <div className={QUESTION_CARD_CLASS}>
+        <QuestionForm
+          questions={questions}
+          disabled={state === "disabled" || state === "submitting"}
+          cancelDisabled={state === "disabled" || state === "cancel-disabled"}
+          error={
+            state === "error" ? "Couldn’t submit the answer. Try again." : null
+          }
+          onSubmit={(answers) => onAnswer(answerSummary(questions, answers))}
+          onCancel={onCancel}
+        />
+      </div>
+    </div>
+  );
+}
+
+function QuestionExample() {
+  const [reset, setReset] = useState(0);
+  const [state, setState] = useState<FormState>("ready");
+  const [leadLog, recordLead] = useLog();
+  const [typesLog, recordTypes] = useLog();
+  const cancel = (record: (message: string) => void) => () => {
+    setReset(reset + 1);
+    record("Answer cancelled");
+  };
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label="Question form"
+          sources={[
+            "src/app/question/question-form.tsx",
+            "src/app/question/question-presentation.tsx",
+          ]}
+          source={questionSource}
+          controls={
+            <ToolbarRow
+              end={
+                <ToolbarButton
+                  onClick={() => {
+                    setReset(reset + 1);
+                    recordLead("Form reset");
+                  }}
+                >
+                  Reset form
+                </ToolbarButton>
+              }
+            >
+              <Segmented
+                showLabel
+                label="State"
+                value={state}
+                onChange={setState}
+                options={formStates}
+              />
+            </ToolbarRow>
+          }
+        >
+          <Card
+            key={`lead-${state}-${reset}`}
+            questions={questionsFor("focused", false)}
+            state={state}
+            onAnswer={recordLead}
+            onCancel={cancel(recordLead)}
+          />
+        </Stage>
+        <GalleryActivity entries={leadLog} />
+      </div>
+
+      <Section title="Question types">
+        <Stage>
+          <Variants minWidth="20rem">
+            {formVariants.map((variant) => (
+              <Variant
+                key={variant.label}
+                label={variant.label}
+                wide={variant.wide}
+                note={variant.note}
+              >
+                <Card
+                  key={`${variant.label}-${reset}`}
+                  questions={questionsFor(
+                    variant.preset,
+                    variant.multiple ?? false,
+                  )}
+                  onAnswer={recordTypes}
+                  onCancel={cancel(recordTypes)}
+                />
+              </Variant>
+            ))}
+          </Variants>
+        </Stage>
+        <GalleryActivity entries={typesLog} />
+      </Section>
+
+      <Section
+        title="History"
+        description="The record left in the thread once the question is answered or dismissed."
+      >
+        <Stage sources={["src/app/question/QuestionHistory.tsx"]}>
+          <Variants minWidth="20rem">
+            {historyVariants.map((variant) => (
+              <Variant key={variant.status} label={variant.label}>
+                <QuestionHistoryCard
+                  key={`${variant.status}-${reset}`}
+                  record={historyRecord(variant.status)}
+                />
+              </Variant>
+            ))}
+          </Variants>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const questionExample: GalleryExample = {
+  id: "question-form",
+  title: "Question form",
+  group: "Components",
+  description: "Choices, freeform answers, history, and form states.",
   render: () => <QuestionExample />,
 };

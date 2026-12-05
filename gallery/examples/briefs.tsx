@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -7,7 +8,7 @@ import type {
   BriefDocument,
   PlanDocument,
 } from "../../src/domain/postTurn/document";
-import { LiveExample, Variant, Variants } from "../ExampleFrame";
+import { Section, Segmented, Stage, Toggle, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 const COPY = { label: "Copy", icon: null };
@@ -770,19 +771,122 @@ const draftAndClosedPrBrief: BriefDocument = {
   ],
 };
 
-function TurnBriefExample() {
+const DOCUMENT_VIEW = "src/app/postTurn/DocumentView.tsx";
+
+type Accent = "amber" | "violet" | "teal" | "none";
+
+const accents = [
+  { value: "amber", label: "Amber", hue: 47 },
+  { value: "violet", label: "Violet", hue: 295 },
+  { value: "teal", label: "Teal", hue: 175 },
+  { value: "none", label: "No color", hue: null },
+] as const satisfies readonly {
+  value: Accent;
+  label: string;
+  hue: number | null;
+}[];
+
+const briefSource = `import { DocumentView } from "../src/app/postTurn/DocumentView";
+
+<DocumentView
+  document={brief}
+  workstream={{ name: "Core Storage", color: { hue: 47, level: 0 } }}
+  showVerdict
+  copy={{ label: "Copy", icon: null }}
+/>`;
+
+/** A brief at the width BB's timeline gives it, or a phone's. */
+function BriefFrame({
+  narrow = false,
+  children,
+}: {
+  narrow?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="space-y-8">
-      <LiveExample
-        name="Verification image gallery and zoom lightbox"
-        sources={[
-          "src/app/postTurn/ImageLightbox.tsx",
-          "src/app/postTurn/DocumentView.tsx",
-        ]}
+    <div className={narrow ? "max-w-[360px]" : "max-w-[700px]"}>{children}</div>
+  );
+}
+
+/**
+ * A section's briefs, one stage each: a brief's masthead rule would otherwise
+ * run into the brief above it. The section's source links close the last one.
+ */
+function BriefStages({
+  sources,
+  children,
+}: {
+  sources: readonly string[];
+  children: readonly ReactNode[];
+}) {
+  return (
+    <div className="gallery-stage-stack">
+      {children.map((child, index) => (
+        <Stage
+          key={index}
+          sources={index === children.length - 1 ? sources : undefined}
+        >
+          {child}
+        </Stage>
+      ))}
+    </div>
+  );
+}
+
+function TurnBriefExample() {
+  const [accent, setAccent] = useState<Accent>("amber");
+  const [verdict, setVerdict] = useState(true);
+  const hue = accents.find((option) => option.value === accent)!.hue;
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          label="Turn brief"
+          sources={[
+            DOCUMENT_VIEW,
+            "src/domain/postTurn/document.ts",
+            "src/app/styles.css",
+          ]}
+          source={briefSource}
+          controls={
+            <>
+              <Segmented
+                showLabel
+                label="Workstream color"
+                value={accent}
+                onChange={setAccent}
+                options={accents}
+              />
+              <Toggle
+                label="Artifacts"
+                checked={verdict}
+                onChange={setVerdict}
+              />
+            </>
+          }
+        >
+          <BriefFrame>
+            <DocumentView
+              document={multiModuleBrief}
+              workstream={{
+                name: "Core Storage",
+                color: hue === null ? null : { hue, level: 0 },
+              }}
+              showVerdict={verdict}
+              copy={COPY}
+            />
+          </BriefFrame>
+        </Stage>
+      </div>
+
+      <Section
+        title="Images"
+        description="Thumbnails open a lightbox fitted to the pane; clicking the image or Full size shows it at 100%."
       >
-        <Variants minWidth="100%">
-          <Variant label="Thumbnail strip with wide, tall, and compact captures">
-            <div className="max-w-[700px]">
+        <Stage sources={["src/app/postTurn/ImageLightbox.tsx", DOCUMENT_VIEW]}>
+          <Variant label="Wide, tall, and compact captures" hideLabel>
+            <BriefFrame>
               <DocumentInteractionsContext.Provider
                 value={IMAGE_GALLERY_INTERACTIONS}
               >
@@ -795,209 +899,201 @@ function TurnBriefExample() {
                   copy={COPY}
                 />
               </DocumentInteractionsContext.Provider>
-            </div>
+            </BriefFrame>
           </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="Audit findings, lists, and key-value rows"
-        sources={[
-          "src/app/postTurn/DocumentView.tsx",
-          "src/domain/postTurn/document.ts",
-          "src/server/inference/presentation/prompt.ts",
-        ]}
+        </Stage>
+      </Section>
+
+      <Section title="Findings, lists, and rows">
+        <BriefStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/server/inference/presentation/prompt.ts",
+          ]}
+        >
+          {[
+            <Variant label="Findings and a numbered trace">
+              <BriefFrame>
+                <DocumentView
+                  document={mixedAuditBrief}
+                  workstream={{ name: "Security", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="List, rows, and checks">
+              <BriefFrame>
+                <DocumentView
+                  document={shippedSummaryBrief}
+                  workstream={{ name: "Platform", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Findings, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={mixedAuditBrief}
+                  workstream={{ name: "Security", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+          ]}
+        </BriefStages>
+      </Section>
+
+      <Section
+        title="Pull requests"
+        description="A pull request given as task context renders as a card with its description collapsed."
       >
-        <Variants minWidth="100%">
-          <Variant label="Mixed semantic findings and numbered trace">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={mixedAuditBrief}
-                workstream={{ name: "Security", color: null }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Shipped summary with list and rows">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={shippedSummaryBrief}
-                workstream={{ name: "Platform", color: null }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Audit findings, narrow width">
-            <div className="max-w-[360px]">
-              <DocumentView
-                document={mixedAuditBrief}
-                workstream={{ name: "Security", color: null }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="GitHub pull requests provided as task context"
-        sources={[
-          "src/app/postTurn/DocumentView.tsx",
-          "src/domain/postTurn/pullRequestTrigger.ts",
-          "src/domain/postTurn/githubMarkdown.ts",
-          "src/app/styles.css",
-          "src/app/theme/tokens.css",
-        ]}
-      >
-        <Variants minWidth="100%">
-          <Variant label="Open PR review with collapsible description">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={openPullRequestBrief}
-                workstream={{ name: "Pull Request Reviews", color: null }}
-                showVerdict
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Collapsed reference PR (default collapsed)">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={collapsedReferencePrBrief}
-                workstream={{
-                  name: "Search Index",
-                  color: { hue: 265, level: 0 },
-                }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Collapsed reference PR, narrow width">
-            <div className="max-w-[360px]">
-              <DocumentView
-                document={collapsedReferencePrBrief}
-                workstream={{
-                  name: "Search Index",
-                  color: { hue: 265, level: 0 },
-                }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Merged reference PR">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={mergedReferencePrBrief}
-                workstream={{ name: "Webhooks", color: { hue: 215, level: 0 } }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Draft and closed PRs">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={draftAndClosedPrBrief}
-                workstream={{ name: "CLI", color: null }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Open PR review, narrow width">
-            <div className="max-w-[360px]">
-              <DocumentView
-                document={openPullRequestBrief}
-                workstream={{ name: "Pull Request Reviews", color: null }}
-                showVerdict
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="Turn briefs with workstream accents"
-        sources={[
-          "src/app/postTurn/DocumentView.tsx",
-          "src/app/styles.css",
-          "src/app/theme/tokens.css",
-        ]}
-      >
-        <Variants minWidth="100%">
-          <Variant label="Multi-module brief (amber workstream)">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={multiModuleBrief}
-                workstream={{
-                  name: "Core Storage",
-                  color: { hue: 47, level: 0 },
-                }}
-                showVerdict
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Channel thread from bot (violet workstream)">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={channelThreadBrief}
-                workstream={{ name: "Security", color: { hue: 295, level: 0 } }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Multi-message direct message (teal workstream)">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={multiMessageDmBrief}
-                workstream={{ name: "Platform", color: { hue: 175, level: 0 } }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Private channel, narrow width (no workstream color)">
-            <div className="max-w-[360px]">
-              <DocumentView
-                document={privateChannelBrief}
-                workstream={{ name: "Release", color: null }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="Approval plan sequence"
-        sources={[
-          "src/app/postTurn/DocumentView.tsx",
-          "src/app/styles.css",
-          "src/app/theme/tokens.css",
-        ]}
-      >
-        <Variants minWidth="100%">
-          <Variant label="Accented plan awaiting approval">
-            <div className="max-w-[700px]">
-              <DocumentView
-                document={rolloutPlan}
-                workstream={{
-                  name: "Core Storage",
-                  color: { hue: 47, level: 0 },
-                }}
-                original={{ label: "Original" }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-          <Variant label="Plan, narrow width (no workstream color)">
-            <div className="max-w-[360px]">
-              <DocumentView
-                document={rolloutPlan}
-                workstream={{ name: "Core Storage", color: null }}
-                original={{ label: "Original" }}
-                copy={COPY}
-              />
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-    </div>
+        <BriefStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/domain/postTurn/pullRequestTrigger.ts",
+            "src/domain/postTurn/githubMarkdown.ts",
+          ]}
+        >
+          {[
+            <Variant label="Open, under review">
+              <BriefFrame>
+                <DocumentView
+                  document={openPullRequestBrief}
+                  workstream={{ name: "Pull Request Reviews", color: null }}
+                  showVerdict
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Collapsed reference PR">
+              <BriefFrame>
+                <DocumentView
+                  document={collapsedReferencePrBrief}
+                  workstream={{
+                    name: "Search Index",
+                    color: { hue: 265, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Collapsed reference PR, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={collapsedReferencePrBrief}
+                  workstream={{
+                    name: "Search Index",
+                    color: { hue: 265, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Merged">
+              <BriefFrame>
+                <DocumentView
+                  document={mergedReferencePrBrief}
+                  workstream={{
+                    name: "Webhooks",
+                    color: { hue: 215, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Draft and closed">
+              <BriefFrame>
+                <DocumentView
+                  document={draftAndClosedPrBrief}
+                  workstream={{ name: "CLI", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Open, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={openPullRequestBrief}
+                  workstream={{ name: "Pull Request Reviews", color: null }}
+                  showVerdict
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+          ]}
+        </BriefStages>
+      </Section>
+
+      <Section title="Slack messages">
+        <BriefStages sources={[DOCUMENT_VIEW]}>
+          {[
+            <Variant label="Channel thread from a bot">
+              <BriefFrame>
+                <DocumentView
+                  document={channelThreadBrief}
+                  workstream={{
+                    name: "Security",
+                    color: { hue: 295, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Direct messages">
+              <BriefFrame>
+                <DocumentView
+                  document={multiMessageDmBrief}
+                  workstream={{
+                    name: "Platform",
+                    color: { hue: 175, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Private channel, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={privateChannelBrief}
+                  workstream={{ name: "Release", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+          ]}
+        </BriefStages>
+      </Section>
+
+      <Section title="Approval plan">
+        <BriefStages sources={[DOCUMENT_VIEW]}>
+          {[
+            <Variant label="Accented plan awaiting approval">
+              <BriefFrame>
+                <DocumentView
+                  document={rolloutPlan}
+                  workstream={{
+                    name: "Core Storage",
+                    color: { hue: 47, level: 0 },
+                  }}
+                  original={{ label: "Original" }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Plan, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={rolloutPlan}
+                  workstream={{ name: "Core Storage", color: null }}
+                  original={{ label: "Original" }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+          ]}
+        </BriefStages>
+      </Section>
+    </>
   );
 }
 
@@ -1076,6 +1172,5 @@ export const briefExample: GalleryExample = {
   group: "Components",
   description:
     "Turn briefs with workstream accents, composable modules, Slack messages, and GitHub pull request cards.",
-  source: `import { DocumentView } from "../src/app/postTurn/DocumentView";\n\n<DocumentView document={brief} workstream={{ name: "Security", color: null }} copy={{ label: "Copy", icon: null }} />`,
   render: () => <TurnBriefExample />,
 };

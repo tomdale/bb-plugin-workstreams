@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "../../components/ui/button";
 import { PrApprovalForm } from "../../src/app/prApproval/PrApprovalForm";
 import { PrApprovalHistoryCard } from "../../src/app/prApproval/PrApprovalHistory";
 import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
@@ -9,9 +8,13 @@ import type {
 } from "../../src/server/prApproval/contracts";
 import type { PrApprovalHistory } from "../../src/server/prApproval/history";
 import {
-  GalleryControls,
-  GalleryNotes,
-  LiveExample,
+  GalleryActivity,
+  Section,
+  Segmented,
+  Stage,
+  Toggle,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -270,146 +273,25 @@ function historySample(
   };
 }
 
-function PrApprovalExample() {
-  const [reset, setReset] = useState(0);
-  const [result, setResult] = useState<string | null>(null);
-  const handleSubmit = (response: PrApprovalResponse) => {
-    const summary =
-      response.decision === "approved"
-        ? `Approved ${response.pullRequests.map((pr) => pr.title).join(", ")}`
-        : `Requested changes: ${response.feedback ?? "(attachments)"}`;
-    setResult(summary);
-  };
-  return (
-    <div className="space-y-5">
-      <GalleryControls label="Pull request review">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setReset(reset + 1);
-            setResult("Form reset");
-          }}
-        >
-          Reset form
-        </Button>
-      </GalleryControls>
-      <LiveExample
-        name="PrApprovalForm"
-        sources={["src/app/prApproval/PrApprovalForm.tsx"]}
-      >
-        <Variants>
-          <Variant label="New pull request (ready)" wide>
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`single-${reset}`}
-                pullRequests={[singlePr]}
-                disabled={false}
-                cancelDisabled={false}
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-          <Variant label="New pull request (draft)" wide>
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`draft-${reset}`}
-                pullRequests={[draftPr]}
-                disabled={false}
-                cancelDisabled={false}
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-          <Variant label="Update existing PR" wide>
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`update-${reset}`}
-                pullRequests={[updatePr]}
-                disabled={false}
-                cancelDisabled={false}
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-          <Variant label="Stacked pull requests" wide>
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`stack-${reset}`}
-                pullRequests={stackedPrs}
-                summary="Two-PR stack in base-to-tip order. Both branches are pushed and ready."
-                disabled={false}
-                cancelDisabled={false}
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-          <Variant label="Empty description">
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`empty-${reset}`}
-                pullRequests={[emptyBodyPr]}
-                disabled={false}
-                cancelDisabled={false}
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-          <Variant label="Submit error">
-            <div className={QUESTION_CARD_CLASS}>
-              <PrApprovalForm
-                key={`error-${reset}`}
-                pullRequests={[singlePr]}
-                disabled={false}
-                cancelDisabled={false}
-                error="Couldn't submit your review. Try again."
-                onSubmit={handleSubmit}
-                onCancel={() => setResult("Dismissed")}
-              />
-            </div>
-          </Variant>
-        </Variants>
-      </LiveExample>
-      <LiveExample
-        name="PrApprovalHistoryCard"
-        sources={["src/app/prApproval/PrApprovalHistory.tsx"]}
-      >
-        <Variants>
-          <Variant label="Approved">
-            <PrApprovalHistoryCard record={historySample("approved")} />
-          </Variant>
-          <Variant label="Approved with edits">
-            <PrApprovalHistoryCard record={historySample("edited")} />
-          </Variant>
-          <Variant label="Changes requested">
-            <PrApprovalHistoryCard record={historySample("changes")} />
-          </Variant>
-          <Variant label="Dismissed">
-            <PrApprovalHistoryCard record={historySample("dismissed")} />
-          </Variant>
-        </Variants>
-      </LiveExample>
-      {result ? (
-        <GalleryNotes>
-          <p role="status">{result}</p>
-        </GalleryNotes>
-      ) : null}
-    </div>
-  );
-}
+type Preset = "ready" | "draft" | "update" | "stack" | "empty";
 
-export const prApprovalExample: GalleryExample = {
-  id: "pr-approval",
-  title: "Pull request review",
-  group: "Components",
-  description:
-    "Dedicated pull request review and approval card for single PRs, updates, and stacks.",
-  source: `import { PrApprovalForm } from "../../src/app/prApproval/PrApprovalForm";
+const presets = [
+  { value: "ready", label: "New" },
+  { value: "draft", label: "Draft" },
+  { value: "update", label: "Update" },
+  { value: "stack", label: "Stack" },
+  { value: "empty", label: "No description" },
+] as const satisfies readonly { value: Preset; label: string }[];
+
+const pullRequestsFor: Record<Preset, readonly PrApprovalDraft[]> = {
+  ready: [singlePr],
+  draft: [draftPr],
+  update: [updatePr],
+  stack: stackedPrs,
+  empty: [emptyBodyPr],
+};
+
+const prApprovalSource = `import { PrApprovalForm } from "../../src/app/prApproval/PrApprovalForm";
 import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentation";
 
 <div className={QUESTION_CARD_CLASS}>
@@ -420,6 +302,110 @@ import { QUESTION_CARD_CLASS } from "../../src/app/question/question-presentatio
     onSubmit={submit}
     onCancel={dismiss}
   />
-</div>`,
+</div>`;
+
+function PrApprovalExample() {
+  const [preset, setPreset] = useState<Preset>("ready");
+  const [error, setError] = useState(false);
+  const [reset, setReset] = useState(0);
+  const [log, setLog] = useState<string[]>([]);
+  const record = (message: string) =>
+    setLog((items) => [message, ...items].slice(0, 5));
+  const handleSubmit = (response: PrApprovalResponse) =>
+    record(
+      response.decision === "approved"
+        ? `Approved ${response.pullRequests.map((pr) => pr.title).join(", ")}`
+        : `Requested changes: ${response.feedback ?? "(attachments)"}`,
+    );
+  return (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          align="center"
+          label="Pull request approval"
+          sources={["src/app/prApproval/PrApprovalForm.tsx"]}
+          source={prApprovalSource}
+          controls={
+            <ToolbarRow
+              end={
+                <ToolbarButton
+                  onClick={() => {
+                    setReset(reset + 1);
+                    record("Form reset");
+                  }}
+                >
+                  Reset form
+                </ToolbarButton>
+              }
+            >
+              <Segmented
+                showLabel
+                label="Pull request"
+                value={preset}
+                onChange={setPreset}
+                options={presets}
+              />
+              <Toggle
+                label="Submit error"
+                checked={error}
+                onChange={setError}
+              />
+            </ToolbarRow>
+          }
+        >
+          <div className="gallery-trim w-full">
+            <div className={QUESTION_CARD_CLASS}>
+              <PrApprovalForm
+                key={`${preset}-${reset}`}
+                pullRequests={pullRequestsFor[preset]}
+                summary={
+                  preset === "stack"
+                    ? "Two-PR stack in base-to-tip order. Both branches are pushed and ready."
+                    : undefined
+                }
+                disabled={false}
+                cancelDisabled={false}
+                error={error ? "Couldn't submit your review. Try again." : null}
+                onSubmit={handleSubmit}
+                onCancel={() => record("Dismissed")}
+              />
+            </div>
+          </div>
+        </Stage>
+        <GalleryActivity entries={log} />
+      </div>
+
+      <Section
+        title="History"
+        description="The record left in the thread once the card is answered or dismissed."
+      >
+        <Stage sources={["src/app/prApproval/PrApprovalHistory.tsx"]}>
+          <Variants minWidth="18rem">
+            <Variant label="Approved">
+              <PrApprovalHistoryCard record={historySample("approved")} />
+            </Variant>
+            <Variant label="Approved with edits">
+              <PrApprovalHistoryCard record={historySample("edited")} />
+            </Variant>
+            <Variant label="Changes requested">
+              <PrApprovalHistoryCard record={historySample("changes")} />
+            </Variant>
+            <Variant label="Dismissed">
+              <PrApprovalHistoryCard record={historySample("dismissed")} />
+            </Variant>
+          </Variants>
+        </Stage>
+      </Section>
+    </>
+  );
+}
+
+export const prApprovalExample: GalleryExample = {
+  id: "pr-approval",
+  title: "Pull request review",
+  group: "Components",
+  description:
+    "Dedicated pull request review and approval card for single PRs, updates, and stacks.",
   render: () => <PrApprovalExample />,
 };

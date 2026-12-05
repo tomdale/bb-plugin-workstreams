@@ -1,6 +1,4 @@
 import { useLayoutEffect, useState, type CSSProperties } from "react";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
 import { WorkstreamIcon } from "../../src/app/WorkstreamIcon";
 import { WorkstreamName } from "../../src/app/WorkstreamName";
 import { RecapCardPreview } from "../../src/app/composer/RecapCard";
@@ -20,7 +18,6 @@ import {
   type ThemeColor,
 } from "../../src/domain/colors";
 import { installColorTokens } from "../../src/app/theme/colorTokens";
-import { SettingSwitch } from "../../src/app/settings/ui";
 import {
   RECAP_STATE_LABEL,
   RECAP_STATES,
@@ -33,11 +30,16 @@ import {
   workstreamColorStyle,
   type WorkstreamColor,
 } from "../../src/domain/workstreamColor";
-import { ExampleChoice } from "../ExampleChoice";
 import {
-  GalleryControls,
+  GalleryActivity,
   GalleryNotes,
-  LiveExample,
+  Section,
+  Segmented,
+  Stage,
+  TextKnob,
+  Toggle,
+  ToolbarButton,
+  ToolbarRow,
   Variant,
   Variants,
 } from "../ExampleFrame";
@@ -67,10 +69,24 @@ const themeOptions = (Object.keys(THEME_COLORS) as ThemeColor[]).map(
   }),
 );
 const customOptions = [
-  { value: "#f5f5f5", label: "Very light (#f5f5f5)" },
-  { value: "#101010", label: "Very dark (#101010)" },
-  { value: "#ff00ff", label: "Saturated (#ff00ff)" },
+  { value: "#f5f5f5", label: "Very light" },
+  { value: "#101010", label: "Very dark" },
+  { value: "#ff00ff", label: "Saturated" },
 ] as const;
+const tokenOptions = COLOR_TOKENS.map((value) => ({
+  value,
+  label: COLOR_TOKEN_LABEL[value],
+}));
+const choiceOptions = [
+  { value: "default", label: "Default" },
+  { value: "theme", label: "BB theme" },
+  { value: "custom", label: "Custom hex" },
+] as const satisfies readonly { value: ColorChoice["kind"]; label: string }[];
+const surfaceOptions = [
+  { value: "page", label: "Page" },
+  { value: "raised", label: "Raised" },
+  { value: "recessed", label: "Recessed" },
+] as const satisfies readonly { value: Surface; label: string }[];
 
 type Surface = "page" | "raised" | "recessed";
 
@@ -92,7 +108,7 @@ function RoleSample({
   return (
     <span
       aria-hidden="true"
-      className="flex h-7 w-12 shrink-0 items-center justify-center overflow-hidden rounded-sm" // slop-ok: 2 Existing token swatch shape
+      className="flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden rounded-sm" // slop-ok: 2 Existing token swatch shape
       style={
         onStrong
           ? {
@@ -243,6 +259,71 @@ function Identity({ family }: { family: WorkstreamColor }) {
   );
 }
 
+/** Every state token's roles as one grid: a row per state, a column per role. */
+function StateColorMatrix({ style }: { style: CSSProperties }) {
+  return (
+    <div className="w-full overflow-x-auto rounded-md p-3" style={style}>
+      <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+        <thead>
+          <tr>
+            <th scope="col" className="pb-2 pr-3 font-medium">
+              <span className="sr-only">State</span>
+            </th>
+            {roles.map((role) => (
+              <th
+                key={role.suffix}
+                scope="col"
+                className="px-1 pb-2 text-center text-[11px] font-medium leading-tight text-muted-foreground"
+              >
+                {role.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {COLOR_TOKENS.map((item) => {
+            const variable = COLOR_TOKEN_VAR[item];
+            return (
+              <tr key={item}>
+                <th
+                  scope="row"
+                  className="whitespace-nowrap py-1.5 pr-3 text-[13px] font-medium"
+                  style={{ color: `var(${variable}-text)` }}
+                >
+                  {COLOR_TOKEN_LABEL[item]}
+                </th>
+                {roles.map((role) => (
+                  <td
+                    key={role.suffix}
+                    className="px-1 py-1.5"
+                    title={`${variable}${role.suffix}`}
+                  >
+                    <div className="flex justify-center">
+                      <RoleSample variable={variable} suffix={role.suffix} />
+                    </div>
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const colorsSource = `import { useLayoutEffect } from "react";
+import { DEFAULT_COLORS, type ColorPrefs } from "../../src/domain/colors";
+import { installColorTokens } from "../../src/app/theme/colorTokens";
+import { RecapCardPreview } from "../../src/app/composer/RecapCard";
+
+const prefs: ColorPrefs = { ...DEFAULT_COLORS, vivid: true,
+  needsInput: { kind: "custom", color: "#ff00ff" } };
+
+useLayoutEffect(() => installColorTokens(prefs), [prefs]);
+<span style={{ color: "var(--ws-needs-input-text)" }}>Needs input</span>
+<RecapCardPreview recap={recap} layout="full" />`;
+
 export function ColorsExample({
   initialPrefs = defaults,
   initialToken = "needsInput",
@@ -251,7 +332,7 @@ export function ColorsExample({
   const [token, setToken] = useState<ColorToken>(initialToken);
   const [hex, setHex] = useState("#ff00ff");
   const [surface, setSurface] = useState<Surface>("page");
-  const [answer, setAnswer] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<string[]>([]);
   const choice = prefs[token];
   const parsedHex = colorChoiceSchema.safeParse({ kind: "custom", color: hex });
   useLayoutEffect(() => installColorTokens(prefs), [prefs]);
@@ -263,294 +344,264 @@ export function ColorsExample({
   };
   const setChoice = (next: ColorChoice) =>
     setPrefs((current) => ({ ...current, [token]: next }));
+  const record = (message: string) =>
+    setAnswers((items) => [message, ...items].slice(0, 5));
   return (
-    <div className="space-y-6">
-      <GalleryControls label="Color editor">
-        <div
-          className="grid gap-3"
-          style={{
-            gridTemplateColumns:
-              "repeat(auto-fit, minmax(min(100%, 20rem), 1fr))",
-          }}
-        >
-          <label className="flex items-center justify-between gap-3 text-sm">
-            Use vivid colors
-            <SettingSwitch
-              label="Use vivid colors"
-              checked={prefs.vivid}
-              onChange={(vivid) =>
-                setPrefs((current) => ({ ...current, vivid }))
-              }
-            />
-          </label>
-          <ExampleChoice<ColorToken>
-            label="Edit token"
-            value={token}
-            options={COLOR_TOKENS.map((value) => ({
-              value,
-              label: COLOR_TOKEN_LABEL[value],
-            }))}
-            onChange={(next) => {
-              setToken(next);
-              const nextChoice = prefs[next];
-              setHex(
-                nextChoice.kind === "custom" ? nextChoice.color : "#ff00ff",
-              );
-            }}
-          />
-          <ExampleChoice<ColorChoice["kind"]>
-            label="Color choice"
-            value={choice.kind}
-            options={[
-              { value: "default", label: "Follow default set" },
-              { value: "theme", label: "BB theme override" },
-              { value: "custom", label: "Custom hex" },
-            ]}
-            onChange={(kind) => {
-              if (kind === "default") setChoice({ kind });
-              else if (kind === "theme")
-                setChoice({ kind, color: "timeline-accent" });
-              else {
-                const color =
-                  parsedHex.success && parsedHex.data.kind === "custom"
-                    ? parsedHex.data.color
-                    : "#ff00ff";
-                setHex(color);
-                setChoice({ kind, color });
-              }
-            }}
-          />
-          {choice.kind === "theme" && (
-            <ExampleChoice<ThemeColor>
-              label="BB theme color"
-              value={choice.color}
-              options={themeOptions}
-              onChange={(color) => setChoice({ kind: "theme", color })}
-            />
-          )}
-          {choice.kind === "custom" && (
+    <>
+      <div className="gallery-section">
+        <Stage
+          size="lg"
+          label="State colors"
+          sources={["src/app/theme/tokens.css", "src/domain/colors.ts"]}
+          source={colorsSource}
+          controls={
             <>
-              <ExampleChoice<string>
-                label="Custom preset"
-                value={
-                  customOptions.some((option) => option.value === choice.color)
-                    ? choice.color
-                    : "entered"
+              <ToolbarRow
+                end={
+                  <ToolbarButton
+                    onClick={() => {
+                      setPrefs({ ...defaults });
+                      setHex("#ff00ff");
+                    }}
+                  >
+                    Reset colors
+                  </ToolbarButton>
                 }
-                options={[
-                  ...customOptions,
-                  { value: "entered", label: "Entered hex" },
-                ]}
-                onChange={(color) => {
-                  if (color === "entered") return;
-                  setHex(color);
-                  setChoice({ kind: "custom", color });
-                }}
-              />
-              <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
-                Custom hex
-                <Input
-                  value={hex}
-                  aria-invalid={!parsedHex.success}
-                  className="text-foreground"
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setHex(value);
-                    const parsed = colorChoiceSchema.safeParse({
-                      kind: "custom",
-                      color: value,
-                    });
-                    if (parsed.success) setChoice(parsed.data);
+              >
+                <Segmented<ColorToken>
+                  showLabel
+                  label="Edit token"
+                  value={token}
+                  options={tokenOptions}
+                  onChange={(next) => {
+                    setToken(next);
+                    const nextChoice = prefs[next];
+                    setHex(
+                      nextChoice.kind === "custom"
+                        ? nextChoice.color
+                        : "#ff00ff",
+                    );
                   }}
                 />
-                {!parsedHex.success && (
-                  <span>
-                    Use #rrggbb; the last valid color remains applied.
-                  </span>
+              </ToolbarRow>
+              <ToolbarRow>
+                <Segmented<ColorChoice["kind"]>
+                  showLabel
+                  label="Color choice"
+                  value={choice.kind}
+                  options={choiceOptions}
+                  onChange={(kind) => {
+                    if (kind === "default") setChoice({ kind });
+                    else if (kind === "theme")
+                      setChoice({ kind, color: "timeline-accent" });
+                    else {
+                      const color =
+                        parsedHex.success && parsedHex.data.kind === "custom"
+                          ? parsedHex.data.color
+                          : "#ff00ff";
+                      setHex(color);
+                      setChoice({ kind, color });
+                    }
+                  }}
+                />
+                {choice.kind === "theme" && (
+                  <Segmented<ThemeColor>
+                    showLabel
+                    label="BB theme color"
+                    value={choice.color}
+                    options={themeOptions}
+                    onChange={(color) => setChoice({ kind: "theme", color })}
+                  />
                 )}
-              </label>
+                {choice.kind === "custom" && (
+                  <>
+                    <Segmented<string>
+                      showLabel
+                      label="Preset"
+                      value={choice.color}
+                      options={customOptions}
+                      onChange={(color) => {
+                        setHex(color);
+                        setChoice({ kind: "custom", color });
+                      }}
+                    />
+                    <TextKnob
+                      label="Hex"
+                      value={hex}
+                      invalid={!parsedHex.success}
+                      onChange={(value) => {
+                        setHex(value);
+                        const parsed = colorChoiceSchema.safeParse({
+                          kind: "custom",
+                          color: value,
+                        });
+                        if (parsed.success) setChoice(parsed.data);
+                      }}
+                    />
+                  </>
+                )}
+              </ToolbarRow>
+              <ToolbarRow>
+                <Segmented<Surface>
+                  showLabel
+                  label="Surface"
+                  value={surface}
+                  options={surfaceOptions}
+                  onChange={setSurface}
+                />
+                <Toggle
+                  label="Vivid colors"
+                  checked={prefs.vivid}
+                  onChange={(vivid) =>
+                    setPrefs((current) => ({ ...current, vivid }))
+                  }
+                />
+              </ToolbarRow>
             </>
-          )}
-          <ExampleChoice<Surface>
-            label="Neutral surface"
-            value={surface}
-            options={[
-              { value: "page", label: "Page" },
-              { value: "raised", label: "Raised" },
-              { value: "recessed", label: "Recessed" },
-            ]}
-            onChange={setSurface}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setPrefs({ ...defaults });
-            setHex("#ff00ff");
-          }}
+          }
         >
-          Reset colors
-        </Button>
-      </GalleryControls>
-      <LiveExample // slop-ok: 1 Keep the requested Live example frame and token-sample identity
-        name="State colors" // slop-ok: 1 User-requested accurate sample identity
-        sources={["src/app/theme/tokens.css", "src/domain/colors.ts"]}
+          <StateColorMatrix style={sampleStyle} />
+        </Stage>
+        <GalleryNotes>
+          {choice.kind === "custom" && !parsedHex.success && (
+            <p role="alert">Use #rrggbb; the last valid color stays applied.</p>
+          )}
+          <details>
+            <summary>Preferences and generated CSS</summary>
+            <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-3 font-mono text-[11px]">
+              <code>
+                {JSON.stringify(prefs, null, 2)}
+                {"\n\n"}
+                {colorTokenCss(prefs)}
+              </code>
+            </pre>
+          </details>
+        </GalleryNotes>
+      </div>
+
+      <Section
+        title="State color roles"
+        description="Each state color expands into the same roles. A role's variable is the state's variable plus the suffix, as in --ws-complete-text."
       >
-        <div className="grid gap-3 p-3 @lg:grid-cols-2" style={sampleStyle}>
-          {COLOR_TOKENS.map((item) => {
-            const variable = COLOR_TOKEN_VAR[item];
-            return (
-              <section key={item} className="min-w-0 p-3">
-                <h3
-                  className="mb-3 text-[13px] font-medium"
-                  style={{ color: `var(${variable}-text)` }}
-                >
-                  {COLOR_TOKEN_LABEL[item]}
-                </h3>
-                <dl className="space-y-2 text-xs">
-                  {roles.map((role) => (
-                    <div
-                      key={role.suffix}
-                      className="flex min-w-0 items-center gap-2"
-                    >
-                      <RoleSample variable={variable} suffix={role.suffix} />
-                      <div className="min-w-0">
-                        <dt>{role.label}</dt>
-                        <dd className="break-all font-mono text-[11px] text-muted-foreground">
-                          {variable}
-                          {role.suffix}
-                        </dd>
-                      </div>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            );
-          })}
-        </div>
-      </LiveExample>
-      <GalleryNotes>
-        <dl className="grid gap-2 text-xs @sm:grid-cols-2">
-          {roles.map((role) => (
-            <div key={role.suffix}>
-              <dt className="font-medium">{role.label}</dt>
-              <dd className="text-muted-foreground">{role.use}</dd>
-            </div>
-          ))}
-        </dl>
-      </GalleryNotes>
-      <LiveExample // slop-ok: 1 Keep the requested Live example frame and workstream-sample identity
-        name="Workstream colors and accent tints" // slop-ok: 1 User-requested accurate sample identity
-        sources={[
-          "src/app/theme/tokens.css",
-          "src/app/WorkstreamIcon.tsx",
-          "src/app/WorkstreamName.tsx",
-          "src/domain/workstreamColor.ts",
-        ]}
+        <table className="gallery-table">
+          <thead>
+            <tr>
+              <th scope="col">Role</th>
+              <th scope="col">Suffix</th>
+              <th scope="col">Used for</th>
+            </tr>
+          </thead>
+          <tbody>
+            {roles.map((role) => (
+              <tr key={role.suffix}>
+                <th scope="row">{role.label}</th>
+                <td>{role.suffix ? <code>{role.suffix}</code> : "None"}</td>
+                <td>{role.use}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section
+        title="Workstream colors"
+        description="A group takes a family hue and its children step from it. Accent tints follow the hue on any element marked data-ws-accented."
       >
-        <div className="p-3" style={sampleStyle}>
-          <Variants>
+        <Stage
+          sources={[
+            "src/domain/workstreamColor.ts",
+            "src/app/WorkstreamName.tsx",
+          ]}
+        >
+          <Variants minWidth="16rem">
             {families.map((family, index) => (
               <Variant
                 key={index}
-                label={
-                  index === 0
-                    ? "First allocated family"
-                    : "Second allocated family"
-                }
+                label={index === 0 ? "First family" : "Second family"}
               >
                 <Identity family={family} />
               </Variant>
             ))}
           </Variants>
-        </div>
-      </LiveExample>
-      <GalleryNotes>
-        <dl className="grid gap-2 text-xs @sm:grid-cols-2">
-          {WORKSTREAM_ACCENT_ROLES.map((role) => (
-            <div key={role.variable}>
-              <dt className="font-medium">{role.label}</dt>
-              <dd className="text-muted-foreground">{role.use}</dd>
-            </div>
-          ))}
-        </dl>
-      </GalleryNotes>
-      <LiveExample // slop-ok: 1 Keep the requested Live example frame and component identity
-        name="QuestionForm"
-        sources={[
-          "src/app/question/question-form.tsx",
-          "src/app/question/question-presentation.tsx",
-        ]}
+        </Stage>
+        <table className="gallery-table">
+          <thead>
+            <tr>
+              <th scope="col">Tint</th>
+              <th scope="col">Variable</th>
+              <th scope="col">Used for</th>
+            </tr>
+          </thead>
+          <tbody>
+            {WORKSTREAM_ACCENT_ROLES.map((role) => (
+              <tr key={role.variable}>
+                <th scope="row">{role.label}</th>
+                <td>
+                  <code>{role.variable}</code>
+                </td>
+                <td>{role.use}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section
+        title="In components"
+        description="The question card and recap card with the colors above applied."
       >
-        <div className="p-3" style={sampleStyle}>
-          <div className={QUESTION_CARD_CLASS}>
-            <QuestionForm
-              questions={[
-                {
-                  id: "gallery-colors-question",
-                  shortLabel: "Release",
-                  prompt: "Which release notes should we inspect?",
-                  multiSelect: false,
-                  allowFreeText: false,
-                  options: [
-                    {
-                      value: "draft",
-                      label: "Draft notes",
-                      description: "Read the current draft.",
-                    },
-                    {
-                      value: "published",
-                      label: "Published notes",
-                      description: "Compare the published version.",
-                    },
-                  ],
-                },
-              ]}
-              disabled={false}
-              cancelDisabled={false}
-              onSubmit={() => setAnswer("Answer submitted")}
-              onCancel={() => setAnswer("Answer cancelled")}
-            />
-          </div>
-        </div>
-      </LiveExample>
-      {answer && (
-        <GalleryNotes>
-          <p role="status" className="text-xs text-muted-foreground">
-            {answer}
-          </p>
-        </GalleryNotes>
-      )}
-      <LiveExample // slop-ok: 1 Keep the requested Live example frame and component identity
-        name="RecapCardPreview"
-        sources={["src/app/composer/RecapCard.tsx"]}
-      >
-        <div className="p-3" style={sampleStyle}>
-          <Variants>
+        <Stage
+          sources={[
+            "src/app/question/question-form.tsx",
+            "src/app/composer/RecapCard.tsx",
+          ]}
+        >
+          <Variants minWidth="20rem">
+            <Variant label="Question form">
+              <div className="gallery-trim w-full">
+                <div className={QUESTION_CARD_CLASS}>
+                  <QuestionForm
+                    questions={[
+                      {
+                        id: "gallery-colors-question",
+                        shortLabel: "Release",
+                        prompt: "Which release notes should we inspect?",
+                        multiSelect: false,
+                        allowFreeText: false,
+                        options: [
+                          {
+                            value: "draft",
+                            label: "Draft notes",
+                            description: "Read the current draft.",
+                          },
+                          {
+                            value: "published",
+                            label: "Published notes",
+                            description: "Compare the published version.",
+                          },
+                        ],
+                      },
+                    ]}
+                    disabled={false}
+                    cancelDisabled={false}
+                    onSubmit={() => record("Answer submitted")}
+                    onCancel={() => record("Answer cancelled")}
+                  />
+                </div>
+              </div>
+            </Variant>
             {RECAP_STATES.map((state) => (
               <Variant key={state} label={RECAP_STATE_LABEL[state]}>
-                <RecapCardPreview recap={recapFor(state)} layout="full" />
+                <div className="gallery-trim w-full">
+                  <RecapCardPreview recap={recapFor(state)} layout="full" />
+                </div>
               </Variant>
             ))}
           </Variants>
-        </div>
-      </LiveExample>
-      <GalleryNotes>
-        <details className="text-xs">
-          <summary className="cursor-pointer">
-            Color preferences and generated CSS
-          </summary>
-          <pre className="mt-3 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border p-3">
-            <code>
-              {JSON.stringify(prefs, null, 2)}
-              {"\n\n"}
-              {colorTokenCss(prefs)}
-            </code>
-          </pre>
-        </details>
-      </GalleryNotes>
-    </div>
+        </Stage>
+        <GalleryActivity entries={answers} />
+      </Section>
+    </>
   );
 }
 
@@ -560,15 +611,5 @@ export const colorsExample: GalleryExample = {
   title: "Colors",
   description:
     "The six state colors and the calculated workstream accent tint ladder, with vivid, BB theme, and custom choices.",
-  source: `import { useLayoutEffect } from "react";
-import { DEFAULT_COLORS, type ColorPrefs } from "../../src/domain/colors";
-import { installColorTokens } from "../../src/app/theme/colorTokens";
-import { RecapCardPreview } from "../../src/app/composer/RecapCard";
-
-const prefs: ColorPrefs = { ...DEFAULT_COLORS, vivid: true,
-  needsInput: { kind: "custom", color: "#ff00ff" } };
-
-useLayoutEffect(() => installColorTokens(prefs), [prefs]);
-<RecapCardPreview recap={recap} layout="full" />`,
   render: () => <ColorsExample />,
 };
