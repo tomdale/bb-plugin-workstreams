@@ -24,7 +24,7 @@ import {
 import { createPortal } from "react-dom";
 import { Button } from "../../../components/ui/button.tsx";
 import { usePortalScopeProps } from "../../../lib/portal-scope.ts";
-import { KeyValueList, KeyValueRow, MarkRow } from "../layout/index.ts";
+import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
   isCommitHash,
   isCommitRefLabel,
@@ -1057,7 +1057,7 @@ function ListModule({
 }) {
   const List = mod.ordered ? "ol" : "ul";
   return (
-    <div {...{ [PATH]: path }} data-doc-list="" className="mt-5 min-w-0">
+    <div {...{ [PATH]: path }} data-doc-list="" className="min-w-0">
       {mod.title ? (
         <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
@@ -1126,7 +1126,7 @@ function FindingsModule({
   const List = mod.ordered ? "ol" : "ul";
 
   return (
-    <div {...{ [PATH]: path }} data-doc-findings="" className="mt-5 min-w-0">
+    <div {...{ [PATH]: path }} data-doc-findings="" className="min-w-0">
       <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
         <Rich text={mod.title} />
       </p>
@@ -1318,8 +1318,9 @@ function BriefChecksModule({
     <details
       {...{ [PATH]: path }}
       data-doc-checks=""
+      data-brief-boxed=""
       open={failing || undefined}
-      className="group/checks mt-3.5 mb-0.5 min-w-0 overflow-hidden rounded-lg border border-border"
+      className="group/checks min-w-0 overflow-hidden rounded-lg border border-border"
     >
       <summary className="ws-t-body flex cursor-pointer list-none items-center gap-2 px-3 py-2 font-medium hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
@@ -1412,7 +1413,7 @@ function ComparisonModule({
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
-      className="m-0 mt-5 mb-0.5 min-w-0"
+      className="m-0 min-w-0"
     >
       {mod.title ? (
         <figcaption className="ws-t-h2 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
@@ -1504,10 +1505,12 @@ function ReviewModule({
     <div
       {...{ [PATH]: path }}
       data-doc-review=""
-      className="ws-t-body mt-5 border-t border-border/60 pt-3"
+      data-brief-divided=""
+      className="ws-t-body min-w-0"
     >
       <KeyValueList divided={false}>
         <KeyValueRow
+          className="py-0"
           label={mod.title ? <Rich text={mod.title} /> : "Review"}
           labelClassName="leading-(--ws-t-body-lh) text-(--ws-brief-ws,var(--muted-foreground))"
         >
@@ -1539,7 +1542,8 @@ function DiscussionModule({
     <details
       {...{ [PATH]: path }}
       data-doc-discussion=""
-      className="group/discussion mt-6 border-t border-border/60 pt-3"
+      data-brief-divided=""
+      className="group/discussion min-w-0"
     >
       <summary className="ws-t-h3 -mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded-md px-1.5 py-0.5 text-(--ws-brief-ws,var(--foreground)) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <span
@@ -1730,7 +1734,8 @@ function ExcerptModule({
         {...{ [PATH]: path }}
         data-doc-excerpt=""
         data-doc-excerpt-format="quote"
-        className="mt-3.5 min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
+        data-brief-boxed=""
+        className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
       >
         {header}
         <blockquote
@@ -1765,7 +1770,8 @@ function ExcerptModule({
         data-doc-code=""
         data-doc-excerpt=""
         data-doc-excerpt-format="diff"
-        className="mt-3.5 min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
+        data-brief-boxed=""
+        className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
       >
         {header}
         <div
@@ -1854,7 +1860,8 @@ function ExcerptModule({
       data-doc-code=""
       data-doc-excerpt=""
       data-doc-excerpt-format="code"
-      className="mt-3.5 min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
+      data-brief-boxed=""
+      className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
     >
       {header}
       {shouldRenderLines ? (
@@ -1941,13 +1948,14 @@ function CaveatModule({
       <MarkRow
         {...{ [PATH]: path }}
         data-doc-caveat="warning"
+        data-brief-boxed=""
         mark={
           <Glyph
             path={WARNING}
             className={`${MARK_CLASS} text-(--ws-needs-input-text)`}
           />
         }
-        className="mt-4 rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
+        className="rounded-lg border border-(--ws-needs-input-border) bg-(--ws-needs-input-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered notice treatment matching note/callout */
       >
         <div className="ws-t-detail min-w-0">
           {mod.title ? (
@@ -1962,26 +1970,27 @@ function CaveatModule({
       </MarkRow>
     );
   }
+  const titleTerminated = mod.title
+    ? /[.!?:]$/.test(plainText(mod.title).trimEnd())
+    : false;
   return (
-    <MarkRow
+    <div
       {...{ [PATH]: path }}
       data-doc-caveat="info"
-      mark={
-        <Glyph path={INFO} className={`${MARK_CLASS} text-muted-foreground`} />
-      }
-      className="mt-4 text-muted-foreground"
+      className="ws-t-detail min-w-0 text-muted-foreground"
     >
-      <div className="ws-t-detail min-w-0">
+      <p className="m-0 max-w-[58ch] [text-wrap:pretty]">
         {mod.title ? (
-          <p className="m-0 font-medium text-foreground">
-            <Rich text={mod.title} />
-          </p>
+          <>
+            <span className="font-medium text-foreground">
+              <Rich text={mod.title} />
+              {titleTerminated ? "" : "."}
+            </span>{" "}
+          </>
         ) : null}
-        <p className="m-0 max-w-[58ch] [text-wrap:pretty]">
-          <Rich text={mod.text} />
-        </p>
-      </div>
-    </MarkRow>
+        <Rich text={mod.text} />
+      </p>
+    </div>
   );
 }
 
@@ -2133,7 +2142,7 @@ function ImagesModule({
       ref={rootRef}
       {...{ [PATH]: path }}
       data-doc-images=""
-      className="mt-5 min-w-0"
+      className="min-w-0"
     >
       {mod.title ? (
         <p className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
@@ -2418,8 +2427,9 @@ function SlackModule({
     <section
       {...{ [PATH]: path }}
       data-doc-slack=""
+      data-brief-boxed=""
       aria-label={headerLabel}
-      className="ws-slack-card mt-4 min-w-0 overflow-hidden rounded-lg"
+      className="ws-slack-card min-w-0 overflow-hidden rounded-lg"
     >
       <div className="ws-slack-header flex min-w-0 items-center justify-between gap-2 px-3.5 py-2">
         <span className="ws-t-control flex min-w-0 items-center gap-2 font-semibold">
@@ -2796,8 +2806,9 @@ function PullRequestModule({
     <section
       {...{ [PATH]: path }}
       data-doc-pull-request=""
+      data-brief-boxed=""
       aria-label={`${mod.repository}#${mod.number}: ${mod.title}`}
-      className="ws-ghpr-card mt-4 min-w-0 overflow-hidden rounded-lg"
+      className="ws-ghpr-card min-w-0 overflow-hidden rounded-lg"
     >
       <div className="ws-ghpr-header flex min-w-0 items-center justify-between gap-2 px-3.5 py-2">
         <span className="ws-t-control flex min-w-0 items-center gap-2">
@@ -2976,11 +2987,7 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
         const at = `modules[${i}]`;
         switch (mod.type) {
           case "rows":
-            return (
-              <div key={i} className="mt-5">
-                <Rows block={mod} path={at} />
-              </div>
-            );
+            return <Rows key={i} block={mod} path={at} />;
           case "list":
             return <ListModule key={i} mod={mod} path={at} />;
           case "findings":
@@ -2998,11 +3005,7 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
           case "discussion":
             return <DiscussionModule key={i} mod={mod} path={at} />;
           case "links":
-            return (
-              <div key={i} className="mt-5">
-                <LinksBlock block={mod} path={at} />
-              </div>
-            );
+            return <LinksBlock key={i} block={mod} path={at} />;
           case "images":
             return <ImagesModule key={i} mod={mod} path={at} />;
           case "slack":
@@ -3020,7 +3023,7 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
   return (
     <div
       data-doc-artifacts=""
-      className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
     >
       {artifacts.map((item, i) => {
         const isUrl = "url" in item;
@@ -3173,12 +3176,16 @@ function BriefView({
         ) : null}
       </header>
       {hasBody ? (
-        <div data-doc-brief-body="" className="min-w-0">
+        <Stack
+          gap="module"
+          data-doc-brief-body=""
+          className="ws-brief-body pt-4"
+        >
           <BriefModules modules={document.modules} />
           {showArtifacts && document.artifacts ? (
             <BriefArtifactLinks artifacts={document.artifacts} />
           ) : null}
-        </div>
+        </Stack>
       ) : null}
     </section>
   );

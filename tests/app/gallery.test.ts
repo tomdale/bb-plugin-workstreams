@@ -884,4 +884,90 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "spaces Turn Brief modules via Stack and suppresses dividers after boxed modules",
+    async ({ page }) => {
+      await page.goto(`${server.url}#turn-brief`);
+      const body = page.locator("[data-doc-brief-body]").first();
+      await body.waitFor();
+      const metrics = await page.evaluate(() => {
+        const bodies = [
+          ...document.querySelectorAll<HTMLElement>("[data-doc-brief-body]"),
+        ];
+        const firstBody = bodies[0];
+        if (!firstBody) return null;
+        const bodyStyle = getComputedStyle(firstBody);
+        const childMargins = [...firstBody.children].map((child) => ({
+          marginTop: parseFloat(getComputedStyle(child).marginTop),
+          marginBottom: parseFloat(getComputedStyle(child).marginBottom),
+        }));
+
+        // Verify sibling-aware dividers in a synthetic brief-body Stack:
+        // 1) first child [data-brief-divided] -> no top rule
+        // 2) [data-brief-boxed] + [data-brief-divided] -> no top rule
+        // 3) unboxed + [data-brief-divided] -> 1px top rule + 20px symmetric padding
+        const probe = document.createElement("div");
+        probe.setAttribute("data-ws-stack", "");
+        probe.setAttribute("data-gap", "module");
+        probe.setAttribute("data-doc-brief-body", "");
+        probe.className = "ws-stack ws-brief-body";
+
+        const firstDivided = document.createElement("div");
+        firstDivided.setAttribute("data-brief-divided", "");
+        const boxed = document.createElement("div");
+        boxed.setAttribute("data-brief-boxed", "");
+        const afterBoxed = document.createElement("div");
+        afterBoxed.setAttribute("data-brief-divided", "");
+        const unboxed = document.createElement("div");
+        const afterUnboxed = document.createElement("div");
+        afterUnboxed.setAttribute("data-brief-divided", "");
+
+        probe.append(firstDivided, boxed, afterBoxed, unboxed, afterUnboxed);
+        firstBody.parentElement!.appendChild(probe);
+
+        const measure = (el: HTMLElement) => {
+          const cs = getComputedStyle(el);
+          return {
+            borderTopWidth: parseFloat(cs.borderTopWidth),
+            paddingTop: parseFloat(cs.paddingTop),
+          };
+        };
+        const dividerRules = {
+          firstChild: measure(firstDivided),
+          afterBoxed: measure(afterBoxed),
+          afterUnboxed: measure(afterUnboxed),
+        };
+        probe.remove();
+
+        return {
+          gap: parseFloat(bodyStyle.rowGap),
+          paddingTop: parseFloat(bodyStyle.paddingTop),
+          childMargins,
+          dividerRules,
+        };
+      });
+
+      expect(metrics).not.toBeNull();
+      expect(metrics!.gap).toBe(20);
+      expect(metrics!.paddingTop).toBe(16);
+      for (const m of metrics!.childMargins) {
+        expect(m.marginTop).toBe(0);
+        expect(m.marginBottom).toBe(0);
+      }
+      expect(metrics!.dividerRules.firstChild).toEqual({
+        borderTopWidth: 0,
+        paddingTop: 0,
+      });
+      expect(metrics!.dividerRules.afterBoxed).toEqual({
+        borderTopWidth: 0,
+        paddingTop: 0,
+      });
+      expect(metrics!.dividerRules.afterUnboxed).toEqual({
+        borderTopWidth: 1,
+        paddingTop: 20,
+      });
+    },
+    60_000,
+  );
 });

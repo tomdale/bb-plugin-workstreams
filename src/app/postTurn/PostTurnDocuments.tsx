@@ -27,6 +27,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { Stack } from "../layout/index.ts";
 import {
   UrlLink,
   experimental_FileLink as FileLink,
@@ -642,67 +643,69 @@ function DocumentPanel({
             : "mt-1 mb-2"
       }
     >
-      <CommitScopeProvider
-        environmentId={environmentId}
-        openCommit={openCommit}
-        openUrl={(url) => openThreadUrl(threadId, url)}
-      >
-        <DocumentInteractionsContext.Provider value={interactions}>
-          <DocumentView
-            document={item.document}
-            workstream={workstream}
-            plan={isPlanDocument(item.document) ? plan : undefined}
-            showVerdict={docked === false}
-            original={
-              brief
-                ? undefined
-                : {
-                    label: "Original",
-                    onClick: () => {
-                      setToggled(true);
-                      setShowOriginal(true);
-                    },
-                  }
-            }
-            copy={{
-              label: copied ? "Copied" : "Copy",
-              icon: (
-                <Icon name="Copy" aria-hidden className="size-3.5 shrink-0" />
-              ),
-              onClick: () => {
-                // A refused clipboard leaves the label as it was.
-                void navigator.clipboard
-                  ?.writeText(documentText(item.document))
-                  .then(
-                    () => setCopied(true),
-                    () => {},
-                  );
-              },
-            }}
-          />
-        </DocumentInteractionsContext.Provider>
-      </CommitScopeProvider>
-      {brief ? (
-        <div className="mt-1.5 flex items-center">
-          <button
-            type="button"
-            data-ws-toggle-original=""
-            aria-expanded={showOriginal}
-            onClick={() => {
-              setToggled(true);
-              setShowOriginal((v) => !v);
-            }}
-            className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            <Icon
-              name={showOriginal ? "ChevronDown" : "ChevronRight"}
-              aria-hidden
-              className="size-3.5 shrink-0 opacity-75"
+      <Stack gap="block">
+        <CommitScopeProvider
+          environmentId={environmentId}
+          openCommit={openCommit}
+          openUrl={(url) => openThreadUrl(threadId, url)}
+        >
+          <DocumentInteractionsContext.Provider value={interactions}>
+            <DocumentView
+              document={item.document}
+              workstream={workstream}
+              plan={isPlanDocument(item.document) ? plan : undefined}
+              showVerdict={docked === false}
+              original={
+                brief
+                  ? undefined
+                  : {
+                      label: "Original",
+                      onClick: () => {
+                        setToggled(true);
+                        setShowOriginal(true);
+                      },
+                    }
+              }
+              copy={{
+                label: copied ? "Copied" : "Copy",
+                icon: (
+                  <Icon name="Copy" aria-hidden className="size-3.5 shrink-0" />
+                ),
+                onClick: () => {
+                  // A refused clipboard leaves the label as it was.
+                  void navigator.clipboard
+                    ?.writeText(documentText(item.document))
+                    .then(
+                      () => setCopied(true),
+                      () => {},
+                    );
+                },
+              }}
             />
-            {showOriginal ? "Hide agent response" : "Show agent response"}
-          </button>
-        </div>
-      ) : null}
+          </DocumentInteractionsContext.Provider>
+        </CommitScopeProvider>
+        {brief ? (
+          <div className="flex items-center">
+            <button
+              type="button"
+              data-ws-toggle-original=""
+              aria-expanded={showOriginal}
+              onClick={() => {
+                setToggled(true);
+                setShowOriginal((v) => !v);
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <Icon
+                name={showOriginal ? "ChevronDown" : "ChevronRight"}
+                aria-hidden
+                className="size-3.5 shrink-0 opacity-75"
+              />
+              {showOriginal ? "Hide agent response" : "Show agent response"}
+            </button>
+          </div>
+        ) : null}
+      </Stack>
     </div>
   );
 }

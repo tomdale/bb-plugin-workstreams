@@ -1821,11 +1821,16 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     var(--border)
   );
 }
-/* Avoid stacking a second hairline right below the header divider when the
-   first body module opens with its own top rule (review or discussion). */
-.ws-brief-header[data-has-body]
-  + [data-doc-brief-body]
-  > :first-child:is([data-doc-review], [data-doc-discussion]) {
+/* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm, and
+   divided modules (review, discussion) draw a symmetric hairline only when
+   separated from a preceding unboxed module — never right below the header
+   divider or immediately after a bordered box (checks, excerpt, warning
+   caveat, slack, pull request). */
+.ws-brief-body > [data-brief-divided]:not(:first-child) {
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  padding-top: var(--ws-gap-module);
+}
+.ws-brief-body > [data-brief-boxed] + [data-brief-divided] {
   border-top-width: 0;
   padding-top: 0;
 }
