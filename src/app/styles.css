@@ -3000,6 +3000,67 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-finding-detail {
     padding-left: var(--ws-brief-axis);
   }
+  .ws-finding-rule {
+    display: flex;
+    height: 3px;
+    gap: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+  }
+  .ws-finding-group-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--ws-space-3);
+    align-items: center;
+    min-width: 0;
+    padding-inline-end: var(--ws-space-2);
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-finding-group-summary:hover {
+    background: var(--ws-brief-row-hover);
+  }
+  .ws-finding-nested-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--ws-space-3);
+    align-items: baseline;
+    min-width: 0;
+    padding-inline-end: var(--ws-space-2);
+  }
+  .ws-finding-nested-row[data-trailing="true"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ws-finding-nested-row[data-rail="id"] {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+  .ws-finding-nested-row[data-rail="id"][data-trailing="true"] {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+  }
+  .ws-finding-nested-row[data-interactive="true"] {
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .ws-finding-nested-row[data-interactive="true"]:hover {
+    background: var(--ws-brief-row-hover);
+  }
+  .ws-finding-nested-detail[data-rail="id"] {
+    padding-left: calc(3rem + var(--ws-space-3));
+  }
+  details[open] > summary .ws-finding-glance,
+  details[open] > summary .ws-finding-flag {
+    display: none;
+  }
+  .ws-finding-sheet-excerpt {
+    border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+    background: var(--background);
+  }
+  .ws-finding-appendix-row {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    column-gap: var(--ws-space-2);
+    align-items: baseline;
+  }
 
   .ws-split {
     display: grid;
@@ -3153,6 +3214,12 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       line-height: var(--ws-t-eyebrow-lh);
     }
     .ws-finding-detail {
+      padding-left: 0;
+    }
+    .ws-finding-flag {
+      display: none;
+    }
+    .ws-finding-nested-detail[data-rail="id"] {
       padding-left: 0;
     }
   }

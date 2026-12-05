@@ -906,20 +906,24 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       modules: [
         {
           type: "findings",
-          title: "Root causes",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              summary: "Early return skipped cache reset",
-              sources: [
+              title: "Root causes",
+              items: [
                 {
-                  file: "src/sync/client.ts",
-                  label: "client.ts:88",
-                  line: 88,
+                  kind: "bug",
+                  summary: "Early return skipped cache reset",
+                  sources: [
+                    {
+                      file: "src/sync/client.ts",
+                      label: "client.ts:88",
+                      line: 88,
+                    },
+                  ],
+                  detail: "Triggered whenever reconnect finished under 500ms.",
+                  action: "Invoke clear() before resolving resume.",
                 },
               ],
-              detail: "Triggered whenever reconnect finished under 500ms.",
-              action: "Invoke clear() before resolving resume.",
             },
           ],
         },
@@ -1072,19 +1076,24 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         },
         {
           type: "findings",
-          title: "Root causes",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              summary: "Socket resume bypassed cache reset",
-              glance: "Fast reconnects returned before clearing stored state",
-              detail: [
-                "Returned early before calling ",
-                { code: "clear()" },
-                ".",
+              title: "Root causes",
+              items: [
+                {
+                  kind: "bug",
+                  summary: "Socket resume bypassed cache reset",
+                  glance:
+                    "Fast reconnects returned before clearing stored state",
+                  detail: [
+                    "Returned early before calling ",
+                    { code: "clear()" },
+                    ".",
+                  ],
+                  action: "Clear cache before resolving resume.",
+                  sources: [{ file: "src/sync/client.ts", line: 88 }],
+                },
               ],
-              action: "Clear cache before resolving resume.",
-              sources: [{ file: "src/sync/client.ts", line: 88 }],
             },
           ],
         },
@@ -1623,13 +1632,17 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       modules: [
         {
           type: "findings",
-          title: "What worked",
-          items: [
+          sections: [
             {
-              kind: "win",
-              summary: "Stacked finding lead-in",
-              glance: "Muted detail glance line",
-              detail: ["Uses ", { code: "ws-t-code" }, " inline."],
+              title: "What worked",
+              items: [
+                {
+                  kind: "win",
+                  summary: "Stacked finding lead-in",
+                  glance: "Muted detail glance line",
+                  detail: ["Uses ", { code: "ws-t-code" }, " inline."],
+                },
+              ],
             },
           ],
         },
@@ -1732,11 +1745,15 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       modules: [
         {
           type: "findings",
-          title: "Should-fix items",
-          items: [
+          sections: [
             {
-              kind: "risk",
-              summary: "Add an explicit read gate on scoped API keys.",
+              title: "Should-fix items",
+              items: [
+                {
+                  kind: "risk",
+                  summary: "Add an explicit read gate on scoped API keys.",
+                },
+              ],
             },
           ],
         },
@@ -1920,8 +1937,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         },
         {
           type: "findings",
-          title: "Key findings",
-          items: [{ kind: "win", summary: "Contrast verified" }],
+          sections: [
+            {
+              title: "Key findings",
+              items: [{ kind: "win", summary: "Contrast verified" }],
+            },
+          ],
         },
         {
           type: "comparison",
@@ -2133,8 +2154,12 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
           modules: [
             {
               type: "findings",
-              title: "Notes",
-              items: [{ kind: "note", summary: "No workstream assigned." }],
+              sections: [
+                {
+                  title: "Notes",
+                  items: [{ kind: "note", summary: "No workstream assigned." }],
+                },
+              ],
             },
           ],
         },
@@ -2173,49 +2198,115 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         },
         {
           type: "findings",
-          title: "Audit findings",
-          items: [
+          distribution: { high: 1, medium: 2, low: 5 },
+          sections: [
             {
-              kind: "bug",
-              label: "Blocker",
-              summary: "Revocation skips child tokens.",
-              detail: "Delete by familyId.",
+              title: "Audit findings",
+              items: [
+                {
+                  kind: "bug",
+                  label: "Blocker",
+                  summary: "Revocation skips child tokens.",
+                  glance: "Delete by familyId.",
+                  detail: "Deleting only the parent row leaves child rows.",
+                  blocks: [
+                    {
+                      type: "excerpt",
+                      format: "diff",
+                      label: "Suggested diff",
+                      language: "ts",
+                      startLine: 10,
+                      before: "where(id)",
+                      after: "where(familyId)",
+                    },
+                  ],
+                  action: "Delete by familyId inside one transaction.",
+                  sources: [
+                    { file: "src/oauth/refresh.ts", line: 10 },
+                    { file: "src/oauth/store.ts", line: 42 },
+                  ],
+                  verification: {
+                    flag: "Static proof",
+                    note: "Confirmed from generated queries.",
+                    summary: "Found by both model families",
+                    proof: "Traced caller path.",
+                  },
+                },
+                {
+                  kind: "gap",
+                  label: "Test gap",
+                  summary: "Concurrent refreshes are untested.",
+                  detail: "Only sequential exchanges run.",
+                  action: "Send two exchanges concurrently.",
+                },
+                {
+                  kind: "fixed",
+                  summary: "Batch cleanup avoids table locks.",
+                },
+              ],
             },
             {
-              kind: "gap",
-              label: "Test gap",
-              summary: "Concurrent refreshes are untested.",
+              title: "Root causes",
+              items: [
+                {
+                  kind: "cause",
+                  summary: "Parent-only delete left descendants active.",
+                  detail: "Checked in refresh.ts.",
+                },
+              ],
             },
             {
-              kind: "fixed",
-              summary: "Batch cleanup avoids table locks.",
+              title: "Non-blocking suggestions",
+              ordered: true,
+              items: [
+                {
+                  kind: "note",
+                  summary: "Client submits a rotated token.",
+                },
+                {
+                  kind: "note",
+                  summary: "Server revokes only the parent row.",
+                  detail: "Descendants keep their TTL.",
+                },
+              ],
+            },
+            {
+              title: "Medium by area",
+              severity: "medium",
+              groups: [
+                {
+                  title: "Token storage",
+                  summary: "Stale cache rows and missing retries.",
+                  items: [
+                    {
+                      id: "G06",
+                      kind: "bug",
+                      summary: "Bot filter omits GraphQL typename.",
+                    },
+                  ],
+                },
+                {
+                  title: "CLI rollout",
+                  summary: "Legacy binaries need a flag.",
+                  items: [
+                    {
+                      id: "G07",
+                      kind: "question",
+                      summary: "Keep allowStaticRefresh during migration.",
+                    },
+                  ],
+                },
+              ],
             },
           ],
-        },
-        {
-          type: "findings",
-          title: "Root causes",
-          items: [
+          appendices: [
             {
-              kind: "cause",
-              summary: "Parent-only delete left descendants active.",
-              detail: "Checked in refresh.ts.",
-            },
-          ],
-        },
-        {
-          type: "findings",
-          title: "How the race triggers",
-          ordered: true,
-          items: [
-            {
-              kind: "note",
-              summary: "Client submits a rotated token.",
+              label: "5 Low findings",
+              items: [{ id: "G99", text: "Unused helper exported." }],
             },
             {
-              kind: "cause",
-              summary: "Server revokes only the parent row.",
-              detail: "Descendants keep their TTL.",
+              label: "Method and limits",
+              paragraphs: ["Read-only inspection."],
             },
           ],
         },
@@ -2234,23 +2325,53 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(lists[1]?.textContent).toContain("Write row");
     expect(lists[1]?.textContent).not.toContain("1. Write row");
 
-    const findingGroups = target.querySelectorAll("[data-doc-findings]");
-    expect(findingGroups).toHaveLength(3);
-    // Mixed group shows explicit and default semantic gutter labels.
-    const mixedLabels = Array.from(
-      findingGroups[0]!.querySelectorAll("[data-doc-finding-label]"),
-    ).map((el) => el.textContent);
-    expect(mixedLabels).toEqual(["Blocker", "Test gap", "Fixed"]);
-    // Uniform heading-matched group ("Root causes" + all "cause") suppresses repeated labels.
+    const findingsMod = target.querySelector("[data-doc-findings]")!;
     expect(
-      findingGroups[1]!.querySelectorAll("[data-doc-finding-label]"),
-    ).toHaveLength(0);
-    // Ordered findings render an <ol> and label only non-neutral items.
-    expect(findingGroups[2]!.querySelector("ol")).not.toBeNull();
-    const orderedLabels = Array.from(
-      findingGroups[2]!.querySelectorAll("[data-doc-finding-label]"),
+      findingsMod.querySelector("[data-doc-finding-distribution]"),
+    ).not.toBeNull();
+    const sections = findingsMod.querySelectorAll("[data-doc-finding-section]");
+    expect(sections).toHaveLength(4);
+    const mixedLabels = Array.from(
+      sections[0]!.querySelectorAll("[data-doc-finding-label]"),
     ).map((el) => el.textContent);
-    expect(orderedLabels).toEqual(["Cause"]);
+    expect(mixedLabels).toEqual(["Blocker", "Test gap"]);
+    expect(
+      sections[0]!.querySelector("[data-doc-findings-settled]")?.textContent,
+    ).toContain("Batch cleanup avoids table locks.");
+    const firstSummary = sections[0]!.querySelector("details > summary")!;
+    expect(firstSummary.textContent).not.toContain("refresh.ts");
+    expect(
+      firstSummary.querySelector("[data-doc-finding-flag]")?.textContent,
+    ).toBe("Static proof");
+    const firstSheet = sections[0]!.querySelector("[data-doc-finding-sheet]")!;
+    expect(firstSheet.querySelector("[data-doc-diff]")).not.toBeNull();
+    expect(
+      firstSheet.querySelectorAll("[data-doc-finding-sources] > *"),
+    ).toHaveLength(2);
+    expect(
+      firstSheet.querySelector("[data-doc-finding-proof]")?.textContent,
+    ).toContain("Found by both model families");
+    expect(
+      sections[1]!.querySelectorAll("[data-doc-finding-label]"),
+    ).toHaveLength(0);
+    expect(sections[2]!.querySelector("ol")).not.toBeNull();
+    expect(
+      sections[2]!.querySelectorAll("[data-doc-finding-label]"),
+    ).toHaveLength(0);
+    const toggleAll = sections[3]!.querySelector<HTMLButtonElement>(
+      "[data-doc-findings-toggle-all]",
+    )!;
+    expect(toggleAll.textContent).toBe("Expand all");
+    fireEvent.click(toggleAll);
+    expect(toggleAll.textContent).toBe("Collapse all");
+    const lowBtn = findingsMod.querySelector<HTMLButtonElement>(
+      '[data-doc-finding-appendix-trigger="0"]',
+    )!;
+    fireEvent.click(lowBtn);
+    expect(
+      findingsMod.querySelector("[data-doc-finding-appendix-panel]")
+        ?.textContent,
+    ).toContain("Unused helper exported.");
   });
 
   it("renders PR references as consistent clickable PR chips across briefs with hover popovers and GitHub links", async () => {
@@ -2285,25 +2406,29 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       modules: [
         {
           type: "findings",
-          title: "Findings",
-          items: [
+          sections: [
             {
-              kind: "question",
-              summary: "Backoff ceiling in #482 needs confirmation.",
-              detail: [
-                "See ",
+              title: "Findings",
+              items: [
                 {
-                  url: "https://github.com/acme/billing/pull/482#discussion_r99",
-                  label: "review comment",
-                },
-                " and ",
-                { code: "acme/billing#482" },
-                ".",
-              ],
-              sources: [
-                {
-                  url: "https://github.com/acme/billing/pull/482",
-                  label: "PR #482",
+                  kind: "question",
+                  summary: "Backoff ceiling in #482 needs confirmation.",
+                  detail: [
+                    "See ",
+                    {
+                      url: "https://github.com/acme/billing/pull/482#discussion_r99",
+                      label: "review comment",
+                    },
+                    " and ",
+                    { code: "acme/billing#482" },
+                    ".",
+                  ],
+                  sources: [
+                    {
+                      url: "https://github.com/acme/billing/pull/482",
+                      label: "PR #482",
+                    },
+                  ],
                 },
               ],
             },
@@ -2427,15 +2552,19 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       modules: [
         {
           type: "findings",
-          title: "Blocking findings",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              summary: "Replacement leaves an exposure window.",
-              sources: [
+              title: "Blocking findings",
+              items: [
                 {
-                  url: "https://github.com/acme/service/pull/3215#discussion_r4661591276",
-                  label: "Security review comment",
+                  kind: "bug",
+                  summary: "Replacement leaves an exposure window.",
+                  sources: [
+                    {
+                      url: "https://github.com/acme/service/pull/3215#discussion_r4661591276",
+                      label: "Security review comment",
+                    },
+                  ],
                 },
               ],
             },

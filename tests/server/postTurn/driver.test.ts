@@ -225,18 +225,36 @@ describe("runPresentation", () => {
         modules: [
           {
             type: "findings",
-            title: "Findings",
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "bug",
-                label: overLabel,
-                summary: "Worker leaks temp directories on exit",
-                glance: "Exit handler skips cleanup.",
-                detail: "Confirmed in `src/worker.ts`.",
-                action: "Remove temp directory in `finally`.",
-                sources: [],
+                title: "Findings",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
+                  {
+                    id: "",
+                    kind: "bug",
+                    severity: "",
+                    label: overLabel,
+                    summary: "Worker leaks temp directories on exit",
+                    glance: "Exit handler skips cleanup.",
+                    detail: "Confirmed in `src/worker.ts`.",
+                    blocks: [],
+                    action: "Remove temp directory in `finally`.",
+                    sources: [],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
+                  },
+                ],
               },
             ],
+            appendices: [],
           },
         ],
       },
@@ -256,7 +274,7 @@ describe("runPresentation", () => {
     const retryPrompt = calls[1]!.messages.at(-1)!.content;
     const expectedTarget = Math.floor(BRIEF_LIMITS.findingLabel * 0.85);
     expect(retryPrompt).toContain(
-      `- modules[0].items[0].label: ${BRIEF_LIMITS.findingLabel + 6} chars (6 over ${BRIEF_LIMITS.findingLabel}) -> tighten to <= ${expectedTarget} chars.`,
+      `- modules[0].sections[0].items[0].label: ${BRIEF_LIMITS.findingLabel + 6} chars (6 over ${BRIEF_LIMITS.findingLabel}) -> tighten to <= ${expectedTarget} chars.`,
     );
     expect(retryPrompt).not.toContain("rendered visible characters");
   });
@@ -356,25 +374,46 @@ describe("runPresentation", () => {
         modules: [
           {
             type: "findings",
-            title: "Root causes",
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "bug",
-                summary: "Socket resume bypassed cache reset",
-                glance: "Fast reconnects resolved before clearing cached state",
-                detail: "Affected reconnects under 500ms in `src/client.ts`.",
-                action: "Call `clear()` before resolving.",
-                sources: [
+                title: "Root causes",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
                   {
-                    file: "src/client.ts",
-                    line: 42,
-                    endLine: 48,
-                    url: "",
-                    label: "client.ts:42-48",
+                    id: "",
+                    kind: "bug",
+                    severity: "",
+                    label: "",
+                    summary: "Socket resume bypassed cache reset",
+                    glance:
+                      "Fast reconnects resolved before clearing cached state",
+                    detail:
+                      "Affected reconnects under 500ms in `src/client.ts`.",
+                    blocks: [],
+                    action: "Call `clear()` before resolving.",
+                    sources: [
+                      {
+                        file: "src/client.ts",
+                        line: 42,
+                        endLine: 48,
+                        url: "",
+                        label: "client.ts:42-48",
+                      },
+                    ],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
                   },
                 ],
               },
             ],
+            appendices: [],
           },
           {
             type: "links",
@@ -518,17 +557,36 @@ describe("runPresentation", () => {
         modules: [
           {
             type: "findings",
-            title: "Policy",
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "note",
-                summary: "One policy point",
-                glance: "Brief explanation",
-                detail: "Short detail.",
-                action: "",
-                sources: [],
+                title: "Policy",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
+                  {
+                    id: "",
+                    kind: "note",
+                    severity: "",
+                    label: "",
+                    summary: "One policy point",
+                    glance: "Brief explanation",
+                    detail: "Short detail.",
+                    blocks: [],
+                    action: "",
+                    sources: [],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
+                  },
+                ],
               },
             ],
+            appendices: [],
           },
         ],
       },
@@ -602,17 +660,36 @@ describe("runPresentation", () => {
         modules: [
           {
             type: "findings",
-            title: "Policy",
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "note",
-                summary: "One policy point",
-                glance: "Brief explanation",
-                detail: "Short detail.",
-                action: "",
-                sources: [],
+                title: "Policy",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
+                  {
+                    id: "",
+                    kind: "note",
+                    severity: "",
+                    label: "",
+                    summary: "One policy point",
+                    glance: "Brief explanation",
+                    detail: "Short detail.",
+                    blocks: [],
+                    action: "",
+                    sources: [],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
+                  },
+                ],
               },
             ],
+            appendices: [],
           },
         ],
       },
@@ -923,17 +1000,37 @@ describe("runPresentation", () => {
         modules: [
           {
             type: "findings",
-            title: "Should-fix items",
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "risk",
-                summary: "Add an explicit permission check.",
-                glance: "Blocks restricted API keys from triggering alerts.",
-                detail: "Call `auth.can` right after authentication.",
-                action: "",
-                sources: [],
+                title: "Should-fix items",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
+                  {
+                    id: "",
+                    kind: "risk",
+                    severity: "",
+                    label: "",
+                    summary: "Add an explicit permission check.",
+                    glance:
+                      "Blocks restricted API keys from triggering alerts.",
+                    detail: "Call `auth.can` right after authentication.",
+                    blocks: [],
+                    action: "",
+                    sources: [],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
+                  },
+                ],
               },
             ],
+            appendices: [],
           },
         ],
       },
@@ -1077,17 +1174,114 @@ describe("runPresentation", () => {
           },
           {
             type: "findings",
-            title: "Audit",
-            ordered: true,
-            items: [
+            distributionHigh: 1,
+            distributionMedium: 2,
+            distributionLow: 4,
+            sections: [
               {
-                kind: "gap",
-                label: "  Test gap ",
-                summary: "Concurrent retries lack coverage.",
-                glance: "",
-                detail: "Add a race test in `queue.test.ts`.",
-                action: "",
-                sources: [],
+                title: "Audit",
+                severity: "high",
+                ordered: true,
+                groups: [],
+                items: [
+                  {
+                    id: "G78",
+                    kind: "gap",
+                    severity: "high",
+                    label: "  Test gap ",
+                    summary: "Concurrent retries lack coverage.",
+                    glance: "Add a race test in queue.test.ts.",
+                    detail: "Add a race test in `queue.test.ts`.",
+                    blocks: [
+                      {
+                        type: "excerpt",
+                        format: "diff",
+                        label: "Suggested diff",
+                        language: "ts",
+                        startLine: 12,
+                        code: "",
+                        before: "await retry();",
+                        after: "await Promise.all([retry(), retry()]);",
+                        paragraphs: [],
+                        annotations: [],
+                        sourceFile: "tests/queue.test.ts",
+                        sourceLine: 12,
+                        sourceEndLine: 14,
+                        sourceUrl: "",
+                        sourceLabel: "",
+                        collapsed: false,
+                        text: "",
+                        ordered: false,
+                        items: [],
+                      },
+                    ],
+                    action: "Run two retries concurrently.",
+                    sources: [
+                      {
+                        file: "tests/queue.test.ts",
+                        line: 12,
+                        endLine: 14,
+                        url: "",
+                        label: "",
+                      },
+                    ],
+                    verificationFlag: "Static proof",
+                    verificationNote:
+                      "Confirmed from source without live writes.",
+                    verificationSummary: "Found by both model families",
+                    verificationProof: "",
+                  },
+                ],
+              },
+              {
+                title: "Medium by area",
+                severity: "medium",
+                ordered: false,
+                items: [],
+                groups: [
+                  {
+                    title: "Retry queue",
+                    summary: "Duplicate scheduling on reconnect.",
+                    collapsed: true,
+                    items: [
+                      {
+                        id: "G06",
+                        kind: "risk",
+                        severity: "medium",
+                        label: "",
+                        summary: "Queued retries skip backoff jitter.",
+                        glance: "",
+                        detail: "",
+                        blocks: [],
+                        action: "",
+                        sources: [],
+                        verificationFlag: "",
+                        verificationNote: "",
+                        verificationSummary: "",
+                        verificationProof: "",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            appendices: [
+              {
+                label: "4 Low findings",
+                summary: "Deferred cleanups.",
+                items: [
+                  {
+                    id: "G99",
+                    text: "Unused helper exported.",
+                    detail: "",
+                    file: "",
+                    line: 0,
+                    endLine: 0,
+                    url: "",
+                    sourceLabel: "",
+                  },
+                ],
+                paragraphs: [],
               },
             ],
           },
@@ -1127,14 +1321,77 @@ describe("runPresentation", () => {
       },
       {
         type: "findings",
-        title: "Audit",
-        ordered: true,
-        items: [
+        distribution: { high: 1, medium: 2, low: 4 },
+        sections: [
           {
-            kind: "gap",
-            label: "Test gap",
-            summary: "Concurrent retries lack coverage.",
-            detail: ["Add a race test in ", { code: "queue.test.ts" }, "."],
+            title: "Audit",
+            severity: "high",
+            ordered: true,
+            items: [
+              {
+                id: "G78",
+                kind: "gap",
+                severity: "high",
+                label: "Test gap",
+                summary: "Concurrent retries lack coverage.",
+                glance: "Add a race test in queue.test.ts.",
+                detail: ["Add a race test in ", { code: "queue.test.ts" }, "."],
+                blocks: [
+                  {
+                    type: "excerpt",
+                    format: "diff",
+                    label: "Suggested diff",
+                    language: "ts",
+                    startLine: 12,
+                    before: "await retry();",
+                    after: "await Promise.all([retry(), retry()]);",
+                    source: {
+                      file: "tests/queue.test.ts",
+                      line: 12,
+                      endLine: 14,
+                    },
+                  },
+                ],
+                action: "Run two retries concurrently.",
+                sources: [
+                  {
+                    file: "tests/queue.test.ts",
+                    line: 12,
+                    endLine: 14,
+                  },
+                ],
+                verification: {
+                  flag: "Static proof",
+                  note: "Confirmed from source without live writes.",
+                  summary: "Found by both model families",
+                },
+              },
+            ],
+          },
+          {
+            title: "Medium by area",
+            severity: "medium",
+            groups: [
+              {
+                title: "Retry queue",
+                summary: "Duplicate scheduling on reconnect.",
+                items: [
+                  {
+                    id: "G06",
+                    kind: "risk",
+                    severity: "medium",
+                    summary: "Queued retries skip backoff jitter.",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        appendices: [
+          {
+            label: "4 Low findings",
+            summary: "Deferred cleanups.",
+            items: [{ id: "G99", text: "Unused helper exported." }],
           },
         ],
       },

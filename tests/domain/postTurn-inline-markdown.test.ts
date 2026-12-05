@@ -272,27 +272,44 @@ describe("normalizePresentationOutput", () => {
           modules: [
             {
               type: "findings",
-              title: "Review findings",
-              ordered: false,
-              items: [
+              distributionHigh: -1,
+              distributionMedium: -1,
+              distributionLow: -1,
+              sections: [
                 {
-                  kind: "question",
-                  label: "",
-                  summary: "Backoff ceiling in PR 482 needs confirmation.",
-                  glance: "",
-                  detail: "Checked `acme/billing#482` callers.",
-                  action: "",
-                  sources: [
+                  title: "Review findings",
+                  severity: "",
+                  ordered: false,
+                  groups: [],
+                  items: [
                     {
-                      file: "",
-                      line: 0,
-                      endLine: 0,
-                      url: "https://github.com/acme/billing/pull/482/",
-                      label: "PR #482",
+                      id: "",
+                      kind: "question",
+                      severity: "",
+                      label: "",
+                      summary: "Backoff ceiling in PR 482 needs confirmation.",
+                      glance: "",
+                      detail: "Checked `acme/billing#482` callers.",
+                      blocks: [],
+                      action: "",
+                      sources: [
+                        {
+                          file: "",
+                          line: 0,
+                          endLine: 0,
+                          url: "https://github.com/acme/billing/pull/482/",
+                          label: "PR #482",
+                        },
+                      ],
+                      verificationFlag: "",
+                      verificationNote: "",
+                      verificationSummary: "",
+                      verificationProof: "",
                     },
                   ],
                 },
               ],
+              appendices: [],
             },
             {
               type: "excerpt",
@@ -366,17 +383,18 @@ describe("normalizePresentationOutput", () => {
     const findingMod = valid.document.modules[0];
     expect(findingMod?.type).toBe("findings");
     if (findingMod?.type === "findings") {
-      expect(findingMod.items[0]?.summary).toEqual([
+      const firstItem = findingMod.sections[0]?.items?.[0];
+      expect(firstItem?.summary).toEqual([
         "Backoff ceiling in ",
         canonicalSpan,
         " needs confirmation.",
       ]);
-      expect(findingMod.items[0]?.detail).toEqual([
+      expect(firstItem?.detail).toEqual([
         "Checked ",
         canonicalSpan,
         " callers.",
       ]);
-      expect(findingMod.items[0]?.sources).toEqual([canonicalSpan]);
+      expect(firstItem?.sources).toEqual([canonicalSpan]);
     }
     const excerptMod = valid.document.modules[1];
     expect(excerptMod?.type).toBe("excerpt");
@@ -402,27 +420,44 @@ describe("normalizePresentationOutput", () => {
         modules: [
           {
             type: "findings",
-            title: "Blocking findings",
-            ordered: false,
-            items: [
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
               {
-                kind: "bug",
-                label: "",
-                summary: "The lint job fails on the new unit test.",
-                glance: "Formatting check failed.",
-                detail: "See the review thread.",
-                action: "Run biome format.",
-                sources: [
+                title: "Blocking findings",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
                   {
-                    file: "",
-                    line: 0,
-                    endLine: 0,
-                    url: "https://github.com/acme/service/pull/3215#discussion_r99",
-                    label: "Review comment",
+                    id: "",
+                    kind: "bug",
+                    severity: "",
+                    label: "",
+                    summary: "The lint job fails on the new unit test.",
+                    glance: "Formatting check failed.",
+                    detail: "See the review thread.",
+                    blocks: [],
+                    action: "Run biome format.",
+                    sources: [
+                      {
+                        file: "",
+                        line: 0,
+                        endLine: 0,
+                        url: "https://github.com/acme/service/pull/3215#discussion_r99",
+                        label: "Review comment",
+                      },
+                    ],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
                   },
                 ],
               },
             ],
+            appendices: [],
           },
         ],
       },

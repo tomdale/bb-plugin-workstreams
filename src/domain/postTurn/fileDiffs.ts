@@ -9,6 +9,7 @@ import {
   splitCommitHashes,
 } from "../commitHash.ts";
 import {
+  allFindingItems,
   isBriefDocument,
   listItemParts,
   type BriefModule,
@@ -234,12 +235,45 @@ function visitModuleShas(mod: BriefModule, out: string[], seen: Set<string>) {
       }
       break;
     case "findings":
-      visitRichTextShas(mod.title, out, seen);
-      for (const item of mod.items) {
+      for (const section of mod.sections) {
+        visitRichTextShas(section.title, out, seen);
+        for (const group of section.groups ?? []) {
+          visitRichTextShas(group.title, out, seen);
+          visitRichTextShas(group.summary, out, seen);
+        }
+      }
+      for (const item of allFindingItems(mod)) {
         visitRichTextShas(item.summary, out, seen);
         visitRichTextShas(item.glance, out, seen);
         visitRichTextShas(item.detail, out, seen);
         visitRichTextShas(item.action, out, seen);
+        visitRichTextShas(item.verification?.note, out, seen);
+        visitRichTextShas(item.verification?.proof, out, seen);
+        for (const block of item.blocks ?? []) {
+          if (block.type === "paragraph") {
+            visitRichTextShas(block.text, out, seen);
+          } else if (block.type === "list") {
+            for (const li of block.items) {
+              const parts = listItemParts(li);
+              visitRichTextShas(parts.text, out, seen);
+              visitRichTextShas(parts.detail, out, seen);
+            }
+          } else {
+            visitRichTextShas(block.label, out, seen);
+            for (const p of block.paragraphs ?? [])
+              visitRichTextShas(p, out, seen);
+            for (const ann of block.annotations ?? [])
+              visitRichTextShas(ann.text, out, seen);
+          }
+        }
+      }
+      for (const app of mod.appendices ?? []) {
+        visitRichTextShas(app.summary, out, seen);
+        for (const p of app.paragraphs ?? []) visitRichTextShas(p, out, seen);
+        for (const entry of app.items ?? []) {
+          visitRichTextShas(entry.text, out, seen);
+          visitRichTextShas(entry.detail, out, seen);
+        }
       }
       break;
     case "checks":
@@ -546,12 +580,45 @@ function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
       }
       break;
     case "findings":
-      visitRichTextCommitRefs(mod.title, out);
-      for (const item of mod.items) {
+      for (const section of mod.sections) {
+        visitRichTextCommitRefs(section.title, out);
+        for (const group of section.groups ?? []) {
+          visitRichTextCommitRefs(group.title, out);
+          visitRichTextCommitRefs(group.summary, out);
+        }
+      }
+      for (const item of allFindingItems(mod)) {
         visitRichTextCommitRefs(item.summary, out);
         visitRichTextCommitRefs(item.glance, out);
         visitRichTextCommitRefs(item.detail, out);
         visitRichTextCommitRefs(item.action, out);
+        visitRichTextCommitRefs(item.verification?.note, out);
+        visitRichTextCommitRefs(item.verification?.proof, out);
+        for (const block of item.blocks ?? []) {
+          if (block.type === "paragraph") {
+            visitRichTextCommitRefs(block.text, out);
+          } else if (block.type === "list") {
+            for (const li of block.items) {
+              const parts = listItemParts(li);
+              visitRichTextCommitRefs(parts.text, out);
+              visitRichTextCommitRefs(parts.detail, out);
+            }
+          } else {
+            visitRichTextCommitRefs(block.label, out);
+            for (const p of block.paragraphs ?? [])
+              visitRichTextCommitRefs(p, out);
+            for (const ann of block.annotations ?? [])
+              visitRichTextCommitRefs(ann.text, out);
+          }
+        }
+      }
+      for (const app of mod.appendices ?? []) {
+        visitRichTextCommitRefs(app.summary, out);
+        for (const p of app.paragraphs ?? []) visitRichTextCommitRefs(p, out);
+        for (const entry of app.items ?? []) {
+          visitRichTextCommitRefs(entry.text, out);
+          visitRichTextCommitRefs(entry.detail, out);
+        }
       }
       break;
     case "checks":

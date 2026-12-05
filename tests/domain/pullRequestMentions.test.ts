@@ -155,15 +155,19 @@ describe("extractDocumentPullRequests", () => {
         },
         {
           type: "findings",
-          title: "Blocking findings",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              summary: "Proxy reuse leaks preview",
-              sources: [
+              title: "Blocking findings",
+              items: [
                 {
-                  url: "https://github.com/acme/billing/pull/482#discussion_r101",
-                  label: "Security review comment",
+                  kind: "bug",
+                  summary: "Proxy reuse leaks preview",
+                  sources: [
+                    {
+                      url: "https://github.com/acme/billing/pull/482#discussion_r101",
+                      label: "Security review comment",
+                    },
+                  ],
                 },
               ],
             },

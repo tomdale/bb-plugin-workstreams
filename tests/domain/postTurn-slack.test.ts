@@ -321,8 +321,12 @@ describe("prependSlackTrigger", () => {
         },
         {
           type: "findings",
-          title: "Findings",
-          items: [{ kind: "note", summary: "Checked the logs." }],
+          sections: [
+            {
+              title: "Findings",
+              items: [{ kind: "note", summary: "Checked the logs." }],
+            },
+          ],
         },
       ],
     };
@@ -336,8 +340,12 @@ describe("prependSlackTrigger", () => {
         ? { type: "discussion" as const, paragraphs: ["Extra nuance."] }
         : {
             type: "findings" as const,
-            title: `Group ${i}`,
-            items: [{ kind: "note" as const, summary: `Item ${i}.` }],
+            sections: [
+              {
+                title: `Group ${i}`,
+                items: [{ kind: "note" as const, summary: `Item ${i}.` }],
+              },
+            ],
           },
     );
     const doc: BriefDocument = { version: 2, kind: "brief", modules };

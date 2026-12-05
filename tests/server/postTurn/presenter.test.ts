@@ -1261,8 +1261,12 @@ describe("PostTurnPresenter", () => {
         modules: [
           {
             type: "findings",
-            title: "Outcome",
-            items: [{ kind: "win", summary: "Submitted approval." }],
+            sections: [
+              {
+                title: "Outcome",
+                items: [{ kind: "win", summary: "Submitted approval." }],
+              },
+            ],
           },
         ],
       },
@@ -1327,11 +1331,15 @@ describe("PostTurnPresenter", () => {
       modules: [
         {
           type: "findings" as const,
-          title: "Blocking exposure",
-          items: [
+          sections: [
             {
-              kind: "bug" as const,
-              summary: "The catch-all proxy route forwards caller headers.",
+              title: "Blocking exposure",
+              items: [
+                {
+                  kind: "bug" as const,
+                  summary: "The catch-all proxy route forwards caller headers.",
+                },
+              ],
             },
           ],
         },

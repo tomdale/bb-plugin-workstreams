@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import {
+  allFindingItems,
   documentText,
   excerptCopyText,
   isBriefDocument,
@@ -100,8 +101,14 @@ function moduleVisibleText(mod: BriefModule): string {
       ].join(" ");
     case "findings":
       return [
-        plainText(mod.title),
-        ...mod.items.map(
+        ...mod.sections.flatMap((section) => [
+          section.title ? plainText(section.title) : "",
+          ...(section.groups ?? []).flatMap((group) => [
+            plainText(group.title),
+            group.summary ? plainText(group.summary) : "",
+          ]),
+        ]),
+        ...allFindingItems(mod).map(
           (item) =>
             `${plainText(item.summary)} ${item.glance ? plainText(item.glance) : ""}`,
         ),
@@ -234,7 +241,7 @@ function checkBrief(
     if (mod.type !== "findings") continue;
     const tonesByLabel = new Map<string, Set<string>>();
     const kindsByLabel = new Map<string, Set<string>>();
-    for (const item of mod.items) {
+    for (const item of allFindingItems(mod)) {
       emittedFindingKinds.add(item.kind);
       const visibleLabel = (
         item.label?.trim() || DEFAULT_FINDING_LABEL[item.kind]
@@ -305,7 +312,7 @@ function checkBrief(
   if (exp.forbidStatusEchoFindings) {
     for (const mod of nonSlack) {
       if (mod.type !== "findings") continue;
-      for (const item of mod.items) {
+      for (const item of allFindingItems(mod)) {
         const summary = plainText(item.summary);
         if (STATUS_ECHO_RE.test(summary)) {
           problems.push(
@@ -400,12 +407,13 @@ for (let rep = 1; rep <= repetitions; rep++) {
               if (m.type === "findings") {
                 const kinds = [
                   ...new Set(
-                    m.items.map((it) =>
+                    allFindingItems(m).map((it) =>
                       it.label ? `${it.kind}:${it.label}` : it.kind,
                     ),
                   ),
                 ].join(",");
-                return `findings${m.ordered ? "(ordered)" : ""}[${kinds}]`;
+                const ordered = m.sections.some((s) => s.ordered);
+                return `findings${ordered ? "(ordered)" : ""}[${kinds}]`;
               }
               return m.type;
             })

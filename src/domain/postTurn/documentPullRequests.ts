@@ -15,6 +15,7 @@ import {
   type PullRequestReference,
 } from "../pullRequestMentions.ts";
 import {
+  allFindingItems,
   isBriefDocument,
   isPlanDocument,
   listItemParts,
@@ -101,13 +102,47 @@ export function extractDocumentPullRequests(
           }
           break;
         case "findings":
-          addRichText(mod.title);
-          for (const item of mod.items) {
+          for (const section of mod.sections) {
+            addRichText(section.title);
+            for (const group of section.groups ?? []) {
+              addRichText(group.title);
+              addRichText(group.summary);
+            }
+          }
+          for (const item of allFindingItems(mod)) {
             addRichText(item.summary);
             addRichText(item.glance);
             addRichText(item.detail);
             addRichText(item.action);
             for (const src of item.sources ?? []) addLocation(src);
+            addRichText(item.verification?.note);
+            addRichText(item.verification?.proof);
+            for (const block of item.blocks ?? []) {
+              if (block.type === "excerpt") {
+                addRichText(block.label);
+                addLocation(block.source);
+                for (const p of block.paragraphs ?? []) addRichText(p);
+                for (const ann of block.annotations ?? [])
+                  addRichText(ann.text);
+              } else if (block.type === "paragraph") {
+                addRichText(block.text);
+              } else {
+                for (const li of block.items) {
+                  const parts = listItemParts(li);
+                  addRichText(parts.text);
+                  addRichText(parts.detail);
+                }
+              }
+            }
+          }
+          for (const app of mod.appendices ?? []) {
+            addRichText(app.summary);
+            for (const p of app.paragraphs ?? []) addRichText(p);
+            for (const entry of app.items ?? []) {
+              addRichText(entry.text);
+              addRichText(entry.detail);
+              addLocation(entry.source);
+            }
           }
           break;
         case "checks":

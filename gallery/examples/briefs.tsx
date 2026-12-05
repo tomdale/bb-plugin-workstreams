@@ -234,45 +234,52 @@ const channelThreadBrief: BriefDocument = {
     },
     {
       type: "findings",
-      title: "Blocking exposure",
-      items: [
+      sections: [
         {
-          kind: "bug",
-          summary:
-            "The catch-all proxy route still forwards caller bypass headers and returns upstream cookies.",
-          glance:
-            "Caller headers and query strings pass through the shared proxy helper unchanged.",
-          detail: [
-            { code: "src/routes/proxy.ts" },
-            " calls ",
-            { code: "forwardRequest" },
-            " without stripping ",
-            { code: "x-bypass-cookie" },
-            " or response ",
-            { code: "Set-Cookie" },
-            " headers.",
+          title: "Blocking exposure",
+          items: [
+            {
+              kind: "bug",
+              summary:
+                "The catch-all proxy route still forwards caller bypass headers and returns upstream cookies.",
+              glance:
+                "Move header and cookie stripping into forwardRequest so every caller is covered.",
+              detail: [
+                { code: "src/routes/proxy.ts" },
+                " calls ",
+                { code: "forwardRequest" },
+                " without stripping ",
+                { code: "x-bypass-cookie" },
+                " or response ",
+                { code: "Set-Cookie" },
+                " headers.",
+              ],
+              action: [
+                "Move header and cookie stripping into ",
+                { code: "forwardRequest" },
+                " so every caller is covered.",
+              ],
+              sources: [{ file: "src/routes/proxy.ts", line: 42, endLine: 68 }],
+            },
+            {
+              kind: "win",
+              summary: "Webhook route strips bypass cookies before proxying.",
+              glance:
+                "Targeted unit tests pass for signed and unsigned webhook calls.",
+            },
+            {
+              kind: "risk",
+              summary:
+                "Downstream callers may still rely on forwarded cookies.",
+              glance: "Audit internal proxy consumers before rolling out.",
+            },
+            {
+              kind: "note",
+              summary:
+                "Draft Slack reply is ready to post in the triage thread.",
+              glance: "No code changes were pushed to the branch yet.",
+            },
           ],
-          action: [
-            "Move header and cookie stripping into ",
-            { code: "forwardRequest" },
-            " so every caller is covered.",
-          ],
-        },
-        {
-          kind: "win",
-          summary: "Webhook route strips bypass cookies before proxying.",
-          glance:
-            "Targeted unit tests pass for signed and unsigned webhook calls.",
-        },
-        {
-          kind: "risk",
-          summary: "Downstream callers may still rely on forwarded cookies.",
-          glance: "Audit internal proxy consumers before rolling out.",
-        },
-        {
-          kind: "note",
-          summary: "Draft Slack reply is ready to post in the triage thread.",
-          glance: "No code changes were pushed to the branch yet.",
         },
       ],
     },
@@ -421,94 +428,124 @@ const mixedAuditBrief: BriefDocument = {
     },
     {
       type: "findings",
-      title: "Audit findings",
-      items: [
+      sections: [
         {
-          kind: "bug",
-          label: "Blocker",
-          summary:
-            "Revocation deletes only the parent token ID when reuse is detected.",
-          glance:
-            "Already-issued child access tokens stay valid until expiry after a replay.",
-          detail: [
-            { code: "revokeFamily()" },
-            " deletes the single parent row instead of revoking every row sharing ",
-            { code: "familyId" },
-            " inside the same transaction.",
+          title: "Audit findings",
+          items: [
+            {
+              kind: "bug",
+              label: "Blocker",
+              summary:
+                "Revocation deletes only the parent token ID when reuse is detected.",
+              glance: "Revoke every row sharing familyId in one transaction.",
+              detail: [
+                { code: "revokeFamily()" },
+                " deletes the single parent row instead of revoking every row sharing ",
+                { code: "familyId" },
+                " inside the same transaction.",
+              ],
+              blocks: [
+                {
+                  type: "excerpt",
+                  format: "diff",
+                  label: "Suggested diff",
+                  language: "ts",
+                  startLine: 148,
+                  before:
+                    "async function revokeFamily(tx: DbTx, token: RefreshRow) {\n  await tx.delete(refreshTokens).where(eq(refreshTokens.id, token.id));\n}",
+                  after:
+                    "async function revokeFamily(tx: DbTx, token: RefreshRow) {\n  await tx.delete(refreshTokens).where(eq(refreshTokens.familyId, token.familyId));\n}",
+                  source: {
+                    file: "src/oauth/refresh.ts",
+                    line: 148,
+                    endLine: 152,
+                  },
+                },
+              ],
+              action: [
+                "Delete by ",
+                { code: "familyId" },
+                " in ",
+                { code: "src/oauth/refresh.ts" },
+                ".",
+              ],
+              sources: [
+                { file: "src/oauth/refresh.ts", line: 142, endLine: 158 },
+              ],
+            },
+            {
+              kind: "question",
+              label: "Decision",
+              summary:
+                "Legacy CLI clients still need a rotation rollout policy.",
+              glance:
+                "Older v1 binaries can stay exempt behind a flag or rotate immediately.",
+              detail:
+                "v1 CLI binaries can remain exempt behind allowStaticRefresh, or rotate immediately like web and mobile clients.",
+              action: [
+                "Confirm whether ",
+                { code: "allowStaticRefresh" },
+                " stays enabled until older CLI binaries are retired.",
+              ],
+            },
+            {
+              kind: "risk",
+              label: "Trade-off",
+              summary:
+                "Concurrent mobile refresh retries can trigger false-positive logouts.",
+              glance:
+                "Add a 5–10 second grace window for the immediately preceding token.",
+              detail:
+                "Offline clients retrying a timed-out request within two seconds present the just-rotated token, which triggers replay detection.",
+              action:
+                "Accept the immediately preceding token for a 5–10 second grace window.",
+              sources: [{ file: "src/oauth/refresh.ts", line: 96 }],
+            },
+            {
+              kind: "gap",
+              label: "Test gap",
+              summary:
+                "The refresh suite does not exercise simultaneous exchanges on the same token.",
+              glance:
+                "Send two exchanges of one token at once and expect exactly one to succeed.",
+              detail:
+                "Sequential rotation and replay are covered, while racing requests on the same token are untested.",
+              action:
+                "Add a concurrent exchange test verifying that exactly one exchange succeeds and the other revokes the family.",
+              sources: [{ file: "tests/oauth/refresh.test.ts" }],
+            },
+            {
+              kind: "fixed",
+              summary:
+                "Expired token cleanup now runs inside a bounded batch query.",
+            },
           ],
-          action: [
-            "Delete by ",
-            { code: "familyId" },
-            " in ",
-            { code: "src/oauth/refresh.ts" },
-            ".",
+        },
+        {
+          title: "How replay detection triggers",
+          ordered: true,
+          items: [
+            {
+              kind: "note",
+              summary:
+                "The client exchanges a refresh token that already rotated.",
+              glance:
+                "The lookup sees a replaced timestamp on the incoming token row.",
+              detail: [
+                "Checked in ",
+                { code: "exchangeRefreshToken()" },
+                " before minting a replacement pair.",
+              ],
+            },
+            {
+              kind: "note",
+              summary: "Revocation removes only the parent row and commits.",
+              glance:
+                "Descendant rows keep their active expiry and pass verification.",
+              detail:
+                "Every sibling and child token issued earlier in the chain remains accepted until natural TTL expiration.",
+            },
           ],
-          sources: [{ file: "src/oauth/refresh.ts", line: 142, endLine: 158 }],
-        },
-        {
-          kind: "risk",
-          label: "Trade-off",
-          summary:
-            "Concurrent mobile refresh retries can trigger false-positive logouts.",
-          glance:
-            "Offline clients retrying a timed-out request within two seconds look like token replay.",
-          detail:
-            "Adding a 5–10 second grace window for the immediately preceding token avoids logging out flaky mobile connections.",
-          sources: [{ file: "src/oauth/refresh.ts", line: 96 }],
-        },
-        {
-          kind: "gap",
-          label: "Test gap",
-          summary:
-            "The refresh suite does not exercise simultaneous exchanges on the same token.",
-          glance:
-            "Sequential rotation and replay are covered, while racing requests are untested.",
-          sources: [{ file: "tests/oauth/refresh.test.ts" }],
-        },
-        {
-          kind: "question",
-          label: "Decision",
-          summary: "Legacy CLI clients still need a rotation rollout policy.",
-          glance:
-            "Older v1 binaries can stay exempt behind a flag or rotate immediately.",
-          detail: [
-            "Confirm whether ",
-            { code: "allowStaticRefresh" },
-            " stays enabled until older CLI binaries are retired.",
-          ],
-        },
-        {
-          kind: "fixed",
-          summary:
-            "Expired token cleanup now runs inside a bounded batch query.",
-          glance:
-            "Replaces the unbounded delete that locked the token table during peak traffic.",
-        },
-      ],
-    },
-    {
-      type: "findings",
-      title: "How replay detection triggers",
-      ordered: true,
-      items: [
-        {
-          kind: "note",
-          summary: "The client exchanges a refresh token that already rotated.",
-          glance:
-            "The lookup sees a replaced timestamp on the incoming token row.",
-          detail: [
-            "Checked in ",
-            { code: "exchangeRefreshToken()" },
-            " before minting a replacement pair.",
-          ],
-        },
-        {
-          kind: "cause",
-          summary: "Revocation removes only the parent row and commits.",
-          glance:
-            "Descendant rows keep their active expiry and pass verification.",
-          detail:
-            "Every sibling and child token issued earlier in the chain remains accepted until natural TTL expiration.",
         },
       ],
     },
@@ -641,29 +678,33 @@ const openPullRequestBrief: BriefDocument = {
     },
     {
       type: "findings",
-      title: "Review findings",
-      items: [
+      sections: [
         {
-          kind: "bug",
-          label: "Blocker",
-          summary:
-            "Migration 0117 collides with main and can be silently skipped in production.",
-          glance:
-            "Rebase and regenerate as 0118 so its journal timestamp is newer than main.",
-          detail: [
-            "Both branches forked from snapshot ",
-            { code: "0116" },
-            " with an earlier ",
-            { code: "when" },
-            " timestamp on this PR.",
+          title: "Review findings",
+          items: [
+            {
+              kind: "bug",
+              label: "Blocker",
+              summary:
+                "Migration 0117 collides with main and can be silently skipped in production.",
+              glance:
+                "Rebase and regenerate as 0118 so its journal timestamp is newer than main.",
+              detail: [
+                "Both branches forked from snapshot ",
+                { code: "0116" },
+                " with an earlier ",
+                { code: "when" },
+                " timestamp on this PR.",
+              ],
+            },
+            {
+              kind: "win",
+              summary:
+                "Partial index predicate avoids blocking HOT updates on invoice totals.",
+              glance:
+                "Neither indexed column changes after settlement, keeping write overhead minimal.",
+            },
           ],
-        },
-        {
-          kind: "win",
-          summary:
-            "Partial index predicate avoids blocking HOT updates on invoice totals.",
-          glance:
-            "Neither indexed column changes after settlement, keeping write overhead minimal.",
         },
       ],
     },
@@ -767,6 +808,265 @@ const draftAndClosedPrBrief: BriefDocument = {
       additions: 94,
       deletions: 41,
       changedFiles: 4,
+    },
+  ],
+};
+
+const groupedAuditBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "Audit findings",
+    headline:
+      "Two review-card bugs can post unseen or duplicate comments to GitHub",
+  },
+  lead: "2 High and 5 Medium findings across two subsystems. No command injection or usage-ledger bypass found.",
+  modules: [
+    {
+      type: "findings",
+      distribution: { high: 2, medium: 5, low: 14 },
+      sections: [
+        {
+          title: "High severity",
+          severity: "high",
+          items: [
+            {
+              id: "G78",
+              kind: "bug",
+              severity: "high",
+              summary:
+                "Joining a pending review publishes its unseen draft comments and replaces its summary",
+              glance:
+                "Block Submit while a pending review exists, then show and count its drafts.",
+              detail:
+                "When a pending review already exists on the PR, Submit adds the card's comments to it and publishes the entire review, including earlier draft comments the card never displayed.",
+              blocks: [
+                {
+                  type: "excerpt",
+                  format: "code",
+                  label: "Code excerpt",
+                  language: "ts",
+                  startLine: 106,
+                  code: [
+                    'if (review.event !== "PENDING" && (pendingId || threads.length))',
+                    "  plan.submit = {",
+                    "    query: submitReview,",
+                    "    variables: { input: { pullRequestReviewId: pendingId, body } },",
+                    "  };",
+                  ].join("\n"),
+                  annotations: [
+                    {
+                      line: 109,
+                      tone: "bug",
+                      text: [
+                        "Publishes every unseen draft comment and replaces the draft summary with ",
+                        { code: "body" },
+                        ".",
+                      ],
+                    },
+                  ],
+                  source: {
+                    file: "src/server/prReview/github-builder.ts",
+                    line: 106,
+                    endLine: 110,
+                  },
+                },
+              ],
+              action:
+                "Block Submit and Save as pending while a pending review exists, or fetch and show its summary and comments before approval.",
+              sources: [
+                {
+                  file: "src/server/prReview/github-builder.ts",
+                  line: 107,
+                  endLine: 125,
+                },
+                {
+                  file: "src/server/prReview/pending-review.ts",
+                  line: 35,
+                  endLine: 53,
+                },
+              ],
+              verification: {
+                flag: "Static proof",
+                note: "Static proof: confirmed from the generated GitHub calls and GraphQL schema. No live review was written.",
+                summary: "Found by both model families",
+              },
+            },
+            {
+              id: "G79",
+              kind: "bug",
+              severity: "high",
+              summary:
+                "Retrying a partly applied submit posts every approved comment a second time",
+              glance:
+                "Record which operations succeeded and plan only the rest.",
+              detail:
+                "If creating the review succeeds but a later operation fails, retrying finds the pending review left behind and adds every approved comment again.",
+              action:
+                "Persist which submission operations succeeded on an optional retry record and refuse to plan when retry state is missing.",
+              sources: [
+                {
+                  file: "src/server/prReview/github-builder.ts",
+                  line: 55,
+                  endLine: 90,
+                },
+                {
+                  file: "src/server/prReview/session-store.ts",
+                  line: 199,
+                  endLine: 235,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          title: "Medium across 2 areas",
+          severity: "medium",
+          groups: [
+            {
+              title: "PR watches and waiting checks",
+              summary:
+                "Watches wake threads for bot comments and sleep through Comment reviews.",
+              items: [
+                {
+                  id: "G06",
+                  kind: "bug",
+                  severity: "medium",
+                  summary:
+                    "Bot comments wake re-review watches because the bot filter never matches",
+                  glance:
+                    "Ask GraphQL for the author's type and skip bot authors.",
+                  detail: [
+                    "The filter checks for a ",
+                    { code: "[bot]" },
+                    " login suffix that GitHub's GraphQL API never returns.",
+                  ],
+                  blocks: [
+                    {
+                      type: "excerpt",
+                      format: "diff",
+                      label: "Suggested diff",
+                      language: "ts",
+                      startLine: 167,
+                      before:
+                        'const COMMENT = "id author { login } createdAt updatedAt body";',
+                      after:
+                        'const COMMENT = "id author { __typename login } createdAt updatedAt body";',
+                      source: {
+                        file: "src/server/pullRequests/github.ts",
+                        line: 167,
+                      },
+                    },
+                  ],
+                  action: [
+                    "Select ",
+                    { code: "__typename" },
+                    " on comment authors and skip ",
+                    { code: "Bot" },
+                    " accounts in ",
+                    { code: "evaluatePrWatch" },
+                    ".",
+                  ],
+                  sources: [
+                    { file: "src/server/pullRequests/github.ts", line: 167 },
+                    {
+                      file: "src/domain/prWatch.ts",
+                      line: 249,
+                      endLine: 257,
+                    },
+                  ],
+                },
+                {
+                  id: "G08",
+                  kind: "bug",
+                  severity: "medium",
+                  summary:
+                    "Comment reviews never trigger review-submitted watches",
+                  glance:
+                    "Read every submitted review, not only approvals and change requests.",
+                  sources: [
+                    { file: "src/server/pullRequests/github.ts", line: 174 },
+                  ],
+                },
+                {
+                  id: "G09",
+                  kind: "gap",
+                  severity: "medium",
+                  summary:
+                    "Watches miss replies on older review threads beyond the last 30",
+                  glance:
+                    "Treat a thread as new only when the total thread count grew.",
+                  sources: [
+                    {
+                      file: "src/server/pullRequests/github.ts",
+                      line: 176,
+                      endLine: 178,
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              title: "Review card: submitting to GitHub",
+              summary:
+                "Review calls can target the wrong host or skip the auth check.",
+              items: [
+                {
+                  id: "G81",
+                  kind: "bug",
+                  severity: "medium",
+                  summary:
+                    "Enterprise PR review plans drop the hostname and send calls to github.com",
+                  glance:
+                    "Keep the hostname in the plan and pass it on every call.",
+                  verification: { flag: "Rated High by finder" },
+                  sources: [
+                    {
+                      file: "src/server/prReview/github-builder.ts",
+                      line: 54,
+                      endLine: 55,
+                    },
+                  ],
+                },
+                {
+                  id: "G98",
+                  kind: "risk",
+                  severity: "medium",
+                  summary:
+                    "Pending-review reads call gh against any supplied host without checking auth",
+                  glance: "Run gh auth status for the host before reading.",
+                  verification: { flag: "Rated High by finder" },
+                  sources: [
+                    {
+                      file: "src/server/prReview/pending-review.ts",
+                      line: 33,
+                      endLine: 41,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      appendices: [
+        {
+          label: "14 Low findings",
+          summary: "6 downgraded by checkers; 8 started Low.",
+          items: [
+            {
+              id: "G17",
+              text: "Retired PR viewer helpers and unused RPCs remain in the server contract.",
+            },
+          ],
+        },
+        {
+          label: "Method and limits",
+          paragraphs: [
+            "Blind reviewers inspected each subsystem independently and a cross-family checker attempted reproductions in disposable worktrees.",
+          ],
+        },
+      ],
     },
   ],
 };
@@ -912,6 +1212,15 @@ function TurnBriefExample() {
           ]}
         >
           {[
+            <Variant label="Grouped deep audit with excerpts and appendices">
+              <BriefFrame>
+                <DocumentView
+                  document={groupedAuditBrief}
+                  workstream={{ name: "Workstreams Plugin", color: null }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
             <Variant label="Findings and a numbered trace">
               <BriefFrame>
                 <DocumentView

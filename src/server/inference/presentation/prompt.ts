@@ -12,6 +12,7 @@ import {
   BRIEF_VERSION,
   DOCUMENT_LIMITS,
   FINDING_KINDS,
+  FINDING_SEVERITIES,
   imageMimeType,
   plainText,
   type Block,
@@ -20,8 +21,17 @@ import {
   type CheckItem,
   type ComparisonRow,
   type EnhancedDocument,
+  type ExcerptAnnotationTone,
+  type ExcerptBriefModule,
+  type FindingAppendix,
+  type FindingAppendixItem,
+  type FindingBlock,
+  type FindingGroup,
   type FindingItem,
   type FindingLocation,
+  type FindingSection,
+  type FindingSeverity,
+  type FindingVerification,
   type LinkItem,
   type ListItem,
   type RichText,
@@ -83,8 +93,8 @@ Prioritize modules in this order so the reader sees what matters first and can d
    - Keep only the supporting facts, changes, risks, or owners the reader needs to judge the primary artifact or understand the outcome.
    - Prefer \`rows\` for structured key/value facts and multi-part answers with 1–3 word labels: changes grouped by area or component (e.g., "Prompt", "Schema", "Eval", "Deploy"), direct Q&A or design answers, owners and contacts, watcher/poll/routing results ("Launched", "Skipped", "Thread"), targets, counts, and status snapshots.
    - Prefer \`list\` for straightforward change summaries ("What changed", "Shipped"), neutral bullet points (\`ordered: false\`), or sequential walkthroughs, causal chains, and ranked priorities (\`ordered: true\`) that do not need click-to-expand proof behind each item.
-   - Proposed fixes or alternatives for a diagnosed problem: when a diagnosis or investigation proposes concrete fixes, remedies, or alternative approaches to address a reported issue (including under a "What's next" heading or mirrored by short \`recap.next\` buttons), display every proposed option openly in a \`rows\` module (e.g., titled "Proposed fixes" or "Proposed alternatives", with one short-labeled row per option stating what it changes and its trade-off) or a \`comparison\` table when options compare across multiple criteria. Do not hide proposed alternatives solely inside collapsed \`findings[].action\` disclosures or omit them because the Composer Crown shows short button chips. Emit this only for concrete fix options proposed in \`response\` that are not already shown in a primary \`excerpt\` or \`caveat\`; never invent unproposed alternatives or turn a routine follow-up button on a completed change into a "Proposed follow-up" module.
-   - Reserve \`findings\` specifically for review, audit, or diagnostic items that genuinely carry collapsed proof (\`detail\`, \`action\`, or \`sources\`) or distinct semantic verdicts (defects, risks, open questions, root causes, resolved fixes). Never use \`findings\` as a generic wrapper for routine shipped changes, watcher polls, or simple facts, and avoid splitting 2–3 closely related findings into separate 1-item \`findings\` modules.
+   - Proposed fixes or alternatives for a diagnosed problem: when a diagnosis without a \`findings\` module proposes competing remedies or alternative approaches (including under a "What's next" heading or mirrored by short \`recap.next\` buttons), display every proposed option openly in a \`rows\` module (e.g., titled "Proposed fixes" or "Proposed alternatives") or a \`comparison\` table. When a \`findings\` module already carries each finding's 1-line fix gist in \`glance\` and full remedy in \`action\`, do NOT duplicate those fixes into a separate "Proposed fixes" \`rows\` module. Never invent unproposed alternatives or turn a routine follow-up button on a completed change into a "Proposed follow-up" module.
+   - Reserve \`findings\` specifically for review, audit, or diagnostic items that genuinely carry collapsed proof (\`detail\`, \`blocks\`, \`action\`, \`sources\`, or \`verification\`) or distinct semantic verdicts (defects, risks, open questions, root causes, resolved fixes). Put all findings for the turn into ONE self-contained \`findings\` module using \`sections\` (for example, a \`severity: "high"\` section with \`items\` followed by a \`severity: "medium"\` section with collapsible area \`groups\` and quiet \`appendices\` for Low/Disproved/Method). Never pack dozens of audit findings into semicolon-stuffed \`list\` paragraphs when \`findings\` \`groups\` fit, and never use \`findings\` as a generic wrapper for routine shipped changes, watcher polls, or simple facts.
    - Place \`review\` after supporting modules and passing \`checks\`, and BEFORE \`discussion\` and \`links\`, for concrete review or unblock steps.
 3. Progressively disclose depth and verification (collapsed by default):
    - When using \`findings\`, move exact symbols, line numbers, code mechanics, metrics, and clickable file/URL references into \`findings[].detail\` and \`findings[].sources\` rather than crowding the surface.
@@ -124,23 +134,20 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
 - \`images\`: inline verification screenshot or diagram thumbnail strip for real PNG, JPEG, WebP, or GIF file paths explicitly present in \`response\` (1–${BRIEF_LIMITS.images} items; short plain \`caption\` <= ${BRIEF_LIMITS.imageCaption} chars such as "Dark desktop", "Light desktop", or "Mobile 375px"; optional \`alt\` <= ${BRIEF_LIMITS.imageAlt} chars). Prefer \`images\` over \`links\` for screenshots and diagrams.
 - \`rows\`: two-column key/value list with aligned 1–3 word gutter labels (1–${BRIEF_LIMITS.rowItems} items; optional \`title\`, \`label\` <= ${BRIEF_LIMITS.rowLabel}, \`text\` <= ${BRIEF_LIMITS.rowText}, optional muted \`detail\` <= ${BRIEF_LIMITS.rowDetail}). Ideal for Q&A answers, changes by area, proposed fixes/alternatives, owners/contacts, watcher/routing runs, config/metadata, and concise status facts. Put the headline fact or direct answer in \`text\`, and keep all concrete backing specifics (explicit lists, conditions, trade-offs, identifiers, and clickable file links) across \`text\` and muted \`detail\`.
 - \`list\`: clean neutral bulleted (\`ordered: false\`) or numbered (\`ordered: true\`) list with no status badges or disclosure chevrons (1–${BRIEF_LIMITS.listItems} items; optional \`title\`, \`text\` <= ${BRIEF_LIMITS.listItemText}, optional muted \`detail\` <= ${BRIEF_LIMITS.listItemDetail}). Ideal for "What changed" / "Shipped" summaries, ordered sequences or walkthroughs, ranked priorities, and neutral takeaways; use muted \`detail\` for concrete specifics, lists, identifiers, or clickable file links that back up the main line. Do not prefix ordered items with numbers.
-- \`findings\`: expandable stacked rows ONLY for audit, review, or diagnostic items that benefit from a headline + collapsed proof (\`detail\`, \`action\`, \`sources\`) or distinct per-row semantic labels (1–${BRIEF_LIMITS.findingItems} items per group; set \`ordered: true\` for numbered/ranked findings, \`false\` otherwise):
-  - \`kind\`: pick the most accurate semantic type (it also sets the label's color: "bug" = red, "risk" = amber, "question" = accent, "fixed"/"win" = green, and "cause"/"gap"/"change"/"note" = muted; prefer neutral kinds over status judgments when no verdict applies):
-    - "bug": ONLY a blocking defect, active unresolved bug, failing check, or live blocker that requires action. NEVER use for non-blocking PR review findings, already-fixed bugs, improvements mentioning failures, unverified hypotheses, or test-coverage gaps.
-    - "risk": constraint, trade-off, non-blocking edge-case risk, scheduling conflict, or watch item.
-    - "question": open question or decision still needed.
-    - "gap": missing test coverage, untested boundary, or deferred follow-up.
-    - "cause": root cause or diagnostic explanation of how/why something happens.
-    - "fixed": a defect or audit finding that has already been resolved.
-    - "change": a code, config, or behavior modification (only when it needs expandable proof inside \`findings\`; otherwise prefer \`list\` or \`rows\`).
-    - "win": ONLY a verified positive check, confirmed improvement, or proven outcome. NEVER use for routine shipped edits, PR descriptions, thread routing, or snoozed polls.
-    - "note": neutral observation or context (default when no semantic verdict applies).
-  - \`label\`: optional crisp 1–2 word semantic label (<= ${BRIEF_LIMITS.findingLabel} chars, e.g., "Blocker", "Trade-off", "Root cause", "Deferred", "Decision", "Conflict", "Untested") when a sharper word fits better than the \`kind\` default; pass "" to use the default or keep neutral items unlabeled. Because \`kind\` controls label color, never reuse the same custom \`label\` (such as "Non-blocking") across \`kind\`s with different colors: keep every item sharing a custom \`label\` in one color group (for example, all muted "gap"/"note" or all amber "risk", never mixing red "bug" with muted kinds), or use distinct labels that match each item's \`kind\`.
-  - \`summary\`: short subject-first declarative statement with an explicit concrete subject (<= ${BRIEF_LIMITS.findingSummary} chars), plain English, zero code spans.
-  - \`glance\`: muted 1-line plain-English explanation stacked under \`summary\` (<= ${BRIEF_LIMITS.findingGlance} chars), plain English, zero code spans or insider jargon.
-  - \`detail\`: technical detail shown when the reader clicks the row (<= ${BRIEF_LIMITS.findingDetail} chars; code spans and exact metrics belong here; NEVER hide a drafted message or primary review artifact here).
-  - \`action\`: optional concrete fix or next step shown inside the expanded row (<= ${BRIEF_LIMITS.findingAction} chars).
-  - \`sources\`: clickable file+line/endLine or URL links shown inside the expanded row (up to ${BRIEF_LIMITS.findingSources}).
+- \`findings\`: one self-contained findings module for audits, code reviews, and diagnostics, using \`sections\` (1–${BRIEF_LIMITS.findingSections}), optional \`distributionHigh\`/\`distributionMedium\`/\`distributionLow\` counts (pass -1 to omit the 3px proportional severity hairline), and optional \`appendices\` (1–${BRIEF_LIMITS.findingAppendices} quiet bottom disclosures such as Low findings, Disproved, or Method and limits):
+  - Each section takes optional \`title\`, optional \`severity\` (""|"high"|"medium"|"low"), \`ordered\` (true for numbered uniform suggestions such as a PR review), and EITHER flat \`items\` (1–${BRIEF_LIMITS.findingItems}) OR collapsible \`groups\` (1–${BRIEF_LIMITS.findingGroups}, each with \`title\`, crisp 1-line theme \`summary\` <= ${BRIEF_LIMITS.findingGroupSummary} chars, \`collapsed\` true by default, and \`items\`). Keep total findings <= ${BRIEF_LIMITS.findingItemsTotal}.
+  - Each finding item:
+    - \`id\`: optional short stable handle (<= ${BRIEF_LIMITS.findingId} chars, e.g., "G78"); pass "" when unnumbered.
+    - \`kind\`: pick the most accurate semantic type (it sets the label's color: "bug" = red ONLY for active unresolved defects/blockers, NEVER for non-blocking PR review items; "risk" = amber for trade-offs/non-blocking edge cases; "question" = accent for open decisions; "fixed"/"win" = green; "cause"/"gap"/"change"/"note" = muted).
+    - \`severity\`: optional (""|"high"|"medium"|"low").
+    - \`label\`: optional crisp 1–2 word label (<= ${BRIEF_LIMITS.findingLabel} chars, e.g., "Blocker", "Trade-off", "Decision", "Test gap") when findings have mixed kinds. Keep every item sharing a custom \`label\` in one color group, and pass "" on uniform suggestion lists so the UI omits repeated labels automatically.
+    - \`summary\`: concise consequence-first claim (<= ${BRIEF_LIMITS.findingSummary} chars), plain English, zero code spans and zero file paths.
+    - \`glance\`: 1-line plain-English fix gist or impact stacked under \`summary\` (<= ${BRIEF_LIMITS.findingGlance} chars; hidden once the row expands).
+    - \`detail\`: plain-English explanation shown inside the expanded sheet ("What happens", "Options", or "What's missing"; <= ${BRIEF_LIMITS.findingDetail} chars; technical identifiers belong here).
+    - \`blocks\`: up to ${BRIEF_LIMITS.findingBlocks} composable proof blocks inside the expanded sheet (\`type: "excerpt"\` for syntax-highlighted code or before/after diff with optional inline \`annotations\`, \`type: "paragraph"\`, or \`type: "list"\`).
+    - \`action\`: concrete remedy, question, or test shown inside the expanded sheet ("Proposed fix", "Question", or "Proposed test"; <= ${BRIEF_LIMITS.findingAction} chars).
+    - \`sources\`: clickable file+line/endLine or URL links shown ONLY inside the expanded sheet (up to ${BRIEF_LIMITS.findingSources}; never duplicate file paths on collapsed rows).
+    - \`verificationFlag\` / \`verificationNote\` / \`verificationSummary\` / \`verificationProof\`: exception-only trust signals (e.g. flag "Static proof", "Disputed", or "Rated High by finder", plus optional provenance summary and collapsed proof). Leave empty when nothing deviates from standard confirmation.
 - \`checks\`: ONLY verification commands actually executed during the turn (\`scope: "local"\`) or live CI checks on a PR the user is actively reviewing, approving, or shipping (\`scope: "CI"\`), 1–${BRIEF_LIMITS.checks} items. NEVER list "files I read", "code inspection", "manual review", or historical checks on an already-approved or already-merged PR cited only as background. Use short human names (never a full shell command), set \`passed\`/\`failed\`/\`skipped\` ONLY when numeric test counts were reported (otherwise -1), short \`detail\` (<= ${BRIEF_LIMITS.checkDetail}), and leave \`title\` "" so the folded summary derives from results.
 - \`review\`: numbered review steps on completed turns with review steps (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_LIMITS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: 1–${BRIEF_LIMITS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_LIMITS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
@@ -206,50 +213,93 @@ const BRIEF_MODULE_VARIANTS = [
   {
     type: "object",
     additionalProperties: false,
-    required: ["type", "title", "ordered", "items"],
+    required: [
+      "type",
+      "distributionHigh",
+      "distributionMedium",
+      "distributionLow",
+      "sections",
+      "appendices",
+    ],
     properties: {
       type: { type: "string", const: "findings" },
-      title: { type: "string" },
-      ordered: { type: "boolean" },
-      items: {
+      distributionHigh: { type: "integer" },
+      distributionMedium: { type: "integer" },
+      distributionLow: { type: "integer" },
+      sections: {
         type: "array",
         items: {
           type: "object",
           additionalProperties: false,
-          required: [
-            "kind",
-            "label",
-            "summary",
-            "glance",
-            "detail",
-            "action",
-            "sources",
-          ],
+          required: ["title", "severity", "ordered", "items", "groups"],
           properties: {
-            kind: {
+            title: { type: "string" },
+            severity: {
               type: "string",
-              enum: [...FINDING_KINDS],
+              enum: ["", ...FINDING_SEVERITIES],
             },
-            label: { type: "string" },
-            summary: { type: "string" },
-            glance: { type: "string" },
-            detail: { type: "string" },
-            action: { type: "string" },
-            sources: {
+            ordered: { type: "boolean" },
+            items: {
+              type: "array",
+              items: { $ref: "#/$defs/findingItem" },
+            },
+            groups: {
               type: "array",
               items: {
                 type: "object",
                 additionalProperties: false,
-                required: ["file", "line", "endLine", "url", "label"],
+                required: ["title", "summary", "collapsed", "items"],
                 properties: {
+                  title: { type: "string" },
+                  summary: { type: "string" },
+                  collapsed: { type: "boolean" },
+                  items: {
+                    type: "array",
+                    items: { $ref: "#/$defs/findingItem" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      appendices: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["label", "summary", "items", "paragraphs"],
+          properties: {
+            label: { type: "string" },
+            summary: { type: "string" },
+            items: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: [
+                  "id",
+                  "text",
+                  "detail",
+                  "file",
+                  "line",
+                  "endLine",
+                  "url",
+                  "sourceLabel",
+                ],
+                properties: {
+                  id: { type: "string" },
+                  text: { type: "string" },
+                  detail: { type: "string" },
                   file: { type: "string" },
                   line: { type: "integer" },
                   endLine: { type: "integer" },
                   url: { type: "string" },
-                  label: { type: "string" },
+                  sourceLabel: { type: "string" },
                 },
               },
             },
+            paragraphs: { type: "array", items: { type: "string" } },
           },
         },
       },
@@ -583,6 +633,134 @@ const PLAN_SCHEMA = {
   },
 } as const;
 
+const FINDING_BLOCK_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "type",
+    "format",
+    "label",
+    "language",
+    "startLine",
+    "code",
+    "before",
+    "after",
+    "paragraphs",
+    "annotations",
+    "sourceFile",
+    "sourceLine",
+    "sourceEndLine",
+    "sourceUrl",
+    "sourceLabel",
+    "collapsed",
+    "text",
+    "ordered",
+    "items",
+  ],
+  properties: {
+    type: { type: "string", enum: ["excerpt", "paragraph", "list"] },
+    format: { type: "string", enum: ["", "code", "diff", "quote"] },
+    label: { type: "string" },
+    language: { type: "string" },
+    startLine: { type: "integer" },
+    code: { type: "string" },
+    before: { type: "string" },
+    after: { type: "string" },
+    paragraphs: { type: "array", items: { type: "string" } },
+    annotations: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["line", "endLine", "tone", "text"],
+        properties: {
+          line: { type: "integer" },
+          endLine: { type: "integer" },
+          tone: {
+            type: "string",
+            enum: ["info", "warning", "bug", "win"],
+          },
+          text: { type: "string" },
+        },
+      },
+    },
+    sourceFile: { type: "string" },
+    sourceLine: { type: "integer" },
+    sourceEndLine: { type: "integer" },
+    sourceUrl: { type: "string" },
+    sourceLabel: { type: "string" },
+    collapsed: { type: "boolean" },
+    text: { type: "string" },
+    ordered: { type: "boolean" },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text", "detail"],
+        properties: {
+          text: { type: "string" },
+          detail: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
+const FINDING_ITEM_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: [
+    "id",
+    "kind",
+    "severity",
+    "label",
+    "summary",
+    "glance",
+    "detail",
+    "blocks",
+    "action",
+    "sources",
+    "verificationFlag",
+    "verificationNote",
+    "verificationSummary",
+    "verificationProof",
+  ],
+  properties: {
+    id: { type: "string" },
+    kind: { type: "string", enum: [...FINDING_KINDS] },
+    severity: { type: "string", enum: ["", ...FINDING_SEVERITIES] },
+    label: { type: "string" },
+    summary: { type: "string" },
+    glance: { type: "string" },
+    detail: { type: "string" },
+    blocks: {
+      type: "array",
+      items: { $ref: "#/$defs/findingBlock" },
+    },
+    action: { type: "string" },
+    sources: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["file", "line", "endLine", "url", "label"],
+        properties: {
+          file: { type: "string" },
+          line: { type: "integer" },
+          endLine: { type: "integer" },
+          url: { type: "string" },
+          label: { type: "string" },
+        },
+      },
+    },
+    verificationFlag: { type: "string" },
+    verificationNote: { type: "string" },
+    verificationSummary: { type: "string" },
+    verificationProof: { type: "string" },
+  },
+} as const;
+
 /**
  * Flat, non-recursive strict JSON Schema compatible with OpenAI, Anthropic,
  * and Google Gemini structured-output compilers.
@@ -599,6 +777,8 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
   $defs: {
     brief: BRIEF_SCHEMA,
     plan: PLAN_SCHEMA,
+    findingItem: FINDING_ITEM_SCHEMA,
+    findingBlock: FINDING_BLOCK_SCHEMA,
   },
 };
 
@@ -897,6 +1077,172 @@ function normalizeLinkItems(
   });
 }
 
+function optSeverity(value: unknown): FindingSeverity | undefined {
+  return value === "high" || value === "medium" || value === "low"
+    ? value
+    : undefined;
+}
+
+function normalizeFindingLocation(
+  src: unknown,
+): FindingLocation | unknown | null {
+  if (!src || typeof src !== "object" || Array.isArray(src)) return src;
+  const s = src as Record<string, unknown>;
+  const url = optString(s.url);
+  const file = optString(s.file);
+  const label = optString(s.label);
+  const line = optLine(s.line);
+  const endLine = optLine(s.endLine);
+  if (url) {
+    const prNormalized = normalizePrUrlLabel(url, label ?? url);
+    return {
+      url: prNormalized.url,
+      label:
+        typeof prNormalized.label === "string"
+          ? prNormalized.label
+          : (label ?? url),
+    };
+  }
+  if (file) {
+    return {
+      file,
+      ...(label ? { label } : {}),
+      ...(line !== undefined ? { line } : {}),
+      ...(endLine !== undefined ? { endLine } : {}),
+    };
+  }
+  return null;
+}
+
+function normalizeExcerptRaw(
+  m: Record<string, unknown>,
+  parse: (s: string) => RichText,
+): ExcerptBriefModule {
+  const format =
+    m.format === "diff" || m.format === "quote" ? m.format : "code";
+  const sourceFile = optString(m.sourceFile);
+  const sourceUrl = optString(m.sourceUrl);
+  const sourceLabel = optString(m.sourceLabel);
+  const sourceLine = optLine(m.sourceLine);
+  const sourceEndLine = optLine(m.sourceEndLine);
+  const source: FindingLocation | undefined = sourceFile
+    ? {
+        file: sourceFile,
+        ...(sourceLabel ? { label: sourceLabel } : {}),
+        ...(sourceLine !== undefined ? { line: sourceLine } : {}),
+        ...(sourceEndLine !== undefined ? { endLine: sourceEndLine } : {}),
+      }
+    : sourceUrl
+      ? (() => {
+          const prNormalized = normalizePrUrlLabel(
+            sourceUrl,
+            sourceLabel ?? sourceUrl,
+          );
+          return {
+            url: prNormalized.url,
+            label:
+              typeof prNormalized.label === "string"
+                ? prNormalized.label
+                : (sourceLabel ?? sourceUrl),
+          };
+        })()
+      : undefined;
+  const label = (
+    typeof m.label === "string" ? parse(m.label) : m.label
+  ) as RichText;
+  const collapsed = m.collapsed === true ? true : undefined;
+
+  if (format === "quote") {
+    const paragraphs = Array.isArray(m.paragraphs)
+      ? m.paragraphs
+          .filter((p) => typeof p !== "string" || p.trim() !== "")
+          .map((p) => (typeof p === "string" ? parseInlineMarkdown(p) : p))
+      : typeof m.code === "string" && m.code.trim() !== ""
+        ? m.code
+            .split(/\n{2,}/)
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .map(parseInlineMarkdown)
+        : undefined;
+    return {
+      type: "excerpt",
+      format: "quote",
+      label,
+      ...(paragraphs && paragraphs.length > 0
+        ? { paragraphs: paragraphs as RichText[] }
+        : {}),
+      ...(source ? { source } : {}),
+      ...(collapsed ? { collapsed } : {}),
+    };
+  }
+
+  const language = optString(m.language);
+  const startLine = optLine(m.startLine);
+  const rawAnnotations = Array.isArray(m.annotations)
+    ? m.annotations
+        .filter(
+          (entry): entry is Record<string, unknown> =>
+            Boolean(entry) && typeof entry === "object",
+        )
+        .map((entry) => {
+          const line = optLine(entry.line);
+          const endLine = optLine(entry.endLine);
+          const text = optString(entry.text);
+          if (line === undefined || !text) return null;
+          const tone: ExcerptAnnotationTone | undefined =
+            entry.tone === "info" ||
+            entry.tone === "warning" ||
+            entry.tone === "bug" ||
+            entry.tone === "win"
+              ? entry.tone
+              : undefined;
+          return {
+            line,
+            ...(endLine !== undefined && endLine > line ? { endLine } : {}),
+            ...(tone ? { tone } : {}),
+            text: parse(text),
+          };
+        })
+        .filter((entry) => entry !== null)
+    : [];
+  const annotations = rawAnnotations.length > 0 ? rawAnnotations : undefined;
+  const rawCode =
+    typeof m.code === "string" && m.code.trim() !== "" ? m.code : undefined;
+
+  if (format === "diff") {
+    const before = typeof m.before === "string" ? m.before : "";
+    const after = typeof m.after === "string" ? m.after : "";
+    const hasPair =
+      rawCode === undefined && (before.trim() !== "" || after.trim() !== "");
+    return {
+      type: "excerpt",
+      format: "diff",
+      label,
+      ...(language ? { language } : {}),
+      ...(startLine !== undefined ? { startLine } : {}),
+      ...(hasPair
+        ? { before, after }
+        : rawCode !== undefined
+          ? { code: rawCode }
+          : {}),
+      ...(annotations ? { annotations } : {}),
+      ...(source ? { source } : {}),
+      ...(collapsed ? { collapsed } : {}),
+    };
+  }
+
+  return {
+    type: "excerpt",
+    label,
+    ...(language ? { language } : {}),
+    ...(startLine !== undefined ? { startLine } : {}),
+    ...(typeof m.code === "string" ? { code: m.code } : {}),
+    ...(annotations ? { annotations } : {}),
+    ...(source ? { source } : {}),
+    ...(collapsed ? { collapsed } : {}),
+  };
+}
+
 function normalizeBriefModule(
   raw: unknown,
   recapLocations?: ReadonlySet<string>,
@@ -976,66 +1322,251 @@ function normalizeBriefModule(
       };
     }
     case "findings": {
-      const normalizeSource = (
-        src: unknown,
-      ): FindingLocation | unknown | null => {
-        if (!src || typeof src !== "object" || Array.isArray(src)) return src;
-        const s = src as Record<string, unknown>;
-        const url = optString(s.url);
-        const file = optString(s.file);
-        const label = optString(s.label);
-        const line = optLine(s.line);
-        const endLine = optLine(s.endLine);
-        if (url) {
-          const prNormalized = normalizePrUrlLabel(url, label ?? url);
+      const normalizeFindingBlock = (
+        rawBlock: unknown,
+      ): FindingBlock | unknown | null => {
+        if (
+          !rawBlock ||
+          typeof rawBlock !== "object" ||
+          Array.isArray(rawBlock)
+        )
+          return rawBlock;
+        const b = rawBlock as Record<string, unknown>;
+        if (b.type === "excerpt") return normalizeExcerptRaw(b, parse);
+        if (b.type === "paragraph") {
+          const text = optString(b.text);
+          return text ? { type: "paragraph", text: parse(text) } : null;
+        }
+        if (b.type === "list") {
+          const ordered = b.ordered === true;
+          const items = Array.isArray(b.items)
+            ? b.items
+                .filter(
+                  (entry) =>
+                    !(typeof entry === "string" && entry.trim() === "") &&
+                    !(
+                      entry &&
+                      typeof entry === "object" &&
+                      !Array.isArray(entry) &&
+                      typeof (entry as Record<string, unknown>).text ===
+                        "string" &&
+                      (
+                        (entry as Record<string, unknown>).text as string
+                      ).trim() === ""
+                    ),
+                )
+                .map((entry): ListItem | unknown => {
+                  if (typeof entry === "string")
+                    return parse(
+                      ordered ? entry.replace(/^\s*\d+[.)]\s+/, "") : entry,
+                    );
+                  if (
+                    !entry ||
+                    typeof entry !== "object" ||
+                    Array.isArray(entry)
+                  )
+                    return entry;
+                  const li = entry as Record<string, unknown>;
+                  const rawText =
+                    typeof li.text === "string"
+                      ? ordered
+                        ? li.text.replace(/^\s*\d+[.)]\s+/, "")
+                        : li.text
+                      : li.text;
+                  const detail = optString(li.detail);
+                  const text =
+                    typeof rawText === "string" ? parse(rawText) : rawText;
+                  return detail ? { text, detail: parse(detail) } : text;
+                })
+            : b.items;
+          if (Array.isArray(items) && items.length === 0) return null;
           return {
-            url: prNormalized.url,
-            label:
-              typeof prNormalized.label === "string"
-                ? prNormalized.label
-                : (label ?? url),
+            type: "list",
+            ...(ordered ? { ordered: true } : {}),
+            items,
           };
         }
-        if (file)
-          return {
-            file,
-            ...(label ? { label } : {}),
-            ...(line !== undefined ? { line } : {}),
-            ...(endLine !== undefined ? { endLine } : {}),
-          };
-        return null;
+        return rawBlock;
       };
-      const items = Array.isArray(m.items)
-        ? m.items.map((item): FindingItem | unknown => {
-            if (!item || typeof item !== "object" || Array.isArray(item))
-              return item;
-            const f = item as Record<string, unknown>;
-            const label = optString(f.label);
-            const glance = optString(f.glance);
-            const rawSources = Array.isArray(f.sources)
-              ? f.sources
-                  .map(normalizeSource)
-                  .filter((s): s is FindingLocation => s !== null)
-              : [];
-            const detail = optString(f.detail);
-            const action = optString(f.action);
-            return {
-              kind: f.kind,
-              ...(label ? { label: label.trim() } : {}),
-              summary:
-                typeof f.summary === "string" ? parse(f.summary) : f.summary,
-              ...(glance ? { glance: parse(glance) } : {}),
-              ...(rawSources.length > 0 ? { sources: rawSources } : {}),
-              ...(detail ? { detail: parse(detail) } : {}),
-              ...(action ? { action: parse(action) } : {}),
-            };
-          })
-        : m.items;
+
+      const normalizeFindingItem = (item: unknown): FindingItem | unknown => {
+        if (!item || typeof item !== "object" || Array.isArray(item))
+          return item;
+        const f = item as Record<string, unknown>;
+        const id = optString(f.id);
+        const severity = optSeverity(f.severity);
+        const label = optString(f.label);
+        const glance = optString(f.glance);
+        const detail = optString(f.detail);
+        const action = optString(f.action);
+        const rawSources = Array.isArray(f.sources)
+          ? f.sources
+              .map(normalizeFindingLocation)
+              .filter((s): s is FindingLocation => s !== null)
+          : [];
+        const rawBlocks = Array.isArray(f.blocks)
+          ? f.blocks
+              .map(normalizeFindingBlock)
+              .filter((b): b is FindingBlock => b !== null)
+          : [];
+        const vObj =
+          f.verification &&
+          typeof f.verification === "object" &&
+          !Array.isArray(f.verification)
+            ? (f.verification as Record<string, unknown>)
+            : null;
+        const vFlag = optString(vObj?.flag ?? f.verificationFlag);
+        const vNote = optString(vObj?.note ?? f.verificationNote);
+        const vSummary = optString(vObj?.summary ?? f.verificationSummary);
+        const vProof = optString(vObj?.proof ?? f.verificationProof);
+        const verification: FindingVerification | undefined =
+          vFlag || vNote || vSummary || vProof
+            ? {
+                ...(vFlag ? { flag: vFlag.trim() } : {}),
+                ...(vNote ? { note: parse(vNote) } : {}),
+                ...(vSummary ? { summary: vSummary.trim() } : {}),
+                ...(vProof ? { proof: parse(vProof) } : {}),
+              }
+            : undefined;
+        return {
+          ...(id ? { id: id.trim() } : {}),
+          kind: f.kind,
+          ...(severity ? { severity } : {}),
+          ...(label ? { label: label.trim() } : {}),
+          summary: typeof f.summary === "string" ? parse(f.summary) : f.summary,
+          ...(glance ? { glance: parse(glance) } : {}),
+          ...(detail ? { detail: parse(detail) } : {}),
+          ...(rawBlocks.length > 0 ? { blocks: rawBlocks } : {}),
+          ...(action ? { action: parse(action) } : {}),
+          ...(rawSources.length > 0 ? { sources: rawSources } : {}),
+          ...(verification ? { verification } : {}),
+        };
+      };
+
+      const dHigh = optCount(m.distributionHigh);
+      const dMed = optCount(m.distributionMedium);
+      const dLow = optCount(m.distributionLow);
+      const distribution =
+        dHigh !== undefined &&
+        dMed !== undefined &&
+        dLow !== undefined &&
+        dHigh + dMed + dLow > 0
+          ? { high: dHigh, medium: dMed, low: dLow }
+          : m.distribution &&
+              typeof m.distribution === "object" &&
+              !Array.isArray(m.distribution)
+            ? m.distribution
+            : undefined;
+
+      const rawSections = Array.isArray(m.sections) ? m.sections : [];
+      const sections = rawSections
+        .map((rawSec): FindingSection | unknown | null => {
+          if (!rawSec || typeof rawSec !== "object" || Array.isArray(rawSec))
+            return rawSec;
+          const s = rawSec as Record<string, unknown>;
+          const title = optString(s.title);
+          const severity = optSeverity(s.severity);
+          const items = Array.isArray(s.items)
+            ? s.items.map(normalizeFindingItem)
+            : [];
+          const groups = Array.isArray(s.groups)
+            ? s.groups
+                .map((rawGrp): FindingGroup | unknown | null => {
+                  if (
+                    !rawGrp ||
+                    typeof rawGrp !== "object" ||
+                    Array.isArray(rawGrp)
+                  )
+                    return rawGrp;
+                  const g = rawGrp as Record<string, unknown>;
+                  const gSummary = optString(g.summary);
+                  const gItems = Array.isArray(g.items)
+                    ? g.items.map(normalizeFindingItem)
+                    : [];
+                  if (gItems.length === 0) return null;
+                  return {
+                    title:
+                      typeof g.title === "string" ? parse(g.title) : g.title,
+                    ...(gSummary ? { summary: parse(gSummary) } : {}),
+                    ...(g.collapsed === false ? { collapsed: false } : {}),
+                    items: gItems,
+                  };
+                })
+                .filter((g) => g !== null)
+            : [];
+          if (items.length === 0 && groups.length === 0) return null;
+          return {
+            ...(title ? { title: parse(title) } : {}),
+            ...(severity ? { severity } : {}),
+            ...(s.ordered === true ? { ordered: true } : {}),
+            ...(groups.length > 0 ? { groups } : { items }),
+          };
+        })
+        .filter((s) => s !== null);
+
+      if (sections.length === 0) return null;
+
+      const rawAppendices = Array.isArray(m.appendices) ? m.appendices : [];
+      const appendices = rawAppendices
+        .map((rawApp): FindingAppendix | unknown | null => {
+          if (!rawApp || typeof rawApp !== "object" || Array.isArray(rawApp))
+            return rawApp;
+          const a = rawApp as Record<string, unknown>;
+          const label = optString(a.label);
+          if (!label) return null;
+          const summary = optString(a.summary);
+          const items = Array.isArray(a.items)
+            ? a.items
+                .map((rawEntry): FindingAppendixItem | unknown | null => {
+                  if (
+                    !rawEntry ||
+                    typeof rawEntry !== "object" ||
+                    Array.isArray(rawEntry)
+                  )
+                    return rawEntry;
+                  const e = rawEntry as Record<string, unknown>;
+                  const text = optString(e.text);
+                  if (!text) return null;
+                  const id = optString(e.id);
+                  const detail = optString(e.detail);
+                  const src = normalizeFindingLocation({
+                    file: e.file,
+                    line: e.line,
+                    endLine: e.endLine,
+                    url: e.url,
+                    label: e.sourceLabel,
+                  });
+                  return {
+                    ...(id ? { id: id.trim() } : {}),
+                    text: parse(text),
+                    ...(detail ? { detail: parse(detail) } : {}),
+                    ...(src && typeof src === "object"
+                      ? { source: src as FindingLocation }
+                      : {}),
+                  };
+                })
+                .filter((e) => e !== null)
+            : [];
+          const paragraphs = Array.isArray(a.paragraphs)
+            ? a.paragraphs
+                .filter((p) => typeof p === "string" && p.trim() !== "")
+                .map((p) => parse(p as string))
+            : [];
+          if (items.length === 0 && paragraphs.length === 0) return null;
+          return {
+            label: label.trim(),
+            ...(summary ? { summary: parse(summary) } : {}),
+            ...(items.length > 0 ? { items } : {}),
+            ...(paragraphs.length > 0 ? { paragraphs } : {}),
+          };
+        })
+        .filter((a) => a !== null);
+
       return {
         type: "findings",
-        title: typeof m.title === "string" ? parse(m.title) : m.title,
-        ...(m.ordered === true ? { ordered: true } : {}),
-        items,
+        ...(distribution ? { distribution } : {}),
+        sections,
+        ...(appendices.length > 0 ? { appendices } : {}),
       };
     }
     case "checks": {
@@ -1106,131 +1637,8 @@ function normalizeBriefModule(
         paragraphs,
       };
     }
-    case "excerpt": {
-      const format =
-        m.format === "diff" || m.format === "quote" ? m.format : "code";
-      const sourceFile = optString(m.sourceFile);
-      const sourceUrl = optString(m.sourceUrl);
-      const sourceLabel = optString(m.sourceLabel);
-      const sourceLine = optLine(m.sourceLine);
-      const sourceEndLine = optLine(m.sourceEndLine);
-      const source = sourceFile
-        ? {
-            file: sourceFile,
-            ...(sourceLabel ? { label: sourceLabel } : {}),
-            ...(sourceLine !== undefined ? { line: sourceLine } : {}),
-            ...(sourceEndLine !== undefined ? { endLine: sourceEndLine } : {}),
-          }
-        : sourceUrl
-          ? (() => {
-              const prNormalized = normalizePrUrlLabel(
-                sourceUrl,
-                sourceLabel ?? sourceUrl,
-              );
-              return {
-                url: prNormalized.url,
-                label:
-                  typeof prNormalized.label === "string"
-                    ? prNormalized.label
-                    : (sourceLabel ?? sourceUrl),
-              };
-            })()
-          : undefined;
-      const label = typeof m.label === "string" ? parse(m.label) : m.label;
-      const collapsed = m.collapsed === true ? true : undefined;
-
-      if (format === "quote") {
-        // Keep drafted outbound text verbatim (no shorthand PR rewriting) so
-        // Copy preserves the exact send-ready text.
-        const paragraphs = Array.isArray(m.paragraphs)
-          ? m.paragraphs
-              .filter((p) => typeof p !== "string" || p.trim() !== "")
-              .map((p) => (typeof p === "string" ? parseInlineMarkdown(p) : p))
-          : typeof m.code === "string" && m.code.trim() !== ""
-            ? m.code
-                .split(/\n{2,}/)
-                .map((p) => p.trim())
-                .filter(Boolean)
-                .map(parseInlineMarkdown)
-            : undefined;
-        return {
-          type: "excerpt",
-          format: "quote",
-          label,
-          ...(paragraphs && paragraphs.length > 0 ? { paragraphs } : {}),
-          ...(source ? { source } : {}),
-          ...(collapsed ? { collapsed } : {}),
-        };
-      }
-
-      const language = optString(m.language);
-      const startLine = optLine(m.startLine);
-      const rawAnnotations = Array.isArray(m.annotations)
-        ? m.annotations
-            .filter(
-              (entry): entry is Record<string, unknown> =>
-                Boolean(entry) && typeof entry === "object",
-            )
-            .map((entry) => {
-              const line = optLine(entry.line);
-              const endLine = optLine(entry.endLine);
-              const text = optString(entry.text);
-              if (line === undefined || !text) return null;
-              const tone =
-                entry.tone === "info" ||
-                entry.tone === "warning" ||
-                entry.tone === "bug" ||
-                entry.tone === "win"
-                  ? entry.tone
-                  : undefined;
-              return {
-                line,
-                ...(endLine !== undefined && endLine > line ? { endLine } : {}),
-                ...(tone ? { tone } : {}),
-                text: parse(text),
-              };
-            })
-            .filter((entry) => entry !== null)
-        : [];
-      const annotations =
-        rawAnnotations.length > 0 ? rawAnnotations : undefined;
-      const rawCode =
-        typeof m.code === "string" && m.code.trim() !== "" ? m.code : undefined;
-
-      if (format === "diff") {
-        const before = typeof m.before === "string" ? m.before : "";
-        const after = typeof m.after === "string" ? m.after : "";
-        const hasPair =
-          rawCode === undefined &&
-          (before.trim() !== "" || after.trim() !== "");
-        return {
-          type: "excerpt",
-          format: "diff",
-          label,
-          ...(language ? { language } : {}),
-          ...(startLine !== undefined ? { startLine } : {}),
-          ...(hasPair
-            ? { before, after }
-            : rawCode !== undefined
-              ? { code: rawCode }
-              : {}),
-          ...(annotations ? { annotations } : {}),
-          ...(source ? { source } : {}),
-          ...(collapsed ? { collapsed } : {}),
-        };
-      }
-
-      return {
-        type: "excerpt",
-        label,
-        ...(language ? { language } : {}),
-        ...(startLine !== undefined ? { startLine } : {}),
-        code: m.code,
-        ...(annotations ? { annotations } : {}),
-        ...(source ? { source } : {}),
-        ...(collapsed ? { collapsed } : {}),
-      };
-    }
+    case "excerpt":
+      return normalizeExcerptRaw(m, parse);
     case "caveat": {
       const title = optString(m.title);
       return {

@@ -586,54 +586,39 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           trailingDelta: number;
         }> = [];
         for (const row of document.querySelectorAll(
-          "[data-doc-findings] [data-ws-mark-row]",
-        )) {
-          const mark = row.querySelector(".ws-mark-row-mark > *");
-          const summary = row.querySelector(
-            ".ws-mark-row-body .ws-brief-finding-summary",
-          );
-          const trailing = row.querySelector(".ws-mark-row-trailing > *");
-          if (!mark || !summary) continue;
-          const lineMid = firstLineMid(summary);
-          if (lineMid === null) continue;
-          const markRect = mark.getBoundingClientRect();
-          const markMid = (markRect.top + markRect.bottom) / 2;
-          const trailingRect = trailing?.getBoundingClientRect() ?? null;
-          const trailingMid = trailingRect
-            ? (trailingRect.top + trailingRect.bottom) / 2
-            : null;
-          out.push({
-            kind: "mark",
-            markDelta: Math.abs(markMid - lineMid),
-            trailingDelta:
-              trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
-          });
-        }
-        for (const row of document.querySelectorAll(
           "[data-doc-findings] .ws-finding-row",
         )) {
-          // Narrow (<24rem) containers stack the label above the summary.
+          // Narrow (<24rem) containers stack margin labels above the summary.
           if (row.getBoundingClientRect().width <= 384) continue;
-          const label = row.querySelector("[data-doc-finding-label]");
+          const rail = row.getAttribute("data-rail");
           const summary = row.querySelector(".ws-brief-finding-summary");
           const trailing =
             row.getAttribute("data-trailing") === "true"
               ? row.lastElementChild
               : null;
-          if (!label || !summary) continue;
+          if (!summary) continue;
           const lineMid = firstLineMid(summary);
           if (lineMid === null) continue;
-          const labelRect = label.getBoundingClientRect();
-          const labelMid = (labelRect.top + labelRect.bottom) / 2;
+          const leadEl =
+            rail === "kind"
+              ? row.querySelector("[data-doc-finding-label]")
+              : rail === "id"
+                ? row.querySelector("[data-doc-finding-id]")
+                : rail === "num"
+                  ? row.querySelector("[data-doc-finding-num]")
+                  : null;
+          if (!leadEl) continue;
+          const leadRect = leadEl.getBoundingClientRect();
+          const leadMid = (leadRect.top + leadRect.bottom) / 2;
           const trailingRect = trailing?.getBoundingClientRect() ?? null;
           const trailingMid = trailingRect
             ? (trailingRect.top + trailingRect.bottom) / 2
             : null;
           out.push({
-            kind: "label",
-            // 11px uppercase label is baseline-aligned to the 15px summary, so
-            // its vertical center sits within ~2.5px of the summary's midpoint.
-            markDelta: Math.abs(labelMid - lineMid),
+            kind: rail === "kind" ? "label" : "mark",
+            // 11px uppercase margin label/ID is baseline-aligned to the 15px
+            // summary, so its vertical center sits within ~2.5px of the summary.
+            markDelta: Math.abs(leadMid - lineMid),
             trailingDelta:
               trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
           });
@@ -647,9 +632,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         0,
       );
       for (const entry of offsets) {
-        expect(entry.markDelta).toBeLessThanOrEqual(
-          entry.kind === "label" ? 3 : 1,
-        );
+        expect(entry.markDelta).toBeLessThanOrEqual(3);
         expect(entry.trailingDelta).toBeLessThanOrEqual(1);
       }
     },
@@ -663,9 +646,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       const gutterRow = page
         .locator('[data-doc-findings] .ws-finding-row[data-interactive="true"]')
         .first();
-      const markRow = page
+      const numRow = page
         .locator(
-          '[data-doc-findings] .ws-finding-mark-row[data-interactive="true"]',
+          '[data-doc-findings] .ws-finding-row[data-rail="num"][data-interactive="true"]',
         )
         .first();
       const discussionSummary = page
@@ -673,18 +656,15 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         .first();
       const checksSummary = page.locator("[data-doc-checks] > summary").first();
       await gutterRow.waitFor();
-      await markRow.waitFor();
+      await numRow.waitFor();
       await discussionSummary.waitFor();
       await checksSummary.waitFor();
 
       let findingHoverBg: string | null = null;
-      for (const [isGutter, row] of [
-        [true, gutterRow],
-        [false, markRow],
-      ] as const) {
+      for (const row of [gutterRow, numRow]) {
         const before = await row.evaluate((el) => {
           const summary = el.querySelector(".ws-brief-finding-summary");
-          const chevron = el.querySelector('[aria-hidden="true"]:last-child');
+          const chevron = el.querySelector("svg");
           return {
             summaryColor: summary ? getComputedStyle(summary).color : null,
             chevronColor: chevron ? getComputedStyle(chevron).color : null,
@@ -692,15 +672,13 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         });
         await row.hover();
         await page.waitForTimeout(160);
-        const after = await row.evaluate((el, gutter) => {
+        const after = await row.evaluate((el) => {
           const li = el.closest("li");
           const rowRect = el.getBoundingClientRect();
           const liRect = li?.getBoundingClientRect();
-          const cs = gutter
-            ? getComputedStyle(el, "::after")
-            : getComputedStyle(el);
+          const cs = getComputedStyle(el, "::after");
           const summary = el.querySelector(".ws-brief-finding-summary");
-          const chevron = el.querySelector('[aria-hidden="true"]:last-child');
+          const chevron = el.querySelector("svg");
           return {
             leftDelta: liRect ? Math.abs(rowRect.left - liRect.left) : 99,
             rightDelta: liRect ? Math.abs(rowRect.right - liRect.right) : 99,
@@ -709,7 +687,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             summaryColor: summary ? getComputedStyle(summary).color : null,
             chevronColor: chevron ? getComputedStyle(chevron).color : null,
           };
-        }, isGutter);
+        });
         expect(after.leftDelta).toBeLessThanOrEqual(1);
         expect(after.rightDelta).toBeLessThanOrEqual(1);
         expect(after.borderRadius).toBe("0px");

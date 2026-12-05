@@ -61,7 +61,7 @@ export const DOCUMENT_LIMITS = {
 /** Tighter bounds for a Turn Brief (`version: 2`, `kind: "brief"`), enforcing scannability. */
 export const BRIEF_LIMITS = {
   /** Serialized JSON size, in characters. */
-  chars: 18_000,
+  chars: 28_000,
   /** Composable modules per brief. */
   modules: 8,
   /** Optional short plain-English result label above the headline. */
@@ -80,13 +80,27 @@ export const BRIEF_LIMITS = {
   listItems: 12,
   listItemText: 340,
   listItemDetail: 500,
-  findingItems: 12,
+  findingSections: 6,
+  findingGroups: 12,
+  findingItems: 24,
+  findingItemsTotal: 60,
+  findingId: 16,
   findingLabel: 24,
   findingSummary: 200,
   findingGlance: 280,
   findingDetail: 700,
-  findingAction: 200,
+  findingAction: 280,
   findingSources: 6,
+  findingBlocks: 4,
+  findingFlag: 32,
+  findingFlagNote: 280,
+  findingVerificationSummary: 140,
+  findingProof: 1_500,
+  findingGroupSummary: 220,
+  findingAppendices: 4,
+  findingAppendixLabel: 48,
+  findingAppendixItems: 100,
+  findingAppendixParagraphs: 6,
   checks: 20,
   checkDetail: 240,
   comparisonColumns: 5,
@@ -357,19 +371,11 @@ export const FINDING_KINDS = [
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
+export const FINDING_SEVERITIES = ["high", "medium", "low"] as const;
+export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
+
 const findingLocation = z.union([fileSpan, urlSpan]);
 export type FindingLocation = z.infer<typeof findingLocation>;
-
-const findingItem = z.strictObject({
-  kind: z.enum(FINDING_KINDS),
-  label: z.string().min(1).optional(),
-  summary: richText,
-  glance: richText.optional(),
-  sources: z.array(findingLocation).min(1).optional(),
-  detail: richText.optional(),
-  action: richText.optional(),
-});
-export type FindingItem = z.infer<typeof findingItem>;
 
 const comparisonRow = z.strictObject({
   cells: z.array(cell).min(1),
@@ -395,6 +401,119 @@ const excerptAnnotation = z.strictObject({
   text: richText,
 });
 export type ExcerptAnnotation = z.infer<typeof excerptAnnotation>;
+
+const excerptModuleSchema = z.strictObject({
+  type: z.literal("excerpt"),
+  format: z.enum(EXCERPT_FORMATS).optional(),
+  label: richText,
+  language: z.string().min(1).optional(),
+  startLine: lineNumber.optional(),
+  code: z.string().min(1).optional(),
+  before: z.string().optional(),
+  after: z.string().optional(),
+  paragraphs: z.array(richText).min(1).optional(),
+  annotations: z.array(excerptAnnotation).min(1).optional(),
+  source: findingLocation.optional(),
+  collapsed: z.boolean().optional(),
+});
+export type ExcerptBriefModule = z.infer<typeof excerptModuleSchema>;
+
+const findingBlockSchema = z.discriminatedUnion("type", [
+  excerptModuleSchema,
+  z.strictObject({
+    type: z.literal("paragraph"),
+    text: richText,
+  }),
+  z.strictObject({
+    type: z.literal("list"),
+    ordered: z.boolean().optional(),
+    items: z.array(listItem).min(1),
+  }),
+]);
+export type FindingBlock = z.infer<typeof findingBlockSchema>;
+
+const findingVerificationSchema = z.strictObject({
+  flag: z.string().min(1).optional(),
+  note: richText.optional(),
+  summary: z.string().min(1).optional(),
+  proof: richText.optional(),
+});
+export type FindingVerification = z.infer<typeof findingVerificationSchema>;
+
+const findingItem = z.strictObject({
+  id: z.string().min(1).optional(),
+  kind: z.enum(FINDING_KINDS),
+  severity: z.enum(FINDING_SEVERITIES).optional(),
+  label: z.string().min(1).optional(),
+  summary: richText,
+  glance: richText.optional(),
+  detail: richText.optional(),
+  blocks: z.array(findingBlockSchema).min(1).optional(),
+  action: richText.optional(),
+  sources: z.array(findingLocation).min(1).optional(),
+  verification: findingVerificationSchema.optional(),
+});
+export type FindingItem = z.infer<typeof findingItem>;
+
+const findingGroupSchema = z.strictObject({
+  title: richText,
+  summary: richText.optional(),
+  collapsed: z.boolean().optional(),
+  items: z.array(findingItem).min(1),
+});
+export type FindingGroup = z.infer<typeof findingGroupSchema>;
+
+const findingSectionSchema = z.strictObject({
+  title: richText.optional(),
+  severity: z.enum(FINDING_SEVERITIES).optional(),
+  ordered: z.boolean().optional(),
+  items: z.array(findingItem).min(1).optional(),
+  groups: z.array(findingGroupSchema).min(1).optional(),
+});
+export type FindingSection = z.infer<typeof findingSectionSchema>;
+
+const findingAppendixItemSchema = z.strictObject({
+  id: z.string().min(1).optional(),
+  text: richText,
+  detail: richText.optional(),
+  source: findingLocation.optional(),
+});
+export type FindingAppendixItem = z.infer<typeof findingAppendixItemSchema>;
+
+const findingAppendixSchema = z.strictObject({
+  label: z.string().min(1),
+  summary: richText.optional(),
+  items: z.array(findingAppendixItemSchema).min(1).optional(),
+  paragraphs: z.array(richText).min(1).optional(),
+});
+export type FindingAppendix = z.infer<typeof findingAppendixSchema>;
+
+const findingDistributionSchema = z.strictObject({
+  high: count,
+  medium: count,
+  low: count,
+});
+export type FindingDistribution = z.infer<typeof findingDistributionSchema>;
+
+const findingsModuleSchema = z.strictObject({
+  type: z.literal("findings"),
+  distribution: findingDistributionSchema.optional(),
+  sections: z.array(findingSectionSchema).min(1),
+  appendices: z.array(findingAppendixSchema).min(1).optional(),
+});
+export type FindingsBriefModule = z.infer<typeof findingsModuleSchema>;
+
+/** Every `FindingItem` across flat `items` and grouped `groups` in a findings module. */
+export function allFindingItems(mod: FindingsBriefModule): FindingItem[] {
+  const out: FindingItem[] = [];
+  for (const section of mod.sections) {
+    if (section.items) out.push(...section.items);
+    if (section.groups) {
+      for (const group of section.groups) out.push(...group.items);
+    }
+  }
+  return out;
+}
 
 const imageItem = z.strictObject({
   file: z.string().min(1),
@@ -441,12 +560,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     ordered: z.boolean().optional(),
     items: z.array(listItem).min(1),
   }),
-  z.strictObject({
-    type: z.literal("findings"),
-    title: richText,
-    ordered: z.boolean().optional(),
-    items: z.array(findingItem).min(1),
-  }),
+  findingsModuleSchema,
   z.strictObject({
     type: z.literal("checks"),
     title: richText.optional(),
@@ -460,20 +574,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     rows: z.array(comparisonRow).min(1),
     note: richText.optional(),
   }),
-  z.strictObject({
-    type: z.literal("excerpt"),
-    format: z.enum(EXCERPT_FORMATS).optional(),
-    label: richText,
-    language: z.string().min(1).optional(),
-    startLine: lineNumber.optional(),
-    code: z.string().min(1).optional(),
-    before: z.string().optional(),
-    after: z.string().optional(),
-    paragraphs: z.array(richText).min(1).optional(),
-    annotations: z.array(excerptAnnotation).min(1).optional(),
-    source: findingLocation.optional(),
-    collapsed: z.boolean().optional(),
-  }),
+  excerptModuleSchema,
   z.strictObject({
     type: z.literal("caveat"),
     tone: z.enum(["warning", "info"]),
@@ -977,6 +1078,236 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           checkPlainLabel(loc.label, `${path}.label`, DOCUMENT_LIMITS.title);
       }
     };
+    const checkExcerpt = (excerpt: ExcerptBriefModule, at: string) => {
+      text(excerpt.label, `${at}.label`, BRIEF_LIMITS.excerptLabel);
+      const format = excerpt.format ?? "code";
+      if (excerpt.source) checkFindingLocation(excerpt.source, `${at}.source`);
+      const checkLanguage = () => {
+        if (excerpt.language === undefined) return;
+        if (excerpt.language.length > BRIEF_LIMITS.excerptLanguage)
+          add(
+            `${at}.language`,
+            `Language is ${excerpt.language.length} characters; the limit is ${BRIEF_LIMITS.excerptLanguage}.`,
+          );
+        if (!/^[A-Za-z0-9_+#.-]+$/.test(excerpt.language))
+          add(
+            `${at}.language`,
+            "Language must be a plain identifier (such as ts, tsx, sql, json, or sh).",
+          );
+      };
+      const checkAnnotations = () => {
+        if (!excerpt.annotations) return;
+        bounded(
+          excerpt.annotations.length,
+          BRIEF_LIMITS.excerptAnnotations,
+          `${at}.annotations`,
+          "annotations",
+        );
+        excerpt.annotations.forEach((ann, j) => {
+          const where = `${at}.annotations[${j}]`;
+          if (ann.endLine !== undefined && ann.endLine < ann.line)
+            add(
+              `${where}.endLine`,
+              "Annotation end line must be at or after its start line.",
+            );
+          text(ann.text, `${where}.text`, BRIEF_LIMITS.excerptAnnotationText);
+        });
+      };
+      const checkRawCode = (value: string, fieldPath: string) => {
+        if (value.length > BRIEF_LIMITS.excerptCode)
+          add(
+            fieldPath,
+            `Excerpt is ${value.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
+          );
+        if (CONTROL.test(value))
+          add(fieldPath, "Excerpt contains control characters.");
+      };
+      if (format === "quote") {
+        if (!excerpt.paragraphs)
+          add(`${at}.paragraphs`, "Quote excerpt requires paragraphs.");
+        else {
+          bounded(
+            excerpt.paragraphs.length,
+            BRIEF_LIMITS.excerptQuoteParagraphs,
+            `${at}.paragraphs`,
+            "paragraphs",
+          );
+          excerpt.paragraphs.forEach((p, j) =>
+            text(
+              p,
+              `${at}.paragraphs[${j}]`,
+              BRIEF_LIMITS.excerptQuoteParagraph,
+            ),
+          );
+        }
+        if (excerpt.code !== undefined)
+          add(`${at}.code`, "Quote excerpt uses paragraphs, not code.");
+        if (excerpt.before !== undefined || excerpt.after !== undefined)
+          add(
+            `${at}.before`,
+            "Quote excerpt does not accept before/after diff text.",
+          );
+        if (excerpt.language !== undefined)
+          add(`${at}.language`, "Quote excerpt does not accept language.");
+        if (excerpt.startLine !== undefined)
+          add(`${at}.startLine`, "Quote excerpt does not accept startLine.");
+        if (excerpt.annotations !== undefined)
+          add(
+            `${at}.annotations`,
+            "Quote excerpt does not accept line annotations.",
+          );
+      } else if (format === "diff") {
+        if (excerpt.paragraphs !== undefined)
+          add(
+            `${at}.paragraphs`,
+            "Diff excerpt uses code or before/after, not paragraphs.",
+          );
+        const hasPair =
+          excerpt.before !== undefined || excerpt.after !== undefined;
+        if (excerpt.code !== undefined && hasPair) {
+          add(
+            `${at}.code`,
+            "Diff excerpt takes either code or before/after, not both.",
+          );
+        } else if (hasPair) {
+          if (excerpt.before === undefined || excerpt.after === undefined) {
+            add(
+              `${at}.before`,
+              "Diff excerpt with before/after must provide both strings.",
+            );
+          } else {
+            if (!excerpt.before.trim() && !excerpt.after.trim())
+              add(`${at}.before`, "Diff excerpt is empty.");
+            checkRawCode(excerpt.before, `${at}.before`);
+            checkRawCode(excerpt.after, `${at}.after`);
+          }
+        } else if (excerpt.code !== undefined) {
+          if (!excerpt.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
+          checkRawCode(excerpt.code, `${at}.code`);
+        } else {
+          add(
+            `${at}.code`,
+            "Diff excerpt requires code or a before/after pair.",
+          );
+        }
+        checkLanguage();
+        checkAnnotations();
+      } else {
+        if (excerpt.paragraphs !== undefined)
+          add(`${at}.paragraphs`, "Code excerpt uses code, not paragraphs.");
+        if (excerpt.before !== undefined || excerpt.after !== undefined)
+          add(
+            `${at}.before`,
+            "Code excerpt does not accept before/after; use format: 'diff'.",
+          );
+        if (excerpt.code === undefined) {
+          add(`${at}.code`, "Code excerpt requires code.");
+        } else {
+          if (!excerpt.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
+          checkRawCode(excerpt.code, `${at}.code`);
+        }
+        checkLanguage();
+        checkAnnotations();
+      }
+    };
+    const checkFindingItem = (finding: FindingItem, where: string) => {
+      if (finding.id !== undefined)
+        checkPlainLabel(finding.id, `${where}.id`, BRIEF_LIMITS.findingId);
+      if (finding.label !== undefined)
+        checkPlainLabel(
+          finding.label,
+          `${where}.label`,
+          BRIEF_LIMITS.findingLabel,
+        );
+      text(finding.summary, `${where}.summary`, BRIEF_LIMITS.findingSummary);
+      optional(finding.glance, `${where}.glance`, BRIEF_LIMITS.findingGlance);
+      optional(finding.detail, `${where}.detail`, BRIEF_LIMITS.findingDetail);
+      if (finding.blocks) {
+        bounded(
+          finding.blocks.length,
+          BRIEF_LIMITS.findingBlocks,
+          `${where}.blocks`,
+          "blocks",
+        );
+        finding.blocks.forEach((entry, k) => {
+          const blockPath = `${where}.blocks[${k}]`;
+          switch (entry.type) {
+            case "excerpt":
+              checkExcerpt(entry, blockPath);
+              break;
+            case "paragraph":
+              text(entry.text, `${blockPath}.text`, BRIEF_LIMITS.findingDetail);
+              break;
+            case "list":
+              bounded(
+                entry.items.length,
+                BRIEF_LIMITS.listItems,
+                `${blockPath}.items`,
+                "items",
+              );
+              entry.items.forEach((li, m) => {
+                const liPath = `${blockPath}.items[${m}]`;
+                const parts = listItemParts(li);
+                text(parts.text, `${liPath}.text`, BRIEF_LIMITS.listItemText);
+                optional(
+                  parts.detail,
+                  `${liPath}.detail`,
+                  BRIEF_LIMITS.listItemDetail,
+                );
+              });
+              break;
+          }
+        });
+      }
+      optional(finding.action, `${where}.action`, BRIEF_LIMITS.findingAction);
+      if (finding.sources) {
+        bounded(
+          finding.sources.length,
+          BRIEF_LIMITS.findingSources,
+          `${where}.sources`,
+          "sources",
+        );
+        finding.sources.forEach((src, k) =>
+          checkFindingLocation(src, `${where}.sources[${k}]`),
+        );
+      }
+      if (finding.verification) {
+        const vPath = `${where}.verification`;
+        if (finding.verification.flag !== undefined)
+          checkPlainLabel(
+            finding.verification.flag,
+            `${vPath}.flag`,
+            BRIEF_LIMITS.findingFlag,
+          );
+        optional(
+          finding.verification.note,
+          `${vPath}.note`,
+          BRIEF_LIMITS.findingFlagNote,
+        );
+        if (finding.verification.summary !== undefined)
+          checkPlainLabel(
+            finding.verification.summary,
+            `${vPath}.summary`,
+            BRIEF_LIMITS.findingVerificationSummary,
+          );
+        optional(
+          finding.verification.proof,
+          `${vPath}.proof`,
+          BRIEF_LIMITS.findingProof,
+        );
+        if (
+          finding.verification.flag === undefined &&
+          finding.verification.note === undefined &&
+          finding.verification.summary === undefined &&
+          finding.verification.proof === undefined
+        ) {
+          add(
+            vPath,
+            "Provide at least one verification field, or omit verification.",
+          );
+        }
+      }
+    };
     if (document.verdict) {
       if (document.verdict.label !== undefined) {
         checkPlainLabel(
@@ -1061,55 +1392,145 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             );
           });
           break;
-        case "findings":
-          text(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+        case "findings": {
+          if (mod.distribution) {
+            const total =
+              mod.distribution.high +
+              mod.distribution.medium +
+              mod.distribution.low;
+            if (total === 0)
+              add(
+                `${at}.distribution`,
+                "Distribution must have at least one positive count.",
+              );
+          }
           bounded(
-            mod.items.length,
-            BRIEF_LIMITS.findingItems,
-            `${at}.items`,
-            "findings",
+            mod.sections.length,
+            BRIEF_LIMITS.findingSections,
+            `${at}.sections`,
+            "sections",
           );
-          mod.items.forEach((finding, j) => {
-            const where = `${at}.items[${j}]`;
-            if (finding.label !== undefined)
-              checkPlainLabel(
-                finding.label,
-                `${where}.label`,
-                BRIEF_LIMITS.findingLabel,
-              );
-            text(
-              finding.summary,
-              `${where}.summary`,
-              BRIEF_LIMITS.findingSummary,
-            );
-            optional(
-              finding.glance,
-              `${where}.glance`,
-              BRIEF_LIMITS.findingGlance,
-            );
-            if (finding.sources) {
+          let totalFindings = 0;
+          mod.sections.forEach((section, sIdx) => {
+            const sPath = `${at}.sections[${sIdx}]`;
+            optional(section.title, `${sPath}.title`, DOCUMENT_LIMITS.title);
+            if (!section.items && !section.groups) {
+              add(sPath, "Finding section requires items or groups.");
+            }
+            if (section.items && section.groups) {
+              add(sPath, "Finding section takes items or groups, not both.");
+            }
+            if (section.items) {
               bounded(
-                finding.sources.length,
-                BRIEF_LIMITS.findingSources,
-                `${where}.sources`,
-                "sources",
+                section.items.length,
+                BRIEF_LIMITS.findingItems,
+                `${sPath}.items`,
+                "findings",
               );
-              finding.sources.forEach((src, k) =>
-                checkFindingLocation(src, `${where}.sources[${k}]`),
+              totalFindings += section.items.length;
+              section.items.forEach((finding, j) =>
+                checkFindingItem(finding, `${sPath}.items[${j}]`),
               );
             }
-            optional(
-              finding.detail,
-              `${where}.detail`,
-              BRIEF_LIMITS.findingDetail,
-            );
-            optional(
-              finding.action,
-              `${where}.action`,
-              BRIEF_LIMITS.findingAction,
-            );
+            if (section.groups) {
+              bounded(
+                section.groups.length,
+                BRIEF_LIMITS.findingGroups,
+                `${sPath}.groups`,
+                "groups",
+              );
+              section.groups.forEach((group, gIdx) => {
+                const gPath = `${sPath}.groups[${gIdx}]`;
+                text(group.title, `${gPath}.title`, DOCUMENT_LIMITS.title);
+                optional(
+                  group.summary,
+                  `${gPath}.summary`,
+                  BRIEF_LIMITS.findingGroupSummary,
+                );
+                bounded(
+                  group.items.length,
+                  BRIEF_LIMITS.findingItems,
+                  `${gPath}.items`,
+                  "findings",
+                );
+                totalFindings += group.items.length;
+                group.items.forEach((finding, j) =>
+                  checkFindingItem(finding, `${gPath}.items[${j}]`),
+                );
+              });
+            }
           });
+          bounded(
+            totalFindings,
+            BRIEF_LIMITS.findingItemsTotal,
+            `${at}.sections`,
+            "total findings",
+          );
+          if (mod.appendices) {
+            bounded(
+              mod.appendices.length,
+              BRIEF_LIMITS.findingAppendices,
+              `${at}.appendices`,
+              "appendices",
+            );
+            mod.appendices.forEach((app, aIdx) => {
+              const aPath = `${at}.appendices[${aIdx}]`;
+              checkPlainLabel(
+                app.label,
+                `${aPath}.label`,
+                BRIEF_LIMITS.findingAppendixLabel,
+              );
+              optional(
+                app.summary,
+                `${aPath}.summary`,
+                BRIEF_LIMITS.findingGroupSummary,
+              );
+              if (!app.items && !app.paragraphs)
+                add(aPath, "Appendix requires items or paragraphs.");
+              if (app.items) {
+                bounded(
+                  app.items.length,
+                  BRIEF_LIMITS.findingAppendixItems,
+                  `${aPath}.items`,
+                  "items",
+                );
+                app.items.forEach((entry, j) => {
+                  const ePath = `${aPath}.items[${j}]`;
+                  if (entry.id !== undefined)
+                    checkPlainLabel(
+                      entry.id,
+                      `${ePath}.id`,
+                      BRIEF_LIMITS.findingId,
+                    );
+                  text(entry.text, `${ePath}.text`, BRIEF_LIMITS.listItemText);
+                  optional(
+                    entry.detail,
+                    `${ePath}.detail`,
+                    BRIEF_LIMITS.listItemDetail,
+                  );
+                  if (entry.source)
+                    checkFindingLocation(entry.source, `${ePath}.source`);
+                });
+              }
+              if (app.paragraphs) {
+                bounded(
+                  app.paragraphs.length,
+                  BRIEF_LIMITS.findingAppendixParagraphs,
+                  `${aPath}.paragraphs`,
+                  "paragraphs",
+                );
+                app.paragraphs.forEach((p, j) =>
+                  text(
+                    p,
+                    `${aPath}.paragraphs[${j}]`,
+                    BRIEF_LIMITS.discussionParagraph,
+                  ),
+                );
+              }
+            });
+          }
           break;
+        }
         case "checks":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           optional(mod.scope, `${at}.scope`, DOCUMENT_LIMITS.title);
@@ -1177,148 +1598,9 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.note, `${at}.note`, BRIEF_LIMITS.comparisonNote);
           break;
         }
-        case "excerpt": {
-          text(mod.label, `${at}.label`, BRIEF_LIMITS.excerptLabel);
-          const format = mod.format ?? "code";
-          if (mod.source) checkFindingLocation(mod.source, `${at}.source`);
-          const checkLanguage = () => {
-            if (mod.language === undefined) return;
-            if (mod.language.length > BRIEF_LIMITS.excerptLanguage)
-              add(
-                `${at}.language`,
-                `Language is ${mod.language.length} characters; the limit is ${BRIEF_LIMITS.excerptLanguage}.`,
-              );
-            if (!/^[A-Za-z0-9_+#.-]+$/.test(mod.language))
-              add(
-                `${at}.language`,
-                "Language must be a plain identifier (such as ts, tsx, sql, json, or sh).",
-              );
-          };
-          const checkAnnotations = () => {
-            if (!mod.annotations) return;
-            bounded(
-              mod.annotations.length,
-              BRIEF_LIMITS.excerptAnnotations,
-              `${at}.annotations`,
-              "annotations",
-            );
-            mod.annotations.forEach((ann, j) => {
-              const where = `${at}.annotations[${j}]`;
-              if (ann.endLine !== undefined && ann.endLine < ann.line)
-                add(
-                  `${where}.endLine`,
-                  "Annotation end line must be at or after its start line.",
-                );
-              text(
-                ann.text,
-                `${where}.text`,
-                BRIEF_LIMITS.excerptAnnotationText,
-              );
-            });
-          };
-          const checkRawCode = (value: string, fieldPath: string) => {
-            if (value.length > BRIEF_LIMITS.excerptCode)
-              add(
-                fieldPath,
-                `Excerpt is ${value.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
-              );
-            if (CONTROL.test(value))
-              add(fieldPath, "Excerpt contains control characters.");
-          };
-          if (format === "quote") {
-            if (!mod.paragraphs)
-              add(`${at}.paragraphs`, "Quote excerpt requires paragraphs.");
-            else {
-              bounded(
-                mod.paragraphs.length,
-                BRIEF_LIMITS.excerptQuoteParagraphs,
-                `${at}.paragraphs`,
-                "paragraphs",
-              );
-              mod.paragraphs.forEach((p, j) =>
-                text(
-                  p,
-                  `${at}.paragraphs[${j}]`,
-                  BRIEF_LIMITS.excerptQuoteParagraph,
-                ),
-              );
-            }
-            if (mod.code !== undefined)
-              add(`${at}.code`, "Quote excerpt uses paragraphs, not code.");
-            if (mod.before !== undefined || mod.after !== undefined)
-              add(
-                `${at}.before`,
-                "Quote excerpt does not accept before/after diff text.",
-              );
-            if (mod.language !== undefined)
-              add(`${at}.language`, "Quote excerpt does not accept language.");
-            if (mod.startLine !== undefined)
-              add(
-                `${at}.startLine`,
-                "Quote excerpt does not accept startLine.",
-              );
-            if (mod.annotations !== undefined)
-              add(
-                `${at}.annotations`,
-                "Quote excerpt does not accept line annotations.",
-              );
-          } else if (format === "diff") {
-            if (mod.paragraphs !== undefined)
-              add(
-                `${at}.paragraphs`,
-                "Diff excerpt uses code or before/after, not paragraphs.",
-              );
-            const hasPair = mod.before !== undefined || mod.after !== undefined;
-            if (mod.code !== undefined && hasPair) {
-              add(
-                `${at}.code`,
-                "Diff excerpt takes either code or before/after, not both.",
-              );
-            } else if (hasPair) {
-              if (mod.before === undefined || mod.after === undefined) {
-                add(
-                  `${at}.before`,
-                  "Diff excerpt with before/after must provide both strings.",
-                );
-              } else {
-                if (!mod.before.trim() && !mod.after.trim())
-                  add(`${at}.before`, "Diff excerpt is empty.");
-                checkRawCode(mod.before, `${at}.before`);
-                checkRawCode(mod.after, `${at}.after`);
-              }
-            } else if (mod.code !== undefined) {
-              if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
-              checkRawCode(mod.code, `${at}.code`);
-            } else {
-              add(
-                `${at}.code`,
-                "Diff excerpt requires code or a before/after pair.",
-              );
-            }
-            checkLanguage();
-            checkAnnotations();
-          } else {
-            if (mod.paragraphs !== undefined)
-              add(
-                `${at}.paragraphs`,
-                "Code excerpt uses code, not paragraphs.",
-              );
-            if (mod.before !== undefined || mod.after !== undefined)
-              add(
-                `${at}.before`,
-                "Code excerpt does not accept before/after; use format: 'diff'.",
-              );
-            if (mod.code === undefined) {
-              add(`${at}.code`, "Code excerpt requires code.");
-            } else {
-              if (!mod.code.trim()) add(`${at}.code`, "Excerpt code is empty.");
-              checkRawCode(mod.code, `${at}.code`);
-            }
-            checkLanguage();
-            checkAnnotations();
-          }
+        case "excerpt":
+          checkExcerpt(mod, at);
           break;
-        }
         case "caveat":
           caveats++;
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
@@ -1868,6 +2150,102 @@ export function documentText(
   return out.join("\n\n");
 }
 
+function formatExcerptMarkdown(mod: ExcerptBriefModule): string {
+  const format = mod.format ?? "code";
+  const header = mod.source
+    ? `${richMarkdown(mod.label)} (${richMarkdown([mod.source])})`
+    : richMarkdown(mod.label);
+  if (format === "quote") {
+    const quoted = (mod.paragraphs ?? [])
+      .map((p) =>
+        richMarkdown(p)
+          .split("\n")
+          .map((l) => (l ? `> ${l}` : ">"))
+          .join("\n"),
+      )
+      .join("\n>\n");
+    return `${header}\n\n${quoted}`;
+  }
+  const copyBody = excerptCopyText(mod);
+  const fenceLang = format === "diff" ? "diff" : mod.language;
+  const parts = [`${header}\n\n${fencedCode(copyBody, fenceLang)}`];
+  if (mod.annotations?.length) {
+    parts.push(
+      mod.annotations
+        .map((ann) => {
+          const range =
+            ann.endLine && ann.endLine > ann.line
+              ? `Lines ${ann.line}-${ann.endLine}`
+              : `Line ${ann.line}`;
+          return `- ${range}: ${richMarkdown(ann.text)}`;
+        })
+        .join("\n"),
+    );
+  }
+  return parts.join("\n\n");
+}
+
+function formatFindingItemMarkdown(
+  item: FindingItem,
+  index: number,
+  ordered: boolean,
+): string {
+  const sources = item.sources ?? [];
+  const loc =
+    sources.length > 0
+      ? ` (${sources.map((src) => richMarkdown([src])).join(", ")})`
+      : "";
+  const prefix = ordered ? `${index + 1}. ` : "- ";
+  const indent = ordered ? "   " : "  ";
+  const tag = item.id ?? item.label ?? item.kind;
+  const flag = item.verification?.flag ? ` (${item.verification.flag})` : "";
+  const lines = [
+    `${prefix}[${tag}] ${richMarkdown(item.summary)}${flag}${loc}`,
+  ];
+  if (item.glance) lines.push(`${indent}${richMarkdown(item.glance)}`);
+  if (item.verification?.note)
+    lines.push(`${indent}${richMarkdown(item.verification.note)}`);
+  if (item.detail) lines.push(`${indent}${richMarkdown(item.detail)}`);
+  if (item.blocks) {
+    for (const entry of item.blocks) {
+      if (entry.type === "excerpt") {
+        lines.push(
+          formatExcerptMarkdown(entry)
+            .split("\n")
+            .map((l) => `${indent}${l}`)
+            .join("\n"),
+        );
+      } else if (entry.type === "paragraph") {
+        lines.push(`${indent}${richMarkdown(entry.text)}`);
+      } else {
+        entry.items.forEach((li, liIdx) => {
+          const parts = listItemParts(li);
+          const liPrefix = entry.ordered ? `${liIdx + 1}. ` : "- ";
+          lines.push(
+            `${indent}${liPrefix}${richMarkdown(parts.text)}${
+              parts.detail ? ` — ${richMarkdown(parts.detail)}` : ""
+            }`,
+          );
+        });
+      }
+    }
+  }
+  if (item.action) {
+    const actionLabel =
+      item.kind === "question"
+        ? "Question"
+        : item.kind === "gap"
+          ? "Proposed test"
+          : "Proposed fix";
+    lines.push(`${indent}${actionLabel}: ${richMarkdown(item.action)}`);
+  }
+  if (item.verification?.summary)
+    lines.push(`${indent}${item.verification.summary}`);
+  if (item.verification?.proof)
+    lines.push(`${indent}${richMarkdown(item.verification.proof)}`);
+  return lines.join("\n");
+}
+
 function briefText(brief: BriefDocument): string[] {
   const out: string[] = [];
   if (brief.verdict) {
@@ -1906,27 +2284,57 @@ function briefText(brief: BriefDocument): string[] {
         break;
       }
       case "findings": {
-        const lines = [richMarkdown(mod.title), ""];
-        mod.items.forEach((item, index) => {
-          const sources = item.sources ?? [];
-          const loc =
-            sources.length > 0
-              ? ` (${sources.map((src) => richMarkdown([src])).join(", ")})`
-              : "";
-          const prefix = mod.ordered ? `${index + 1}. ` : "- ";
-          const indent = mod.ordered ? "   " : "  ";
-          const tag = item.label ?? item.kind;
-          lines.push(
-            `${prefix}[${tag}] ${richMarkdown(item.summary)}${loc}${
-              item.glance ? `\n${indent}${richMarkdown(item.glance)}` : ""
-            }${item.detail ? `\n${indent}${richMarkdown(item.detail)}` : ""}${
-              item.action
-                ? `\n${indent}${item.kind === "bug" ? "Fix" : "Next"}: ${richMarkdown(item.action)}`
-                : ""
-            }`,
-          );
-        });
-        out.push(lines.join("\n"));
+        const blocks: string[] = [];
+        for (const section of mod.sections) {
+          const lines: string[] = [];
+          if (section.title) lines.push(richMarkdown(section.title), "");
+          if (section.items) {
+            section.items.forEach((item, index) => {
+              lines.push(
+                formatFindingItemMarkdown(
+                  item,
+                  index,
+                  Boolean(section.ordered),
+                ),
+              );
+            });
+          }
+          if (section.groups) {
+            for (const group of section.groups) {
+              lines.push(richMarkdown(group.title));
+              if (group.summary) lines.push(richMarkdown(group.summary));
+              group.items.forEach((item, index) => {
+                lines.push(formatFindingItemMarkdown(item, index, false));
+              });
+              lines.push("");
+            }
+          }
+          blocks.push(lines.join("\n").trimEnd());
+        }
+        if (mod.appendices) {
+          for (const app of mod.appendices) {
+            const lines: string[] = [app.label];
+            if (app.summary) lines.push(richMarkdown(app.summary));
+            if (app.items) {
+              for (const entry of app.items) {
+                const idPrefix = entry.id ? `[${entry.id}] ` : "";
+                const src = entry.source
+                  ? ` (${richMarkdown([entry.source])})`
+                  : "";
+                lines.push(
+                  `- ${idPrefix}${richMarkdown(entry.text)}${src}${
+                    entry.detail ? `\n  ${richMarkdown(entry.detail)}` : ""
+                  }`,
+                );
+              }
+            }
+            if (app.paragraphs) {
+              for (const p of app.paragraphs) lines.push(richMarkdown(p));
+            }
+            blocks.push(lines.join("\n"));
+          }
+        }
+        out.push(blocks.filter(Boolean).join("\n\n"));
         break;
       }
       case "checks": {
@@ -1962,42 +2370,9 @@ function briefText(brief: BriefDocument): string[] {
         out.push(lines.join("\n"));
         break;
       }
-      case "excerpt": {
-        const format = mod.format ?? "code";
-        const header = mod.source
-          ? `${richMarkdown(mod.label)} (${richMarkdown([mod.source])})`
-          : richMarkdown(mod.label);
-        if (format === "quote") {
-          const quoted = (mod.paragraphs ?? [])
-            .map((p) =>
-              richMarkdown(p)
-                .split("\n")
-                .map((l) => (l ? `> ${l}` : ">"))
-                .join("\n"),
-            )
-            .join("\n>\n");
-          out.push(`${header}\n\n${quoted}`);
-          break;
-        }
-        const copyBody = excerptCopyText(mod);
-        const fenceLang = format === "diff" ? "diff" : mod.language;
-        const parts = [`${header}\n\n${fencedCode(copyBody, fenceLang)}`];
-        if (mod.annotations?.length) {
-          parts.push(
-            mod.annotations
-              .map((ann) => {
-                const range =
-                  ann.endLine && ann.endLine > ann.line
-                    ? `Lines ${ann.line}-${ann.endLine}`
-                    : `Line ${ann.line}`;
-                return `- ${range}: ${richMarkdown(ann.text)}`;
-              })
-              .join("\n"),
-          );
-        }
-        out.push(parts.join("\n\n"));
+      case "excerpt":
+        out.push(formatExcerptMarkdown(mod));
         break;
-      }
       case "caveat":
         out.push(
           [
@@ -2198,6 +2573,8 @@ function briefItemCount(document: BriefDocument): number {
   for (const mod of document.modules) {
     switch (mod.type) {
       case "findings":
+        count += allFindingItems(mod).length + (mod.appendices?.length ?? 0);
+        break;
       case "rows":
       case "list":
       case "checks":

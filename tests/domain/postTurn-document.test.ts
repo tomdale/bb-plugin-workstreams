@@ -608,21 +608,26 @@ describe("BriefDocument (version 2)", () => {
       modules: [
         {
           type: "findings",
-          title: "Root causes",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              summary: "Socket resume bypassed cache reset",
-              sources: [
+              title: "Root causes",
+              items: [
                 {
-                  file: "src/sync/client.ts",
-                  label: "client.ts:88-94",
-                  line: 88,
-                  endLine: 94,
+                  kind: "bug",
+                  summary: "Socket resume bypassed cache reset",
+                  sources: [
+                    {
+                      file: "src/sync/client.ts",
+                      label: "client.ts:88-94",
+                      line: 88,
+                      endLine: 94,
+                    },
+                  ],
+                  detail:
+                    "Fast reconnect returned early before calling clear().",
+                  action: "Reset cache before resolving the reconnect promise.",
                 },
               ],
-              detail: "Fast reconnect returned early before calling clear().",
-              action: "Reset cache before resolving the reconnect promise.",
             },
           ],
         },
@@ -807,40 +812,43 @@ describe("BriefDocument (version 2)", () => {
         },
         {
           type: "findings",
-          title: "What worked",
-          items: [
+          sections: [
             {
-              kind: "win",
-              summary:
-                "Lease claims commit in the same transaction as schedule updates",
-              glance:
-                "A crash right after scheduling can no longer leave an orphaned job row",
-              detail: [
-                "Moved ",
-                { code: "claimLease()" },
-                " inside the schedule transaction.",
-              ],
-              sources: [
-                { file: "src/worker/queue.ts", line: 44, endLine: 68 },
+              title: "What worked",
+              items: [
                 {
-                  url: "https://example.com/queue-design",
-                  label: "Queue spec",
+                  kind: "win",
+                  summary:
+                    "Lease claims commit in the same transaction as schedule updates",
+                  glance:
+                    "A crash right after scheduling can no longer leave an orphaned job row",
+                  detail: [
+                    "Moved ",
+                    { code: "claimLease()" },
+                    " inside the schedule transaction.",
+                  ],
+                  sources: [
+                    { file: "src/worker/queue.ts", line: 44, endLine: 68 },
+                    {
+                      url: "https://example.com/queue-design",
+                      label: "Queue spec",
+                    },
+                  ],
                 },
               ],
             },
-          ],
-        },
-        {
-          type: "findings",
-          title: "Trade-off to watch",
-          items: [
             {
-              kind: "risk",
-              summary: "Polling interval sets a one-second floor",
-              glance:
-                "Interactive sub-second jobs would require a push broker later",
-              detail: "Current sweeps run on minute boundaries.",
-              action: "Keep the backend behind the QueueAdapter interface.",
+              title: "Trade-off to watch",
+              items: [
+                {
+                  kind: "risk",
+                  summary: "Polling interval sets a one-second floor",
+                  glance:
+                    "Interactive sub-second jobs would require a push broker later",
+                  detail: "Current sweeps run on minute boundaries.",
+                  action: "Keep the backend behind the QueueAdapter interface.",
+                },
+              ],
             },
           ],
         },
@@ -877,39 +885,47 @@ describe("BriefDocument (version 2)", () => {
     expect(text).toContain("- [Queue benchmark report](docs/queue-report.md)");
   });
 
-  it("requires kind on finding items and rejects unknown severity or location fields", () => {
+  it("requires kind on finding items and rejects unknown location fields or retired beforeAfter", () => {
     const missingKind = validateDocument({
       version: 2,
       kind: "brief",
       modules: [
         {
           type: "findings",
-          title: "Root causes",
-          items: [{ summary: "Missing kind" }],
-        },
-      ],
-    });
-    expect(missingKind.ok).toBe(false);
-
-    const withSeverityAndLocation = validateDocument({
-      version: 2,
-      kind: "brief",
-      modules: [
-        {
-          type: "findings",
-          title: "Root causes",
-          items: [
+          sections: [
             {
-              kind: "bug",
-              severity: "high",
-              location: { file: "src/sync/client.ts", line: 88 },
-              summary: "Extra fields rejected",
+              title: "Root causes",
+              items: [{ summary: "Missing kind" }],
             },
           ],
         },
       ],
     });
-    expect(withSeverityAndLocation.ok).toBe(false);
+    expect(missingKind.ok).toBe(false);
+
+    const withLocationField = validateDocument({
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "findings",
+          sections: [
+            {
+              title: "Root causes",
+              items: [
+                {
+                  kind: "bug",
+                  severity: "high",
+                  location: { file: "src/sync/client.ts", line: 88 },
+                  summary: "Extra fields rejected",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(withLocationField.ok).toBe(false);
 
     const withRetiredBeforeAfter = validateDocument({
       version: 2,
@@ -934,12 +950,16 @@ describe("BriefDocument (version 2)", () => {
       modules: [
         {
           type: "findings",
-          title: "Details",
-          items: [
+          sections: [
             {
-              kind: "note",
-              summary: "Expanded technical detail fits comfortably",
-              detail: "d".repeat(detailLen),
+              title: "Details",
+              items: [
+                {
+                  kind: "note",
+                  summary: "Expanded technical detail fits comfortably",
+                  detail: "d".repeat(detailLen),
+                },
+              ],
             },
           ],
         },
@@ -953,12 +973,12 @@ describe("BriefDocument (version 2)", () => {
     expect(over.ok).toBe(false);
     if (!over.ok) {
       expect(over.issues.map((i) => i.path)).toContain(
-        "modules[0].items[0].detail",
+        "modules[0].sections[0].items[0].detail",
       );
     }
   });
 
-  it("validates brief list modules, titleless rows, expanded finding kinds, custom labels, and ordered findings", () => {
+  it("validates brief list modules, titleless rows, expanded finding kinds, custom labels, ordered findings, groups, embedded blocks, and appendices", () => {
     const brief: BriefDocument = {
       version: 2,
       kind: "brief",
@@ -989,31 +1009,83 @@ describe("BriefDocument (version 2)", () => {
         },
         {
           type: "findings",
-          title: "Audit findings",
-          ordered: true,
-          items: [
+          distribution: { high: 1, medium: 2, low: 5 },
+          sections: [
             {
-              kind: "fixed",
-              summary: "Expired cleanup now batches deletes.",
+              title: "Audit findings",
+              severity: "high",
+              ordered: true,
+              items: [
+                {
+                  id: "G78",
+                  kind: "bug",
+                  severity: "high",
+                  summary: "Expired cleanup skips locked rows.",
+                  glance: "Batch deletes by familyId.",
+                  detail: "Deleting only the parent row leaves child rows.",
+                  blocks: [
+                    {
+                      type: "excerpt",
+                      format: "diff",
+                      label: "Suggested diff",
+                      language: "ts",
+                      startLine: 10,
+                      before: "where(eq(tokens.id, id))",
+                      after: "where(eq(tokens.familyId, familyId))",
+                      source: { file: "src/oauth/refresh.ts", line: 10 },
+                    },
+                  ],
+                  action: "Delete by familyId inside one transaction.",
+                  sources: [
+                    { file: "src/oauth/refresh.ts", line: 10, endLine: 18 },
+                    { file: "src/oauth/store.ts", line: 42 },
+                  ],
+                  verification: {
+                    flag: "Static proof",
+                    note: "Confirmed from generated queries without a live write.",
+                    summary: "Found by both model families",
+                    proof: "Traced caller path from exchangeRefreshToken.",
+                  },
+                },
+                {
+                  kind: "cause",
+                  label: "Root cause",
+                  summary: "Replay left child rows intact.",
+                },
+              ],
             },
             {
-              kind: "cause",
-              label: "Root cause",
-              summary: "Replay left child rows intact.",
+              title: "Medium by area",
+              severity: "medium",
+              groups: [
+                {
+                  title: "Token storage",
+                  summary: "Stale rows and missing concurrent coverage.",
+                  items: [
+                    {
+                      id: "G06",
+                      kind: "gap",
+                      summary: "Concurrent refresh exchanges are untested.",
+                    },
+                    {
+                      id: "G07",
+                      kind: "question",
+                      summary: "Legacy CLI rollout policy remains open.",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          appendices: [
+            {
+              label: "5 Low findings",
+              summary: "Deferred cleanups.",
+              items: [{ id: "G99", text: "Unused helper remains exported." }],
             },
             {
-              kind: "gap",
-              label: "Test gap",
-              summary: "Concurrent refresh exchanges are untested.",
-            },
-            {
-              kind: "question",
-              label: "Decision",
-              summary: "Legacy CLI rollout policy remains open.",
-            },
-            {
-              kind: "change",
-              summary: "Token rotation defaults to enabled.",
+              label: "Method and limits",
+              paragraphs: ["Checked without live production writes."],
             },
           ],
         },
@@ -1025,8 +1097,14 @@ describe("BriefDocument (version 2)", () => {
     expect(text).toContain("- Added `pending_deliveries` table.");
     expect(text).toContain("1. Enqueue row");
     expect(text).toContain("- Commit: a1b2c3d4");
-    expect(text).toContain("1. [fixed] Expired cleanup now batches deletes.");
+    expect(text).toContain(
+      "1. [G78] Expired cleanup skips locked rows. (Static proof)",
+    );
+    expect(text).toContain("Suggested diff");
     expect(text).toContain("2. [Root cause] Replay left child rows intact.");
+    expect(text).toContain("Token storage");
+    expect(text).toContain("5 Low findings");
+    expect(text).toContain("[G99] Unused helper remains exported.");
 
     const longLabel = validateDocument({
       version: 2,
@@ -1034,12 +1112,16 @@ describe("BriefDocument (version 2)", () => {
       modules: [
         {
           type: "findings",
-          title: "Audit",
-          items: [
+          sections: [
             {
-              kind: "risk",
-              label: "x".repeat(BRIEF_LIMITS.findingLabel + 1),
-              summary: "Too long label",
+              title: "Audit",
+              items: [
+                {
+                  kind: "risk",
+                  label: "x".repeat(BRIEF_LIMITS.findingLabel + 1),
+                  summary: "Too long label",
+                },
+              ],
             },
           ],
         },
@@ -1048,7 +1130,7 @@ describe("BriefDocument (version 2)", () => {
     expect(longLabel.ok).toBe(false);
     if (!longLabel.ok) {
       expect(longLabel.issues.map((i) => i.path)).toContain(
-        "modules[0].items[0].label",
+        "modules[0].sections[0].items[0].label",
       );
     }
   });
@@ -1074,10 +1156,18 @@ describe("checkBriefCompleteness", () => {
     modules: [
       {
         type: "findings",
-        title: "Section 1",
-        items: [
-          { kind: "note", summary: "First point", detail: "Short detail." },
-          { kind: "note", summary: "Second point", detail: "Short detail." },
+        sections: [
+          {
+            title: "Section 1",
+            items: [
+              { kind: "note", summary: "First point", detail: "Short detail." },
+              {
+                kind: "note",
+                summary: "Second point",
+                detail: "Short detail.",
+              },
+            ],
+          },
         ],
       },
     ],
@@ -1417,11 +1507,15 @@ describe("checkBriefCompleteness", () => {
       modules: [
         {
           type: "findings" as const,
-          title: "Should-fix items",
-          items: [
+          sections: [
             {
-              kind: "risk" as const,
-              summary: "Add an explicit read gate on scoped API keys.",
+              title: "Should-fix items",
+              items: [
+                {
+                  kind: "risk" as const,
+                  summary: "Add an explicit read gate on scoped API keys.",
+                },
+              ],
             },
           ],
         },
