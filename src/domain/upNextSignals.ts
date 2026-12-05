@@ -261,8 +261,9 @@ export function classifyUpNextSignals(
   if (probs.alreadyCompleted >= t) return "normal";
   if (
     probs.reviewingOthersWork >= t &&
-    probs.replyOwedToPerson >= t &&
-    probs.quickActionRemaining >= t
+    probs.quickActionRemaining >= t &&
+    (probs.replyOwedToPerson >= t ||
+      (probs.reviewingOthersWork >= 0.9 && probs.exploratoryOrIterative < 0.5))
   )
     return "colleague-waiting";
   if (

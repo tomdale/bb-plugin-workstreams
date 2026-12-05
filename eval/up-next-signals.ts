@@ -49,6 +49,34 @@ const CASES: readonly EvalCase[] = [
     },
   },
   {
+    id: "phase1-pr-evaluation-no-requester",
+    expected: "colleague-waiting",
+    input: {
+      title: "Reviewing migration index PR",
+      workstream: "Atlas › Storage",
+      turnState: "complete",
+      requests: [
+        {
+          text: "Review https://github.com/acme/atlas/pull/604 and recommend approve, comment, or request changes.",
+          initial: true,
+        },
+      ],
+      goal: "Evaluate PR #604 migration safety and decide on a review verdict.",
+      digest:
+        "Reviewed Atlas Storage PR #604 and found a blocking migration numbering conflict.",
+      lastAssistantText:
+        "Reviewed PR #604: recommend Request Changes to regenerate migration 0118 so the index is not skipped on merge. Ready for you to look over the findings and decide whether to post comments.",
+      report: {
+        state: "complete",
+        headline: "Reviewed PR #604: request changes on migration numbering",
+        latest: [
+          "Blocking: hand-merging migration 0117 skips the new index",
+          "Ready to turn findings into GitHub comments once you review",
+        ],
+      },
+    },
+  },
+  {
     id: "colleague-blocking-review-to-clear",
     expected: "colleague-waiting",
     input: {

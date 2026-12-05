@@ -54,6 +54,21 @@ describe("classifyUpNextSignals", () => {
     ).toBe("colleague-waiting");
   });
 
+  it("classifies Phase-1 PR evaluations without a named requester as colleague-waiting", () => {
+    expect(
+      classifyUpNextSignals(
+        probs({
+          reviewingOthersWork: 1,
+          replyOwedToPerson: 0.37,
+          undeliveredHandoff: 0.05,
+          quickActionRemaining: 0.95,
+          alreadyCompleted: 0,
+          exploratoryOrIterative: 0,
+        }),
+      ),
+    ).toBe("colleague-waiting");
+  });
+
   it("classifies staged PRs / handoffs without colleague review as staged-handoff", () => {
     expect(
       classifyUpNextSignals(
@@ -106,11 +121,22 @@ describe("classifyUpNextSignals", () => {
         }),
       ),
     ).toBe("normal");
-    // Synthetic UI test of RequestPullRequestApproval (RPLY and HAND are low).
+    // Synthetic UI test of RequestPullRequestApproval stopped before acting (QACT is low).
     expect(
       classifyUpNextSignals(
         probs({
           reviewingOthersWork: 0.93,
+          quickActionRemaining: 0.05,
+          replyOwedToPerson: 0.0,
+          undeliveredHandoff: 0.0,
+        }),
+      ),
+    ).toBe("normal");
+    // Synthetic UI test waiting on card (REVW below high-confidence 0.90 and RPLY low).
+    expect(
+      classifyUpNextSignals(
+        probs({
+          reviewingOthersWork: 0.8,
           quickActionRemaining: 0.92,
           replyOwedToPerson: 0.04,
           undeliveredHandoff: 0.14,
