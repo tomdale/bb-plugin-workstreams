@@ -25,6 +25,7 @@ import {
   type PrReviewStoredFinding,
 } from "../../server/prReview/contracts.ts";
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { PLAIN_CODE_CLASS, parsePatch } from "./FindingCode.tsx";
 import {
@@ -345,6 +346,8 @@ export interface CommentEditorProps {
   view: CommentView;
   onViewChange: (view: CommentView) => void;
   onChange: (comment: PrReviewComment) => void;
+  /** Optional keystroke-only handler so body typing avoids parent re-renders. */
+  onBodyChange?: (body: string) => void;
   onRecheck: (note: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   tall: boolean;
@@ -361,6 +364,7 @@ export function CommentEditor({
   view,
   onViewChange,
   onChange,
+  onBodyChange,
   onRecheck,
   textareaRef,
   tall,
@@ -412,7 +416,11 @@ export function CommentEditor({
   const suggest = () => {
     if (suggestReason || !source || target.kind !== "line") return;
     const lines = anchoredLines(source, target.line, target.startLine);
-    const { body, caret } = insertSuggestion(comment.body, lines);
+    const currentBody =
+      activeView === "markdown" && textareaRef.current
+        ? textareaRef.current.value
+        : comment.body;
+    const { body, caret } = insertSuggestion(currentBody, lines);
     onChange({ ...comment, body });
     onViewChange("markdown");
     requestAnimationFrame(() => {
@@ -570,16 +578,23 @@ export function CommentEditor({
           )}
         >
           {activeView === "markdown" ? (
-            <textarea
+            <DraftTextarea
+              key={finding.id}
               ref={textareaRef}
               aria-label="Comment markdown"
               value={comment.body}
               disabled={disabled}
               maxLength={MAX_COMMENT_BODY_LENGTH}
               onKeyDown={handleTextareaKey}
-              onChange={(event) =>
-                onChange({ ...comment, body: event.target.value })
-              }
+              onChange={(event) => {
+                const node = event.currentTarget;
+                if (!FIELD_SIZING) {
+                  node.style.height = "auto";
+                  node.style.height = `${node.scrollHeight}px`;
+                }
+                if (onBodyChange) onBodyChange(node.value);
+                else onChange({ ...comment, body: node.value });
+              }}
               className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content placeholder:text-muted-foreground max-md:pointer-coarse:text-base" // slop-ok: 2 Matches the PR approval card's Markdown body editor
             />
           ) : activeView === "edits" ? (

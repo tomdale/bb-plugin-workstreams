@@ -10,6 +10,7 @@ import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Split } from "../layout/index.ts";
 import {
   MAX_REVIEW_SUMMARY_LENGTH,
@@ -379,7 +380,7 @@ export function SubmitStep({
               )}
             >
               {summaryView === "markdown" ? (
-                <textarea
+                <DraftTextarea
                   aria-label="Review summary markdown"
                   value={envelope.summary}
                   disabled={disabled}

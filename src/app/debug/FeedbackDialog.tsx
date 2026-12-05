@@ -28,6 +28,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
 import type { RpcContract } from "../../server/contract.ts";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { CROP_ICON } from "../workstream-icon.ts";
 import { useDebugMode } from "./debug.ts";
@@ -440,7 +441,7 @@ export function FeedbackDialog({
                   void addFiles(files);
                 }}
               />
-              <textarea
+              <DraftTextarea
                 ref={textareaRef}
                 aria-label="Feedback or question"
                 rows={4}

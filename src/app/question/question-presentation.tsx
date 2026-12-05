@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { QuestionShortcut } from "./question-form-host.tsx";
@@ -125,7 +126,11 @@ export function QuestionOptionRow({
   );
 }
 
-export function QuestionOptionPreview({ preview }: { preview: string }) {
+export const QuestionOptionPreview = memo(function QuestionOptionPreview({
+  preview,
+}: {
+  preview: string;
+}) {
   return (
     <pre
       className={cn(
@@ -137,4 +142,4 @@ export function QuestionOptionPreview({ preview }: { preview: string }) {
       {preview}
     </pre>
   );
-}
+});

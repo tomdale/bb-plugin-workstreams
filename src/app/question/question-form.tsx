@@ -24,10 +24,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Markdown, useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { plainText } from "../../domain/recap.ts";
 import { formatQuestionText } from "./question-markdown.ts";
@@ -52,21 +52,6 @@ const MAX_FREE_TEXT_LENGTH = 4096;
 
 const FOOTER_BUTTON_CLASS =
   "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
-
-/**
- * Keeps the displayed draft in the textarea while edits update form state.
- * Freezing the initial value avoids React rewriting defaultValue on each edit,
- * which is expensive in BB's thread view. Remount when the question changes.
- */
-function QuestionDraftTextarea({
-  value,
-  ...props
-}: Omit<ComponentProps<"textarea">, "value" | "defaultValue"> & {
-  value: string;
-}) {
-  const initialValue = useRef(value);
-  return <textarea {...props} defaultValue={initialValue.current} />;
-}
 
 /**
  * Whether the browser sizes a textarea to its text from CSS alone. Older
@@ -104,14 +89,21 @@ function QuestionNotesField({
   }, [value]);
   return (
     <div className={cn("mb-1.5 mt-1", OPTION_TEXT_INDENT)}>
-      <QuestionDraftTextarea
+      <DraftTextarea
         ref={ref}
         aria-label={label}
         rows={1}
         value={value}
         maxLength={MAX_FREE_TEXT_LENGTH}
         placeholder="Add notes (optional)…"
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          const node = event.currentTarget;
+          if (!FIELD_SIZING) {
+            node.style.height = "auto";
+            node.style.height = `${node.scrollHeight}px`;
+          }
+          onChange(node.value);
+        }}
         onKeyDown={onKeyDown}
         className={cn(
           // Content sizing ignores `rows`, so the minimum is one line.
@@ -436,7 +428,7 @@ function QuestionInputBlock({
               void attachFiles(Array.from(event.currentTarget.files ?? []))
             }
           />
-          <QuestionDraftTextarea
+          <DraftTextarea
             key={question.id}
             aria-label={freeformLabel}
             rows={2}
@@ -649,6 +641,42 @@ export function QuestionForm({
   const [currentIndex, setCurrentIndex] = useState(0);
   const latestFormState = useRef(formState);
   latestFormState.current = formState;
+  // Keeps in-progress textarea edits off React state until a visible boundary
+  // (answered state, character counter, tab switch, or submit) needs them.
+  const textDraftsRef = useRef<
+    Record<string, { otherText?: string; notes?: string }>
+  >({});
+  const persistTimerRef = useRef<number | null>(null);
+  const mergeTextDrafts = useCallback(
+    (base: QuestionFormState): QuestionFormState => {
+      const entries = Object.entries(textDraftsRef.current);
+      if (entries.length === 0) return base;
+      let merged = base;
+      let changed = false;
+      for (const [id, patch] of entries) {
+        const question = questions.find((q) => q.id === id);
+        if (!question) continue;
+        const prev = answerStateFor(merged, question);
+        const nextOther = patch.otherText ?? prev.otherText;
+        const nextNotes = patch.notes ?? prev.notes;
+        if (nextOther === prev.otherText && nextNotes === prev.notes) continue;
+        if (!changed) merged = { ...merged };
+        merged[id] = { ...prev, otherText: nextOther, notes: nextNotes };
+        changed = true;
+      }
+      return merged;
+    },
+    [questions],
+  );
+  const syncTextDrafts = useCallback(() => {
+    const merged = mergeTextDrafts(latestFormState.current);
+    textDraftsRef.current = {};
+    if (merged !== latestFormState.current) {
+      latestFormState.current = merged;
+      setFormState(merged);
+    }
+    return merged;
+  }, [mergeTextDrafts]);
   const persistDraft = useCallback(
     (state: QuestionFormState) => {
       if (!storageKey) return;
@@ -660,12 +688,26 @@ export function QuestionForm({
     },
     [storageKey],
   );
-  useEffect(() => {
+  const schedulePersist = useCallback(() => {
     if (!storageKey) return;
-    const timeout = window.setTimeout(() => persistDraft(formState), 250);
-    return () => window.clearTimeout(timeout);
-  }, [storageKey, formState, persistDraft]);
-  useEffect(() => () => persistDraft(latestFormState.current), [persistDraft]);
+    if (persistTimerRef.current !== null)
+      window.clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = null;
+      persistDraft(mergeTextDrafts(latestFormState.current));
+    }, 250);
+  }, [storageKey, persistDraft, mergeTextDrafts]);
+  useEffect(() => {
+    schedulePersist();
+  }, [formState, schedulePersist]);
+  useEffect(
+    () => () => {
+      if (persistTimerRef.current !== null)
+        window.clearTimeout(persistTimerRef.current);
+      persistDraft(mergeTextDrafts(latestFormState.current));
+    },
+    [persistDraft, mergeTextDrafts],
+  );
   const formRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollFade = useScrollFade(scrollRef);
@@ -698,12 +740,43 @@ export function QuestionForm({
       question: Question,
       update: (state: QuestionAnswerState) => QuestionAnswerState,
     ): void => {
-      setFormState((current) => ({
-        ...current,
-        [question.id]: update(answerStateFor(current, question)),
-      }));
+      const base = mergeTextDrafts(latestFormState.current);
+      textDraftsRef.current = {};
+      const next = {
+        ...base,
+        [question.id]: update(answerStateFor(base, question)),
+      };
+      latestFormState.current = next;
+      setFormState(next);
     },
-    [],
+    [mergeTextDrafts],
+  );
+
+  const handleTextDraft = useCallback(
+    (question: Question, field: "otherText" | "notes", value: string) => {
+      const prevCommitted = answerStateFor(latestFormState.current, question);
+      const pending = textDraftsRef.current[question.id] ?? {};
+      const nextPending = { ...pending, [field]: value };
+      textDraftsRef.current[question.id] = nextPending;
+      schedulePersist();
+
+      const nextState: QuestionAnswerState = {
+        ...prevCommitted,
+        otherText: nextPending.otherText ?? prevCommitted.otherText,
+        notes: nextPending.notes ?? prevCommitted.notes,
+      };
+      const answeredChanged =
+        isQuestionAnswered(question, prevCommitted) !==
+        isQuestionAnswered(question, nextState);
+      const countVisibleChanged =
+        field === "otherText" &&
+        (prevCommitted.otherText.length >= FREE_TEXT_COUNT_THRESHOLD ||
+          value.length >= FREE_TEXT_COUNT_THRESHOLD);
+      if (answeredChanged || countVisibleChanged) {
+        syncTextDrafts();
+      }
+    },
+    [schedulePersist, syncTextDrafts],
   );
 
   const handleToggleOption = useCallback(
@@ -732,9 +805,23 @@ export function QuestionForm({
     [updateQuestionState],
   );
 
+  const selectIndex = useCallback(
+    (next: number | ((index: number) => number)) => {
+      syncTextDrafts();
+      setCurrentIndex(next);
+    },
+    [syncTextDrafts],
+  );
+
   const submitAnswer = (): void => {
-    if (disabled || !allAnswered) return;
-    onSubmit(buildQuestionAnswers(questions, stateForAnswers));
+    const latest = syncTextDrafts();
+    const ready =
+      totalQuestions > 0 &&
+      questions.every((question) =>
+        isQuestionAnswered(question, answerStateFor(latest, question)),
+      );
+    if (disabled || !ready) return;
+    onSubmit(buildQuestionAnswers(questions, latest));
   };
 
   const handleAdvance = (): void => {
@@ -742,7 +829,7 @@ export function QuestionForm({
       submitAnswer();
       return;
     }
-    setCurrentIndex((index) => Math.min(index + 1, totalQuestions - 1));
+    selectIndex((index) => Math.min(index + 1, totalQuestions - 1));
   };
 
   const applyChoice = useCallback(
@@ -811,7 +898,7 @@ export function QuestionForm({
         <QuestionTabs
           currentIndex={currentIndex}
           formState={formState}
-          onSelect={setCurrentIndex}
+          onSelect={selectIndex}
           questions={questions}
         />
       ) : null}
@@ -841,16 +928,10 @@ export function QuestionForm({
             }
             onSelectOther={() => handleSelectOther(currentQuestion)}
             onFreeTextChange={(value) =>
-              updateQuestionState(currentQuestion, (state) => ({
-                ...state,
-                otherText: value,
-              }))
+              handleTextDraft(currentQuestion, "otherText", value)
             }
             onNotesChange={(value) =>
-              updateQuestionState(currentQuestion, (state) => ({
-                ...state,
-                notes: value,
-              }))
+              handleTextDraft(currentQuestion, "notes", value)
             }
             onAttachmentsChange={(attachments) =>
               updateQuestionState(currentQuestion, (state) => ({
@@ -923,7 +1004,7 @@ export function QuestionForm({
               variant="outline"
               className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
               disabled={disabled}
-              onClick={() => setCurrentIndex((index) => Math.max(index - 1, 0))}
+              onClick={() => selectIndex((index) => Math.max(index - 1, 0))}
             >
               Back
             </Button>

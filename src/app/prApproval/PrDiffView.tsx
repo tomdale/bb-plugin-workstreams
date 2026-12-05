@@ -5,6 +5,7 @@
  * for Ready/Draft switches, and BB's experimental Diff viewer (with a
  * context-trimmed line-diff fallback when unavailable) for descriptions.
  */
+import { memo } from "react";
 import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import {
@@ -65,7 +66,7 @@ export interface PrDiffViewProps {
   fileLabel?: string;
 }
 
-export function PrDiffView({
+export const PrDiffView = memo(function PrDiffView({
   beforeTitle,
   afterTitle,
   beforeBody,
@@ -206,4 +207,4 @@ export function PrDiffView({
       )}
     </div>
   );
-}
+});

@@ -65,6 +65,22 @@ in `package.json` `bb.branding.experimental_icons`, export its
 name to the verified list only after seeing it render in the running app. Record
 BB Plugin SDK limits in tomdale/bb-plugins `docs/bb-sdk-wishlist.md`.
 
+Render every textarea in `src/app/` through `DraftTextarea`
+(`src/app/DraftTextarea.tsx`), never a raw controlled `<textarea>`: React
+rewrites `defaultValue` on each controlled render, mutating the element's
+`#text` child (`childList`) and triggering Blink style invalidation and ancestor
+observers across BB's thread DOM. Keep keystroke drafts in heavy forms
+(`QuestionForm`, `PrApprovalForm`, `PrReviewForm`) inside refs or local child
+state, committing to parent state only on visible state flips (empty, edited,
+counter thresholds), mode or step changes, and submission, and memoize sibling
+`Markdown`, `Diff`, and `SourceCode` subtrees. In CSS under `src/app/`, put
+`:has()` on the subject or pair it with a specific attribute or class subject,
+never a universal or negated child subject (`:has(...) > *`,
+`:has(...) > :not(...)`) or an unscoped tag (`section:has(...)`), which makes
+Blink invalidate the enclosing thread container on DOM edits.
+`tests/app/typing-invariants.test.tsx` enforces the textarea and `:has()`
+selector rules.
+
 Checks (repository root): `npm ci`, `npm run typecheck`, `npm test`,
 `npm run build`, `npx prettier --check <changed files>`, then
 `scripts/bb-plugin-smoke <checkout>`, which activates the build in a throwaway

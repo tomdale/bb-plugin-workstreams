@@ -316,10 +316,14 @@ export function PrReviewForm({
     0,
   );
   const waitingForNext = useRef(false);
-  // Holds in-progress NoteDrawer text without re-rendering PrReviewForm on
-  // every keystroke; merged into `local` on save, close, or navigation.
-  const feedbackDraftsRef = useRef<
-    Record<string, { revision: number; feedback: string }>
+  // Holds in-progress NoteDrawer and CommentEditor text without re-rendering
+  // PrReviewForm on every keystroke; merged into `local` on save, view switch,
+  // close, or navigation.
+  const textDraftsRef = useRef<
+    Record<
+      string,
+      { revision: number; feedback?: string; commentBody?: string }
+    >
   >({});
 
   const commentRef = useRef<HTMLTextAreaElement>(null);
@@ -359,18 +363,29 @@ export function PrReviewForm({
 
   const readDraft = useCallback((finding: PrReviewStoredFinding) => {
     const base = effectiveDraft(localRef.current, sessionRef.current, finding);
-    const pending = feedbackDraftsRef.current[finding.id];
-    return pending &&
-      pending.revision === finding.revision &&
-      pending.feedback !== base.feedback
-      ? { ...base, feedback: pending.feedback }
-      : base;
+    const pending = textDraftsRef.current[finding.id];
+    if (!pending || pending.revision !== finding.revision) return base;
+    const nextFeedback = pending.feedback ?? base.feedback;
+    const nextBody = pending.commentBody ?? base.comment.body;
+    if (nextFeedback === base.feedback && nextBody === base.comment.body)
+      return base;
+    return {
+      ...base,
+      feedback: nextFeedback,
+      comment:
+        nextBody === base.comment.body
+          ? base.comment
+          : { ...base.comment, body: nextBody },
+    };
   }, []);
 
-  const syncFeedbackDrafts = useCallback(() => {
-    const entries = Object.entries(feedbackDraftsRef.current);
+  const syncTextDrafts = useCallback(() => {
+    if (summaryEditRef.current !== summaryEdit) {
+      setSummaryEdit(summaryEditRef.current);
+    }
+    const entries = Object.entries(textDraftsRef.current);
     if (entries.length === 0) return localRef.current;
-    feedbackDraftsRef.current = {};
+    textDraftsRef.current = {};
     const current = sessionRef.current;
     let nextLocal = localRef.current;
     let changed = false;
@@ -378,9 +393,19 @@ export function PrReviewForm({
       const finding = current.findings.find((f) => f.id === id);
       if (!finding || finding.revision !== pending.revision) continue;
       const base = effectiveDraft(nextLocal, current, finding);
-      if (base.feedback === pending.feedback) continue;
+      const nextFeedback = pending.feedback ?? base.feedback;
+      const nextBody = pending.commentBody ?? base.comment.body;
+      if (nextFeedback === base.feedback && nextBody === base.comment.body)
+        continue;
       if (!changed) nextLocal = { ...nextLocal };
-      nextLocal[id] = { ...base, feedback: pending.feedback };
+      nextLocal[id] = {
+        ...base,
+        feedback: nextFeedback,
+        comment:
+          nextBody === base.comment.body
+            ? base.comment
+            : { ...base.comment, body: nextBody },
+      };
       changed = true;
     }
     if (changed) {
@@ -388,10 +413,10 @@ export function PrReviewForm({
       setLocal(nextLocal);
     }
     return nextLocal;
-  }, []);
+  }, [summaryEdit]);
 
   const setExpanded = (value: boolean) => {
-    syncFeedbackDrafts();
+    syncTextDrafts();
     setExpandedState(value);
     writeStorage(`${storageKey}:expanded`, value ? "1" : null);
   };
@@ -450,7 +475,7 @@ export function PrReviewForm({
       if (!finding) return null;
       cancelHold();
       const next = update(readDraft(finding));
-      delete feedbackDraftsRef.current[findingId];
+      delete textDraftsRef.current[findingId];
       localRef.current = { ...localRef.current, [findingId]: next };
       setLocal(localRef.current);
       const pending = saveTimers.current.get(findingId);
@@ -474,17 +499,8 @@ export function PrReviewForm({
     [persist, cancelHold, readDraft],
   );
 
-  /** Records NoteDrawer typing in a ref and schedules a debounced save without re-rendering the form. */
-  const updateFeedback = useCallback(
-    (findingId: string, feedback: string) => {
-      const current = sessionRef.current;
-      const finding = current.findings.find((f) => f.id === findingId);
-      if (!finding) return;
-      cancelHold();
-      feedbackDraftsRef.current[findingId] = {
-        revision: finding.revision,
-        feedback,
-      };
+  const scheduleFindingSave = useCallback(
+    (findingId: string) => {
       const pending = saveTimers.current.get(findingId);
       if (pending !== undefined) window.clearTimeout(pending);
       saveTimers.current.set(
@@ -499,7 +515,53 @@ export function PrReviewForm({
         }, TEXT_SAVE_MS),
       );
     },
-    [persist, cancelHold, readDraft],
+    [persist, readDraft],
+  );
+
+  /** Records NoteDrawer typing in a ref and schedules a debounced save without re-rendering the form. */
+  const updateFeedback = useCallback(
+    (findingId: string, feedback: string) => {
+      const current = sessionRef.current;
+      const finding = current.findings.find((f) => f.id === findingId);
+      if (!finding) return;
+      cancelHold();
+      const prev = textDraftsRef.current[findingId];
+      textDraftsRef.current[findingId] = {
+        ...(prev && prev.revision === finding.revision ? prev : {}),
+        revision: finding.revision,
+        feedback,
+      };
+      scheduleFindingSave(findingId);
+    },
+    [cancelHold, scheduleFindingSave],
+  );
+
+  /** Records CommentEditor Markdown typing in a ref; syncs React state only when blank/edited flips. */
+  const updateCommentBody = useCallback(
+    (findingId: string, body: string) => {
+      const current = sessionRef.current;
+      const finding = current.findings.find((f) => f.id === findingId);
+      if (!finding) return;
+      cancelHold();
+      const committed = effectiveDraft(localRef.current, current, finding);
+      const prev = textDraftsRef.current[findingId];
+      textDraftsRef.current[findingId] = {
+        ...(prev && prev.revision === finding.revision ? prev : {}),
+        revision: finding.revision,
+        commentBody: body,
+      };
+      scheduleFindingSave(findingId);
+      const blankChanged =
+        (committed.comment.body.trim().length === 0) !==
+        (body.trim().length === 0);
+      const editedChanged =
+        (committed.comment.body !== finding.comment.body) !==
+        (body !== finding.comment.body);
+      if (blankChanged || editedChanged) {
+        syncTextDrafts();
+      }
+    },
+    [cancelHold, scheduleFindingSave, syncTextDrafts],
   );
 
   /** Saves the envelope as the card shows it now. */
@@ -543,10 +605,22 @@ export function PrReviewForm({
     if (patch.event !== undefined) {
       eventEditRef.current = patch.event;
       setEventEdit(patch.event);
+      if (summaryEditRef.current !== summaryEdit)
+        setSummaryEdit(summaryEditRef.current);
     }
     if (patch.summary !== undefined) {
+      const prevSummary = envelopeOf(
+        sessionRef.current,
+        eventEditRef.current,
+        summaryEdit,
+      ).summary;
       summaryEditRef.current = patch.summary;
-      setSummaryEdit(patch.summary);
+      const emptyChanged =
+        (prevSummary.trim().length === 0) !==
+        (patch.summary.trim().length === 0);
+      if (patch.event !== undefined || emptyChanged) {
+        setSummaryEdit(patch.summary);
+      }
     }
     if (patch.event === undefined && patch.summary !== undefined) {
       if (envelopeTimer.current !== null)
@@ -567,7 +641,7 @@ export function PrReviewForm({
 
   const select = useCallback(
     (next: ReviewStep) => {
-      syncFeedbackDrafts();
+      syncTextDrafts();
       if (advanceTimer.current !== null) {
         window.clearTimeout(advanceTimer.current);
         advanceTimer.current = null;
@@ -580,7 +654,7 @@ export function PrReviewForm({
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
       else if (inlineRef.current) onStepChangeRef.current?.();
     },
-    [syncFeedbackDrafts],
+    [syncTextDrafts],
   );
 
   // A finding id that vanished (a revised session) falls back to the first.
@@ -649,7 +723,7 @@ export function PrReviewForm({
     options: { advance: boolean },
   ) => {
     if (!current || busy) return;
-    const draft = drafts[current.id]!;
+    const draft = readDraft(current);
     if (
       decision === "post" &&
       (isWithdrawn(current, draft) ||
@@ -710,7 +784,7 @@ export function PrReviewForm({
       true,
     );
     if (!next) return;
-    const syncedLocal = syncFeedbackDrafts();
+    const syncedLocal = syncTextDrafts();
     setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
     const decided = draftsFor(syncedLocal, session);
     if (send) sendDiscuss(decided);
@@ -785,7 +859,12 @@ export function PrReviewForm({
     !hold;
 
   const startSubmit = () => {
-    const syncedDrafts = draftsFor(syncFeedbackDrafts(), session);
+    const syncedDrafts = draftsFor(syncTextDrafts(), session);
+    const latestEnvelope = envelopeOf(
+      sessionRef.current,
+      eventEditRef.current,
+      summaryEditRef.current,
+    );
     if (hasNotes) {
       sendDiscuss(syncedDrafts);
       return;
@@ -795,7 +874,7 @@ export function PrReviewForm({
     if (envelopeTimer.current !== null) saveEnvelope();
     const next = {
       remaining: UNDO_SECONDS,
-      response: buildSubmitResponse(session, syncedDrafts, envelope),
+      response: buildSubmitResponse(session, syncedDrafts, latestEnvelope),
     };
     holdRef.current = next;
     setHold(next);
@@ -917,6 +996,7 @@ export function PrReviewForm({
     : "preview";
   const setCommentView = (view: CommentView) => {
     if (!current) return;
+    syncTextDrafts();
     setCommentViews((prev) => ({ ...prev, [current.id]: view }));
   };
   const adjustAnchor = (direction: AnchorMove) => {
@@ -1289,7 +1369,10 @@ export function PrReviewForm({
           envelope={envelope}
           onEnvelope={updateEnvelope}
           summaryView={summaryView}
-          onSummaryView={setSummaryView}
+          onSummaryView={(view) => {
+            syncTextDrafts();
+            setSummaryView(view);
+          }}
           unverified={unverified}
           postProblems={postProblems}
           onAskVerify={askVerify}
@@ -1335,6 +1418,7 @@ export function PrReviewForm({
         commentView={commentView}
         onCommentView={setCommentView}
         onComment={setComment}
+        onCommentBody={(body) => updateCommentBody(current.id, body)}
         onRecheck={(note) => openNote(note)}
         onRestore={() =>
           updateDraft(
@@ -1361,7 +1445,7 @@ export function PrReviewForm({
           onSave: () => saveNote(false),
           onSend: () => saveNote(true),
           onClose: () => {
-            syncFeedbackDrafts();
+            syncTextDrafts();
             setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
           },
         }}

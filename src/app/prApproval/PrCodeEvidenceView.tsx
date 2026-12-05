@@ -3,6 +3,7 @@
  * inside the pull request review card so a reviewer can verify the description
  * against the actual branch changes.
  */
+import { memo } from "react";
 import { cn } from "@/lib/utils";
 import type {
   PrApprovalDraft,
@@ -35,7 +36,11 @@ const STATUS_BADGE: Record<
   },
 };
 
-export function PrCodeEvidenceView({ pr }: { pr: PrApprovalDraft }) {
+export const PrCodeEvidenceView = memo(function PrCodeEvidenceView({
+  pr,
+}: {
+  pr: PrApprovalDraft;
+}) {
   const commits = pr.commits ?? [];
   const files = pr.files ?? [];
   const stats = pr.stats;
@@ -160,4 +165,4 @@ export function PrCodeEvidenceView({ pr }: { pr: PrApprovalDraft }) {
       ) : null}
     </div>
   );
-}
+});

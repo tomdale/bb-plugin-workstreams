@@ -22,6 +22,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { DraftTextarea } from "../../DraftTextarea.tsx";
 import {
   ACCENT,
   RecapSummary,
@@ -583,7 +584,7 @@ export function Composer({
   const ready = text.trim().length > 0;
   return (
     <div className="mt-3 rounded-[10px] border border-border bg-foreground/[0.03] pb-2 pl-6 pr-3 pt-3 transition-colors focus-within:border-foreground/25">
-      <textarea
+      <DraftTextarea
         ref={ref}
         rows={2}
         value={text}

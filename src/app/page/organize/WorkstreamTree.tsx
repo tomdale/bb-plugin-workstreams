@@ -21,6 +21,7 @@ import type { Workstream } from "../../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../../domain/workstreams.ts";
 import { workstreamPath } from "../../../domain/workstream-path.ts";
 import { compareGroupNames } from "../../../domain/group-name-order.ts";
+import { DraftTextarea } from "../../DraftTextarea.tsx";
 import { SelectField } from "../../SelectField.tsx";
 import { ghostButton } from "../controls.ts";
 import {
@@ -390,7 +391,7 @@ function EditWorkstreamDialog({
           </div>
           <label className="block text-xs font-medium">
             Description
-            <textarea
+            <DraftTextarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               maxLength={1000}

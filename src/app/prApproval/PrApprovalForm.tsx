@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -26,6 +27,7 @@ import {
   type PrApprovalDraft,
   type PrApprovalResponse,
 } from "../../server/prApproval/contracts.ts";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
@@ -298,7 +300,7 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
   }, [value]);
   return (
     <div className="group/title relative flex items-start gap-1.5">
-      <textarea
+      <DraftTextarea
         ref={ref}
         aria-label="Pull request title"
         rows={1}
@@ -308,9 +310,14 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
         placeholder="Pull request title"
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        onChange={(event) =>
-          onChange(event.target.value.replace(/[\r\n]+/g, " "))
-        }
+        onChange={(event) => {
+          const node = event.currentTarget;
+          if (!FIELD_SIZING) {
+            node.style.height = "auto";
+            node.style.height = `${node.scrollHeight}px`;
+          }
+          onChange(node.value);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === "Escape") {
             event.preventDefault();
@@ -337,6 +344,14 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
     </div>
   );
 }
+
+const PrBodyPreview = memo(function PrBodyPreview({ body }: { body: string }) {
+  return (
+    <div className="px-3 py-2.5">
+      <Markdown content={body} />
+    </div>
+  );
+});
 
 interface PrApprovalFormProps {
   persistenceKey?: string;
@@ -393,6 +408,63 @@ export function PrApprovalForm({
 
   const latestState = useRef(formState);
   latestState.current = formState;
+  // Keeps in-progress title, body, and feedback typing off React state until a
+  // visible boundary (edited/valid/submittable state, counter, mode switch, or
+  // submit) needs it, so keystrokes do not re-render Markdown or diffs.
+  const pendingTextRef = useRef<{
+    feedback?: string;
+    drafts: Record<string, { title?: string; body?: string }>;
+  }>({ drafts: {} });
+  const persistTimerRef = useRef<number | null>(null);
+
+  const mergePendingText = useCallback(
+    (base: PrApprovalFormState): PrApprovalFormState => {
+      const pending = pendingTextRef.current;
+      const draftEntries = Object.entries(pending.drafts);
+      const hasFeedback =
+        pending.feedback !== undefined && pending.feedback !== base.feedback;
+      if (!hasFeedback && draftEntries.length === 0) return base;
+      let nextDrafts = base.drafts;
+      let draftsChanged = false;
+      for (const [id, patch] of draftEntries) {
+        const pr = pullRequests.find((item) => item.id === id);
+        if (!pr) continue;
+        const prev = draftStateFor(base, pr);
+        const nextTitle = patch.title ?? prev.title;
+        const nextBody = patch.body ?? prev.body;
+        if (nextTitle === prev.title && nextBody === prev.body) continue;
+        if (!draftsChanged) nextDrafts = { ...nextDrafts };
+        nextDrafts[id] = { ...prev, title: nextTitle, body: nextBody };
+        draftsChanged = true;
+      }
+      if (!hasFeedback && !draftsChanged) return base;
+      return {
+        ...base,
+        ...(hasFeedback ? { feedback: pending.feedback! } : {}),
+        ...(draftsChanged ? { drafts: nextDrafts } : {}),
+      };
+    },
+    [pullRequests],
+  );
+
+  const syncPendingText = useCallback(() => {
+    const merged = mergePendingText(latestState.current);
+    pendingTextRef.current = { drafts: {} };
+    if (merged !== latestState.current) {
+      latestState.current = merged;
+      setFormState(merged);
+    }
+    return merged;
+  }, [mergePendingText]);
+
+  const setExpandedSynced = useCallback(
+    (value: boolean) => {
+      syncPendingText();
+      setExpanded(value);
+    },
+    [syncPendingText],
+  );
+
   const persist = useCallback(
     (state: PrApprovalFormState) => {
       if (!storageKey) return;
@@ -407,12 +479,26 @@ export function PrApprovalForm({
     },
     [storageKey, pullRequests],
   );
-  useEffect(() => {
+  const schedulePersist = useCallback(() => {
     if (!storageKey) return;
-    const timeout = window.setTimeout(() => persist(formState), 250);
-    return () => window.clearTimeout(timeout);
-  }, [storageKey, formState, persist]);
-  useEffect(() => () => persist(latestState.current), [persist]);
+    if (persistTimerRef.current !== null)
+      window.clearTimeout(persistTimerRef.current);
+    persistTimerRef.current = window.setTimeout(() => {
+      persistTimerRef.current = null;
+      persist(mergePendingText(latestState.current));
+    }, 250);
+  }, [storageKey, persist, mergePendingText]);
+  useEffect(() => {
+    schedulePersist();
+  }, [formState, schedulePersist]);
+  useEffect(
+    () => () => {
+      if (persistTimerRef.current !== null)
+        window.clearTimeout(persistTimerRef.current);
+      persist(mergePendingText(latestState.current));
+    },
+    [persist, mergePendingText],
+  );
   useEffect(() => {
     if (!disabled) setSubmittingKind(null);
   }, [disabled]);
@@ -426,31 +512,101 @@ export function PrApprovalForm({
 
   const selectPr = useCallback(
     (index: number) => {
+      const merged = syncPendingText();
       const clamped = Math.max(0, Math.min(index, pullRequests.length - 1));
       setCurrentIndex(clamped);
       const target = pullRequests[clamped];
-      if (!target) return;
-      setFormState((prev) =>
-        prev.viewed[target.id]
-          ? prev
-          : { ...prev, viewed: { ...prev.viewed, [target.id]: true } },
-      );
+      if (!target || merged.viewed[target.id]) return;
+      const next: PrApprovalFormState = {
+        ...merged,
+        viewed: { ...merged.viewed, [target.id]: true },
+      };
+      latestState.current = next;
+      setFormState(next);
     },
-    [pullRequests],
+    [pullRequests, syncPendingText],
   );
 
   const updateCurrentDraft = useCallback(
     (update: (draft: PrDraftEditState) => PrDraftEditState) => {
       if (!currentPr) return;
-      setFormState((prev) => ({
-        ...prev,
+      const base = mergePendingText(latestState.current);
+      pendingTextRef.current = { drafts: {} };
+      const next = {
+        ...base,
         drafts: {
-          ...prev.drafts,
-          [currentPr.id]: update(draftStateFor(prev, currentPr)),
+          ...base.drafts,
+          [currentPr.id]: update(draftStateFor(base, currentPr)),
         },
-      }));
+      };
+      latestState.current = next;
+      setFormState(next);
     },
-    [currentPr],
+    [currentPr, mergePendingText],
+  );
+
+  const handleTitleDraft = useCallback(
+    (raw: string) => {
+      if (!currentPr) return;
+      const value = raw.replace(/[\r\n]+/g, " ");
+      const prevDraft = draftStateFor(latestState.current, currentPr);
+      pendingTextRef.current.drafts[currentPr.id] = {
+        ...pendingTextRef.current.drafts[currentPr.id],
+        title: value,
+      };
+      schedulePersist();
+      const nextDraft = { ...prevDraft, title: value };
+      const blankChanged =
+        (prevDraft.title.trim().length === 0) !== (value.trim().length === 0);
+      const editedChanged =
+        isPrEdited(currentPr, prevDraft) !== isPrEdited(currentPr, nextDraft);
+      const countVisible =
+        prevDraft.title.length >= TITLE_COUNT_THRESHOLD ||
+        value.length >= TITLE_COUNT_THRESHOLD;
+      if (blankChanged || editedChanged || countVisible || raw !== value) {
+        syncPendingText();
+      }
+    },
+    [currentPr, schedulePersist, syncPendingText],
+  );
+
+  const handleBodyDraft = useCallback(
+    (value: string) => {
+      if (!currentPr) return;
+      const prevDraft = draftStateFor(latestState.current, currentPr);
+      pendingTextRef.current.drafts[currentPr.id] = {
+        ...pendingTextRef.current.drafts[currentPr.id],
+        body: value,
+      };
+      schedulePersist();
+      const nextDraft = { ...prevDraft, body: value };
+      const bodyEditedChanged =
+        (prevDraft.body !== currentPr.body) !== (value !== currentPr.body);
+      const editedChanged =
+        isPrEdited(currentPr, prevDraft) !== isPrEdited(currentPr, nextDraft);
+      if (bodyEditedChanged || editedChanged) {
+        syncPendingText();
+      }
+    },
+    [currentPr, schedulePersist, syncPendingText],
+  );
+
+  const handleFeedbackDraft = useCallback(
+    (value: string) => {
+      const prev = latestState.current;
+      pendingTextRef.current.feedback = value;
+      schedulePersist();
+      const submittableChanged =
+        canSubmitChanges(prev) !==
+        canSubmitChanges({ ...prev, feedback: value });
+      const countVisible =
+        prev.feedback.length >= FEEDBACK_COUNT_THRESHOLD ||
+        value.length >= FEEDBACK_COUNT_THRESHOLD;
+      if (submittableChanged || countVisible) {
+        syncPendingText();
+      }
+    },
+    [schedulePersist, syncPendingText],
   );
 
   const titlesValid = useMemo(
@@ -481,13 +637,17 @@ export function PrApprovalForm({
           sdk.projects.attachments.upload({ projectId, clientFile: file }),
         ),
       );
-      setFormState((prev) => ({
-        ...prev,
+      const base = mergePendingText(latestState.current);
+      pendingTextRef.current = { drafts: {} };
+      const next = {
+        ...base,
         attachments: [
-          ...prev.attachments,
+          ...base.attachments,
           ...uploaded.map((attachment) => ({ ...attachment, projectId })),
         ],
-      }));
+      };
+      latestState.current = next;
+      setFormState(next);
     } catch (uploadError) {
       setAttachmentError(
         uploadError instanceof Error
@@ -501,27 +661,24 @@ export function PrApprovalForm({
   };
 
   const handleApprove = () => {
-    if (disabled || !titlesValid) return;
+    const latest = syncPendingText();
+    if (disabled || !allPrTitlesValid(pullRequests, latest)) return;
     setExpanded(false);
     setSubmittingKind("approved");
     onSubmit(
-      buildPrApprovalResponse(
-        pullRequests,
-        formState,
-        "approved",
-        currentPr?.id,
-      ),
+      buildPrApprovalResponse(pullRequests, latest, "approved", currentPr?.id),
     );
   };
 
   const handleSendChanges = () => {
-    if (disabled || !changesSubmittable) return;
+    const latest = syncPendingText();
+    if (disabled || !canSubmitChanges(latest)) return;
     setExpanded(false);
     setSubmittingKind("changes_requested");
     onSubmit(
       buildPrApprovalResponse(
         pullRequests,
-        formState,
+        latest,
         "changes_requested",
         currentPr?.id,
       ),
@@ -529,8 +686,18 @@ export function PrApprovalForm({
   };
 
   const openRequestChanges = () => {
-    setFormState((prev) => ({ ...prev, requestingChanges: true }));
+    const base = syncPendingText();
+    const next = { ...base, requestingChanges: true };
+    latestState.current = next;
+    setFormState(next);
     requestAnimationFrame(() => feedbackRef.current?.focus());
+  };
+
+  const closeRequestChanges = () => {
+    const base = syncPendingText();
+    const next = { ...base, requestingChanges: false };
+    latestState.current = next;
+    setFormState(next);
   };
 
   const openBodyEdit = () => {
@@ -542,7 +709,7 @@ export function PrApprovalForm({
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      setFormState((prev) => ({ ...prev, requestingChanges: false }));
+      closeRequestChanges();
       return;
     }
     if (
@@ -672,7 +839,7 @@ export function PrApprovalForm({
           type="button"
           variant="ghost"
           size="sm"
-          onClick={() => setExpanded(!inDialog)}
+          onClick={() => setExpandedSynced(!inDialog)}
           className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
         >
           {inDialog ? "Collapse" : "Expand"}
@@ -714,9 +881,7 @@ export function PrApprovalForm({
             key={currentPr.id}
             value={currentDraft.title}
             disabled={disabled}
-            onChange={(title) =>
-              updateCurrentDraft((draft) => ({ ...draft, title }))
-            }
+            onChange={handleTitleDraft}
           />
           {currentTitleBlank ? (
             <p role="alert" className="mt-1 text-xs text-(--ws-failed-text)">
@@ -1069,9 +1234,7 @@ export function PrApprovalForm({
               <PrDiffView {...diffTarget} />
             ) : activeMode === "preview" ? (
               currentDraft.body.trim().length > 0 ? (
-                <div className="px-3 py-2.5">
-                  <Markdown content={currentDraft.body} />
-                </div>
+                <PrBodyPreview body={currentDraft.body} />
               ) : (
                 <div className="flex items-center justify-between gap-3 px-3 py-3 text-[13px] text-muted-foreground">
                   <span>No description.</span>
@@ -1088,19 +1251,15 @@ export function PrApprovalForm({
                 </div>
               )
             ) : (
-              <textarea
+              <DraftTextarea
+                key={currentPr.id}
                 ref={bodyEditorRef}
                 aria-label="Pull request description markdown"
                 value={currentDraft.body}
                 disabled={disabled}
                 maxLength={MAX_PR_BODY_LENGTH}
                 placeholder="Write the pull request description in Markdown…"
-                onChange={(event) =>
-                  updateCurrentDraft((draft) => ({
-                    ...draft,
-                    body: event.target.value,
-                  }))
-                }
+                onChange={(event) => handleBodyDraft(event.target.value)}
                 className={cn(
                   "block w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
                   inDialog ? "h-full min-h-64" : "min-h-40",
@@ -1129,12 +1288,15 @@ export function PrApprovalForm({
                     type="button"
                     role="radio"
                     aria-checked={formState.feedbackScope === "current"}
-                    onClick={() =>
-                      setFormState((prev) => ({
-                        ...prev,
-                        feedbackScope: "current",
-                      }))
-                    }
+                    onClick={() => {
+                      const base = syncPendingText();
+                      const next = {
+                        ...base,
+                        feedbackScope: "current" as const,
+                      };
+                      latestState.current = next;
+                      setFormState(next);
+                    }}
                     className={cn(
                       "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
                       formState.feedbackScope === "current"
@@ -1148,12 +1310,15 @@ export function PrApprovalForm({
                     type="button"
                     role="radio"
                     aria-checked={formState.feedbackScope === "stack"}
-                    onClick={() =>
-                      setFormState((prev) => ({
-                        ...prev,
-                        feedbackScope: "stack",
-                      }))
-                    }
+                    onClick={() => {
+                      const base = syncPendingText();
+                      const next = {
+                        ...base,
+                        feedbackScope: "stack" as const,
+                      };
+                      latestState.current = next;
+                      setFormState(next);
+                    }}
                     className={cn(
                       "cursor-pointer rounded-sm px-2 py-0.5 font-medium transition-colors",
                       formState.feedbackScope === "stack"
@@ -1176,7 +1341,7 @@ export function PrApprovalForm({
                 void attachFiles(Array.from(event.currentTarget.files ?? []))
               }
             />
-            <textarea
+            <DraftTextarea
               ref={feedbackRef}
               aria-label="Requested changes"
               rows={2}
@@ -1184,12 +1349,7 @@ export function PrApprovalForm({
               disabled={disabled}
               maxLength={MAX_PR_FEEDBACK_LENGTH}
               placeholder="Describe the changes you want, or paste an image…"
-              onChange={(event) =>
-                setFormState((prev) => ({
-                  ...prev,
-                  feedback: event.target.value,
-                }))
-              }
+              onChange={(event) => handleFeedbackDraft(event.target.value)}
               onPaste={(event) => {
                 const files = Array.from(event.clipboardData.files);
                 if (files.length > 0) {
@@ -1223,16 +1383,19 @@ export function PrApprovalForm({
                     <button
                       type="button"
                       aria-label={`Remove ${attachment.name ?? "attachment"}`}
-                      onClick={() =>
-                        setFormState((prev) => ({
-                          ...prev,
-                          attachments: prev.attachments.filter(
+                      onClick={() => {
+                        const base = syncPendingText();
+                        const next = {
+                          ...base,
+                          attachments: base.attachments.filter(
                             (item) =>
                               item.path !== attachment.path ||
                               item.projectId !== attachment.projectId,
                           ),
-                        }))
-                      }
+                        };
+                        latestState.current = next;
+                        setFormState(next);
+                      }}
                       className="rounded-sm text-muted-foreground hover:text-foreground"
                     >
                       <Icon name="Close" className="size-3" aria-hidden />
@@ -1325,12 +1488,7 @@ export function PrApprovalForm({
                 variant="outline"
                 className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
                 disabled={disabled}
-                onClick={() =>
-                  setFormState((prev) => ({
-                    ...prev,
-                    requestingChanges: false,
-                  }))
-                }
+                onClick={closeRequestChanges}
               >
                 Back
               </Button>
@@ -1423,7 +1581,7 @@ export function PrApprovalForm({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setExpanded(false)}
+            onClick={() => setExpandedSynced(false)}
           >
             Return to card
           </Button>
@@ -1432,7 +1590,7 @@ export function PrApprovalForm({
         renderSurface(false)
       )}
 
-      <Dialog open={expanded} onOpenChange={setExpanded}>
+      <Dialog open={expanded} onOpenChange={setExpandedSynced}>
         <DialogContent
           hideCloseButton
           aria-describedby={undefined}

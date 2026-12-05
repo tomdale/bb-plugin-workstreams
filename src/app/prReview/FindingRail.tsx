@@ -5,7 +5,7 @@
  * muted undecided, and the wide bar the finding on screen. While findings
  * stream in, the slots still to come pulse softly.
  */
-import type { KeyboardEvent } from "react";
+import { memo, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type {
@@ -95,7 +95,7 @@ export interface FindingRailProps {
 }
 
 /** The card's compact progress rail. */
-export function FindingRail({
+export const FindingRail = memo(function FindingRail({
   session,
   drafts,
   step,
@@ -222,7 +222,7 @@ export function FindingRail({
       </div>
     </div>
   );
-}
+});
 
 const SHORT_DECISION: Partial<Record<Mark, string>> = {
   post: "Approved",

@@ -21,6 +21,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import {
   MAX_DISCUSS_FEEDBACK_LENGTH,
@@ -141,7 +142,7 @@ function NoteDrawer({
           />
         ) : null}
       </div>
-      <textarea
+      <DraftTextarea
         ref={noteRef}
         aria-label="Note to the agent"
         rows={2}
@@ -278,6 +279,7 @@ export interface FindingStepProps {
   commentView: CommentView;
   onCommentView: (view: CommentView) => void;
   onComment: (comment: PrReviewComment) => void;
+  onCommentBody?: (body: string) => void;
   onRecheck: (note: string) => void;
   onRestore: () => void;
   note: NoteDrawerProps;
@@ -409,6 +411,7 @@ export function FindingStep({
   commentView,
   onCommentView,
   onComment,
+  onCommentBody,
   onRecheck,
   onRestore,
   note,
@@ -592,6 +595,7 @@ export function FindingStep({
                 view={commentView}
                 onViewChange={onCommentView}
                 onChange={onComment}
+                onBodyChange={onCommentBody}
                 onRecheck={onRecheck}
                 textareaRef={commentRef}
                 tall={tall}

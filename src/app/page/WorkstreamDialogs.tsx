@@ -14,6 +14,7 @@ import type { RpcContract } from "../../server/contract.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../domain/workstreams.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { SelectField } from "../SelectField.tsx";
 
 /** A dialog field's select, as tall as its inputs. */
@@ -129,7 +130,7 @@ export function CreateWorkstreamDialog({
             <label className="text-xs font-medium text-foreground">
               Description
             </label>
-            <textarea
+            <DraftTextarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What belongs here"

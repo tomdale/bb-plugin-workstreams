@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Profiler } from "react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -434,5 +435,50 @@ describe("PrApprovalForm", () => {
     expect(evidence?.textContent).toContain("feat: add evidence");
     expect(evidence?.textContent).toContain("src/a.ts");
     expect(evidence?.textContent).toContain("src/b.ts");
+  });
+
+  it("keeps Requested changes typing off parent form re-renders while preserving submission", () => {
+    const onSubmit = vi.fn();
+    let commits = 0;
+    function ProfiledApproval() {
+      return (
+        <Profiler
+          id="pr-approval"
+          onRender={(_id, phase) => {
+            if (phase !== "mount") commits += 1;
+          }}
+        >
+          <PrApprovalForm
+            pullRequests={[singlePr]}
+            disabled={false}
+            cancelDisabled={false}
+            onSubmit={onSubmit}
+            onCancel={vi.fn()}
+          />
+        </Profiler>
+      );
+    }
+    const view = renderSlot({ component: ProfiledApproval }, {});
+    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
+    const field = view.getByLabelText(
+      "Requested changes",
+    ) as HTMLTextAreaElement;
+    // First non-empty char flips Send changes from disabled to enabled.
+    fireEvent.change(field, { target: { value: "C" } });
+    commits = 0;
+
+    const text = "Clarify the rollout plan and add a test.";
+    for (let i = 2; i <= text.length; i += 1) {
+      fireEvent.change(field, { target: { value: text.slice(0, i) } });
+    }
+    expect(commits).toBe(0);
+
+    fireEvent.click(view.getByRole("button", { name: "Send changes" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        decision: "changes_requested",
+        feedback: text,
+      }),
+    );
   });
 });

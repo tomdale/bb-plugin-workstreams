@@ -11,7 +11,7 @@ import {
   experimental_SourceCode as SourceCode,
 } from "@get-bb/plugin-sdk/app";
 import type { InteractionArtifact } from "../../server/questions/contracts.ts";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
@@ -96,7 +96,7 @@ const NAV_BUTTON_CLASS =
  * not contain overscroll: a wheel at either end, or over content that fits,
  * scrolls the card.
  */
-export function QuestionArtifacts({
+export const QuestionArtifacts = memo(function QuestionArtifacts({
   artifacts,
   className,
 }: {
@@ -189,7 +189,7 @@ export function QuestionArtifacts({
       </div>
     </section>
   );
-}
+});
 
 /**
  * The panel's height bounds. At most `24rem` (less on a short viewport) so a
