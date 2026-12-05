@@ -17,6 +17,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -60,6 +61,7 @@ import {
   extractRichTextCommitShas,
   firstFileMentionIndices,
 } from "../../domain/postTurn/fileDiffs.ts";
+import { extractDocumentPullRequests } from "../../domain/postTurn/documentPullRequests.ts";
 import {
   parseGitHubMarkdown,
   type GitHubBlock,
@@ -83,6 +85,7 @@ import {
 import {
   exactPullRequestMention,
   isPullRequestRefLabel,
+  mergePullRequestReferences,
   parseExactPullRequestReferenceUrl,
   pullRequestDisplayParts,
   splitPullRequestMentions,
@@ -337,7 +340,7 @@ function InlineUrlLink({ url, label }: { url: string; label: string }) {
   return <PlainExternalUrlLink url={url} label={label} />;
 }
 
-const BARE_URL = /https?:\/\/[^\s<>()]+/g;
+const BARE_URL = /https?:\/\/[^\s<>()|"'`]+/g;
 const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
 
 function splitBareUrls(text: string): (string | { url: string })[] {
@@ -3705,8 +3708,38 @@ export function DocumentView({
   showVerdict?: boolean;
   plan?: PlanControls;
 }) {
-  if (isBriefDocument(document))
-    return (
+  const interactions = useContext(DocumentInteractionsContext);
+  const documentPrs = useMemo(
+    () => extractDocumentPullRequests(document),
+    [document],
+  );
+  const augmentedInteractions = useMemo<DocumentInteractions | null>(() => {
+    if (documentPrs.length === 0) return null;
+    const existingScoped = interactions?.prLookup?.scoped;
+    if (existingScoped?.length) {
+      const existingUrls = new Set(
+        existingScoped.map((pr) => pr.url.toLowerCase()),
+      );
+      if (documentPrs.every((pr) => existingUrls.has(pr.url.toLowerCase()))) {
+        return null;
+      }
+    }
+    const mergedScoped = mergePullRequestReferences(
+      existingScoped,
+      documentPrs,
+    );
+    return {
+      ...interactions,
+      prLookup: {
+        ...(interactions?.prLookup ?? {}),
+        scoped: mergedScoped,
+      },
+    };
+  }, [interactions, documentPrs]);
+
+  let content: ReactNode;
+  if (isBriefDocument(document)) {
+    content = (
       <BriefView
         document={document}
         workstream={workstream}
@@ -3714,8 +3747,8 @@ export function DocumentView({
         showVerdict={showVerdict}
       />
     );
-  if (isPlanDocument(document))
-    return (
+  } else if (isPlanDocument(document)) {
+    content = (
       <PlanView
         plan={document.plan}
         workstream={workstream}
@@ -3724,31 +3757,40 @@ export function DocumentView({
         controls={plan}
       />
     );
-  const style = (
-    workstream?.color ? workstreamColorStyle(workstream.color) : {}
-  ) as CSSProperties;
-  return (
-    <section
-      data-ws-document=""
-      style={style}
-      className="min-w-0 text-[13px] leading-[21px] text-foreground"
-    >
-      <header className="flex min-w-0 items-center gap-3 pb-2">
-        <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
-          {workstream?.name}
-        </span>
-        <div className="flex shrink-0 items-center gap-1">
-          {original ? <HeaderAction action={original} /> : null}
-          <CopyButton copy={copy} />
-        </div>
-      </header>
-      <div
-        data-doc-body=""
-        className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
+  } else {
+    const style = (
+      workstream?.color ? workstreamColorStyle(workstream.color) : {}
+    ) as CSSProperties;
+    content = (
+      <section
+        data-ws-document=""
+        style={style}
+        className="min-w-0 text-[13px] leading-[21px] text-foreground"
       >
-        <Blocks blocks={document.blocks} path="blocks" depth={0} />
-        <DocumentTrailingCommits />
-      </div>
-    </section>
+        <header className="flex min-w-0 items-center gap-3 pb-2">
+          <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
+            {workstream?.name}
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {original ? <HeaderAction action={original} /> : null}
+            <CopyButton copy={copy} />
+          </div>
+        </header>
+        <div
+          data-doc-body=""
+          className="@container/doc flex min-w-0 flex-col gap-3 rounded-lg bg-surface-raised px-4 py-3.5 [overflow-wrap:break-word]" /* slop-ok: 1 Tom approved the filled, borderless document surface */
+        >
+          <Blocks blocks={document.blocks} path="blocks" depth={0} />
+          <DocumentTrailingCommits />
+        </div>
+      </section>
+    );
+  }
+
+  const effectiveInteractions = augmentedInteractions ?? interactions;
+  return (
+    <DocumentInteractionsContext.Provider value={effectiveInteractions}>
+      {content}
+    </DocumentInteractionsContext.Provider>
   );
 }

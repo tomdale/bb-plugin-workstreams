@@ -191,7 +191,7 @@ function parseJson(raw: string): { ok: true; value: unknown } | { ok: false } {
 function collectKnownPullRequests(
   input: Pick<
     PresentationInput,
-    "pullRequests" | "recap" | "response" | "userPrompt"
+    "pullRequests" | "recap" | "recentRequests" | "response" | "userPrompt"
   >,
 ): PullRequestReference[] {
   const seen = new Map<string, PullRequestReference>();
@@ -227,9 +227,22 @@ function collectKnownPullRequests(
       });
     }
   }
+  if (input.recap) {
+    for (const line of [
+      input.recap.headline,
+      ...input.recap.latest,
+      ...input.recap.review,
+      ...input.recap.unblock,
+    ]) {
+      for (const pr of extractPullRequestUrls(line)) add(pr);
+    }
+  }
   for (const pr of extractPullRequestUrls(input.response)) add(pr);
   if (input.userPrompt) {
     for (const pr of extractPullRequestUrls(input.userPrompt)) add(pr);
+  }
+  for (const request of input.recentRequests ?? []) {
+    for (const pr of extractPullRequestUrls(request)) add(pr);
   }
   return [...seen.values()];
 }

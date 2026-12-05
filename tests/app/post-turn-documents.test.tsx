@@ -4,10 +4,12 @@ import {
   act,
   cleanup,
   fireEvent,
+  render,
   screen,
   waitFor,
 } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { DocumentView } from "../../src/app/postTurn/DocumentView.tsx";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
 import { useRegisterThreadPanel } from "../../src/app/commit/panel.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
@@ -2290,6 +2292,155 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       method: "openUrl",
       url: "https://github.com/acme/web/pull/42",
     });
+  });
+
+  it("renders shorthand PR mentions as PR chips for untracked PRs using document artifacts and sibling turn briefs", async () => {
+    const target1 = row(T1);
+    const target2 = row(T2);
+    const firstBrief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        state: "review",
+        headline: "Tunnel proxy check has a failing lint job",
+      },
+      lead: "PR #3215 changes proxy reuse to account for protection exceptions, but it is not ready to approve.",
+      modules: [
+        {
+          type: "findings",
+          title: "Blocking findings",
+          items: [
+            {
+              kind: "bug",
+              summary: "Replacement leaves an exposure window.",
+              sources: [
+                {
+                  url: "https://github.com/acme/service/pull/3215#discussion_r4661591276",
+                  label: "Security review comment",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "review",
+          items: [
+            "Decide whether to post a GitHub review requesting changes on service#3215",
+          ],
+        },
+      ],
+      artifacts: [
+        {
+          label: "acme/service#3215",
+          url: "https://github.com/acme/service/pull/3215",
+        },
+      ],
+    };
+    const secondBrief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Posted Slack reply" },
+      lead: "Flagged both blockers for PR #3215.",
+      modules: [
+        {
+          type: "rows",
+          title: "Status",
+          items: [{ label: "Review", text: "No GitHub review posted yet." }],
+        },
+      ],
+    };
+
+    const presentations = vi.fn(async ({ threadId }: { threadId: string }) => ({
+      enabled: true,
+      items:
+        threadId === "thr_a"
+          ? [
+              { messageId: T1, document: firstBrief, workstream: null },
+              { messageId: T2, document: secondBrief, workstream: null },
+            ]
+          : [],
+    }));
+    const pullRequests = vi.fn(async () => ({ items: [] }));
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        openUrl: () => true,
+        rpc: { presentations, pullRequests } as never,
+      },
+    );
+
+    await waitFor(() => {
+      expect(
+        target1.querySelector("[data-doc-lead] a.ws-brief-pr-chip"),
+      ).not.toBeNull();
+      expect(
+        target2.querySelector("[data-doc-lead] a.ws-brief-pr-chip"),
+      ).not.toBeNull();
+    });
+
+    const leadChip1 = target1.querySelector<HTMLAnchorElement>(
+      '[data-doc-lead] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+    );
+    expect(leadChip1?.textContent).toBe("service#3215");
+    expect(leadChip1?.getAttribute("href")).toBe(
+      "https://github.com/acme/service/pull/3215",
+    );
+
+    const reviewChip1 = target1.querySelector<HTMLAnchorElement>(
+      '[data-doc-review] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+    );
+    expect(reviewChip1?.textContent).toBe("service#3215");
+
+    // Deep comment link in findings sources stays a normal link, not a PR chip.
+    const commentLink = target1.querySelector<HTMLAnchorElement>(
+      'a[href="https://github.com/acme/service/pull/3215#discussion_r4661591276"]',
+    );
+    expect(commentLink).not.toBeNull();
+    expect(commentLink?.classList.contains("ws-brief-pr-chip")).toBe(false);
+
+    // Follow-up brief on the same thread resolves PR #3215 from Turn 1's document PRs.
+    const leadChip2 = target2.querySelector<HTMLAnchorElement>(
+      '[data-doc-lead] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+    );
+    expect(leadChip2?.textContent).toBe("service#3215");
+  });
+
+  it("resolves shorthand PR mentions in standalone DocumentView from the document's own PR references", () => {
+    const { container } = render(
+      <DocumentView
+        workstream={null}
+        copy={{ label: "Copy", icon: null, onClick: () => {} }}
+        document={{
+          version: 2,
+          kind: "brief",
+          verdict: { headline: "PR #3215 has a failing lint check" },
+          lead: "PR #3215 updates proxy reuse.",
+          modules: [
+            {
+              type: "review",
+              items: ["Request changes on service#3215."],
+            },
+          ],
+          artifacts: [
+            {
+              label: "acme/service#3215",
+              url: "https://github.com/acme/service/pull/3215",
+            },
+          ],
+        }}
+      />,
+    );
+    const chips = container.querySelectorAll(
+      '[data-doc-pr="acme/service#3215"].ws-brief-pr-chip',
+    );
+    // Headline, lead, and review step all resolve to static PR chips.
+    expect(chips.length).toBeGreaterThanOrEqual(3);
+    expect(
+      container.querySelector(
+        '[data-doc-lead] [data-doc-pr="acme/service#3215"]',
+      )?.textContent,
+    ).toBe("service#3215");
   });
 
   it("renders pull_request task-context modules with GitHub PR UI conventions and collapsible long descriptions", async () => {

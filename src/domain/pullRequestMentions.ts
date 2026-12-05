@@ -141,6 +141,43 @@ export function ambiguousShortRepositories(
 }
 
 /**
+ * Parses any full `https` pull request URL (including tab, query, or fragment
+ * variants such as `/files` or `#discussion_r...`) into its canonical PR
+ * reference. Use `parseExactPullRequestReferenceUrl` when deciding whether a
+ * link itself should render as a PR chip rather than keeping descriptive text.
+ */
+export function parsePullRequestReferenceUrl(
+  input: string,
+): PullRequestReference | null {
+  const parsed = parsePullRequestUrl(input);
+  if (!parsed.ok) return null;
+  return {
+    url: parsed.target.url,
+    repository: parsed.target.repository,
+    number: parsed.target.number,
+    ref: formatPullRequestRef(parsed.target.repository, parsed.target.number),
+  };
+}
+
+/**
+ * Merges pull request reference lists, deduplicating by canonical URL
+ * (case-insensitive) while preserving first-seen order.
+ */
+export function mergePullRequestReferences(
+  ...lists: readonly (readonly PullRequestReference[] | undefined)[]
+): PullRequestReference[] {
+  const seen = new Map<string, PullRequestReference>();
+  for (const list of lists) {
+    if (!list) continue;
+    for (const pr of list) {
+      const key = pr.url.toLowerCase();
+      if (!seen.has(key)) seen.set(key, pr);
+    }
+  }
+  return [...seen.values()];
+}
+
+/**
  * Parses a clean pull request reference URL (`https://<host>/<owner>/<repo>/pull/<number>`
  * with optional trailing slash, and no subpath tab, query, or fragment).
  * Deep links to a specific comment (`#discussion_r...`) or tab (`/files`) return
@@ -170,7 +207,7 @@ export function parseExactPullRequestReferenceUrl(
   };
 }
 
-const PR_URL_CANDIDATE = /https:\/\/[^\s<>()]+/gi;
+const PR_URL_CANDIDATE = /https:\/\/[^\s<>()[\]|"'`]+/gi;
 const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
 
 /**

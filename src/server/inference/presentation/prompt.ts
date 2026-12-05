@@ -32,9 +32,11 @@ import { parseInlineMarkdown } from "../../../domain/postTurn/inlineMarkdown.ts"
 import { cleanPullRequestBody } from "../../../domain/postTurn/githubMarkdown.ts";
 import {
   exactPullRequestMention,
+  extractPullRequestUrls,
   formatPullRequestRef,
   isPullRequestRefLabel,
   parseExactPullRequestReferenceUrl,
+  parsePullRequestReferenceUrl,
   splitPullRequestMentions,
   type PullRequestLookupScope,
   type PullRequestReference,
@@ -620,7 +622,7 @@ const optCount = (value: unknown): number | undefined =>
     ? value
     : undefined;
 
-const BARE_URL_RE = /https?:\/\/[^\s<>()]+/g;
+const BARE_URL_RE = /https?:\/\/[^\s<>()|"'`]+/g;
 const TRAILING_URL_PUNCT = /[.,;:!?]+$/;
 
 function canonicalLinkLocation(location: string): string {
@@ -743,9 +745,56 @@ function clipRichText(value: RichText, maxChars: number): RichText {
   return out;
 }
 
+function collectRawEnvelopePullRequests(
+  value: unknown,
+  add: (pr: PullRequestReference) => void,
+): void {
+  if (typeof value === "string") {
+    for (const pr of extractPullRequestUrls(value)) add(pr);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectRawEnvelopePullRequests(item, add);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  const obj = value as Record<string, unknown>;
+  if (obj.type === "pull_request") {
+    const rawUrl = optString(obj.url);
+    const parsed = rawUrl ? parsePullRequestReferenceUrl(rawUrl) : null;
+    if (parsed) {
+      add(parsed);
+    } else {
+      const repo = optString(obj.repository);
+      const num =
+        typeof obj.number === "number" &&
+        Number.isInteger(obj.number) &&
+        obj.number > 0
+          ? obj.number
+          : undefined;
+      if (repo && num !== undefined && rawUrl) {
+        add({
+          url: rawUrl,
+          repository: repo,
+          number: num,
+          ref: formatPullRequestRef(repo, num),
+        });
+      }
+    }
+    return;
+  }
+  for (const [key, entry] of Object.entries(obj)) {
+    // Skip embedded PR description bodies so incidental links inside a PR
+    // description do not pollute the brief's own PR lookup scope.
+    if (key === "body") continue;
+    collectRawEnvelopePullRequests(entry, add);
+  }
+}
+
 function mergeKnownPullRequests(
   known: readonly PullRequestReference[] | undefined,
   recap: PresentationRecap | null | undefined,
+  rawEnvelope?: unknown,
 ): PullRequestReference[] {
   const seen = new Map<string, PullRequestReference>();
   const add = (pr: PullRequestReference) => {
@@ -766,6 +815,9 @@ function mergeKnownPullRequests(
         ),
       });
     }
+  }
+  if (rawEnvelope !== undefined) {
+    collectRawEnvelopePullRequests(rawEnvelope, add);
   }
   return [...seen.values()];
 }
@@ -1539,7 +1591,7 @@ export function normalizePresentationOutput(
     return { kind: "invalid", reason: "Expected a JSON object." };
   const env = raw as Record<string, unknown>;
   if (env.kind === "none") return { kind: "none" };
-  const prs = mergeKnownPullRequests(knownPullRequests, recap);
+  const prs = mergeKnownPullRequests(knownPullRequests, recap, env);
   const parse = (s: string) => parseRichTextWithPrs(s, prs);
   if (env.kind === "brief") {
     if (!env.brief || typeof env.brief !== "object" || Array.isArray(env.brief))

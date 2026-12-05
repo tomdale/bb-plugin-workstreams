@@ -389,4 +389,62 @@ describe("normalizePresentationOutput", () => {
       ]);
     }
   });
+
+  it("canonicalizes shorthand PR mentions using PR URLs present elsewhere in the model envelope", () => {
+    const normalized = normalizePresentationOutput({
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "PR review",
+        verdictHeadline: "PR #3215 has a failing lint check",
+        lead: "PR #3215 updates proxy reuse, and service#3215 needs a formatting fix.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "findings",
+            title: "Blocking findings",
+            ordered: false,
+            items: [
+              {
+                kind: "bug",
+                label: "",
+                summary: "The lint job fails on the new unit test.",
+                glance: "Formatting check failed.",
+                detail: "See the review thread.",
+                action: "Run biome format.",
+                sources: [
+                  {
+                    file: "",
+                    line: 0,
+                    endLine: 0,
+                    url: "https://github.com/acme/service/pull/3215#discussion_r99",
+                    label: "Review comment",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.document.version !== 2) return;
+    const canonicalSpan = {
+      url: "https://github.com/acme/service/pull/3215",
+      label: "acme/service#3215",
+    };
+    expect(valid.document.verdict).toEqual({
+      label: "PR review",
+      headline: [canonicalSpan, " has a failing lint check"],
+    });
+    expect(valid.document.lead).toEqual([
+      canonicalSpan,
+      " updates proxy reuse, and ",
+      canonicalSpan,
+      " needs a formatting fix.",
+    ]);
+  });
 });

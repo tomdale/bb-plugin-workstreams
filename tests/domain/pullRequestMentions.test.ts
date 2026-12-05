@@ -5,12 +5,15 @@ import {
   extractPullRequestUrls,
   formatPullRequestRef,
   isPullRequestRefLabel,
+  mergePullRequestReferences,
   parseExactPullRequestReferenceUrl,
+  parsePullRequestReferenceUrl,
   pullRequestDisplayParts,
   resolvePrimaryPullRequestRepository,
   splitPullRequestMentions,
   type PullRequestReference,
 } from "../../src/domain/pullRequestMentions.ts";
+import { extractDocumentPullRequests } from "../../src/domain/postTurn/documentPullRequests.ts";
 
 const BILLING_PR: PullRequestReference = {
   url: "https://github.com/acme/billing/pull/482",
@@ -83,17 +86,108 @@ describe("parseExactPullRequestReferenceUrl", () => {
   });
 });
 
+describe("parsePullRequestReferenceUrl", () => {
+  it("normalizes exact, tab, query, and comment PR URLs while rejecting issues", () => {
+    expect(
+      parsePullRequestReferenceUrl("https://github.com/acme/billing/pull/482"),
+    ).toEqual(BILLING_PR);
+    expect(
+      parsePullRequestReferenceUrl(
+        "https://github.com/acme/billing/pull/482#discussion_r123",
+      ),
+    ).toEqual(BILLING_PR);
+    expect(
+      parsePullRequestReferenceUrl(
+        "https://github.com/acme/billing/pull/482/files?w=1",
+      ),
+    ).toEqual(BILLING_PR);
+    expect(
+      parsePullRequestReferenceUrl(
+        "https://github.com/acme/billing/issues/482",
+      ),
+    ).toBeNull();
+  });
+});
+
 describe("extractPullRequestUrls", () => {
-  it("extracts and deduplicates PR URLs including tab and fragment links", () => {
+  it("extracts and deduplicates PR URLs including tab, fragment, Slack mrkdwn, and Markdown table links", () => {
     const found = extractPullRequestUrls(
       [
         "See https://github.com/acme/billing/pull/482/files,",
         "and https://github.com/acme/billing/pull/482#issuecomment-1.",
-        "Also https://git.corp.example/team/service/pull/7!",
+        "Slack: <https://github.com/acme/web/pull/42|web#42>.",
+        "Table: |https://git.corp.example/team/service/pull/7|!",
         "Issue https://github.com/acme/billing/issues/999 is not a PR.",
       ].join(" "),
     );
-    expect(found).toEqual([BILLING_PR, GHE_PR]);
+    expect(found).toEqual([BILLING_PR, WEB_PR, GHE_PR]);
+  });
+});
+
+describe("mergePullRequestReferences", () => {
+  it("deduplicates by canonical URL case-insensitively while preserving order", () => {
+    expect(
+      mergePullRequestReferences(
+        [BILLING_PR],
+        undefined,
+        [{ ...BILLING_PR, url: BILLING_PR.url.toUpperCase() }, WEB_PR],
+        [WEB_PR, GHE_PR],
+      ),
+    ).toEqual([BILLING_PR, WEB_PR, GHE_PR]);
+  });
+});
+
+describe("extractDocumentPullRequests", () => {
+  it("collects unique PR references across artifacts, findings sources, pull_request modules, and Slack triggers without reading PR bodies", () => {
+    const found = extractDocumentPullRequests({
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Reviewed tunnel proxy guard" },
+      lead: "PR #482 is blocked on lint.",
+      modules: [
+        {
+          type: "pull_request",
+          repository: "acme/web",
+          number: 42,
+          url: "https://github.com/acme/web/pull/42",
+          title: "Update web proxy",
+          body: "Follow-up to https://github.com/acme/other/pull/999.",
+        },
+        {
+          type: "findings",
+          title: "Blocking findings",
+          items: [
+            {
+              kind: "bug",
+              summary: "Proxy reuse leaks preview",
+              sources: [
+                {
+                  url: "https://github.com/acme/billing/pull/482#discussion_r101",
+                  label: "Security review comment",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "slack",
+          channel: "#reviews",
+          messages: [
+            {
+              author: "alex",
+              text: "Please check <https://git.corp.example/team/service/pull/7|service#7>.",
+            },
+          ],
+        },
+      ],
+      artifacts: [
+        {
+          label: "acme/billing#482",
+          url: "https://github.com/acme/billing/pull/482",
+        },
+      ],
+    });
+    expect(found).toEqual([BILLING_PR, WEB_PR, GHE_PR]);
   });
 });
 

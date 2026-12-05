@@ -1306,4 +1306,56 @@ describe("runPresentation", () => {
       headBranch: "devon/backoff",
     });
   });
+
+  it("resolves shorthand PR mentions from Slack mrkdwn links in userPrompt and recentRequests", async () => {
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "PR review",
+        verdictHeadline: "Proxy reuse check needs formatting and a guard fix",
+        lead: "PR #3215 changes proxy reuse, but service#3215 is not ready to approve.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "review",
+            title: "",
+            items: ["Request changes on service#3215."],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        userPrompt: "Please check this update.",
+        recentRequests: [
+          "Bot tagged you about <https://github.com/acme/service/pull/3215|service#3215>.",
+        ],
+        response: "Found two blockers on PR #3215.",
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    const canonicalSpan = {
+      url: "https://github.com/acme/service/pull/3215",
+      label: "acme/service#3215",
+    };
+    expect(outcome.document.lead).toEqual([
+      canonicalSpan,
+      " changes proxy reuse, but ",
+      canonicalSpan,
+      " is not ready to approve.",
+    ]);
+    expect(outcome.document.modules[0]).toEqual({
+      type: "review",
+      items: [["Request changes on ", canonicalSpan, "."]],
+    });
+  });
 });

@@ -72,12 +72,14 @@ import { MissingBriefDebugBar } from "./MissingBriefDebugBar.tsx";
 import {
   ambiguousShortRepositories,
   formatPullRequestRef,
+  mergePullRequestReferences,
   pullRequestDisplayParts,
   resolvePrimaryPullRequestRepository,
   type PullRequestDisplayOptions,
   type PullRequestLookupScope,
   type PullRequestReference,
 } from "../../domain/pullRequestMentions.ts";
+import { extractDocumentPullRequests } from "../../domain/postTurn/documentPullRequests.ts";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { fileTarget } from "../../domain/recap.ts";
 import { evidenceFilePath } from "./status.tsx";
@@ -237,6 +239,7 @@ type Target = {
   host: HTMLElement;
   anchor: HTMLElement;
   item: Item;
+  threadPrs: readonly PullRequestReference[];
 };
 
 type DebugTarget = {
@@ -256,6 +259,7 @@ type ThreadPresentations = {
   enabled: boolean;
   eligible: boolean;
   items: Map<string, Item>;
+  threadPrs: readonly PullRequestReference[];
   docTurns: ReadonlySet<string>;
   issues: Map<string, PresentationIssue>;
   pendingTurns: ReadonlySet<string>;
@@ -593,6 +597,7 @@ function usePlanControls(item: Item): PlanControls {
 
 function DocumentPanel({
   item,
+  threadPrs,
   row,
   host,
   anchor,
@@ -600,6 +605,7 @@ function DocumentPanel({
   onFreshInlineBrief,
 }: {
   item: Item;
+  threadPrs: readonly PullRequestReference[];
   row: HTMLElement;
   host: HTMLElement;
   anchor: HTMLElement;
@@ -696,12 +702,16 @@ function DocumentPanel({
   const globalPrs = usePullRequestSelector((state) =>
     state.items.map(toPullRequestReference),
   );
+  const effectiveScopedPrs = useMemo(
+    () => mergePullRequestReferences(scopedPrs, threadPrs),
+    [scopedPrs, threadPrs],
+  );
   const prLookup = useMemo<PullRequestLookupScope | undefined>(
     () =>
-      scopedPrs.length > 0 || globalPrs.length > 0
-        ? { scoped: scopedPrs, global: globalPrs }
+      effectiveScopedPrs.length > 0 || globalPrs.length > 0
+        ? { scoped: effectiveScopedPrs, global: globalPrs }
         : undefined,
-    [scopedPrs, globalPrs],
+    [effectiveScopedPrs, globalPrs],
   );
   const workspace = useThreadWorkspace(threadId);
   const files = workspace?.files ?? null;
@@ -711,10 +721,10 @@ function DocumentPanel({
       files?.root,
     ]);
     const ambiguousShortRepos = ambiguousShortRepositories(
-      scopedPrs.length > 0 ? scopedPrs : globalPrs,
+      effectiveScopedPrs.length > 0 ? effectiveScopedPrs : globalPrs,
     );
     return { primaryRepository, ambiguousShortRepos };
-  }, [scopedPrs, globalPrs, files?.root]);
+  }, [scopedPrs, effectiveScopedPrs, globalPrs, files?.root]);
   const openCommit = useMemo<CommitOpener | null>(
     () =>
       environmentId
@@ -989,6 +999,17 @@ function sameItem(a: Item, b: Item): boolean {
   );
 }
 
+function samePullRequestRefs(
+  a: readonly PullRequestReference[],
+  b: readonly PullRequestReference[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.url !== b[i]!.url) return false;
+  }
+  return true;
+}
+
 export function PostTurnDocuments() {
   const rpc = useRpc<RpcContract>();
   const debugUi = useDebugUi();
@@ -1116,6 +1137,7 @@ export function PostTurnDocuments() {
           .then(
             ({ enabled, eligible, items, pendingTurns, checking, issues }) => {
               const byId = new Map<string, Item>();
+              const docPrLists: PullRequestReference[][] = [];
               const docTurns = new Set<string>();
               const briefTurnIds = new Set<string>();
               const briefMessageIds = new Set<string>();
@@ -1136,6 +1158,8 @@ export function PostTurnDocuments() {
                         ? { absorbedMessageIds: entry.absorbedMessageIds }
                         : {}),
                     });
+                    const docPrs = extractDocumentPullRequests(valid.document);
+                    if (docPrs.length > 0) docPrLists.push(docPrs);
                     const parsed = parseAssistantRowId(entry.messageId);
                     if (parsed) docTurns.add(parsed.turnId);
                     if (isBriefDocument(valid.document)) {
@@ -1148,6 +1172,10 @@ export function PostTurnDocuments() {
                   issueById.set(issue.messageId, issue);
                 }
               }
+              const threadPrs =
+                docPrLists.length > 0
+                  ? mergePullRequestReferences(...docPrLists)
+                  : [];
               if (active && lists.get(threadId) === settled) {
                 clearRetry(threadId);
                 setThreadBriefTurns(threadId, enabled ? briefTurnIds : []);
@@ -1171,6 +1199,7 @@ export function PostTurnDocuments() {
                 enabled,
                 eligible: eligible !== false,
                 items: byId,
+                threadPrs,
                 docTurns,
                 issues: issueById,
                 pendingTurns: pendingSet,
@@ -1261,9 +1290,12 @@ export function PostTurnDocuments() {
           return { doc: true, debug: debugChanged };
         }
         const debugCleared = releaseDebug(row);
-        if (sameItem(existing.item, item))
+        if (
+          sameItem(existing.item, item) &&
+          samePullRequestRefs(existing.threadPrs, data.threadPrs)
+        )
           return { doc: false, debug: debugCleared };
-        drawn.set(row, { ...existing, item });
+        drawn.set(row, { ...existing, item, threadPrs: data.threadPrs });
         return { doc: true, debug: debugCleared };
       }
       if (!item) {
@@ -1288,6 +1320,7 @@ export function PostTurnDocuments() {
         host,
         anchor,
         item,
+        threadPrs: data.threadPrs,
       });
       return { doc: true, debug: debugCleared };
     };
@@ -1512,6 +1545,7 @@ export function PostTurnDocuments() {
           <Boundary key={target.key} onError={() => restoreHost(target.host)}>
             <DocumentPanel
               item={target.item}
+              threadPrs={target.threadPrs}
               row={target.row}
               host={target.host}
               anchor={target.anchor}
