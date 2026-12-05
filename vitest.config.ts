@@ -9,6 +9,7 @@ export default defineConfig({
   },
   test: {
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
+    globalSetup: ["tests/ci-browser-setup.ts"],
     setupFiles: ["tests/setup.ts"],
     experimental: { fsModuleCache: true },
     // Each process owns its native modules; VM contexts isolate test globals

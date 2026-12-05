@@ -1,6 +1,7 @@
 node_modules
 dist
 .turbo
+.playwright-browsers
 package-lock.json
 .agents
 stream-deck/*.sdPlugin/bin

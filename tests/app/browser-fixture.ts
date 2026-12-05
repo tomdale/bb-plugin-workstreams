@@ -1,9 +1,46 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { it } from "vitest";
 
+const REPO_ROOT = resolve(__dirname, "../..");
+
+function findRepoPlaywrightChromium(): string | undefined {
+  const browsersDir = join(REPO_ROOT, ".playwright-browsers");
+  if (!existsSync(browsersDir)) return undefined;
+  for (const entry of readdirSync(browsersDir)) {
+    if (!entry.startsWith("chromium-")) continue;
+    const candidates = [
+      join(browsersDir, entry, "chrome-linux64", "chrome"),
+      join(browsersDir, entry, "chrome-linux", "chrome"),
+      join(
+        browsersDir,
+        entry,
+        "chrome-mac-arm64",
+        "Google Chrome for Testing.app",
+        "Contents",
+        "MacOS",
+        "Google Chrome for Testing",
+      ),
+      join(
+        browsersDir,
+        entry,
+        "chrome-mac-x64",
+        "Google Chrome for Testing.app",
+        "Contents",
+        "MacOS",
+        "Google Chrome for Testing",
+      ),
+    ];
+    const found = candidates.find((candidate) => existsSync(candidate));
+    if (found) return found;
+  }
+  return undefined;
+}
+
 const executablePath = [
   process.env.CHROME_PATH,
+  findRepoPlaywrightChromium(),
   chromium.executablePath(),
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ].find((path): path is string => !!path && existsSync(path));
