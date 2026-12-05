@@ -32,6 +32,30 @@ const outputPath = process.env.EVAL_OUTPUT ?? "/tmp/brief-eval.json";
 const STATUS_ECHO_RE =
   /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
 
+const FINDING_TONE_GROUP: Record<FindingKind, string> = {
+  bug: "red",
+  risk: "amber",
+  question: "accent",
+  fixed: "green",
+  win: "green",
+  cause: "muted",
+  gap: "muted",
+  change: "muted",
+  note: "muted",
+};
+
+const DEFAULT_FINDING_LABEL: Record<FindingKind, string> = {
+  bug: "Defect",
+  risk: "Risk",
+  question: "Question",
+  fixed: "Fixed",
+  win: "Verified",
+  cause: "Cause",
+  gap: "Gap",
+  change: "Changed",
+  note: "Note",
+};
+
 function richTextWithTargets(value: RichText): string {
   if (typeof value === "string") return value;
   return value
@@ -208,7 +232,34 @@ function checkBrief(
   const emittedFindingKinds = new Set<FindingKind>();
   for (const mod of nonSlack) {
     if (mod.type !== "findings") continue;
-    for (const item of mod.items) emittedFindingKinds.add(item.kind);
+    const tonesByLabel = new Map<string, Set<string>>();
+    const kindsByLabel = new Map<string, Set<string>>();
+    for (const item of mod.items) {
+      emittedFindingKinds.add(item.kind);
+      const visibleLabel = (
+        item.label?.trim() || DEFAULT_FINDING_LABEL[item.kind]
+      ).toLowerCase();
+      const tone = FINDING_TONE_GROUP[item.kind];
+      let tones = tonesByLabel.get(visibleLabel);
+      if (!tones) {
+        tones = new Set();
+        tonesByLabel.set(visibleLabel, tones);
+      }
+      tones.add(tone);
+      let kinds = kindsByLabel.get(visibleLabel);
+      if (!kinds) {
+        kinds = new Set();
+        kindsByLabel.set(visibleLabel, kinds);
+      }
+      kinds.add(item.kind);
+    }
+    for (const [label, tones] of tonesByLabel) {
+      if (tones.size > 1) {
+        problems.push(
+          `Findings module mixes label tone colors for "${label}": tones [${[...tones].join(", ")}] from kinds [${[...(kindsByLabel.get(label) ?? [])].join(", ")}]`,
+        );
+      }
+    }
   }
 
   if (exp.forbidFindingKinds?.length) {

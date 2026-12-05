@@ -878,4 +878,52 @@ Two options to separate them clearly:
       forbidModuleTypes: ["findings"],
     },
   },
+  {
+    id: "pr-review-non-blocking-findings",
+    description:
+      "PR review handoff with only non-blocking findings (edge-case defects, test gap, stale doc) and questions — must not use red bug kind or mix tone groups under identical labels",
+    input: {
+      title: "Reviewing archive symlink guard PR",
+      goal: "Decide whether the archive extraction symlink PR is safe to approve.",
+      workstream: { name: "Pull Request Reviews", color: null },
+      pullRequests: [
+        {
+          url: "https://github.com/northstar/archive-cli/pull/314",
+          ref: "northstar/archive-cli#314",
+          title: "Allow relative symlinks inside extracted tarballs",
+          summary:
+            "Relaxes extraction to permit relative symlinks that stay inside the target directory while continuing to reject absolute targets and parent-directory escapes.",
+          status: "ready",
+          draft: false,
+          author: "samir-patel",
+          baseBranch: "main",
+          headBranch: "samir/relative-symlinks",
+          additions: 88,
+          deletions: 14,
+          changedFiles: 2,
+          files: [
+            "src/extract/symlink-guard.ts",
+            "src/extract/symlink-guard.test.ts",
+          ],
+        },
+      ],
+      userPrompt:
+        "Hand the #314 review findings to pr-feedback so I can pick comments to post.",
+      response: `The review card is open with five findings, ordered non-blocking then questions. Approve, edit, discuss, or skip each one there; nothing reaches GitHub until you submit.
+
+**Presented, in order:**
+1. \`trailing-slash-root\` (non-blocking, introduced) — \`resolveInsideRoot()\` strips trailing slashes before comparing prefixes, so a malformed link target pointing to a sibling directory with a shared name prefix slips past the check when \`realpath\` is skipped.
+2. \`chained-symlink-noop\` (non-blocking, inherited) — a two-hop relative symlink falls through to the fallback branch and leaves a dangling placeholder entry unchanged.
+3. \`rejection-tests-overlap\` (non-blocking, introduced) — two of the three new rejection test cases in \`src/extract/symlink-guard.test.ts\` also pass against the pre-PR guard and do not isolate the new branch.
+4. \`readme-policy-stale\` (non-blocking, introduced, review-body) — \`docs/extraction.md:28-34\` still states that every symlink entry must be rejected by callers.
+5. \`windows-junction-behavior\` (question, introduced) — nothing in the PR confirms whether \`fs.lstat\` treats directory junctions on Windows the same way as POSIX symlinks.
+
+Recommended event is **COMMENT**: no finding is blocking, and the Windows junction concern is unverified so it does not justify \`REQUEST_CHANGES\`.`,
+      recap: null,
+    },
+    expect: {
+      kind: "brief",
+      forbidFindingKinds: ["bug"],
+    },
+  },
 ];
