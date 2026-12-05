@@ -100,13 +100,13 @@
     /* slop-ok: 1 user requested hover timestamp overlay with edge fade */
     -webkit-mask-image: linear-gradient(
       to right,
-      black calc(100% - 44px),
-      transparent calc(100% - 26px)
+      black calc(100% - 56px),
+      transparent calc(100% - 30px)
     );
     mask-image: linear-gradient(
       to right,
-      black calc(100% - 44px),
-      transparent calc(100% - 26px)
+      black calc(100% - 56px),
+      transparent calc(100% - 30px)
     );
   }
 }
