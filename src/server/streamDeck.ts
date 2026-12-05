@@ -44,6 +44,7 @@ import {
   selectUpNext,
   UP_NEXT_FRESH_WINDOWS,
 } from "../domain/upNext.ts";
+import { computeUpNextPriority } from "../domain/upNextPriority.ts";
 import {
   deriveProtectionTier,
   type StoredUpNextSignals,
@@ -101,13 +102,24 @@ export function streamDeckSnapshot(
   });
   const kindOf = (thread: InventoryThread) =>
     upNextKind(thread, workOf(thread));
-  const protectionOf = inputs.upNext.protectWaiting
+  const protectWaiting = inputs.upNext.protectWaiting;
+  const protectionOf = protectWaiting
     ? (thread: InventoryThread) =>
         deriveProtectionTier(inputs.upNextSignals?.[thread.id], thread, now)
     : undefined;
+  const priorityOf = (thread: InventoryThread) =>
+    computeUpNextPriority({
+      thread,
+      kind: agedKind(thread, kindOf(thread), now),
+      signals: inputs.upNextSignals?.[thread.id],
+      recap: recaps[thread.id],
+      protectWaiting,
+      now,
+    }).raw;
   const selection = selectUpNext(projection, {
     kindOf,
     protectionOf,
+    priorityOf,
     now,
     focused: upNextFocus(
       projection,

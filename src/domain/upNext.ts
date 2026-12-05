@@ -124,9 +124,15 @@ export type UpNextOptions<T extends UpNextThread> = {
    * Optional System 1 handoff protection tier (see `domain/upNextSignals.ts`).
    * Protected threads stay awaiting the user even after BB marks them read,
    * hold a protected slot floor during their grace window, and escalate above
-   * normal LIFO churn (oldest first) once past their grace window.
+   * normal LIFO churn once past their grace window.
    */
   readonly protectionOf?: (thread: T) => UpNextProtectionTier;
+  /**
+   * Optional unified priority score (`computeUpNextPriority(...).raw`) used to
+   * sort threads within each Up Next category (tier) instead of recency alone,
+   * with `latestAttentionAt` breaking ties.
+   */
+  readonly priorityOf?: (thread: T) => number;
   /** The current time, for aging out stale threads (see `agedKind`). */
   readonly now: number;
   /** Focused workstream ids (`ManualOrder.focused`); none, no focus. */
@@ -311,6 +317,7 @@ export function selectUpNext<T extends UpNextThread>(
   const fill = options.fill ?? true;
   const includeWaiting = options.includeWaiting ?? false;
   const protectionOf = options.protectionOf ?? (() => "normal");
+  const priorityOf = options.priorityOf;
   const rawEntries = [
     ...projection.groups,
     projection.other,
@@ -357,6 +364,7 @@ export function selectUpNext<T extends UpNextThread>(
         protection,
         isProtected,
         escalated,
+        priority: priorityOf ? priorityOf(row.thread) : null,
         onYou: waitsOnUser(kind) || isProtected,
         unread: row.thread.isUnread,
         fresh:
@@ -377,14 +385,23 @@ export function selectUpNext<T extends UpNextThread>(
     if (entry.escalated) return 1;
     return 2;
   };
+  const byPriority = (
+    a: (typeof rawEntries)[number],
+    b: (typeof rawEntries)[number],
+  ) =>
+    a.priority !== null && b.priority !== null ? b.priority - a.priority : 0;
   const ranked = [...rawEntries].sort((a, b) => {
     const freshDiff = Number(b.fresh) - Number(a.fresh);
     if (freshDiff !== 0) return freshDiff;
     const groupDiff = rankGroup(a) - rankGroup(b);
     if (groupDiff !== 0) return groupDiff;
-    if (a.escalated && b.escalated) return byProtectionFifo(a, b);
+    if (a.escalated && b.escalated) {
+      return byPriority(a, b) || byProtectionFifo(a, b);
+    }
     const tierDiff = a.tier - b.tier;
     if (tierDiff !== 0) return tierDiff;
+    const priorityDiff = byPriority(a, b);
+    if (priorityDiff !== 0) return priorityDiff;
     if (
       a.isProtected &&
       b.isProtected &&
@@ -459,7 +476,10 @@ export function selectUpNext<T extends UpNextThread>(
     const rescuePool = candidates
       .filter((entry) => !shownSetInit.has(entry) && entry.isProtected)
       .sort(
-        (a, b) => Number(b.fresh) - Number(a.fresh) || byProtectionFifo(a, b),
+        (a, b) =>
+          Number(b.fresh) - Number(a.fresh) ||
+          byPriority(a, b) ||
+          byProtectionFifo(a, b),
       );
     let rescued = 0;
     for (const candidate of rescuePool) {

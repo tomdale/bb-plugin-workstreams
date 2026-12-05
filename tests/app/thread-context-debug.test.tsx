@@ -533,3 +533,52 @@ it("says when a thread has no analysis recorded", async () => {
     );
   });
 });
+
+it("shows Up Next priority score diagnostics and expandable 8-signal breakdown", async () => {
+  const now = Date.now();
+  const slot = await renderSection(
+    true,
+    {
+      ...stateWith("t1"),
+      upNextSignals: {
+        t1: {
+          probs: {
+            reviewingOthersWork: 1,
+            replyOwedToPerson: 0.88,
+            undeliveredHandoff: 0.96,
+            activelyBroken: 0,
+            quickActionRemaining: 0.95,
+            midTaskUnblock: 0,
+            alreadyCompleted: 0,
+            exploratoryOrIterative: 0,
+          },
+          revision: now - 20 * 60_000,
+          at: now - 19 * 60_000,
+          model: "openai/gpt-6-luna-decisions",
+          traceId: "tr_sig1",
+        },
+      },
+    },
+    ThreadInfoDebugSection,
+  );
+  const section = await slot.findByRole("region", {
+    name: "Workstreams debug",
+  });
+  const diag = section.querySelector(
+    "[data-ws-context-debug-entry='Up Next priority']",
+  );
+  expect(diag).not.toBeNull();
+  expect(diag?.textContent).toContain("colleague-waiting");
+
+  const toggle = within(diag as HTMLElement).getByRole("button", {
+    name: /Show all 8 System One signals/,
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(diag?.textContent).toContain("reviewingOthersWork");
+  expect(diag?.textContent).toContain("1.00");
+  expect(
+    within(section).getByRole("button", { name: "Signals trace" }),
+  ).toBeTruthy();
+});

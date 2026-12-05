@@ -1018,4 +1018,26 @@ describe("selectUpNext handoff protection", () => {
     });
     expect(deadline).toBe(base + UP_NEXT_ESCALATION_MS["colleague-waiting"]);
   });
+
+  it("sorts threads within an Up Next category by priorityOf rather than recency alone", () => {
+    // Three unread complete threads inside the same category (Unread Complete):
+    // newest is a low-priority lookup (score 2), oldest is an un-escalated review (score 65).
+    const review = t("ou_rev", base);
+    const feature = t("ou_feat", base + 5 * MIN);
+    const lookup = t("ou_look", base + 9 * MIN);
+    const scores: Record<string, number> = {
+      ou_rev: 65,
+      ou_feat: 12,
+      ou_look: 2,
+    };
+    const projection = projectWorkstreams([review, feature, lookup], sections, {
+      now: base + 10 * MIN,
+    });
+    const selection = selectUpNext(projection, {
+      kindOf,
+      priorityOf: (item) => scores[item.id] ?? 0,
+      now: base + 10 * MIN,
+    });
+    expect(ids(selection.rows)).toEqual(["ou_rev", "ou_feat", "ou_look"]);
+  });
 });

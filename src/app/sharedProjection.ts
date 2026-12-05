@@ -26,10 +26,12 @@ import {
 import type { Recap } from "../domain/recap.ts";
 import { needsYou, upNextKind, workView } from "../domain/status.ts";
 import {
+  agedKind,
   nextUpNextDeadline,
   UP_NEXT_FRESH_WINDOWS,
   type UpNextOptions,
 } from "../domain/upNext.ts";
+import { computeUpNextPriority } from "../domain/upNextPriority.ts";
 import {
   deriveProtectionTier,
   type StoredUpNextSignals,
@@ -192,18 +194,28 @@ export class ProjectionStore {
     )
       return cached.value;
     const protectWaiting = prefs?.protectWaiting ?? true;
+    const kindOf = (thread: PluginSidebarThread) =>
+      upNextKind(
+        thread,
+        workView(thread, analysis[thread.id], recaps[thread.id]),
+      );
     const value: UpNextOptions<PluginSidebarThread> = {
-      kindOf: (thread) =>
-        upNextKind(
-          thread,
-          workView(thread, analysis[thread.id], recaps[thread.id]),
-        ),
+      kindOf,
       ...(protectWaiting
         ? {
             protectionOf: (thread: PluginSidebarThread) =>
               deriveProtectionTier(upNextSignals?.[thread.id], thread, now),
           }
         : {}),
+      priorityOf: (thread: PluginSidebarThread) =>
+        computeUpNextPriority({
+          thread,
+          kind: agedKind(thread, kindOf(thread), now),
+          signals: upNextSignals?.[thread.id],
+          recap: recaps[thread.id],
+          protectWaiting,
+          now,
+        }).raw,
       now,
       shown: prefs?.shown ?? UP_NEXT_SHOWN.fallback,
       unreadFirst: prefs?.unreadFirst ?? true,

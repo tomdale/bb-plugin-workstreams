@@ -15,7 +15,17 @@ import {
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
+import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
+import type { Recap } from "../../domain/recap.ts";
+import { isSnoozed } from "../../domain/snooze.ts";
+import { upNextKind, workView } from "../../domain/status.ts";
+import { agedKind, UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
+import {
+  computeUpNextPriority,
+  describeUpNextCategory,
+  type UpNextPriority,
+} from "../../domain/upNextPriority.ts";
 import {
   classifyUpNextSignals,
   UP_NEXT_SIGNAL_NAMES,
@@ -30,10 +40,12 @@ import type {
   WorkstreamAssignment,
   WorkstreamState,
 } from "../../domain/workstreams.ts";
+import { usePrefsSelector } from "../prefs.ts";
 import {
   useSharedServerStateSelector,
   useThreadRecordSelector,
 } from "../serverState.ts";
+import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { useDebugMode } from "./debug.ts";
 import { analysisSubject } from "./subjects.ts";
@@ -89,18 +101,167 @@ function ProseField({
   );
 }
 
+function formatSignedPoints(points: number): string {
+  const abs = Math.abs(points).toFixed(1);
+  return points > 0 ? `+${abs}` : points < 0 ? `-${abs}` : "0.0";
+}
+
+function UpNextPriorityDiagnostics({
+  priority,
+  category,
+  upNextSignals,
+}: {
+  priority: UpNextPriority | null;
+  category: string | null;
+  upNextSignals: StoredUpNextSignals | undefined;
+}) {
+  const [showAllSignals, setShowAllSignals] = useState(false);
+  if (!priority && !upNextSignals) return null;
+  const clamped =
+    priority !== null &&
+    (priority.raw < 0 || priority.raw > 100) &&
+    Math.abs(priority.raw - priority.score) >= 0.5;
+  const fallbackTier = upNextSignals
+    ? classifyUpNextSignals(upNextSignals.probs)
+    : null;
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
+      data-ws-context-debug-entry="Up Next priority"
+    >
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="text-xs font-medium leading-4 text-muted-foreground">
+          Up Next priority
+        </span>
+        {priority ? (
+          <span className="text-xs font-semibold leading-4 tabular-nums text-foreground">
+            {priority.score}
+            {clamped ? (
+              <span className="ml-1 font-normal text-[11px] text-muted-foreground">
+                (raw {priority.raw.toFixed(1)})
+              </span>
+            ) : null}
+          </span>
+        ) : fallbackTier ? (
+          <span className="text-xs font-medium leading-4 text-foreground">
+            {fallbackTier}
+          </span>
+        ) : null}
+      </div>
+
+      {category || (priority && priority.signalsStatus !== "current") ? (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+          {category ? <span>{category}</span> : null}
+          {priority && priority.signalsStatus !== "current" ? (
+            <span>signals: {priority.signalsStatus}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {priority && priority.factors.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
+          {priority.factors.map((factor) => (
+            <li
+              key={factor.id}
+              className="flex min-w-0 items-baseline justify-between gap-2"
+            >
+              <span className="min-w-0 truncate text-foreground">
+                {factor.label}
+                {factor.detail ? (
+                  <span className="ml-1.5 text-muted-foreground">
+                    {factor.detail}
+                  </span>
+                ) : null}
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 tabular-nums",
+                  factor.points > 0
+                    ? "text-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {formatSignedPoints(factor.points)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {upNextSignals ? (
+        <div className="flex min-w-0 flex-col gap-1 pt-0.5">
+          <button
+            type="button"
+            aria-expanded={showAllSignals}
+            onClick={() => setShowAllSignals((open) => !open)}
+            className="flex w-full cursor-pointer items-baseline justify-between gap-2 text-left text-[11px] leading-4 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <span>
+              {showAllSignals ? "Hide" : "Show"} all 8 System One signals
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {relativeAge(upNextSignals.at, Date.now())}
+            </span>
+          </button>
+          {showAllSignals ? (
+            <ul className="m-0 flex list-none flex-col gap-0.5 rounded border border-border/60 px-2 py-1.5 p-0 text-[11px] leading-4">
+              {UP_NEXT_SIGNAL_NAMES.map((name) => {
+                const value = upNextSignals.probs[name];
+                return (
+                  <li
+                    key={name}
+                    className="flex min-w-0 items-baseline justify-between gap-2"
+                  >
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      {name}
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        value >= 0.7
+                          ? "font-medium text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {value.toFixed(2)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function DebugBody({
   threadId,
   surface,
+  liveThread,
   analysis,
+  recap,
+  hasPendingQuestion,
+  snoozed,
   upNextSignals,
+  protectWaiting,
+  unreadFirst,
+  freshWithinMs,
   assignment,
   tree,
 }: {
   threadId: string;
   surface: "card" | "info";
+  liveThread: PluginSidebarThread | undefined;
   analysis: StoredAnalysis | undefined;
+  recap: Recap | undefined;
+  hasPendingQuestion: boolean;
+  snoozed: boolean;
   upNextSignals: StoredUpNextSignals | undefined;
+  protectWaiting: boolean;
+  unreadFirst: boolean;
+  freshWithinMs: number;
   assignment: WorkstreamAssignment | undefined;
   tree: WorkstreamState | undefined;
 }) {
@@ -127,15 +288,53 @@ function DebugBody({
     Boolean(analysis?.traceId || upNextSignals?.traceId) &&
     useDebugMode("inspect");
   const showDiscuss = Boolean(analysis) && useDebugMode("discuss");
-  const hasFacts = Boolean(analysis || assignment || upNextSignals);
-  const signalTier = upNextSignals
-    ? classifyUpNextSignals(upNextSignals.probs)
-    : null;
-  const topSignals = upNextSignals
-    ? UP_NEXT_SIGNAL_NAMES.filter((name) => upNextSignals.probs[name] >= 0.5)
-        .map((name) => `${name} ${upNextSignals.probs[name].toFixed(2)}`)
-        .join(", ")
-    : "";
+  const now = Date.now();
+  const effectiveThread = liveThread
+    ? hasPendingQuestion
+      ? { ...liveThread, hasPendingInteraction: true }
+      : liveThread
+    : undefined;
+  const liveWork = effectiveThread
+    ? workView(effectiveThread, analysis, recap)
+    : undefined;
+  const liveKind =
+    effectiveThread && liveWork
+      ? agedKind(effectiveThread, upNextKind(effectiveThread, liveWork), now)
+      : null;
+  const priority =
+    effectiveThread && liveKind
+      ? computeUpNextPriority({
+          thread: effectiveThread,
+          kind: liveKind,
+          signals: upNextSignals,
+          recap,
+          protectWaiting,
+          now,
+        })
+      : null;
+  const upNextCategory =
+    effectiveThread && liveKind && priority
+      ? describeUpNextCategory({
+          status: effectiveThread.status,
+          isArchived: effectiveThread.isArchived,
+          isHidden: effectiveThread.isHidden,
+          parentThreadId: effectiveThread.parentThreadId,
+          snoozed,
+          hasPendingInteraction: effectiveThread.hasPendingInteraction,
+          isUnread: effectiveThread.isUnread,
+          kind: liveKind,
+          protection: priority.protection,
+          escalated: priority.escalated,
+          unreadFirst,
+          fresh:
+            freshWithinMs > 0 &&
+            now - effectiveThread.latestAttentionAt <= freshWithinMs,
+          freshWithinMs,
+          latestAttentionAt: effectiveThread.latestAttentionAt,
+          now,
+        })
+      : null;
+  const hasFacts = Boolean(analysis || assignment || upNextSignals || priority);
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
   const hasActions = showInspect || showDiscuss;
 
@@ -258,32 +457,13 @@ function DebugBody({
                 </dd>
               </>
             ) : null}
-            {upNextSignals ? (
-              <>
-                <dt className="ws-debug-label">Up Next</dt>
-                <dd
-                  className="ws-debug-value"
-                  data-ws-context-debug-entry="Up Next"
-                >
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span>
-                      {signalTier}
-                      {upNextSignals.dismissedRevision !== undefined &&
-                      upNextSignals.dismissedRevision !== null &&
-                      upNextSignals.dismissedRevision >= upNextSignals.revision
-                        ? " (dismissed)"
-                        : ""}
-                    </span>
-                    {topSignals ? (
-                      <span className="text-[11px] leading-4 text-muted-foreground">
-                        {topSignals}
-                      </span>
-                    ) : null}
-                  </div>
-                </dd>
-              </>
-            ) : null}
           </dl>
+
+          <UpNextPriorityDiagnostics
+            priority={priority}
+            category={upNextCategory}
+            upNextSignals={upNextSignals}
+          />
 
           {hasProse ? (
             <div className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5">
@@ -349,8 +529,18 @@ function WorkstreamsDebugContent({
   threadId: string;
   surface: "card" | "info";
 }) {
+  const liveThread = useSidebarThread(threadId);
   const analysis = useSharedServerStateSelector(
     (server) => server.analysis[threadId],
+  );
+  const recap = useSharedServerStateSelector(
+    (server) => server.recaps[threadId],
+  );
+  const hasPendingQuestion = useSharedServerStateSelector(
+    (server) => server.pendingQuestions?.includes(threadId) ?? false,
+  );
+  const snooze = useSharedServerStateSelector(
+    (server) => server.snoozes[threadId],
   );
   const upNextSignals = useSharedServerStateSelector(
     (server) => server.upNextSignals?.[threadId],
@@ -360,6 +550,15 @@ function WorkstreamsDebugContent({
     threadId,
     (record) => record.assignment,
   );
+  const protectWaiting = usePrefsSelector(
+    (prefs) => prefs?.upNext.protectWaiting ?? true,
+  );
+  const unreadFirst = usePrefsSelector(
+    (prefs) => prefs?.upNext.unreadFirst ?? true,
+  );
+  const freshWindow = usePrefsSelector(
+    (prefs) => prefs?.upNext.freshWindow ?? "off",
+  );
 
   return (
     <InfoSection label="Workstreams debug">
@@ -367,8 +566,15 @@ function WorkstreamsDebugContent({
         key={threadId}
         threadId={threadId}
         surface={surface}
+        liveThread={liveThread}
         analysis={analysis}
+        recap={recap}
+        hasPendingQuestion={hasPendingQuestion}
+        snoozed={isSnoozed(snooze, Date.now())}
         upNextSignals={upNextSignals}
+        protectWaiting={protectWaiting}
+        unreadFirst={unreadFirst}
+        freshWithinMs={UP_NEXT_FRESH_WINDOWS[freshWindow]}
         assignment={assignment}
         tree={tree}
       />
