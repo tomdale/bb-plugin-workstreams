@@ -89,7 +89,7 @@
     "postbuild": "npm run gallery:build",
     "gallery": "vite --config gallery/vite.config.ts",
     "gallery:build": "GALLERY_PAGE=gallery vite build --config gallery/vite.config.ts && GALLERY_PAGE=sidebar vite build --config gallery/vite.config.ts",
-    "lint": "vitest run tests/app/color-lint.test.ts tests/app/layout-lint.test.ts tests/app/typing-invariants.test.tsx tests/app/icons.test.ts tests/server/usage-instrumentation.test.ts",
+    "lint": "vitest run tests/app/color-lint.test.ts tests/app/layout-lint.test.ts tests/app/typing-invariants.test.tsx tests/app/ui-lint.test.ts tests/app/icons.test.ts tests/domain/architecture-lint.test.ts tests/domain/engines.test.ts tests/server/usage-instrumentation.test.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:benchmark": "node scripts/benchmark-tests.mjs",

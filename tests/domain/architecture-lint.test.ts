@@ -1,0 +1,434 @@
+/**
+ * Static module-boundary and host-subprocess lints across `src/`.
+ *
+ * 1. `src/domain/streamDeck.ts` imports nothing, because `stream-deck/`
+ *    bundles it directly into its own standalone package.
+ * 2. `src/domain/` is pure shared logic: only relative imports inside
+ *    `src/domain/` and `zod` are allowed (no Node built-ins, React, SQLite,
+ *    the BB SDK, `src/app/`, or `src/server/`).
+ * 3. `src/app/` runs in BB's browser renderer: never imports Node built-ins or
+ *    `better-sqlite3`, and runtime (non-type) imports from `src/server/` are
+ *    limited to shared contract and history modules.
+ * 4. `src/server/` runs headless: never imports React, UI libraries, or
+ *    `.tsx` components from `src/app/`.
+ * 5. Host subprocesses in `src/server/` never spawn a shell via `exec` or
+ *    `execSync`, and every file using `node:child_process` sanitizes its
+ *    inherited environment with `experimental_sanitizeInheritedChildProcessEnv`.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, normalize, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(__dirname, "../..");
+const SRC_ROOT = join(ROOT, "src");
+
+interface LintFinding {
+  file: string;
+  line: number;
+  rule: string;
+  snippet: string;
+}
+
+const NODE_BUILTINS = new Set([
+  "assert",
+  "buffer",
+  "child_process",
+  "crypto",
+  "dgram",
+  "dns",
+  "events",
+  "fs",
+  "http",
+  "http2",
+  "https",
+  "module",
+  "net",
+  "os",
+  "path",
+  "perf_hooks",
+  "process",
+  "querystring",
+  "readline",
+  "stream",
+  "string_decoder",
+  "timers",
+  "tls",
+  "tty",
+  "url",
+  "util",
+  "v8",
+  "vm",
+  "worker_threads",
+  "zlib",
+]);
+
+const SHARED_SERVER_CONTRACT =
+  /^src\/server\/.*\/(?:(?:pending-)?contracts|history|pending-snapshot)\.ts$/;
+
+function walkTs(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTs(full));
+    else if (/\.tsx?$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+/** Replaces comments with spaces while keeping line numbers intact. */
+function stripComments(source: string): string {
+  const blank = (text: string) => text.replace(/[^\n]/g, " ");
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, blank)
+    .replace(
+      /(^|[^:"'`\\])\/\/[^\n]*/g,
+      (match, lead: string) => lead + blank(match.slice(lead.length)),
+    );
+}
+
+function lineAt(source: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i += 1) {
+    if (source.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+interface ParsedImport {
+  kind: "import" | "export" | "dynamic" | "require";
+  typeOnly: boolean;
+  specifier: string;
+  line: number;
+}
+
+function parseModuleSpecifiers(source: string): ParsedImport[] {
+  const results: ParsedImport[] = [];
+
+  // Static import / re-export statements with `from "..."`
+  const fromRe =
+    /(?:^|[;\n])\s*(import|export)\s+(type\s+)?[\s\S]*?\bfrom\s+["']([^"']+)["']/g;
+  for (const match of source.matchAll(fromRe)) {
+    const kind = match[1] as "import" | "export";
+    const typeOnly = Boolean(match[2]);
+    const specifier = match[3]!;
+    results.push({
+      kind,
+      typeOnly,
+      specifier,
+      line: lineAt(source, match.index),
+    });
+  }
+
+  // Side-effect imports: `import "..."`
+  const sideEffectRe = /(?:^|[;\n])\s*import\s+["']([^"']+)["']/g;
+  for (const match of source.matchAll(sideEffectRe)) {
+    results.push({
+      kind: "import",
+      typeOnly: false,
+      specifier: match[1]!,
+      line: lineAt(source, match.index),
+    });
+  }
+
+  // Dynamic import("...") and require("...")
+  const dynamicRe = /\b(import|require)\s*\(\s*["']([^"']+)["']\s*\)/g;
+  for (const match of source.matchAll(dynamicRe)) {
+    results.push({
+      kind: match[1] === "import" ? "dynamic" : "require",
+      typeOnly: false,
+      specifier: match[2]!,
+      line: lineAt(source, match.index),
+    });
+  }
+
+  return results;
+}
+
+function resolveRelativeTarget(file: string, specifier: string): string {
+  return normalize(join(dirname(file), specifier)).replace(/\\/g, "/");
+}
+
+function isNodeBuiltin(specifier: string): boolean {
+  if (specifier.startsWith("node:")) return true;
+  const base = specifier.split("/")[0]!;
+  return NODE_BUILTINS.has(base);
+}
+
+function lintStreamDeckSource(file: string, rawSource: string): LintFinding[] {
+  const source = stripComments(rawSource);
+  return parseModuleSpecifiers(source).map((imp) => ({
+    file,
+    line: imp.line,
+    rule: "src/domain/streamDeck.ts must import nothing (bundled standalone by stream-deck/)",
+    snippet: imp.specifier,
+  }));
+}
+
+function lintDomainSource(file: string, rawSource: string): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  for (const imp of parseModuleSpecifiers(source)) {
+    if (imp.specifier.startsWith(".")) {
+      const target = resolveRelativeTarget(file, imp.specifier);
+      if (!target.startsWith("src/domain/")) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/domain/ must not import outside src/domain/",
+          snippet: imp.specifier,
+        });
+      }
+      continue;
+    }
+
+    if (imp.specifier !== "zod") {
+      findings.push({
+        file,
+        line: imp.line,
+        rule: "src/domain/ may only import relative domain modules or zod",
+        snippet: imp.specifier,
+      });
+    }
+  }
+
+  return findings;
+}
+
+function lintAppBoundarySource(file: string, rawSource: string): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  for (const imp of parseModuleSpecifiers(source)) {
+    if (isNodeBuiltin(imp.specifier) || imp.specifier === "better-sqlite3") {
+      findings.push({
+        file,
+        line: imp.line,
+        rule: "src/app/ must not import Node built-ins or native database modules",
+        snippet: imp.specifier,
+      });
+      continue;
+    }
+
+    if (imp.specifier.startsWith(".") && !imp.typeOnly) {
+      const target = resolveRelativeTarget(file, imp.specifier);
+      if (
+        target.startsWith("src/server/") &&
+        !SHARED_SERVER_CONTRACT.test(target)
+      ) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/app/ runtime imports from src/server/ are limited to shared contract/history modules",
+          snippet: imp.specifier,
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
+function lintServerBoundarySource(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+  const imports = parseModuleSpecifiers(source);
+
+  let usesChildProcess = false;
+
+  for (const imp of imports) {
+    if (
+      imp.specifier === "react" ||
+      imp.specifier.startsWith("react/") ||
+      imp.specifier === "react-dom" ||
+      imp.specifier.startsWith("react-dom/") ||
+      imp.specifier.startsWith("@radix-ui/") ||
+      imp.specifier === "sonner"
+    ) {
+      findings.push({
+        file,
+        line: imp.line,
+        rule: "src/server/ must not import React or browser UI libraries",
+        snippet: imp.specifier,
+      });
+      continue;
+    }
+
+    if (imp.specifier.startsWith(".")) {
+      const target = resolveRelativeTarget(file, imp.specifier);
+      if (target.startsWith("src/app/") && target.endsWith(".tsx")) {
+        findings.push({
+          file,
+          line: imp.line,
+          rule: "src/server/ must not import React .tsx modules from src/app/",
+          snippet: imp.specifier,
+        });
+      }
+    }
+
+    if (
+      imp.specifier === "node:child_process" ||
+      imp.specifier === "child_process"
+    ) {
+      usesChildProcess = true;
+    }
+  }
+
+  if (usesChildProcess) {
+    const shellImportRe =
+      /import\s*\{([^}]*)\}\s*from\s*["'](?:node:)?child_process["']/g;
+    for (const match of source.matchAll(shellImportRe)) {
+      const bindings = match[1]!;
+      const bad = /\b(exec|execSync)\b/.exec(bindings);
+      if (bad) {
+        findings.push({
+          file,
+          line: lineAt(source, match.index),
+          rule: "use execFile/execFileSync/spawn instead of shell-spawning exec/execSync",
+          snippet: bad[1]!,
+        });
+      }
+    }
+
+    if (!/\bexperimental_sanitizeInheritedChildProcessEnv\b/.test(source)) {
+      findings.push({
+        file,
+        line: 1,
+        rule: "src/server/ subprocesses must sanitize env with experimental_sanitizeInheritedChildProcessEnv",
+        snippet: "node:child_process",
+      });
+    }
+  }
+
+  return findings;
+}
+
+function formatFinding(f: LintFinding): string {
+  return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
+}
+
+describe("architecture and subprocess lint", () => {
+  it("keeps src/domain/streamDeck.ts completely dependency-free", () => {
+    const file = "src/domain/streamDeck.ts";
+    const source = readFileSync(join(ROOT, file), "utf8");
+    expect(lintStreamDeckSource(file, source).map(formatFinding)).toEqual([]);
+  });
+
+  it("keeps src/domain/ pure (only relative domain modules and zod)", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walkTs(join(SRC_ROOT, "domain"))) {
+      findings.push(
+        ...lintDomainSource(relative(ROOT, full), readFileSync(full, "utf8")),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("keeps src/app/ free of Node built-ins, SQLite, and non-contract server runtime imports", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walkTs(join(SRC_ROOT, "app"))) {
+      findings.push(
+        ...lintAppBoundarySource(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("keeps src/server/ headless and enforces safe sanitized subprocesses", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walkTs(join(SRC_ROOT, "server"))) {
+      findings.push(
+        ...lintServerBoundarySource(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("catches each kind of module-boundary and subprocess violation", () => {
+    expect(
+      lintStreamDeckSource(
+        "src/domain/streamDeck.ts",
+        'import { foo } from "./foo.ts";\nexport { bar } from "./bar.ts";',
+      ).map((f) => f.snippet),
+    ).toEqual(["./foo.ts", "./bar.ts"]);
+
+    expect(
+      lintDomainSource(
+        "src/domain/example.ts",
+        [
+          'import { readFileSync } from "node:fs";',
+          'import { db } from "../server/db.ts";',
+          'import React from "react";',
+        ].join("\n"),
+      ).map((f) => f.snippet),
+    ).toEqual(["node:fs", "../server/db.ts", "react"]);
+
+    expect(
+      lintAppBoundarySource(
+        "src/app/example.tsx",
+        [
+          'import { execFile } from "node:child_process";',
+          'import Database from "better-sqlite3";',
+          'import { WorkstreamsDb } from "../server/db.ts";',
+        ].join("\n"),
+      ).map((f) => f.snippet),
+    ).toEqual(["node:child_process", "better-sqlite3", "../server/db.ts"]);
+
+    expect(
+      lintServerBoundarySource(
+        "src/server/example.ts",
+        [
+          'import { useState } from "react";',
+          'import { Page } from "../app/page/Page.tsx";',
+          'import { exec, execSync } from "node:child_process";',
+        ].join("\n"),
+      ).map((f) => f.rule),
+    ).toEqual([
+      "src/server/ must not import React or browser UI libraries",
+      "src/server/ must not import React .tsx modules from src/app/",
+      "use execFile/execFileSync/spawn instead of shell-spawning exec/execSync",
+      "src/server/ subprocesses must sanitize env with experimental_sanitizeInheritedChildProcessEnv",
+    ]);
+  });
+
+  it("allows valid domain, app, server, and sanitized subprocess imports", () => {
+    expect(
+      lintDomainSource(
+        "src/domain/example.ts",
+        'import { z } from "zod";\nimport { other } from "./other.ts";',
+      ),
+    ).toEqual([]);
+
+    expect(
+      lintAppBoundarySource(
+        "src/app/example.tsx",
+        [
+          'import type { RpcContract } from "../server/contract.ts";',
+          'import { PR_APPROVAL_RENDERER_ID } from "../server/prApproval/contracts.ts";',
+          'import { questionResultRecord } from "../server/questions/history.ts";',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+
+    expect(
+      lintServerBoundarySource(
+        "src/server/example.ts",
+        [
+          'import { execFile } from "node:child_process";',
+          'import { experimental_sanitizeInheritedChildProcessEnv as sanitizeEnv } from "@get-bb/plugin-sdk/host";',
+          'import { formatMoney } from "../app/usage/format.ts";',
+          "void execFile; void sanitizeEnv; void formatMoney;",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+});
