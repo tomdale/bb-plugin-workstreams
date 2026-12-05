@@ -72,6 +72,25 @@ thread header use the same workstream color. Keep category labels subordinate to
 the workstream identity; categories do not get their own hue or become another
 workstream.
 
+On any element with `data-ws-accented` and `workstreamColorStyle`,
+`src/app/theme/tokens.css` derives a six-step workstream accent tint ladder in
+OKLCH so surfaces can step emphasis up or down within the workstream's hue
+without ad-hoc color mixing:
+
+| Token                  | Role                                                     |
+| ---------------------- | -------------------------------------------------------- |
+| `--ws-accent-strong`   | High-contrast emphasis (`-0.08 L` light, `+0.08 L` dark) |
+| `--ws-accent`          | Primary workstream text (`--ws-color-light` / `-dark`)   |
+| `--ws-accent-muted`    | Quiet legible text (`+0.05 L` light, `-0.11 L` dark)     |
+| `--ws-accent-rule`     | Prominent structural rule (`55%` accent over `--border`) |
+| `--ws-accent-hairline` | Subtle divider hairline (`18%` accent over `--border`)   |
+| `--ws-accent-surface`  | Translucent tinted surface wash (`8%` accent)            |
+
+`workstreamAccentTints` in `src/domain/workstreamColor.ts` mirrors the text
+steps in TypeScript, and unit tests verify that `strong`, `base`, and `muted`
+each keep at least 4.5:1 contrast on BB's light and dark canvases across every
+allocated hue and level.
+
 State colors use the six configurable tokens in `src/domain/colors.ts` and
 `src/app/theme/tokens.css`:
 
@@ -115,8 +134,10 @@ Use weight, size, spacing, and position before color to establish hierarchy. A
 headline states the answer; supporting explanation follows at normal message
 weight; labels and metadata are smaller and quieter. Keep labels sentence case
 and concise. Card titles in the sidebar (Up Next, Pinned) are title case;
-sidebar section headings (RECENTS, WORKSTREAMS, DORMANT, ARCHIVED, SNOOZED) are
-uppercase. Use monospace for code, paths when they need code treatment, and
+sidebar section headings (RECENTS, WORKSTREAMS, DORMANT, ARCHIVED, SNOOZED) and
+the Turn Brief inline eyebrow (`.ws-t-eyebrow`, 11px semibold tracked uppercase
+in `--ws-accent-muted` inline with the 2px `--ws-accent-rule` top masthead rule)
+are uppercase. Use monospace for code, paths when they need code treatment, and
 compact identifiers such as commit hashes—not for ordinary metadata.
 
 ## Surfaces and signature idioms

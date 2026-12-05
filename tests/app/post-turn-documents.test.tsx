@@ -932,6 +932,8 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(header.className).toContain("ws-brief-header");
     expect(header.className).not.toContain("ws-brief-header-card");
     expect(header.hasAttribute("data-has-body")).toBe(true);
+    expect(header.hasAttribute("data-has-eyebrow")).toBe(true);
+    expect(header.querySelector(".ws-brief-top-rule")).not.toBeNull();
     expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
     expect(header.querySelector("[data-doc-verdict]")).toBeNull();
     expect(header.querySelector("[data-doc-verdict-label]")?.textContent).toBe(
@@ -1416,7 +1418,10 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(briefEl.className).toContain("ws-t-body");
     expect(
       briefEl.querySelector("[data-doc-verdict-label]")?.className,
-    ).toContain("ws-t-label");
+    ).toContain("ws-t-eyebrow");
+    expect(
+      briefEl.querySelector("[data-doc-verdict-label]")?.className,
+    ).toContain("--ws-accent-muted");
     expect(briefEl.querySelector("[data-doc-headline]")?.className).toContain(
       "ws-t-h1",
     );
@@ -1754,7 +1759,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(
       briefEl.querySelector("[data-doc-comparison] tr[data-recommended]")
         ?.className,
-    ).toContain("--ws-brief-ws");
+    ).toContain("--ws-accent-surface");
     expect(
       briefEl
         .querySelector("[data-doc-review] dl[data-ws-kv]")

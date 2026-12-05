@@ -182,17 +182,96 @@ export function workstreamColorHex(color: WorkstreamColor): string {
   return `#${samples(color).dark.rgb.map(encode).join("")}`;
 }
 
+/**
+ * Calculated OKLCH tints for one workstream color, matching the CSS relative
+ * color ladder in `src/app/theme/tokens.css` (`[data-ws-accented]`). Each text
+ * step (`strong`, `base`, `muted`) is gamut-clamped into sRGB and meets >= 4.5:1
+ * contrast against BB's light and dark canvases across every allocated hue.
+ */
+export type WorkstreamAccentTints = {
+  light: { strong: string; base: string; muted: string };
+  dark: { strong: string; base: string; muted: string };
+  dot: string;
+};
+
+/**
+ * Workstream accent token roles derived on any `[data-ws-accented]` element
+ * whose inline style came from `workstreamColorStyle`.
+ */
+export const WORKSTREAM_ACCENT_ROLES = [
+  {
+    variable: "--ws-accent-strong",
+    label: "Strong",
+    use: "High-contrast emphasis and active accents",
+  },
+  {
+    variable: "--ws-accent",
+    label: "Accent",
+    use: "Workstream names, brief headlines, and module headings",
+  },
+  {
+    variable: "--ws-accent-muted",
+    label: "Muted",
+    use: "Brief eyebrows, kickers, and quiet workstream metadata",
+  },
+  {
+    variable: "--ws-accent-rule",
+    label: "Rule",
+    use: "Turn Brief masthead top rule",
+  },
+  {
+    variable: "--ws-accent-hairline",
+    label: "Hairline",
+    use: "Turn Brief header divider",
+  },
+  {
+    variable: "--ws-accent-surface",
+    label: "Surface",
+    use: "Recommended comparison rows and subtle tinted washes",
+  },
+] as const;
+
+function formatOklch(s: Sample): string {
+  return `oklch(${(s.lightness * 100).toFixed(2)}% ${s.chroma.toFixed(4)} ${s.hue})`;
+}
+
+/** Calculate the gamut-clamped OKLCH accent tint ladder for a workstream color. */
+export function workstreamAccentTints(
+  color: WorkstreamColor,
+): WorkstreamAccentTints {
+  const { dark, light, dot } = samples(color);
+  const lightStrong = sample(light.lightness - 0.08, light.chroma, light.hue);
+  const lightMuted = sample(
+    light.lightness + 0.05,
+    light.chroma * 0.62,
+    light.hue,
+  );
+  const darkStrong = sample(dark.lightness + 0.08, dark.chroma * 0.8, dark.hue);
+  const darkMuted = sample(dark.lightness - 0.11, dark.chroma * 0.68, dark.hue);
+  return {
+    light: {
+      strong: formatOklch(lightStrong),
+      base: formatOklch(light),
+      muted: formatOklch(lightMuted),
+    },
+    dark: {
+      strong: formatOklch(darkStrong),
+      base: formatOklch(dark),
+      muted: formatOklch(darkMuted),
+    },
+    dot: formatOklch(dot),
+  };
+}
+
 /** Theme-specific CSS values shared by all workstream surfaces. */
 export function workstreamColorStyle(
   color: WorkstreamColor,
 ): Record<string, string> {
   const { dark, light, dot } = samples(color);
-  const css = (s: Sample) =>
-    `oklch(${(s.lightness * 100).toFixed(2)}% ${s.chroma.toFixed(4)} ${s.hue})`;
   return {
     "--ws-hue": String(color.hue),
-    "--ws-color-light": css(light),
-    "--ws-color-dark": css(dark),
-    "--ws-color-dot": css(dot),
+    "--ws-color-light": formatOklch(light),
+    "--ws-color-dark": formatOklch(dark),
+    "--ws-color-dot": formatOklch(dot),
   };
 }

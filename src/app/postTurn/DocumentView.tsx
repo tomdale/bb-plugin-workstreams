@@ -1450,7 +1450,7 @@ function ComparisonModule({
                 data-recommended={row.recommended ? "" : undefined}
                 className={
                   row.recommended
-                    ? "bg-[color-mix(in_oklab,var(--ws-brief-ws,var(--ws-info))_8%,transparent)]"
+                    ? "bg-[var(--ws-accent-surface,color-mix(in_oklab,var(--ws-info)_8%,transparent))]"
                     : undefined
                 }
               >
@@ -3125,19 +3125,26 @@ function BriefView({
       <header
         data-doc-brief-header=""
         data-has-body={hasBody ? "" : undefined}
-        className={`ws-brief-header pt-3.5 ${hasBody ? "pb-4" : "pb-0.5"}`}
+        data-has-eyebrow={label ? "" : undefined}
+        className={`ws-brief-header ${label ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
         {hasTopRow ? (
-          <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="ws-brief-top-row mb-2 flex min-w-0 items-center gap-2.5">
             {label ? (
-              <span
-                data-doc-verdict-label=""
-                className="ws-t-label min-w-0 flex-1 truncate text-muted-foreground"
-              >
-                {label}
-              </span>
+              <>
+                <span
+                  data-doc-verdict-label=""
+                  className="ws-t-eyebrow min-w-0 max-w-full shrink-0 truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Tom approved the inline uppercase Turn Brief eyebrow */
+                >
+                  {label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="ws-brief-top-rule min-w-0 flex-1"
+                />
+              </>
             ) : (
-              <span />
+              <span className="min-w-0 flex-1" />
             )}
             {original ? (
               <div className="flex shrink-0 items-center gap-0.5">
@@ -3149,7 +3156,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${hasTopRow ? " mt-1" : ""}`}
+            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${!label && original ? " mt-1" : ""}`}
           >
             <Rich text={headline} />
           </h3>

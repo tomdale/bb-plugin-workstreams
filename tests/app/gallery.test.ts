@@ -697,7 +697,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(sizes.findingGlance).toBe(13);
       expect(sizes.tableCell).toBe(13);
       expect(sizes.discussionSummary).toBe(13);
-      expect(sizes.verdictLabel).toBe(12);
+      expect(sizes.verdictLabel).toBe(11);
       expect(sizes.findingLabel).toBe(12);
       expect(sizes.rowLabel).toBe(12);
       expect(sizes.tableHeader).toBe(12);
@@ -706,7 +706,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "renders Turn Brief headers as open top-ruled document mastheads flush-left with body sections",
+    "renders Turn Brief headers as open top-ruled document mastheads with inline uppercase eyebrows and workstream accent tints",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page
@@ -714,39 +714,71 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         .first()
         .waitFor();
       const metrics = await page.evaluate(() => {
-        const brief = document.querySelector<HTMLElement>(
+        const unlabeled = document.querySelector<HTMLElement>(
           "[data-ws-brief][data-ws-accented]:has([data-doc-rows])",
         );
-        if (!brief) return null;
-        const header = brief.querySelector<HTMLElement>(
+        const labeled = document.querySelector<HTMLElement>(
+          "[data-ws-brief][data-ws-accented]:has([data-doc-verdict-label])",
+        );
+        if (!unlabeled || !labeled) return null;
+        const uHeader = unlabeled.querySelector<HTMLElement>(
           "[data-doc-brief-header]",
         );
-        const headline = brief.querySelector<HTMLElement>(
+        const uHeadline = unlabeled.querySelector<HTMLElement>(
           "[data-doc-headline]",
         );
-        const bodyHeading = brief.querySelector<HTMLElement>(
+        const uBodyHeading = unlabeled.querySelector<HTMLElement>(
           "[data-doc-rows] > .ws-t-h2",
         );
-        if (!header || !headline || !bodyHeading) return null;
-        const cs = getComputedStyle(header);
+        const lHeader = labeled.querySelector<HTMLElement>(
+          "[data-doc-brief-header]",
+        );
+        const lEyebrow = labeled.querySelector<HTMLElement>(
+          "[data-doc-verdict-label]",
+        );
+        const lHeadline = labeled.querySelector<HTMLElement>(
+          "[data-doc-headline]",
+        );
+        const lRule = labeled.querySelector<HTMLElement>(".ws-brief-top-rule");
+        if (
+          !uHeader ||
+          !uHeadline ||
+          !uBodyHeading ||
+          !lHeader ||
+          !lEyebrow ||
+          !lHeadline ||
+          !lRule
+        )
+          return null;
+        const ucs = getComputedStyle(uHeader);
+        const lcs = getComputedStyle(lHeader);
+        const ecs = getComputedStyle(lEyebrow);
+        const hcs = getComputedStyle(lHeadline);
         return {
-          backgroundColor: cs.backgroundColor,
-          borderTopWidth: parseFloat(cs.borderTopWidth),
-          borderRightWidth: parseFloat(cs.borderRightWidth),
-          borderBottomWidth: parseFloat(cs.borderBottomWidth),
-          borderLeftWidth: parseFloat(cs.borderLeftWidth),
-          borderRadius: cs.borderRadius,
-          briefLeft: brief.getBoundingClientRect().left,
-          headlineLeft: headline.getBoundingClientRect().left,
-          bodyHeadingLeft: bodyHeading.getBoundingClientRect().left,
+          backgroundColor: ucs.backgroundColor,
+          unlabeledTopBorder: parseFloat(ucs.borderTopWidth),
+          unlabeledRightBorder: parseFloat(ucs.borderRightWidth),
+          unlabeledBottomBorder: parseFloat(ucs.borderBottomWidth),
+          unlabeledLeftBorder: parseFloat(ucs.borderLeftWidth),
+          borderRadius: ucs.borderRadius,
+          briefLeft: unlabeled.getBoundingClientRect().left,
+          headlineLeft: uHeadline.getBoundingClientRect().left,
+          bodyHeadingLeft: uBodyHeading.getBoundingClientRect().left,
+          labeledTopBorder: parseFloat(lcs.borderTopWidth),
+          labeledBottomBorder: parseFloat(lcs.borderBottomWidth),
+          eyebrowTransform: ecs.textTransform,
+          eyebrowColor: ecs.color,
+          headlineColor: hcs.color,
+          inlineRuleHeight: lRule.getBoundingClientRect().height,
+          inlineRuleWidth: lRule.getBoundingClientRect().width,
         };
       });
       expect(metrics).not.toBeNull();
       expect(metrics!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-      expect(metrics!.borderTopWidth).toBe(2);
-      expect(metrics!.borderRightWidth).toBe(0);
-      expect(metrics!.borderBottomWidth).toBe(1);
-      expect(metrics!.borderLeftWidth).toBe(0);
+      expect(metrics!.unlabeledTopBorder).toBe(2);
+      expect(metrics!.unlabeledRightBorder).toBe(0);
+      expect(metrics!.unlabeledBottomBorder).toBe(1);
+      expect(metrics!.unlabeledLeftBorder).toBe(0);
       expect(metrics!.borderRadius).toBe("0px");
       expect(
         Math.abs(metrics!.headlineLeft - metrics!.briefLeft),
@@ -754,6 +786,13 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(
         Math.abs(metrics!.headlineLeft - metrics!.bodyHeadingLeft),
       ).toBeLessThanOrEqual(1);
+      expect(metrics!.labeledTopBorder).toBe(0);
+      expect(metrics!.labeledBottomBorder).toBe(1);
+      expect(metrics!.eyebrowTransform).toBe("uppercase");
+      // Muted workstream tint differs from the primary workstream headline accent.
+      expect(metrics!.eyebrowColor).not.toBe(metrics!.headlineColor);
+      expect(metrics!.inlineRuleHeight).toBe(2);
+      expect(metrics!.inlineRuleWidth).toBeGreaterThan(20);
     },
     60_000,
   );
@@ -767,70 +806,105 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         .first()
         .waitFor();
       const result = await page.evaluate(() => {
-        const brief = document.querySelector<HTMLElement>(
-          "[data-ws-brief][data-ws-accented]",
+        const unlabeled = document.querySelector<HTMLElement>(
+          "[data-ws-brief][data-ws-accented]:has([data-doc-rows])",
         );
-        if (!brief || !brief.parentElement) return null;
-
-        const list = document.createElement("div");
-        list.setAttribute("data-timeline-items", "");
-
-        const divider = document.createElement("div");
-        divider.setAttribute(
-          "data-scroll-landmark-id",
-          "thread-unread-divider",
+        const labeled = document.querySelector<HTMLElement>(
+          "[data-ws-brief][data-ws-accented]:has([data-doc-verdict-label])",
         );
-        divider.setAttribute(
-          "data-timeline-window-key",
-          "divider:thread-unread-divider",
-        );
-        const inner = document.createElement("div");
-        inner.setAttribute("data-testid", "thread-unread-divider");
-        divider.appendChild(inner);
+        if (!unlabeled || !labeled) return null;
 
-        const row = document.createElement("div");
-        row.setAttribute("data-timeline-row-id", "msg_1");
-        const postTurn = document.createElement("div");
-        postTurn.setAttribute("data-ws-post-turn", "");
-        postTurn.className = "mt-4 mb-2 px-2";
-        const clone = brief.cloneNode(true) as HTMLElement;
-        postTurn.appendChild(clone);
-        row.appendChild(postTurn);
+        const measure = (source: HTMLElement) => {
+          const list = document.createElement("div");
+          list.setAttribute("data-timeline-items", "");
 
-        list.appendChild(divider);
-        list.appendChild(row);
-        document.body.appendChild(list);
+          const divider = document.createElement("div");
+          divider.setAttribute(
+            "data-scroll-landmark-id",
+            "thread-unread-divider",
+          );
+          divider.setAttribute(
+            "data-timeline-window-key",
+            "divider:thread-unread-divider",
+          );
+          const inner = document.createElement("div");
+          inner.setAttribute("data-testid", "thread-unread-divider");
+          divider.appendChild(inner);
 
-        const header = clone.querySelector<HTMLElement>(
-          "[data-doc-brief-header]",
-        )!;
-        const withDivider = {
-          borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
-          borderBottomWidth: parseFloat(
-            getComputedStyle(header).borderBottomWidth,
-          ),
-          marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+          const row = document.createElement("div");
+          row.setAttribute("data-timeline-row-id", "msg_1");
+          const postTurn = document.createElement("div");
+          postTurn.setAttribute("data-ws-post-turn", "");
+          postTurn.className = "mt-4 mb-2 px-2";
+          const clone = source.cloneNode(true) as HTMLElement;
+          postTurn.appendChild(clone);
+          row.appendChild(postTurn);
+
+          list.appendChild(divider);
+          list.appendChild(row);
+          document.body.appendChild(list);
+
+          const header = clone.querySelector<HTMLElement>(
+            "[data-doc-brief-header]",
+          )!;
+          const topRule =
+            clone.querySelector<HTMLElement>(".ws-brief-top-rule");
+          const withDivider = {
+            borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
+            borderBottomWidth: parseFloat(
+              getComputedStyle(header).borderBottomWidth,
+            ),
+            marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+            topRuleDisplay: topRule ? getComputedStyle(topRule).display : null,
+          };
+
+          divider.remove();
+          const withoutDivider = {
+            borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
+            borderBottomWidth: parseFloat(
+              getComputedStyle(header).borderBottomWidth,
+            ),
+            marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+            topRuleDisplay: topRule ? getComputedStyle(topRule).display : null,
+          };
+
+          list.remove();
+          return { withDivider, withoutDivider };
         };
 
-        divider.remove();
-        const withoutDivider = {
-          borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
-          borderBottomWidth: parseFloat(
-            getComputedStyle(header).borderBottomWidth,
-          ),
-          marginTop: parseFloat(getComputedStyle(postTurn).marginTop),
+        return {
+          unlabeled: measure(unlabeled),
+          labeled: measure(labeled),
         };
-
-        list.remove();
-        return { withDivider, withoutDivider };
       });
       expect(result).not.toBeNull();
-      expect(result!.withDivider.borderTopWidth).toBe(0);
-      expect(result!.withDivider.borderBottomWidth).toBe(1);
-      expect(result!.withDivider.marginTop).toBe(0);
-      expect(result!.withoutDivider.borderTopWidth).toBe(2);
-      expect(result!.withoutDivider.borderBottomWidth).toBe(1);
-      expect(result!.withoutDivider.marginTop).toBe(16);
+      expect(result!.unlabeled.withDivider.borderTopWidth).toBe(0);
+      expect(result!.unlabeled.withDivider.borderBottomWidth).toBe(1);
+      expect(result!.unlabeled.withDivider.marginTop).toBe(0);
+      expect(result!.unlabeled.withoutDivider.borderTopWidth).toBe(2);
+      expect(result!.unlabeled.withoutDivider.borderBottomWidth).toBe(1);
+      expect(result!.unlabeled.withoutDivider.marginTop).toBe(16);
+      expect(result!.labeled.withDivider.topRuleDisplay).toBe("none");
+      expect(result!.labeled.withDivider.marginTop).toBe(0);
+      expect(result!.labeled.withoutDivider.topRuleDisplay).toBe("block");
+      expect(result!.labeled.withoutDivider.marginTop).toBe(16);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
+    "renders the calculated workstream accent tint ladder in the Colors gallery",
+    async ({ page }) => {
+      await page.goto(`${server.url}#colors`);
+      const tintLists = page.locator("[data-ws-workstream-tints]");
+      await tintLists.first().waitFor();
+      expect(await tintLists.count()).toBeGreaterThanOrEqual(2);
+      const colors = await tintLists.first().evaluate((el) => {
+        const swatches = [...el.querySelectorAll<HTMLElement>("span")];
+        return swatches.slice(0, 3).map((s) => getComputedStyle(s).color);
+      });
+      // Strong, Accent, and Muted resolve to three distinct colors in the family.
+      expect(new Set(colors).size).toBe(3);
     },
     60_000,
   );

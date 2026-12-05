@@ -59,6 +59,31 @@ const typeRoles = [
     className: PROMPT_CLASS,
     text: "Which layout should we use?",
   },
+  {
+    role: "Brief eyebrow",
+    className: "ws-t-eyebrow",
+    text: "PR review",
+  },
+  {
+    role: "Brief headline",
+    className: "ws-t-h1",
+    text: "Migrated session cache invalidation to publish on commit",
+  },
+  {
+    role: "Brief section",
+    className: "ws-t-h2",
+    text: "Audit findings",
+  },
+  {
+    role: "Brief body",
+    className: "ws-t-body",
+    text: "Invalidation runs inside the post-commit hook so concurrent readers never observe pre-commit snapshots.",
+  },
+  {
+    role: "Brief label",
+    className: "ws-t-label",
+    text: "Rollout",
+  },
 ] as const;
 
 function TypographyExample() {
@@ -66,6 +91,7 @@ function TypographyExample() {
     <LiveExample
       name="Type roles"
       sources={[
+        "src/app/theme/tokens.css",
         "src/app/styles.css",
         "src/app/question/question-presentation.tsx",
       ]}
@@ -286,7 +312,7 @@ export const examples: GalleryExample[] = [
     id: "typography",
     title: "Type roles",
     group: "Foundations",
-    description: "Sidebar and question text styles.",
+    description: "Sidebar, question, and Turn Brief text styles.",
     source: `import { PROMPT_CLASS } from "../src/app/question/question-presentation";\n\n<span className="ws-text-section">Workstreams</span>\n<span className="ws-text-workstream">Release tools</span>\n<span className="ws-text-category">Ready to review</span>\n<span className="ws-text-thread">Check the release notes</span>\n<div className={PROMPT_CLASS}>Which layout should we use?</div>`,
     render: () => <TypographyExample />,
   },

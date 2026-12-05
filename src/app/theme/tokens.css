@@ -283,6 +283,10 @@
   --ws-t-label-size: 0.75rem;
   --ws-t-label-lh: 1rem;
 
+  --ws-t-eyebrow-size: 0.6875rem;
+  --ws-t-eyebrow-lh: 1rem;
+  --ws-t-eyebrow-track: 0.05em;
+
   --ws-t-code-dense-size: 0.6875rem;
   --ws-t-code-dense-lh: 1rem;
 
@@ -447,4 +451,40 @@
   --ws-gh-label-fg: #8b949e;
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 7%, transparent);
   --ws-gh-check-done: #3fb950;
+}
+
+/* Workstream accent tint ladder: derived from a workstream's --ws-color-light
+   and --ws-color-dark anchors (set by workstreamColorStyle) on any element
+   carrying [data-ws-accented]. Text steps preserve >= 4.5:1 contrast across
+   every allocated hue and level in both light and dark themes. */
+[data-ws-accented] {
+  --ws-accent: var(--ws-color-light);
+  --ws-accent-strong: oklch(from var(--ws-accent) calc(l - 0.08) c h);
+  --ws-accent-muted: oklch(
+    from var(--ws-accent) calc(l + 0.05) calc(c * 0.62) h
+  );
+  --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
+  --ws-accent-hairline: color-mix(
+    in oklab,
+    var(--ws-accent) 18%,
+    var(--border)
+  );
+  --ws-accent-surface: color-mix(in oklab, var(--ws-accent) 8%, transparent);
+}
+.dark [data-ws-accented],
+.dark[data-ws-accented] {
+  --ws-accent: var(--ws-color-dark);
+  --ws-accent-strong: oklch(
+    from var(--ws-accent) calc(l + 0.08) calc(c * 0.8) h
+  );
+  --ws-accent-muted: oklch(
+    from var(--ws-accent) calc(l - 0.11) calc(c * 0.68) h
+  );
+  --ws-accent-rule: color-mix(in oklab, var(--ws-accent) 55%, var(--border));
+  --ws-accent-hairline: color-mix(
+    in oklab,
+    var(--ws-accent) 18%,
+    var(--border)
+  );
+  --ws-accent-surface: color-mix(in oklab, var(--ws-accent) 8%, transparent);
 }

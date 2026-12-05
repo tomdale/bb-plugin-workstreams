@@ -27,6 +27,7 @@ import {
   type Recap,
 } from "../../src/domain/recap";
 import {
+  WORKSTREAM_ACCENT_ROLES,
   allocateChildColor,
   allocateFamilyColor,
   workstreamColorStyle,
@@ -169,24 +170,75 @@ function recapFor(recapState: Recap["state"]): Recap {
   };
 }
 
+function WorkstreamTintSample({
+  variable,
+}: {
+  variable: (typeof WORKSTREAM_ACCENT_ROLES)[number]["variable"];
+}) {
+  const isText =
+    variable === "--ws-accent-strong" ||
+    variable === "--ws-accent" ||
+    variable === "--ws-accent-muted";
+  const isRule =
+    variable === "--ws-accent-rule" || variable === "--ws-accent-hairline";
+  const ruleHeight = variable === "--ws-accent-rule" ? "2px" : "1px";
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-7 w-12 shrink-0 items-center justify-center overflow-hidden rounded-sm" // slop-ok: 2 Existing token swatch shape
+      style={
+        isText
+          ? { color: `var(${variable})` }
+          : isRule
+            ? {
+                background: `linear-gradient(var(${variable}), var(${variable})) center / 100% ${ruleHeight} no-repeat`, // slop-ok: 2 Existing single-color rule swatch
+              }
+            : { background: `var(${variable})` }
+      }
+    >
+      {isText ? "Aa" : null}
+    </span>
+  );
+}
+
 function Identity({ family }: { family: WorkstreamColor }) {
   return (
-    <div className="space-y-3">
-      {workstreamSamples(family).map((item) => (
-        <div
-          key={item.name}
-          className="min-w-0"
-          style={workstreamColorStyle(item.color) as CSSProperties}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <WorkstreamIcon />
-            <WorkstreamName name={item.name} accent />
+    <div className="space-y-4">
+      <div className="space-y-3">
+        {workstreamSamples(family).map((item) => (
+          <div
+            key={item.name}
+            className="min-w-0"
+            style={workstreamColorStyle(item.color) as CSSProperties}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <WorkstreamIcon />
+              <WorkstreamName name={item.name} accent />
+            </div>
+            {item.relationship === "Second child" && (
+              <p className="ws-text-category ws-category-label mt-1">Drafts</p>
+            )}
           </div>
-          {item.relationship === "Second child" && (
-            <p className="ws-text-category ws-category-label mt-1">Drafts</p>
-          )}
-        </div>
-      ))}
+        ))}
+      </div>
+      <dl
+        data-ws-accented=""
+        data-ws-workstream-tints=""
+        className="space-y-2 border-t border-border/60 pt-3 text-xs"
+        style={workstreamColorStyle(family) as CSSProperties}
+      >
+        {WORKSTREAM_ACCENT_ROLES.map((role) => (
+          <div key={role.variable} className="flex min-w-0 items-center gap-2">
+            <WorkstreamTintSample variable={role.variable} />
+            <div className="min-w-0">
+              <dt>{role.label}</dt>
+              <dd className="break-all font-mono text-[11px] text-muted-foreground">
+                {role.variable}
+              </dd>
+            </div>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -389,8 +441,9 @@ export function ColorsExample({
         </dl>
       </GalleryNotes>
       <LiveExample // slop-ok: 1 Keep the requested Live example frame and workstream-sample identity
-        name="Workstream colors" // slop-ok: 1 User-requested accurate sample identity
+        name="Workstream colors and accent tints" // slop-ok: 1 User-requested accurate sample identity
         sources={[
+          "src/app/theme/tokens.css",
           "src/app/WorkstreamIcon.tsx",
           "src/app/WorkstreamName.tsx",
           "src/domain/workstreamColor.ts",
@@ -413,6 +466,16 @@ export function ColorsExample({
           </Variants>
         </div>
       </LiveExample>
+      <GalleryNotes>
+        <dl className="grid gap-2 text-xs @sm:grid-cols-2">
+          {WORKSTREAM_ACCENT_ROLES.map((role) => (
+            <div key={role.variable}>
+              <dt className="font-medium">{role.label}</dt>
+              <dd className="text-muted-foreground">{role.use}</dd>
+            </div>
+          ))}
+        </dl>
+      </GalleryNotes>
       <LiveExample // slop-ok: 1 Keep the requested Live example frame and component identity
         name="QuestionForm"
         sources={[
@@ -496,7 +559,7 @@ export const colorsExample: GalleryExample = {
   group: "Foundations",
   title: "Colors",
   description:
-    "The six state colors, with vivid, BB theme, and custom choices.",
+    "The six state colors and the calculated workstream accent tint ladder, with vivid, BB theme, and custom choices.",
   source: `import { useLayoutEffect } from "react";
 import { DEFAULT_COLORS, type ColorPrefs } from "../../src/domain/colors";
 import { installColorTokens } from "../../src/app/theme/colorTokens";

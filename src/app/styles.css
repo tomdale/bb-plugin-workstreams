@@ -1787,39 +1787,43 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
-/* Workstream identity accent inside a Turn Brief: resolves to the thread's
-   workstream color when assigned, leaving elements to fall back to neutral
-   colors when the thread has no workstream. */
+/* Workstream identity accent inside a Turn Brief: aliases --ws-accent from
+   src/app/theme/tokens.css when assigned, leaving elements to fall back to
+   neutral colors when the thread has no workstream. */
 [data-ws-brief][data-ws-accented] {
-  --ws-brief-ws: var(--ws-color-light);
-}
-.dark [data-ws-brief][data-ws-accented],
-.dark[data-ws-brief][data-ws-accented] {
-  --ws-brief-ws: var(--ws-color-dark);
+  --ws-brief-ws: var(--ws-accent);
 }
 
 /* Opening masthead for Turn Briefs: sits directly on BB's thread canvas so
    the header aligns flush-left with every section below and opens one
-   continuous document instead of a detached card. A top rule marks where the
-   brief starts after preceding timeline activity, tinted with the thread's
-   workstream accent when assigned, and a subtle bottom hairline separates the
-   header block from body modules when modules follow. */
+   continuous document instead of a detached card. A 2px top rule marks where
+   the brief starts after preceding timeline activity (extending from the right
+   edge of the inline uppercase eyebrow when one is present), and a subtle
+   bottom hairline separates the header block from body modules when modules
+   follow. Both rules draw from the workstream accent tint ladder when assigned. */
 .ws-brief-header {
   border-top: 2px solid
-    color-mix(in oklab, var(--foreground) 22%, var(--border));
+    var(
+      --ws-accent-rule,
+      color-mix(in oklab, var(--foreground) 22%, var(--border))
+    );
+}
+.ws-brief-header[data-has-eyebrow] {
+  border-top-width: 0;
+}
+.ws-brief-top-rule {
+  height: 2px;
+  background: var(
+    --ws-accent-rule,
+    color-mix(in oklab, var(--foreground) 22%, var(--border))
+  );
 }
 .ws-brief-header[data-has-body] {
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
-}
-[data-ws-brief][data-ws-accented] .ws-brief-header {
-  border-top-color: color-mix(in oklab, var(--ws-brief-ws) 62%, var(--border));
-}
-[data-ws-brief][data-ws-accented] .ws-brief-header[data-has-body] {
-  border-bottom-color: color-mix(
-    in oklab,
-    var(--ws-brief-ws) 18%,
-    var(--border)
-  );
+  border-bottom: 1px solid
+    var(
+      --ws-accent-hairline,
+      color-mix(in oklab, var(--border) 65%, transparent)
+    );
 }
 /* Brief body flow: parent Stack owns the 20px (--ws-gap-module) rhythm, and
    divided modules (review, discussion) draw a symmetric hairline only when
@@ -1855,6 +1859,24 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-brief-header {
   border-top-width: 0;
   padding-top: 0.125rem;
+}
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  .ws-brief-top-rule {
+  display: none;
+}
+:is(
+    [data-scroll-landmark-id="thread-unread-divider"],
+    [data-timeline-window-key="divider:thread-unread-divider"],
+    :has(> [data-testid="thread-unread-divider"])
+  )
+  + [data-timeline-row-id]
+  .ws-brief-top-row {
+  margin-bottom: 0.25rem;
 }
 [data-ws-expanded-original] {
   margin-top: 8px;
@@ -2232,6 +2254,13 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     font-size: var(--ws-t-label-size);
     line-height: var(--ws-t-label-lh);
     font-weight: var(--ws-w-medium);
+  }
+  .ws-t-eyebrow {
+    font-size: var(--ws-t-eyebrow-size);
+    line-height: var(--ws-t-eyebrow-lh);
+    letter-spacing: var(--ws-t-eyebrow-track);
+    font-weight: var(--ws-w-semibold);
+    text-transform: uppercase; /* slop-ok: 1 Tom approved the inline uppercase Turn Brief eyebrow */
   }
   .ws-t-code-dense {
     font-family: var(--font-mono);

@@ -956,22 +956,26 @@ it is on:
   24,000 characters.
 - Workstreams replaces the assistant message column in place with a Turn Brief.
   A top-ruled document header sits directly on BB's thread background, aligned
-  with every section below, and opens with an optional plain dynamic result
-  label (such as **Ready for review**, **Draft ready**, or **Root cause**,
-  omitted when the headline stands alone), the headline, and the full-contrast
-  summary, followed by a hairline divider before any body sections. When the
-  thread belongs to a workstream, the top rule, divider, headline, and module
-  headings inherit that workstream's color. When BB's unread **New** divider
-  sits immediately above the brief's timeline row, Workstreams hides the brief's
-  own top rule so the two lines do not stack. When you switch to a thread whose
-  latest turn ends with a Turn Brief, Workstreams scrolls the thread viewport to
-  the top of that brief (or to the unread **New** divider immediately above it)
-  below any visible thread heading, unless you scroll first or open an explicit
-  message link (`#msg=`). A **Show agent response** toggle below the brief
-  expands BB's original Markdown underneath it without hiding the brief. If a
-  brief arrives after a message has already been visible for more than two
-  seconds, Workstreams shows a **Turn brief ready · Show brief** bar so text
-  never shifts mid-read.
+  with every section below. When the brief includes a short result label (such
+  as **Ready for review**, **Draft ready**, or **Root cause**, omitted when the
+  headline stands alone), the header places it in tracked uppercase inline with
+  the 2px top rule; otherwise the 2px rule spans the column above the headline.
+  A full-contrast summary follows the headline, with a hairline divider before
+  any body sections. When the thread belongs to a workstream, the header and
+  modules draw from that workstream's calculated OKLCH accent tint ladder
+  (`--ws-accent` for the headline and section headings, `--ws-accent-muted` for
+  the eyebrow, `--ws-accent-rule` for the top rule, `--ws-accent-hairline` for
+  the bottom divider, and `--ws-accent-surface` for recommended table rows).
+  When BB's unread **New** divider sits immediately above the brief's timeline
+  row, Workstreams hides the brief's own top rule so the two lines do not stack.
+  When you switch to a thread whose latest turn ends with a Turn Brief,
+  Workstreams scrolls the thread viewport to the top of that brief (or to the
+  unread **New** divider immediately above it) below any visible thread heading,
+  unless you scroll first or open an explicit message link (`#msg=`). A **Show
+  agent response** toggle below the brief expands BB's original Markdown
+  underneath it without hiding the brief. If a brief arrives after a message has
+  already been visible for more than two seconds, Workstreams shows a **Turn
+  brief ready · Show brief** bar so text never shifts mid-read.
 - When the current turn has a live Turn Brief on screen (and is not in the
   **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
