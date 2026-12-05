@@ -90,7 +90,10 @@ export function PrApprovalInteraction({
         setBusy(true);
         setError(null);
         void submit(JSON.parse(JSON.stringify(response)) as JsonValue).then(
-          () => notifyThreadSubmitted(interaction.threadId),
+          () =>
+            notifyThreadSubmitted(interaction.threadId, {
+              preserveComposerDraft: true,
+            }),
           () => {
             setError("Couldn't submit your review.");
             setBusy(false);

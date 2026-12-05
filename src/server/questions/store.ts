@@ -1139,8 +1139,27 @@ export class QuestionStore {
     dismiss: boolean,
   ) {
     const row = this.pendingRecord(threadId);
-    if (!row || row.id !== id)
+    if (!row || row.id !== id) {
+      // A composer submit races with `message.dispatch` superseding the open
+      // question; once already superseded or dismissed, a client-side dismiss
+      // is an idempotent no-op rather than an error.
+      if (dismiss) {
+        const existing = this.db
+          .prepare(
+            "SELECT status, outcome FROM ws_question WHERE id = ? AND thread_id = ?",
+          )
+          .get(id, threadId) as
+          { status: string; outcome: string | null } | undefined;
+        if (
+          existing?.status === "resolved" &&
+          (existing.outcome === "superseded" ||
+            existing.outcome === "dismissed")
+        ) {
+          return;
+        }
+      }
       throw new Error("This question is no longer pending");
+    }
     if (this.live.has(id))
       throw new Error("Answer the active question card instead");
     if (dismiss) {

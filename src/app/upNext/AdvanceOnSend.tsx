@@ -12,6 +12,7 @@ import { useEffect, useRef } from "react";
 import {
   useBbContext,
   useBbNavigate,
+  useSidebarThreadDraft,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import type { Projection } from "../../domain/project.ts";
@@ -22,6 +23,7 @@ import { useSharedServerStateSelector } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import { useUpNextReader, type UpNextReading } from "../useWorkstreams.ts";
 import {
+  hasThreadComposerDraft,
   hasWorkstreamsInteraction,
   registerAdvanceOnSendToggler,
   subscribeThreadSubmitted,
@@ -58,6 +60,7 @@ type PendingAdvance =
       readonly fromThreadId: string;
       readonly fromTitle: string;
       readonly target: string;
+      readonly preserveComposerDraft: boolean;
     }
   | {
       readonly kind: "new-thread";
@@ -115,6 +118,7 @@ function AdvanceOnSendActive(): null {
   const navigate = useBbNavigate();
   const readUpNext = useUpNextReader();
   const activeThread = useSidebarThread(threadId);
+  const { hasUnsubmittedDraft } = useSidebarThreadDraft(threadId ?? "");
   const hasDurableQuestion = useSharedServerStateSelector(
     (server) =>
       threadId !== null && (server.pendingQuestions ?? []).includes(threadId),
@@ -122,6 +126,11 @@ function AdvanceOnSendActive(): null {
 
   const routeRef = useRef(threadId);
   routeRef.current = threadId;
+  const hasSidebarDraftRef = useRef(hasUnsubmittedDraft);
+  hasSidebarDraftRef.current = hasUnsubmittedDraft;
+  const hasUnsentDraft = (targetThreadId: string): boolean =>
+    (routeRef.current === targetThreadId && hasSidebarDraftRef.current) ||
+    hasThreadComposerDraft(targetThreadId);
   const readUpNextRef = useRef(readUpNext);
   readUpNextRef.current = readUpNext;
   const navigateRef = useRef(navigate);
@@ -216,9 +225,20 @@ function AdvanceOnSendActive(): null {
 
   const scheduleAdvance = (
     fromThreadId: string | null,
-    priorReading?: UpNextReading | null,
+    options?: {
+      priorReading?: UpNextReading | null;
+      preserveComposerDraft?: boolean;
+    },
   ) => {
+    const preserveComposerDraft = options?.preserveComposerDraft === true;
     if (routeRef.current !== fromThreadId) return;
+    if (
+      fromThreadId !== null &&
+      preserveComposerDraft &&
+      hasUnsentDraft(fromThreadId)
+    ) {
+      return;
+    }
     if (
       fromThreadId === null
         ? pendingRef.current?.kind === "new-thread"
@@ -228,7 +248,8 @@ function AdvanceOnSendActive(): null {
       return;
     }
     clearPending();
-    const { projection, order } = priorReading ?? readUpNextRef.current();
+    const { projection, order } =
+      options?.priorReading ?? readUpNextRef.current();
     const now = Date.now();
     if (fromThreadId !== null) {
       const fromRow = projection.rowOf.get(fromThreadId);
@@ -247,6 +268,7 @@ function AdvanceOnSendActive(): null {
             fromThreadId,
             fromTitle: titleOf(projection, fromThreadId),
             target,
+            preserveComposerDraft,
           }
         : {
             kind: "new-thread",
@@ -263,6 +285,9 @@ function AdvanceOnSendActive(): null {
       const current = readUpNextRef.current();
       if (entry.kind === "thread") {
         if (routeRef.current !== entry.fromThreadId) return;
+        if (entry.preserveComposerDraft && hasUnsentDraft(entry.fromThreadId)) {
+          return;
+        }
         const fromTitle =
           current.projection.rowOf.get(entry.fromThreadId)?.thread
             .displayTitle ?? entry.fromTitle;
@@ -346,9 +371,13 @@ function AdvanceOnSendActive(): null {
   }, [threadId]);
 
   useEffect(() => {
-    const unsubscribe = subscribeThreadSubmitted((submittedThreadId) => {
-      scheduleAdvanceRef.current(submittedThreadId);
-    });
+    const unsubscribe = subscribeThreadSubmitted(
+      (submittedThreadId, options) => {
+        scheduleAdvanceRef.current(submittedThreadId, {
+          preserveComposerDraft: options?.preserveComposerDraft,
+        });
+      },
+    );
     return () => {
       unsubscribe();
       clearPending();
@@ -385,7 +414,10 @@ function AdvanceOnSendActive(): null {
     )
       return;
     if (!ACTIVE_RUNNING_STATUSES.has(activeThread.status)) return;
-    scheduleAdvanceRef.current(threadId, previous.reading);
+    scheduleAdvanceRef.current(threadId, {
+      priorReading: previous.reading,
+      preserveComposerDraft: true,
+    });
   }, [threadId, activeThread, hasDurableQuestion]);
 
   return null;

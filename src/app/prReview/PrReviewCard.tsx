@@ -238,7 +238,7 @@ export function PrReviewSurface({
     sent.then(
       () => {
         if (!live) setBusy(false);
-        notifyThreadSubmitted(threadId);
+        notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
       },
       () => {
         setError(

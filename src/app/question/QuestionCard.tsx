@@ -51,6 +51,7 @@ import { useSidebarThread } from "../useStableSidebarThreads.ts";
 import {
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
+  registerThreadComposerDraft,
   trackWorkstreamsInteraction,
 } from "../upNext/advanceOnSend.ts";
 import {
@@ -111,6 +112,8 @@ export function useAnchor(threadId: string): HTMLElement | null {
  */
 export function QuestionAnchor() {
   const composer = useComposer();
+  const composerRef = useRef(composer);
+  composerRef.current = composer;
   const { scope } = composer;
   const threadId = scope.kind === "thread" ? scope.threadId : null;
   const pending = usePendingQuestion(threadId);
@@ -297,6 +300,15 @@ export function QuestionAnchor() {
   const showsStandalone = shouldRenderManaged && !waitingForBrief;
   const needsTimeline = waitingForBrief || showsStandalone;
   const timeline = useTimelineReviewHost(anchor, needsTimeline);
+
+  useEffect(() => {
+    if (!threadId) return;
+    return registerThreadComposerDraft(threadId, () => {
+      if (anchor?.closest("[data-inline-message-editor-frame]")) return false;
+      const current = composerRef.current;
+      return !current.isEmpty || current.attachmentCount > 0;
+    });
+  }, [anchor, threadId]);
 
   // If the user submits their own message in the unlocked composer while a
   // durable question is open, clear it right away on the client too (the
@@ -495,7 +507,10 @@ export function QuestionInteraction({
           void submit(
             JSON.parse(JSON.stringify({ answers })) as JsonValue,
           ).then(
-            () => notifyThreadSubmitted(interaction.threadId),
+            () =>
+              notifyThreadSubmitted(interaction.threadId, {
+                preserveComposerDraft: true,
+              }),
             () => {
               setError("Couldn't send your answer.");
               setBusy(false);

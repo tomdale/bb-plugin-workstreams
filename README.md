@@ -494,11 +494,11 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    recap next action, or submitting a question, approval, review, or plan card
    also opens the next Up Next thread and shows a toast with **Go back** to
    reopen the thread you started or sent from, keeping the thread open when Up
-   Next has no other thread. The **Auto** switch persists across reloads;
-   turning **Show Auto toggle** off in **Settings → Workstreams → Up Next**
-   hides the switch and disables advancing after sending. Child threads do not
-   appear as separate Up Next entries; find them under their parent in your
-   workstream.
+   Next has no other thread or when a card submission would leave an unsent
+   composer draft behind. The **Auto** switch persists across reloads; turning
+   **Show Auto toggle** off in **Settings → Workstreams → Up Next** hides the
+   switch and disables advancing after sending. Child threads do not appear as
+   separate Up Next entries; find them under their parent in your workstream.
    - **Focus:** While a focused workstream has a thread that needs your answer
      or review, Up Next applies these rules to focused workstreams' threads only
      and marks its header with the focus icon.

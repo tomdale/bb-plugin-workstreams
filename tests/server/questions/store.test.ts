@@ -318,6 +318,53 @@ describe("durable questions", () => {
       status: "dismissed",
       result: null,
     });
+    // Repeating a client-side dismiss on an already dismissed question is an
+    // idempotent no-op rather than an error.
+    await expect(
+      store().recover("thread", id, null, true),
+    ).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    await host.harness.lifecycle.dispose();
+  });
+
+  it("treats recover(dismiss: true) as a no-op when message.dispatch already superseded the question", async () => {
+    const { host, send, store } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1", {
+      live: false,
+    });
+    expect(
+      await store().onDispatch({
+        thread: { id: "thread" },
+        input: { text: "Continue with SQLite." },
+      }),
+    ).toBe(true);
+    expect(store().pending("thread")).toBeNull();
+
+    // The client's composer.onSubmitted handler races with message.dispatch;
+    // it must succeed silently and keep the superseded outcome intact.
+    await expect(
+      store().recover("thread", id, null, true),
+    ).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    expect((await store().history("thread"))[0]).toMatchObject({
+      id,
+      status: "superseded",
+      result: null,
+    });
+
+    // Answering an already superseded question still rejects.
+    await expect(
+      store().recover(
+        "thread",
+        id,
+        { answers: { q0: { selected: [], freeText: "Yes" } } },
+        false,
+      ),
+    ).rejects.toThrow("no longer pending");
+    // Dismissing an unknown question id still rejects.
+    await expect(
+      store().recover("thread", "unknown-id", null, true),
+    ).rejects.toThrow("no longer pending");
     await host.harness.lifecycle.dispose();
   });
 

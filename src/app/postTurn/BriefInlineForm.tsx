@@ -333,7 +333,7 @@ export function BriefInlineForm({
         value,
       });
       clearShowFormNow(pending.id);
-      notifyThreadSubmitted(threadId);
+      notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
     } catch {
       setError(failureMessage);
       setBusy(false);

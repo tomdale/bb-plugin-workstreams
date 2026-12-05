@@ -87,7 +87,10 @@ import {
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { useTurnHasLiveBrief } from "../postTurn/activeBriefs.ts";
-import { notifyThreadSubmitted } from "../upNext/advanceOnSend.ts";
+import {
+  notifyThreadSubmitted,
+  registerThreadComposerDraft,
+} from "../upNext/advanceOnSend.ts";
 
 const CARD_CLASS =
   "@container/recap relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border text-foreground";
@@ -2020,6 +2023,16 @@ export function RecapCard() {
       Boolean(markerRef.current?.closest("[data-inline-message-editor-frame]")),
     );
   }, []);
+
+  useEffect(() => {
+    if (!threadId || inlineEditor) return;
+    return registerThreadComposerDraft(threadId, () => {
+      if (markerRef.current?.closest("[data-inline-message-editor-frame]"))
+        return false;
+      const current = composerRef.current;
+      return !current.isEmpty || current.attachmentCount > 0;
+    });
+  }, [threadId, inlineEditor]);
 
   useEffect(() => {
     if (!threadId || inlineEditor) return;

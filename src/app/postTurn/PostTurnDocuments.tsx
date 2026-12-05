@@ -579,7 +579,8 @@ function usePlanControls(item: Item): PlanControls {
         .then(
           ({ outcome }) => {
             setSettled(outcome);
-            if (threadId) notifyThreadSubmitted(threadId);
+            if (threadId)
+              notifyThreadSubmitted(threadId, { preserveComposerDraft: true });
           },
           (failure: unknown) =>
             setError(

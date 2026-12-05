@@ -106,6 +106,7 @@ async function mount({
   advanceOnSend = true,
   showAdvanceToggle = true,
   pendingQuestions = [],
+  sidebarDraftThreadIds = [],
   rpc = {},
   composer,
   children,
@@ -115,6 +116,7 @@ async function mount({
   advanceOnSend?: boolean;
   showAdvanceToggle?: boolean;
   pendingQuestions?: string[];
+  sidebarDraftThreadIds?: string[];
   rpc?: Record<string, (...args: any[]) => unknown>;
   composer?: {
     text?: string;
@@ -150,6 +152,7 @@ async function mount({
       projects: [],
       experimental_archived: null,
     },
+    sidebarDraftThreadIds,
     composer: {
       text: composer?.text ?? "Sounds good",
       scope,
@@ -416,6 +419,7 @@ it("advances after submitting a recoverable question card via QuestionAnchor", a
     viewed: "beta",
     threads,
     pendingQuestions: ["beta"],
+    composer: { text: "" },
     rpc: {
       question_pending: () => pending,
       question_answer: async () => ({ ok: true }),
@@ -1243,5 +1247,219 @@ it("cancels a pending new-thread advance on manual navigation or when Up Next is
   await act(async () => notifyNewThreadSubmitted());
   await waitDelay();
   expect(empty.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("does not send a message or auto-advance when dismissing a durable inline question card", async () => {
+  let pending: {
+    id: string;
+    recoverable: boolean;
+    hidden: boolean;
+    payload: {
+      questions: {
+        id: string;
+        shortLabel: string;
+        prompt: string;
+        multiSelect: boolean;
+        allowFreeText: boolean;
+        options: { value: string; label: string }[];
+      }[];
+    };
+  } | null = {
+    id: "q_dismiss",
+    recoverable: true,
+    hidden: false,
+    payload: {
+      questions: [
+        {
+          id: "q1",
+          shortLabel: "Mode",
+          prompt: "Which mode?",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [
+            { value: "fast", label: "Fast" },
+            { value: "safe", label: "Safe" },
+          ],
+        },
+      ],
+    },
+  };
+  const answer = vi.fn(async () => ({ ok: true }));
+  const recover = vi.fn(async () => ({ ok: true }));
+  const hide = vi.fn(async ({ hidden }: { hidden: boolean }) => {
+    if (pending) pending = { ...pending, hidden };
+    return { ok: true };
+  });
+  const threads = threading().map((thread) =>
+    thread.id === "beta" ? { ...thread, hasPendingInteraction: false } : thread,
+  );
+  const slot = await mount({
+    viewed: "beta",
+    threads,
+    pendingQuestions: ["beta"],
+    composer: { text: "" },
+    rpc: {
+      question_pending: () => pending,
+      question_hide: hide,
+      question_answer: answer,
+      question_recover: recover,
+      presentations: async () => ({
+        enabled: false,
+        checking: false,
+        pendingTurns: [],
+        items: [],
+      }),
+    },
+    children: <QuestionAnchor />,
+  });
+
+  const dismissButton = await slot.findByRole("button", { name: "Dismiss" });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    fireEvent.click(dismissButton);
+  });
+  await act(async () => {
+    await slot.emitRealtime("question:beta", {});
+  });
+  await waitDelay();
+
+  expect(hide).toHaveBeenCalledWith({
+    threadId: "beta",
+    id: "q_dismiss",
+    hidden: true,
+  });
+  expect(answer).not.toHaveBeenCalled();
+  expect(recover).not.toHaveBeenCalled();
+  expect(slot.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("skips AdvanceOnSend after interactive card submission when the thread composer has an unsent draft", async () => {
+  const pending = {
+    id: "q_draft",
+    recoverable: true,
+    hidden: false,
+    payload: {
+      questions: [
+        {
+          id: "q1",
+          shortLabel: "Mode",
+          prompt: "Which mode?",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [
+            { value: "fast", label: "Fast" },
+            { value: "safe", label: "Safe" },
+          ],
+        },
+      ],
+    },
+  };
+  const threads = threading().map((thread) =>
+    thread.id === "beta" ? { ...thread, hasPendingInteraction: false } : thread,
+  );
+  const answer = vi.fn(async () => ({ ok: true }));
+
+  // Case 1: Draft lives in the mounted thread composer (via QuestionAnchor).
+  const withComposerDraft = await mount({
+    viewed: "beta",
+    threads,
+    pendingQuestions: ["beta"],
+    composer: { text: "Wait, also check edge cases" },
+    rpc: {
+      question_pending: () => pending,
+      question_answer: answer,
+      presentations: async () => ({
+        enabled: false,
+        checking: false,
+        pendingTurns: [],
+        items: [],
+      }),
+    },
+    children: <QuestionAnchor />,
+  });
+
+  fireEvent.click(await withComposerDraft.findByText("Fast"));
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    fireEvent.click(withComposerDraft.getByRole("button", { name: /Submit/i }));
+  });
+  await waitDelay();
+  expect(answer).toHaveBeenCalledOnce();
+  expect(withComposerDraft.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+  withComposerDraft.lifecycle.unmount();
+
+  // Case 2: Draft is reported by BB's sidebar draft store (e.g., PR approval
+  // card or inline brief form submitting while composer has unsent text).
+  vi.useRealTimers();
+  const prSubmit = vi.fn(async () => undefined);
+  const prInteraction = {
+    id: "int_pr_draft",
+    threadId: "beta",
+    kind: "plugin" as const,
+    payload: {
+      kind: "pull-request-approval" as const,
+      pullRequests: [
+        {
+          id: "pr_1",
+          action: "create" as const,
+          repository: "acme/web",
+          head: "tomdale/fix",
+          base: "main",
+          title: "Fix header",
+          body: "Fixes alignment.",
+          draft: false,
+        },
+      ],
+    },
+  };
+  const withSidebarDraft = await mount({
+    viewed: "beta",
+    pendingQuestions: ["beta"],
+    sidebarDraftThreadIds: ["beta"],
+    children: (
+      <PrApprovalInteraction
+        interaction={prInteraction as never}
+        submit={prSubmit}
+        cancel={vi.fn(async () => undefined)}
+      />
+    ),
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    fireEvent.click(withSidebarDraft.getByRole("button", { name: /Approve/i }));
+  });
+  await waitDelay();
+  expect(prSubmit).toHaveBeenCalledOnce();
+  expect(withSidebarDraft.inspection.navigateCalls).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+  withSidebarDraft.lifecycle.unmount();
+
+  // Case 3: Native BB pending interaction transition also stays put when a
+  // composer draft exists on the active thread.
+  vi.useRealTimers();
+  const nativeThreads = threading().map((thread) =>
+    thread.id === "beta"
+      ? { ...thread, status: "active" as const, hasPendingInteraction: true }
+      : thread,
+  );
+  const withNativeDraft = await mount({
+    viewed: "beta",
+    threads: nativeThreads,
+    sidebarDraftThreadIds: ["beta"],
+  });
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  await act(async () => {
+    withNativeDraft.sidebar.threads = nativeThreads.map((thread) =>
+      thread.id === "beta"
+        ? { ...thread, status: "active" as const, hasPendingInteraction: false }
+        : thread,
+    );
+    withNativeDraft.rerender(<Host sidebar={withNativeDraft.sidebar} />);
+  });
+  await waitDelay();
+  expect(withNativeDraft.inspection.navigateCalls).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
 });

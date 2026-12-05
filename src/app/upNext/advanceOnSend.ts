@@ -9,12 +9,25 @@
  * elicitations, goal confirmations) that resolve through sidebar thread state.
  */
 
-type SubmitListener = (threadId: string | null) => void;
+export type ThreadSubmitOptions = {
+  /**
+   * True when an interactive card submitted outside the thread composer, so
+   * `AdvanceOnSend` stays put if the composer holds an unsent draft.
+   */
+  readonly preserveComposerDraft?: boolean;
+};
+
+type SubmitListener = (
+  threadId: string | null,
+  options?: ThreadSubmitOptions,
+) => void;
 type ToggleHandler = () => void;
+type DraftReader = () => boolean;
 
 const listeners = new Set<SubmitListener>();
 const mountedInteractions = new Map<string, number>();
 const dismissedUntil = new Map<string, number>();
+const composerDraftReaders = new Map<string, Set<DraftReader>>();
 let toggleHandler: ToggleHandler | null = null;
 
 /** How long a Workstreams interaction dismissal suppresses native-transition detection. */
@@ -41,9 +54,45 @@ export function toggleAdvanceOnSend(): void {
 }
 
 /** Announces a confirmed user send or card submission in `threadId`. */
-export function notifyThreadSubmitted(threadId: string): void {
+export function notifyThreadSubmitted(
+  threadId: string,
+  options?: ThreadSubmitOptions,
+): void {
   dismissedUntil.delete(threadId);
-  for (const listener of [...listeners]) listener(threadId);
+  for (const listener of [...listeners]) listener(threadId, options);
+}
+
+/**
+ * Registers a live check for whether `threadId`'s primary composer holds an
+ * unsent draft (text, mentions, or attachments). Uses a callback ref so
+ * `AdvanceOnSend` can read draft state at submit time without re-rendering on
+ * keystrokes.
+ */
+export function registerThreadComposerDraft(
+  threadId: string,
+  hasDraft: DraftReader,
+): () => void {
+  let readers = composerDraftReaders.get(threadId);
+  if (!readers) {
+    readers = new Set();
+    composerDraftReaders.set(threadId, readers);
+  }
+  readers.add(hasDraft);
+  return () => {
+    const current = composerDraftReaders.get(threadId);
+    if (!current) return;
+    current.delete(hasDraft);
+    if (current.size === 0) composerDraftReaders.delete(threadId);
+  };
+}
+
+export function hasThreadComposerDraft(threadId: string): boolean {
+  const readers = composerDraftReaders.get(threadId);
+  if (!readers) return false;
+  for (const read of readers) {
+    if (read()) return true;
+  }
+  return false;
 }
 
 /** Announces a confirmed new-thread submission from the New thread composer. */
@@ -107,5 +156,6 @@ export function resetAdvanceOnSendState(): void {
   listeners.clear();
   mountedInteractions.clear();
   dismissedUntil.clear();
+  composerDraftReaders.clear();
   toggleHandler = null;
 }

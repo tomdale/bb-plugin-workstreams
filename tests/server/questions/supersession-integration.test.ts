@@ -266,4 +266,69 @@ describe("AskUserQuestion turn-lifecycle supersession", () => {
       ).toBeNull();
     });
   });
+
+  it("accepts a racing question_recover(dismiss: true) after message.dispatch supersedes a dismissed card without sending", async () => {
+    world = await fakeWorld();
+    const w = world;
+    const thread = w.addThread("thr_race", { status: "idle" });
+    const send = vi.fn(async () => ({ status: "started" }));
+    w.harness.sdk.stub("threads.send", send);
+    stubEvents(w, [
+      {
+        id: "ev_1",
+        seq: 1,
+        createdAt: 1000,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+    ]);
+
+    await w.harness.callAgentTool("AskUserQuestion", questionInput, {
+      threadId: thread.id,
+      projectId: thread.projectId,
+    });
+    const pending = (await w.harness.behavior.callRpc("question_pending", {
+      threadId: thread.id,
+    })) as { id: string; hidden: boolean } | null;
+    expect(pending).not.toBeNull();
+
+    // Dismissing the card hides it without sending any message to the thread.
+    await w.harness.behavior.callRpc("question_hide", {
+      threadId: thread.id,
+      id: pending!.id,
+      hidden: true,
+    });
+    expect(send).not.toHaveBeenCalled();
+
+    // User sends a message in the composer: message.dispatch supersedes first.
+    const hook = w.harness.registrations.hooks["message.dispatch"]!;
+    const dispatchCtx = makeMessageDispatchHookContext({
+      thread: { ...thread, status: "idle" },
+      input: { text: "Let's try another approach." },
+      initiator: "user",
+      senderThreadId: null,
+      origin: "app",
+      parentThreadId: null,
+      experimental_submission: null,
+    });
+    expect(await hook(dispatchCtx)).toEqual({ action: "proceed" });
+    expect(
+      await w.harness.behavior.callRpc("question_pending", {
+        threadId: thread.id,
+      }),
+    ).toBeNull();
+
+    // Client composer.onSubmitted's racing question_recover(dismiss: true)
+    // succeeds cleanly without throwing or sending a message.
+    await expect(
+      w.harness.behavior.callRpc("question_recover", {
+        threadId: thread.id,
+        id: pending!.id,
+        value: null,
+        dismiss: true,
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(send).not.toHaveBeenCalled();
+  });
 });
