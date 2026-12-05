@@ -337,7 +337,8 @@
   --ws-track-label-compact: minmax(3.5rem, max-content);
   --ws-track-label-wide: minmax(6rem, max-content);
   --ws-track-kv-gap: var(--ws-space-4);
-  --ws-track-kv-indent: var(--ws-space-6);
+  --ws-track-kv-indent: var(--ws-space-4);
+  --ws-track-kv-label-max: 6.5rem;
   --ws-hit-control: 1.75rem;
 
   /* Canonical widths and reading measures */
