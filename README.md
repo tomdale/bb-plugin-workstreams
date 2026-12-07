@@ -1253,10 +1253,14 @@ composer, composing-placeholder, recovery, and supersession lifecycle as
 
 ### Pull request feedback card (`AddPullRequestReviewFinding` and `RequestPullRequestReviewApproval`)
 
-When reviewing someone else's pull request, agents stream candidate findings
-into Workstreams with `AddPullRequestReviewFinding` and finalize the review with
-`RequestPullRequestReviewApproval`. Workstreams registers both tools for every
-non-worker, non-side-chat thread across all providers.
+When reviewing an open pull request on a non-archived repository, agents open
+the pull request review card by default as soon as their evaluation finishes
+(unless you ask for a brief only). They stream candidate findings into
+Workstreams with `AddPullRequestReviewFinding` and finalize the review with
+`RequestPullRequestReviewApproval`. Nothing posts to GitHub until you approve,
+and you can dismiss the card or reply in chat without posting. Workstreams
+registers both tools for every non-worker, non-side-chat thread across all
+providers.
 
 After the turn finishes, Workstreams shows a **Preparing brief and PR review…**
 bar with a **Show now** button while the Turn Brief composes, then renders the

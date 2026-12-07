@@ -7,6 +7,10 @@ import { QUESTION_INSTRUCTIONS } from "../../src/server/questions/tool-definitio
 import { AWAITING_USER_RESULT_TEXT } from "../../src/server/questions/store.ts";
 import { PR_APPROVAL_INSTRUCTIONS } from "../../src/server/prApproval/tool-definition.ts";
 import { PR_APPROVAL_TOOL_NAME } from "../../src/server/prApproval/contracts.ts";
+import {
+  PR_REVIEW_ADD_FINDING_INSTRUCTIONS,
+  PR_REVIEW_APPROVAL_INSTRUCTIONS,
+} from "../../src/server/prReview/tool-definition.ts";
 import { WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 
@@ -147,6 +151,12 @@ describe("configure", () => {
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
+    expect(delivered(task)).toContain(PR_REVIEW_ADD_FINDING_INSTRUCTIONS);
+    expect(delivered(task)).toContain(PR_REVIEW_APPROVAL_INSTRUCTIONS);
+    expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toMatch(
+      /open the pull request review card by default/i,
+    );
+    expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toContain("findings: []");
     expect(delivered(task)).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "opens or submits a review on by default",
