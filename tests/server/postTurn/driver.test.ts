@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   BRIEF_LIMITS,
+  DOCUMENT_LIMITS,
   documentText,
   isBriefDocument,
 } from "../../../src/domain/postTurn/document.ts";
@@ -10,6 +11,8 @@ import {
   type PresentationModel,
 } from "../../../src/server/inference/presentation/driver.ts";
 import {
+  BRIEF_TARGETS,
+  PLAN_TARGETS,
   PRESENTATION_SYSTEM_PROMPT,
   presentationOutputSchema,
   presentationRequest,
@@ -208,9 +211,89 @@ describe("runPresentation", () => {
     const expectedTarget = Math.floor(BRIEF_LIMITS.rowDetail * 0.85);
     expect(retryPrompt).toContain("Length fixes");
     expect(retryPrompt).toContain(
-      `- modules[0].items[0].detail: ${BRIEF_LIMITS.rowDetail + 19} chars (19 over ${BRIEF_LIMITS.rowDetail}) -> tighten to <= ${expectedTarget} chars.`,
+      `- modules[0].items[0].detail: ${(BRIEF_LIMITS.rowDetail + 19).toLocaleString("en-US")} chars (19 over ${BRIEF_LIMITS.rowDetail.toLocaleString("en-US")}) -> tighten to <= ${expectedTarget.toLocaleString("en-US")} chars.`,
     );
     expect(retryPrompt).toContain("rendered visible characters");
+    expect(retryPrompt).toContain("`discussion`");
+  });
+
+  it("guides plan length and span retries toward splitting plan.steps rather than discussion", async () => {
+    const overSpansAndLength = Array.from(
+      { length: 140 },
+      (_, i) => `Update \`symbol_${i}\` across phase ${i} with full details. `,
+    ).join("");
+    const overPlan = {
+      kind: "plan",
+      brief: null,
+      plan: {
+        title: "Migrate job queue to Postgres",
+        summary: "Move scheduled work onto transactional storage.",
+        steps: [
+          {
+            title: "Roll out transactional lease claims",
+            detail: overSpansAndLength,
+          },
+        ],
+        risks: [],
+        notes: [],
+        replies: [],
+      },
+    };
+    const fixedPlan = {
+      ...overPlan,
+      plan: {
+        ...overPlan.plan,
+        steps: [
+          {
+            title: "Add lease table",
+            detail: "Create lease schema migration.",
+          },
+          { title: "Switch worker claims", detail: "Claim jobs in Postgres." },
+        ],
+      },
+    };
+    const { model, calls } = scripted([
+      { text: JSON.stringify(overPlan) },
+      { text: JSON.stringify(fixedPlan) },
+    ]);
+    const outcome = await runPresentation({
+      input,
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(2);
+    const retryPrompt = calls[1]!.messages.at(-1)!.content;
+    expect(retryPrompt).toContain("plan.steps[0].detail");
+    expect(retryPrompt).toContain(
+      "split long phases into separate sequential `plan.steps`",
+    );
+    expect(retryPrompt).toContain("Span limit fix");
+    expect(retryPrompt).not.toContain("`discussion`");
+  });
+
+  it("keeps prompt editorial targets within hard validator caps", () => {
+    for (const [key, target] of Object.entries(BRIEF_TARGETS)) {
+      const hardCap = BRIEF_LIMITS[key as keyof typeof BRIEF_TARGETS];
+      expect(target, `BRIEF_TARGETS.${key}`).toBeLessThanOrEqual(hardCap);
+    }
+    expect(PLAN_TARGETS.title).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
+    expect(PLAN_TARGETS.stepTitle).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
+    expect(PLAN_TARGETS.stepDetail).toBeLessThanOrEqual(DOCUMENT_LIMITS.text);
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain(
+      `<= ${BRIEF_TARGETS.rowDetail}`,
+    );
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain(
+      `<= ${BRIEF_TARGETS.findingDetail}`,
+    );
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain(
+      `<= ${BRIEF_TARGETS.checkDetail}`,
+    );
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain(
+      `<= ${PLAN_TARGETS.stepDetail.toLocaleString("en-US")} chars`,
+    );
   });
 
   it("omits the rendered-text note when only non-Text fields exceed length limits", async () => {

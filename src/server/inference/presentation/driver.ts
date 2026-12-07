@@ -105,6 +105,8 @@ type Limits = Record<"modelCalls" | "deadlineMs" | "maxTokens", number>;
 const LENGTH_ISSUE_RE =
   /^(Text|Label|Code block|Language|Excerpt|Message|PR description|File path|URL|The document) is ([\d,]+) characters(?: as JSON)?; the limit is ([\d,]+)\./;
 
+const SPAN_ISSUE_RE = /^Use at most ([\d,]+) spans\.$/;
+
 /** Fraction of a field's character limit targeted during a length-overrun retry. */
 const LENGTH_RETRY_TARGET_RATIO = 0.85;
 
@@ -140,29 +142,45 @@ function parseLengthOverrun(issue: DocumentIssue): LengthOverrun | null {
 }
 
 /**
- * Formats the validation-retry prompt. When any issue is a character-limit
- * overrun, includes per-field headroom targets well below the cap so the model
- * does not shave only a few words and miss again on its single retry.
+ * Formats the validation-retry prompt. When any issue is a character-limit or
+ * span-limit overrun, includes per-field headroom targets well below the cap
+ * so the model does not shave only a few words and miss again on its single
+ * retry.
  */
 function formatValidationRetryPrompt(issues: readonly DocumentIssue[]): string {
   const base = `Fix these validation issues and return the complete corrected JSON:\n${JSON.stringify(issues)}`;
   const overruns = issues
     .map(parseLengthOverrun)
     .filter((entry): entry is LengthOverrun => entry !== null);
-  if (overruns.length === 0) return base;
+  const spanIssues = issues.filter((issue) =>
+    SPAN_ISSUE_RE.test(issue.message),
+  );
+  if (overruns.length === 0 && spanIssues.length === 0) return base;
 
-  const lines = [
-    base,
-    "",
-    "Length fixes (cut comfortably below each limit instead of trimming only a few words; keep all other valid fields unchanged):",
-    ...overruns.map(
-      (o) =>
-        `- ${o.path}: ${o.actual.toLocaleString("en-US")} chars (${o.over.toLocaleString("en-US")} over ${o.limit.toLocaleString("en-US")}) -> tighten to <= ${o.target.toLocaleString("en-US")} chars.`,
-    ),
-  ];
-  if (overruns.some((o) => o.kind === "Text")) {
+  const isPlanIssue = issues.some((issue) => issue.path.startsWith("plan."));
+  const lines = [base];
+  if (overruns.length > 0) {
     lines.push(
-      "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself or move secondary nuance to `discussion`.",
+      "",
+      "Length fixes (cut comfortably below each limit instead of trimming only a few words; keep all other valid fields unchanged):",
+      ...overruns.map(
+        (o) =>
+          `- ${o.path}: ${o.actual.toLocaleString("en-US")} chars (${o.over.toLocaleString("en-US")} over ${o.limit.toLocaleString("en-US")}) -> tighten to <= ${o.target.toLocaleString("en-US")} chars.`,
+      ),
+    );
+    if (overruns.some((o) => o.kind === "Text")) {
+      lines.push(
+        isPlanIssue
+          ? "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself, split long phases into separate sequential `plan.steps`, or move background rationale to `plan.notes`."
+          : "Note: Text limits count rendered visible characters (excluding backticks and `[label](target)` link targets), so shorten the visible wording itself or move secondary nuance to `discussion`.",
+      );
+    }
+  }
+  if (spanIssues.length > 0) {
+    lines.push(
+      isPlanIssue
+        ? "Span limit fix: each inline `code` span or link creates multiple spans, so split dense phases into separate sequential `plan.steps` and avoid unnecessary inline code spans."
+        : "Span limit fix: each inline `code` span or link creates multiple spans, so split dense items across multiple items/paragraphs and avoid unnecessary inline code spans.",
     );
   }
   return lines.join("\n");

@@ -173,7 +173,7 @@ describe("validateDocument", () => {
     expect(long[0]!.path).toBe("(document)");
     expect(
       issuesOf(paragraph("x".repeat(DOCUMENT_LIMITS.text + 1)))[0]?.message,
-    ).toMatch(/limit is 1500/);
+    ).toContain(`limit is ${DOCUMENT_LIMITS.text}`);
     const deep = {
       version: 1,
       blocks: [
@@ -730,9 +730,9 @@ describe("BriefDocument (version 2)", () => {
     expect(paths).toContain("modules[5].items[0].url");
   });
 
-  it("allows longer explanatory row and list details up to 500 chars and rejects overruns", () => {
-    expect(BRIEF_LIMITS.rowDetail).toBe(500);
-    expect(BRIEF_LIMITS.listItemDetail).toBe(500);
+  it("allows longer explanatory row and list details up to BRIEF_LIMITS and rejects overruns", () => {
+    expect(BRIEF_LIMITS.rowDetail).toBeGreaterThanOrEqual(1_500);
+    expect(BRIEF_LIMITS.listItemDetail).toBeGreaterThanOrEqual(1_500);
 
     const withinLimit: BriefDocument = {
       version: 2,
@@ -745,7 +745,7 @@ describe("BriefDocument (version 2)", () => {
             {
               label: "Git-backed",
               text: "Hydrate a collapsed diff for a referenced file.",
-              detail: "d".repeat(480),
+              detail: "d".repeat(650),
             },
           ],
         },
@@ -755,7 +755,7 @@ describe("BriefDocument (version 2)", () => {
           items: [
             {
               text: "Preserve concrete backing in list detail.",
-              detail: "e".repeat(480),
+              detail: "e".repeat(650),
             },
           ],
         },
@@ -787,6 +787,60 @@ describe("BriefDocument (version 2)", () => {
         message: `Text is ${BRIEF_LIMITS.listItemDetail + 1} characters; the limit is ${BRIEF_LIMITS.listItemDetail}.`,
       },
     ]);
+  });
+
+  it("accepts dense plan steps with rich inline spans, verbatim long quote excerpts, and over-target check details", () => {
+    const richSpans = Array.from({ length: 50 }, (_, i) => [
+      `Step item ${i}: update `,
+      { code: `symbol_${i}` },
+      " in ",
+      { file: `src/module_${i}.ts`, line: i + 1 },
+      ". ",
+    ]).flat();
+    expect(richSpans.length).toBeGreaterThan(80);
+    expect(
+      validateDocument({
+        version: 1,
+        plan: {
+          title: "Migrate job queue to Postgres",
+          summary:
+            "Move scheduled work onto transactional storage before retiring Redis.",
+          steps: [
+            {
+              title: "Roll out transactional lease claims across workers",
+              detail: richSpans,
+            },
+          ],
+        },
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        verdict: { headline: "Draft reply and verification checks ready" },
+        modules: [
+          {
+            type: "excerpt",
+            format: "quote",
+            label: "Draft Slack reply",
+            paragraphs: ["p".repeat(1_200)],
+          },
+          {
+            type: "checks",
+            scope: "local",
+            items: [
+              {
+                name: "Unit tests",
+                result: "passed",
+                detail: "c".repeat(260),
+              },
+            ],
+          },
+        ],
+      }).ok,
+    ).toBe(true);
   });
 
   it("validates Canvas brief modules (grouped typed findings, comparison, review, discussion, artifacts)", () => {
@@ -941,8 +995,8 @@ describe("BriefDocument (version 2)", () => {
     expect(withRetiredBeforeAfter.ok).toBe(false);
   });
 
-  it("allows findingDetail up to BRIEF_LIMITS.findingDetail (700 chars) and rejects longer text", () => {
-    expect(BRIEF_LIMITS.findingDetail).toBe(700);
+  it("allows findingDetail up to BRIEF_LIMITS.findingDetail and rejects longer text", () => {
+    expect(BRIEF_LIMITS.findingDetail).toBeGreaterThanOrEqual(2_000);
     const makeBrief = (detailLen: number): BriefDocument => ({
       version: 2,
       kind: "brief",
@@ -965,7 +1019,7 @@ describe("BriefDocument (version 2)", () => {
         },
       ],
     });
-    expect(validateDocument(makeBrief(480)).ok).toBe(true);
+    expect(validateDocument(makeBrief(1_200)).ok).toBe(true);
     expect(validateDocument(makeBrief(BRIEF_LIMITS.findingDetail)).ok).toBe(
       true,
     );
@@ -1355,7 +1409,7 @@ describe("checkBriefCompleteness", () => {
             format: "quote",
             label: "Draft email",
             paragraphs: Array.from(
-              { length: 8 },
+              { length: BRIEF_LIMITS.excerptQuoteParagraphs },
               (_, i) => `Paragraph ${i + 1}.`,
             ),
           },
@@ -1372,7 +1426,7 @@ describe("checkBriefCompleteness", () => {
             format: "quote",
             label: "Oversized draft",
             paragraphs: Array.from(
-              { length: 9 },
+              { length: BRIEF_LIMITS.excerptQuoteParagraphs + 1 },
               (_, i) => `Paragraph ${i + 1}.`,
             ),
           },
@@ -1539,7 +1593,7 @@ describe("checkBriefCompleteness", () => {
     expect(
       validateDocument({
         ...brief,
-        leadPoints: ["x".repeat(230)],
+        leadPoints: ["x".repeat(BRIEF_LIMITS.leadPointText + 1)],
       }).ok,
     ).toBe(false);
   });

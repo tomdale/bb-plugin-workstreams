@@ -18,32 +18,38 @@ import { RECAP_STATES } from "../recap.ts";
 export const DOCUMENT_VERSION = 1;
 export const BRIEF_VERSION = 2;
 
-/** Bounds on one document, checked before rendering anything. */
+/**
+ * Hard bounds on one document, checked before rendering anything.
+ *
+ * These are safety ceilings, not editorial targets: the presentation prompt
+ * steers the model toward tighter scannability targets so minor character-count
+ * overshoot or dense technical content still validates on the first call.
+ */
 export const DOCUMENT_LIMITS = {
   /** Serialized JSON size, in characters. */
-  chars: 24_000,
+  chars: 48_000,
   /** Blocks counted at every depth. */
   blocks: 40,
   /** A section may hold one more level of sections, no deeper. */
   sectionDepth: 2,
-  /** Characters in one paragraph, note, list item, or callout body. */
-  text: 1_500,
+  /** Characters in one paragraph, note, list item, callout body, or plan step detail. */
+  text: 4_000,
   /** Characters in a title, label, check name, or column heading. */
-  title: 200,
+  title: 300,
   /** Characters in one row's gutter label. */
-  rowLabel: 60,
+  rowLabel: 100,
   /** Characters in one link chip's label. */
-  linkLabel: 80,
+  linkLabel: 140,
   /** Characters in one table cell. */
-  cell: 300,
+  cell: 600,
   /** Characters in one code block. */
-  codeBlock: 4_000,
+  codeBlock: 8_000,
   /** Characters in a file path. */
   filePath: 1_024,
   /** Characters in a URL. */
   url: 2_048,
   /** Spans in one rich-text value. */
-  spans: 80,
+  spans: 250,
   listItems: 20,
   rowItems: 20,
   links: 16,
@@ -51,17 +57,23 @@ export const DOCUMENT_LIMITS = {
   columns: 6,
   rows: 30,
   /** Steps in a plan. */
-  steps: 12,
+  steps: 20,
   /** Notes in a plan. */
-  notes: 6,
+  notes: 12,
   /** Suggested replies under a plan. */
   replies: 4,
 } as const;
 
-/** Tighter bounds for a Turn Brief (`version: 2`, `kind: "brief"`), enforcing scannability. */
+/**
+ * Hard bounds for a Turn Brief (`version: 2`, `kind: "brief"`).
+ *
+ * Text caps stay generously above the prompt's editorial targets so routine
+ * LLM character-count overshoot, verbatim quote drafts, and dense collapsed
+ * details validate cleanly instead of failing composition.
+ */
 export const BRIEF_LIMITS = {
   /** Serialized JSON size, in characters. */
-  chars: 28_000,
+  chars: 64_000,
   /** Composable modules per brief. */
   modules: 8,
   /** Optional short plain-English result label above the headline. */
@@ -69,61 +81,61 @@ export const BRIEF_LIMITS = {
   /** Declarative headline at the top of the brief. */
   verdictHeadline: 120,
   /** Optional 1–2 sentence plain-English context framing under the headline. */
-  lead: 340,
+  lead: 700,
   /** Optional concise orientation bullets under `lead` instead of compound prose. */
   leadPoints: 4,
-  leadPointText: 220,
+  leadPointText: 500,
   rowItems: 12,
-  rowLabel: 40,
-  rowText: 340,
-  rowDetail: 500,
+  rowLabel: 80,
+  rowText: 700,
+  rowDetail: 1_500,
   listItems: 12,
-  listItemText: 340,
-  listItemDetail: 500,
+  listItemText: 700,
+  listItemDetail: 1_500,
   findingSections: 6,
   findingGroups: 12,
   findingItems: 24,
   findingItemsTotal: 60,
-  findingId: 16,
-  findingLabel: 24,
-  findingSummary: 200,
-  findingGlance: 280,
-  findingDetail: 700,
-  findingAction: 280,
+  findingId: 32,
+  findingLabel: 48,
+  findingSummary: 400,
+  findingGlance: 600,
+  findingDetail: 2_000,
+  findingAction: 700,
   findingSources: 6,
   findingBlocks: 4,
-  findingFlag: 32,
-  findingFlagNote: 280,
-  findingVerificationSummary: 140,
-  findingProof: 1_500,
-  findingGroupSummary: 220,
+  findingFlag: 64,
+  findingFlagNote: 700,
+  findingVerificationSummary: 320,
+  findingProof: 4_000,
+  findingGroupSummary: 500,
   findingAppendices: 4,
-  findingAppendixLabel: 48,
+  findingAppendixLabel: 96,
   findingAppendixItems: 100,
   findingAppendixParagraphs: 6,
   checks: 20,
-  checkDetail: 240,
+  checkDetail: 600,
   comparisonColumns: 5,
   comparisonRows: 12,
-  comparisonCell: 200,
-  comparisonNote: 400,
-  excerptLabel: 80,
-  excerptCode: 3_000,
+  comparisonCell: 500,
+  comparisonNote: 1_000,
+  excerptLabel: 160,
+  excerptCode: 8_000,
   excerptLanguage: 32,
   excerptAnnotations: 6,
-  excerptAnnotationText: 200,
-  excerptQuoteParagraphs: 8,
-  excerptQuoteParagraph: 800,
-  caveatText: 500,
+  excerptAnnotationText: 500,
+  excerptQuoteParagraphs: 20,
+  excerptQuoteParagraph: 3_000,
+  caveatText: 1_200,
   caveats: 2,
   reviewItems: 6,
-  reviewItemText: 240,
-  discussionParagraphs: 4,
-  discussionParagraph: 600,
+  reviewItemText: 600,
+  discussionParagraphs: 8,
+  discussionParagraph: 1_800,
   links: 12,
   images: 6,
-  imageCaption: 60,
-  imageAlt: 160,
+  imageCaption: 120,
+  imageAlt: 320,
   slackChannel: 120,
   slackAuthor: 80,
   slackTimestamp: 48,
@@ -140,7 +152,7 @@ export const BRIEF_LIMITS = {
   prCreatedAt: 48,
   prBody: 2_500,
   artifacts: 6,
-  linkLabel: 80,
+  linkLabel: 140,
 } as const;
 
 export const IMAGE_MIME_TYPES: Readonly<Record<string, string>> = {
