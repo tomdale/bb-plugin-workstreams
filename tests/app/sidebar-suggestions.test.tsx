@@ -167,7 +167,11 @@ async function open(
   const dialog = await slot.findByRole("dialog", {
     name: "Organizing suggestions",
   });
-  return { slot, count, dialog, review: within(dialog) };
+  const review = within(dialog);
+  // Wait for the initial suggestions RPC (started by SuggestionsReview's
+  // effect) to settle before callers query dialog content synchronously.
+  await waitFor(() => expect(review.queryByText("Loading…")).toBeNull());
+  return { slot, count, dialog, review };
 }
 
 /** The sentences of the list, top to bottom. */
@@ -1049,5 +1053,7 @@ async function openWith(suggestions: Suggestion[]) {
   const dialog = await slot.findByRole("dialog", {
     name: "Organizing suggestions",
   });
-  return { slot, dialog, review: within(dialog) };
+  const review = within(dialog);
+  await waitFor(() => expect(review.queryByText("Loading…")).toBeNull());
+  return { slot, dialog, review };
 }
