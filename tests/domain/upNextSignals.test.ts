@@ -54,22 +54,22 @@ describe("classifyUpNextSignals", () => {
     ).toBe("colleague-waiting");
   });
 
-  it("classifies Phase-1 PR evaluations without a named requester as colleague-waiting", () => {
+  it("keeps general/unrequested PR reviews normal so they do not preempt direct personal asks", () => {
     expect(
       classifyUpNextSignals(
         probs({
           reviewingOthersWork: 1,
           replyOwedToPerson: 0.37,
-          undeliveredHandoff: 0.05,
+          undeliveredHandoff: 0.95,
           quickActionRemaining: 0.95,
           alreadyCompleted: 0,
           exploratoryOrIterative: 0,
         }),
       ),
-    ).toBe("colleague-waiting");
+    ).toBe("normal");
   });
 
-  it("classifies staged PRs / handoffs without colleague review as staged-handoff", () => {
+  it("classifies direct colleague asks as colleague-waiting and own staged handoffs as staged-handoff", () => {
     expect(
       classifyUpNextSignals(
         probs({
@@ -85,7 +85,7 @@ describe("classifyUpNextSignals", () => {
           quickActionRemaining: 0.96,
         }),
       ),
-    ).toBe("staged-handoff");
+    ).toBe("colleague-waiting");
   });
 
   it("classifies paused mid-task questions as mid-task-unblock", () => {

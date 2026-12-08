@@ -1040,4 +1040,40 @@ describe("selectUpNext handoff protection", () => {
     });
     expect(ids(selection.rows)).toEqual(["ou_rev", "ou_feat", "ou_look"]);
   });
+
+  it("lets urgent cards and escalated personal asks outrank deferred general PR review cards", () => {
+    const now = base + 30 * MIN;
+    const generalPr = t("gen_pr", base, {
+      hasPendingInteraction: true,
+      isUnread: true,
+    });
+    const directDm = t("direct_dm", base + 5 * MIN, { isUnread: true });
+    const quickCard = t("quick_card", now - 2 * MIN, {
+      hasPendingInteraction: true,
+      isUnread: true,
+    });
+    const routineDone = t("routine", now - 1 * MIN, { isUnread: true });
+    const projection = projectWorkstreams(
+      [generalPr, directDm, quickCard, routineDone],
+      sections,
+      { now },
+    );
+    const selection = selectUpNext(projection, {
+      kindOf: (item) => (item.hasPendingInteraction ? "needs-input" : "other"),
+      protectionOf: (item) =>
+        item.id === "direct_dm" ? "colleague-waiting" : "normal",
+      deferredPendingOf: (item) => item.id === "gen_pr",
+      priorityOf: (item) =>
+        ({
+          quick_card: 72,
+          direct_dm: 60,
+          gen_pr: 44,
+          routine: 24,
+        })[item.id] ?? 0,
+      now,
+      shown: 2,
+    });
+    expect(ids(selection.rows)).toEqual(["quick_card", "direct_dm"]);
+    expect(ids(selection.more)).toEqual(["gen_pr", "routine"]);
+  });
 });

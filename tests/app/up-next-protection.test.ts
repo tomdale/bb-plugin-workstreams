@@ -59,7 +59,7 @@ describe("Up Next handoff protection UI helpers", () => {
     const readThread = makeThread({ isUnread: false });
     expect(
       rowDetail(readThread, { kind: "none" }, null, "colleague-waiting"),
-    ).toBe("Waiting on your review");
+    ).toBe("Colleague waiting");
     expect(
       rowDetail(readThread, { kind: "none" }, null, "staged-handoff"),
     ).toBe("Ready to send");

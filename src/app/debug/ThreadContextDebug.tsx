@@ -29,6 +29,7 @@ import {
 import {
   classifyUpNextSignals,
   UP_NEXT_SIGNAL_NAMES,
+  type PendingQuestionKind,
   type StoredUpNextSignals,
 } from "../../domain/upNextSignals.ts";
 import { relativeAge, workStateLabel } from "../../domain/presentation.ts";
@@ -249,6 +250,7 @@ function DebugBody({
   analysis,
   recap,
   hasPendingQuestion,
+  pendingQuestionKind,
   snoozed,
   upNextSignals,
   protectWaiting,
@@ -263,6 +265,7 @@ function DebugBody({
   analysis: StoredAnalysis | undefined;
   recap: Recap | undefined;
   hasPendingQuestion: boolean;
+  pendingQuestionKind: PendingQuestionKind | undefined;
   snoozed: boolean;
   upNextSignals: StoredUpNextSignals | undefined;
   protectWaiting: boolean;
@@ -314,6 +317,7 @@ function DebugBody({
           kind: liveKind,
           signals: upNextSignals,
           recap,
+          pendingKind: pendingQuestionKind,
           protectWaiting,
           now,
         })
@@ -327,6 +331,7 @@ function DebugBody({
           parentThreadId: effectiveThread.parentThreadId,
           snoozed,
           hasPendingInteraction: effectiveThread.hasPendingInteraction,
+          deferredReviewCard: priority.deferredReviewCard,
           isUnread: effectiveThread.isUnread,
           kind: liveKind,
           protection: priority.protection,
@@ -545,6 +550,9 @@ function WorkstreamsDebugContent({
   const hasPendingQuestion = useSharedServerStateSelector(
     (server) => server.pendingQuestions?.includes(threadId) ?? false,
   );
+  const pendingQuestionKind = useSharedServerStateSelector(
+    (server) => server.pendingQuestionKinds?.[threadId],
+  );
   const snooze = useSharedServerStateSelector(
     (server) => server.snoozes[threadId],
   );
@@ -576,6 +584,7 @@ function WorkstreamsDebugContent({
         analysis={analysis}
         recap={recap}
         hasPendingQuestion={hasPendingQuestion}
+        pendingQuestionKind={pendingQuestionKind}
         snoozed={isSnoozed(snooze, Date.now())}
         upNextSignals={upNextSignals}
         protectWaiting={protectWaiting}

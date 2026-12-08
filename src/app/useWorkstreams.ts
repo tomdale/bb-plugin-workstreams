@@ -30,7 +30,10 @@ import {
   type SnoozePrefs,
   type ThreadSnooze,
 } from "../domain/snooze.ts";
-import type { StoredUpNextSignals } from "../domain/upNextSignals.ts";
+import type {
+  PendingQuestionKind,
+  StoredUpNextSignals,
+} from "../domain/upNextSignals.ts";
 import { useServerStateReader, useSharedServerState } from "./serverState.ts";
 import { usePrefsRealtime, usePrefs, usePrefsSelector } from "./prefs.ts";
 import { projectionStoreFor } from "./sharedProjection.ts";
@@ -61,6 +64,8 @@ export type ServerState = {
   briefRecaps?: string[];
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions?: string[];
+  /** Card kind for each thread with an open durable card. */
+  pendingQuestionKinds?: Record<string, PendingQuestionKind>;
   /** Concise prompt text for each thread with an open durable card. */
   pendingQuestionPrompts?: Record<string, string>;
   order: ManualOrder;
@@ -119,6 +124,7 @@ export function useWorkstreams() {
     upNextSignals,
     recaps,
     pendingQuestions,
+    pendingQuestionKinds,
     order,
     snoozes,
     tree,
@@ -143,7 +149,7 @@ export function useWorkstreams() {
     [tree?.workstreams, tree?.groups, tree?.layout, tree?.categories],
   );
   const upNextOptions = shared.upNextOptions(
-    { analysis, upNextSignals, recaps },
+    { analysis, upNextSignals, recaps, pendingQuestionKinds },
     now,
     prefs?.upNext,
   );
@@ -211,6 +217,7 @@ export function useUpNextReader(): () => UpNextReading {
       upNextSignals,
       recaps,
       pendingQuestions,
+      pendingQuestionKinds,
       order,
       snoozes,
       tree,
@@ -233,7 +240,7 @@ export function useUpNextReader(): () => UpNextReading {
         upNextOrder(
           projection,
           shared.upNextOptions(
-            { analysis, upNextSignals, recaps },
+            { analysis, upNextSignals, recaps, pendingQuestionKinds },
             now,
             upNextPrefs,
           ),

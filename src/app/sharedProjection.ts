@@ -34,6 +34,7 @@ import {
 import { computeUpNextPriority } from "../domain/upNextPriority.ts";
 import {
   deriveProtectionTier,
+  type PendingQuestionKind,
   type StoredUpNextSignals,
 } from "../domain/upNextSignals.ts";
 import type { ManualOrder } from "../domain/order.ts";
@@ -50,6 +51,7 @@ export type ProjectionInputs = {
   readonly protectWaiting?: boolean;
   readonly recaps: Readonly<Record<string, Recap>>;
   readonly pendingQuestions?: readonly string[];
+  readonly pendingQuestionKinds?: Readonly<Record<string, PendingQuestionKind>>;
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
 };
@@ -146,6 +148,7 @@ export class ProjectionStore {
     analysis: ProjectionInputs["analysis"];
     upNextSignals: ProjectionInputs["upNextSignals"];
     recaps: ProjectionInputs["recaps"];
+    pendingQuestionKinds: ProjectionInputs["pendingQuestionKinds"];
     now: number;
     prefs: UpNextPrefs;
     value: UpNextOptions<PluginSidebarThread>;
@@ -179,7 +182,11 @@ export class ProjectionStore {
       analysis,
       upNextSignals,
       recaps,
-    }: Pick<ProjectionInputs, "analysis" | "upNextSignals" | "recaps">,
+      pendingQuestionKinds,
+    }: Pick<
+      ProjectionInputs,
+      "analysis" | "upNextSignals" | "recaps" | "pendingQuestionKinds"
+    >,
     now: number,
     prefs: UpNextPrefs,
   ): UpNextOptions<PluginSidebarThread> {
@@ -189,6 +196,7 @@ export class ProjectionStore {
       cached.analysis === analysis &&
       cached.upNextSignals === upNextSignals &&
       cached.recaps === recaps &&
+      cached.pendingQuestionKinds === pendingQuestionKinds &&
       cached.now === now &&
       cached.prefs === prefs
     )
@@ -199,6 +207,16 @@ export class ProjectionStore {
         thread,
         workView(thread, analysis[thread.id], recaps[thread.id]),
       );
+    const priorityDetailOf = (thread: PluginSidebarThread) =>
+      computeUpNextPriority({
+        thread,
+        kind: agedKind(thread, kindOf(thread), now),
+        signals: upNextSignals?.[thread.id],
+        recap: recaps[thread.id],
+        pendingKind: pendingQuestionKinds?.[thread.id],
+        protectWaiting,
+        now,
+      });
     const value: UpNextOptions<PluginSidebarThread> = {
       kindOf,
       ...(protectWaiting
@@ -207,22 +225,24 @@ export class ProjectionStore {
               deriveProtectionTier(upNextSignals?.[thread.id], thread, now),
           }
         : {}),
-      priorityOf: (thread: PluginSidebarThread) =>
-        computeUpNextPriority({
-          thread,
-          kind: agedKind(thread, kindOf(thread), now),
-          signals: upNextSignals?.[thread.id],
-          recap: recaps[thread.id],
-          protectWaiting,
-          now,
-        }).raw,
+      priorityOf: (thread: PluginSidebarThread) => priorityDetailOf(thread).raw,
+      deferredPendingOf: (thread: PluginSidebarThread) =>
+        priorityDetailOf(thread).deferredReviewCard,
       now,
       shown: prefs?.shown ?? UP_NEXT_SHOWN.fallback,
       unreadFirst: prefs?.unreadFirst ?? true,
       fill: prefs?.fill ?? true,
       freshWithinMs: UP_NEXT_FRESH_WINDOWS[prefs?.freshWindow ?? "off"],
     };
-    this.upNext = { analysis, upNextSignals, recaps, now, prefs, value };
+    this.upNext = {
+      analysis,
+      upNextSignals,
+      recaps,
+      pendingQuestionKinds,
+      now,
+      prefs,
+      value,
+    };
     return value;
   }
 

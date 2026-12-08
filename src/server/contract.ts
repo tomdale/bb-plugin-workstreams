@@ -417,6 +417,11 @@ const stateFields = {
   briefRecaps: z.array(z.string()),
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions: z.array(z.string()),
+  /** Card kind for each thread with an open durable card. */
+  pendingQuestionKinds: z.record(
+    z.string(),
+    z.enum(["question", "pull-request-approval", "pull-request-review"]),
+  ),
   /** Concise prompt text for each thread with an open durable card. */
   pendingQuestionPrompts: z.record(z.string(), z.string()),
   /** The sidebar's drag-and-drop order. */
@@ -441,6 +446,7 @@ const stateSchema = z.object({
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
   briefRecaps: stateFields.briefRecaps.default([]),
   pendingQuestions: stateFields.pendingQuestions.default([]),
+  pendingQuestionKinds: stateFields.pendingQuestionKinds.default({}),
   pendingQuestionPrompts: stateFields.pendingQuestionPrompts.default({}),
   snoozes: stateFields.snoozes.default({}),
   pendingSuggestions: stateFields.pendingSuggestions.default(0),

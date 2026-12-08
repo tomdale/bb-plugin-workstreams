@@ -834,6 +834,31 @@ export default async function plugin(bb: BbPluginApi) {
         ? { report: agentReport(recap), state: reportedStatus(recap).state }
         : null;
     },
+    pullRequests: (threadId) =>
+      (pullRequests?.forThread(threadId) ?? []).map((pr) => {
+        const link = pr.links.find((entry) => entry.threadId === threadId);
+        const viewer = pr.viewerLogin?.toLowerCase() ?? null;
+        const viewerRequested =
+          viewer !== null &&
+          pr.reviewRequests.some((login) => login.toLowerCase() === viewer);
+        const approvedByOther = pr.reviews.some(
+          (review) =>
+            review.state === "APPROVED" &&
+            (viewer === null || review.author?.toLowerCase() !== viewer),
+        );
+        return {
+          repository: pr.repository,
+          number: pr.number,
+          role: link?.role ?? null,
+          status: pr.status,
+          reviewDecision: pr.reviewDecision,
+          viewerRequested,
+          approvedByOther,
+          additions: pr.additions,
+          deletions: pr.deletions,
+          changedFiles: pr.changedFiles,
+        };
+      }),
     onChange: (threadId) => {
       notify({ slices: ["upNextSignals"], threadIds: [threadId] });
     },
@@ -2256,6 +2281,7 @@ export default async function plugin(bb: BbPluginApi) {
     },
     questions: () => ({
       pendingQuestions: questions.pendingThreadIds(),
+      pendingQuestionKinds: questions.pendingKinds(),
       pendingQuestionPrompts: questions.pendingPrompts(),
     }),
     order: () => ({ order: loadOrder(db) }),
@@ -3453,6 +3479,7 @@ export default async function plugin(bb: BbPluginApi) {
       upNextSignals: upNextSignals.all(),
       recaps: recaps.forThreads(threads.map((thread) => thread.id)),
       pendingQuestions: questions.pendingThreadIds(),
+      pendingQuestionKinds: questions.pendingKinds(),
       order: loadOrder(db),
       snoozes: snoozes.all(),
       upNext: currentPrefs().upNext,

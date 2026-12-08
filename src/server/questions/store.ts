@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import type { PendingQuestionKind } from "../../domain/upNextSignals.ts";
 import type { Database } from "../db.ts";
 import { loadPrefs } from "../prefs.ts";
 import {
@@ -410,6 +411,33 @@ export class QuestionStore {
         )
         .all() as { thread_id: string }[]
     ).map((row) => row.thread_id);
+  }
+
+  /** Card kind (`question`, `pull-request-approval`, or `pull-request-review`) per pending thread. */
+  pendingKinds(): Record<string, PendingQuestionKind> {
+    const rows = this.db
+      .prepare(
+        "SELECT thread_id, payload FROM ws_question WHERE status IN ('pending', 'sending') ORDER BY rowid DESC",
+      )
+      .all() as { thread_id: string; payload: string }[];
+    const kinds: Record<string, PendingQuestionKind> = {};
+    for (const row of rows) {
+      if (row.thread_id in kinds) continue;
+      try {
+        const parsed = pendingInteractionPayloadSchema.safeParse(
+          JSON.parse(row.payload),
+        );
+        if (!parsed.success) continue;
+        kinds[row.thread_id] = isPrReviewPayload(parsed.data)
+          ? "pull-request-review"
+          : isPrApprovalPayload(parsed.data)
+            ? "pull-request-approval"
+            : "question";
+      } catch {
+        // Ignore malformed legacy payloads rather than breaking the questions slice.
+      }
+    }
+    return kinds;
   }
 
   /** Concise prompt text for each thread with an open durable card. */

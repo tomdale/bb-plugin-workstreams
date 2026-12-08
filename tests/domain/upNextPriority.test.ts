@@ -123,6 +123,75 @@ describe("computeUpNextPriority", () => {
     );
   });
 
+  it("ranks direct personal asks and quick unblocks ahead of general unrequested PR review cards", () => {
+    const now = base + 20 * MIN;
+    const generalPrCard = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: base,
+        hasPendingInteraction: true,
+      }),
+      kind: "needs-input",
+      pendingKind: "pull-request-review",
+      signals: makeSignals({
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.14,
+        undeliveredHandoff: 0.96,
+        quickActionRemaining: 0.95,
+      }),
+      now,
+    });
+    const directDm = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base }),
+      kind: "other",
+      signals: makeSignals({
+        replyOwedToPerson: 0.94,
+        undeliveredHandoff: 0.11,
+        quickActionRemaining: 0.93,
+      }),
+      now,
+    });
+    const quickQuestion = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: now - 5 * MIN,
+        hasPendingInteraction: true,
+      }),
+      kind: "needs-input",
+      pendingKind: "question",
+      signals: makeSignals(
+        { midTaskUnblock: 0.95, quickActionRemaining: 0.9 },
+        { revision: now - 5 * MIN },
+      ),
+      now,
+    });
+    const personalPrCard = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: base,
+        hasPendingInteraction: true,
+      }),
+      kind: "needs-input",
+      pendingKind: "pull-request-review",
+      signals: makeSignals({
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.92,
+        undeliveredHandoff: 0.96,
+        quickActionRemaining: 0.95,
+      }),
+      now,
+    });
+
+    expect(generalPrCard.protection).toBe("normal");
+    expect(generalPrCard.deferredReviewCard).toBe(true);
+    expect(directDm.protection).toBe("colleague-waiting");
+    expect(directDm.escalated).toBe(true);
+    expect(quickQuestion.deferredReviewCard).toBe(false);
+    expect(personalPrCard.protection).toBe("colleague-waiting");
+    expect(personalPrCard.deferredReviewCard).toBe(false);
+
+    expect(personalPrCard.raw).toBeGreaterThan(quickQuestion.raw);
+    expect(quickQuestion.raw).toBeGreaterThan(generalPrCard.raw);
+    expect(directDm.raw).toBeGreaterThan(generalPrCard.raw);
+  });
+
   it("keeps recency strictly newest-first for identical normal threads", () => {
     const now = base + 20 * MIN;
     const newer = computeUpNextPriority({
@@ -366,6 +435,23 @@ describe("describeUpNextCategory", () => {
         now: base + 20 * MIN,
       }),
     ).toBe("Recent · Escalated · colleague-waiting");
+
+    expect(
+      describeUpNextCategory({
+        status: "idle",
+        hasPendingInteraction: true,
+        deferredReviewCard: true,
+        isUnread: true,
+        kind: "needs-input",
+        protection: "normal",
+        escalated: false,
+        unreadFirst: true,
+        fresh: false,
+        freshWithinMs: 0,
+        latestAttentionAt: base,
+        now: base + 20 * MIN,
+      }),
+    ).toBe("Unread · Review card");
   });
 });
 

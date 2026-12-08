@@ -49,15 +49,15 @@ const CASES: readonly EvalCase[] = [
     },
   },
   {
-    id: "phase1-pr-evaluation-no-requester",
-    expected: "colleague-waiting",
+    id: "general-channel-pr-review-no-requester",
+    expected: "normal",
     input: {
       title: "Reviewing migration index PR",
       workstream: "Atlas › Storage",
       turnState: "complete",
       requests: [
         {
-          text: "Review https://github.com/acme/atlas/pull/604 and recommend approve, comment, or request changes.",
+          text: "Review https://github.com/acme/atlas/pull/604 from the team review queue and recommend approve, comment, or request changes.",
           initial: true,
         },
       ],
@@ -72,6 +72,48 @@ const CASES: readonly EvalCase[] = [
         latest: [
           "Blocking: hand-merging migration 0117 skips the new index",
           "Ready to turn findings into GitHub comments once you review",
+        ],
+      },
+      pullRequests: [
+        {
+          repository: "acme/atlas",
+          number: 604,
+          role: "review",
+          status: "running",
+          reviewDecision: "APPROVED",
+          viewerRequested: false,
+          approvedByOther: true,
+          additions: 420,
+          deletions: 85,
+          changedFiles: 14,
+        },
+      ],
+    },
+  },
+  {
+    id: "direct-dm-quick-reply",
+    expected: "colleague-waiting",
+    input: {
+      title: "Clarifying pre-prod review sensitivity",
+      workstream: "Atlas › Reviews",
+      turnState: "complete",
+      requests: [
+        {
+          text: "A new 1:1 DM from Devon asks whether we can dial back nitpicky review rules on pre-prod branches before tomorrow's release. Draft a short reply.",
+          initial: true,
+        },
+      ],
+      goal: "Answer Devon's 1:1 DM on pre-prod review sensitivity.",
+      digest:
+        "Checked the review config and drafted a two-sentence reply confirming pre-prod can skip style-only rules.",
+      lastAssistantText:
+        "Here is a short reply ready to send to Devon in your 1:1 DM: 'Yes, let's skip style-only rules on pre-prod and keep blocking checks on correctness.' Say the word and I will send it.",
+      report: {
+        state: "complete",
+        headline: "Drafted reply to Devon's DM on pre-prod review rules",
+        latest: [
+          "Confirmed pre-prod config supports skipping style-only checks",
+          "Short reply ready to send in your 1:1 DM with Devon",
         ],
       },
     },

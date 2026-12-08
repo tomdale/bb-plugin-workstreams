@@ -27,8 +27,10 @@ import type { StoredAnalysis } from "./analysis.ts";
 import {
   deriveProtectionTier,
   isEscalatedProtection,
+  isGeneralPrReview,
   UP_NEXT_ESCALATION_MS,
   UP_NEXT_PROTECTION_STALE_AFTER_MS,
+  type PendingQuestionKind,
   type StoredUpNextSignals,
   type UpNextProtectionTier,
 } from "./upNextSignals.ts";
@@ -39,25 +41,29 @@ const MINUTE_MS = 60_000;
  * Calibrated 0–100 priority weights:
  * - `base` anchors neutral threads above zero so completed and aged threads
  *   spread across the lower band instead of clamping at 0.
- * - Correlated colleague-review predicates (`reviewingOthersWork`,
- *   `replyOwedToPerson`, `undeliveredHandoff`, `quickActionRemaining`) sum to
- *   40 when all four fire together so pending reviews land in the 75–95 range
- *   instead of saturating at 100.
+ * - Direct personal asks (`replyOwedToPerson`), quick unblocks
+ *   (`midTaskUnblock`, `quickActionRemaining`), and active breakage outrank
+ *   general/channel-pool PR reviews (`reviewingOthersWork` without
+ *   `replyOwedToPerson`), while personally requested PR reviews sum
+ *   `replyOwedToPerson + reviewingOthersWork + undeliveredHandoff + quickActionRemaining`
+ *   to 42 so top reviews land in the 85–95 range instead of saturating at 100.
  * - `waitingAge` and `staleDecay` use hyperbolic saturation matched to
  *   `recency` so escalated waiting time monotonically overtakes recency across
  *   hours and age decay continues past 7 days without a hard plateau.
  */
 export const UP_NEXT_PRIORITY_WEIGHTS = {
   base: 20,
-  reviewingOthersWork: 14,
-  replyOwedToPerson: 11,
+  replyOwedToPerson: 18,
+  reviewingOthersWork: 6,
   activelyBroken: 18,
-  undeliveredHandoff: 9,
-  midTaskUnblock: 11,
-  quickActionRemaining: 6,
+  undeliveredHandoff: 8,
+  midTaskUnblock: 14,
+  quickActionRemaining: 10,
+  generalPrReviewDamping: 0.4,
   alreadyCompleted: -5,
   exploratoryOrIterative: -3,
   pendingInteraction: 18,
+  generalReviewCard: 6,
   blocked: 14,
   needsInput: 10,
   failed: 6,
@@ -94,6 +100,12 @@ export type UpNextPriority = {
   readonly protection: UpNextProtectionTier;
   /** Whether a protected thread has waited past its grace window. */
   readonly escalated: boolean;
+  /**
+   * True when an open pull-request-review card belongs to a general/pool PR
+   * review rather than a direct personal ask, so it does not preempt blocking
+   * cards or quick hitters in Up Next.
+   */
+  readonly deferredReviewCard: boolean;
   /** Why System One signal factors were applied or skipped. */
   readonly signalsStatus: UpNextPrioritySignalsStatus;
   /** Every non-zero contributing factor, sorted by absolute impact descending. */
@@ -112,6 +124,8 @@ export type UpNextPriorityInput = {
   readonly kind: UpNextKind;
   readonly signals?: StoredUpNextSignals;
   readonly recap?: Recap;
+  /** Kind of open durable Workstreams card on this thread, if any. */
+  readonly pendingKind?: PendingQuestionKind;
   /** Whether System One handoff signals are enabled (`prefs.upNext.protectWaiting`). */
   readonly protectWaiting?: boolean;
   readonly now: number;
@@ -158,7 +172,7 @@ function signalsStatusOf(
 export function computeUpNextPriority(
   input: UpNextPriorityInput,
 ): UpNextPriority {
-  const { thread, kind, signals, recap, now } = input;
+  const { thread, kind, signals, recap, pendingKind, now } = input;
   const protectWaiting = input.protectWaiting ?? true;
   const w = UP_NEXT_PRIORITY_WEIGHTS;
   const factors: UpNextPriorityFactor[] = [];
@@ -191,8 +205,16 @@ export function computeUpNextPriority(
   // threads do not jump upward on their 7th day.
   const activeSignals =
     signalsStatus === "current" && signals ? signals.probs : null;
+  const generalPrReview =
+    protectWaiting && isGeneralPrReview(activeSignals, pendingKind);
+  const deferredReviewCard =
+    thread.hasPendingInteraction &&
+    pendingKind === "pull-request-review" &&
+    generalPrReview;
+
   if (activeSignals) {
     const active = Math.max(0, 1 - activeSignals.alreadyCompleted);
+    const generalScale = generalPrReview ? w.generalPrReviewDamping : 1;
     add(
       "reviewingOthersWork",
       "Colleague review",
@@ -214,7 +236,10 @@ export function computeUpNextPriority(
     add(
       "undeliveredHandoff",
       "Undelivered handoff",
-      w.undeliveredHandoff * activeSignals.undeliveredHandoff * active,
+      w.undeliveredHandoff *
+        activeSignals.undeliveredHandoff *
+        active *
+        generalScale,
       activeSignals.undeliveredHandoff.toFixed(2),
     );
     add(
@@ -226,7 +251,10 @@ export function computeUpNextPriority(
     add(
       "quickActionRemaining",
       "Quick action",
-      w.quickActionRemaining * activeSignals.quickActionRemaining * active,
+      w.quickActionRemaining *
+        activeSignals.quickActionRemaining *
+        active *
+        generalScale,
       activeSignals.quickActionRemaining.toFixed(2),
     );
     add(
@@ -261,7 +289,11 @@ export function computeUpNextPriority(
   // only add `needsInput` when no pending card is open; `blocked` stays
   // additive because a blocked turn is distinct from a routine question card.
   if (thread.hasPendingInteraction) {
-    add("pendingInteraction", "Pending card", w.pendingInteraction);
+    if (deferredReviewCard) {
+      add("pendingInteraction", "Review card", w.generalReviewCard);
+    } else {
+      add("pendingInteraction", "Pending card", w.pendingInteraction);
+    }
   }
   if (kind === "blocked") {
     add("statusUrgency", "Blocked", w.blocked);
@@ -346,6 +378,7 @@ export function computeUpNextPriority(
     raw: exactRaw,
     protection,
     escalated,
+    deferredReviewCard,
     signalsStatus,
     factors,
   };
@@ -359,6 +392,7 @@ export function describeUpNextCategory(input: {
   readonly parentThreadId?: string | null;
   readonly snoozed?: boolean;
   readonly hasPendingInteraction: boolean;
+  readonly deferredReviewCard?: boolean;
   readonly isUnread: boolean;
   readonly kind: UpNextKind;
   readonly protection: UpNextProtectionTier;
@@ -386,9 +420,14 @@ export function describeUpNextCategory(input: {
   const freshPrefix =
     input.freshWithinMs > 0 ? (input.fresh ? "Recent · " : "Older · ") : "";
 
-  if (input.hasPendingInteraction) return `${freshPrefix}Pending card`;
+  if (input.hasPendingInteraction && !input.deferredReviewCard)
+    return `${freshPrefix}Pending card`;
   if (input.escalated && input.protection !== "normal")
     return `${freshPrefix}Escalated · ${input.protection}`;
+  if (input.deferredReviewCard) {
+    if (!input.unreadFirst) return `${freshPrefix}Review card`;
+    return `${freshPrefix}${input.isUnread ? "Unread" : "Read"} · Review card`;
+  }
 
   const kindLabel =
     input.kind === "blocked"
@@ -446,6 +485,7 @@ export function buildUpNextPriorityRows<
   readonly recaps: Readonly<Record<string, Recap>>;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
   readonly pendingQuestions?: readonly string[];
+  readonly pendingQuestionKinds?: Readonly<Record<string, PendingQuestionKind>>;
   readonly protectWaiting: boolean;
   readonly unreadFirst: boolean;
   readonly freshWithinMs: number;
@@ -511,6 +551,7 @@ export function buildUpNextPriorityRows<
         kind,
         signals,
         recap: input.recaps[thread.id],
+        pendingKind: input.pendingQuestionKinds?.[thread.id],
         protectWaiting: input.protectWaiting,
         now,
       });
@@ -526,6 +567,7 @@ export function buildUpNextPriorityRows<
               parentThreadId: thread.parentThreadId,
               snoozed,
               hasPendingInteraction: thread.hasPendingInteraction,
+              deferredReviewCard: priority.deferredReviewCard,
               isUnread: thread.isUnread,
               kind,
               protection: priority.protection,

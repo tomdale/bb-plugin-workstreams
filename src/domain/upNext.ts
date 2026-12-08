@@ -133,6 +133,12 @@ export type UpNextOptions<T extends UpNextThread> = {
    * with `latestAttentionAt` breaking ties.
    */
   readonly priorityOf?: (thread: T) => number;
+  /**
+   * Optional predicate marking open pending cards that should not preempt
+   * blocking cards, escalated personal asks, or quick hitters (e.g., an
+   * auto-opened PR review card on a general/channel-pool PR review).
+   */
+  readonly deferredPendingOf?: (thread: T) => boolean;
   /** The current time, for aging out stale threads (see `agedKind`). */
   readonly now: number;
   /** Focused workstream ids (`ManualOrder.focused`); none, no focus. */
@@ -318,6 +324,7 @@ export function selectUpNext<T extends UpNextThread>(
   const includeWaiting = options.includeWaiting ?? false;
   const protectionOf = options.protectionOf ?? (() => "normal");
   const priorityOf = options.priorityOf;
+  const deferredPendingOf = options.deferredPendingOf;
   const rawEntries = [
     ...projection.groups,
     projection.other,
@@ -347,7 +354,14 @@ export function selectUpNext<T extends UpNextThread>(
         row.thread.latestAttentionAt,
         options.now,
       );
-      const baseTier = tierOf(kind, row.thread.isUnread, unreadFirst);
+      const deferredPending =
+        row.thread.hasPendingInteraction &&
+        (deferredPendingOf?.(row.thread) ?? false);
+      const urgentPending =
+        row.thread.hasPendingInteraction && !deferredPending;
+      const rankKind =
+        deferredPending && kind === "needs-input" ? "other" : kind;
+      const baseTier = tierOf(rankKind, row.thread.isUnread, unreadFirst);
       // Un-escalated protected threads stay above normal read tiers (or above
       // normal `other` when unreadFirst is off) so a brief glance never drops
       // them behind read filler before their grace window expires.
@@ -364,6 +378,7 @@ export function selectUpNext<T extends UpNextThread>(
         protection,
         isProtected,
         escalated,
+        urgentPending,
         priority: priorityOf ? priorityOf(row.thread) : null,
         onYou: waitsOnUser(kind) || isProtected,
         unread: row.thread.isUnread,
@@ -381,7 +396,7 @@ export function selectUpNext<T extends UpNextThread>(
   const hasEscalated = rawEntries.some((entry) => entry.escalated);
   const rankGroup = (entry: (typeof rawEntries)[number]) => {
     if (!hasEscalated) return 2;
-    if (entry.row.thread.hasPendingInteraction) return 0;
+    if (entry.urgentPending) return 0;
     if (entry.escalated) return 1;
     return 2;
   };
@@ -427,7 +442,7 @@ export function selectUpNext<T extends UpNextThread>(
   const maxEscalated = Math.min(3, Math.ceil(shownCount / 2));
   const capPartition = (entries: typeof baseCandidates) => {
     const escalatedCount = entries.filter(
-      (entry) => entry.escalated && !entry.row.thread.hasPendingInteraction,
+      (entry) => entry.escalated && !entry.urgentPending,
     ).length;
     if (escalatedCount <= maxEscalated) return entries;
     const head: typeof baseCandidates = [];
@@ -435,14 +450,14 @@ export function selectUpNext<T extends UpNextThread>(
     const nonEscalated: typeof baseCandidates = [];
     let keptEscalated = 0;
     for (const entry of entries) {
-      if (entry.escalated && !entry.row.thread.hasPendingInteraction) {
+      if (entry.escalated && !entry.urgentPending) {
         if (keptEscalated < maxEscalated) {
           head.push(entry);
           keptEscalated += 1;
         } else {
           overflowEscalated.push(entry);
         }
-      } else if (entry.row.thread.hasPendingInteraction) {
+      } else if (entry.urgentPending) {
         head.push(entry);
       } else {
         nonEscalated.push(entry);
@@ -489,7 +504,7 @@ export function selectUpNext<T extends UpNextThread>(
         const current = shown[i]!;
         if (
           !current.isProtected &&
-          !current.row.thread.hasPendingInteraction &&
+          !current.urgentPending &&
           (!current.fresh || candidate.fresh)
         ) {
           victimIndex = i;

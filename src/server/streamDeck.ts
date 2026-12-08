@@ -47,6 +47,7 @@ import {
 import { computeUpNextPriority } from "../domain/upNextPriority.ts";
 import {
   deriveProtectionTier,
+  type PendingQuestionKind,
   type StoredUpNextSignals,
 } from "../domain/upNextSignals.ts";
 import { upNextFocus } from "../domain/upNextNavigation.ts";
@@ -66,6 +67,8 @@ export type StreamDeckInputs = {
   readonly recaps: Readonly<Record<string, Recap>>;
   /** Thread ids with an open durable question or PR approval card. */
   readonly pendingQuestions?: readonly string[];
+  /** Card kind for each thread with an open durable card. */
+  readonly pendingQuestionKinds?: Readonly<Record<string, PendingQuestionKind>>;
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
   readonly upNext: Prefs["upNext"];
@@ -107,19 +110,24 @@ export function streamDeckSnapshot(
     ? (thread: InventoryThread) =>
         deriveProtectionTier(inputs.upNextSignals?.[thread.id], thread, now)
     : undefined;
-  const priorityOf = (thread: InventoryThread) =>
+  const priorityDetailOf = (thread: InventoryThread) =>
     computeUpNextPriority({
       thread,
       kind: agedKind(thread, kindOf(thread), now),
       signals: inputs.upNextSignals?.[thread.id],
       recap: recaps[thread.id],
+      pendingKind: inputs.pendingQuestionKinds?.[thread.id],
       protectWaiting,
       now,
-    }).raw;
+    });
+  const priorityOf = (thread: InventoryThread) => priorityDetailOf(thread).raw;
+  const deferredPendingOf = (thread: InventoryThread) =>
+    priorityDetailOf(thread).deferredReviewCard;
   const selection = selectUpNext(projection, {
     kindOf,
     protectionOf,
     priorityOf,
+    deferredPendingOf,
     now,
     focused: upNextFocus(
       projection,

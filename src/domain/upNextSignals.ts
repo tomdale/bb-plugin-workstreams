@@ -96,9 +96,9 @@ export const UP_NEXT_PREDICATES: Readonly<
     instructions:
       "Is a specific teammate or colleague currently waiting on the user to send a reply, DM, decision, or unblock their work?",
     criteria: {
-      true: "A named teammate, PR author, or Slack requester is currently waiting on an unsent reply, decision, or unblock from the user.",
+      true: "A named teammate sent a 1:1 DM, @mentioned the user, or specifically requested the user's review or decision, and is waiting on an unsent reply, review, or unblock.",
       false:
-        "No colleague is waiting on the user right now (read-only lookup of a past DM, already-replied thread, self-directed work, or waiting on someone else instead).",
+        "No colleague is waiting on the user specifically (general team-channel PR review queues, unsolicited reviews without a direct ask, read-only lookups of a past DM, already-replied threads, self-directed work, or waiting on someone else instead).",
     },
   },
   undeliveredHandoff: {
@@ -124,11 +124,11 @@ export const UP_NEXT_PREDICATES: Readonly<
   quickActionRemaining: {
     type: "noul",
     instructions:
-      "Is there a concrete uncompleted user action left where one short pass (~5-15 min of reviewing, approving, posting, or deciding) finishes and closes this thread?",
+      "Is there a concrete uncompleted user action left where one quick pass (~1-5 min: sending a short reply, answering a quick choice, approving a small/clean PR, or clearing a simple blocker) finishes and closes this thread?",
     criteria: {
-      true: "The heavy work is done, a specific user action is still uncompleted (post review, approve PR, send reply, clear blocker), and one short pass closes the thread.",
+      true: "The heavy work is done and one short pass (~1-5 min: send a drafted reply, approve a small/clean PR, answer a concise decision, or clear a quick blocker) closes the thread.",
       false:
-        "Already finished/merged/posted/read-only (just reading a recap doesn't count), OR ongoing multi-turn feature development/exploration.",
+        "Already finished/merged/posted/read-only (just reading a recap doesn't count), ongoing multi-turn feature development/exploration, OR a large or multi-finding PR review that takes substantial review time rather than a quick pass.",
     },
   },
   midTaskUnblock: {
@@ -192,6 +192,21 @@ export const storedUpNextSignalsSchema = z.object({
 
 export type StoredUpNextSignals = z.infer<typeof storedUpNextSignalsSchema>;
 
+export type UpNextSignalPullRequest = {
+  readonly repository: string;
+  readonly number: number;
+  readonly role: "author" | "review" | "related" | null;
+  readonly status: string;
+  readonly reviewDecision: string | null;
+  /** True when the viewer's own GitHub login (not only a team) is in reviewRequests. */
+  readonly viewerRequested: boolean;
+  /** True when another reviewer has already submitted an APPROVED review. */
+  readonly approvedByOther: boolean;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly changedFiles: number;
+};
+
 export type UpNextSignalsInput = {
   readonly title: string;
   readonly workstream: string | null;
@@ -204,6 +219,7 @@ export type UpNextSignalsInput = {
   readonly digest: string | null;
   readonly lastAssistantText: string | null;
   readonly report: AgentReport | null;
+  readonly pullRequests?: readonly UpNextSignalPullRequest[];
 };
 
 /**
@@ -229,6 +245,9 @@ export function upNextSignalsState(
     workstream: input.workstream ? redact(input.workstream) : null,
     turnState: input.turnState,
     userRequestCount: input.requests.length,
+    ...(input.pullRequests && input.pullRequests.length > 0
+      ? { linkedPullRequests: input.pullRequests }
+      : {}),
     threadContext: {
       goal: input.goal ? redact(input.goal) : null,
       digest: input.digest ? redact(input.digest) : null,
@@ -249,26 +268,48 @@ export function upNextSignalsState(
 /** Probability threshold for corroborated factual predicates. */
 export const UP_NEXT_SIGNAL_THRESHOLD = 0.7;
 
+/** Kind of durable Workstreams card open on a thread. */
+export type PendingQuestionKind =
+  "question" | "pull-request-approval" | "pull-request-review";
+
+/**
+ * True when a thread represents a general or team-channel PR review not
+ * specifically requested from the user (`reviewingOthersWork >= 0.7` without
+ * `replyOwedToPerson >= 0.7`), or an open PR review card before signals load.
+ */
+export function isGeneralPrReview(
+  probs: UpNextSignalProbs | null | undefined,
+  pendingKind?: PendingQuestionKind,
+): boolean {
+  const t = UP_NEXT_SIGNAL_THRESHOLD;
+  if (probs) {
+    return (
+      probs.alreadyCompleted < t &&
+      probs.reviewingOthersWork >= t &&
+      probs.replyOwedToPerson < t
+    );
+  }
+  return pendingKind === "pull-request-review";
+}
+
 /**
  * Pure corroborated tier classification from raw probabilities alone.
  * Gated by `alreadyCompleted < 0.70` so completed, merged, already-posted,
  * or read-only threads never qualify even if one topic predicate leaks.
+ * General/pool PR reviews without `replyOwedToPerson >= 0.70` stay `normal`
+ * so direct personal asks and quick hitters lead Up Next.
  */
 export function classifyUpNextSignals(
   probs: UpNextSignalProbs,
 ): UpNextProtectionTier {
   const t = UP_NEXT_SIGNAL_THRESHOLD;
   if (probs.alreadyCompleted >= t) return "normal";
-  if (
-    probs.reviewingOthersWork >= t &&
-    probs.quickActionRemaining >= t &&
-    (probs.replyOwedToPerson >= t ||
-      (probs.reviewingOthersWork >= 0.9 && probs.exploratoryOrIterative < 0.5))
-  )
+  if (probs.replyOwedToPerson >= t && probs.quickActionRemaining >= t)
     return "colleague-waiting";
   if (
-    (probs.undeliveredHandoff >= t || probs.replyOwedToPerson >= t) &&
-    probs.quickActionRemaining >= t
+    probs.undeliveredHandoff >= t &&
+    probs.quickActionRemaining >= t &&
+    probs.reviewingOthersWork < t
   )
     return "staged-handoff";
   if (probs.midTaskUnblock >= t) return "mid-task-unblock";
@@ -311,7 +352,7 @@ export function isEscalatedProtection(
 export const PROTECTION_TIER_LABEL: Readonly<
   Record<ActiveProtectionTier, string>
 > = {
-  "colleague-waiting": "Waiting on your review",
+  "colleague-waiting": "Colleague waiting",
   "staged-handoff": "Ready to send",
   "mid-task-unblock": "Waiting on your input",
 };

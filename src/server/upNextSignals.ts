@@ -22,6 +22,7 @@ import {
   type StoredUpNextSignals,
   type SystemOnePredicate,
   type UpNextSignalProbs,
+  type UpNextSignalPullRequest,
 } from "../domain/upNextSignals.ts";
 import type { TraceStatus } from "../domain/trace.ts";
 import type { NewUsageEntry, UsageStatus } from "../domain/usage.ts";
@@ -124,6 +125,7 @@ export class UpNextSignalsRunner {
       report: (
         threadId: string,
       ) => { report: AgentReport; state: string } | null;
+      pullRequests?: (threadId: string) => readonly UpNextSignalPullRequest[];
       onChange: (threadId: string) => void;
       log: (message: string) => void;
       now?: () => number;
@@ -347,6 +349,7 @@ export class UpNextSignalsRunner {
       digest: analysis?.digest ?? null,
       lastAssistantText: context.lastAssistantText,
       report: reportInfo?.report ?? null,
+      pullRequests: this.deps.pullRequests?.(threadId),
     });
 
     try {
