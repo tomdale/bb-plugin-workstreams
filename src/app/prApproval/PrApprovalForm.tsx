@@ -157,7 +157,7 @@ function StackRail({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "block h-[7px] rounded-full transition-all duration-150 motion-reduce:transition-none",
+                    "block h-[7px] rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none",
                     active
                       ? "w-[18px] bg-(--ws-needs-input-strong)"
                       : invalid

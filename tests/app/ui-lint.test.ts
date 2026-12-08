@@ -14,8 +14,8 @@
  * 6. No browser-modal globals (`alert`, `confirm`, `prompt`) in `src/app/`.
  * 7. No leftover `console.log` or `console.debug` calls in `src/`.
  * 8. No `target="_blank"` without `rel` containing `noopener` in `src/app/`.
- * 9. No `transition-all` / `transition: all` in `src/app/` (shrinking
- *    allowlist for existing stepper dots).
+ * 9. No `transition-all` / `transition: all` in `src/app/` (specify explicit
+ *    transition properties instead).
  * 10. No native HTML `title=` tooltip attributes (other than `<iframe>`)
  *     in `src/app/`; BB does not display native `title` tooltips, so tooltips
  *     go through `<Hint>` / `@bb/tooltip`.
@@ -34,17 +34,6 @@ interface LintFinding {
   rule: string;
   snippet: string;
 }
-
-/**
- * Legacy `transition-all` occurrences on stepper indicator dots. Every entry
- * must still match so the list shrinks as sites are narrowed.
- */
-const ALLOWED_TRANSITION_ALL: readonly { file: string; count: number }[] = [
-  { file: "src/app/prApproval/PrApprovalForm.tsx", count: 1 },
-  { file: "src/app/prReview/FindingRail.tsx", count: 1 },
-  { file: "src/app/question/question-form.tsx", count: 1 },
-  { file: "src/app/recap/RecapPreview.tsx", count: 1 },
-];
 
 function walk(dir: string, pattern: RegExp): string[] {
   const out: string[] = [];
@@ -245,10 +234,20 @@ function lintGlobalSafety(file: string, rawSource: string): LintFinding[] {
   return findings;
 }
 
-function countTransitionAll(rawSource: string): number {
+function lintTransitionAll(file: string, rawSource: string): LintFinding[] {
   const source = stripComments(rawSource);
-  return [...source.matchAll(/\btransition-all\b|transition\s*:\s*all\b/g)]
-    .length;
+  const findings: LintFinding[] = [];
+  for (const match of source.matchAll(
+    /\btransition-all\b|transition\s*:\s*all\b/g,
+  )) {
+    findings.push({
+      file,
+      line: lineAt(source, match.index),
+      rule: "transition-all / transition: all (list explicit transition properties)",
+      snippet: match[0],
+    });
+  }
+  return findings;
 }
 
 function formatFinding(f: LintFinding): string {
@@ -277,29 +276,14 @@ describe("BB UI and DOM safety lint", () => {
     expect(findings.map(formatFinding)).toEqual([]);
   });
 
-  it("keeps transition-all out of new UI and tracks zero-drift allowlist", () => {
-    const allowed = new Map(
-      ALLOWED_TRANSITION_ALL.map((entry) => [entry.file, entry.count]),
-    );
-    const drift: string[] = [];
-
+  it("forbids transition-all and transition: all across src/app", () => {
+    const findings: LintFinding[] = [];
     for (const full of walk(APP_ROOT, /\.(?:tsx?|css)$/)) {
-      const file = relative(ROOT, full);
-      const count = countTransitionAll(readFileSync(full, "utf8"));
-      const expected = allowed.get(file) ?? 0;
-      if (count !== expected) {
-        drift.push(
-          `${file}: found ${count} transition-all (expected ${expected})`,
-        );
-      }
-      allowed.delete(file);
+      findings.push(
+        ...lintTransitionAll(relative(ROOT, full), readFileSync(full, "utf8")),
+      );
     }
-
-    for (const [file, count] of allowed) {
-      drift.push(`${file}: stale ALLOWED_TRANSITION_ALL entry (${count})`);
-    }
-
-    expect(drift).toEqual([]);
+    expect(findings.map(formatFinding)).toEqual([]);
   });
 
   it("catches each kind of UI and safety violation", () => {
@@ -340,10 +324,11 @@ describe("BB UI and DOM safety lint", () => {
     ]);
 
     expect(
-      countTransitionAll(
+      lintTransitionAll(
+        "src/app/Example.tsx",
         'className="transition-all" /* transition: all */ .x { transition: all 150ms; }',
-      ),
-    ).toBe(2);
+      ).map((f) => f.snippet),
+    ).toEqual(["transition-all", "transition: all"]);
   });
 
   it("allows compliant controls, arrow-function props, iframes, and PopoverAnchor", () => {

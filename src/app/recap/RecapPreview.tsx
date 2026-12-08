@@ -191,7 +191,7 @@ export function RecapPreview({ layout }: { layout: RecapLayout }) {
             <span
               aria-hidden="true"
               className={cn(
-                "block h-1.5 rounded-full transition-all",
+                "block h-1.5 rounded-full transition-[width,background-color] motion-reduce:transition-none",
                 position === index
                   ? "w-4 bg-foreground/60"
                   : "w-1.5 bg-foreground/20",
