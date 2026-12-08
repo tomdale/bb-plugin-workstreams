@@ -539,6 +539,35 @@ describe("PrReviewForm anchors and code", () => {
     expect(view.queryByText(/isn't in this pull request's diff/)).toBeNull();
   });
 
+  it("offers clamping a range that spills past a hunk edge instead of dropping the range", async () => {
+    const spilled = finding("a", {
+      comment: {
+        ...finding("a").comment,
+        target: {
+          kind: "line",
+          path: CODE.path,
+          side: "RIGHT",
+          startLine: 6,
+          line: 9,
+        },
+      },
+    });
+    const p = props({ session: session([spilled]) });
+    const view = renderSlot({ component: PrReviewForm }, p);
+    await codeLoaded(p);
+    expect(view.getByText(/aren't all in one diff hunk/)).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Use lines 6–8" }));
+    expect(view.queryByText(/aren't all in one diff hunk/)).toBeNull();
+    expect(view.getAllByText("Lines 6–8").length).toBeGreaterThan(0);
+    expect(
+      (
+        view.getByRole("button", {
+          name: /Approve comment/,
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(false);
+  });
+
   it("asks the agent to recheck a moved line instead of re-anchoring it", async () => {
     const p = props({
       session: session([finding("a")], { currentHeadSha: "c41e9a0f3b" }),

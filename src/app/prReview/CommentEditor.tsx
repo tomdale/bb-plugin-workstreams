@@ -38,9 +38,9 @@ import {
   isTargetOutsideDiff,
   lineRangeLabel,
   moveAnchor,
-  nearestCommentable,
   shortSha,
   splitSuggestions,
+  suggestedInDiffTarget,
   suggestionPatch,
   type AnchorMove,
   type FindingDraft,
@@ -201,7 +201,32 @@ function AnchorGuard({
   onRecheck: (note: string) => void;
 }) {
   const anchor = code?.anchor;
-  if (!code || !anchor || target.kind !== "line") return null;
+  if (!code || !anchor) return null;
+
+  if (target.kind === "file" && isTargetOutsideDiff(target, code)) {
+    return (
+      <div role="status" className={GUARD_ROW_CLASS}>
+        <span className="text-(--ws-needs-input-text)">
+          This file isn&apos;t in this pull request&apos;s diff, so GitHub
+          can&apos;t take a file comment there.
+        </span>
+        <span className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            className={GUARD_BUTTON_CLASS}
+            onClick={() => onTarget({ kind: "review_body" })}
+          >
+            Add to review body
+          </Button>
+        </span>
+      </div>
+    );
+  }
+
+  if (target.kind !== "line") return null;
   const original = defaultLineTarget(finding);
   const onOriginal = target.line === original.line;
   const originalLabel = lineRangeLabel(original.line);
@@ -282,29 +307,30 @@ function AnchorGuard({
   }
 
   if (isTargetOutsideDiff(target, code)) {
-    const commentable = code.commentable[target.side];
-    const nearest = nearestCommentable(target.line, commentable);
-    const { startLine: _startLine, startSide: _startSide, ...single } = target;
+    const suggested = suggestedInDiffTarget(target, code);
+    const fileInDiff = code.patch === null || code.patch.trim().length > 0;
     return (
       <div role="status" className={GUARD_ROW_CLASS}>
         <span className="text-(--ws-needs-input-text)">
           {lineRangeLabel(target.line, target.startLine)}{" "}
           {target.startLine !== undefined && target.startLine !== target.line
-            ? "aren't all in"
-            : "isn't in"}{" "}
-          this pull request's diff, so GitHub can't take a line comment there.
+            ? "aren't all in one diff hunk"
+            : "isn't in this pull request's diff"}
+          , so GitHub can&apos;t take a line comment there.
         </span>
         <span className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={disabled}
-            className={GUARD_BUTTON_CLASS}
-            onClick={() => onTarget({ kind: "file", path: target.path })}
-          >
-            Comment on file
-          </Button>
+          {fileInDiff ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              className={GUARD_BUTTON_CLASS}
+              onClick={() => onTarget({ kind: "file", path: target.path })}
+            >
+              Comment on file
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -315,16 +341,20 @@ function AnchorGuard({
           >
             Add to review body
           </Button>
-          {nearest !== null ? (
+          {suggested !== null ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
               disabled={disabled}
               className={GUARD_BUTTON_CLASS}
-              onClick={() => onTarget({ ...single, line: nearest })}
+              onClick={() => onTarget(suggested)}
             >
-              Use line {nearest}
+              Use{" "}
+              {lineRangeLabel(
+                suggested.line,
+                suggested.startLine,
+              ).toLowerCase()}
             </Button>
           ) : null}
         </span>

@@ -133,7 +133,8 @@ it("reads code on the thread machine and returns cached path comments even when 
       anchor: { status: "unavailable" },
       threads: [{ id: "c" }],
     });
-    expect(reader).toHaveBeenCalledTimes(3);
+    // 1 pre-review target check on AddPullRequestReviewFinding + 3 pr_review_code reads.
+    expect(reader).toHaveBeenCalledTimes(4);
     await expect(
       w.harness.behavior.callRpc("pr_review_code", {
         ...request,

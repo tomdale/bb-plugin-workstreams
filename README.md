@@ -1290,6 +1290,14 @@ the timeline when no Turn Brief is produced), leaving BB's composer unlocked:
   evidence, and fix), and the draft GitHub comment. At `44rem` and wider, the
   finding splits into two columns with sticky code on the left and explanation
   and comment on the right; narrower viewports stack them.
+- Before adding a finding or opening the card, Workstreams checks the live pull
+  request head on GitHub and every comment target against the diff in the
+  thread's checkout. When a multi-line range spills past a hunk edge by up to
+  three lines and has no `suggestion` block, Workstreams trims the range to the
+  overlapping hunk lines automatically. Workstreams rejects stale heads,
+  out-of-diff single lines, cross-hunk ranges, suggestion ranges outside the
+  hunk, and file targets on unchanged files with the valid hunk ranges so the
+  agent fixes them before you start reviewing.
 - Workstreams loads the diff hunk, bounded file contents, commentable diff
   lines, and moved-head shifts from the thread's checkout. Existing GitHub
   review comments on the same file appear below the code viewer so you do not

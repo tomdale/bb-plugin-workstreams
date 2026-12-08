@@ -30,6 +30,11 @@ import {
   matchPendingDrafts,
 } from "../../server/prReview/pending-snapshot.ts";
 import {
+  clampRangeToHunk,
+  hunksFromCode,
+  isTargetCommentableInHunks,
+} from "../../domain/prReviewAnchor.ts";
+import {
   parsePullRequestUrl,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
@@ -476,16 +481,40 @@ export function nearestCommentable(
 }
 
 /**
- * A loaded line target GitHub would reject because the diff doesn't show
- * it. Code whose diff couldn't be read can't say, so it never blocks.
+ * A loaded line or file target GitHub would reject because the diff doesn't
+ * show it (or a multi-line range spans separate hunks). Code whose diff
+ * couldn't be read can't say, so it never blocks.
  */
 export function isTargetOutsideDiff(
   target: PrReviewCommentTarget,
   code: PrReviewCode | null,
 ): boolean {
-  if (target.kind !== "line" || !code) return false;
-  if (code.error || code.anchor.status === "unavailable") return false;
-  return !isCommentableTarget(target, code.commentable[target.side]);
+  if (target.kind === "review_body" || !code || code.error) return false;
+  if (target.kind === "file") {
+    return code.patch !== null && code.patch.trim().length === 0;
+  }
+  if (code.anchor.status === "unavailable") return false;
+  return !isTargetCommentableInHunks(target, hunksFromCode(code));
+}
+
+/**
+ * Closest in-diff line target for an out-of-diff line anchor: preserves the
+ * overlapping portion of a range when it overlaps one hunk, otherwise falls
+ * back to the nearest single commentable line.
+ */
+export function suggestedInDiffTarget(
+  target: Extract<PrReviewCommentTarget, { kind: "line" }>,
+  code: PrReviewCode,
+): Extract<PrReviewCommentTarget, { kind: "line" }> | null {
+  const clamped = clampRangeToHunk(target, hunksFromCode(code));
+  if (clamped) return clamped;
+  const nearest = nearestCommentable(
+    target.line,
+    code.commentable[target.side],
+  );
+  if (nearest === null) return null;
+  const { startLine: _startLine, startSide: _startSide, ...single } = target;
+  return { ...single, line: nearest };
 }
 
 /** Why the reviewer can't approve this comment yet, or null when they can. */
@@ -495,8 +524,11 @@ export function approveBlockedReason(
 ): string | null {
   if (draft.comment.body.trim().length === 0)
     return "Write a comment before approving.";
-  if (isTargetOutsideDiff(draft.comment.target, code))
-    return "Move the comment onto a line in the diff, or comment on the file.";
+  if (isTargetOutsideDiff(draft.comment.target, code)) {
+    return draft.comment.target.kind === "file"
+      ? "This file isn't in the diff. Add the comment to the review body."
+      : "Move the comment onto a line in the diff, or comment on the file.";
+  }
   return null;
 }
 

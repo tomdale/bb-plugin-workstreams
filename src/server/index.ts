@@ -1109,8 +1109,8 @@ export default async function plugin(bb: BbPluginApi) {
   ): Promise<ReviewContext> => {
     try {
       const machine = await activeMachine(threadId);
-      if (machine)
-        return await hostRpc.call(
+      if (machine) {
+        const live = await hostRpc.call(
           "readReviewContext",
           {
             repository: pr.repository,
@@ -1119,16 +1119,63 @@ export default async function plugin(bb: BbPluginApi) {
           },
           { hostId: machine.hostId, timeoutMs: 5000, signal },
         );
+        return { ...live, headSource: "github" };
+      }
     } catch {
       /* Use the tracked head when GitHub is unavailable. */
     }
-    return { currentHeadSha: cachedReview(pr)?.headRefOid || undefined };
+    return {
+      currentHeadSha: cachedReview(pr)?.headRefOid || undefined,
+      headSource: "cache",
+    };
+  };
+  const readPrReviewCodeFromMachine = async (
+    env: { hostId: string; path: string },
+    input: {
+      path: string;
+      headSha: string;
+      baseSha?: string;
+      number: number;
+      line?: number;
+      side?: "LEFT" | "RIGHT";
+      currentHeadSha?: string | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<PrReviewCode> =>
+    hostRpc.call(
+      "readPrReviewCode",
+      { workspacePath: env.path, ...input },
+      { hostId: env.hostId, timeoutMs: 12_000, signal },
+    );
+  const readThreadReviewCode = async (
+    pr: PrReviewTarget,
+    threadId: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<PrReviewCode | null> => {
+    try {
+      const env = await activeCheckout(threadId);
+      if (!env) return null;
+      return await readPrReviewCodeFromMachine(
+        env,
+        {
+          path,
+          headSha: pr.headSha,
+          ...(pr.baseSha ? { baseSha: pr.baseSha } : {}),
+          number: pr.number,
+        },
+        signal,
+      );
+    } catch {
+      return null;
+    }
   };
   registerPrReviewTools({
     bb,
     store: questions,
     sessionStore: reviewSessions,
     lookupContext: readThreadReviewContext,
+    lookupCode: readThreadReviewCode,
     watchByDefault: () => loadPrefs(db).pullRequests.watchByDefault,
   });
   const presentations = new PresentationStore(db);
@@ -2551,26 +2598,21 @@ export default async function plugin(bb: BbPluginApi) {
       try {
         const env = await activeCheckout(threadId);
         if (env)
-          code = await hostRpc.call(
-            "readPrReviewCode",
-            {
-              workspacePath: env.path,
-              path,
-              ...(path === target.path
-                ? { side: target.side, line: target.line }
-                : {}),
-              headSha: s.pullRequest.headSha,
-              ...(s.pullRequest.baseSha
-                ? { baseSha: s.pullRequest.baseSha }
-                : {}),
-              number: s.pullRequest.number,
-              currentHeadSha:
-                cached?.headRefOid && cached.lastSuccessAt > s.updatedAt
-                  ? cached.headRefOid
-                  : s.currentHeadSha || cached?.headRefOid || null,
-            },
-            { hostId: env.hostId, timeoutMs: 12_000 },
-          );
+          code = await readPrReviewCodeFromMachine(env, {
+            path,
+            ...(path === target.path
+              ? { side: target.side, line: target.line }
+              : {}),
+            headSha: s.pullRequest.headSha,
+            ...(s.pullRequest.baseSha
+              ? { baseSha: s.pullRequest.baseSha }
+              : {}),
+            number: s.pullRequest.number,
+            currentHeadSha:
+              cached?.headRefOid && cached.lastSuccessAt > s.updatedAt
+                ? cached.headRefOid
+                : s.currentHeadSha || cached?.headRefOid || null,
+          });
       } catch {
         /* Return an unavailable anchor if the host disconnected. */
       }

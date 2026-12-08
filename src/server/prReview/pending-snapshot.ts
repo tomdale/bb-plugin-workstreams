@@ -31,6 +31,8 @@ export interface SubmittedReview {
 /** What a fresh read of the pull request's reviews returned. */
 export interface ReviewContext {
   currentHeadSha?: string | null;
+  /** Whether `currentHeadSha` came from a live GitHub read or the local tracker cache. */
+  headSource?: "github" | "cache";
   /** The GitHub account gh read as. */
   reviewer?: { id: string; login: string };
   /** Absent when GitHub could not be read. */

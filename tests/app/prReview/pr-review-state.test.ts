@@ -30,6 +30,7 @@ import {
   submitBlockedReason,
   submitCommentCount,
   submitLabel,
+  suggestedInDiffTarget,
   toDecisionInput,
   unverifiedBlocking,
 } from "../../../src/app/prReview/pr-review-state.ts";
@@ -110,6 +111,53 @@ describe("pr review state", () => {
       }),
     ).toBe(false);
     expect(nearestCommentable(2, [5, 6, 7])).toBe(5);
+
+    // Multi-line range spanning two separate hunks is outside a single hunk.
+    const twoHunkCode = {
+      ...CODE,
+      patch: "@@ -5,2 +5,2 @@\n a\n+b\n@@ -20,2 +20,2 @@\n c\n+d",
+      commentable: { LEFT: [5, 20], RIGHT: [5, 6, 20, 21] },
+    };
+    expect(
+      isTargetOutsideDiff(
+        {
+          kind: "line",
+          path: CODE.path,
+          side: "RIGHT",
+          startLine: 6,
+          line: 20,
+        },
+        twoHunkCode,
+      ),
+    ).toBe(true);
+
+    // File comment on an unchanged file is outside the diff.
+    expect(
+      isTargetOutsideDiff(
+        { kind: "file", path: CODE.path },
+        { ...CODE, patch: "", commentable: { LEFT: [], RIGHT: [] } },
+      ),
+    ).toBe(true);
+
+    // Partial-overlap range suggests the clamped range instead of collapsing to one line.
+    expect(
+      suggestedInDiffTarget(
+        {
+          kind: "line",
+          path: CODE.path,
+          side: "RIGHT",
+          startLine: 6,
+          line: 9,
+        },
+        CODE,
+      ),
+    ).toEqual({
+      kind: "line",
+      path: CODE.path,
+      side: "RIGHT",
+      startLine: 6,
+      line: 8,
+    });
   });
 
   it("steps anchors across commentable lines only", () => {

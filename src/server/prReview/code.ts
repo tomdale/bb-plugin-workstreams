@@ -7,6 +7,7 @@ import type {
   PrReviewAnchorStatus,
   PrReviewSide,
 } from "./contracts.ts";
+import { parsePatchHunks } from "../../domain/prReviewAnchor.ts";
 
 const exec = promisify(execFile);
 const CODE_READ_TIMEOUT_MS = 10_000;
@@ -14,35 +15,11 @@ const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 export function parseCommentableLines(
   patch: string,
 ): PrReviewCode["commentable"] {
-  const lines: PrReviewCode["commentable"] = { LEFT: [], RIGHT: [] };
-  let left = 0,
-    right = 0,
-    active = false;
-  for (const row of patch.split("\n")) {
-    const m = hunk.exec(row);
-    if (m) {
-      left = Number(m[1]);
-      right = Number(m[3]);
-      active = true;
-      continue;
-    }
-    if (!active || row.startsWith("\\")) continue;
-    switch (row[0]) {
-      case " ":
-        lines.LEFT.push(left++);
-        lines.RIGHT.push(right++);
-        break;
-      case "-":
-        lines.LEFT.push(left++);
-        break;
-      case "+":
-        lines.RIGHT.push(right++);
-        break;
-      default:
-        active = false;
-    }
-  }
-  return lines;
+  const hunks = parsePatchHunks(patch);
+  return {
+    LEFT: hunks.flatMap((entry) => entry.LEFT),
+    RIGHT: hunks.flatMap((entry) => entry.RIGHT),
+  };
 }
 function translateLine(
   line: number,

@@ -932,3 +932,251 @@ it("does not let an approval whose opening read failed post until the card reads
     await w.harness.lifecycle.dispose();
   }
 });
+
+it("auto-clamps minor off-by-one range spills and blocks unfixable target conflicts before opening the card", async () => {
+  const hunkPatch = [
+    "diff --git a/widget.ts b/widget.ts",
+    "--- a/widget.ts",
+    "+++ b/widget.ts",
+    "@@ -95,4 +95,6 @@",
+    " line 95",
+    " line 96",
+    "+line 97",
+    "+line 98",
+    " line 99",
+    " line 100",
+  ].join("\n");
+  const w = await fakeWorld({
+    readPrReviewCode: (input) => {
+      const path = (input as { path: string }).path;
+      if (path === "untouched.ts") {
+        return {
+          path,
+          patch: "",
+          files: { old: "same\n", new: "same\n" },
+          threads: [],
+          commentable: { LEFT: [], RIGHT: [] },
+          anchor: {
+            status: "unavailable",
+            message: "No comment anchor on this path.",
+          },
+        };
+      }
+      return {
+        path,
+        patch: hunkPatch,
+        files: { old: "old\n", new: "new\n" },
+        threads: [],
+        commentable: {
+          LEFT: [95, 96, 97, 98],
+          RIGHT: [95, 96, 97, 98, 99, 100],
+        },
+        anchor: {
+          status: "unavailable",
+          message: "No comment anchor on this path.",
+        },
+      };
+    },
+  });
+  try {
+    w.addThread(threadId);
+    w.harness.sdk.stub("environments.get", async () => ({
+      id: "env",
+      hostId: "machine",
+      path: "/work/widgets",
+    }));
+    const tool = (name: string, args: unknown) =>
+      w.harness.behavior.callAgentTool(name, args, { threadId }) as Promise<{
+        isError?: boolean;
+        content: { text: string }[];
+      }>;
+
+    // 1. Streaming: range 99-101 spills 1 line past hunk 95-100 -> auto-clamped to 99-100.
+    const streamed = addPrReviewFindingToolResultSchema.parse(
+      unpack(
+        await tool("AddPullRequestReviewFinding", {
+          pullRequest,
+          expectedCount: 2,
+          finding: {
+            ...finding("clamped"),
+            comment: {
+              target: {
+                kind: "line",
+                path: "widget.ts",
+                side: "RIGHT",
+                startLine: 99,
+                line: 101,
+              },
+              body: "Record a presence boolean on this span.",
+            },
+          },
+        }),
+      ),
+    );
+    expect(streamed.adjusted).toMatch(/lines 99–101 to lines 99–100/);
+    const sessionAfterStream = prReviewSessionSchema.parse(
+      await w.harness.behavior.callRpc("pr_review_session", {
+        threadId,
+        session: streamed.session,
+      }),
+    );
+    expect(sessionAfterStream.findings[0]!.comment.target).toEqual({
+      kind: "line",
+      path: "widget.ts",
+      side: "RIGHT",
+      startLine: 99,
+      line: 100,
+    });
+
+    // 2. Streaming: suggestion block extending outside hunk is rejected, not auto-clamped.
+    const suggestionConflict = await tool("AddPullRequestReviewFinding", {
+      pullRequest,
+      session: streamed.session,
+      finding: {
+        ...finding("bad-suggestion"),
+        comment: {
+          target: {
+            kind: "line",
+            path: "widget.ts",
+            side: "RIGHT",
+            startLine: 99,
+            line: 101,
+          },
+          body: "Apply this:\n\n```suggestion\nfixed();\n```",
+        },
+      },
+    });
+    expect(suggestionConflict.isError).toBe(true);
+    expect(suggestionConflict.content[0]!.text).toContain("suggestion block");
+    expect(suggestionConflict.content[0]!.text).toContain("95–100");
+
+    // 3. Single-shot approval: multiple conflicts are reported together without opening a card.
+    const multiConflict = await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [
+        {
+          ...finding("off-by-one-single"),
+          comment: {
+            target: {
+              kind: "line",
+              path: "widget.ts",
+              side: "RIGHT",
+              line: 101,
+            },
+            body: "Single line outside hunk.",
+          },
+        },
+        {
+          ...finding("unchanged-file"),
+          comment: {
+            target: { kind: "file", path: "untouched.ts" },
+            body: "File not in diff.",
+          },
+        },
+      ],
+    });
+    expect(multiConflict.isError).toBe(true);
+    expect(multiConflict.content[0]!.text).toContain(
+      "2 findings have invalid comment targets",
+    );
+    expect(multiConflict.content[0]!.text).toContain("off-by-one-single");
+    expect(multiConflict.content[0]!.text).toContain("nearest: 100");
+    expect(multiConflict.content[0]!.text).toContain("unchanged-file");
+    expect(
+      await w.harness.behavior.callRpc("question_pending", { threadId }),
+    ).toBeNull();
+
+    // 4. Single-shot approval with an auto-clamped range opens the card cleanly and notes the adjustment.
+    const opened = await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [
+        {
+          ...finding("ok-clamped"),
+          comment: {
+            target: {
+              kind: "line",
+              path: "widget.ts",
+              side: "RIGHT",
+              startLine: 99,
+              line: 101,
+            },
+            body: "Record a presence boolean.",
+          },
+        },
+      ],
+    });
+    expect(opened.isError).toBeUndefined();
+    expect(opened.content[0]!.text).toContain(AWAITING_USER_RESULT_TEXT);
+    expect(opened.content[0]!.text).toContain("lines 99–101 to lines 99–100");
+    const active = prReviewSessionSchema.parse(
+      await w.harness.behavior.callRpc("pr_review_active", { threadId }),
+    );
+    expect(active.findings[0]!.comment.target).toEqual({
+      kind: "line",
+      path: "widget.ts",
+      side: "RIGHT",
+      startLine: 99,
+      line: 100,
+    });
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});
+
+it("detects a moved PR head before opening a review card, without blocking on stale cache when offline", async () => {
+  let context: unknown = {
+    currentHeadSha: "fedcba9876543210",
+    existingPendingReview: null,
+    reviewer: { id: "U_me", login: "me" },
+    latestSubmittedReview: null,
+  };
+  const w = await fakeWorld({
+    readReviewContext: () => {
+      if (context instanceof Error) throw context;
+      return context;
+    },
+  });
+  try {
+    w.addThread(threadId);
+    const tool = (name: string, args: unknown) =>
+      w.harness.behavior.callAgentTool(name, args, { threadId }) as Promise<{
+        isError?: boolean;
+        content: { text: string }[];
+      }>;
+
+    // Live GitHub shows a newer head -> rejected on first streamed finding and on approval.
+    const streamConflict = await tool("AddPullRequestReviewFinding", {
+      pullRequest,
+      finding: finding("a"),
+    });
+    expect(streamConflict.isError).toBe(true);
+    expect(streamConflict.content[0]!.text).toContain(
+      "head moved from abcdef1 to fedcba9876543210",
+    );
+
+    const approvalConflict = await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [finding("a")],
+    });
+    expect(approvalConflict.isError).toBe(true);
+    expect(approvalConflict.content[0]!.text).toContain(
+      "head moved from abcdef1 to fedcba9876543210",
+    );
+    expect(
+      await w.harness.behavior.callRpc("question_pending", { threadId }),
+    ).toBeNull();
+
+    // Offline (readReviewContext throws) -> does not falsely reject against stale cache.
+    context = new Error("offline");
+    const offlineOk = await tool("RequestPullRequestReviewApproval", {
+      pullRequest,
+      findings: [finding("a")],
+    });
+    expect(offlineOk.isError).toBeUndefined();
+    expect(
+      await w.harness.behavior.callRpc("question_pending", { threadId }),
+    ).not.toBeNull();
+  } finally {
+    await w.harness.lifecycle.dispose();
+  }
+});

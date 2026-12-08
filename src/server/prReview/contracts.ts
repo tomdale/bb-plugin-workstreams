@@ -513,6 +513,7 @@ export const addPrReviewFindingToolResultSchema = z.strictObject({
   expectedCount: z.number().int().positive().optional(),
   decidedCount: z.number().int().nonnegative(),
   pendingDiscussCount: z.number().int().nonnegative(),
+  adjusted: z.string().optional(),
   instruction: z.string(),
 });
 export type AddPrReviewFindingToolResult = z.infer<
