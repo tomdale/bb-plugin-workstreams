@@ -37,7 +37,11 @@ import {
   type PrReviewPayload,
   type PrReviewResponse,
   type PrReviewSession,
+  type PrReviewTarget,
 } from "../../server/prReview/contracts.ts";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import { usePullRequestSelector } from "../pullRequests/store.ts";
+import { findTrackedPullRequest } from "./pr-review-state.ts";
 import { QUESTION_CARD_CLASS } from "../question/question-presentation.tsx";
 import { useAnchor } from "../question/QuestionCard.tsx";
 import { usePendingQuestion } from "../question/pending.ts";
@@ -68,7 +72,20 @@ const CARD_LABEL = "Pull request review needs your decisions";
  * card surface with a quiet active-review border.
  */
 export const INLINE_REVIEW_CARD_CLASS =
-  "@container/question relative mx-auto my-3 w-full min-w-0 max-w-4xl overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_34%,var(--border))] bg-card/60 px-4 py-3 text-foreground";
+  "@container/question relative mx-auto my-3 w-full min-w-0 max-w-4xl overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
+
+/** Live tracked pull request matching a review target, when tracked in Workstreams. */
+export function useMatchingPullRequest(
+  target: PrReviewTarget | null | undefined,
+): TrackedPullRequest | null {
+  const key = target
+    ? `${target.repository}#${target.number}:${target.url ?? ""}`
+    : "";
+  return usePullRequestSelector(
+    (state) => findTrackedPullRequest(state.items, target),
+    key,
+  );
+}
 
 /** The thread's environment, for opening files at the reviewed commit. */
 export function usePrReviewEnvironmentId(threadId: string): string | null {
@@ -197,6 +214,7 @@ export function PrReviewSurface({
     sessionId,
   );
   const environmentId = usePrReviewEnvironmentId(threadId);
+  const trackedPullRequest = useMatchingPullRequest(session?.pullRequest);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollOnShowRef = useRef(false);
@@ -308,6 +326,7 @@ export function PrReviewSurface({
               busy={busy}
               error={error}
               environmentId={environmentId}
+              trackedPullRequest={trackedPullRequest}
               layout="inline"
               onStepChange={timeline.revealTopIfClipped}
             />
@@ -345,6 +364,7 @@ export function PrReviewSurface({
         busy={busy}
         error={error}
         environmentId={environmentId}
+        trackedPullRequest={trackedPullRequest}
         layout="docked"
       />
     </div>
@@ -455,6 +475,9 @@ export function PrReviewQueueCard({
     pending.payload.session,
   );
   const environmentId = usePrReviewEnvironmentId(threadId);
+  const trackedPullRequest = useMatchingPullRequest(
+    session?.pullRequest ?? pending.payload.pullRequest,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settle = async (dismissed: boolean, call: () => Promise<unknown>) => {
@@ -504,6 +527,7 @@ export function PrReviewQueueCard({
           busy={busy}
           error={error}
           environmentId={environmentId}
+          trackedPullRequest={trackedPullRequest}
           layout="docked"
         />
       ) : (

@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TrackedPullRequest } from "../../../src/domain/pullRequests.ts";
 import * as FindingCodeModule from "../../../src/app/prReview/FindingCode.tsx";
 import { PrReviewForm } from "../../../src/app/prReview/PrReviewForm.tsx";
 import { CODE, finding, session } from "./fixtures.ts";
@@ -31,6 +32,58 @@ function props(overrides: Record<string, unknown> = {}) {
     onSubmit: vi.fn(),
     onDismiss: vi.fn(),
     busy: false,
+    defaultExpanded: true,
+    ...overrides,
+  };
+}
+
+function trackedPr(
+  overrides: Partial<TrackedPullRequest> = {},
+): TrackedPullRequest {
+  return {
+    id: "pr-42",
+    url: "https://github.com/kestrel-dev/flag-router/pull/42",
+    hostname: "github.com",
+    repository: "kestrel-dev/flag-router",
+    number: 42,
+    title: "Shorten flag cache keys",
+    body: "",
+    hostId: "local",
+    status: "failing",
+    isDraft: false,
+    reason: "1 check failing",
+    checks: [],
+    headRefName: "fix/cache-keys",
+    baseRefName: "main",
+    additions: 14,
+    deletions: 6,
+    changedFiles: 2,
+    lastSuccessAt: Date.now() - 30_000,
+    error: null,
+    expiresAt: null,
+    closedAt: null,
+    mergedAt: null,
+    author: "lee",
+    viewerLogin: null,
+    updatedAt: null,
+    headRefOid: "3f9c2e1a",
+    mergeable: "MERGEABLE",
+    mergeStateStatus: "CLEAN",
+    reviewDecision: null,
+    autoMerge: null,
+    commitsCount: 1,
+    latestCommitAt: null,
+    reviews: [],
+    recentReviews: [],
+    reviewsTotal: 0,
+    reviewRequests: [],
+    reviewThreadsTotal: 0,
+    unresolvedReviewThreads: 0,
+    reviewThreads: [],
+    commentsTotal: 0,
+    comments: [],
+    unavailable: [],
+    links: [],
     ...overrides,
   };
 }
@@ -39,14 +92,15 @@ describe("PrReviewForm", () => {
   it("shows the four beats and saves an approval immediately", async () => {
     const p = props();
     const view = renderSlot({ component: PrReviewForm }, p);
-    expect(
-      view.getByText("Review comments for kestrel-dev/flag-router#42"),
-    ).toBeTruthy();
-    expect(view.getByText("What happens")).toBeTruthy();
-    expect(view.getByText("Why it matters")).toBeTruthy();
-    expect(view.getByText("Blocking.")).toBeTruthy();
-    await waitFor(() => expect(view.getByText(/lee/)).toBeTruthy());
-    fireEvent.click(view.getByRole("button", { name: /Approve comment/ }));
+    const dialog = view.getByRole("dialog");
+    expect(within(dialog).getByText("kestrel-dev/flag-router#42")).toBeTruthy();
+    expect(within(dialog).getByText("What happens")).toBeTruthy();
+    expect(within(dialog).getByText("Why it matters")).toBeTruthy();
+    expect(within(dialog).getByText("Blocking.")).toBeTruthy();
+    await waitFor(() => expect(within(dialog).getByText(/lee/)).toBeTruthy());
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /Approve comment/ }),
+    );
     expect(p.saveDraft).toHaveBeenCalledWith({
       decision: expect.objectContaining({ findingId: "a", decision: "post" }),
     });
@@ -62,8 +116,11 @@ describe("PrReviewForm", () => {
       submittable: false,
     });
     const view = renderSlot({ component: PrReviewForm }, first);
-    expect(view.getByText("1 of 3 ready")).toBeTruthy();
-    const form = view.container.querySelector("[data-ws-pr-review-form]");
+    const dialog = view.getByRole("dialog");
+    expect(within(dialog).getAllByText("1 of 3 ready").length).toBeGreaterThan(
+      0,
+    );
+    const form = formOf(view);
     view.rerender(
       <PrReviewForm
         {...first}
@@ -73,20 +130,27 @@ describe("PrReviewForm", () => {
         })}
       />,
     );
-    expect(view.getByText("2 of 3 ready")).toBeTruthy();
-    expect(view.container.querySelector("[data-ws-pr-review-form]")).toBe(form);
-    fireEvent.keyDown(form!, { key: "g" });
-    expect(view.getByText(/Waiting for remaining findings/)).toBeTruthy();
+    expect(within(dialog).getAllByText("2 of 3 ready").length).toBeGreaterThan(
+      0,
+    );
+    expect(formOf(view)).toBe(form);
+    fireEvent.keyDown(form, { key: "g" });
     expect(
-      (view.getByRole("button", { name: "Post review" }) as HTMLButtonElement)
-        .disabled,
+      within(dialog).getByText(/Waiting for remaining findings/),
+    ).toBeTruthy();
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Post review",
+        }) as HTMLButtonElement
+      ).disabled,
     ).toBe(true);
   });
 
   it("supports keyboard skip, Discuss notes, and suggestion insertion", async () => {
     const p = props();
     const view = renderSlot({ component: PrReviewForm }, p);
-    const form = view.container.querySelector("[data-ws-pr-review-form]")!;
+    const form = formOf(view);
     await waitFor(() => expect(p.loadCode).toHaveBeenCalled());
     await act(async () => {});
     fireEvent.click(view.getByRole("button", { name: "Suggest change" }));
@@ -117,13 +181,18 @@ describe("PrReviewForm", () => {
       }),
     });
     const view = renderSlot({ component: PrReviewForm }, p);
-    const form = view.container.querySelector("[data-ws-pr-review-form]")!;
+    const dialog = view.getByRole("dialog");
+    const form = formOf(view);
     fireEvent.keyDown(form, { key: "g" });
-    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
-    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
-    fireEvent.click(view.getByRole("button", { name: "Undo" }));
-    expect(view.queryByText(/Submitting in/)).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+    );
+    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    expect(within(dialog).queryByText(/Submitting in/)).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+    );
     for (let i = 0; i < 6; i += 1)
       await act(async () => vi.advanceTimersByTime(1000));
     expect(p.onSubmit).toHaveBeenCalledWith(
@@ -147,10 +216,7 @@ describe("PrReviewForm", () => {
       }),
     });
     const view = renderSlot({ component: PrReviewForm }, p);
-    fireEvent.keyDown(
-      view.container.querySelector("[data-ws-pr-review-form]")!,
-      { key: "g" },
-    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
     expect(
       view.queryByRole("button", { name: "Ask agent to verify" }),
     ).toBeNull();
@@ -193,10 +259,7 @@ describe("PrReviewForm", () => {
       }),
     });
     const view = renderSlot({ component: PrReviewForm }, p);
-    fireEvent.keyDown(
-      view.container.querySelector("[data-ws-pr-review-form]")!,
-      { key: "g" },
-    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
     expect(
       view.queryByRole("button", { name: "Ask agent to verify" }),
     ).toBeNull();
@@ -242,10 +305,7 @@ describe("PrReviewForm", () => {
       }),
     });
     const view = renderSlot({ component: PrReviewForm }, p);
-    fireEvent.keyDown(
-      view.container.querySelector("[data-ws-pr-review-form]")!,
-      { key: "g" },
-    );
+    fireEvent.keyDown(formOf(view), { key: "g" });
     expect(
       view.getByText(/An independent verifier refuted this blocking comment/),
     ).toBeTruthy();
@@ -285,7 +345,10 @@ describe("PrReviewForm", () => {
 });
 
 function formOf(view: ReturnType<typeof renderSlot>) {
-  return view.container.querySelector("[data-ws-pr-review-form]")!;
+  return (
+    document.querySelector('[data-ws-pr-review-layout="dialog"]') ??
+    view.container.querySelector("[data-ws-pr-review-form]")!
+  );
 }
 
 async function codeLoaded(p: ReturnType<typeof props>) {
@@ -409,7 +472,7 @@ describe("PrReviewForm decisions", () => {
     expect(p.saveDraft).not.toHaveBeenCalled();
     fireEvent.keyDown(formOf(view), { key: "j", repeat: true });
     expect(
-      view.container.querySelector('[data-ws-pr-review-finding="b"]'),
+      document.querySelector('[data-ws-pr-review-finding="b"]'),
     ).toBeTruthy();
   });
 
@@ -487,7 +550,11 @@ describe("PrReviewForm anchors and code", () => {
     const view = renderSlot({ component: PrReviewForm }, p);
     await codeLoaded(p);
     expect(view.getByText(/moved to line 9/)).toBeTruthy();
-    expect(view.getByText("c41e9a0")).toBeTruthy();
+    expect(
+      within(document.querySelector("[data-ws-pr-review-comment]")!).getByText(
+        "c41e9a0",
+      ),
+    ).toBeTruthy();
     expect(view.queryByRole("button", { name: /Move to line/ })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Ask agent to recheck" }));
     expect(
@@ -744,13 +811,18 @@ describe("PrReviewForm submission hold", () => {
     const p = props({ session: approved() });
     const view = renderSlot({ component: PrReviewForm }, p);
     fireEvent.keyDown(formOf(view), { key: "g" });
-    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
+    const dialog = view.getByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+    );
     fireEvent.keyDown(formOf(view), { key: "k" });
     fireEvent.keyDown(formOf(view), { key: "Enter", metaKey: true });
-    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
-    expect(view.getByRole("heading", { name: "Submit review" })).toBeTruthy();
+    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
+    expect(
+      within(dialog).getByRole("heading", { name: "Submit review" }),
+    ).toBeTruthy();
     fireEvent.keyDown(formOf(view), { key: "Escape" });
-    expect(view.queryByText(/Submitting in/)).toBeNull();
+    expect(within(dialog).queryByText(/Submitting in/)).toBeNull();
     for (let i = 0; i < 6; i += 1)
       await act(async () => vi.advanceTimersByTime(1000));
     expect(p.onSubmit).not.toHaveBeenCalled();
@@ -760,14 +832,17 @@ describe("PrReviewForm submission hold", () => {
     vi.useFakeTimers();
     sessionStorage.setItem("ws-pr-review:s1:expanded", "1");
     sessionStorage.setItem("ws-pr-review:s1:step", "submit");
-    const p = props({ session: approved() });
+    const p = props({ session: approved(), defaultExpanded: false });
     const view = renderSlot({ component: PrReviewForm }, p);
-    fireEvent.click(view.getByRole("button", { name: "Post 1 comment" }));
-    expect(view.getByText("Submitting in 5 s")).toBeTruthy();
-    fireEvent.keyDown(view.getByRole("button", { name: "Undo" }), {
+    const dialog = view.getByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Post 1 comment" }),
+    );
+    expect(within(dialog).getByText("Submitting in 5 s")).toBeTruthy();
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Undo" }), {
       key: "Escape",
     });
-    expect(view.queryByText(/Submitting in/)).toBeNull();
+    expect(within(dialog).queryByText(/Submitting in/)).toBeNull();
     expect(view.getByRole("dialog")).toBeTruthy();
     for (let i = 0; i < 6; i += 1)
       await act(async () => vi.advanceTimersByTime(1000));
@@ -776,7 +851,10 @@ describe("PrReviewForm submission hold", () => {
 
   it("leaves Markdown editing on Escape without closing the dialog", () => {
     sessionStorage.setItem("ws-pr-review:s1:expanded", "1");
-    const view = renderSlot({ component: PrReviewForm }, props());
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({ defaultExpanded: false }),
+    );
     fireEvent.click(view.getByRole("radio", { name: "Markdown" }));
     fireEvent.keyDown(view.getByLabelText("Comment markdown"), {
       key: "Escape",
@@ -786,41 +864,130 @@ describe("PrReviewForm submission hold", () => {
   });
 });
 
-describe("PrReviewForm inline layout and findings index", () => {
-  it("defaults to inline layout with no height cap and shows the PR title", () => {
+describe("PrReviewForm collapsed card and PR context", () => {
+  it("starts collapsed by default with PR context and opens the modal on primary action", () => {
     const view = renderSlot(
       { component: PrReviewForm },
       props({
+        defaultExpanded: false,
+        trackedPullRequest: trackedPr(),
         session: session(
           [finding("a"), finding("b", { disposition: "non_blocking" })],
           {
             pullRequest: {
               repository: "kestrel-dev/flag-router",
               number: 42,
-              headSha: "abc1234",
-              title: "Shorten flag cache keys",
+              headSha: "3f9c2e1a",
             },
           },
         ),
       }),
     );
-    const form = formOf(view);
-    expect(form.getAttribute("data-ws-pr-review-layout")).toBe("inline");
-    expect(form.className).not.toContain("max-h-");
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.queryByText("What happens")).toBeNull();
+    expect(
+      view.container.querySelector("[data-ws-pr-review-collapsed]"),
+    ).toBeTruthy();
+    // PR context from session + tracked PR is always shown on the collapsed card.
+    const prLink = view.getByRole("link", {
+      name: "kestrel-dev/flag-router#42",
+    });
+    expect(prLink.getAttribute("href")).toBe(
+      "https://github.com/kestrel-dev/flag-router/pull/42",
+    );
     expect(view.getByText("Shorten flag cache keys")).toBeTruthy();
+    expect(view.getByText("Checks failing")).toBeTruthy();
+    expect(view.getByText("fix/cache-keys")).toBeTruthy();
+    expect(view.getByText("1 blocking")).toBeTruthy();
+    expect(view.getByText("1 non-blocking")).toBeTruthy();
+
+    // Primary CTA launches the expanded modal as the main review experience.
+    fireEvent.click(view.getByRole("button", { name: "Review 2 findings" }));
+    const dialog = view.getByRole("dialog");
+    expect(within(dialog).getByText("Shorten flag cache keys")).toBeTruthy();
+    expect(
+      within(dialog).getByRole("link", { name: "kestrel-dev/flag-router#42" }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("Checks failing")).toBeTruthy();
+    expect(within(dialog).getByText("What happens")).toBeTruthy();
+
+    // PR context remains visible on the Submit step too.
+    fireEvent.keyDown(formOf(view), { key: "g" });
+    expect(
+      within(dialog).getByRole("heading", { name: "Submit review" }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("Shorten flag cache keys")).toBeTruthy();
+    expect(
+      within(dialog).getByRole("link", { name: "kestrel-dev/flag-router#42" }),
+    ).toBeTruthy();
+
+    // Closing returns to the collapsed card while preserving progress.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(view.queryByRole("dialog")).toBeNull();
   });
 
-  it("toggles the grouped All findings index inline and jumps to a selected finding", () => {
-    const onStepChange = vi.fn();
+  it("opens the modal directly to a clicked finding dot or Submit check and updates collapsed progress", () => {
     const view = renderSlot(
       { component: PrReviewForm },
-      props({ onStepChange }),
+      props({ defaultExpanded: false }),
     );
-    const toggle = view.getByRole("button", { name: "All findings" });
+    fireEvent.click(
+      view.getByRole("button", {
+        name: /Finding 2 of 2: Cache key omits the tenant \(b\)/,
+      }),
+    );
+    const dialog = view.getByRole("dialog");
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Cache key omits the tenant (b)",
+      }),
+    ).toBeTruthy();
+
+    // Approving updates progress when returning to the collapsed card.
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /Approve comment/ }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(view.queryByRole("dialog")).toBeNull();
+    expect(view.getByText("1 of 2 decided")).toBeTruthy();
+    expect(view.getByText("1 approved, 1 undecided")).toBeTruthy();
+    expect(view.getByRole("button", { name: "Continue review" })).toBeTruthy();
+
+    // Clicking the Submit check icon opens the modal directly on Submit review.
+    fireEvent.click(view.getByRole("button", { name: "Submit review" }));
+    expect(
+      within(view.getByRole("dialog")).getByRole("heading", {
+        name: "Submit review",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("shows moved-head context in both the collapsed card and expanded modal", () => {
+    const view = renderSlot(
+      { component: PrReviewForm },
+      props({
+        defaultExpanded: false,
+        session: session([finding("a")], { currentHeadSha: "deadbeef1234" }),
+      }),
+    );
+    expect(view.getByText(/Head moved to/)).toBeTruthy();
+    expect(view.getByText("deadbee")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Review 1 finding" }));
+    const dialog = view.getByRole("dialog");
+    expect(within(dialog).getByText(/Head moved to/)).toBeTruthy();
+    expect(within(dialog).getByText("deadbee")).toBeTruthy();
+  });
+
+  it("toggles the grouped All findings index inside the modal and jumps to a selected finding", () => {
+    const view = renderSlot({ component: PrReviewForm }, props());
+    const dialog = view.getByRole("dialog");
+    const toggle = within(dialog).getByRole("button", { name: "All findings" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const index = view.getByRole("navigation", { name: "All findings" });
+    const index = within(dialog).getByRole("navigation", {
+      name: "All findings",
+    });
     expect(within(index).getByText("Blocking")).toBeTruthy();
     expect(within(index).getByText("Non-blocking")).toBeTruthy();
     fireEvent.click(
@@ -828,21 +995,14 @@ describe("PrReviewForm inline layout and findings index", () => {
         name: /Cache key omits the tenant \(b\)/,
       }),
     );
-    expect(view.queryByRole("navigation", { name: "All findings" })).toBeNull();
     expect(
-      view.getByRole("heading", { name: "Cache key omits the tenant (b)" }),
+      within(dialog).queryByRole("navigation", { name: "All findings" }),
+    ).toBeNull();
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Cache key omits the tenant (b)",
+      }),
     ).toBeTruthy();
-    expect(onStepChange).toHaveBeenCalledTimes(1);
-  });
-
-  it("applies the bounded max-height only in docked fallback layout", () => {
-    const view = renderSlot(
-      { component: PrReviewForm },
-      props({ layout: "docked" }),
-    );
-    const form = formOf(view);
-    expect(form.getAttribute("data-ws-pr-review-layout")).toBe("docked");
-    expect(form.className).toContain("max-h-");
   });
 });
 
@@ -899,12 +1059,13 @@ describe("PrReviewForm typing performance", () => {
       (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
     ).toBe(extended);
 
-    // Expanding into the dialog preserves in-progress typed text.
-    const expandedText = `${extended} Expanded.`;
+    // Closing and reopening the modal preserves in-progress typed text.
+    const expandedText = `${extended} Reopened.`;
     fireEvent.change(view.getByLabelText("Note to the agent"), {
       target: { value: expandedText },
     });
-    fireEvent.click(view.getByRole("button", { name: "Expand" }));
+    fireEvent.click(view.getByRole("button", { name: "Close" }));
+    fireEvent.click(view.getByRole("button", { name: "Review 2 findings" }));
     expect(
       (view.getByLabelText("Note to the agent") as HTMLTextAreaElement).value,
     ).toBe(expandedText);
@@ -969,20 +1130,27 @@ describe("PrReviewForm typing performance", () => {
         }),
       }),
     );
+    const followUpDialog = followUp.getByRole("dialog");
     expect(
-      followUp.getByText("Re-review for kestrel-dev/flag-router#42"),
+      within(followUpDialog).getByText(
+        "Re-review for kestrel-dev/flag-router#42",
+      ),
     ).toBeTruthy();
     expect(
-      followUp.getByText(/Follow-up to your change request on 1111222\./),
+      within(followUpDialog).getByText(
+        /Follow-up to your change request on 1111222\./,
+      ),
     ).toBeTruthy();
     expect(
-      followUp
+      within(followUpDialog)
         .getByRole("link", { name: "View prior review" })
         .getAttribute("href"),
     ).toBe(priorUrl);
     fireEvent.keyDown(formOf(followUp), { key: "g" });
     expect(
-      followUp.getAllByText(/Follow-up to your change request on 1111222\./),
+      within(followUpDialog).getAllByText(
+        /Follow-up to your change request on 1111222\./,
+      ),
     ).toHaveLength(2);
     cleanup();
     sessionStorage.clear();
@@ -1002,11 +1170,16 @@ describe("PrReviewForm typing performance", () => {
         }),
       }),
     );
+    const sameCommitDialog = sameCommit.getByRole("dialog");
     expect(
-      sameCommit.getByText("Re-review for kestrel-dev/flag-router#42"),
+      within(sameCommitDialog).getByText(
+        "Re-review for kestrel-dev/flag-router#42",
+      ),
     ).toBeTruthy();
     expect(
-      sameCommit.getByText(/You already approved this commit \(3f9c2e1\)\./),
+      within(sameCommitDialog).getByText(
+        /You already approved this commit \(3f9c2e1\)\./,
+      ),
     ).toBeTruthy();
   });
 });

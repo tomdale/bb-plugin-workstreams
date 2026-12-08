@@ -753,9 +753,9 @@ export const FindingCode = memo(function FindingCode({
     <section
       aria-label={`Code in ${shownPath}`}
       data-ws-pr-review-code=""
-      className="min-w-0 overflow-hidden rounded-md border border-border bg-background/60"
+      className="min-w-0 overflow-hidden rounded-md border border-border bg-background"
     >
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/70 py-1 pl-3 pr-1.5 text-xs">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed py-1.5 pl-3 pr-1.5 text-xs">
         <span className="min-w-0 truncate text-muted-foreground">
           {peek ? (
             <>

@@ -86,6 +86,10 @@ export interface FindingRailProps {
   onSelect: (step: ReviewStep) => void;
   /** Omits the bottom hairline when the parent header band draws its own. */
   borderless?: boolean;
+  /** Whether to show the active pill highlight on the current step (false on the collapsed card). */
+  highlightActive?: boolean;
+  /** Whether to show the right-aligned step progress text. */
+  showProgress?: boolean;
   /** Optional toggle for the inline grouped findings index. */
   indexToggle?: {
     open: boolean;
@@ -102,6 +106,8 @@ export const FindingRail = memo(function FindingRail({
   streaming,
   onSelect,
   borderless = false,
+  highlightActive = true,
+  showProgress = true,
   indexToggle,
 }: FindingRailProps) {
   const findings = session.findings;
@@ -130,12 +136,12 @@ export const FindingRail = memo(function FindingRail({
         role="group"
         aria-label="Findings"
         onKeyDown={moveFocus}
-        className="flex shrink-0 items-center"
+        className="-ml-1 flex shrink-0 flex-wrap items-center"
       >
         {findings.map((finding, position) => {
           const draft = drafts[finding.id]!;
           const mark = markFor(finding, draft);
-          const active = isActive(step, finding.id);
+          const active = highlightActive && isActive(step, finding.id);
           return (
             <Hint key={finding.id} label={finding.title}>
               <button
@@ -181,13 +187,15 @@ export const FindingRail = memo(function FindingRail({
           <button
             type="button"
             data-ws-pr-review-step=""
-            aria-current={step.kind === "submit" ? "step" : undefined}
+            aria-current={
+              highlightActive && step.kind === "submit" ? "step" : undefined
+            }
             aria-label="Submit review"
             aria-keyshortcuts="G"
             onClick={() => onSelect({ kind: "submit" })}
             className={cn(
               "ml-1 flex cursor-pointer items-center rounded px-1 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-              step.kind === "submit"
+              highlightActive && step.kind === "submit"
                 ? "text-(--ws-needs-input-text)"
                 : "text-muted-foreground hover:text-foreground",
             )}
@@ -196,30 +204,34 @@ export const FindingRail = memo(function FindingRail({
           </button>
         </Hint>
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-3">
-        {indexToggle && findings.length > 1 ? (
-          <button
-            type="button"
-            aria-expanded={indexToggle.open}
-            aria-controls={indexToggle.controlsId}
-            onClick={indexToggle.onToggle}
-            className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-          >
-            <Icon
-              name={indexToggle.open ? "ChevronDown" : "ChevronRight"}
-              className="size-3 shrink-0"
-              aria-hidden
-            />
-            All findings
-          </button>
-        ) : null}
-        <span
-          aria-live="polite"
-          className="text-xs font-medium tabular-nums text-muted-foreground"
-        >
-          {progress}
-        </span>
-      </div>
+      {(indexToggle && findings.length > 1) || showProgress ? (
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {indexToggle && findings.length > 1 ? (
+            <button
+              type="button"
+              aria-expanded={indexToggle.open}
+              aria-controls={indexToggle.controlsId}
+              onClick={indexToggle.onToggle}
+              className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+            >
+              <Icon
+                name={indexToggle.open ? "ChevronDown" : "ChevronRight"}
+                className="size-3 shrink-0"
+                aria-hidden
+              />
+              All findings
+            </button>
+          ) : null}
+          {showProgress ? (
+            <span
+              aria-live="polite"
+              className="text-xs font-medium tabular-nums text-muted-foreground"
+            >
+              {progress}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 });
@@ -251,7 +263,7 @@ export function InlineFindingIndex({
       aria-label="All findings"
       data-ws-pr-review-index=""
       onKeyDown={moveFocus}
-      className="-mx-4 mb-3 border-b border-border/70 bg-background/40 px-4 py-2.5"
+      className="max-h-72 shrink-0 overflow-y-auto border-b border-border/70 bg-surface-recessed/50 px-5 py-2.5"
     >
       <div className="space-y-2.5">
         {groups.map((group) => (
@@ -355,77 +367,90 @@ export function FindingList({
     session.findings.length,
   );
   const pending = streaming ? expected - session.findings.length : 0;
+  const approvedCount = session.findings.filter((finding) => {
+    const draft = drafts[finding.id]!;
+    return !isWithdrawn(finding, draft) && draft.decision === "post";
+  }).length;
   return (
     <nav
       aria-label="Findings"
       onKeyDown={moveFocus}
-      className="flex min-h-0 w-64 shrink-0 flex-col overflow-y-auto border-r border-border pr-3"
+      className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border/70 bg-surface-recessed/40"
     >
-      {groups.map((group) => (
-        <div key={group.disposition} className="mb-3">
-          <h4 className="m-0 mb-1 px-2 text-xs font-semibold text-muted-foreground">
-            {group.heading}
-          </h4>
-          <ul className="m-0 list-none space-y-0.5 p-0">
-            {group.findings.map((finding) => {
-              const draft = drafts[finding.id]!;
-              const mark = markFor(finding, draft);
-              const active = isActive(step, finding.id);
-              return (
-                <li key={finding.id}>
-                  <button
-                    type="button"
-                    data-ws-pr-review-step=""
-                    aria-current={active ? "step" : undefined}
-                    aria-label={`${finding.title}, ${MARK_LABEL[mark]}`}
-                    onClick={() =>
-                      onSelect({ kind: "finding", id: finding.id })
-                    }
-                    className={cn(
-                      "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] leading-[1.4] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-                      active
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
-                    )}
-                  >
-                    <span
-                      aria-hidden="true"
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {groups.map((group) => (
+          <div key={group.disposition} className="mb-4 last:mb-0">
+            <h4 className="m-0 mb-1 px-2 text-xs font-semibold text-muted-foreground">
+              {group.heading}
+            </h4>
+            <ul className="m-0 list-none space-y-0.5 p-0">
+              {group.findings.map((finding) => {
+                const draft = drafts[finding.id]!;
+                const mark = markFor(finding, draft);
+                const active = isActive(step, finding.id);
+                return (
+                  <li key={finding.id}>
+                    <button
+                      type="button"
+                      data-ws-pr-review-step=""
+                      aria-current={active ? "step" : undefined}
+                      aria-label={`${finding.title}, ${MARK_LABEL[mark]}`}
+                      onClick={() =>
+                        onSelect({ kind: "finding", id: finding.id })
+                      }
                       className={cn(
-                        "mt-1.5 block h-[7px] shrink-0 rounded-full",
-                        dotClass(mark, false),
+                        "flex w-full cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-[1.4] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+                        active
+                          ? "bg-accent font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
                       )}
-                    />
-                    <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
-                      {finding.title}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-      {pending > 0 ? (
-        <p className="m-0 mb-3 flex items-center gap-2 px-2 text-xs text-muted-foreground">
-          <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
-          {plural(pending, "more finding")} on the way
-        </p>
-      ) : null}
-      <button
-        type="button"
-        data-ws-pr-review-step=""
-        aria-current={step.kind === "submit" ? "step" : undefined}
-        onClick={() => onSelect({ kind: "submit" })}
-        className={cn(
-          "mt-auto flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
-          step.kind === "submit"
-            ? "bg-accent text-foreground"
-            : "text-foreground hover:bg-state-hover",
-        )}
-      >
-        <Icon name="Check" className="size-3.5 shrink-0" aria-hidden />
-        Submit review
-      </button>
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "mt-1.5 block h-[7px] shrink-0 rounded-full",
+                          dotClass(mark, false),
+                        )}
+                      />
+                      <span className="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        {finding.title}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {pending > 0 ? (
+          <p className="m-0 mt-3 flex items-center gap-2 px-2 text-xs text-muted-foreground">
+            <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+            {plural(pending, "more finding")} on the way
+          </p>
+        ) : null}
+      </div>
+      <div className="shrink-0 border-t border-border/70 p-3">
+        <button
+          type="button"
+          data-ws-pr-review-step=""
+          aria-current={step.kind === "submit" ? "step" : undefined}
+          onClick={() => onSelect({ kind: "submit" })}
+          className={cn(
+            "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring",
+            step.kind === "submit"
+              ? "bg-accent text-foreground"
+              : "text-foreground hover:bg-state-hover",
+          )}
+        >
+          <Icon name="Check" className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">Submit review</span>
+          {approvedCount > 0 ? (
+            <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+              {approvedCount}
+            </span>
+          ) : null}
+        </button>
+      </div>
     </nav>
   );
 }

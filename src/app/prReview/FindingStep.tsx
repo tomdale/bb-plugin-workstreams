@@ -123,9 +123,9 @@ function NoteDrawer({
   return (
     <div
       data-ws-pr-review-note=""
-      className="mt-3 overflow-hidden rounded-lg border border-border bg-background/50 focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
+      className="mt-3 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
     >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 px-3 py-1.5 text-xs">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3 py-1.5 text-xs">
         <span className="font-medium text-muted-foreground">
           Note to the agent
         </span>
@@ -156,9 +156,9 @@ function NoteDrawer({
           onFeedback(next);
         }}
         onKeyDown={onKeyDown}
-        className="block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
+        className="block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[13.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
       />
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 px-2 py-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
         <Button
           type="button"
           size="sm"
@@ -525,11 +525,11 @@ export function FindingStep({
         </div>
       ) : null}
 
-      <div className={cn("mt-2", PROSE_CLASS)}>
+      <div className={cn("mt-2 max-w-[var(--ws-measure-prose)]", PROSE_CLASS)}>
         <InlineMarkdown content={orientation.context} />
       </div>
 
-      <Split ratio="60-40" stackAt="wide" gap="module" className="mt-3">
+      <Split ratio="60-40" stackAt="wide" gap="module" className="mt-4">
         <div
           className={cn(
             "min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:self-start",

@@ -29,7 +29,10 @@ import {
   isPendingSnapshotComplete,
   matchPendingDrafts,
 } from "../../server/prReview/pending-snapshot.ts";
-import { parsePullRequestUrl } from "../../domain/pullRequests.ts";
+import {
+  parsePullRequestUrl,
+  type TrackedPullRequest,
+} from "../../domain/pullRequests.ts";
 
 export type FeedbackScope = "finding" | "undecided";
 
@@ -237,6 +240,79 @@ export function groupFindings(
       findings: findings.filter((f) => f.disposition === disposition),
     }))
     .filter((group) => group.findings.length > 0);
+}
+
+export interface DispositionCount {
+  disposition: PrReviewDisposition;
+  count: number;
+  label: string;
+}
+
+/** Non-zero finding counts in display order (blocking, non-blocking, questions). */
+export function dispositionBreakdown(
+  findings: readonly PrReviewStoredFinding[],
+): DispositionCount[] {
+  return groupFindings(findings).map((group) => ({
+    disposition: group.disposition,
+    count: group.findings.length,
+    label:
+      group.disposition === "blocking"
+        ? `${group.findings.length} blocking`
+        : group.disposition === "non_blocking"
+          ? `${group.findings.length} non-blocking`
+          : plural(group.findings.length, "question"),
+  }));
+}
+
+export function decidedCount(counts: ReviewCounts): number {
+  return counts.posted + counts.skipped + counts.discuss + counts.withdrawn;
+}
+
+/**
+ * Concise plain-English decision summary once the reviewer has acted on at
+ * least one finding, or null before any finding is decided.
+ */
+export function decisionSummary(counts: ReviewCounts): string | null {
+  if (counts.total === 0) return null;
+  const parts: string[] = [];
+  if (counts.posted > 0) parts.push(`${counts.posted} approved`);
+  if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
+  if (counts.discuss > 0) parts.push(`${counts.discuss} discussing`);
+  if (counts.withdrawn > 0) parts.push(`${counts.withdrawn} withdrawn`);
+  if (parts.length === 0) return null;
+  if (counts.undecided > 0) parts.push(`${counts.undecided} undecided`);
+  return parts.join(", ");
+}
+
+/** Primary button label on the collapsed card that opens the review modal. */
+export function openReviewLabel(
+  counts: ReviewCounts,
+  streaming: boolean,
+): string {
+  if (counts.total === 0) return streaming ? "Open review" : "Review & submit";
+  if (counts.undecided === 0) return "Review & submit";
+  if (decidedCount(counts) > 0) return "Continue review";
+  return `Review ${plural(counts.total, "finding")}`;
+}
+
+/** Matches a review's target pull request against Workstreams' tracked PRs. */
+export function findTrackedPullRequest(
+  items: readonly TrackedPullRequest[],
+  target: PrReviewTarget | null | undefined,
+): TrackedPullRequest | null {
+  if (!target || items.length === 0) return null;
+  const repo = target.repository.trim().toLowerCase();
+  const parsed = target.url ? parsePullRequestUrl(target.url) : null;
+  const hostname =
+    parsed && parsed.ok ? parsed.target.hostname.toLowerCase() : null;
+  return (
+    items.find((pr) => {
+      if (pr.number !== target.number) return false;
+      if (pr.repository.toLowerCase() !== repo) return false;
+      if (hostname && pr.hostname.toLowerCase() !== hostname) return false;
+      return true;
+    }) ?? null
+  );
 }
 
 export function lineRangeLabel(line: number, startLine?: number): string {

@@ -27,6 +27,7 @@ import {
 import { PrDiffView } from "../prApproval/PrDiffView.tsx";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
+import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { PLAIN_CODE_CLASS, parsePatch } from "./FindingCode.tsx";
 import {
   anchoredLines,
@@ -139,7 +140,10 @@ export const CommentPreview = memo(function CommentPreview({
       ? (code?.files.new ?? null)
       : null;
   return (
-    <div data-ws-pr-review-preview="" className="min-w-0 px-3 py-2.5">
+    <div
+      data-ws-pr-review-preview=""
+      className="min-w-0 px-3 py-2.5 text-[13px] leading-[1.5] text-foreground"
+    >
       {segments.length === 0 ? (
         <p className="m-0 text-[13px] text-muted-foreground">
           The comment is empty.
@@ -147,7 +151,11 @@ export const CommentPreview = memo(function CommentPreview({
       ) : (
         segments.map((segment, index) =>
           segment.kind === "markdown" ? (
-            <Markdown key={index} content={segment.text} />
+            <Markdown
+              key={index}
+              content={segment.text}
+              className={DETAILS_CLASS}
+            />
           ) : (
             <SuggestionPreview
               key={index}
@@ -494,9 +502,9 @@ export function CommentEditor({
       />
       <section
         aria-label="Draft comment"
-        className="min-w-0 overflow-hidden rounded-md border border-border bg-background/60 focus-within:border-ring/50"
+        className="min-w-0 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50"
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/70 py-1 pl-1.5 pr-1.5 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-border/70 bg-surface-recessed py-1.5 pl-1.5 pr-1.5 text-xs">
           <Segmented<PrReviewCommentTarget["kind"]>
             label="Comment on"
             value={target.kind}

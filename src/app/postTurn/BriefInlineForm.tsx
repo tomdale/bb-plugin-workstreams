@@ -35,6 +35,7 @@ import { QuestionForm } from "../question/question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
 import { PrReviewForm } from "../prReview/PrReviewForm.tsx";
 import {
+  useMatchingPullRequest,
   usePrReviewEnvironmentId,
   usePrReviewSessionIo,
 } from "../prReview/PrReviewCard.tsx";
@@ -197,6 +198,12 @@ function InlinePrReviewBody({
   const sessionId = session?.session ?? wantedSession;
   const { loadCode, saveDraft } = usePrReviewSessionIo(threadId, sessionId);
   const environmentId = usePrReviewEnvironmentId(threadId);
+  const trackedPullRequest = useMatchingPullRequest(
+    session?.pullRequest ??
+      (pending && isPrReviewPayload(pending.payload)
+        ? pending.payload.pullRequest
+        : null),
+  );
 
   const revealTopIfClipped = useCallback(() => {
     if (onStepChange) {
@@ -256,6 +263,7 @@ function InlinePrReviewBody({
       busy={busy}
       error={error}
       environmentId={environmentId}
+      trackedPullRequest={trackedPullRequest}
       layout="inline"
       onStepChange={revealTopIfClipped}
     />

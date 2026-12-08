@@ -241,17 +241,18 @@ describe("PrReviewSurface inline timeline placement", () => {
       expect(host.nextElementSibling).toBe(sentinel);
     });
 
-    // While focus is inside a comment textarea, do not relocate the host node.
-    fireEvent.click(within(host).getByRole("radio", { name: "Markdown" }));
-    const textarea = within(host).getByLabelText("Comment markdown");
-    textarea.focus();
-    expect(document.activeElement).toBe(textarea);
-    const extraWhileTyping = document.createElement("div");
+    // While focus is inside a control in the card, do not relocate the host node.
+    const reviewButton = within(host).getByRole("button", {
+      name: "Review 1 finding",
+    });
+    reviewButton.focus();
+    expect(document.activeElement).toBe(reviewButton);
+    const extraWhileFocused = document.createElement("div");
     act(() => {
-      column.insertBefore(extraWhileTyping, sentinel);
+      column.insertBefore(extraWhileFocused, sentinel);
     });
     await act(async () => {});
-    expect(document.activeElement).toBe(textarea);
+    expect(document.activeElement).toBe(reviewButton);
   });
 
   it("removes the timeline host on dismiss and restores it on Show PR review", async () => {

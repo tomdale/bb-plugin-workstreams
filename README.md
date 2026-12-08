@@ -1268,21 +1268,28 @@ with no new issues. Workstreams registers both tools for every non-worker,
 non-side-chat thread across all providers.
 
 After the turn finishes, Workstreams shows a **Preparing brief and PR review…**
-bar with a **Show now** button while the Turn Brief composes, then renders the
-review inline at the bottom of the Turn Brief (or inline at the end of the
-timeline when no Turn Brief is produced), leaving BB's composer unlocked:
+bar with a **Show now** button while the Turn Brief composes, then renders a
+collapsed review summary card at the bottom of the Turn Brief (or at the end of
+the timeline when no Turn Brief is produced), leaving BB's composer unlocked:
 
-- Scroll up freely to read the brief or earlier turns; **Dismiss** hides the
-  form and leaves a **Show PR review** button at the bottom edge of the thread.
+- The collapsed card shows the pull request link, live status (when tracked in
+  Workstreams), reviewed commit SHA (or moved-head notice), pull request title,
+  branch flow and diffstat, disposition breakdown, and decision progress dots.
+  Click **Review findings** (or **Continue review** / **Review & submit**), or
+  click any progress dot or the **Submit review** check, to open the review
+  modal at that step; **Dismiss** hides the card and leaves a **Show PR review**
+  button at the bottom edge of the thread.
+- The expanded review modal (`84rem` wide) keeps the current pull request
+  context pinned across the top bar on every step, lists findings grouped by
+  disposition in a left sidebar on wide screens (or a compact progress rail and
+  **All findings** toggle on narrower viewports), and preserves your position
+  and edits across streaming updates, close/reopen cycles, and discussion
+  rounds.
 - Each finding displays orientation (file and GitHub blob links), a numbered
   trace of what happens, an assessment (disposition, origin, verification
-  evidence, and fix), and the draft GitHub comment at full height without an
-  outer scrollbar. At `44rem` and wider, the card splits into two columns with
-  sticky code on the left and explanation and comment on the right; narrower
-  panes stack them.
-- Hovering a dot on the progress rail previews its title, and **All findings**
-  toggles an inline list grouped by disposition so you can scan and jump to any
-  finding without leaving the timeline.
+  evidence, and fix), and the draft GitHub comment. At `44rem` and wider, the
+  finding splits into two columns with sticky code on the left and explanation
+  and comment on the right; narrower viewports stack them.
 - Workstreams loads the diff hunk, bounded file contents, commentable diff
   lines, and moved-head shifts from the thread's checkout. Existing GitHub
   review comments on the same file appear below the code viewer so you do not
@@ -1295,9 +1302,6 @@ timeline when no Turn Brief is produced), leaving BB's composer unlocked:
   lines across commentable diff lines (`[` and `]`, plus `Shift` for ranges), or
   insert a GitHub `suggestion` block with **Suggest change** rendered live as a
   diff.
-- **Expand** opens the card in an `80rem` dialog with a grouped findings list on
-  wide screens and keeps your position and edits across streaming updates and
-  discussion rounds.
 - Press `D` (or click **Discuss**) to ask a question or request a rewrite scoped
   to one finding or all undecided findings. When you send notes, Workstreams
   returns them to the agent without discarding your other decisions; the agent

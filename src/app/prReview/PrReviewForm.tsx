@@ -1,15 +1,17 @@
 /**
- * The pull request review stepper card. It opens as soon as the agent
- * streams the first finding, so the reviewer reads, edits, and decides
- * finding 1 while the rest arrive, and every decision is saved to the server
- * the moment it is made. The same instance stays mounted when the agent
- * finalizes the review and BB's pending interaction takes over, so nothing
- * the reviewer has open (an edit, the expanded dialog, the scroll position)
- * resets at the handoff.
+ * The pull request review stepper. In the thread timeline it starts collapsed
+ * as a compact summary card showing the current pull request's context and
+ * review progress; opening it launches the expanded review modal, which is the
+ * main workspace for stepping through findings, inspecting diffs, editing
+ * comments, discussing with the agent, and submitting the review.
  *
- * Shortcuts act while focus is inside the card and outside a text field:
- * J and K move between findings, A approves the comment and advances, S
- * skips, D opens a Discuss note, E and P edit and preview the comment, O
+ * The same instance stays mounted when the agent finalizes the review and BB's
+ * pending interaction takes over, so nothing the reviewer has open (an edit,
+ * the expanded modal, the scroll position) resets at the handoff.
+ *
+ * Shortcuts act while focus is inside the review modal and outside a text
+ * field: J and K move between findings, A approves the comment and advances,
+ * S skips, D opens a Discuss note, E and P edit and preview the comment, O
  * opens the file, [ and ] move the anchor (with Shift to extend it), G goes
  * to Submit, and Cmd+Enter does the step's primary action. Held keys repeat
  * only navigation and anchor moves. During the five-second submission hold
@@ -31,6 +33,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type {
   PrReviewCode,
   PrReviewComment,
@@ -51,13 +54,22 @@ import {
   InlineFindingIndex,
 } from "./FindingRail.tsx";
 import { FindingStep, type Peek } from "./FindingStep.tsx";
+import {
+  PrBranchesAndStats,
+  PrContextHeader,
+  resolvePrContext,
+} from "./PrContextHeader.tsx";
 import { SubmitStep, type SummaryView } from "./SubmitStep.tsx";
 import {
+  EVENT_LABEL,
   VERIFY_NOTE,
   anchorRange,
   approveBlockedReason,
   buildDiscussResponse,
   buildSubmitResponse,
+  decidedCount,
+  decisionSummary,
+  dispositionBreakdown,
   draftsFor,
   effectiveDraft,
   firstUndecidedId,
@@ -65,7 +77,9 @@ import {
   isWithdrawn,
   moveAnchor,
   notesLabel,
+  openReviewLabel,
   partlyConfirmedBlocking,
+  plural,
   priorReviewNotice,
   pullRequestLabel,
   refutedBlocking,
@@ -81,7 +95,7 @@ import {
   type FindingDraft,
   type ReviewStep,
 } from "./pr-review-state.ts";
-import { FOOTER_BUTTON_CLASS, Keys } from "./ui.tsx";
+import { FOOTER_BUTTON_CLASS, Keys, TextButton } from "./ui.tsx";
 
 /** Seconds the reviewer has to undo a submission. */
 export const UNDO_SECONDS = 5;
@@ -90,6 +104,9 @@ const ADVANCE_FILL_MS = 150;
 const ADVANCE_PAUSE_MS = 200;
 const TEXT_SAVE_MS = 400;
 const PEEK_CLEAR_MS = 120;
+
+const COLLAPSED_FOOTER_BUTTON_CLASS =
+  "h-7 text-[12px] max-md:pointer-coarse:h-11 max-md:pointer-coarse:text-sm";
 
 export interface SaveDraftInput {
   decision?: PrReviewFindingDecision;
@@ -111,9 +128,13 @@ export interface PrReviewFormProps {
   busy: boolean;
   error?: string | null;
   environmentId?: string | null;
-  /** Inline flows naturally inside the timeline; docked caps height for fallback shells. */
+  /** Live tracked pull request metadata, when this PR is tracked in Workstreams. */
+  trackedPullRequest?: TrackedPullRequest | null;
+  /** Open the expanded review modal on mount instead of starting collapsed. */
+  defaultExpanded?: boolean;
+  /** Inline sits inside the timeline or Turn Brief; docked sits in fallback shells or Queue. */
   layout?: PrReviewFormLayout;
-  /** Called after navigating to another step in inline mode so clipped headers can scroll back into view. */
+  /** Called after navigating to another step so clipped hosts can adjust if needed. */
   onStepChange?: () => void;
 }
 
@@ -271,6 +292,8 @@ export function PrReviewForm({
   busy,
   error,
   environmentId = null,
+  trackedPullRequest = null,
+  defaultExpanded = false,
   layout = "inline",
   onStepChange,
 }: PrReviewFormProps) {
@@ -290,7 +313,7 @@ export function PrReviewForm({
     initialStep(session, drafts, readStorage(`${storageKey}:step`)),
   );
   const [expanded, setExpandedState] = useState(
-    () => readStorage(`${storageKey}:expanded`) === "1",
+    () => readStorage(`${storageKey}:expanded`) === "1" || defaultExpanded,
   );
   const [indexOpen, setIndexOpen] = useState(false);
   const [queuedSend, setQueuedSendState] = useState(
@@ -329,6 +352,7 @@ export function PrReviewForm({
     >
   >({});
 
+  const modalFormRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1158,12 +1182,79 @@ export function PrReviewForm({
 
   // Render ---------------------------------------------------------------
 
+  const prContext = resolvePrContext(
+    session.pullRequest,
+    session.currentHeadSha,
+    trackedPullRequest,
+  );
   const priorNotice = priorReviewNotice(session);
   const priorReviewUrl = priorNotice ? safeExternalUrl(priorNotice.url) : null;
   const heading = `${priorNotice ? "Re-review" : "Review comments"} for ${pullRequestLabel(session.pullRequest)}`;
+  const priorNoticeElement = priorNotice ? (
+    <p
+      className={cn(
+        "m-0 text-xs leading-snug",
+        priorNotice.sameCommit
+          ? "text-(--ws-needs-input-text)"
+          : "text-muted-foreground",
+      )}
+    >
+      {priorNotice.message}
+      {priorReviewUrl ? (
+        <>
+          {" "}
+          <UrlLink
+            href={priorReviewUrl}
+            className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+          >
+            View prior review
+          </UrlLink>
+        </>
+      ) : null}
+    </p>
+  ) : null;
   const undecidedCount = counts.undecided;
+  const decided = decidedCount(counts);
+  const expected = Math.max(
+    session.expectedCount ?? findings.length,
+    findings.length,
+  );
+  const breakdown = dispositionBreakdown(findings);
+  const decisionLine = decisionSummary(counts);
   const disabled = busy || hold !== null;
   const waitingOnAgent = !streaming && !submittable;
+
+  const openModal = (target?: ReviewStep) => {
+    if (target) select(target);
+    else if (
+      findings.length === 0 ||
+      (findings.length > 0 && counts.undecided === 0)
+    ) {
+      select({ kind: "submit" });
+    }
+    setExpanded(true);
+  };
+
+  const progressReadout = streaming ? (
+    <span
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-1.5 text-xs font-medium tabular-nums text-muted-foreground"
+    >
+      <Icon name="Spinner" className="size-3 animate-spin" aria-hidden />
+      {findings.length} of {expected} ready
+    </span>
+  ) : findings.length > 0 ? (
+    <span className="text-xs font-medium tabular-nums text-muted-foreground">
+      {decided > 0
+        ? `${decided} of ${findings.length} decided`
+        : plural(findings.length, "finding")}
+    </span>
+  ) : (
+    <span className="text-xs font-medium text-muted-foreground">
+      {submittable ? "Ready to submit" : "No inline comments"}
+    </span>
+  );
 
   const footerStatus = hold ? (
     <span
@@ -1193,20 +1284,8 @@ export function PrReviewForm({
       ? approveBlockedReason(currentDraft, freshCode)
       : null;
 
-  const renderFooter = (inDialog: boolean, inline: boolean) => (
-    <div
-      className={cn(
-        "flex shrink-0 flex-wrap items-center justify-between gap-2 px-4",
-        inline
-          ? "-mx-4 -mb-3 mt-4 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/80 bg-[color-mix(in_oklab,var(--ws-needs-input)_4%,transparent)] py-2"
-          : cn(
-              "mt-2 border-t border-(--ws-needs-input-rule) bg-(--ws-needs-input-footer) py-1.5",
-              inDialog
-                ? "-mx-4 -mb-4 rounded-b-lg"
-                : "-mx-4 -mb-3 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)]",
-            ),
-      )}
-    >
+  const renderModalFooter = () => (
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-surface-recessed px-5 py-2.5">
       <Button
         type="button"
         size="sm"
@@ -1375,7 +1454,7 @@ export function PrReviewForm({
     </div>
   );
 
-  const renderStep = (inDialog: boolean, inline: boolean) => {
+  const renderStep = () => {
     if (step.kind === "submit") {
       return (
         <SubmitStep
@@ -1400,8 +1479,8 @@ export function PrReviewForm({
           queuedSend={queuedSend}
           onCancelQueued={() => setQueuedSend(false)}
           disabled={disabled}
-          tall={inDialog}
-          inline={inline}
+          tall
+          inline={false}
         />
       );
     }
@@ -1471,165 +1550,272 @@ export function PrReviewForm({
         commentRef={commentRef}
         environmentId={environmentId}
         disabled={disabled}
-        tall={inDialog}
-        inline={inline}
+        tall
+        inline={false}
       />
     );
   };
 
-  const renderSurface = (inDialog: boolean) => {
-    const inline = !inDialog && layout === "inline";
-    const showIndex = !inDialog && indexOpen && findings.length > 1;
-    const indexToggle = !inDialog
-      ? {
-          open: showIndex,
-          onToggle: () => setIndexOpen((open) => !open),
-          controlsId: indexId,
+  const renderCollapsedCard = () => (
+    <div
+      data-ws-pr-review-form=""
+      data-ws-pr-review-collapsed=""
+      data-ws-pr-review-layout={layout}
+      className="flex min-w-0 flex-col text-foreground"
+    >
+      <PrContextHeader
+        variant="card"
+        pullRequest={session.pullRequest}
+        currentHeadSha={session.currentHeadSha}
+        trackedPullRequest={trackedPullRequest}
+        trailing={
+          hold ? (
+            <span
+              role="status"
+              aria-live="polite"
+              className="text-xs font-medium tabular-nums text-(--ws-needs-input-text)"
+            >
+              Submitting in {hold.remaining} s
+            </span>
+          ) : (
+            progressReadout
+          )
         }
-      : undefined;
-    return (
-      <div
-        data-ws-pr-review-form=""
-        data-ws-pr-review-layout={inDialog ? "dialog" : layout}
-        data-advancing={advancing ? "" : undefined}
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        className={cn(
-          "flex flex-col text-foreground outline-none",
-          inDialog
-            ? "h-full min-h-0 flex-1"
-            : inline
-              ? "min-w-0"
-              : "min-h-0 max-h-[min(40rem,max(18rem,calc(100dvh-19rem)))]",
-        )}
-      >
-        {inline ? (
-          <div
-            className={cn(
-              "-mx-4 -mt-3 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-[color-mix(in_oklab,var(--ws-needs-input)_5%,transparent)] px-4 pb-1.5 pt-2.5",
-              showIndex ? "mb-0" : "mb-3",
-            )}
-          >
-            <div className="flex min-w-0 items-baseline justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
-                  {heading}
-                </span>
-                {session.pullRequest.title ? (
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {session.pullRequest.title}
+      />
+
+      <div className="min-w-0 space-y-2">
+        <div className="min-w-0">
+          <h3 className="m-0 text-[15px] font-semibold leading-[1.4] tracking-[-0.008em] text-foreground max-md:pointer-coarse:text-[17px] [text-wrap:pretty]">
+            {prContext.title ??
+              (priorNotice ? "Re-review pull request" : "Pull request review")}
+          </h3>
+          <PrBranchesAndStats
+            branches={prContext.branches}
+            diffstat={prContext.diffstat}
+            className="mt-1"
+          />
+          {priorNoticeElement ? (
+            <div className="mt-1">{priorNoticeElement}</div>
+          ) : null}
+        </div>
+
+        {findings.length > 0 ? (
+          <div className="space-y-1">
+            <p className="m-0 text-[13px] leading-[1.45] text-muted-foreground">
+              {breakdown.map((item, index) => (
+                <span key={item.disposition}>
+                  {index > 0 ? ", " : null}
+                  <span
+                    className={cn(
+                      item.disposition === "blocking" &&
+                        "font-medium text-(--ws-failed-text)",
+                    )}
+                  >
+                    {item.label}
                   </span>
-                ) : null}
-                {priorNotice ? (
-                  <p
-                    className={cn(
-                      "m-0 mt-0.5 text-xs leading-snug",
-                      priorNotice.sameCommit
-                        ? "text-(--ws-needs-input-text)"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {priorNotice.message}
-                    {priorReviewUrl ? (
-                      <>
-                        {" "}
-                        <UrlLink
-                          href={priorReviewUrl}
-                          className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                        >
-                          View prior review
-                        </UrlLink>
-                      </>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setExpanded(true)}
-                className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                Expand
-              </Button>
-            </div>
-            <FindingRail
-              session={session}
-              drafts={drafts}
-              step={step}
-              streaming={streaming}
-              onSelect={select}
-              borderless
-              indexToggle={indexToggle}
-            />
-          </div>
-        ) : (
-          <>
-            <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="block truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
-                  {heading}
                 </span>
-                {priorNotice ? (
-                  <p
-                    className={cn(
-                      "m-0 mt-0.5 text-xs leading-snug",
-                      priorNotice.sameCommit
-                        ? "text-(--ws-needs-input-text)"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {priorNotice.message}
-                    {priorReviewUrl ? (
-                      <>
-                        {" "}
-                        <UrlLink
-                          href={priorReviewUrl}
-                          className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                        >
-                          View prior review
-                        </UrlLink>
-                      </>
-                    ) : null}
-                  </p>
-                ) : null}
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setExpanded(!inDialog)}
-                className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
-              >
-                {inDialog ? "Collapse" : "Expand"}
-              </Button>
-            </div>
-            <div className={cn(inDialog && "min-[1100px]:hidden")}>
+              ))}
+              {decisionLine ? (
+                <span className="block text-xs text-muted-foreground">
+                  {decisionLine}
+                </span>
+              ) : null}
+            </p>
+            <div className="-mb-1">
               <FindingRail
                 session={session}
                 drafts={drafts}
                 step={step}
                 streaming={streaming}
-                onSelect={select}
-                indexToggle={indexToggle}
+                onSelect={(next) => openModal(next)}
+                borderless
+                highlightActive={false}
+                showProgress={false}
               />
             </div>
-          </>
+          </div>
+        ) : streaming ? (
+          <p className="m-0 flex items-center gap-2 text-[13px] text-muted-foreground">
+            <Icon
+              name="Spinner"
+              className="size-3.5 animate-spin"
+              aria-hidden
+            />
+            Waiting for the first finding
+          </p>
+        ) : (
+          <p className="m-0 text-[13px] leading-[1.45] text-muted-foreground">
+            No inline comments. Proposed review: {EVENT_LABEL[envelope.event]}.
+          </p>
         )}
-        {showIndex ? (
-          <InlineFindingIndex
-            id={indexId}
+
+        {session.submissionError ? (
+          <p
+            role="alert"
+            className="m-0 whitespace-pre-wrap text-[12.5px] leading-[1.45] text-(--ws-failed-text) [overflow-wrap:anywhere]"
+          >
+            GitHub rejected the review: {session.submissionError}
+          </p>
+        ) : null}
+        {queuedSend && counts.discuss > 0 ? (
+          <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
+            Notes go out when the last finding arrives.{" "}
+            <TextButton onClick={() => setQueuedSend(false)}>
+              Keep them here
+            </TextButton>
+          </p>
+        ) : null}
+        {waitingOnAgent ? (
+          <p role="status" className="m-0 text-[12.5px] text-muted-foreground">
+            Waiting for the agent's reply
+          </p>
+        ) : null}
+      </div>
+
+      <div className="-mx-4 -mb-3 mt-3 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-b-[calc(var(--radius-lg,0.5rem)-1px)] border-t border-border/70 bg-surface-recessed px-4 py-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className={cn("-ml-2 px-2", COLLAPSED_FOOTER_BUTTON_CLASS)}
+          disabled={busy}
+          onClick={() => {
+            cancelHold();
+            setExpanded(false);
+            onDismiss();
+          }}
+        >
+          Dismiss
+        </Button>
+        {footerError ? (
+          <p
+            role="alert"
+            className="line-clamp-2 min-w-0 flex-1 text-xs leading-snug text-(--ws-failed-text)"
+          >
+            {footerError}
+          </p>
+        ) : null}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {hold ? (
+            <>
+              {footerStatus}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className={cn(
+                  "bg-background/60",
+                  COLLAPSED_FOOTER_BUTTON_CLASS,
+                )}
+                onClick={cancelHold}
+              >
+                Undo
+              </Button>
+            </>
+          ) : (
+            <>
+              {busy ? footerStatus : null}
+              <Button
+                type="button"
+                size="sm"
+                className={COLLAPSED_FOOTER_BUTTON_CLASS}
+                disabled={busy}
+                onClick={() => openModal()}
+              >
+                {openReviewLabel(counts, streaming)}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderModalSurface = () => {
+    const showIndex = indexOpen && findings.length > 1;
+    const indexToggle = {
+      open: showIndex,
+      onToggle: () => setIndexOpen((open) => !open),
+      controlsId: indexId,
+    };
+    return (
+      <div
+        ref={modalFormRef}
+        data-ws-pr-review-form=""
+        data-ws-pr-review-layout="dialog"
+        data-advancing={advancing ? "" : undefined}
+        tabIndex={-1}
+        onKeyDown={handleKeyDown}
+        className="flex h-full min-h-0 flex-1 flex-col text-foreground outline-none"
+      >
+        <PrContextHeader
+          variant="modal"
+          pullRequest={session.pullRequest}
+          currentHeadSha={session.currentHeadSha}
+          trackedPullRequest={trackedPullRequest}
+          notice={priorNoticeElement}
+          trailing={
+            <>
+              {progressReadout}
+              <Hint
+                label={
+                  <>
+                    Close<Keys>Esc</Keys>
+                  </>
+                }
+              >
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close"
+                  onClick={() => setExpanded(false)}
+                  className="size-7 text-muted-foreground hover:text-foreground"
+                >
+                  <Icon name="X" className="size-4" aria-hidden />
+                </Button>
+              </Hint>
+            </>
+          }
+        />
+
+        <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 min-[1100px]:hidden">
+          <FindingRail
             session={session}
             drafts={drafts}
             step={step}
             streaming={streaming}
             onSelect={select}
+            borderless
+            indexToggle={indexToggle}
           />
+        </div>
+        {showIndex ? (
+          <div className="min-[1100px]:hidden">
+            <InlineFindingIndex
+              id={indexId}
+              session={session}
+              drafts={drafts}
+              step={step}
+              streaming={streaming}
+              onSelect={select}
+            />
+          </div>
         ) : null}
-        {inline ? (
+
+        <div className="flex min-h-0 flex-1">
+          <div className="hidden min-h-0 min-[1100px]:flex">
+            <FindingList
+              session={session}
+              drafts={drafts}
+              step={step}
+              streaming={streaming}
+              onSelect={select}
+            />
+          </div>
           <div
-            className="@container/question min-w-0 pb-1 pt-0.5"
+            ref={scrollRef}
+            className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
             onKeyDown={(event) => {
               // Enter and Escape inside a field stay with that field.
               if (
@@ -1640,64 +1826,26 @@ export function PrReviewForm({
                 event.stopPropagation();
             }}
           >
-            {renderStep(false, true)}
+            <div className="mx-auto w-full max-w-6xl">{renderStep()}</div>
           </div>
-        ) : (
-          <div className="flex min-h-0 flex-1 gap-4">
-            {inDialog ? (
-              <div className="hidden min-h-0 min-[1100px]:flex">
-                <FindingList
-                  session={session}
-                  drafts={drafts}
-                  step={step}
-                  streaming={streaming}
-                  onSelect={select}
-                />
-              </div>
-            ) : null}
-            <div
-              ref={scrollRef}
-              className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-1 pt-0.5"
-              onKeyDown={(event) => {
-                // Enter and Escape inside a field stay with that field.
-                if (
-                  event.target !== event.currentTarget &&
-                  isTypingTarget(event.target) &&
-                  event.key === "Escape"
-                )
-                  event.stopPropagation();
-              }}
-            >
-              {renderStep(inDialog, false)}
-            </div>
-          </div>
-        )}
-        {renderFooter(inDialog, inline)}
+        </div>
+
+        {renderModalFooter()}
       </div>
     );
   };
 
   return (
     <>
-      {expanded ? (
-        <div className="flex items-center justify-between gap-3 py-1 text-sm text-muted-foreground">
-          <span className="min-w-0 truncate">{heading}</span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setExpanded(false)}
-          >
-            Return to card
-          </Button>
-        </div>
-      ) : (
-        renderSurface(false)
-      )}
+      {renderCollapsedCard()}
       <Dialog open={expanded} onOpenChange={setExpanded}>
         <DialogContent
           hideCloseButton
           aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            modalFormRef.current?.focus({ preventScroll: true });
+          }}
           onEscapeKeyDown={(event) => {
             // Escape undoes a pending submission rather than hiding it, and
             // inside a field it leaves that field's mode, not the dialog.
@@ -1706,10 +1854,10 @@ export function PrReviewForm({
               cancelHold();
             } else if (isTypingTarget(event.target)) event.preventDefault();
           }}
-          className="flex h-[min(90dvh,60rem)] w-[min(96vw,80rem)] max-w-[80rem] flex-col overflow-hidden border-(--ws-needs-input-border) bg-background p-4 sm:max-w-[80rem]"
+          className="flex h-[min(92dvh,64rem)] w-[min(96vw,84rem)] max-w-[84rem] flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-[84rem]"
         >
           <DialogTitle className="sr-only">{heading}</DialogTitle>
-          {expanded ? renderSurface(true) : null}
+          {expanded ? renderModalSurface() : null}
         </DialogContent>
       </Dialog>
     </>

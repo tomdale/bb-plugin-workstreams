@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { INLINE_REVIEW_CARD_CLASS } from "../../src/app/prReview/PrReviewCard";
 import { PrReviewForm } from "../../src/app/prReview/PrReviewForm";
 import { PrReviewHistoryCard } from "../../src/app/prReview/PrReviewHistory";
+import type { TrackedPullRequest } from "../../src/domain/pullRequests";
 import type {
   PrReviewCode,
   PrReviewSession,
@@ -255,6 +256,69 @@ const io = (moved = false) => ({
   saveDraft: async () => undefined,
 });
 
+const trackedPullRequest: TrackedPullRequest = {
+  id: "pr-gallery-214",
+  url: "https://github.com/kestrel-dev/flag-router/pull/214",
+  hostname: "github.com",
+  repository: "kestrel-dev/flag-router",
+  number: 214,
+  title: "Shorten flag cache keys",
+  body: "Shortens the LRU cache key in `resolveFlag`.",
+  hostId: "local",
+  status: "failing",
+  isDraft: false,
+  reason: "1 check failing",
+  checks: [
+    {
+      id: "c1",
+      name: "unit-tests",
+      state: "failed",
+      url: "https://github.com/kestrel-dev/flag-router/checks/1",
+      startedAt: null,
+      completedAt: null,
+    },
+    {
+      id: "c2",
+      name: "typecheck",
+      state: "passed",
+      url: null,
+      startedAt: null,
+      completedAt: null,
+    },
+  ],
+  headRefName: "fix/shorten-flag-cache-keys",
+  baseRefName: "main",
+  additions: 14,
+  deletions: 6,
+  changedFiles: 2,
+  lastSuccessAt: Date.now() - 60_000,
+  error: null,
+  expiresAt: null,
+  closedAt: null,
+  mergedAt: null,
+  author: "lee",
+  viewerLogin: "tomdale",
+  updatedAt: null,
+  headRefOid: "9b41d07c2e",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: "REVIEW_REQUIRED",
+  autoMerge: null,
+  commitsCount: 2,
+  latestCommitAt: null,
+  reviews: [],
+  recentReviews: [],
+  reviewsTotal: 0,
+  reviewRequests: ["tomdale"],
+  reviewThreadsTotal: 1,
+  unresolvedReviewThreads: 1,
+  reviewThreads: [],
+  commentsTotal: 0,
+  comments: [],
+  unavailable: [],
+  links: [],
+};
+
 function Card({
   session,
   streaming = false,
@@ -273,6 +337,7 @@ function Card({
           session={session}
           streaming={streaming}
           submittable={!streaming}
+          trackedPullRequest={trackedPullRequest}
           layout="inline"
           {...io(moved)}
           onSubmit={(response) =>

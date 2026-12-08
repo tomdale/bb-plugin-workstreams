@@ -20,6 +20,7 @@ import {
   type PrReviewStoredFinding,
 } from "../../server/prReview/contracts.ts";
 import { safeExternalUrl } from "../pullRequests/model.ts";
+import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import {
   EVENT_DESCRIPTION,
   EVENT_LABEL,
@@ -407,8 +408,8 @@ export function SubmitStep({
               <p className="m-0 mt-0.5 text-[12.5px] leading-[1.45] text-muted-foreground">
                 This stays. The summary below is added after it.
               </p>
-              <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border px-3 py-2.5 text-muted-foreground">
-                <Markdown content={pendingSummary} />
+              <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border bg-background px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
+                <Markdown content={pendingSummary} className={DETAILS_CLASS} />
               </div>
             </section>
           ) : null}
@@ -460,7 +461,7 @@ export function SubmitStep({
             </div>
             <div
               className={cn(
-                "mt-1.5 min-w-0 overflow-y-auto rounded-md border border-border bg-background/60",
+                "mt-1.5 min-w-0 overflow-y-auto rounded-md border border-border bg-background",
                 tall
                   ? "max-h-[min(40dvh,24rem)]"
                   : inline
@@ -487,8 +488,11 @@ export function SubmitStep({
                   className="block min-h-24 w-full resize-none bg-transparent px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-foreground outline-none field-sizing-content" // slop-ok: 2 Matches the PR approval card's Markdown body editor
                 />
               ) : envelope.summary.trim() ? (
-                <div className="px-3 py-2.5">
-                  <Markdown content={envelope.summary} />
+                <div className="px-3 py-2.5 text-[13px] leading-[1.5] text-foreground">
+                  <Markdown
+                    content={envelope.summary}
+                    className={DETAILS_CLASS}
+                  />
                 </div>
               ) : (
                 <p className="m-0 flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] text-muted-foreground">

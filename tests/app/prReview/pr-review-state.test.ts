@@ -3,11 +3,15 @@ import {
   parsePatch,
   patchShowsRange,
 } from "../../../src/app/prReview/FindingCode.tsx";
+import type { TrackedPullRequest } from "../../../src/domain/pullRequests.ts";
 import {
   approveBlockedReason,
   buildDiscussResponse,
   buildSubmitResponse,
+  decisionSummary,
+  dispositionBreakdown,
   draftsFor,
+  findTrackedPullRequest,
   githubBlobUrl,
   historyCountLine,
   historyDisposition,
@@ -15,6 +19,7 @@ import {
   isTargetOutsideDiff,
   moveAnchor,
   nearestCommentable,
+  openReviewLabel,
   partlyConfirmedBlocking,
   pendingReviewView,
   refutedBlocking,
@@ -390,5 +395,100 @@ describe("pr review state", () => {
     expect(historyCountLine(record)).toBe(
       "1 comment posted at 3f9c2e1. 1 finding skipped.",
     );
+  });
+
+  it("summarizes dispositions, decisions, and CTA labels for the collapsed card", () => {
+    const s = session([
+      finding("a", { disposition: "blocking" }),
+      finding("b", { disposition: "non_blocking" }),
+      finding("c", { disposition: "question" }),
+    ]);
+    expect(dispositionBreakdown(s.findings).map((item) => item.label)).toEqual([
+      "1 blocking",
+      "1 non-blocking",
+      "1 question",
+    ]);
+
+    const undecided = reviewCounts(s, draftsFor({}, s));
+    expect(decisionSummary(undecided)).toBeNull();
+    expect(openReviewLabel(undecided, false)).toBe("Review 3 findings");
+
+    const partial = reviewCounts(
+      s,
+      draftsFor(
+        {},
+        {
+          ...s,
+          decisions: {
+            a: { findingId: "a", decision: "post", updatedAt: 2000 },
+            b: { findingId: "b", decision: "skip", updatedAt: 2000 },
+          },
+        },
+      ),
+    );
+    expect(decisionSummary(partial)).toBe("1 approved, 1 skipped, 1 undecided");
+    expect(openReviewLabel(partial, false)).toBe("Continue review");
+
+    const done = reviewCounts(
+      s,
+      draftsFor(
+        {},
+        {
+          ...s,
+          decisions: {
+            a: { findingId: "a", decision: "post", updatedAt: 2000 },
+            b: { findingId: "b", decision: "skip", updatedAt: 2000 },
+            c: { findingId: "c", decision: "post", updatedAt: 2000 },
+          },
+        },
+      ),
+    );
+    expect(decisionSummary(done)).toBe("2 approved, 1 skipped");
+    expect(openReviewLabel(done, false)).toBe("Review & submit");
+    expect(openReviewLabel(reviewCounts(session([]), {}), false)).toBe(
+      "Review & submit",
+    );
+    expect(openReviewLabel(reviewCounts(session([]), {}), true)).toBe(
+      "Open review",
+    );
+  });
+
+  it("matches tracked pull requests case-insensitively and respects custom hostnames", () => {
+    const items = [
+      {
+        id: "gh-42",
+        hostname: "github.com",
+        repository: "Kestrel-Dev/flag-router",
+        number: 42,
+      },
+      {
+        id: "ghe-42",
+        hostname: "git.internal.example",
+        repository: "kestrel-dev/flag-router",
+        number: 42,
+      },
+    ] as unknown as TrackedPullRequest[];
+    expect(
+      findTrackedPullRequest(items, {
+        repository: "kestrel-dev/flag-router",
+        number: 42,
+        headSha: "abcdef1",
+      })?.id,
+    ).toBe("gh-42");
+    expect(
+      findTrackedPullRequest(items, {
+        repository: "kestrel-dev/flag-router",
+        number: 42,
+        headSha: "abcdef1",
+        url: "https://git.internal.example/kestrel-dev/flag-router/pull/42",
+      })?.id,
+    ).toBe("ghe-42");
+    expect(
+      findTrackedPullRequest(items, {
+        repository: "other/repo",
+        number: 42,
+        headSha: "abcdef1",
+      }),
+    ).toBeNull();
   });
 });
