@@ -22,6 +22,10 @@ export interface SubmittedReview {
   id: string;
   submittedAt: string;
   url: string;
+  /** GitHub review state (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`). */
+  state?: string;
+  /** Head commit OID the review was submitted against, when GitHub reports it. */
+  commitOid?: string | null;
 }
 
 /** What a fresh read of the pull request's reviews returned. */

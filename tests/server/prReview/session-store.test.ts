@@ -180,3 +180,58 @@ it("dismisses superseded streams and defaults withdrawn findings to skip", async
     await host.harness.lifecycle.dispose();
   }
 });
+
+it("reopens a chat-dismissed session via prepareForApproval while preserving prior decisions and recording priorReview", async () => {
+  const { host, sessions: s } = setup();
+  try {
+    const f1 = finding("first");
+    const f2 = finding("second");
+    const opened = s.prepareForApproval({
+      threadId,
+      pullRequest,
+      findings: [f1, f2],
+      summary: "Initial summary",
+      proposedEvent: "COMMENT",
+    });
+    const key = { session: opened.session, threadId };
+    s.saveDraft({
+      ...key,
+      decision: { findingId: f1.id, decision: "post" },
+    });
+    s.markOutcome({ ...key, outcome: "dismissed" });
+    expect(s.require(threadId, key.session).status).toBe("dismissed");
+    expect(() => s.saveDraft({ ...key, hidden: true })).toThrow("closed");
+    expect(() =>
+      s.addFinding({
+        threadId,
+        pullRequest,
+        session: key.session,
+        finding: f2,
+      }),
+    ).toThrow("closed");
+
+    const prior = {
+      id: "PRR_prev",
+      state: "CHANGES_REQUESTED",
+      submittedAt: "2026-12-07T20:00:00Z",
+      url: "https://github.com/example/widgets/pull/7#pullrequestreview-1",
+      commitOid: "00001111",
+    };
+    const reopened = s.prepareForApproval({
+      ...key,
+      pullRequest,
+      findings: [{ ...f2, comment: { ...f2.comment, body: "Fixed anchor" } }],
+      latestSubmittedReview: prior,
+    });
+    expect(reopened.status).toBe("awaiting_review");
+    expect(reopened.decisions.first?.decision).toBe("post");
+    expect(reopened.decisions.second).toMatchObject({
+      decision: "undecided",
+      revision: 2,
+    });
+    expect(reopened.priorReviewId).toBe(prior.id);
+    expect(reopened.priorReview).toEqual(prior);
+  } finally {
+    await host.harness.lifecycle.dispose();
+  }
+});

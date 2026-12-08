@@ -149,7 +149,13 @@ export const hostContract = defineRpcContract({
        */
       reviewer: z.object({ id: z.string(), login: z.string() }).optional(),
       latestSubmittedReview: z
-        .object({ id: z.string(), submittedAt: z.string(), url: z.string() })
+        .object({
+          id: z.string(),
+          submittedAt: z.string(),
+          url: z.string(),
+          state: z.string().optional(),
+          commitOid: z.string().nullable().optional(),
+        })
         .nullable()
         .optional(),
     }),

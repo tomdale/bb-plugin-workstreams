@@ -92,9 +92,16 @@ it("tells the agent which GitHub host to post to and reports the summary the joi
     const result = build(s, response);
     expect(result.instruction).toContain("gh api --hostname ghe.corp");
     expect(result.instruction).toContain("WatchPullRequest");
+    expect(result.instruction).toContain("re_review_needed and state_changed");
     expect(build(s, response, false).instruction).not.toContain(
       "WatchPullRequest",
     );
+    expect(
+      build(s, {
+        ...response,
+        review: { event: "PENDING", body: "Draft summary" },
+      }).instruction,
+    ).not.toContain("WatchPullRequest");
     expect(result.github?.hostname).toBe("ghe.corp");
     const joined = build(
       {

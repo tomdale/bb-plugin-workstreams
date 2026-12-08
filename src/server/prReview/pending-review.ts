@@ -48,8 +48,10 @@ const response = z.object({
           nodes: z.array(
             z.object({
               id: z.string(),
+              state: z.string().optional(),
               submittedAt: z.string(),
               url: z.string(),
+              commit: z.object({ oid: z.string() }).nullable().optional(),
             }),
           ),
         }),
@@ -60,7 +62,7 @@ const response = z.object({
 
 // GitHub's per-reviewer latestReviews can omit a submitted review, so the
 // reviewer's own reviews are read by author.
-const QUERY = `query($owner:String!,$name:String!,$number:Int!,$login:String!){viewer{id} repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid pending:reviews(author:$login,states:[PENDING],first:1){nodes{id databaseId:fullDatabaseId url body comments(first:${MAX_PENDING_REVIEW_COMMENTS}){totalCount nodes{id path body subjectType line startLine diffHunk}}}} submitted:reviews(author:$login,states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED],last:1){nodes{id submittedAt url}}}}}`;
+const QUERY = `query($owner:String!,$name:String!,$number:Int!,$login:String!){viewer{id} repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid pending:reviews(author:$login,states:[PENDING],first:1){nodes{id databaseId:fullDatabaseId url body comments(first:${MAX_PENDING_REVIEW_COMMENTS}){totalCount nodes{id path body subjectType line startLine diffHunk}}}} submitted:reviews(author:$login,states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED],last:1){nodes{id state submittedAt url commit{oid}}}}}}`;
 
 /**
  * The diff side of a draft's end line, from the hunk GitHub returns with it,
@@ -154,7 +156,15 @@ export async function readReviewContext(
       : null,
     reviewer: { id: reviewer.id, login: reviewer.login },
     latestSubmittedReview: latest
-      ? { id: latest.id, submittedAt: latest.submittedAt, url: latest.url }
+      ? {
+          id: latest.id,
+          submittedAt: latest.submittedAt,
+          url: latest.url,
+          ...(latest.state ? { state: latest.state } : {}),
+          ...(latest.commit !== undefined
+            ? { commitOid: latest.commit?.oid ?? null }
+            : {}),
+        }
       : null,
   };
 }

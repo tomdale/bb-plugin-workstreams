@@ -11,7 +11,10 @@ import {
   PR_REVIEW_ADD_FINDING_INSTRUCTIONS,
   PR_REVIEW_APPROVAL_INSTRUCTIONS,
 } from "../../src/server/prReview/tool-definition.ts";
-import { WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS } from "../../src/server/prWatch/tool.ts";
+import {
+  WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
+  WATCH_PULL_REQUEST_INSTRUCTIONS,
+} from "../../src/server/prWatch/tool.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
 
 /**
@@ -157,12 +160,28 @@ describe("configure", () => {
       /open the pull request review card by default/i,
     );
     expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toContain("findings: []");
+    expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toMatch(
+      /do not reopen RequestPullRequestReviewApproval as a fresh review/i,
+    );
+    expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toMatch(
+      /pass that previous session ID when reopening/i,
+    );
     expect(delivered(task)).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
+    expect(delivered(task)).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "opens or submits a review on by default",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
+      "re-arm after each wake",
+    );
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "Leave PRs this thread only reads",
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
+      /do not reopen a fresh review card/i,
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
+      /resolve addressed review threads/i,
     );
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
     expect(delivered(kid)).toEqual(delivered(task));

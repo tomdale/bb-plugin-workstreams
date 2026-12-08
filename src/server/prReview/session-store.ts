@@ -133,8 +133,9 @@ export class PrReviewSessionStore {
     threadId: string,
     pullRequest: PrReviewTarget,
     session?: string,
-    retry = false,
+    options: { retry?: boolean; reopenDismissed?: boolean } = {},
   ): PrReviewSession {
+    const { retry = false, reopenDismissed = false } = options;
     const target = reviewTarget(pullRequest);
     if (session) {
       const s = this.require(threadId, session);
@@ -147,7 +148,10 @@ export class PrReviewSessionStore {
         s.pullRequest.baseSha !== pullRequest.baseSha
       )
         throw new Error("PR or reviewed commit does not match session");
-      if (s.status === "dismissed" || (s.status === "submitted" && !retry))
+      if (
+        (s.status === "dismissed" && !reopenDismissed) ||
+        (s.status === "submitted" && !retry)
+      )
         throw new Error("Review session is closed");
       return s;
     }
@@ -198,12 +202,10 @@ export class PrReviewSessionStore {
   ) {
     if (!input.session && !input.findings)
       throw new Error("Provide a session or findings");
-    const s = this.open(
-      input.threadId,
-      input.pullRequest,
-      input.session,
-      !!input.submissionError,
-    );
+    const s = this.open(input.threadId, input.pullRequest, input.session, {
+      retry: !!input.submissionError,
+      reopenDismissed: true,
+    });
     for (const f of input.findings ?? []) upsert(s, f);
     if (input.summary !== undefined) {
       if (s.envelope.summary === s.summary) s.envelope.summary = input.summary;
@@ -221,8 +223,10 @@ export class PrReviewSessionStore {
     if (input.currentHeadSha !== undefined)
       s.currentHeadSha = input.currentHeadSha;
     if (input.reviewer) s.reviewer = input.reviewer;
-    if (input.latestSubmittedReview !== undefined)
+    if (input.latestSubmittedReview !== undefined) {
       s.priorReviewId = input.latestSubmittedReview?.id ?? null;
+      s.priorReview = input.latestSubmittedReview ?? null;
+    }
     if (input.existingPendingReview !== undefined) {
       s.existingPendingReview = input.existingPendingReview;
       if (input.existingPendingReview?.nodeId)

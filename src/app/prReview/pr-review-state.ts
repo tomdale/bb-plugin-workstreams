@@ -977,6 +977,68 @@ export function historyLocation(
     : `${finding.path}:${finding.line}`;
 }
 
+export interface PriorReviewNotice {
+  /** Whether the prior review was submitted against the same head commit. */
+  sameCommit: boolean;
+  /** Plain-English summary shown in the card header and Submit step. */
+  message: string;
+  /** GitHub URL of the prior submitted review. */
+  url: string;
+}
+
+function sameCommitSha(a: string, b: string): boolean {
+  const left = a.trim().toLowerCase();
+  const right = b.trim().toLowerCase();
+  if (!left || !right) return false;
+  return left.startsWith(right) || right.startsWith(left);
+}
+
+/** Describes the reviewer's latest submitted GitHub review on this PR, if any. */
+export function priorReviewNotice(
+  session: Pick<PrReviewSession, "priorReview" | "pullRequest">,
+): PriorReviewNotice | null {
+  const prior = session.priorReview;
+  if (!prior) return null;
+  const commit = prior.commitOid ? shortSha(prior.commitOid) : null;
+  const sameCommit =
+    prior.commitOid != null &&
+    sameCommitSha(prior.commitOid, session.pullRequest.headSha);
+  if (sameCommit) {
+    const action =
+      prior.state === "APPROVED"
+        ? "approved"
+        : prior.state === "CHANGES_REQUESTED"
+          ? "requested changes on"
+          : prior.state === "COMMENTED"
+            ? "commented on"
+            : prior.state === "DISMISSED"
+              ? "had a review dismissed on"
+              : "reviewed";
+    return {
+      sameCommit: true,
+      message: `You already ${action} this commit (${commit}).`,
+      url: prior.url,
+    };
+  }
+  const label =
+    prior.state === "APPROVED"
+      ? "approved review"
+      : prior.state === "CHANGES_REQUESTED"
+        ? "change request"
+        : prior.state === "COMMENTED"
+          ? "commented review"
+          : prior.state === "DISMISSED"
+            ? "dismissed review"
+            : "previous review";
+  return {
+    sameCommit: false,
+    message: commit
+      ? `Follow-up to your ${label} on ${commit}.`
+      : `Follow-up to your ${label}.`,
+    url: prior.url,
+  };
+}
+
 /**
  * Identifies one receipt across the timeline renderer and the delivered
  * message overlay, so the overlay can hide its duplicate.

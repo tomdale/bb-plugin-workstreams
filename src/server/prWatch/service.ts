@@ -23,7 +23,7 @@ const request = z.object({
   urls: z.array(z.string()).min(1).max(10).optional(),
   events: z.array(prWatchEventSchema).min(1),
   note: z.string().max(160).optional(),
-  timeoutMinutes: z.number().int().min(5).max(10080).default(1440),
+  timeoutMinutes: z.number().int().min(5).max(10080).default(10080),
 });
 
 type Deps = {

@@ -1253,14 +1253,19 @@ composer, composing-placeholder, recovery, and supersession lifecycle as
 
 ### Pull request feedback card (`AddPullRequestReviewFinding` and `RequestPullRequestReviewApproval`)
 
-When reviewing an open pull request on a non-archived repository, agents open
-the pull request review card by default as soon as their evaluation finishes
-(unless you ask for a brief only). They stream candidate findings into
-Workstreams with `AddPullRequestReviewFinding` and finalize the review with
+When finishing a fresh review of an open pull request on a non-archived
+repository, agents open the pull request review card by default (unless you ask
+for a brief only). They stream candidate findings into Workstreams with
+`AddPullRequestReviewFinding` and finalize the review with
 `RequestPullRequestReviewApproval`. Nothing posts to GitHub until you approve,
-and you can dismiss the card or reply in chat without posting. Workstreams
-registers both tools for every non-worker, non-side-chat thread across all
-providers.
+and you can dismiss the card or reply in chat without posting. If a chat message
+closes an unsubmitted card on the same commit, reopening it with the previous
+session ID keeps your recorded decisions. When you already submitted a review on
+the pull request, the card shows a **Re-review** heading and links to your prior
+review. It warns when you already reviewed the current commit, and agents skip
+opening a fresh review card when an existing approval covers the latest commits
+with no new issues. Workstreams registers both tools for every non-worker,
+non-side-chat thread across all providers.
 
 After the turn finishes, Workstreams shows a **Preparing brief and PR review…**
 bar with a **Show now** button while the Turn Brief composes, then renders the
@@ -1341,15 +1346,17 @@ timeline when no Turn Brief is produced), leaving BB's composer unlocked:
 When **Watch opened and reviewed pull requests** is on in **Pull requests**
 settings (the default), Workstreams injects instructions telling the agent to
 subscribe with `WatchPullRequest` for open pull requests the agent opened or
-submitted a review on, and to leave pull requests the agent only read or
-referenced unwatched unless you ask. Turn that setting off to keep
-`WatchPullRequest` available only when you ask. Workstreams registers
-`WatchPullRequest` on every non-worker, non-side-chat thread across all
-providers, polls GitHub on the server through the thread's connected, active
-machine, and wakes the agent once when a watched event matches so the agent does
-not wake on a timer to poll. The agent reports a **Waiting** recap when it will
-resume work on the watched pull request, or **Complete** when the user's request
-is finished and the watch monitors for later updates.
+submitted a review on, to re-arm the one-shot watch after each wake or follow-up
+while a reviewed pull request stays open (responding to author replies,
+resolving addressed threads, or re-reviewing and approving as needed), and to
+leave pull requests the agent only read or referenced unwatched unless you ask.
+Turn that setting off to keep `WatchPullRequest` available only when you ask.
+Workstreams registers `WatchPullRequest` on every non-worker, non-side-chat
+thread across all providers, polls GitHub on the server through the thread's
+connected, active machine, and wakes the agent once when a watched event matches
+so the agent does not wake on a timer to poll. The agent reports a **Waiting**
+recap when it will resume work on the watched pull request, or **Complete** when
+the user's request is finished and the watch monitors for later updates.
 
 #### Tool and CLI
 
@@ -1358,11 +1365,12 @@ is finished and the watch monitors for later updates.
 
 - `watch` takes `events` (at least one event name), optional `urls` (`1–10` open
   pull request URLs), optional `note` (up to `160` characters describing what to
-  do on wake), and optional `timeoutMinutes` (`5–10080`, default `1440` minutes
-  or `24` hours). Omitting `urls` watches every open pull request already linked
-  to the current thread. Workstreams tracks and links any unlinked URL, always
-  refreshes already-linked pull requests before capturing a baseline after reads
-  finish, and rejects archived threads or merged or closed pull requests.
+  to do on wake), and optional `timeoutMinutes` (`5–10080`, default `10080`
+  minutes or `7` days). Omitting `urls` watches every open pull request already
+  linked to the current thread. Workstreams tracks and links any unlinked URL,
+  always refreshes already-linked pull requests before capturing a baseline
+  after reads finish, and rejects archived threads or merged or closed pull
+  requests.
 - `list` returns the current thread's active watches.
 - `cancel` cancels one active watch on the current thread by `watchId`, or every
   active watch on that thread when `watchId` is omitted.

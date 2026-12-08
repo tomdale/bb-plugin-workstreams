@@ -950,4 +950,63 @@ describe("PrReviewForm typing performance", () => {
 
     patchSpy.mockRestore();
   });
+
+  it("distinguishes re-reviews from fresh reviews and flags a same-commit prior review", async () => {
+    const priorUrl =
+      "https://github.com/kestrel-dev/flag-router/pull/42#pullrequestreview-99";
+    const followUp = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([finding("a")], {
+          priorReviewId: "PRR_prev",
+          priorReview: {
+            id: "PRR_prev",
+            state: "CHANGES_REQUESTED",
+            submittedAt: "2026-12-07T21:00:00Z",
+            url: priorUrl,
+            commitOid: "1111222233334444",
+          },
+        }),
+      }),
+    );
+    expect(
+      followUp.getByText("Re-review for kestrel-dev/flag-router#42"),
+    ).toBeTruthy();
+    expect(
+      followUp.getByText(/Follow-up to your change request on 1111222\./),
+    ).toBeTruthy();
+    expect(
+      followUp
+        .getByRole("link", { name: "View prior review" })
+        .getAttribute("href"),
+    ).toBe(priorUrl);
+    fireEvent.keyDown(formOf(followUp), { key: "g" });
+    expect(
+      followUp.getAllByText(/Follow-up to your change request on 1111222\./),
+    ).toHaveLength(2);
+    cleanup();
+    sessionStorage.clear();
+
+    const sameCommit = renderSlot(
+      { component: PrReviewForm },
+      props({
+        session: session([finding("a")], {
+          priorReviewId: "PRR_same",
+          priorReview: {
+            id: "PRR_same",
+            state: "APPROVED",
+            submittedAt: "2026-12-07T22:00:00Z",
+            url: priorUrl,
+            commitOid: "3f9c2e1aa0998877",
+          },
+        }),
+      }),
+    );
+    expect(
+      sameCommit.getByText("Re-review for kestrel-dev/flag-router#42"),
+    ).toBeTruthy();
+    expect(
+      sameCommit.getByText(/You already approved this commit \(3f9c2e1\)\./),
+    ).toBeTruthy();
+  });
 });

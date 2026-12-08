@@ -559,9 +559,12 @@ describe("PR watch transitions", () => {
       }
   });
   it("reports ready, closing, merging and both draft flips", () => {
-    matches("ready_to_merge", {}, { status: "ready" });
-    for (const status of ["closed", "merged"] as const)
-      matches("state_changed", {}, { status }, status);
+    const ready = matches("ready_to_merge", {}, { status: "ready" });
+    expect(ready.wakeMessage).toContain("call WatchPullRequest again");
+    for (const status of ["closed", "merged"] as const) {
+      const terminal = matches("state_changed", {}, { status }, status);
+      expect(terminal.wakeMessage).not.toContain("call WatchPullRequest again");
+    }
     for (const isDraft of [true, false])
       matches("state_changed", { isDraft: !isDraft }, { isDraft });
     expect(compare("state_changed", {}, { status: "ready" })).toEqual({

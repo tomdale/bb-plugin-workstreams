@@ -391,6 +391,15 @@ export const prReviewSessionStatusSchema = z.enum([
 ]);
 export type PrReviewSessionStatus = z.infer<typeof prReviewSessionStatusSchema>;
 
+export const priorSubmittedReviewSchema = z.strictObject({
+  id: z.string(),
+  submittedAt: z.string(),
+  url: z.string(),
+  state: z.string().optional(),
+  commitOid: z.string().nullable().optional(),
+});
+export type PriorSubmittedReview = z.infer<typeof priorSubmittedReviewSchema>;
+
 export const prReviewSessionSchema = z.strictObject({
   session: z.string().min(1),
   threadId: z.string().min(1),
@@ -415,6 +424,12 @@ export const prReviewSessionSchema = z.strictObject({
    * none), to recognize a review that published despite a reported failure.
    */
   priorReviewId: z.string().nullable().optional(),
+  /**
+   * Details of the reviewer's latest submitted review when the card last
+   * opened (null: none), so follow-up reviews clearly distinguish themselves
+   * from fresh reviews.
+   */
+  priorReview: priorSubmittedReviewSchema.nullable().optional(),
   /** The GitHub account the card read the reviews as, so a switched gh login is caught. */
   reviewer: z.strictObject({ id: z.string(), login: z.string() }).optional(),
   /** The approval behind the GitHub plan the agent holds; cleared when the card reopens. */

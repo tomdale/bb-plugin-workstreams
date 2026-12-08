@@ -242,7 +242,7 @@ export function pullRequestCommands(
           type: "integer",
           min: 5,
           max: 10080,
-          description: "Watch duration in minutes (default 1440)",
+          description: "Watch duration in minutes (default 10080)",
         },
       },
       async run({ positionals, options }, ctx) {

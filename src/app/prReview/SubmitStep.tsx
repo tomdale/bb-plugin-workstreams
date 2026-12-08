@@ -28,6 +28,7 @@ import {
   isWithdrawn,
   pendingReviewView,
   plural,
+  priorReviewNotice,
   stripInlineMarkdown,
   targetLocation,
   type EnvelopeState,
@@ -150,6 +151,8 @@ export function SubmitStep({
   const pending = pendingView?.review ?? null;
   const pendingUrl = pending?.url ? safeExternalUrl(pending.url) : null;
   const pendingSummary = pending?.body?.trim() ? pending.body : null;
+  const priorNotice = priorReviewNotice(session);
+  const priorUrl = priorNotice ? safeExternalUrl(priorNotice.url) : null;
   // Save as pending keeps the drafts; every other event publishes them.
   const publishesDrafts = envelope.event !== "PENDING";
   const expected = Math.max(
@@ -349,6 +352,29 @@ export function SubmitStep({
                 ))}
               </ul>
             </div>
+          ) : null}
+          {priorNotice ? (
+            <p
+              className={cn(
+                "m-0 mt-3 text-[12.5px] leading-[1.45]",
+                priorNotice.sameCommit
+                  ? "text-(--ws-needs-input-text)"
+                  : "text-muted-foreground",
+              )}
+            >
+              {priorNotice.message}
+              {priorUrl ? (
+                <>
+                  {" "}
+                  <UrlLink
+                    href={priorUrl}
+                    className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                  >
+                    View prior review
+                  </UrlLink>
+                </>
+              ) : null}
+            </p>
           ) : null}
           {pending ? (
             <p className="m-0 mt-3 text-[12.5px] leading-[1.45] text-muted-foreground">

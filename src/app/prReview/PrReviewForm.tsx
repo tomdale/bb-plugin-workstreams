@@ -25,7 +25,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { useBbNavigate } from "@get-bb/plugin-sdk/app";
+import { UrlLink, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
@@ -42,6 +42,7 @@ import type {
   PrReviewStoredFinding,
 } from "../../server/prReview/contracts.ts";
 import { Hint } from "../Hint.tsx";
+import { safeExternalUrl } from "../pullRequests/model.ts";
 import type { CommentView } from "./CommentEditor.tsx";
 import { patchShowsRange, type CodeView } from "./FindingCode.tsx";
 import {
@@ -65,6 +66,7 @@ import {
   moveAnchor,
   notesLabel,
   partlyConfirmedBlocking,
+  priorReviewNotice,
   pullRequestLabel,
   refutedBlocking,
   reviewCounts,
@@ -1156,7 +1158,9 @@ export function PrReviewForm({
 
   // Render ---------------------------------------------------------------
 
-  const heading = `Review comments for ${pullRequestLabel(session.pullRequest)}`;
+  const priorNotice = priorReviewNotice(session);
+  const priorReviewUrl = priorNotice ? safeExternalUrl(priorNotice.url) : null;
+  const heading = `${priorNotice ? "Re-review" : "Review comments"} for ${pullRequestLabel(session.pullRequest)}`;
   const undecidedCount = counts.undecided;
   const disabled = busy || hold !== null;
   const waitingOnAgent = !streaming && !submittable;
@@ -1516,6 +1520,29 @@ export function PrReviewForm({
                     {session.pullRequest.title}
                   </span>
                 ) : null}
+                {priorNotice ? (
+                  <p
+                    className={cn(
+                      "m-0 mt-0.5 text-xs leading-snug",
+                      priorNotice.sameCommit
+                        ? "text-(--ws-needs-input-text)"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {priorNotice.message}
+                    {priorReviewUrl ? (
+                      <>
+                        {" "}
+                        <UrlLink
+                          href={priorReviewUrl}
+                          className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                        >
+                          View prior review
+                        </UrlLink>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
               <Button
                 type="button"
@@ -1540,15 +1567,40 @@ export function PrReviewForm({
         ) : (
           <>
             <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
-              <span className="min-w-0 truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
-                {heading}
-              </span>
+              <div className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-(--ws-needs-input-text)">
+                  {heading}
+                </span>
+                {priorNotice ? (
+                  <p
+                    className={cn(
+                      "m-0 mt-0.5 text-xs leading-snug",
+                      priorNotice.sameCommit
+                        ? "text-(--ws-needs-input-text)"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {priorNotice.message}
+                    {priorReviewUrl ? (
+                      <>
+                        {" "}
+                        <UrlLink
+                          href={priorReviewUrl}
+                          className="font-medium underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                        >
+                          View prior review
+                        </UrlLink>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+              </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => setExpanded(!inDialog)}
-                className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                className="h-6 shrink-0 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 {inDialog ? "Collapse" : "Expand"}
               </Button>

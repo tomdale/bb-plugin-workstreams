@@ -74,7 +74,15 @@ const target = { repository: "example/widgets", number: 7 };
 it("reads the signed-in user's pending review with its summary, drafts and 64-bit database ID", async () => {
   const run = github(
     [review],
-    [{ id: "PRR_mine", submittedAt: "2026-12-04T12:00:00Z", url: "u1" }],
+    [
+      {
+        id: "PRR_mine",
+        state: "CHANGES_REQUESTED",
+        submittedAt: "2026-12-04T12:00:00Z",
+        url: "u1",
+        commit: { oid: "abc0001" },
+      },
+    ],
   );
   expect(await readReviewContext(target, undefined, run)).toEqual({
     currentHeadSha: "abcdef123",
@@ -116,8 +124,10 @@ it("reads the signed-in user's pending review with its summary, drafts and 64-bi
     },
     latestSubmittedReview: {
       id: "PRR_mine",
+      state: "CHANGES_REQUESTED",
       submittedAt: "2026-12-04T12:00:00Z",
       url: "u1",
+      commitOid: "abc0001",
     },
     reviewer: { id: "U_reviewer", login: "reviewer" },
   });
@@ -136,7 +146,7 @@ it("reads the signed-in user's pending review with its summary, drafts and 64-bi
     "pending:reviews(author:$login,states:[PENDING],first:1)",
     "fullDatabaseId url body comments(first:100){totalCount nodes{id path body subjectType line startLine diffHunk}}",
     // By author, not latestReviews, which can omit a submitted review.
-    "submitted:reviews(author:$login,states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED],last:1){nodes{id submittedAt url}}",
+    "submitted:reviews(author:$login,states:[APPROVED,CHANGES_REQUESTED,COMMENTED,DISMISSED],last:1){nodes{id state submittedAt url commit{oid}}}",
   ])
     expect(query).toContain(field);
 });
