@@ -9,8 +9,8 @@ import {
   useBbNavigate,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { relativeAge } from "../../domain/presentation.ts";
 import { UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import { upNextFocus } from "../../domain/upNextNavigation.ts";
@@ -322,11 +322,7 @@ function PriorityThreadRow({
           onClick={onToggle}
           className="mt-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            aria-hidden
-            className="size-3.5"
-          />
+          <DisclosureChevron open={expanded} className="text-current" />
         </button>
 
         <div className="w-16 shrink-0 pt-0.5 text-xs tabular-nums">

@@ -6,8 +6,8 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import {
   presenceProps,
   useSpringCollapse,
@@ -21,15 +21,7 @@ import {
  * swapping out from under the pointer.
  */
 export function FoldChevron({ open }: { open: boolean }) {
-  return (
-    <Icon
-      name="ChevronRight"
-      className={cn(
-        "size-3 transition-transform duration-150 motion-reduce:transition-none",
-        open && "rotate-90",
-      )}
-    />
-  );
+  return <DisclosureChevron open={open} className="size-3 text-current" />;
 }
 
 /**

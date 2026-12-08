@@ -19,6 +19,11 @@
  * 10. No native HTML `title=` tooltip attributes (other than `<iframe>`)
  *     in `src/app/`; BB does not display native `title` tooltips, so tooltips
  *     go through `<Hint>` / `@bb/tooltip`.
+ * 11. Consistent disclosure chevrons in `src/app/`: no swapping between
+ *     `ChevronDown` and `ChevronRight` (rotate one `DisclosureChevron`), no
+ *     literal `›` characters used as disclosure arrows inside `<summary>`, and
+ *     no `transition-transform` paired with `rotate-90` (Tailwind v4 compiles
+ *     `rotate-90` to CSS `rotate`, not `transform`).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -250,6 +255,52 @@ function lintTransitionAll(file: string, rawSource: string): LintFinding[] {
   return findings;
 }
 
+function lintDisclosureChevrons(
+  file: string,
+  rawSource: string,
+): LintFinding[] {
+  const source = stripComments(rawSource);
+  const findings: LintFinding[] = [];
+
+  // Swapping ChevronDown / ChevronRight instead of rotating one DisclosureChevron.
+  for (const match of source.matchAll(
+    /name=\{[^}]*["']Chevron(?:Down|Right)["']\s*:\s*["']Chevron(?:Down|Right)["'][^}]*\}/g,
+  )) {
+    findings.push({
+      file,
+      line: lineAt(source, match.index),
+      rule: "chevron icon swap on disclosure (use rotating DisclosureChevron)",
+      snippet: match[0],
+    });
+  }
+
+  // Raw typographic `›` used as a disclosure arrow inside <summary>.
+  for (const match of source.matchAll(/<summary\b[\s\S]*?<\/summary>/g)) {
+    if (/>\s*›\s*</.test(match[0])) {
+      findings.push({
+        file,
+        line: lineAt(source, match.index),
+        rule: "raw text `›` disclosure arrow in <summary> (use DisclosureChevron)",
+        snippet: "›",
+      });
+    }
+  }
+
+  // Tailwind v4 compiles `rotate-90` to individual CSS `rotate`, not `transform`.
+  for (const match of source.matchAll(
+    /(?:transition-transform|transition-\[[^\]]*transform[^\]]*\])[^"'\n`]*rotate-90|rotate-90[^"'\n`]*(?:transition-transform|transition-\[[^\]]*transform[^\]]*\])/g,
+  )) {
+    findings.push({
+      file,
+      line: lineAt(source, match.index),
+      rule: "transition-transform paired with rotate-90 (use transition-[color,rotate] / DisclosureChevron)",
+      snippet: match[0],
+    });
+  }
+
+  return findings;
+}
+
 function formatFinding(f: LintFinding): string {
   return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
 }
@@ -281,6 +332,19 @@ describe("BB UI and DOM safety lint", () => {
     for (const full of walk(APP_ROOT, /\.(?:tsx?|css)$/)) {
       findings.push(
         ...lintTransitionAll(relative(ROOT, full), readFileSync(full, "utf8")),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("enforces consistent rotating DisclosureChevron usage across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx$/)) {
+      findings.push(
+        ...lintDisclosureChevrons(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
       );
     }
     expect(findings.map(formatFinding)).toEqual([]);
@@ -329,6 +393,20 @@ describe("BB UI and DOM safety lint", () => {
         'className="transition-all" /* transition: all */ .x { transition: all 150ms; }',
       ).map((f) => f.snippet),
     ).toEqual(["transition-all", "transition: all"]);
+
+    const chevrons = lintDisclosureChevrons(
+      "src/app/Example.tsx",
+      [
+        '<Icon name={open ? "ChevronDown" : "ChevronRight"} />',
+        "<summary><span>›</span>More</summary>",
+        '<Icon name="ChevronRight" className="transition-transform group-open:rotate-90" />',
+      ].join("\n"),
+    );
+    expect(chevrons.map((f) => `${f.line}:${f.rule}`)).toEqual([
+      "1:chevron icon swap on disclosure (use rotating DisclosureChevron)",
+      "2:raw text `›` disclosure arrow in <summary> (use DisclosureChevron)",
+      "3:transition-transform paired with rotate-90 (use transition-[color,rotate] / DisclosureChevron)",
+    ]);
   });
 
   it("allows compliant controls, arrow-function props, iframes, and PopoverAnchor", () => {

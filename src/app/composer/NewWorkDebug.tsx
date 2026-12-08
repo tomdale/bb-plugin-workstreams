@@ -18,6 +18,7 @@ import type { Trace } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import type { Preview } from "../../server/preview.ts";
 import { Code, json, smallButton } from "../debug/Inspector.tsx";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { draftSubject } from "../debug/subjects.ts";
 import { Hint } from "../Hint.tsx";
@@ -115,12 +116,7 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
         <span className="min-w-0 flex-1 truncate">
           {failure ?? (decision ? decisionTarget(decision) : "No preview yet")}
         </span>
-        <span
-          aria-hidden
-          className="inline-block transition-transform group-open/debug:rotate-90"
-        >
-          ›
-        </span>
+        <DisclosureChevron className="text-current group-open/debug:rotate-90" />
       </summary>
       <div className="max-h-[50vh] overflow-y-auto border-t border-dashed border-border px-3 pb-3 pt-2 text-xs">
         {failure ? (
@@ -198,13 +194,8 @@ export function NewWorkDebug({ newWork }: { newWork: NewWork }) {
         {trace ? (
           // Named group: the outer chevron must not turn with this one.
           <details className="group/call mt-3">
-            <summary className="flex cursor-pointer list-none items-baseline gap-1.5 font-medium [&::-webkit-details-marker]:hidden">
-              <span
-                aria-hidden
-                className="inline-block w-2 text-muted-foreground transition-transform group-open/call:rotate-90"
-              >
-                ›
-              </span>
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium [&::-webkit-details-marker]:hidden">
+              <DisclosureChevron className="group-open/call:rotate-90" />
               Prompt and response
             </summary>
             <div className="flex flex-col gap-2 pt-2">

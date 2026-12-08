@@ -653,11 +653,12 @@ describe("small groups", () => {
     expect(studioAppRow.className).not.toContain("hover:bg-sidebar-accent");
     expect(studioAppHeader.className).toContain("size-5");
     // One arrow that turns as the group opens, like BB's own sidebar, rather
-    // than an icon swapped for another.
+    // than an icon swapped for another, transitioning CSS `rotate` (which
+    // Tailwind v4's `rotate-90` sets).
     const chevron = studioAppHeader.querySelector(
       '[data-icon="ChevronRight"]',
     ) as HTMLElement;
-    expect(chevron.className).toContain("transition-transform");
+    expect(chevron.className).toContain("transition-[color,rotate]");
     expect(chevron.className).toContain("rotate-90");
 
     // Thread row heights: compact root and nested child rows share one uniform 24px height (h-6)

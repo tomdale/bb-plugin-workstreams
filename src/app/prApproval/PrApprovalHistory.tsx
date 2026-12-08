@@ -10,6 +10,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   prApprovalResultRecord,
@@ -109,11 +110,7 @@ export function PrApprovalHistoryCard({
         onClick={() => setExpanded((open) => !open)}
         className="flex w-full cursor-pointer items-start gap-2 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
-        <Icon
-          name={expanded ? "ChevronDown" : "ChevronRight"}
-          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
+        <DisclosureChevron open={expanded} className="mt-0.5 size-4" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-3 text-xs font-medium">
             <span className="text-muted-foreground">{heading}</span>

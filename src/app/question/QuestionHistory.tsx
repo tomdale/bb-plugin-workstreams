@@ -15,7 +15,7 @@ import {
   isPrReviewHistory,
 } from "../../server/questions/pending-contracts.ts";
 import { cn } from "@/lib/utils";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { QuestionAttachment } from "./QuestionAttachment.tsx";
 import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
@@ -194,10 +194,9 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
           onClick={toggle}
           className="flex w-full cursor-pointer items-start gap-2 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <Icon
-            name={expanded && !closing ? "ChevronDown" : "ChevronRight"}
-            className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-            aria-hidden
+          <DisclosureChevron
+            open={expanded && !closing}
+            className="mt-0.5 size-4"
           />
           <span className="relative min-w-0 flex-1">
             <span className="block text-xs font-medium text-muted-foreground">

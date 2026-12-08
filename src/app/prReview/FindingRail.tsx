@@ -8,6 +8,7 @@
 import { memo, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import type {
   PrReviewSession,
   PrReviewStoredFinding,
@@ -214,10 +215,9 @@ export const FindingRail = memo(function FindingRail({
               onClick={indexToggle.onToggle}
               className="inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
             >
-              <Icon
-                name={indexToggle.open ? "ChevronDown" : "ChevronRight"}
-                className="size-3 shrink-0"
-                aria-hidden
+              <DisclosureChevron
+                open={indexToggle.open}
+                className="size-3 text-current"
               />
               All findings
             </button>

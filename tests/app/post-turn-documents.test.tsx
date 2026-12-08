@@ -2655,30 +2655,36 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
   });
 
   it("resolves shorthand PR mentions in standalone DocumentView from the document's own PR references", () => {
-    const { container } = render(
-      <DocumentView
-        workstream={null}
-        copy={{ label: "Copy", icon: null, onClick: () => {} }}
-        document={{
-          version: 2,
-          kind: "brief",
-          verdict: { headline: "PR #3215 has a failing lint check" },
-          lead: "PR #3215 updates proxy reuse.",
-          modules: [
-            {
-              type: "review",
-              items: ["Request changes on service#3215."],
-            },
-          ],
-          artifacts: [
-            {
-              label: "acme/service#3215",
-              url: "https://github.com/acme/service/pull/3215",
-            },
-          ],
-        }}
-      />,
+    const slot = renderSlot(
+      {
+        component: () => (
+          <DocumentView
+            workstream={null}
+            copy={{ label: "Copy", icon: null, onClick: () => {} }}
+            document={{
+              version: 2,
+              kind: "brief",
+              verdict: { headline: "PR #3215 has a failing lint check" },
+              lead: "PR #3215 updates proxy reuse.",
+              modules: [
+                {
+                  type: "review",
+                  items: ["Request changes on service#3215."],
+                },
+              ],
+              artifacts: [
+                {
+                  label: "acme/service#3215",
+                  url: "https://github.com/acme/service/pull/3215",
+                },
+              ],
+            }}
+          />
+        ),
+      },
+      {},
     );
+    const { container } = slot;
     const chips = container.querySelectorAll(
       '[data-doc-pr="acme/service#3215"].ws-brief-pr-chip',
     );
@@ -2689,6 +2695,105 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         '[data-doc-lead] [data-doc-pr="acme/service#3215"]',
       )?.textContent,
     ).toBe("service#3215");
+  });
+
+  it("uses the shared rotating BB ChevronRight across every brief disclosure", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Audit completed with unified disclosure chevrons" },
+      lead: "Every collapsible module in a Turn Brief uses DisclosureChevron.",
+      modules: [
+        {
+          type: "pull_request",
+          repository: "acme/web",
+          number: 42,
+          url: "https://github.com/acme/web/pull/42",
+          title: "Unify chevrons",
+          state: "open",
+          collapsed: true,
+        },
+        {
+          type: "findings",
+          sections: [
+            {
+              title: "Issues",
+              groups: [
+                {
+                  title: "UI consistency",
+                  collapsed: false,
+                  items: [
+                    {
+                      kind: "risk",
+                      summary: "Mismatched disclosure arrows",
+                      detail: "Checks used a raw text character.",
+                      verification: {
+                        summary: "Verified",
+                        proof: "Inspected rendered brief.",
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          appendices: [{ label: "Method", paragraphs: ["Checked all files."] }],
+        },
+        {
+          type: "excerpt",
+          format: "code",
+          label: "Collapsed snippet",
+          code: "const x = 1;",
+          collapsed: true,
+        },
+        {
+          type: "checks",
+          scope: "local",
+          items: [{ name: "Unit tests", result: "passed" }],
+        },
+        {
+          type: "discussion",
+          paragraphs: ["Secondary context."],
+        },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-checks]")).not.toBeNull(),
+    );
+
+    const selectors = [
+      "[data-ghpr-collapse-toggle]",
+      "[data-doc-findings] summary.ws-finding-group-summary",
+      "[data-doc-findings] summary.ws-finding-nested-row",
+      "[data-doc-finding-proof] > summary",
+      "[data-doc-finding-appendix-trigger]",
+      "[data-doc-excerpt-collapsed] > summary",
+      "[data-doc-checks] > summary",
+      "[data-doc-discussion] > summary",
+      "[data-ws-toggle-original]",
+    ];
+
+    for (const selector of selectors) {
+      const trigger = target.querySelector<HTMLElement>(selector);
+      expect(trigger, selector).not.toBeNull();
+      const chevron = trigger!.querySelector<HTMLElement>(
+        '[data-icon="ChevronRight"]',
+      );
+      expect(
+        chevron,
+        `${selector} should render BB ChevronRight`,
+      ).not.toBeNull();
+      expect(chevron!.className, `${selector} transitions rotate`).toContain(
+        "transition-[color,rotate]",
+      );
+      expect(
+        trigger!.textContent ?? "",
+        `${selector} has no text ›`,
+      ).not.toContain("›");
+    }
   });
 
   it("renders pull_request task-context modules with GitHub PR UI conventions and collapsible long descriptions", async () => {

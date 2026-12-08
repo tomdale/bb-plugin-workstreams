@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { relativeAge } from "../../domain/presentation.ts";
 import { TRACE_KIND_TITLE, type TraceSummary } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
@@ -172,14 +173,7 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
         className="-mx-1.5 flex cursor-pointer items-center justify-between gap-2 self-stretch rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          <Icon
-            name="ChevronRight"
-            aria-hidden
-            className={cn(
-              "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-              expanded && "rotate-90",
-            )}
-          />
+          <DisclosureChevron open={expanded} className="text-current" />
           <span>Activity</span>
         </span>
         {showCount ? (

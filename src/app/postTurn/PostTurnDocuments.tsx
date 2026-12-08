@@ -28,6 +28,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Stack } from "../layout/index.ts";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import {
   UrlLink,
   experimental_FileLink as FileLink,
@@ -965,11 +966,7 @@ function DocumentPanel({
               onClick={() => disclose(!expanded.current)}
               className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
-              <Icon
-                name="ChevronRight"
-                aria-hidden
-                className={`size-3.5 shrink-0 opacity-75 transition-transform duration-150 motion-reduce:transition-none ${showOriginal ? "rotate-90" : ""}`}
-              />
+              <DisclosureChevron open={showOriginal} className="text-current" />
               {showOriginal ? "Hide agent response" : "Show agent response"}
             </button>
           </div>

@@ -13,6 +13,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { dotMark, relativeAge } from "../../domain/presentation.ts";
 import {
   workstreamColorStyle,
@@ -269,9 +270,9 @@ export function Row({
           onClick={disclosure.toggle}
           className="ws-disclosure absolute inset-y-0 -inset-x-[3px] flex cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
         >
-          <Icon
-            name={disclosure.expanded ? "ChevronDown" : "ChevronRight"}
-            className="size-3"
+          <DisclosureChevron
+            open={disclosure.expanded}
+            className="size-3 text-current"
           />
         </RowPressButton>
       ) : null}

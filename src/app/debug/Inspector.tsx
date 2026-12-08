@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../primitives/StatusDot.tsx";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import { TRACE_ICON } from "../workstream-icon.ts";
 import { relativeAge } from "../../domain/presentation.ts";
@@ -559,12 +560,7 @@ function Replay({
     <li className="rounded-md border border-border">
       <details className="group/replay">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 text-xs [&::-webkit-details-marker]:hidden">
-          <span
-            aria-hidden
-            className="inline-block text-muted-foreground transition-transform group-open/replay:rotate-90"
-          >
-            ›
-          </span>
+          <DisclosureChevron className="group-open/replay:rotate-90" />
           <time
             dateTime={new Date(trace.at).toISOString()}
             className="tabular-nums text-muted-foreground"
@@ -654,14 +650,9 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <details open={open} className="group rounded-md">
-      <summary className="-mx-1.5 flex cursor-pointer list-none items-baseline gap-1.5 rounded-md px-1.5 py-1.5 text-xs hover:bg-state-hover [&::-webkit-details-marker]:hidden">
-        <span
-          aria-hidden
-          className="inline-block w-2 text-muted-foreground transition-transform group-open:rotate-90"
-        >
-          ›
-        </span>
+    <details open={open} className="group/section rounded-md">
+      <summary className="-mx-1.5 flex cursor-pointer list-none items-center gap-1.5 rounded-md px-1.5 py-1.5 text-xs hover:bg-state-hover [&::-webkit-details-marker]:hidden">
+        <DisclosureChevron className="group-open/section:rotate-90" />
         <span className="font-semibold">{title}</span>
         {hint ? (
           <span className="truncate text-muted-foreground">{hint}</span>

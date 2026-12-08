@@ -5,6 +5,7 @@ import { cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Disclosure,
+  DisclosureChevron,
   DisclosureContent,
   DisclosureTrigger,
 } from "../../src/app/Disclosure.tsx";
@@ -110,5 +111,37 @@ describe("Disclosure", () => {
     expect(section.getAttribute("data-state")).toBe("closed");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(slot.queryByTestId("section-body")).toBeNull();
+  });
+
+  it("supports controlled open state on DisclosureChevron without swapping icons", () => {
+    function Toggle() {
+      const [open, setOpen] = useState(false);
+      return (
+        <button
+          type="button"
+          data-testid="toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <DisclosureChevron open={open} />
+          Details
+        </button>
+      );
+    }
+
+    const slot = renderSlot({ component: Toggle }, {});
+    const toggle = slot.getByTestId("toggle");
+    const chevron = () =>
+      toggle.querySelector<HTMLElement>('[data-icon="ChevronRight"]');
+
+    expect(chevron()).not.toBeNull();
+    expect(chevron()?.className).toContain("transition-[color,rotate]");
+    expect(chevron()?.classList.contains("rotate-90")).toBe(false);
+
+    fireEvent.click(toggle);
+
+    expect(chevron()).not.toBeNull();
+    expect(chevron()?.classList.contains("rotate-90")).toBe(true);
+    expect(toggle.querySelector('[data-icon="ChevronDown"]')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@
  * one example per recap state.
  */
 import { useRef, useState } from "react";
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { Recap } from "../../domain/recap.ts";
 import type { RecapLayout } from "../../domain/recapPrefs.ts";
@@ -126,29 +127,6 @@ const EXAMPLES: readonly Example[] = [
 const NAV_BUTTON =
   "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
-function Chevron({ direction }: { direction: "left" | "right" }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      className="h-3.5 w-3.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path
-        d={
-          direction === "left"
-            ? "M10 3.5 5.5 8l4.5 4.5"
-            : "M6 3.5 10.5 8 6 12.5"
-        }
-      />
-    </svg>
-  );
-}
-
 export function RecapPreview({ layout }: { layout: RecapLayout }) {
   const [index, setIndex] = useState(0);
   const slides = useRef<(HTMLDivElement | null)[]>([]);
@@ -177,7 +155,7 @@ export function RecapPreview({ layout }: { layout: RecapLayout }) {
         aria-label="Previous example"
         onClick={() => show(index - 1)}
       >
-        <Chevron direction="left" />
+        <Icon name="ChevronLeft" aria-hidden className="size-3.5" />
       </button>
       {EXAMPLES.map((example, position) => (
         <Hint key={example.label} label={example.label}>
@@ -206,7 +184,7 @@ export function RecapPreview({ layout }: { layout: RecapLayout }) {
         aria-label="Next example"
         onClick={() => show(index + 1)}
       >
-        <Chevron direction="right" />
+        <Icon name="ChevronRight" aria-hidden className="size-3.5" />
       </button>
     </div>
   );

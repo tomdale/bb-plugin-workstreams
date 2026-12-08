@@ -24,6 +24,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import type {
   PrReviewCode,
   PrReviewSide,
@@ -550,10 +551,9 @@ export const ExistingThreads = memo(function ExistingThreads({
               }
               className="flex w-full cursor-pointer items-start gap-1 rounded text-left text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             >
-              <Icon
-                name={expanded ? "ChevronDown" : "ChevronRight"}
-                className="mt-0.5 size-3.5 shrink-0"
-                aria-hidden
+              <DisclosureChevron
+                open={expanded}
+                className="mt-0.5 text-current"
               />
               <span className="min-w-0">
                 <span className="font-medium text-foreground">
