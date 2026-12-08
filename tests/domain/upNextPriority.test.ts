@@ -58,7 +58,7 @@ const makeThread = (
 });
 
 describe("computeUpNextPriority", () => {
-  it("ranks an unposted colleague PR review far above a fresh already-completed lookup", () => {
+  it("ranks an unposted colleague PR review far above a fresh already-completed lookup without clamping either", () => {
     const now = base + 35 * MIN;
     const review = computeUpNextPriority({
       thread: makeThread({ latestAttentionAt: base }),
@@ -83,13 +83,43 @@ describe("computeUpNextPriority", () => {
 
     expect(review.protection).toBe("colleague-waiting");
     expect(review.escalated).toBe(true);
-    expect(review.score).toBeGreaterThan(80);
-    expect(completedLookup.score).toBe(0);
-    expect(review.raw).toBeGreaterThan(completedLookup.raw);
+    expect(review.score).toBeGreaterThan(60);
+    expect(review.raw).toBeLessThan(100);
+    expect(completedLookup.score).toBeGreaterThan(0);
+    expect(completedLookup.score).toBeLessThan(30);
+    expect(review.raw - completedLookup.raw).toBeGreaterThan(40);
     expect(review.factors.map((f) => f.id)).toContain("reviewingOthersWork");
     expect(review.factors.map((f) => f.id)).toContain("waitingAge");
     expect(completedLookup.factors.map((f) => f.id)).toContain(
       "alreadyCompleted",
+    );
+  });
+
+  it("keeps realistic colleague PR reviews with pending cards inside 0-100 without ceiling clamping", () => {
+    const now = base + 14 * 60 * MIN;
+    const pendingReview = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: base,
+        hasPendingInteraction: true,
+      }),
+      kind: "needs-input",
+      signals: makeSignals({
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.94,
+        undeliveredHandoff: 0.89,
+        quickActionRemaining: 0.94,
+      }),
+      now,
+    });
+    expect(pendingReview.raw).toBeGreaterThan(85);
+    expect(pendingReview.raw).toBeLessThan(100);
+    expect(pendingReview.score).toBeLessThan(100);
+    // Pending card already implies needs-input; do not double-count statusUrgency.
+    expect(pendingReview.factors.map((f) => f.id)).toContain(
+      "pendingInteraction",
+    );
+    expect(pendingReview.factors.map((f) => f.id)).not.toContain(
+      "statusUrgency",
     );
   });
 
@@ -109,47 +139,60 @@ describe("computeUpNextPriority", () => {
     expect(newer.signalsStatus).toBe("missing");
   });
 
-  it("lets waiting age overtake recency among escalated colleague reviews so longer-waiting colleagues lead", () => {
-    const now = base + 65 * MIN;
+  it("lets waiting age monotonically overtake recency across hours for escalated colleague reviews", () => {
+    const now = base + 14 * 60 * MIN;
     const probs = {
       reviewingOthersWork: 1,
       replyOwedToPerson: 0.9,
       undeliveredHandoff: 0.95,
       quickActionRemaining: 0.95,
     };
-    const waitingLonger = computeUpNextPriority({
-      thread: makeThread({ latestAttentionAt: base }), // 65m ago (50m past grace)
-      kind: "other",
-      signals: makeSignals(probs, { revision: base }),
-      now,
-    });
-    const waitingLess = computeUpNextPriority({
-      thread: makeThread({ latestAttentionAt: base + 45 * MIN }), // 20m ago (5m past grace)
-      kind: "other",
-      signals: makeSignals(probs, { revision: base + 45 * MIN }),
-      now,
-    });
-    expect(waitingLonger.raw).toBeGreaterThan(waitingLess.raw);
+    const atAge = (ageMin: number) =>
+      computeUpNextPriority({
+        thread: makeThread({ latestAttentionAt: now - ageMin * MIN }),
+        kind: "other",
+        signals: makeSignals(probs, { revision: now - ageMin * MIN }),
+        now,
+      });
+    const wait20m = atAge(20);
+    const wait65m = atAge(65);
+    const wait4h = atAge(240);
+    const wait14h = atAge(840);
+    expect(wait65m.raw).toBeGreaterThan(wait20m.raw);
+    expect(wait4h.raw).toBeGreaterThan(wait65m.raw);
+    expect(wait14h.raw).toBeGreaterThan(wait4h.raw);
   });
 
   it("applies deterministic boosts for pending cards, status urgency, review steps, and pins, and ignores dismissed or stale signals", () => {
     const now = base + 5 * MIN;
-    const pinnedPending = computeUpNextPriority({
+    const pinnedBlockedPending = computeUpNextPriority({
       thread: makeThread({
         latestAttentionAt: base,
         hasPendingInteraction: true,
         isPinned: true,
       }),
-      kind: "needs-input",
+      kind: "blocked",
       now,
     });
-    expect(pinnedPending.factors.map((f) => f.id)).toEqual(
+    expect(pinnedBlockedPending.factors.map((f) => f.id)).toEqual(
       expect.arrayContaining([
         "pendingInteraction",
         "statusUrgency",
         "pinned",
         "recency",
       ]),
+    );
+
+    const needsInputNoCard = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: base,
+        hasPendingInteraction: false,
+      }),
+      kind: "needs-input",
+      now,
+    });
+    expect(needsInputNoCard.factors.map((f) => f.id)).toContain(
+      "statusUrgency",
     );
 
     // Quiet read pinned reference threads stay in the Pinned card without
@@ -191,6 +234,73 @@ describe("computeUpNextPriority", () => {
       now,
     });
     expect(stale.signalsStatus).toBe("stale");
+  });
+
+  it("keeps completed threads smooth across the 7-day signal expiry boundary and decays monotonically past 7d", () => {
+    const probs = { alreadyCompleted: 1, exploratoryOrIterative: 0.98 };
+    const beforeExpiry = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base }),
+      kind: "other",
+      signals: makeSignals(probs, { revision: base }),
+      now: base + 6.9 * DAY_MS,
+    });
+    const afterExpiry = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base }),
+      kind: "other",
+      signals: makeSignals(probs, { revision: base }),
+      now: base + 7.1 * DAY_MS,
+    });
+    const monthOld = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base }),
+      kind: "other",
+      signals: makeSignals(probs, { revision: base }),
+      now: base + 30 * DAY_MS,
+    });
+
+    expect(beforeExpiry.signalsStatus).toBe("current");
+    expect(afterExpiry.signalsStatus).toBe("expired");
+    expect(afterExpiry.raw).toBeLessThan(beforeExpiry.raw);
+    expect(monthOld.raw).toBeLessThan(afterExpiry.raw);
+    expect(monthOld.raw).toBeGreaterThan(0);
+  });
+
+  it("gates review steps to fresh unread or unfinished threads", () => {
+    const recap = {
+      id: "rc_1",
+      turnId: "turn_1",
+      at: base,
+      state: "complete" as const,
+      headline: "Done",
+      latest: [],
+      review: ["Check the preview"],
+      next: [],
+      links: [],
+      unblock: [],
+    };
+    const freshUnread = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base, isUnread: true }),
+      kind: "other",
+      recap,
+      now: base + 2 * DAY_MS,
+    });
+    const readMissingSignals = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base, isUnread: false }),
+      kind: "other",
+      recap,
+      now: base + 4 * DAY_MS,
+    });
+    const staleUnread = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base, isUnread: true }),
+      kind: "other",
+      recap,
+      now: base + 10 * DAY_MS,
+    });
+
+    expect(freshUnread.factors.some((f) => f.id === "reviewSteps")).toBe(true);
+    expect(readMissingSignals.factors.some((f) => f.id === "reviewSteps")).toBe(
+      false,
+    );
+    expect(staleUnread.factors.some((f) => f.id === "reviewSteps")).toBe(false);
   });
 
   it("applies gentle age decay only to unprotected threads older than 24h", () => {
@@ -346,8 +456,8 @@ describe("buildUpNextPriorityRows", () => {
     expect(byUpNext.shownCount).toBe(1);
     expect(byUpNext.moreCount).toBe(1);
 
-    // In score order, running (no negative dampers, recency +15) outscores the
-    // damped completed lookup (raw < 0) even though running is excluded from Up Next.
+    // In score order, running (fresh recency, no dampers) outscores the
+    // damped completed lookup even though running is excluded from Up Next.
     const byScore = buildUpNextPriorityRows({
       threads,
       projection,

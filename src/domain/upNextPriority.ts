@@ -19,6 +19,7 @@ import { upNextKind, workView, type UpNextKind } from "./status.ts";
 import {
   agedKind,
   selectUpNext,
+  UP_NEXT_STALE_AFTER_MS,
   type UpNextOptions,
   type UpNextThread,
 } from "./upNext.ts";
@@ -34,28 +35,42 @@ import {
 
 const MINUTE_MS = 60_000;
 
+/**
+ * Calibrated 0–100 priority weights:
+ * - `base` anchors neutral threads above zero so completed and aged threads
+ *   spread across the lower band instead of clamping at 0.
+ * - Correlated colleague-review predicates (`reviewingOthersWork`,
+ *   `replyOwedToPerson`, `undeliveredHandoff`, `quickActionRemaining`) sum to
+ *   40 when all four fire together so pending reviews land in the 75–95 range
+ *   instead of saturating at 100.
+ * - `waitingAge` and `staleDecay` use hyperbolic saturation matched to
+ *   `recency` so escalated waiting time monotonically overtakes recency across
+ *   hours and age decay continues past 7 days without a hard plateau.
+ */
 export const UP_NEXT_PRIORITY_WEIGHTS = {
-  reviewingOthersWork: 28,
-  replyOwedToPerson: 22,
-  activelyBroken: 20,
-  undeliveredHandoff: 18,
-  midTaskUnblock: 14,
-  quickActionRemaining: 12,
-  alreadyCompleted: -18,
-  exploratoryOrIterative: -10,
-  pendingInteraction: 25,
-  blocked: 18,
-  needsInput: 12,
+  base: 20,
+  reviewingOthersWork: 14,
+  replyOwedToPerson: 11,
+  activelyBroken: 18,
+  undeliveredHandoff: 9,
+  midTaskUnblock: 11,
+  quickActionRemaining: 6,
+  alreadyCompleted: -5,
+  exploratoryOrIterative: -3,
+  pendingInteraction: 18,
+  blocked: 14,
+  needsInput: 10,
   failed: 6,
-  reviewSteps: 6,
-  pinned: 8,
-  recencyMax: 16,
-  recencyHalfLifeMin: 30,
-  colleagueWaitingPerMin: 0.3,
-  colleagueWaitingMax: 24,
-  otherProtectedPerMin: 0.2,
-  otherProtectedMax: 16,
-  staleDecayMax: -8,
+  reviewSteps: 4,
+  pinned: 6,
+  recencyMax: 12,
+  recencyHalfLifeMin: 90,
+  colleagueWaitingMax: 16,
+  colleagueWaitingHalfLifeMin: 120,
+  otherProtectedMax: 11,
+  otherProtectedHalfLifeMin: 120,
+  staleDecayMax: -11,
+  staleDecayHalfLifeDays: 3,
 } as const;
 
 export type UpNextPriorityFactor = {
@@ -69,6 +84,8 @@ export type UpNextPrioritySignalsStatus =
   "current" | "missing" | "stale" | "dismissed" | "expired" | "disabled";
 
 export type UpNextPriority = {
+  /** Neutral starting score before variable factors are added. */
+  readonly base: number;
   /** Clamped 0–100 integer score for compact display in diagnostics. */
   readonly score: number;
   /** Unclamped floating-point score used for tie-free sorting within tiers. */
@@ -145,7 +162,7 @@ export function computeUpNextPriority(
   const protectWaiting = input.protectWaiting ?? true;
   const w = UP_NEXT_PRIORITY_WEIGHTS;
   const factors: UpNextPriorityFactor[] = [];
-  let exactRaw = 0;
+  let exactRaw: number = w.base;
   const add = (id: string, label: string, points: number, detail?: string) => {
     exactRaw += points;
     if (Math.abs(points) < 0.05) return;
@@ -169,6 +186,9 @@ export function computeUpNextPriority(
   );
 
   // 1. System One factual predicate contributions (damped by alreadyCompleted).
+  // When signals expire past 7d for the same turn, positive handoff signals
+  // age out with protection while completed/exploratory dampers remain so
+  // threads do not jump upward on their 7th day.
   const activeSignals =
     signalsStatus === "current" && signals ? signals.probs : null;
   if (activeSignals) {
@@ -221,23 +241,47 @@ export function computeUpNextPriority(
       w.exploratoryOrIterative * activeSignals.exploratoryOrIterative,
       activeSignals.exploratoryOrIterative.toFixed(2),
     );
+  } else if (signalsStatus === "expired" && signals) {
+    add(
+      "alreadyCompleted",
+      "Already completed",
+      w.alreadyCompleted * signals.probs.alreadyCompleted,
+      signals.probs.alreadyCompleted.toFixed(2),
+    );
+    add(
+      "exploratoryOrIterative",
+      "Exploratory / iterative",
+      w.exploratoryOrIterative * signals.probs.exploratoryOrIterative,
+      signals.probs.exploratoryOrIterative.toFixed(2),
+    );
   }
 
   // 2. Deterministic status, interaction, recap, and pin factors.
+  // `hasPendingInteraction` already forces `upNextKind` to `needs-input`, so
+  // only add `needsInput` when no pending card is open; `blocked` stays
+  // additive because a blocked turn is distinct from a routine question card.
   if (thread.hasPendingInteraction) {
     add("pendingInteraction", "Pending card", w.pendingInteraction);
   }
   if (kind === "blocked") {
     add("statusUrgency", "Blocked", w.blocked);
-  } else if (kind === "needs-input") {
+  } else if (kind === "needs-input" && !thread.hasPendingInteraction) {
     add("statusUrgency", "Needs input", w.needsInput);
   } else if (thread.status === "error") {
     add("statusUrgency", "Failed turn", w.failed);
   }
+
+  const ageMs = Math.max(0, now - thread.latestAttentionAt);
+  const ageMin = ageMs / MINUTE_MS;
+
   if (
     recap &&
     recap.review.length > 0 &&
-    (activeSignals?.alreadyCompleted ?? 0) < 0.7
+    ageMs <= UP_NEXT_STALE_AFTER_MS &&
+    (activeSignals?.alreadyCompleted ?? 0) < 0.7 &&
+    (thread.isUnread ||
+      protection !== "normal" ||
+      (activeSignals !== null && activeSignals.alreadyCompleted < 0.5))
   ) {
     add(
       "reviewSteps",
@@ -259,9 +303,8 @@ export function computeUpNextPriority(
     add("pinned", "Pinned", w.pinned);
   }
 
-  // 3. Time dynamics: smooth recency, post-grace waiting age, and multi-day decay.
-  const ageMs = Math.max(0, now - thread.latestAttentionAt);
-  const ageMin = ageMs / MINUTE_MS;
+  // 3. Time dynamics: smooth recency, hyperbolic post-grace waiting age, and
+  // hyperbolic multi-day age decay.
   const recency = w.recencyMax / (1 + ageMin / w.recencyHalfLifeMin);
   add("recency", "Recency", recency, `${formatAgeMinutes(ageMin)} ago`);
 
@@ -270,15 +313,15 @@ export function computeUpNextPriority(
       0,
       (ageMs - UP_NEXT_ESCALATION_MS[protection]) / MINUTE_MS,
     );
-    const rate =
-      protection === "colleague-waiting"
-        ? w.colleagueWaitingPerMin
-        : w.otherProtectedPerMin;
-    const cap =
+    const max =
       protection === "colleague-waiting"
         ? w.colleagueWaitingMax
         : w.otherProtectedMax;
-    const waitPoints = Math.min(cap, pastGraceMin * rate);
+    const halfLife =
+      protection === "colleague-waiting"
+        ? w.colleagueWaitingHalfLifeMin
+        : w.otherProtectedHalfLifeMin;
+    const waitPoints = max * (pastGraceMin / (pastGraceMin + halfLife));
     add(
       "waitingAge",
       "Waiting past grace",
@@ -289,13 +332,16 @@ export function computeUpNextPriority(
 
   if (protection === "normal" && ageMs > DAY_MS) {
     const ageDays = ageMs / DAY_MS;
-    const decay = w.staleDecayMax * Math.min(1, (ageDays - 1) / 6);
+    const pastDay = ageDays - 1;
+    const decay =
+      w.staleDecayMax * (pastDay / (pastDay + w.staleDecayHalfLifeDays));
     add("staleDecay", "Age decay", decay, `${Math.floor(ageDays)}d old`);
   }
 
   factors.sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
 
   return {
+    base: w.base,
     score: Math.max(0, Math.min(100, Math.round(exactRaw))),
     raw: exactRaw,
     protection,

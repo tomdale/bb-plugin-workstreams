@@ -158,8 +158,14 @@ function UpNextPriorityDiagnostics({
         </div>
       ) : null}
 
-      {priority && priority.factors.length > 0 ? (
+      {priority ? (
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
+          <li className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
+            <span className="min-w-0 truncate">Baseline</span>
+            <span className="shrink-0 tabular-nums">
+              {priority.base.toFixed(1)}
+            </span>
+          </li>
           {priority.factors.map((factor) => (
             <li
               key={factor.id}

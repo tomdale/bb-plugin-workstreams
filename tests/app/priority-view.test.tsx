@@ -138,7 +138,7 @@ it("lists active threads with computed priority scores, supports filtering/sorti
   expect(revRow.textContent).toContain("#1");
   expect(revRow.textContent).toContain("Escalated · colleague-waiting");
 
-  // Switch to "Score" sort: running (recency +15, no dampers) ranks above damped completed lookup (0).
+  // Switch to "Score" sort: running (fresh recency, no dampers) ranks above the damped completed lookup.
   fireEvent.click(slot.getByRole("button", { name: "Score" }));
   expect(rowIds()).toEqual(["t_rev", "t_run", "t_look"]);
 
@@ -153,6 +153,7 @@ it("lists active threads with computed priority scores, supports filtering/sorti
   fireEvent.click(expandBtn);
   expect(expandBtn.getAttribute("aria-expanded")).toBe("true");
   expect(revRow.textContent).toContain("Score factors");
+  expect(revRow.textContent).toContain("Baseline");
   expect(revRow.textContent).toContain("reviewingOthersWork");
   expect(revRow.textContent).toContain("1.00");
   expect(
