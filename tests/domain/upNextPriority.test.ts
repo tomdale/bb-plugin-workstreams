@@ -190,6 +190,28 @@ describe("computeUpNextPriority", () => {
     expect(personalPrCard.raw).toBeGreaterThan(quickQuestion.raw);
     expect(quickQuestion.raw).toBeGreaterThan(generalPrCard.raw);
     expect(directDm.raw).toBeGreaterThan(generalPrCard.raw);
+
+    // General PR review whose turn-end analysis says needs-input without an
+    // open card also defers instead of taking +10 Needs input.
+    const generalPrNeedsInput = computeUpNextPriority({
+      thread: makeThread({
+        latestAttentionAt: base,
+        hasPendingInteraction: false,
+      }),
+      kind: "needs-input",
+      signals: makeSignals({
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.14,
+        undeliveredHandoff: 0.96,
+        quickActionRemaining: 0.95,
+      }),
+      now,
+    });
+    expect(generalPrNeedsInput.deferredReviewCard).toBe(true);
+    expect(
+      generalPrNeedsInput.factors.some((f) => f.id === "statusUrgency"),
+    ).toBe(false);
+    expect(directDm.raw).toBeGreaterThan(generalPrNeedsInput.raw);
   });
 
   it("keeps recency strictly newest-first for identical normal threads", () => {
@@ -452,6 +474,23 @@ describe("describeUpNextCategory", () => {
         now: base + 20 * MIN,
       }),
     ).toBe("Unread · Review card");
+
+    expect(
+      describeUpNextCategory({
+        status: "idle",
+        hasPendingInteraction: false,
+        deferredReviewCard: true,
+        isUnread: true,
+        kind: "needs-input",
+        protection: "normal",
+        escalated: false,
+        unreadFirst: true,
+        fresh: false,
+        freshWithinMs: 0,
+        latestAttentionAt: base,
+        now: base + 20 * MIN,
+      }),
+    ).toBe("Unread · General review");
   });
 });
 

@@ -16,6 +16,7 @@ import {
 type EvalCase = {
   readonly id: string;
   readonly expected: UpNextProtectionTier;
+  readonly minAlreadyCompleted?: number;
   readonly input: UpNextSignalsInput;
 };
 
@@ -394,6 +395,95 @@ const CASES: readonly EvalCase[] = [
       },
     },
   },
+  {
+    id: "noop-pr-watch-recheck",
+    expected: "normal",
+    minAlreadyCompleted: 0.7,
+    input: {
+      title: "Reviewing prompt scoping PR",
+      workstream: "Atlas › Reviews",
+      turnState: "complete",
+      requests: [
+        {
+          text: "Review https://github.com/acme/atlas/pull/712 and recommend approve, comment, or request changes.",
+          initial: true,
+        },
+        {
+          text: "Re-review acme/atlas#712 after new commits arrive",
+          initial: false,
+        },
+      ],
+      goal: "Verify fixes on PR #712 once the author pushes updates.",
+      digest:
+        "Submitted Request Changes on PR #712 earlier; re-checked and found no new commits or author replies yet.",
+      lastAssistantText:
+        "No new commits or replies have landed on acme/atlas#712 yet. The PR is still at the exact commit reviewed earlier with CHANGES_REQUESTED, and the Workstreams PR watch is re-armed to wake when updates arrive.",
+      report: {
+        state: "complete",
+        headline: "No new commits on acme/atlas#712 yet; PR watch re-armed",
+        latest: [
+          "Still at reviewed commit with CHANGES_REQUESTED and no author replies",
+          "Re-armed PR watch to wake automatically on updates",
+        ],
+      },
+      pullRequests: [
+        {
+          repository: "acme/atlas",
+          number: 712,
+          role: "review",
+          status: "failing",
+          reviewDecision: "CHANGES_REQUESTED",
+          viewerRequested: false,
+          approvedByOther: true,
+          additions: 312,
+          deletions: 30,
+          changedFiles: 2,
+        },
+      ],
+    },
+  },
+  {
+    id: "viewer-requested-github-pr",
+    expected: "colleague-waiting",
+    input: {
+      title: "Reviewing token TTL guard PR",
+      workstream: "Atlas › Security",
+      turnState: "complete",
+      requests: [
+        {
+          text: "Review https://github.com/acme/atlas/pull/815 — Priya requested my review on GitHub for this small TTL guard fix.",
+          initial: true,
+        },
+      ],
+      goal: "Review Priya's token TTL guard PR and post approval or feedback.",
+      digest:
+        "Reviewed PR #815 (+14/-6 across 2 files); checks are green and no issues remain.",
+      lastAssistantText:
+        "Reviewed Priya's PR #815 (+14/-6 across 2 files). Logic and tests are clean with all checks passing; approval is ready for you to submit on GitHub.",
+      report: {
+        state: "complete",
+        headline: "Reviewed PR #815: ready to approve",
+        latest: [
+          "Verified TTL clamp and unit tests pass",
+          "Ready to submit Approve review on GitHub",
+        ],
+      },
+      pullRequests: [
+        {
+          repository: "acme/atlas",
+          number: 815,
+          role: "review",
+          status: "ready",
+          reviewDecision: "REVIEW_REQUIRED",
+          viewerRequested: true,
+          approvedByOther: false,
+          additions: 14,
+          deletions: 6,
+          changedFiles: 2,
+        },
+      ],
+    },
+  },
 ];
 
 const apiKey = await gatewayKey();
@@ -424,7 +514,10 @@ for (const test of CASES) {
   const latencyMs = Date.now() - started;
   const probs = upNextSignalProbsSchema.parse(res.probabilities);
   const actual = classifyUpNextSignals(probs);
-  const passed = actual === test.expected;
+  const passed =
+    actual === test.expected &&
+    (test.minAlreadyCompleted === undefined ||
+      probs.alreadyCompleted >= test.minAlreadyCompleted);
   if (typeof res.usage.cost === "number") totalCost += res.usage.cost;
   results.push({
     id: test.id,

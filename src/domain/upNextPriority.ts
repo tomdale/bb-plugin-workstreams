@@ -101,9 +101,9 @@ export type UpNextPriority = {
   /** Whether a protected thread has waited past its grace window. */
   readonly escalated: boolean;
   /**
-   * True when an open pull-request-review card belongs to a general/pool PR
-   * review rather than a direct personal ask, so it does not preempt blocking
-   * cards or quick hitters in Up Next.
+   * True when a general/pool PR review (with an open pull-request-review card
+   * or a `needs-input` turn asking to review its findings) is deferred so it
+   * does not preempt blocking cards, escalated personal asks, or quick hitters.
    */
   readonly deferredReviewCard: boolean;
   /** Why System One signal factors were applied or skipped. */
@@ -208,9 +208,9 @@ export function computeUpNextPriority(
   const generalPrReview =
     protectWaiting && isGeneralPrReview(activeSignals, pendingKind);
   const deferredReviewCard =
-    thread.hasPendingInteraction &&
-    pendingKind === "pull-request-review" &&
-    generalPrReview;
+    generalPrReview &&
+    ((thread.hasPendingInteraction && pendingKind === "pull-request-review") ||
+      (!thread.hasPendingInteraction && kind === "needs-input"));
 
   if (activeSignals) {
     const active = Math.max(0, 1 - activeSignals.alreadyCompleted);
@@ -297,7 +297,11 @@ export function computeUpNextPriority(
   }
   if (kind === "blocked") {
     add("statusUrgency", "Blocked", w.blocked);
-  } else if (kind === "needs-input" && !thread.hasPendingInteraction) {
+  } else if (
+    kind === "needs-input" &&
+    !thread.hasPendingInteraction &&
+    !deferredReviewCard
+  ) {
     add("statusUrgency", "Needs input", w.needsInput);
   } else if (thread.status === "error") {
     add("statusUrgency", "Failed turn", w.failed);
@@ -425,8 +429,11 @@ export function describeUpNextCategory(input: {
   if (input.escalated && input.protection !== "normal")
     return `${freshPrefix}Escalated · ${input.protection}`;
   if (input.deferredReviewCard) {
-    if (!input.unreadFirst) return `${freshPrefix}Review card`;
-    return `${freshPrefix}${input.isUnread ? "Unread" : "Read"} · Review card`;
+    const label = input.hasPendingInteraction
+      ? "Review card"
+      : "General review";
+    if (!input.unreadFirst) return `${freshPrefix}${label}`;
+    return `${freshPrefix}${input.isUnread ? "Unread" : "Read"} · ${label}`;
   }
 
   const kindLabel =

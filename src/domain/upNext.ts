@@ -354,13 +354,10 @@ export function selectUpNext<T extends UpNextThread>(
         row.thread.latestAttentionAt,
         options.now,
       );
-      const deferredPending =
-        row.thread.hasPendingInteraction &&
-        (deferredPendingOf?.(row.thread) ?? false);
-      const urgentPending =
-        row.thread.hasPendingInteraction && !deferredPending;
+      const deferredReview = deferredPendingOf?.(row.thread) ?? false;
+      const urgentPending = row.thread.hasPendingInteraction && !deferredReview;
       const rankKind =
-        deferredPending && kind === "needs-input" ? "other" : kind;
+        deferredReview && kind === "needs-input" ? "other" : kind;
       const baseTier = tierOf(rankKind, row.thread.isUnread, unreadFirst);
       // Un-escalated protected threads stay above normal read tiers (or above
       // normal `other` when unreadFirst is off) so a brief glance never drops

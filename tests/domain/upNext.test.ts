@@ -1075,5 +1075,20 @@ describe("selectUpNext handoff protection", () => {
     });
     expect(ids(selection.rows)).toEqual(["quick_card", "direct_dm"]);
     expect(ids(selection.more)).toEqual(["gen_pr", "routine"]);
+
+    // Even without an open review card, a deferred general PR review whose
+    // turn-end analysis is needs-input ranks in the normal tier by score
+    // rather than jumping ahead of higher-scoring unread turns.
+    const genNoCard = t("gen_no_card", now - 5 * MIN, { isUnread: true });
+    const quickHit = t("quick_hit", now - 4 * MIN, { isUnread: true });
+    const p2 = projectWorkstreams([genNoCard, quickHit], sections, { now });
+    const s2 = selectUpNext(p2, {
+      kindOf: (item) => (item.id === "gen_no_card" ? "needs-input" : "other"),
+      deferredPendingOf: (item) => item.id === "gen_no_card",
+      priorityOf: (item) => (item.id === "quick_hit" ? 60 : 40),
+      now,
+      shown: 2,
+    });
+    expect(ids(s2.rows)).toEqual(["quick_hit", "gen_no_card"]);
   });
 });

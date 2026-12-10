@@ -94,9 +94,9 @@ export const UP_NEXT_PREDICATES: Readonly<
   replyOwedToPerson: {
     type: "noul",
     instructions:
-      "Is a specific teammate or colleague currently waiting on the user to send a reply, DM, decision, or unblock their work?",
+      "Is a specific teammate or colleague directly waiting on the user for a reply, DM, review, approval, decision, or unblock?",
     criteria: {
-      true: "A named teammate sent a 1:1 DM, @mentioned the user, or specifically requested the user's review or decision, and is waiting on an unsent reply, review, or unblock.",
+      true: "A named teammate sent a 1:1 DM, @mentioned the user, pinged them to re-review or unblock, or directly requested the user's review or decision, and is waiting on an unsent reply, review, or approval.",
       false:
         "No colleague is waiting on the user specifically (general team-channel PR review queues, unsolicited reviews without a direct ask, read-only lookups of a past DM, already-replied threads, self-directed work, or waiting on someone else instead).",
     },
@@ -144,11 +144,11 @@ export const UP_NEXT_PREDICATES: Readonly<
   alreadyCompleted: {
     type: "noul",
     instructions:
-      "Has the user's request already been completed and delivered (PR merged, review already posted, fix pushed/deployed, or read-only lookup/explanation answered) with no uncompleted action owed?",
+      "Has the user's request already been completed and delivered (PR merged, review already posted, fix pushed/deployed, or read-only lookup/explanation answered) with no uncompleted action owed by the user right now?",
     criteria: {
-      true: "The requested work is already done and delivered, or was a read-only lookup/explanation/audit already answered; only optional follow-ups or archiving remain.",
+      true: "The user's work for this turn is done with no action owed by the user right now: deliverable already merged/posted/deployed, read-only lookup/audit answered, review thread resolved, or a PR watch re-check found no new commits or replies and is simply waiting on the PR author or external CI.",
       false:
-        "A required deliverable is still unposted/unopened/unsent, a teammate is still waiting, or the agent is paused mid-task awaiting input.",
+        "A required deliverable from the user is still unposted/unopened/unsent, a teammate is waiting on the user, or the agent is paused mid-task awaiting user input.",
     },
   },
   exploratoryOrIterative: {
