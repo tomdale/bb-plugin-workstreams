@@ -71,4 +71,13 @@ export const browserTest = it.extend<{ browser: Browser; page: Page }>({
     }
   },
 });
+if (
+  process.env.CI &&
+  process.env.VITEST_SUITE === "browser" &&
+  !executablePath
+) {
+  throw new Error(
+    "Playwright Chromium executable not found in CI browser suite; check vercel.json bootstrapping and PLAYWRIGHT_BROWSERS_PATH.",
+  );
+}
 export const browserUnavailable = !executablePath;
