@@ -30,6 +30,8 @@ import {
   isGeneralPrReview,
   UP_NEXT_ESCALATION_MS,
   UP_NEXT_PROTECTION_STALE_AFTER_MS,
+  UP_NEXT_SIGNAL_THRESHOLD,
+  type ActiveProtectionTier,
   type PendingQuestionKind,
   type StoredUpNextSignals,
   type UpNextProtectionTier,
@@ -463,6 +465,142 @@ export function describeUpNextCategory(input: {
 
 export type UpNextPlacement = "up-next" | "more" | "trimmed" | "excluded";
 
+export type UpNextCounterfactual = {
+  readonly placement: UpNextPlacement;
+  readonly rank: number | null;
+  /** Short inline badge text when protection changed rank or placement, else null. */
+  readonly deltaLabel: string | null;
+  /** Plain-English counterfactual comparison against ranking without protection. */
+  readonly summary: string;
+  /** True when the 2-row protected floor kept an un-escalated thread inside `shown`. */
+  readonly floorRescued: boolean;
+  /** True when an escalated thread overflowed the 3-row escalation cap into `more`. */
+  readonly cappedOut: boolean;
+};
+
+export type UpNextEscalationExplanation = {
+  readonly tier: ActiveProtectionTier;
+  readonly escalated: boolean;
+  /** Exact System One predicate rule that qualified this thread. */
+  readonly origin: string;
+  /** Turn age relative to the tier's grace window. */
+  readonly timing: string;
+  /** Concrete ranking effects currently applying to this thread. */
+  readonly impacts: readonly string[];
+  /** Counterfactual comparison when evaluated across all active threads. */
+  readonly counterfactual?: UpNextCounterfactual;
+};
+
+function describePlacement(
+  placement: UpNextPlacement,
+  rank: number | null,
+): string {
+  if (placement === "up-next" && rank !== null) return `#${rank}`;
+  if (placement === "more" && rank !== null) return `More #${rank}`;
+  if (placement === "trimmed") return "Trimmed";
+  return "Excluded";
+}
+
+/**
+ * Explains why a protected or escalated thread qualified (exact System One
+ * predicates and grace-window timing) and how it impacts Up Next ranking.
+ * Returns null for `normal` threads.
+ */
+export function explainUpNextEscalation(input: {
+  readonly priority: UpNextPriority;
+  readonly signals: StoredUpNextSignals | undefined;
+  readonly isUnread: boolean;
+  readonly hasPendingInteraction: boolean;
+  readonly latestAttentionAt: number;
+  readonly now: number;
+  readonly shownLimit?: number;
+  readonly counterfactual?: UpNextCounterfactual;
+}): UpNextEscalationExplanation | null {
+  const { priority, signals, isUnread, hasPendingInteraction, now } = input;
+  if (priority.protection === "normal") return null;
+  const tier = priority.protection;
+  const t = UP_NEXT_SIGNAL_THRESHOLD;
+  const graceMin = Math.round(UP_NEXT_ESCALATION_MS[tier] / MINUTE_MS);
+  const ageMin = Math.max(0, (now - input.latestAttentionAt) / MINUTE_MS);
+  const shown = Math.max(1, Math.round(input.shownLimit ?? 5));
+  const floorSlots = Math.min(2, Math.floor(shown / 2));
+  const maxEscalated = Math.min(3, Math.ceil(shown / 2));
+  const urgentPending = hasPendingInteraction && !priority.deferredReviewCard;
+
+  let origin = `Classified as ${tier} from System One signals.`;
+  if (signals) {
+    const p = signals.probs;
+    if (tier === "colleague-waiting") {
+      origin = `Direct personal ask: replyOwedToPerson (${p.replyOwedToPerson.toFixed(2)} >= ${t.toFixed(2)}) + quickActionRemaining (${p.quickActionRemaining.toFixed(2)} >= ${t.toFixed(2)}), with alreadyCompleted (${p.alreadyCompleted.toFixed(2)} < ${t.toFixed(2)}).`;
+    } else if (tier === "staged-handoff") {
+      origin = `Own staged handoff: undeliveredHandoff (${p.undeliveredHandoff.toFixed(2)} >= ${t.toFixed(2)}) + quickActionRemaining (${p.quickActionRemaining.toFixed(2)} >= ${t.toFixed(2)}), with reviewingOthersWork (${p.reviewingOthersWork.toFixed(2)} < ${t.toFixed(2)}) and alreadyCompleted (${p.alreadyCompleted.toFixed(2)} < ${t.toFixed(2)}).`;
+    } else {
+      origin = `Mid-task unblock: midTaskUnblock (${p.midTaskUnblock.toFixed(2)} >= ${t.toFixed(2)}) with alreadyCompleted (${p.alreadyCompleted.toFixed(2)} < ${t.toFixed(2)}).`;
+    }
+  }
+
+  let timing: string;
+  if (priority.escalated) {
+    const pastMin = Math.max(0, ageMin - graceMin);
+    timing = `Turn ended ${formatAgeMinutes(ageMin)} ago (${formatAgeMinutes(pastMin)} past the ${graceMin}m grace window; expires after 7d).`;
+  } else {
+    const remainingMin = Math.max(1, Math.ceil(graceMin - ageMin));
+    timing = `Turn ended ${formatAgeMinutes(ageMin)} ago (in ${graceMin}m grace window; escalates in ${formatAgeMinutes(remainingMin)}).`;
+  }
+
+  const impacts: string[] = [];
+  if (urgentPending) {
+    impacts.push(
+      "Currently sits in the Pending card tier above escalated threads while its interactive card is open.",
+    );
+  } else if (priority.escalated) {
+    impacts.push(
+      `Promoted into the Escalated tier above normal unread and read threads (below live pending cards and within Prioritize recent threads; up to ${maxEscalated} escalated slots in Up Next).`,
+    );
+    const waitFactor = priority.factors.find((f) => f.id === "waitingAge");
+    if (waitFactor) {
+      impacts.push(
+        `Gains +${waitFactor.points.toFixed(1)} waiting-age points past grace so longer-waiting threads rise inside the Escalated tier.`,
+      );
+    }
+    if (input.counterfactual?.cappedOut) {
+      impacts.push(
+        `Overflowed the ${maxEscalated}-row escalation cap into Show more so incoming live turns keep room in Up Next.`,
+      );
+    }
+  } else {
+    if (input.counterfactual?.floorRescued) {
+      impacts.push(
+        `Rescued into a protected floor slot (${floorSlots}-row floor) so newer churn could not push it behind Show more during grace.`,
+      );
+    } else if (floorSlots > 0) {
+      impacts.push(
+        `Protected by a ${floorSlots}-row floor during the ${graceMin}m grace window so newer churn cannot push it behind Show more.`,
+      );
+    }
+    if (!isUnread) {
+      impacts.push(
+        "Ranks above normal read tiers during grace instead of sinking behind unread filler.",
+      );
+    }
+  }
+
+  if (!isUnread) {
+    impacts.push(
+      "Counts as needing you even after BB marked it read (stays eligible when Show read threads is off).",
+    );
+  }
+
+  return {
+    tier,
+    escalated: priority.escalated,
+    origin,
+    timing,
+    impacts,
+    ...(input.counterfactual ? { counterfactual: input.counterfactual } : {}),
+  };
+}
+
 export type UpNextPriorityRow<T extends UpNextThread = UpNextThread> = {
   readonly thread: T;
   readonly workstreamId: string | null;
@@ -473,12 +611,14 @@ export type UpNextPriorityRow<T extends UpNextThread = UpNextThread> = {
   readonly category: string;
   readonly priority: UpNextPriority;
   readonly signals: StoredUpNextSignals | undefined;
+  readonly escalation: UpNextEscalationExplanation | null;
 };
 
 /**
  * Builds the full active-thread priority diagnostics list for the Workstreams
  * debug Priority view, tagging each visible top-level thread with its exact
- * live Up Next placement, category, computed score, and factor breakdown.
+ * live Up Next placement, category, computed score, factor breakdown, and
+ * counterfactual escalation impact.
  */
 export function buildUpNextPriorityRows<
   T extends UpNextThread & WorkstreamThread,
@@ -503,46 +643,94 @@ export function buildUpNextPriorityRows<
   readonly shownCount: number;
   readonly moreCount: number;
   readonly protectedCount: number;
+  readonly escalatedCount: number;
 } {
   const { now } = input.upNextOptions;
+  const shownLimit = Math.max(1, Math.round(input.upNextOptions.shown ?? 5));
+  const maxEscalated = Math.min(3, Math.ceil(shownLimit / 2));
+
   const selection = selectUpNext(input.projection, {
     ...input.upNextOptions,
     focused: input.focused,
   });
-  const placementById = new Map<
-    string,
-    { placement: UpNextPlacement; rank: number | null; order: number }
-  >();
-  let order = 0;
-  selection.rows.forEach((row, index) => {
-    placementById.set(row.thread.id, {
-      placement: "up-next",
-      rank: index + 1,
-      order: order++,
-    });
+
+  // Counterfactual selection with handoff protection and System One signals
+  // disabled, showing each protected/escalated thread's exact rank impact.
+  const baselineSelection = selectUpNext(input.projection, {
+    ...input.upNextOptions,
+    protectionOf: undefined,
+    priorityOf: (thread) => {
+      const work = workView(
+        thread,
+        input.analysis[thread.id],
+        input.recaps[thread.id],
+      );
+      const kind = agedKind(thread, upNextKind(thread, work), now);
+      return computeUpNextPriority({
+        thread,
+        kind,
+        recap: input.recaps[thread.id],
+        pendingKind: input.pendingQuestionKinds?.[thread.id],
+        protectWaiting: false,
+        now,
+      }).raw;
+    },
+    focused: input.focused,
   });
-  selection.more.forEach((row, index) => {
-    placementById.set(row.thread.id, {
-      placement: "more",
-      rank: selection.rows.length + index + 1,
-      order: order++,
-    });
-  });
-  for (const row of selection.trimmed) {
-    if (!placementById.has(row.thread.id)) {
-      placementById.set(row.thread.id, {
-        placement: "trimmed",
-        rank: null,
+
+  const indexSelection = (sel: typeof selection) => {
+    const map = new Map<
+      string,
+      { placement: UpNextPlacement; rank: number | null; order: number }
+    >();
+    let order = 0;
+    sel.rows.forEach((row, index) => {
+      map.set(row.thread.id, {
+        placement: "up-next",
+        rank: index + 1,
         order: order++,
       });
+    });
+    sel.more.forEach((row, index) => {
+      map.set(row.thread.id, {
+        placement: "more",
+        rank: sel.rows.length + index + 1,
+        order: order++,
+      });
+    });
+    for (const row of sel.trimmed) {
+      if (!map.has(row.thread.id)) {
+        map.set(row.thread.id, {
+          placement: "trimmed",
+          rank: null,
+          order: order++,
+        });
+      }
     }
-  }
+    return map;
+  };
+
+  const placementById = indexSelection(selection);
+  const baselineById = indexSelection(baselineSelection);
 
   const enriched = withPendingQuestions(input.threads, input.pendingQuestions);
   const topLevel = enriched.filter(
     (thread) =>
       !thread.isArchived && !thread.isHidden && !thread.parentThreadId,
   );
+
+  const escalatedInShown = selection.rows.filter((row) => {
+    const protection =
+      input.upNextOptions.protectionOf?.(row.thread) ?? "normal";
+    const deferredPending =
+      row.thread.hasPendingInteraction &&
+      (input.upNextOptions.deferredPendingOf?.(row.thread) ?? false);
+    const urgentPending = row.thread.hasPendingInteraction && !deferredPending;
+    return (
+      !urgentPending &&
+      isEscalatedProtection(protection, row.thread.latestAttentionAt, now)
+    );
+  }).length;
 
   const built: (UpNextPriorityRow<T> & { readonly upNextOrder: number })[] =
     topLevel.map((thread) => {
@@ -564,6 +752,70 @@ export function buildUpNextPriorityRows<
       });
       const snoozed = isSnoozed(input.snoozes[thread.id], now);
       const place = placementById.get(thread.id);
+      const placement: UpNextPlacement = place?.placement ?? "excluded";
+      const rank = place?.rank ?? null;
+
+      let counterfactual: UpNextCounterfactual | undefined;
+      if (priority.protection !== "normal") {
+        const basePlace = baselineById.get(thread.id);
+        const basePlacement: UpNextPlacement =
+          basePlace?.placement ?? "excluded";
+        const baseRank = basePlace?.rank ?? null;
+        const baseLabel = describePlacement(basePlacement, baseRank);
+        const urgentPending =
+          thread.hasPendingInteraction && !priority.deferredReviewCard;
+        const floorRescued =
+          !priority.escalated &&
+          placement === "up-next" &&
+          basePlacement !== "up-next";
+        const cappedOut =
+          priority.escalated &&
+          !urgentPending &&
+          placement === "more" &&
+          escalatedInShown >= maxEscalated;
+
+        let deltaLabel: string | null = null;
+        let summary: string;
+        if (placement === basePlacement && rank === baseRank) {
+          summary = `Without protection: ${baseLabel} (same position).`;
+        } else if (floorRescued) {
+          deltaLabel = `Floor rescue (from ${baseLabel})`;
+          summary = `Without protection: ${baseLabel} — rescued into Up Next by the protected floor.`;
+        } else if (rank !== null && baseRank !== null && rank < baseRank) {
+          const spots = baseRank - rank;
+          deltaLabel = `↑ from ${baseLabel}`;
+          summary = `Without protection: ${baseLabel} (moved up ${spots} ${spots === 1 ? "spot" : "spots"}).`;
+        } else if (
+          (placement === "up-next" || placement === "more") &&
+          (basePlacement === "trimmed" || basePlacement === "excluded")
+        ) {
+          deltaLabel = `↑ from ${baseLabel}`;
+          summary = `Without protection: ${baseLabel} (kept in Up Next by handoff protection).`;
+        } else {
+          summary = `Without protection: ${baseLabel}.`;
+        }
+
+        counterfactual = {
+          placement: basePlacement,
+          rank: baseRank,
+          deltaLabel,
+          summary,
+          floorRescued,
+          cappedOut,
+        };
+      }
+
+      const escalation = explainUpNextEscalation({
+        priority,
+        signals,
+        isUnread: thread.isUnread,
+        hasPendingInteraction: thread.hasPendingInteraction,
+        latestAttentionAt: thread.latestAttentionAt,
+        now,
+        shownLimit,
+        counterfactual,
+      });
+
       const category =
         !place && selection.focused && !snoozed && kind !== "waiting"
           ? "Excluded · Outside focus"
@@ -591,12 +843,13 @@ export function buildUpNextPriorityRows<
         thread,
         workstreamId:
           input.projection.rowOf.get(thread.id)?.workstreamId ?? null,
-        placement: place?.placement ?? "excluded",
-        rank: place?.rank ?? null,
+        placement,
+        rank,
         kind,
         category,
         priority,
         signals,
+        escalation,
         upNextOrder: place?.order ?? Number.POSITIVE_INFINITY,
       };
     });
@@ -628,5 +881,6 @@ export function buildUpNextPriorityRows<
     moreCount: selection.more.length,
     protectedCount: rows.filter((row) => row.priority.protection !== "normal")
       .length,
+    escalatedCount: rows.filter((row) => row.priority.escalated).length,
   };
 }

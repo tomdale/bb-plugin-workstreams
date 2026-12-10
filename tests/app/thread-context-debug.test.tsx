@@ -534,6 +534,105 @@ it("says when a thread has no analysis recorded", async () => {
   });
 });
 
+it("explains escalation origin, timing, and ranking impact in the thread debug panel", async () => {
+  const now = Date.now();
+  const endedAt = now - 25 * 60_000;
+  const slot = renderSlot(
+    { component: ThreadInfoDebugSection },
+    { threadId: "t1", projectId: "p1", environment: null },
+    {
+      sidebarThreads: {
+        status: "ready",
+        threads: [
+          {
+            id: "t1",
+            title: "Reviewing secret scrubbing",
+            displayTitle: "Reviewing secret scrubbing",
+            status: "idle",
+            indicator: "none",
+            isUnread: false,
+            isArchived: false,
+            isHidden: false,
+            isPinned: false,
+            hasPendingInteraction: false,
+            sectionId: "sec_a",
+            parentThreadId: null,
+            latestAttentionAt: endedAt,
+            updatedAt: endedAt,
+            createdAt: endedAt,
+            projectId: "p1",
+            environmentId: null,
+          } as never,
+        ],
+        sections: [],
+      },
+      rpc: {
+        prefs: () => ({
+          prefs: {
+            upNext: {
+              shown: 5,
+              unreadFirst: true,
+              fill: true,
+              freshWindow: "off",
+              protectWaiting: true,
+            },
+            advanced: {
+              hostId: "",
+              debugUi: true,
+              debugThreadInfo: true,
+              debugInspect: true,
+            },
+          },
+        }),
+        state: () => ({
+          ...stateWith("t1"),
+          recaps: {},
+          snoozes: {},
+          upNextSignals: {
+            t1: {
+              probs: {
+                reviewingOthersWork: 1,
+                replyOwedToPerson: 0.9,
+                undeliveredHandoff: 0.96,
+                activelyBroken: 0,
+                quickActionRemaining: 0.95,
+                midTaskUnblock: 0,
+                alreadyCompleted: 0,
+                exploratoryOrIterative: 0,
+              },
+              revision: endedAt,
+              at: endedAt + 5_000,
+              model: "openai/gpt-6-luna-decisions",
+              traceId: "tr_sig1",
+            },
+          },
+        }),
+        threadActivity: () => ({ entries: [], traces: [] }),
+      },
+    },
+  );
+  const section = await slot.findByRole("region", {
+    name: "Workstreams debug",
+  });
+  await waitFor(() => {
+    expect(
+      section.querySelector(
+        "[data-ws-context-debug-entry='Up Next escalation']",
+      ),
+    ).not.toBeNull();
+  });
+  const esc = section.querySelector(
+    "[data-ws-context-debug-entry='Up Next escalation']",
+  ) as HTMLElement;
+  expect(esc.textContent).toContain("Escalated (colleague-waiting)");
+  expect(esc.textContent).toContain("Origin:");
+  expect(esc.textContent).toContain("replyOwedToPerson (0.90 >= 0.70)");
+  expect(esc.textContent).toContain("Timing:");
+  expect(esc.textContent).toContain("past the 15m grace window");
+  expect(esc.textContent).toContain("Promoted into the Escalated tier");
+  expect(esc.textContent).toContain("even after BB marked it read");
+});
+
 it("shows Up Next priority score diagnostics and expandable 8-signal breakdown", async () => {
   const now = Date.now();
   const slot = await renderSection(

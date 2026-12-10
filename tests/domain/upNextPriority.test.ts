@@ -4,6 +4,7 @@ import {
   buildUpNextPriorityRows,
   computeUpNextPriority,
   describeUpNextCategory,
+  explainUpNextEscalation,
 } from "../../src/domain/upNextPriority.ts";
 import {
   deriveProtectionTier,
@@ -578,8 +579,30 @@ describe("buildUpNextPriorityRows", () => {
       ["t_run", "excluded", null],
     ]);
     expect(byUpNext.protectedCount).toBe(1);
+    expect(byUpNext.escalatedCount).toBe(1);
     expect(byUpNext.shownCount).toBe(1);
     expect(byUpNext.moreCount).toBe(1);
+
+    const revRow = byUpNext.rows[0]!;
+    expect(revRow.escalation).not.toBeNull();
+    expect(revRow.escalation?.escalated).toBe(true);
+    expect(revRow.escalation?.origin).toContain("replyOwedToPerson");
+    expect(revRow.escalation?.timing).toContain("10m past the 15m grace");
+    expect(revRow.escalation?.counterfactual?.placement).toBe("trimmed");
+    expect(revRow.escalation?.counterfactual?.deltaLabel).toBe(
+      "↑ from Trimmed",
+    );
+    expect(
+      revRow.escalation?.impacts.some((line) =>
+        line.includes("Promoted into the Escalated tier"),
+      ),
+    ).toBe(true);
+    expect(
+      revRow.escalation?.impacts.some((line) =>
+        line.includes("even after BB marked it read"),
+      ),
+    ).toBe(true);
+    expect(byUpNext.rows[1]!.escalation).toBeNull();
 
     // In score order, running (fresh recency, no dampers) outscores the
     // damped completed lookup even though running is excluded from Up Next.
@@ -601,5 +624,52 @@ describe("buildUpNextPriorityRows", () => {
       "t_run",
       "t_look",
     ]);
+  });
+});
+
+describe("explainUpNextEscalation", () => {
+  it("returns null for normal threads and explains origin, timing, and impacts for in-grace and escalated tiers", () => {
+    const normalPriority = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base }),
+      kind: "other",
+      now: base + 5 * MIN,
+    });
+    expect(
+      explainUpNextEscalation({
+        priority: normalPriority,
+        signals: undefined,
+        isUnread: true,
+        hasPendingInteraction: false,
+        latestAttentionAt: base,
+        now: base + 5 * MIN,
+      }),
+    ).toBeNull();
+
+    const handoffSignals = makeSignals({
+      undeliveredHandoff: 0.94,
+      quickActionRemaining: 0.91,
+    });
+    const inGracePriority = computeUpNextPriority({
+      thread: makeThread({ latestAttentionAt: base, isUnread: false }),
+      kind: "other",
+      signals: handoffSignals,
+      now: base + 10 * MIN,
+    });
+    const inGrace = explainUpNextEscalation({
+      priority: inGracePriority,
+      signals: handoffSignals,
+      isUnread: false,
+      hasPendingInteraction: false,
+      latestAttentionAt: base,
+      now: base + 10 * MIN,
+      shownLimit: 5,
+    });
+    expect(inGrace?.tier).toBe("staged-handoff");
+    expect(inGrace?.escalated).toBe(false);
+    expect(inGrace?.origin).toContain("undeliveredHandoff (0.94 >= 0.70)");
+    expect(inGrace?.timing).toContain("escalates in 20m");
+    expect(inGrace?.impacts.some((line) => line.includes("2-row floor"))).toBe(
+      true,
+    );
   });
 });

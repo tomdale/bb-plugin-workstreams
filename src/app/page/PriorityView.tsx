@@ -32,7 +32,7 @@ import type { useWorkstreams } from "../useWorkstreams.ts";
 
 type WorkstreamsState = ReturnType<typeof useWorkstreams>;
 type SortMode = "up-next" | "score";
-type FilterMode = "all" | "up-next" | "protected";
+type FilterMode = "all" | "up-next" | "protected" | "escalated";
 
 function formatSigned(points: number): string {
   const abs = Math.abs(points).toFixed(1);
@@ -56,6 +56,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
   const [sort, setSort] = useState<SortMode>("up-next");
   const [filter, setFilter] = useState<FilterMode>("all");
   const [query, setQuery] = useState("");
+  const [showGuide, setShowGuide] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -65,6 +66,8 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
   const freshWindow = prefs?.upNext.freshWindow ?? "off";
   const freshWithinMs = UP_NEXT_FRESH_WINDOWS[freshWindow];
   const shownLimit = prefs?.upNext.shown ?? 5;
+  const floorSlots = Math.min(2, Math.floor(shownLimit / 2));
+  const maxEscalated = Math.min(3, Math.ceil(shownLimit / 2));
 
   const focusedSet = useMemo(
     () => upNextFocus(ws.projection, ws.server.order.focused, ws.workstreams),
@@ -134,6 +137,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           return false;
         if (filter === "protected" && row.priority.protection === "normal")
           return false;
+        if (filter === "escalated" && !row.priority.escalated) return false;
         if (!needle) return true;
         const wsName = workstreamPathOf(row.workstreamId) ?? "";
         return (
@@ -166,6 +170,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
               : ""}
           </span>
           <span>{diagnostics.protectedCount} protected</span>
+          <span>{diagnostics.escalatedCount} escalated</span>
           {diagnostics.focused ? <span>Focus active</span> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
@@ -173,8 +178,68 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           <span>Unread first: {unreadFirst ? "On" : "Off"}</span>
           <span>Recent: {freshWindow === "off" ? "Off" : freshWindow}</span>
           <span>Handoff protection: {protectWaiting ? "On" : "Off"}</span>
+          <button
+            type="button"
+            aria-expanded={showGuide}
+            onClick={() => setShowGuide((open) => !open)}
+            className="inline-flex cursor-pointer items-center gap-1 font-medium text-foreground/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <DisclosureChevron open={showGuide} className="text-current" />
+            <span>How escalation works</span>
+          </button>
         </div>
       </div>
+
+      {showGuide ? (
+        <section
+          aria-label="How escalation and Up Next ranking work"
+          className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/25 px-3.5 py-2.5 text-[11px] leading-4 text-muted-foreground"
+        >
+          <p className="m-0">
+            <strong className="font-medium text-foreground">
+              What “Escalated” means:
+            </strong>{" "}
+            A protected thread whose turn ended past its grace window without a
+            reply, snooze, archive, or dismissal. Escalation stops churn from
+            burying waiting handoffs behind Show more.
+          </p>
+          <p className="m-0">
+            <strong className="font-medium text-foreground">Origin:</strong>{" "}
+            After an idle turn ends, System One (
+            <code>openai/gpt-6-luna-decisions</code>) scores 8 factual
+            predicates. Threads with <code>alreadyCompleted &lt; 0.70</code>{" "}
+            qualify for{" "}
+            <span className="text-foreground">colleague-waiting</span> (15m
+            grace: <code>replyOwedToPerson</code> +{" "}
+            <code>quickActionRemaining</code> &ge; 0.70),{" "}
+            <span className="text-foreground">staged-handoff</span> (30m grace:
+            own <code>undeliveredHandoff</code> +{" "}
+            <code>quickActionRemaining</code> &ge; 0.70), or{" "}
+            <span className="text-foreground">mid-task-unblock</span> (30m
+            grace: <code>midTaskUnblock</code> &ge; 0.70). General channel-pool
+            PR reviews without <code>replyOwedToPerson</code> stay normal.
+          </p>
+          <p className="m-0">
+            <strong className="font-medium text-foreground">
+              Ranking impact:
+            </strong>{" "}
+            Within each <em>Prioritize recent threads</em> window, Up Next ranks{" "}
+            <span className="text-foreground">Pending cards</span> &rarr;{" "}
+            <span className="text-foreground">
+              Escalated (up to {maxEscalated} of {shownLimit} rows)
+            </span>{" "}
+            &rarr; <span className="text-foreground">Normal unread</span> &rarr;{" "}
+            <span className="text-foreground">In-grace read protected</span>{" "}
+            &rarr; <span className="text-foreground">Normal read</span>. During
+            grace, a{" "}
+            <span className="text-foreground">{floorSlots}-row floor</span>{" "}
+            keeps protected threads inside Up Next, and protected threads stay
+            eligible even after BB marks them read. Within each tier, threads
+            sort by computed priority score (including post-grace waiting-age
+            points).
+          </p>
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -216,6 +281,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
                 ["all", "All"],
                 ["up-next", "In Up Next"],
                 ["protected", "Protected"],
+                ["escalated", "Escalated"],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -293,7 +359,8 @@ function PriorityThreadRow({
   onToggle: () => void;
   onOpen: () => void;
 }) {
-  const { thread, priority, placement, rank, category, signals } = row;
+  const { thread, priority, placement, rank, category, signals, escalation } =
+    row;
   const clamped =
     (priority.raw < 0 || priority.raw > 100) &&
     Math.abs(priority.raw - priority.score) >= 0.5;
@@ -373,7 +440,14 @@ function PriorityThreadRow({
           </div>
 
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <span className="font-medium text-foreground/80">{category}</span>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-medium text-foreground/80">{category}</span>
+              {escalation?.counterfactual?.deltaLabel ? (
+                <span className="tabular-nums text-foreground/70">
+                  {escalation.counterfactual.deltaLabel}
+                </span>
+              ) : null}
+            </div>
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
               {topFactors.map((factor) => (
                 <span key={factor.id}>
@@ -395,107 +469,143 @@ function PriorityThreadRow({
       </div>
 
       {expanded ? (
-        <div className="grid gap-4 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs sm:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex items-baseline justify-between text-[11px] font-medium text-muted-foreground">
-              <span>Score factors</span>
-              <span className="tabular-nums">
-                Raw {priority.raw.toFixed(1)} → {priority.score}
-              </span>
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
-              <li className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
-                <span className="min-w-0 truncate">Baseline</span>
-                <span className="shrink-0 tabular-nums">
-                  {priority.base.toFixed(1)}
+        <div className="flex flex-col gap-3 border-t border-border/60 bg-muted/25 px-10 py-3 text-xs">
+          {escalation ? (
+            <div
+              className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-[11px] leading-4"
+              data-ws-priority-escalation={thread.id}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-medium text-foreground">
+                  {escalation.escalated
+                    ? `Escalated (${escalation.tier})`
+                    : `Protected in grace (${escalation.tier})`}
                 </span>
-              </li>
-              {priority.factors.map((factor) => (
-                <li
-                  key={factor.id}
-                  className="flex min-w-0 items-baseline justify-between gap-2"
-                >
-                  <span className="min-w-0 truncate text-foreground">
-                    {factor.label}
-                    {factor.detail ? (
-                      <span className="ml-1.5 text-muted-foreground">
-                        {factor.detail}
-                      </span>
-                    ) : null}
+                {escalation.counterfactual ? (
+                  <span className="tabular-nums text-muted-foreground">
+                    {escalation.counterfactual.summary}
                   </span>
-                  <span
-                    className={cn(
-                      "shrink-0 tabular-nums",
-                      factor.points > 0
-                        ? "text-foreground"
-                        : "text-muted-foreground",
-                    )}
-                  >
-                    {formatSigned(factor.points)}
+                ) : null}
+              </div>
+              <p className="m-0 text-muted-foreground">
+                <span className="font-medium text-foreground/80">Origin:</span>{" "}
+                {escalation.origin}
+              </p>
+              <p className="m-0 text-muted-foreground">
+                <span className="font-medium text-foreground/80">Timing:</span>{" "}
+                {escalation.timing}
+              </p>
+              {escalation.impacts.length > 0 ? (
+                <ul className="m-0 flex list-disc flex-col gap-0.5 pl-4 text-muted-foreground">
+                  {escalation.impacts.map((impact) => (
+                    <li key={impact}>{impact}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex items-baseline justify-between text-[11px] font-medium text-muted-foreground">
+                <span>Score factors</span>
+                <span className="tabular-nums">
+                  Raw {priority.raw.toFixed(1)} → {priority.score}
+                </span>
+              </div>
+              <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
+                <li className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
+                  <span className="min-w-0 truncate">Baseline</span>
+                  <span className="shrink-0 tabular-nums">
+                    {priority.base.toFixed(1)}
                   </span>
                 </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex items-baseline justify-between text-[11px] font-medium text-muted-foreground">
-              <span>System One signals ({priority.signalsStatus})</span>
-              {signals ? (
-                <span className="tabular-nums">
-                  {relativeAge(signals.at, now)}
-                </span>
-              ) : null}
-            </div>
-            {signals ? (
-              <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
-                {UP_NEXT_SIGNAL_NAMES.map((name) => {
-                  const value = signals.probs[name];
-                  return (
-                    <li
-                      key={name}
-                      className="flex min-w-0 items-baseline justify-between gap-2"
+                {priority.factors.map((factor) => (
+                  <li
+                    key={factor.id}
+                    className="flex min-w-0 items-baseline justify-between gap-2"
+                  >
+                    <span className="min-w-0 truncate text-foreground">
+                      {factor.label}
+                      {factor.detail ? (
+                        <span className="ml-1.5 text-muted-foreground">
+                          {factor.detail}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 tabular-nums",
+                        factor.points > 0
+                          ? "text-foreground"
+                          : "text-muted-foreground",
+                      )}
                     >
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {name}
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 tabular-nums",
-                          value >= 0.7
-                            ? "font-medium text-foreground"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        {value.toFixed(2)}
-                      </span>
-                    </li>
-                  );
-                })}
+                      {formatSigned(factor.points)}
+                    </span>
+                  </li>
+                ))}
               </ul>
-            ) : (
-              <p className="m-0 text-[11px] leading-4 text-muted-foreground">
-                No System One signals stored for this thread yet.
-              </p>
-            )}
+            </div>
 
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={onOpen}
-                className="ws-debug-action-btn"
-              >
-                Open thread
-              </button>
-              {showInspect && signals?.traceId ? (
-                <InspectButton
-                  target={{ traceIds: [signals.traceId] }}
-                  title={`Up Next signals for ${thread.displayTitle}`}
-                  label="Inspect Up Next signals trace"
-                  text="Signals trace"
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <div className="flex items-baseline justify-between text-[11px] font-medium text-muted-foreground">
+                <span>System One signals ({priority.signalsStatus})</span>
+                {signals ? (
+                  <span className="tabular-nums">
+                    {relativeAge(signals.at, now)}
+                  </span>
+                ) : null}
+              </div>
+              {signals ? (
+                <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4">
+                  {UP_NEXT_SIGNAL_NAMES.map((name) => {
+                    const value = signals.probs[name];
+                    return (
+                      <li
+                        key={name}
+                        className="flex min-w-0 items-baseline justify-between gap-2"
+                      >
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {name}
+                        </span>
+                        <span
+                          className={cn(
+                            "shrink-0 tabular-nums",
+                            value >= 0.7
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {value.toFixed(2)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="m-0 text-[11px] leading-4 text-muted-foreground">
+                  No System One signals stored for this thread yet.
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={onOpen}
                   className="ws-debug-action-btn"
-                />
-              ) : null}
+                >
+                  Open thread
+                </button>
+                {showInspect && signals?.traceId ? (
+                  <InspectButton
+                    target={{ traceIds: [signals.traceId] }}
+                    title={`Up Next signals for ${thread.displayTitle}`}
+                    label="Inspect Up Next signals trace"
+                    text="Signals trace"
+                    className="ws-debug-action-btn"
+                  />
+                ) : null}
+              </div>
             </div>
           </div>
         </div>

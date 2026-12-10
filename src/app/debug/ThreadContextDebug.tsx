@@ -24,6 +24,8 @@ import { agedKind, UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import {
   computeUpNextPriority,
   describeUpNextCategory,
+  explainUpNextEscalation,
+  type UpNextEscalationExplanation,
   type UpNextPriority,
 } from "../../domain/upNextPriority.ts";
 import {
@@ -110,10 +112,12 @@ function formatSignedPoints(points: number): string {
 function UpNextPriorityDiagnostics({
   priority,
   category,
+  escalation,
   upNextSignals,
 }: {
   priority: UpNextPriority | null;
   category: string | null;
+  escalation: UpNextEscalationExplanation | null;
   upNextSignals: StoredUpNextSignals | undefined;
 }) {
   const [showAllSignals, setShowAllSignals] = useState(false);
@@ -155,6 +159,34 @@ function UpNextPriorityDiagnostics({
           {category ? <span>{category}</span> : null}
           {priority && priority.signalsStatus !== "current" ? (
             <span>signals: {priority.signalsStatus}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {escalation ? (
+        <div
+          className="flex min-w-0 flex-col gap-1 rounded border border-border/60 bg-muted/25 px-2 py-1.5 text-[11px] leading-4 text-muted-foreground"
+          data-ws-context-debug-entry="Up Next escalation"
+        >
+          <span className="font-medium text-foreground">
+            {escalation.escalated
+              ? `Escalated (${escalation.tier})`
+              : `Protected in grace (${escalation.tier})`}
+          </span>
+          <p className="m-0">
+            <span className="font-medium text-foreground/80">Origin:</span>{" "}
+            {escalation.origin}
+          </p>
+          <p className="m-0">
+            <span className="font-medium text-foreground/80">Timing:</span>{" "}
+            {escalation.timing}
+          </p>
+          {escalation.impacts.length > 0 ? (
+            <ul className="m-0 flex list-disc flex-col gap-0.5 pl-3.5">
+              {escalation.impacts.map((impact) => (
+                <li key={impact}>{impact}</li>
+              ))}
+            </ul>
           ) : null}
         </div>
       ) : null}
@@ -254,6 +286,7 @@ function DebugBody({
   snoozed,
   upNextSignals,
   protectWaiting,
+  shownLimit,
   unreadFirst,
   freshWithinMs,
   assignment,
@@ -269,6 +302,7 @@ function DebugBody({
   snoozed: boolean;
   upNextSignals: StoredUpNextSignals | undefined;
   protectWaiting: boolean;
+  shownLimit: number;
   unreadFirst: boolean;
   freshWithinMs: number;
   assignment: WorkstreamAssignment | undefined;
@@ -343,6 +377,18 @@ function DebugBody({
           freshWithinMs,
           latestAttentionAt: effectiveThread.latestAttentionAt,
           now,
+        })
+      : null;
+  const escalation =
+    effectiveThread && priority
+      ? explainUpNextEscalation({
+          priority,
+          signals: upNextSignals,
+          isUnread: effectiveThread.isUnread,
+          hasPendingInteraction: effectiveThread.hasPendingInteraction,
+          latestAttentionAt: effectiveThread.latestAttentionAt,
+          now,
+          shownLimit,
         })
       : null;
   const hasFacts = Boolean(analysis || assignment || upNextSignals || priority);
@@ -473,6 +519,7 @@ function DebugBody({
           <UpNextPriorityDiagnostics
             priority={priority}
             category={upNextCategory}
+            escalation={escalation}
             upNextSignals={upNextSignals}
           />
 
@@ -567,6 +614,7 @@ function WorkstreamsDebugContent({
   const protectWaiting = usePrefsSelector(
     (prefs) => prefs?.upNext.protectWaiting ?? true,
   );
+  const shownLimit = usePrefsSelector((prefs) => prefs?.upNext.shown ?? 5);
   const unreadFirst = usePrefsSelector(
     (prefs) => prefs?.upNext.unreadFirst ?? true,
   );
@@ -588,6 +636,7 @@ function WorkstreamsDebugContent({
         snoozed={isSnoozed(snooze, Date.now())}
         upNextSignals={upNextSignals}
         protectWaiting={protectWaiting}
+        shownLimit={shownLimit}
         unreadFirst={unreadFirst}
         freshWithinMs={UP_NEXT_FRESH_WINDOWS[freshWindow]}
         assignment={assignment}
