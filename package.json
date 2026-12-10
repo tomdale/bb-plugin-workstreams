@@ -97,7 +97,11 @@
     "perf": "node scripts/perf.mjs",
     "profile:shimmer": "node scripts/profile-shimmer.mjs",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "stream-deck:typecheck": "npm --prefix stream-deck run typecheck",
+    "stream-deck:test": "npm --prefix stream-deck run test",
+    "stream-deck:build": "npm --prefix stream-deck run build",
+    "stream-deck:validate": "npm --prefix stream-deck run validate -- --no-update-check"
   },
   "files": [
     "assets",
