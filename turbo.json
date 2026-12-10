@@ -5,7 +5,7 @@
       "tags": ["ci"]
     },
     "typecheck": {
-      "tags": ["ci"]
+      "tags": ["ci", "ci:cpus:4"]
     },
     "format:check": {
       "tags": ["ci"]
