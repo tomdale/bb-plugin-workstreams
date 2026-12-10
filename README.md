@@ -220,15 +220,17 @@ It settles:
   and the subject it acts on ("Reviewing Phase 1 security", not "Review Phase 1
   security and boundaries"). The model writes it as those two parts, and
   Workstreams joins them. The verb names the overall work, not the latest step,
-  so a title Workstreams wrote is kept while the thread diagnoses, tests, or
-  ships, and replaced when your requests change the goal; a title BB or an agent
-  gave the thread is replaced. Titles keep identifiers such as a phase number,
-  name a pull request by its subject rather than its number, and leave out what
-  the thread's workstream and parent thread already say: a workstream name at
-  the start or right after the verb is dropped from the result. They aim under
-  `34` characters; titles over `48` are dropped rather than clipped. If you
-  rename a thread outside Workstreams, Workstreams stops titling it until the
-  title is cleared.
+  so Workstreams keeps a title it wrote while the thread diagnoses, tests, or
+  ships, and replaces it when your requests change the goal or once turn-end
+  analysis learns the pull request's subject for a bare PR-number title;
+  Workstreams also replaces titles BB or an agent gave the thread. Titles keep
+  identifiers such as a phase number, describe a pull request by what it changes
+  instead of repeating its number, and omit what the thread's workstream and
+  parent thread already show: Workstreams drops a leading workstream name unless
+  doing so would leave one word or a bare pull request or issue reference. They
+  aim under `34` characters; Workstreams drops titles over `48` rather than
+  clipping them. If you rename a thread outside Workstreams, Workstreams stops
+  titling it until the title is cleared.
 - **Goal:** A concise desired outcome shown below the thread title, independent
   of recap headlines. It is usually one sentence of 12–20 words, with an
   explicit subject and only enough detail to recognize the purpose. It leads
@@ -706,13 +708,16 @@ machine. Pass `--thread <id>` to link another thread. Pass `--role author`,
 machine needs `gh` installed and logged in. Any thread can link a pull request,
 whatever its workstream, and one thread can link several.
 
-When a prompt mentions pull request URLs, the thread's start and turn-end
-analysis link only the pull requests the thread is directly working on, skipping
-background references, examples, prior merged work, and pasted logs or traces.
-Workstreams also links a pull request when the agent asks you to approve an
-update to it with `RequestPullRequestApproval`. These links are best effort:
-they never delay the message, and a pull request the thread’s machine can’t read
-is skipped.
+When a prompt, turn reply, or recap link mentions pull request URLs (or explicit
+`owner/repo#N` or unambiguous `PR #N` references to already-tracked pull
+requests), the thread's start and turn-end analysis link only the pull requests
+the thread is directly working on, skipping background references, examples,
+prior merged work, and pasted logs or traces. Turn-end analysis also receives
+titles for linked and candidate pull requests so thread titles describe the pull
+request's subject rather than its number. Workstreams also links a pull request
+when the agent asks you to approve an update to it with
+`RequestPullRequestApproval`. These links are best effort: they never delay the
+message, and Workstreams skips any pull request the thread’s machine can’t read.
 
 One pull request is tracked once, however many threads link it. Tracking a
 linked URL from another thread adds that thread’s link and leaves the others in

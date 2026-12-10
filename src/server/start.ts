@@ -24,7 +24,10 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { clip, type ThreadListing } from "../domain/analysis.ts";
 import type { GitHubItemContext } from "../domain/githubContext.ts";
-import { pullRequestCandidatesFromText } from "../domain/promptPullRequests.ts";
+import {
+  pullRequestCandidatesFromText,
+  type KnownPullRequest,
+} from "../domain/promptPullRequests.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { InventoryThread } from "./inventory.ts";
@@ -138,6 +141,8 @@ export class ThreadStart {
       ) => Promise<GitHubItemContext[]>;
       /** Pull request URLs already linked to the thread, skipped as candidates. */
       linkedPullRequests?: (threadId: string) => ReadonlySet<string>;
+      /** Tracked pull requests across Workstreams, used to enrich candidates and resolve shorthand PR mentions. */
+      knownPullRequests?: () => readonly KnownPullRequest[];
       /** Links pull requests that start judged relevant to the thread's task. */
       trackPullRequests?: (threadId: string, urls: readonly string[]) => void;
       log: (message: string) => void;
@@ -323,6 +328,7 @@ export class ThreadStart {
               ? pullRequestCandidatesFromText([request], {
                   linked: this.deps.linkedPullRequests?.(thread.id),
                   githubContext,
+                  knownPullRequests: this.deps.knownPullRequests?.(),
                 })
               : [];
           const { value, traceId } = await this.deps.inference.run(

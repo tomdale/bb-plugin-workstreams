@@ -40,6 +40,11 @@ async function setup(
     slow?: boolean;
     complete?: FakeCompletion;
     title?: string | null;
+    titles?: Record<number, string>;
+    readGitHubContext?: (input: {
+      hostname: string;
+      urls: string[];
+    }) => unknown[];
   } = {},
 ) {
   let release: () => void = () => undefined;
@@ -48,12 +53,19 @@ async function setup(
     complete: options.complete,
     readPullRequests: async ({ urls }) => {
       if (options.slow) await gate;
-      return urls.map((u) => ({
-        outcome: "found",
-        url: u,
-        pullRequest: read(Number(u.split("/").pop())),
-      }));
+      return urls.map((u) => {
+        const number = Number(u.split("/").pop());
+        return {
+          outcome: "found",
+          url: u,
+          pullRequest: {
+            ...read(number),
+            title: options.titles?.[number] ?? `PR ${number}`,
+          },
+        };
+      });
     },
+    readGitHubContext: options.readGitHubContext,
   });
   const w = world;
   const thread = w.addThread("t_prompt", {
@@ -264,6 +276,128 @@ describe("linking pull requests judged relevant by start and turn-end", () => {
       "<pull_request_candidates>",
     );
     expect(await links()).toEqual([]);
+  });
+
+  it("links PRs mentioned in the assistant reply, enriches titles from GitHub or tracked PRs, and supplies linked PR context on later turns", async () => {
+    const { w, links } = await setup({
+      title: "Checking PR #482",
+      titles: { 482: "Add batch shelf export commands" },
+      readGitHubContext: ({ urls }) =>
+        urls.map((u) => ({
+          outcome: "found",
+          url: u,
+          item: {
+            kind: "pull-request",
+            url: u,
+            repository: "acme/shelves",
+            number: 482,
+            title: "Add batch shelf export commands",
+            body: "",
+            state: "OPEN",
+            labels: [],
+          },
+        })),
+      complete: ({ prompt }) => {
+        if (prompt.includes("[pr1] acme/shelves#482"))
+          return JSON.stringify({
+            recap: "Checked PR status.",
+            state: "complete",
+            ask: null,
+            goal: "Track the batch shelf export CLI PR.",
+            digest: "Tracking the batch shelf export CLI PR.",
+            title: { verb: "Checking", subject: "shelf export commands" },
+            trackPullRequests: ["pr1"],
+          });
+        return JSON.stringify({
+          recap: "Followed up.",
+          state: "complete",
+          ask: null,
+          goal: null,
+          digest: null,
+          title: null,
+        });
+      },
+    });
+    const current = w.threads.get("t_prompt")!;
+    w.threads.set("t_prompt", {
+      ...current,
+      status: "idle",
+      latestAttentionAt: 1000,
+      updatedAt: 1000,
+    });
+    w.converse(
+      "t_prompt",
+      ["check status of shelf export PR thread"],
+      `Status of [acme/shelves#482](${url(482)}): 3 lint errors remain.`,
+    );
+    await w.harness.behavior.runCli(["analyze", "t_prompt"]);
+    await vi.waitFor(async () =>
+      expect(await links()).toEqual([[url(482), ["t_prompt:prompt"]]]),
+    );
+    const turn1Prompt = w.completions.at(-1)!.prompt;
+    expect(turn1Prompt).toContain(
+      `[pr1] acme/shelves#482 (open) — Add batch shelf export commands (${url(482)})`,
+    );
+    expect(w.githubContextReads).toHaveLength(1);
+
+    // Turn 2: PR #482 is now linked, so turn-end supplies it in <linked_pull_requests> instead of candidates.
+    w.threads.set("t_prompt", {
+      ...w.threads.get("t_prompt")!,
+      status: "idle",
+      latestAttentionAt: 2000,
+      updatedAt: 2000,
+    });
+    w.converse(
+      "t_prompt",
+      ["check status of shelf export PR thread", "did the lint errors clear?"],
+      "All checks are now green.",
+    );
+    await w.harness.behavior.runCli(["analyze", "t_prompt"]);
+    const turn2Prompt = w.completions.at(-1)!.prompt;
+    expect(turn2Prompt).toContain("<linked_pull_requests>");
+    expect(turn2Prompt).toContain(
+      "- acme/shelves#482 (open) — Add batch shelf export commands",
+    );
+    expect(turn2Prompt).not.toContain("<pull_request_candidates>");
+  });
+
+  it("resolves shorthand PR #N mentions on start from already-tracked PRs without calling GitHub context", async () => {
+    const { w, dispatch, links } = await setup({
+      titles: { 482: "Add batch shelf export commands" },
+      complete: ({ prompt }) => {
+        if (isStart(prompt))
+          return JSON.stringify({
+            title: { verb: "Checking", subject: "shelf export commands" },
+            trackPullRequests: ["pr1"],
+          });
+        return JSON.stringify({
+          recap: "Checked.",
+          state: "complete",
+          ask: null,
+        });
+      },
+    });
+    // Track PR #482 on another thread first.
+    w.addThread("t_other", {
+      title: "Implementing export CLI",
+      status: "idle",
+    });
+    await w.harness.behavior.runCli(["pr", "track", url(482)], {
+      threadId: "t_other",
+    });
+
+    const decision = await dispatch("Check status of PR #482");
+    expect(decision).toMatchObject({ action: "proceed" });
+    await vi.waitFor(async () =>
+      expect(await links()).toEqual([
+        [url(482), ["t_other:explicit", "t_prompt:prompt"]],
+      ]),
+    );
+    const startCall = w.completions.find((c) => isStart(c.prompt));
+    expect(startCall?.prompt).toContain(
+      `[pr1] acme/shelves#482 (open) — Add batch shelf export commands (${url(482)})`,
+    );
+    expect(w.githubContextReads).toHaveLength(0);
   });
 });
 

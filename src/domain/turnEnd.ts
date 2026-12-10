@@ -20,11 +20,13 @@ import {
   type DescriptionOutput,
 } from "./analysis.ts";
 import {
+  linkedPullRequestsSection,
   parseTrackedPullRequests,
   pullRequestCandidateProperties,
   pullRequestCandidateSection,
   TRACK_PULL_REQUESTS_FIELD,
   TRACK_PULL_REQUESTS_KEY,
+  type LinkedPullRequestContext,
   type PullRequestCandidate,
 } from "./promptPullRequests.ts";
 import {
@@ -48,8 +50,13 @@ export type TurnEndInput = DescriptionInput & {
    */
   readonly choice: WorkstreamChoiceInput | null;
   /**
-   * Unlinked GitHub pull request URLs mentioned in the thread's new request(s),
-   * for deciding which ones belong to this thread's task.
+   * Pull requests already linked to this thread, so full-mode title and goal
+   * updates know what each linked PR is about without repeating its number.
+   */
+  readonly linkedPullRequests?: readonly LinkedPullRequestContext[];
+  /**
+   * Unlinked GitHub pull request references mentioned in the turn, for
+   * deciding which ones belong to this thread's task.
    */
   readonly pullRequests?: readonly PullRequestCandidate[];
 };
@@ -66,6 +73,10 @@ export type TurnEndOutput = DescriptionOutput & {
 export function turnEndPrompt(input: TurnEndInput): string {
   const { sections, keys, fields } = descriptionParts(input);
   const choice = input.choice;
+  const linkedPullRequestSection =
+    input.mode === "full"
+      ? linkedPullRequestsSection(input.linkedPullRequests)
+      : "";
   const pullRequestCandidates = input.pullRequests ?? [];
   const pullRequestSection = pullRequestCandidateSection(pullRequestCandidates);
   return `${HEADER}
@@ -80,6 +91,7 @@ ${choiceRules(choice)} The thread usually still belongs in its current workstrea
 }
 ${[
   ...sections,
+  ...(linkedPullRequestSection ? [linkedPullRequestSection] : []),
   ...(pullRequestSection ? [pullRequestSection] : []),
   ...(choice
     ? choiceSections(choice, {

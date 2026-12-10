@@ -37,8 +37,12 @@ import type {
   TitledBy,
 } from "../domain/analysis.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
+import type { GitHubItemContext } from "../domain/githubContext.ts";
 import type { TurnEndInput } from "../domain/turnEnd.ts";
-import { pullRequestCandidatesFromText } from "../domain/promptPullRequests.ts";
+import {
+  pullRequestCandidatesFromText,
+  type KnownPullRequest,
+} from "../domain/promptPullRequests.ts";
 import type { ChoiceQuestion, ChoiceThread } from "./workstreamChoice.ts";
 import type { Workstream } from "../domain/classify.ts";
 import type { WorkstreamAssignment } from "../domain/workstreams.ts";
@@ -124,6 +128,8 @@ export class Analyzer {
       report?: (threadId: string) => {
         report: AgentReport;
         status: Pick<StoredAnalysis, "recap" | "state" | "ask">;
+        /** Artifact/PR URLs included on a completed recap. */
+        links?: readonly string[];
       } | null;
       /** Workstreams, for settling a thread's workstream with its goal. */
       workstreams?: {
@@ -155,8 +161,15 @@ export class Analyzer {
           options: { label: string },
         ): Promise<{ answer: WorkstreamChoiceOutput; traceId: string | null }>;
       };
-      /** Pull request URLs already linked to the thread, skipped as candidates. */
-      linkedPullRequests?: (threadId: string) => ReadonlySet<string>;
+      /** Pull requests already linked to the thread, skipped as candidates and supplied as title/goal context. */
+      linkedPullRequests?: (threadId: string) => readonly KnownPullRequest[];
+      /** Tracked pull requests across Workstreams, used to enrich candidates and resolve shorthand PR mentions. */
+      knownPullRequests?: () => readonly KnownPullRequest[];
+      /** Fetches GitHub metadata for candidate pull request URLs not already tracked. */
+      githubContext?: (
+        text: string,
+        thread: { id: string; environmentId?: string | null },
+      ) => Promise<GitHubItemContext[]>;
       /** Links pull requests that turn-end judged relevant to the thread's task. */
       trackPullRequests?: (threadId: string, urls: readonly string[]) => void;
       /** A thread's stored analysis changed. */
@@ -553,18 +566,46 @@ export class Analyzer {
         };
       } else {
         const titledBy = this.titledBy(thread);
-        const candidateTexts =
-          full && !settled && context.requests.length > 0
-            ? previous === undefined
-              ? context.requests.map((r) => r.text)
-              : [context.requests.at(-1)!.text]
-            : [];
-        const pullRequests =
-          candidateTexts.length > 0 && this.deps.trackPullRequests
+        const linkedItems = this.deps.linkedPullRequests?.(threadId) ?? [];
+        const linkedUrls = new Set(linkedItems.map((pr) => pr.url));
+        const knownPullRequests = this.deps.knownPullRequests?.() ?? [];
+        const isNewTurn =
+          previous === undefined || revision > previous.revision;
+        const candidateTexts: string[] = [];
+        if (this.deps.trackPullRequests) {
+          if (full && (!settled || force) && context.requests.length > 0) {
+            if (previous === undefined)
+              candidateTexts.push(...context.requests.map((r) => r.text));
+            else candidateTexts.push(context.requests.at(-1)!.text);
+          }
+          if (isNewTurn || force) {
+            if (reported?.links?.length) candidateTexts.push(...reported.links);
+            if (context.lastAssistantText)
+              candidateTexts.push(context.lastAssistantText);
+          }
+        }
+        let pullRequests =
+          candidateTexts.length > 0
             ? pullRequestCandidatesFromText(candidateTexts, {
-                linked: this.deps.linkedPullRequests?.(threadId),
+                linked: linkedUrls,
+                knownPullRequests,
               })
             : [];
+        const unenrichedUrls = pullRequests
+          .filter((pr) => !pr.title)
+          .map((pr) => pr.url);
+        if (unenrichedUrls.length > 0 && this.deps.githubContext) {
+          const fetched = await this.deps
+            .githubContext(unenrichedUrls.join(" "), thread)
+            .catch(() => []);
+          if (this.disposed || this.forgotten.has(threadId)) return null;
+          if (fetched.length > 0)
+            pullRequests = pullRequestCandidatesFromText(candidateTexts, {
+              linked: linkedUrls,
+              knownPullRequests,
+              githubContext: fetched,
+            });
+        }
         const input: TurnEndInput = {
           title: displayTitle(thread),
           titledBy,
@@ -587,6 +628,9 @@ export class Analyzer {
           report: reported?.report ?? null,
           mode: full ? "full" : "status",
           choice: joint?.input ?? null,
+          ...(full && linkedItems.length > 0
+            ? { linkedPullRequests: linkedItems }
+            : {}),
           ...(pullRequests.length > 0 ? { pullRequests } : {}),
         };
         const model = await this.deps.model();

@@ -151,7 +151,7 @@ const clipped = (max: number) =>
  */
 export const TITLE_RULES = `Two parts that read together as "<verb> <subject>", naming the goal you're working toward in this thread, phrased as what you're doing: "Redesigning settings page", "Reviewing Phase 3 rollout", "Fixing export job timeouts", "Explaining cache invalidation".
   - verb: the kind of work, as one -ing verb (fixing, reviewing, explaining, investigating, migrating, designing). Choose what the work is, not how the request phrases it: a request that opens "Review PR 1207" is reviewing. It names the overall work, not the latest step: diagnosing, testing, or shipping on the way to a fix is still fixing. Never working, handling, or doing.
-  - subject: what the verb acts on, as it reads after the verb: the most specific words that tell this thread apart from similar work ("export job timeouts", not "export issues"), at most 3 words besides an identifier, no articles, lowercase except names and acronyms. With the verb, at most 34 characters: drop the least telling word to fit ("billing export retry queue" becomes "export retry queue"). Keep an identifier the request uses to tell sibling work apart, such as a phase or step number ("Step 2 schema"), but never an opaque ID. Name a pull request or issue by its subject; only when the subject is unknown, by its number ("PR 1207"). Name what a plan or document is about, not the document. Leave out names the listing shows and generic words such as plan, work, task, or changes.`;
+  - subject: what the verb acts on, as it reads after the verb: the most specific words that tell this thread apart from similar work ("export job timeouts", not "export issues"), at most 3 words besides an identifier, no articles, lowercase except names and acronyms. With the verb, at most 34 characters: drop the least telling word to fit ("billing export retry queue" becomes "export retry queue"). Keep an identifier the request uses to tell sibling work apart, such as a phase or step number ("Step 2 schema"), but never an opaque ID. Name a pull request or issue by what it does or changes — omit "PR" and its number when the subject is known (linked pull requests are shown as metadata beside the row). Fall back to a number ("PR 1207") only when nothing in the conversation or pull request metadata says what it is about. Name what a plan or document is about, not the document. Leave out names the listing shows and generic words such as plan, work, task, or changes.`;
 
 /** The title as a model writes it. */
 type TitleParts = { readonly verb: string; readonly subject: string };
@@ -229,6 +229,14 @@ function lowerFirst(text: string): string {
     : text;
 }
 
+/**
+ * True when `text` is only a bare pull request or issue reference (such as
+ * `"PR #482"`, `"PR 1207"`, `"pull request #482"`, `"issue #42"`, or
+ * `"#482"`), which says too little to stand as a title's entire subject.
+ */
+const BARE_ITEM_REFERENCE =
+  /^(?:(?:pull\s+request|pr|issue)(?:\s+#?\d+)?|#\d+)$/i;
+
 function dropListedName(
   title: string,
   listing: ThreadListing | null | undefined,
@@ -245,7 +253,8 @@ function dropListedName(
     const form = forms.find((n) => n && lower.startsWith(`${n} `));
     if (!form) continue;
     const rest = title.slice(form.length).trim();
-    if (rest.split(/\s+/).length < minWords) continue;
+    if (rest.split(/\s+/).length < minWords || BARE_ITEM_REFERENCE.test(rest))
+      continue;
     return `${rest[0]!.toUpperCase()}${rest.slice(1)}`;
   }
   return title;
@@ -274,6 +283,7 @@ export const HEADER =
 const PROMPT_TAGS = [
   "opening_request",
   "github_context",
+  "linked_pull_requests",
   "pull_request_candidates",
   "user_request",
   "last_assistant_message",
@@ -427,7 +437,7 @@ const STATUS_FIELDS = `- recap: at most ${RECAP_MAX} characters. Where the work 
 function titleField(titledBy: TitledBy): string {
   const when =
     titledBy === "workstreams"
-      ? "null keeps the current title: return null while it still names the goal and target, and new parts when the user's requests changed the goal or pivoted to a different pull request or subject, not when the work moved to its next step or the wording could be better."
+      ? 'null keeps the current title: return null while it still names the goal and a specific subject, and new parts when the user\'s requests changed the goal, pivoted to a different pull request or subject, or the current title only names a pull request/issue number or generic "PR" and the actual subject is now known — not when the work moved to its next step or the wording could be polished.'
       : "null only when the requests don't say what the work is.";
   return `- title: the thread's title. ${TITLE_RULES}
   An audit or proposal stays an audit or proposal until implementation is requested. ${when}`;

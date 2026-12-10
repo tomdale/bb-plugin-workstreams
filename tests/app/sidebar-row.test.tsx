@@ -455,10 +455,12 @@ describe("Multi-line row layout", () => {
       />,
     );
     expect(row.querySelector(".ws-row-workstream")).toBeNull();
-    // Pinned description truncates to a single line.
+    // Pinned description truncates to a single line and keeps the PR badge on line 2.
     expect(row.querySelector(".ws-row-sub")?.className).toContain("truncate");
     expect(row.querySelector(".ws-row-sub")?.className).not.toContain(
       "ws-upnext-clamp",
     );
+    expect(bottomRow.querySelector("[data-pr-badge]")).not.toBeNull();
+    expect(titleLine.querySelector("[data-pr-badge]")).toBeNull();
   });
 });

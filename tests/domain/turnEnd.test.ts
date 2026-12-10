@@ -5,6 +5,7 @@ import {
   turnEndSchema,
   type TurnEndInput,
 } from "../../src/domain/turnEnd.ts";
+import { pullRequestCandidatesFromText } from "../../src/domain/promptPullRequests.ts";
 import type { WorkstreamChoiceInput } from "../../src/domain/workstreamChoice.ts";
 
 const workstream = (id: string, name: string, parentId: string | null) => ({
@@ -148,5 +149,113 @@ describe("turn-end call", () => {
     );
     expect(malformed.trackPullRequests).toEqual([]);
     expect(malformed.goal).toBe("Let readers pick a viewer theme.");
+  });
+
+  it("includes linked pull request titles in full mode and omits them in status mode", () => {
+    const withLinked: TurnEndInput = {
+      ...input,
+      linkedPullRequests: [
+        {
+          repository: "acme/cli",
+          number: 482,
+          state: "OPEN",
+          title: "Add batch shelf export commands",
+        },
+      ],
+    };
+    const fullPrompt = turnEndPrompt(withLinked);
+    expect(fullPrompt).toContain("<linked_pull_requests>");
+    expect(fullPrompt).toContain(
+      "- acme/cli#482 (open) — Add batch shelf export commands",
+    );
+    const statusPrompt = turnEndPrompt({
+      ...withLinked,
+      mode: "status",
+      choice: null,
+    });
+    expect(statusPrompt).not.toContain("<linked_pull_requests>");
+  });
+});
+
+describe("pullRequestCandidatesFromText with known pull requests", () => {
+  const known = [
+    {
+      url: "https://github.com/acme/cli/pull/482",
+      repository: "acme/cli",
+      number: 482,
+      title: "Add batch shelf export commands",
+      state: "OPEN" as const,
+    },
+    {
+      url: "https://github.com/acme/web/pull/10",
+      repository: "acme/web",
+      number: 10,
+      title: "Add theme picker",
+      state: "OPEN" as const,
+    },
+    {
+      url: "https://github.com/acme/api/pull/10",
+      repository: "acme/api",
+      number: 10,
+      title: "Fix retry backoff",
+      state: "MERGED" as const,
+    },
+  ];
+
+  it("enriches full URLs from known pull requests and resolves explicit repo and unambiguous shorthand mentions", () => {
+    expect(
+      pullRequestCandidatesFromText(
+        [
+          "Check status of https://github.com/acme/cli/pull/482",
+          "Compare against acme/api#10",
+        ],
+        { knownPullRequests: known },
+      ),
+    ).toEqual([
+      {
+        url: "https://github.com/acme/cli/pull/482",
+        repository: "acme/cli",
+        number: 482,
+        title: "Add batch shelf export commands",
+        state: "OPEN",
+      },
+      {
+        url: "https://github.com/acme/api/pull/10",
+        repository: "acme/api",
+        number: 10,
+        title: "Fix retry backoff",
+        state: "MERGED",
+      },
+    ]);
+
+    expect(
+      pullRequestCandidatesFromText(["Fix lint errors on PR #482"], {
+        knownPullRequests: known,
+      }),
+    ).toEqual([
+      {
+        url: "https://github.com/acme/cli/pull/482",
+        repository: "acme/cli",
+        number: 482,
+        title: "Add batch shelf export commands",
+        state: "OPEN",
+      },
+    ]);
+  });
+
+  it("skips ambiguous shorthand numbers, bare #N mentions, and already-linked PRs", () => {
+    // Two known PRs share number 10, so bare "PR #10" is ambiguous.
+    expect(
+      pullRequestCandidatesFromText(["Check PR #10 and #482"], {
+        knownPullRequests: known,
+      }),
+    ).toEqual([]);
+    // Already-linked URLs are skipped regardless of mention style.
+    expect(
+      pullRequestCandidatesFromText(["Check PR #482"], {
+        linked: new Set(["https://github.com/acme/cli/pull/482"]),
+        knownPullRequests: known,
+      }),
+    ).toEqual([]);
   });
 });

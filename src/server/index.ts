@@ -727,6 +727,33 @@ export default async function plugin(bb: BbPluginApi) {
       parent: parent ? displayTitle(parent) : null,
     };
   };
+  const toKnownPullRequest = (pr: TrackedPullRequest) => ({
+    url: pr.url,
+    repository: pr.repository,
+    number: pr.number,
+    title: pr.title,
+    state: (pr.status === "merged"
+      ? "MERGED"
+      : pr.status === "closed"
+        ? "CLOSED"
+        : "OPEN") as "OPEN" | "CLOSED" | "MERGED",
+  });
+  const fetchThreadGitHubContext = async (
+    text: string,
+    thread: { environmentId?: string | null },
+    signal?: AbortSignal,
+  ) => {
+    const preferredHostId = thread.environmentId
+      ? await bb.sdk.environments
+          .get({ environmentId: thread.environmentId })
+          .then((env) => env?.hostId ?? null)
+          .catch(() => null)
+      : null;
+    return githubContext.fetchForText(text, {
+      hostId: preferredHostId,
+      signal,
+    });
+  };
   // Set below; the analyzer reads recaps and archives only once events start.
   let recaps: AgentRecaps;
   let archives: RecapArchive;
@@ -738,7 +765,14 @@ export default async function plugin(bb: BbPluginApi) {
     report: (threadId) => {
       const recap = recaps.get(threadId)?.recap;
       return recap
-        ? { report: agentReport(recap), status: reportedStatus(recap) }
+        ? {
+            report: agentReport(recap),
+            status: reportedStatus(recap),
+            links:
+              recap.state === "complete"
+                ? recap.links.map((link) => link.location)
+                : [],
+          }
         : null;
     },
     workstreams: {
@@ -751,7 +785,10 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamChoice,
     listing: listingOf,
     linkedPullRequests: (threadId) =>
-      new Set((pullRequests?.forThread(threadId) ?? []).map((pr) => pr.url)),
+      (pullRequests?.forThread(threadId) ?? []).map(toKnownPullRequest),
+    knownPullRequests: () =>
+      (pullRequests?.list() ?? []).map(toKnownPullRequest),
+    githubContext: (text, thread) => fetchThreadGitHubContext(text, thread),
     trackPullRequests: (threadId, urls) =>
       linkNamedPullRequests(threadId, urls, "prompt"),
     onChange: (threadId) => {
@@ -790,20 +827,12 @@ export default async function plugin(bb: BbPluginApi) {
       !workstreamStore.basis(threadId),
     applyWorkstream: (threadId, answer, basis, traceId) =>
       applyWorkstream(threadId, answer, "automatic", basis, traceId),
-    githubContext: async (request, thread, signal) => {
-      const preferredHostId = thread.environmentId
-        ? await bb.sdk.environments
-            .get({ environmentId: thread.environmentId })
-            .then((env) => env?.hostId ?? null)
-            .catch(() => null)
-        : null;
-      return githubContext.fetchForText(request, {
-        hostId: preferredHostId,
-        signal,
-      });
-    },
+    githubContext: (request, thread, signal) =>
+      fetchThreadGitHubContext(request, thread, signal),
     linkedPullRequests: (threadId) =>
       new Set((pullRequests?.forThread(threadId) ?? []).map((pr) => pr.url)),
+    knownPullRequests: () =>
+      (pullRequests?.list() ?? []).map(toKnownPullRequest),
     trackPullRequests: (threadId, urls) =>
       linkNamedPullRequests(threadId, urls, "prompt"),
     log: (message) => bb.log.warn(message),

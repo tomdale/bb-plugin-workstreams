@@ -72,6 +72,38 @@ describe("dropListedPrefix", () => {
       "Completed recap cards",
     );
   });
+
+  it("keeps the listed name when dropping it would leave only a bare PR or issue reference", () => {
+    const workflows = {
+      workstream: "Beacon › Workflows",
+      parent: null,
+    };
+    expect(dropListedPrefix("Checking workflows PR #482", workflows)).toBe(
+      "Checking workflows PR #482",
+    );
+    expect(
+      dropListedPrefix("Reviewing Billing PR 1207", {
+        workstream: "Atlas › Billing",
+        parent: null,
+      }),
+    ).toBe("Reviewing Billing PR 1207");
+    expect(
+      dropListedPrefix("Fixing Atlas issue #42", {
+        workstream: "Atlas",
+        parent: null,
+      }),
+    ).toBe("Fixing Atlas issue #42");
+    expect(
+      dropListedPrefix("Reviewing workflows pull request", workflows),
+    ).toBe("Reviewing workflows pull request");
+    // A phase number under a workstream still drops cleanly.
+    expect(
+      dropListedPrefix("Reviewing Orion sync Phase 3", {
+        workstream: "Orion sync",
+        parent: null,
+      }),
+    ).toBe("Reviewing phase 3");
+  });
 });
 
 describe("listing context", () => {
