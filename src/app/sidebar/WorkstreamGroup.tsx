@@ -39,7 +39,7 @@ export type GroupProps = {
   /** Left padding when nested; inherits `--ws-group-slot-indent` by default. */
   nestedIndent?: number | string;
   collapsed: boolean;
-  toggle: () => void;
+  toggle: (allSiblings?: boolean) => void;
   onNewThread?: () => void;
   onToggleFocus?: () => void;
   /** Opens the workstream's Overview when its name is pressed. */
@@ -210,7 +210,7 @@ export function WorkstreamGroup({
                   aria-label={
                     collapsed ? `Expand ${label}` : `Collapse ${label}`
                   }
-                  onClick={toggle}
+                  onClick={(event) => toggle(event.shiftKey)}
                   data-fold-control=""
                   className={cn(rowActionClass, "size-5")}
                 >

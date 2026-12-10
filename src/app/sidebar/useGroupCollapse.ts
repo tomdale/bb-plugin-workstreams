@@ -42,7 +42,7 @@ export function useGroupCollapse({
   lowerExpanded: ReadonlySet<string>;
   setLowerExpanded: Dispatch<SetStateAction<ReadonlySet<string>>>;
 }) {
-  const { isCollapsed, toggle } = useCollapsed();
+  const { isCollapsed, toggle, toggleAll } = useCollapsed();
   const keyOf = useCallback(
     (group: CollapseRef) =>
       groupCollapseKey(group.id, group.workstreamId ?? groups?.[group.id]),
@@ -67,15 +67,29 @@ export function useGroupCollapse({
     (
       group: CollapseRef,
       { byDefault = false, lower = false }: CollapseScope = {},
+      siblings?: readonly CollapseRef[],
     ) => {
       const key = keyOf(group);
-      if (!(lower && tiered)) return toggle(key, stored(group, byDefault));
+      if (!(lower && tiered)) {
+        const fallback = stored(group, byDefault);
+        if (!siblings?.length) return toggle(key, fallback);
+        return toggleAll(key, siblings.map(keyOf), fallback);
+      }
       setLowerExpanded((current) => {
         const next = new Set(current);
-        if (!next.delete(key)) next.add(key);
+        if (!siblings?.length) {
+          if (!next.delete(key)) next.add(key);
+          return next;
+        }
+        const nextCollapsed = current.has(key);
+        const targets = [key, ...siblings.map(keyOf)];
+        for (const target of targets) {
+          if (nextCollapsed) next.delete(target);
+          else next.add(target);
+        }
         return next;
       });
     },
   );
-  return { isCollapsed, toggle, groupCollapsed, toggleGroup, keyOf };
+  return { isCollapsed, toggle, toggleAll, groupCollapsed, toggleGroup, keyOf };
 }

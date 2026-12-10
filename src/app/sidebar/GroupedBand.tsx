@@ -35,6 +35,7 @@ export function GroupedBand({
   renderRow,
   isCollapsed,
   toggle,
+  toggleAll,
 }: {
   /** The band whose rows these are, which also selects its fold keys. */
   placement: BandId;
@@ -46,6 +47,7 @@ export function GroupedBand({
   renderRow: RenderRow;
   isCollapsed: (id: string, byDefault?: boolean) => boolean;
   toggle: (id: string, byDefault?: boolean) => void;
+  toggleAll: (id: string, ids: readonly string[], byDefault?: boolean) => void;
 }) {
   /** Each tree's visible entries, as this band shows them. */
   const rows = (trees: readonly (readonly ThreadRow[])[]) =>
@@ -56,6 +58,7 @@ export function GroupedBand({
     );
   if (!grouped) return <>{rows(planned[0]!.trees)}</>;
   const label = BAND_LABELS[placement];
+  const groupKeys = planned.map(({ id }) => `${placement}:${id ?? "__other"}`);
   return (
     <>
       {planned.map(({ id, name, trees }) => {
@@ -69,7 +72,11 @@ export function GroupedBand({
               name={name ?? OTHER_NAME}
               count={trees.length}
               collapsed={collapsed}
-              onToggle={() => toggle(key, byDefault)}
+              onToggle={(allSiblings) =>
+                allSiblings
+                  ? toggleAll(key, groupKeys, byDefault)
+                  : toggle(key, byDefault)
+              }
             >
               {rows(trees)}
             </BandGroup>

@@ -55,3 +55,24 @@ it("ignores malformed persisted values and receives cross-window changes", () =>
   });
   expect(hook.result.current.isCollapsed("workstream")).toBe(true);
 });
+it("sets all sibling keys to the clicked key's toggled state in one update", () => {
+  const hook = renderHook(() => useCollapsed());
+  act(() => hook.result.current.toggle("b"));
+  expect(hook.result.current.isCollapsed("a")).toBe(false);
+  expect(hook.result.current.isCollapsed("b")).toBe(true);
+  expect(hook.result.current.isCollapsed("c")).toBe(false);
+
+  // Clicking an expanded key with siblings collapses all of them, including already-collapsed ones.
+  act(() => hook.result.current.toggleAll("a", ["a", "b", "c"]));
+  expect(hook.result.current.isCollapsed("a")).toBe(true);
+  expect(hook.result.current.isCollapsed("b")).toBe(true);
+  expect(hook.result.current.isCollapsed("c")).toBe(true);
+
+  // Expanding one individually leaves mixed state; toggling a collapsed key expands every sibling.
+  act(() => hook.result.current.toggle("b"));
+  expect(hook.result.current.isCollapsed("b")).toBe(false);
+  act(() => hook.result.current.toggleAll("a", ["a", "b", "c"]));
+  expect(hook.result.current.isCollapsed("a")).toBe(false);
+  expect(hook.result.current.isCollapsed("b")).toBe(false);
+  expect(hook.result.current.isCollapsed("c")).toBe(false);
+});

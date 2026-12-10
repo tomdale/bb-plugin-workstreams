@@ -154,7 +154,7 @@ export type GroupBodyProps = {
   groupSnoozeOf: (group: ThreadNode) => GroupSnooze | undefined;
   isCollapsed: (id: string, byDefault?: boolean) => boolean;
   groupCollapsed: (group: ThreadNode) => boolean;
-  toggleGroup: (group: ThreadNode) => void;
+  toggleGroup: (group: ThreadNode, siblings?: readonly ThreadNode[]) => void;
 };
 
 export function CategorizedTrees({
@@ -227,11 +227,14 @@ export function CategorizedTrees({
   ));
 }
 
-export function NestedGroup(
-  props: GroupBodyProps & {
-    sectionRef?: (element: HTMLElement | null) => void;
-  },
-) {
+export function NestedGroup({
+  siblings,
+  sectionRef,
+  ...bodyProps
+}: GroupBodyProps & {
+  siblings: readonly ThreadNode[];
+  sectionRef?: (element: HTMLElement | null) => void;
+}) {
   const {
     group,
     groupCollapsed,
@@ -240,12 +243,12 @@ export function NestedGroup(
     newThreadIn,
     openOverview,
     groupSnoozeOf,
-    sectionRef,
-  } = props;
+  } = bodyProps;
   const collapsed = groupCollapsed(group);
   const toggleThis = useCallback(
-    () => toggleGroup(group),
-    [toggleGroup, group],
+    (allSiblings = false) =>
+      toggleGroup(group, allSiblings ? siblings : undefined),
+    [toggleGroup, group, siblings],
   );
   const onNewThread = useMemo(() => newThreadIn(group), [newThreadIn, group]);
   const onOpenOverview = useMemo(
@@ -264,7 +267,7 @@ export function NestedGroup(
       onOpenOverview={onOpenOverview}
       snooze={groupSnoozeOf(group)}
     >
-      <GroupBody {...props} collapsed={collapsed} />
+      <GroupBody {...bodyProps} collapsed={collapsed} />
     </WorkstreamGroup>
   );
 }
@@ -275,6 +278,10 @@ export function NestedGroup(
 export const GroupBody = memo(
   function GroupBody(props: GroupBodyProps) {
     const { group } = props;
+    const nested = useMemo(
+      () => group.workstreams.filter((sub) => !sub.inline),
+      [group.workstreams],
+    );
     return (
       <>
         <CategorizedTrees {...props} />
@@ -286,20 +293,23 @@ export const GroupBody = memo(
             label={shortLabel(sub.label)}
           />
         ))}
-        {group.workstreams
-          .filter((sub) => !sub.inline)
-          .map((sub) => (
-            <li key={sub.id} className="list-none">
-              <DropTarget
-                id={groupKey(sub.id)}
-                data={{ type: "target", groupId: sub.id }}
-              >
-                {(ref) => (
-                  <NestedGroup {...props} group={sub} sectionRef={ref} />
-                )}
-              </DropTarget>
-            </li>
-          ))}
+        {nested.map((sub) => (
+          <li key={sub.id} className="list-none">
+            <DropTarget
+              id={groupKey(sub.id)}
+              data={{ type: "target", groupId: sub.id }}
+            >
+              {(ref) => (
+                <NestedGroup
+                  {...props}
+                  group={sub}
+                  siblings={nested}
+                  sectionRef={ref}
+                />
+              )}
+            </DropTarget>
+          </li>
+        ))}
       </>
     );
   },

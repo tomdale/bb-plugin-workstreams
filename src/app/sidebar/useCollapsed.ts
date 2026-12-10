@@ -88,6 +88,21 @@ export function groupCollapseKey(
   return workstreamId ? `workstream:${workstreamId}` : sectionId;
 }
 
+function writeCollapsed(update: (current: Stored) => Stored) {
+  const current = parse(snapshot());
+  fallback = JSON.stringify(update(current));
+  let stored: string | undefined;
+  try {
+    stored = window.localStorage.getItem(KEY) ?? "{}";
+    window.localStorage.setItem(KEY, fallback);
+    failedAgainst = undefined;
+  } catch {
+    // Quota failures can leave reads working but returning the old snapshot.
+    failedAgainst = stored;
+  }
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 /** Shared per-client visual state, independent of automatic workstream grouping. */
 export function useCollapsed() {
   const state = useSyncExternalStore(subscribe, storedState, () => EMPTY);
@@ -96,21 +111,21 @@ export function useCollapsed() {
     [state],
   );
   const toggle = useCallback((id: string, byDefault = false) => {
-    const current = parse(snapshot());
-    fallback = JSON.stringify({
+    writeCollapsed((current) => ({
       ...current,
       [id]: !(current[id] ?? byDefault),
-    });
-    let stored: string | undefined;
-    try {
-      stored = window.localStorage.getItem(KEY) ?? "{}";
-      window.localStorage.setItem(KEY, fallback);
-      failedAgainst = undefined;
-    } catch {
-      // Quota failures can leave reads working but returning the old snapshot.
-      failedAgainst = stored;
-    }
-    window.dispatchEvent(new Event(CHANGED));
+    }));
   }, []);
-  return { isCollapsed, toggle };
+  const toggleAll = useCallback(
+    (id: string, ids: readonly string[], byDefault = false) => {
+      writeCollapsed((current) => {
+        const nextCollapsed = !(current[id] ?? byDefault);
+        const next = { ...current, [id]: nextCollapsed };
+        for (const target of ids) next[target] = nextCollapsed;
+        return next;
+      });
+    },
+    [],
+  );
+  return { isCollapsed, toggle, toggleAll };
 }

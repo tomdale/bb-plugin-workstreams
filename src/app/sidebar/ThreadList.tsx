@@ -215,7 +215,7 @@ function ThreadList({
     lowerCounts,
     other,
   } = arrangement;
-  const { isCollapsed, toggle, groupCollapsed, toggleGroup, keyOf } =
+  const { isCollapsed, toggle, toggleAll, groupCollapsed, toggleGroup, keyOf } =
     useGroupCollapse({
       groups: ws.server.tree?.groups,
       tiered,
@@ -620,6 +620,7 @@ function ThreadList({
       renderRow={renderRow}
       isCollapsed={isCollapsed}
       toggle={toggle}
+      toggleAll={toggleAll}
     />
   );
   /** An overlay row followed, when expanded, by its visible descendants. */
@@ -689,6 +690,29 @@ function ThreadList({
     if (showLower) setLowerExpanded(new Set());
     setShowLower(!showLower);
   };
+  const toggleListedGroup = useStableCallback(
+    (
+      group: ThreadNode,
+      options?: {
+        list?: GroupList;
+        allSiblings?: boolean;
+        siblings?: readonly ThreadNode[];
+      },
+    ) => {
+      const scope = options?.list ? collapseScopeOf(options.list) : undefined;
+      if (!options?.allSiblings) return toggleGroup(group, scope);
+      const siblings =
+        options.siblings ??
+        (options.list === "focused"
+          ? focusedGroups
+          : options.list === "dormant"
+            ? dormantGroups
+            : other.total > 0
+              ? [...populatedGroups, other]
+              : populatedGroups);
+      toggleGroup(group, scope, siblings);
+    },
+  );
   const collapsedIn = (group: ThreadNode, list: GroupList) =>
     groupCollapsed(group, collapseScopeOf(list));
   /** One group of a list, spaced from the one above by that one's fold. */
@@ -710,7 +734,7 @@ function ThreadList({
       headersDrag={headersDrag}
       prefixColorOf={prefixColorOf}
       toggleFocus={toggleFocus}
-      toggleGroup={toggleGroup}
+      toggleGroup={toggleListedGroup}
       renderRow={renderRow}
       choosingWorkstream={choosingWorkstream}
       colorOf={colorOf}

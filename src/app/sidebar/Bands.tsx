@@ -43,7 +43,7 @@ export function BandGroup({
   name: string;
   count: number;
   collapsed: boolean;
-  onToggle: () => void;
+  onToggle: (allSiblings?: boolean) => void;
   children: ReactNode;
 }) {
   const fold = useSpringCollapse(!collapsed);
@@ -59,7 +59,7 @@ export function BandGroup({
       <button
         type="button"
         aria-expanded={!collapsed}
-        onClick={onToggle}
+        onClick={(event) => onToggle(event.shiftKey)}
         className="flex w-full cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[12px] font-medium text-muted-foreground hover:bg-sidebar-accent/60"
       >
         <FoldChevron open={!collapsed} />

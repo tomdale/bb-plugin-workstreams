@@ -549,13 +549,15 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
      fill, and its selected fill while its Overview is open. Dragging the header
      by its name still reorders the workstream and opens nothing.
    - Press the chevron beside a workstream's name to collapse or expand its
-     threads. The group closes and opens its height over `260 ms` with a fade,
-     like rows and bands, so what follows slides rather than jumps, and the
-     chevron turns a quarter turn. Each archived workstream's group folds the
-     same way, and so does every sidebar section (**Recents**, **Workstreams**,
-     **Dormant**, **Snoozed**, and **Archived**) from its heading's name or
-     chevron, showing its count while folded. Under reduced motion they change
-     at once.
+     threads, or hold `Shift` while clicking to expand or collapse all sibling
+     workstreams or groups at that level to match. The group closes and opens
+     its height over `260 ms` with a fade, like rows and bands, so what follows
+     slides rather than jumps, and the chevron turns a quarter turn. Each
+     archived workstream's group folds the same way (and supports `Shift+Click`
+     across its siblings), and so does every sidebar section (**Recents**,
+     **Workstreams**, **Dormant**, **Snoozed**, and **Archived**) from its
+     heading's name or chevron, showing its count while folded. Under reduced
+     motion they change at once.
    - Click the **Focus** button (viewfinder icon) on any workstream header to
      move it to the top tier. When at least one workstream is focused, the other
      workstreams, **Other**, and **Dormant** collapse behind **Show/Hide other
@@ -1752,6 +1754,7 @@ summary, and next steps.
 | `Workstreams: wake this snoozed thread`                         | Command palette (snoozed thread)   | Wakes the current snoozed thread immediately.                                                                                                                                                                    |
 | `Workstreams: toggle debug UI`                                  | Global command palette             | Shows or hides the debug UI without touching recording; bind a shortcut in **Settings → Keyboard** (unbound by default).                                                                                         |
 | `1`–`3`, `Shift`, `R`, `S`, `E`, `O`, `U`, `↑`/`↓`/`←`/`→`      | Workstreams page                   | Sends a Next action (`Shift` edits it first), replies, snoozes, archives, opens, undoes, or skips (`↓`/`→`/`J` ahead, `↑`/`←`/`K` back).                                                                         |
+| `Shift+Click`                                                   | Sidebar workstream or group fold   | Expands or collapses all sibling workstreams or groups at that level to match the clicked header's new state.                                                                                                    |
 | `Shift+Click`                                                   | Recap card **Next actions** action | Copies the action's message into the composer for editing instead of sending immediately.                                                                                                                        |
 | `Shift`+pick                                                    | Recap card **Next actions** menu   | Copies the chosen action's message into the composer; holding `Shift` shows the **Edit in composer** hint.                                                                                                       |
 | `1`–`4`, `Enter` / `Shift+Enter`                                | `AskUserQuestion` card             | Selects an option by number; submits the answer (`Enter`) or inserts a newline (`Shift+Enter`).                                                                                                                  |

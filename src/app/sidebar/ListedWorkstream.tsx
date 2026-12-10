@@ -38,7 +38,14 @@ export type ListedWorkstreamProps = Omit<
   headersDrag: boolean;
   prefixColorOf: (group: ThreadNode) => WorkstreamColor | undefined;
   toggleFocus: (group: ThreadNode) => void;
-  toggleGroup: (group: ThreadNode, scope?: CollapseScope) => void;
+  toggleGroup: (
+    group: ThreadNode,
+    options?: {
+      list?: GroupList;
+      allSiblings?: boolean;
+      siblings?: readonly ThreadNode[];
+    },
+  ) => void;
 };
 
 /**
@@ -85,8 +92,16 @@ export const ListedWorkstream = memo(function ListedWorkstream({
   );
   const other = list === "other";
   const toggle = useCallback(
-    () => toggleGroup(group, collapseScopeOf(list)),
+    (allSiblings = false) => toggleGroup(group, { list, allSiblings }),
     [toggleGroup, group, list],
+  );
+  const toggleNested = useCallback(
+    (node: ThreadNode, siblings?: readonly ThreadNode[]) =>
+      toggleGroup(node, {
+        allSiblings: Boolean(siblings?.length),
+        siblings,
+      }),
+    [toggleGroup],
   );
   const onToggleFocus = useMemo(
     () => (other ? undefined : () => toggleFocus(group)),
@@ -136,7 +151,7 @@ export const ListedWorkstream = memo(function ListedWorkstream({
           groupSnoozeOf={groupSnoozeOf}
           isCollapsed={isCollapsed}
           groupCollapsed={groupCollapsed}
-          toggleGroup={toggleGroup}
+          toggleGroup={toggleNested}
         />
       </WorkstreamGroup>
     ),
@@ -161,7 +176,7 @@ export const ListedWorkstream = memo(function ListedWorkstream({
       groupSnoozeOf,
       isCollapsed,
       groupCollapsed,
-      toggleGroup,
+      toggleNested,
     ],
   );
   const content = useCallback(

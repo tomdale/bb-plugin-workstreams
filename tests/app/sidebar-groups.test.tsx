@@ -161,6 +161,140 @@ describe("groups and their workstreams", () => {
     slot.lifecycle.unmount();
   });
 
+  it("expands or collapses all nested sibling workstreams in a group when holding Shift", async () => {
+    const twoGroupTree = {
+      workstreams: [
+        ...tree.workstreams,
+        workstream("reports", "Reports", "auto"),
+        workstream("other_group", "Platform", null),
+        workstream("api", "API", "other_group"),
+        workstream("sdk", "SDK", "other_group"),
+      ],
+      groups: {
+        ...tree.groups,
+        sec_reports: "reports",
+        sec_api: "api",
+        sec_sdk: "sdk",
+      },
+      layout: [
+        {
+          ...tree.layout[0]!,
+          total: 9,
+          children: [
+            ...tree.layout[0]!.children,
+            {
+              workstreamId: "reports",
+              name: "Reports",
+              prefix: [],
+              lists: true,
+              total: 3,
+              children: [],
+            },
+          ],
+        },
+        {
+          workstreamId: "other_group",
+          name: "Platform",
+          prefix: [],
+          lists: false,
+          total: 6,
+          children: [
+            {
+              workstreamId: "api",
+              name: "API",
+              prefix: [],
+              lists: true,
+              total: 3,
+              children: [],
+            },
+            {
+              workstreamId: "sdk",
+              name: "SDK",
+              prefix: [],
+              lists: true,
+              total: 3,
+              children: [],
+            },
+          ],
+        },
+      ],
+    };
+    const slot = await mount(
+      [
+        ...nestedThreads(),
+        sidebarThread("r1", { sectionId: "sec_reports", title: "Report 1" }),
+        sidebarThread("r2", { sectionId: "sec_reports", title: "Report 2" }),
+        sidebarThread("r3", { sectionId: "sec_reports", title: "Report 3" }),
+        sidebarThread("p1", { sectionId: "sec_api", title: "API 1" }),
+        sidebarThread("p2", { sectionId: "sec_api", title: "API 2" }),
+        sidebarThread("p3", { sectionId: "sec_api", title: "API 3" }),
+        sidebarThread("s1", { sectionId: "sec_sdk", title: "SDK 1" }),
+        sidebarThread("s2", { sectionId: "sec_sdk", title: "SDK 2" }),
+        sidebarThread("s3", { sectionId: "sec_sdk", title: "SDK 3" }),
+      ],
+      {
+        activeThreadId: null,
+        sections: [
+          ...nestedSections,
+          section("sec_reports", "Beacon › Automations › Reports"),
+          section("sec_api", "Platform › API"),
+          section("sec_sdk", "Platform › SDK"),
+        ],
+        tree: twoGroupTree,
+        settings: { showRecent: false, showUpNext: false },
+      },
+    );
+    const automations = () =>
+      slot.getByRole("region", { name: "Beacon › Automations" });
+    const platform = () => slot.getByRole("region", { name: "Platform" });
+    await waitFor(() =>
+      within(automations()).getByRole("region", {
+        name: "Beacon › Automations › Alert Investigations",
+      }),
+    );
+
+    const sub = (parent: () => HTMLElement, name: string) =>
+      within(within(parent()).getByRole("region", { name }));
+
+    // Collapse CLI individually so siblings start mixed.
+    fireEvent.click(
+      sub(automations, "Beacon › Automations › CLI").getByRole("button", {
+        name: "Collapse CLI",
+      }),
+    );
+
+    // Shift-clicking Alert Investigations collapses all three nested siblings under Automations,
+    // leaving Automations itself and Platform's subgroups expanded.
+    fireEvent.click(
+      sub(automations, "Beacon › Automations › Alert Investigations").getByRole(
+        "button",
+        { name: "Collapse Alert Investigations" },
+      ),
+      { shiftKey: true },
+    );
+    await waitFor(() =>
+      expect(within(automations()).queryAllByRole("link")).toHaveLength(0),
+    );
+    expect(
+      within(automations())
+        .getByRole("button", { name: "Collapse Beacon › Automations" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(groupRows(slot, "Platform")).toHaveLength(6);
+
+    // Shift-clicking collapsed Reports expands all three nested siblings under Automations.
+    fireEvent.click(
+      sub(automations, "Beacon › Automations › Reports").getByRole("button", {
+        name: "Expand Reports",
+      }),
+      { shiftKey: true },
+    );
+    await waitFor(() =>
+      expect(groupRows(slot, "Beacon › Automations")).toHaveLength(9),
+    );
+    slot.lifecycle.unmount();
+  });
+
   it.each([false, true])(
     "uses the leaf workstream's hue for categories when inline is %s",
     async (inline) => {
