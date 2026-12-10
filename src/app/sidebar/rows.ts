@@ -30,10 +30,11 @@ export type RowLocationTraits = {
   /** Up Next: every row needs the user, so rows read at full strength. */
   readonly attention: boolean;
   /**
-   * Up Next rows add a second line saying what the thread asks, even while
-   * rows are Compact. Full rows have a second line in every location.
+   * Whether the location adds a second description line: always (Up Next, even
+   * while rows are Compact), only in Full mode, or never (Archived, whose rows
+   * have no live status or recap in the client snapshot).
    */
-  readonly subtitle: boolean;
+  readonly subtitle: "always" | "full" | "never";
   readonly showPin: boolean;
   /** Whether the row offers a Pin/Unpin hover button (every non-archived row). */
   readonly canPin: boolean;
@@ -49,7 +50,7 @@ export type RowLocationTraits = {
 const band = {
   overlay: true,
   attention: false,
-  subtitle: false,
+  subtitle: "full",
   showPin: false,
   canPin: true,
   showArchive: true,
@@ -65,13 +66,14 @@ export const LOCATION_TRAITS: Record<RowLocation, RowLocationTraits> = {
     showPin: true,
     inGroup: true,
   },
-  "up-next": { ...band, attention: true, subtitle: true },
+  "up-next": { ...band, attention: true, subtitle: "always" },
   pinned: band,
   recent: { ...band, disclosure: false },
   snoozed: { ...band, overlay: false, snooze: "wake" },
   archived: {
     ...band,
     overlay: false,
+    subtitle: "never",
     canPin: false,
     showArchive: false,
     snooze: null,

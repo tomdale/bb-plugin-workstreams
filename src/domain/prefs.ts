@@ -157,7 +157,8 @@ const GROUPS = {
     /**
      * Thread rows: one line each, or a second line saying the most useful
      * thing known about the thread (see `rowDetail`). Up Next rows show what
-     * they ask of the user either way.
+     * they ask of the user either way; archived rows use one line in both
+     * modes.
      */
     rows: [z.enum(["compact", "full"]), "compact"],
     /** When workstream headers show their thread count. */

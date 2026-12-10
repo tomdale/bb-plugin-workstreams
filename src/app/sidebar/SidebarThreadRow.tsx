@@ -113,6 +113,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
   );
   const traits = LOCATION_TRAITS[placement];
   const full = usePrefsSelector((prefs) => prefs?.sidebar.rows === "full");
+  const showSubtitle =
+    traits.subtitle === "always" || (traits.subtitle === "full" && full);
   let snoozeAction: RowSnoozeAction | undefined;
   // The button reads the clock itself for the wake time it names, so a
   // minute passing does not render the row.
@@ -157,9 +159,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({
           placement={placement}
           work={work}
           slotWidth={slotWidth}
-          multiline={full || traits.subtitle}
+          multiline={showSubtitle}
           subtitle={
-            full || traits.subtitle
+            showSubtitle
               ? rowDetail(thread, work, pendingPrompt, protection)
               : null
           }

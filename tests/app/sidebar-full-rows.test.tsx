@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, within } from "@testing-library/react";
+import { cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { section, sidebarThread } from "./fixtures.ts";
 import { mountWithBands } from "./sidebar-fixture.tsx";
@@ -125,5 +125,64 @@ it("names a mentioned thread by its title instead of its id", async () => {
   expect(mentions).toHaveLength(2);
   expect(mentions[1]!.childNodes).toHaveLength(0);
   expect(row.textContent).not.toContain("@thread:");
+  slot.lifecycle.unmount();
+});
+
+it("keeps archived rows single-line in Full mode", async () => {
+  const at = Date.now();
+  const slot = await mountWithBands(
+    [
+      sidebarThread("live", {
+        sectionId: "sec_a",
+        title: "Live task",
+        latestAttentionAt: at,
+      }),
+      sidebarThread("arch", {
+        sectionId: "sec_a",
+        title: "Archived task",
+        isArchived: true,
+        archivedAt: at,
+        latestAttentionAt: at,
+      }),
+      sidebarThread("arch-err", {
+        sectionId: "sec_a",
+        title: "Failed archived task",
+        status: "error",
+        isArchived: true,
+        archivedAt: at - 10,
+        latestAttentionAt: at - 10,
+      }),
+    ],
+    {
+      sections,
+      settings: { rows: "full", showArchived: true },
+      archived: {
+        status: "ready",
+        hasNextPage: false,
+        isFetchingNextPage: false,
+        isFetchNextPageError: false,
+        fetchNextPage: async () => undefined,
+      },
+    },
+  );
+  const group = await slot.findByRole("region", { name: "Alpha" });
+  const liveRow = group
+    .querySelector('[data-sidebar-thread-id="live"]')!
+    .closest(".ws-row")!;
+  expect(liveRow.hasAttribute("data-multiline")).toBe(true);
+
+  fireEvent.click(slot.getByRole("button", { name: /^Archived\d*$/ }));
+  const archivedRegion = slot.getByRole("region", { name: "Archived" });
+  fireEvent.click(
+    within(archivedRegion).getByRole("button", { name: /^Alpha/ }),
+  );
+  for (const id of ["arch", "arch-err"]) {
+    const row = archivedRegion
+      .querySelector(`[data-sidebar-thread-id="${id}"]`)!
+      .closest(".ws-row")!;
+    expect(row.hasAttribute("data-multiline")).toBe(false);
+    expect(row.querySelector(".ws-row-sub")).toBeNull();
+    expect(row.className).toMatch(/(^|\s)h-6(\s|$)/);
+  }
   slot.lifecycle.unmount();
 });
