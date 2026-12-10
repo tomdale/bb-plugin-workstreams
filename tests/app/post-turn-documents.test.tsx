@@ -2779,16 +2779,17 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     for (const selector of selectors) {
       const trigger = target.querySelector<HTMLElement>(selector);
       expect(trigger, selector).not.toBeNull();
-      const chevron = trigger!.querySelector<HTMLElement>(
-        '[data-icon="ChevronRight"]',
+      const chevron = trigger!.querySelector<SVGElement>(
+        'svg[data-icon="ChevronRight"]',
       );
       expect(
         chevron,
-        `${selector} should render BB ChevronRight`,
+        `${selector} should render geometric DisclosureChevron`,
       ).not.toBeNull();
-      expect(chevron!.className, `${selector} transitions rotate`).toContain(
-        "transition-[color,rotate]",
-      );
+      expect(
+        chevron!.getAttribute("class"),
+        `${selector} transitions rotate`,
+      ).toContain("transition-[color,rotate]");
       expect(
         trigger!.textContent ?? "",
         `${selector} has no text ›`,

@@ -8,13 +8,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
 /**
- * Standard Workstreams disclosure chevron: one BB `ChevronRight` icon that
- * turns a quarter turn over 150ms when opened, matching BB's
- * `GitDiffCardHeader` rather than swapping icons on click.
+ * Standard Workstreams disclosure chevron: one crisp 16×16 geometric chevron
+ * (`strokeWidth=1.75`, 90° angle) that turns a quarter turn over 150ms when
+ * opened, rather than swapping icons on click. Rendered as an inline vector
+ * because BB's 24×24 Hugeicons `ChevronRight` scales down to a sub-pixel
+ * 0.88px curved bracket at 14px.
  *
  * Works with every disclosure pattern in Workstreams:
  * - Inside `DisclosureTrigger` (`group/disclosure` + Radix `data-state="open"`)
@@ -30,15 +31,23 @@ export function DisclosureChevron({
   className?: string;
 }) {
   return (
-    <Icon
-      name="ChevronRight"
-      aria-hidden
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      data-icon="ChevronRight"
       className={cn(
         "size-3.5 shrink-0 text-muted-foreground transition-[color,rotate] duration-150 motion-reduce:transition-none group-hover/disclosure:text-foreground group-data-[state=open]/disclosure:rotate-90 group-data-[state=open]/disclosure:text-foreground",
         open && "rotate-90",
         className,
       )}
-    />
+    >
+      <path d="M6 3.75 10.25 8 6 12.25" />
+    </svg>
   );
 }
 

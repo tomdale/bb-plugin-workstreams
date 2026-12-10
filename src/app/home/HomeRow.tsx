@@ -6,6 +6,7 @@ import {
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import {
   dotMark,
   relativeAge,
@@ -277,7 +278,7 @@ export function HomeRow({
           <span className="ws-home-fold-count" aria-hidden="true">
             {disclosure.count}
           </span>
-          <Icon name="ChevronRight" className="ws-home-chevron" aria-hidden />
+          <DisclosureChevron className="ws-home-chevron" />
         </button>
       ) : null}
     </li>

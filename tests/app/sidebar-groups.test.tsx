@@ -657,9 +657,11 @@ describe("small groups", () => {
     // Tailwind v4's `rotate-90` sets).
     const chevron = studioAppHeader.querySelector(
       '[data-icon="ChevronRight"]',
-    ) as HTMLElement;
-    expect(chevron.className).toContain("transition-[color,rotate]");
-    expect(chevron.className).toContain("rotate-90");
+    )!;
+    expect(chevron.getAttribute("class")).toContain(
+      "transition-[color,rotate]",
+    );
+    expect(chevron.classList.contains("rotate-90")).toBe(true);
 
     // Thread row heights: compact root and nested child rows share one uniform 24px height (h-6)
     const rootRow = within(studioApp)

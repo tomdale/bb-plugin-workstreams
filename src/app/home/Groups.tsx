@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
-import { Icon } from "@/components/ui/icon";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { OTHER_ID, type Group, type Row } from "../../domain/project.ts";
 import { categoryRows } from "../../domain/categoryRows.ts";
 import type { WorkstreamNode } from "../../domain/groups.ts";
@@ -331,7 +331,7 @@ function GroupSection({
     >
       <h3 className="ws-home-group-head">
         <button type="button" aria-expanded={open} onClick={onToggle}>
-          <Icon name="ChevronRight" className="ws-home-chevron" aria-hidden />
+          <DisclosureChevron className="ws-home-chevron" />
           {nested ? null : hasNoWorkstream ? (
             <StatusDot size="md" hollow />
           ) : (
@@ -476,7 +476,7 @@ function Fold({
           aria-expanded={open}
           onClick={() => env.toggle(id, false)}
         >
-          <Icon name="ChevronRight" className="ws-home-chevron" aria-hidden />
+          <DisclosureChevron className="ws-home-chevron" />
           <StatusDot size="md" hollow />
           <span className="ws-home-group-name">{title}</span>
           <span className="ws-home-counts">

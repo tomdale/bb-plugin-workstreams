@@ -52,10 +52,16 @@ describe("Disclosure", () => {
     expect(slot.queryByTestId("lazy-body")).toBeNull();
     expect(onMount).not.toHaveBeenCalled();
 
-    // Uses a single rotating ChevronRight rather than swapping icons on open,
-    // transitioning CSS `rotate` (which Tailwind v4's `rotate-90` emits).
-    const chevrons = trigger.querySelectorAll('[data-icon="ChevronRight"]');
+    // Uses a single rotating 16×16 geometric chevron SVG rather than swapping
+    // icons on open, transitioning CSS `rotate` (which Tailwind v4's
+    // `rotate-90` emits).
+    const chevrons = trigger.querySelectorAll('svg[data-icon="ChevronRight"]');
     expect(chevrons).toHaveLength(1);
+    expect(chevrons[0]?.getAttribute("viewBox")).toBe("0 0 16 16");
+    expect(chevrons[0]?.getAttribute("stroke-width")).toBe("1.75");
+    expect(chevrons[0]?.querySelector("path")?.getAttribute("d")).toBe(
+      "M6 3.75 10.25 8 6 12.25",
+    );
     expect(chevrons[0]?.getAttribute("class")).toContain(
       "transition-[color,rotate]",
     );
@@ -132,10 +138,12 @@ describe("Disclosure", () => {
     const slot = renderSlot({ component: Toggle }, {});
     const toggle = slot.getByTestId("toggle");
     const chevron = () =>
-      toggle.querySelector<HTMLElement>('[data-icon="ChevronRight"]');
+      toggle.querySelector<SVGElement>('svg[data-icon="ChevronRight"]');
 
     expect(chevron()).not.toBeNull();
-    expect(chevron()?.className).toContain("transition-[color,rotate]");
+    expect(chevron()?.getAttribute("class")).toContain(
+      "transition-[color,rotate]",
+    );
     expect(chevron()?.classList.contains("rotate-90")).toBe(false);
 
     fireEvent.click(toggle);

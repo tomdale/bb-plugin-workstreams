@@ -1,12 +1,12 @@
 /**
  * Draws an enhanced response document below an assistant reply in BB.
  *
- * Interactive affordances (the Copy action, thread chips, commit links, file
- * previews, external links, code copy, and a plan's Approve and replies) are
- * supplied by the caller through props and `DocumentInteractionsContext`, while
- * folded content uses `<details>`, which opens without script. Icons render
- * through BB's `Icon` component (shimmed in the design system gallery and
- * plugin test runtime).
+ * It imports nothing from the BB SDK so it can also render standalone in the
+ * component gallery and tests. Interactive affordances (the Copy action,
+ * thread chips, commit links, file previews, external links, code
+ * copy, and a plan's Approve and replies) are supplied by the caller through
+ * props and `DocumentInteractionsContext`, while folded content uses
+ * `<details>`, which opens without script.
  *
  * Every string is rendered as React text, and links are validated paths or
  * HTTP(S) URLs, so a document's content can never become markup.
@@ -24,7 +24,6 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../../components/ui/button.tsx";
-import { Icon } from "@/components/ui/icon";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { ImageLightbox } from "./ImageLightbox.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
@@ -4252,11 +4251,7 @@ function PlanView({
               <span className="min-w-0">
                 <PlanReplyText text={reply} />
               </span>
-              <Icon
-                name="ChevronRight"
-                aria-hidden
-                className="size-3 shrink-0 -rotate-90 text-muted-foreground"
-              />
+              <DisclosureChevron className="size-3 -rotate-90" />
             </button>
           ))}
         </div>
