@@ -92,6 +92,10 @@ export const BRIEF_LIMITS = {
   listItems: 12,
   listItemText: 700,
   listItemDetail: 1_500,
+  proseTitle: 120,
+  proseBlocks: 12,
+  proseParagraph: 1_800,
+  proseListItems: 12,
   findingSections: 6,
   findingGroups: 12,
   findingItems: 24,
@@ -560,7 +564,25 @@ const slackMessageItem = z.strictObject({
 });
 export type SlackMessageItem = z.infer<typeof slackMessageItem>;
 
+const proseBlockSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("paragraph"),
+    text: richText,
+  }),
+  z.strictObject({
+    type: z.literal("list"),
+    ordered: z.boolean().optional(),
+    items: z.array(listItem).min(1),
+  }),
+]);
+export type ProseBlock = z.infer<typeof proseBlockSchema>;
+
 const briefModuleSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("prose"),
+    title: richText.optional(),
+    blocks: z.array(proseBlockSchema).min(1),
+  }),
   z.strictObject({
     type: z.literal("rows"),
     title: richText.optional(),
@@ -642,6 +664,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
   }),
 ]);
 export type BriefModule = z.infer<typeof briefModuleSchema>;
+export type ProseBriefModule = Extract<BriefModule, { type: "prose" }>;
 export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
 export type PullRequestBriefModule = Extract<
   BriefModule,
@@ -1383,6 +1406,38 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             text(row.label, `${where}.label`, BRIEF_LIMITS.rowLabel);
             text(row.text, `${where}.text`, BRIEF_LIMITS.rowText);
             optional(row.detail, `${where}.detail`, BRIEF_LIMITS.rowDetail);
+          });
+          break;
+        case "prose":
+          optional(mod.title, `${at}.title`, BRIEF_LIMITS.proseTitle);
+          bounded(
+            mod.blocks.length,
+            BRIEF_LIMITS.proseBlocks,
+            `${at}.blocks`,
+            "prose blocks",
+          );
+          mod.blocks.forEach((entry, j) => {
+            const bPath = `${at}.blocks[${j}]`;
+            if (entry.type === "paragraph") {
+              text(entry.text, `${bPath}.text`, BRIEF_LIMITS.proseParagraph);
+            } else {
+              bounded(
+                entry.items.length,
+                BRIEF_LIMITS.proseListItems,
+                `${bPath}.items`,
+                "items",
+              );
+              entry.items.forEach((item, k) => {
+                const where = `${bPath}.items[${k}]`;
+                const parts = listItemParts(item);
+                text(parts.text, `${where}.text`, BRIEF_LIMITS.listItemText);
+                optional(
+                  parts.detail,
+                  `${where}.detail`,
+                  BRIEF_LIMITS.listItemDetail,
+                );
+              });
+            }
           });
           break;
         case "list":
@@ -2280,6 +2335,30 @@ function briefText(brief: BriefDocument): string[] {
         out.push(lines.join("\n"));
         break;
       }
+      case "prose": {
+        const blocks: string[] = [];
+        if (mod.title) blocks.push(richMarkdown(mod.title));
+        for (const entry of mod.blocks) {
+          if (entry.type === "paragraph") {
+            blocks.push(richMarkdown(entry.text));
+          } else {
+            const lines: string[] = [];
+            entry.items.forEach((item, index) => {
+              const parts = listItemParts(item);
+              const prefix = entry.ordered ? `${index + 1}. ` : "- ";
+              const indent = entry.ordered ? "   " : "  ";
+              lines.push(
+                `${prefix}${richMarkdown(parts.text)}${
+                  parts.detail ? `\n${indent}${richMarkdown(parts.detail)}` : ""
+                }`,
+              );
+            });
+            blocks.push(lines.join("\n"));
+          }
+        }
+        out.push(blocks.join("\n\n"));
+        break;
+      }
       case "list": {
         const lines = mod.title ? [richMarkdown(mod.title), ""] : [];
         mod.items.forEach((item, index) => {
@@ -2586,6 +2665,11 @@ function briefItemCount(document: BriefDocument): number {
     switch (mod.type) {
       case "findings":
         count += allFindingItems(mod).length + (mod.appendices?.length ?? 0);
+        break;
+      case "prose":
+        for (const entry of mod.blocks) {
+          count += entry.type === "paragraph" ? 1 : entry.items.length;
+        }
         break;
       case "rows":
       case "list":

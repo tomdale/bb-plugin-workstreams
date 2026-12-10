@@ -1255,4 +1255,73 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "aligns Turn Brief structured prose titles in the margin gutter on desktop and stacks them flush-left when narrow",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#turn-brief`);
+      await page.locator("[data-doc-prose]").first().waitFor();
+
+      const layout = await page.evaluate(() => {
+        const measure = (variantLabel: string) => {
+          const group = [
+            ...document.querySelectorAll<HTMLElement>("[role='group']"),
+          ].find((el) => el.getAttribute("aria-label") === variantLabel);
+          if (!group) return null;
+          const header = group.querySelector<HTMLElement>(
+            "[data-doc-brief-header]",
+          );
+          const prose = group.querySelector<HTMLElement>(
+            "[data-doc-prose][data-brief-gutter]",
+          );
+          const title = prose?.querySelector<HTMLElement>(
+            ".ws-brief-prose-title",
+          );
+          const body = prose?.querySelector<HTMLElement>(
+            ".ws-brief-prose-body",
+          );
+          if (!header || !prose || !title || !body) return null;
+          const h = header.getBoundingClientRect();
+          const t = title.getBoundingClientRect();
+          const b = body.getBoundingClientRect();
+          const p = prose.getBoundingClientRect();
+          return {
+            headerLeft: Math.round(h.left),
+            titleLeft: Math.round(t.left),
+            titleRight: Math.round(t.right),
+            titleTop: Math.round(t.top),
+            titleBottom: Math.round(t.bottom),
+            bodyLeft: Math.round(b.left),
+            bodyTop: Math.round(b.top),
+            overflow: Math.max(0, Math.round(prose.scrollWidth - p.width)),
+          };
+        };
+        return {
+          wide: measure("Structured prose sections"),
+          narrow: measure("Structured prose, narrow"),
+        };
+      });
+
+      expect(layout.wide).not.toBeNull();
+      expect(layout.wide!.titleRight).toBeLessThan(layout.wide!.bodyLeft);
+      expect(
+        Math.abs(layout.wide!.bodyLeft - layout.wide!.headerLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(layout.wide!.titleTop - layout.wide!.bodyTop),
+      ).toBeLessThanOrEqual(4);
+      expect(layout.wide!.overflow).toBe(0);
+
+      expect(layout.narrow).not.toBeNull();
+      expect(layout.narrow!.titleBottom).toBeLessThanOrEqual(
+        layout.narrow!.bodyTop,
+      );
+      expect(
+        Math.abs(layout.narrow!.titleLeft - layout.narrow!.bodyLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(layout.narrow!.overflow).toBe(0);
+    },
+    60_000,
+  );
 });

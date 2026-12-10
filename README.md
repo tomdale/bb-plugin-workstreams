@@ -1039,11 +1039,11 @@ it is on:
   ranges), HTTP(S) URLs open directly, and code excerpts include a Copy button
   (secondary diffs and code snippets with `collapsed: true` start folded behind
   a full-width header bar, showing `+N −N` diffstat counts for diff excerpts and
-  revealing Copy once open). If a `rows` or `list` item mentions a file modified
-  in a cited commit, or in the working tree on the thread's latest brief,
-  Workstreams adds a clickable `+N −N` diffstat chip right after the file link.
-  When you click that chip, Workstreams reads the file's unified patch from
-  `bb--git` and draws it inline below the row with syntax highlighting.
+  revealing Copy once open). If a `prose`, `rows`, or `list` item mentions a
+  file modified in a cited commit, or in the working tree on the thread's latest
+  brief, Workstreams adds a clickable `+N −N` diffstat chip right after the file
+  link. When you click that chip, Workstreams reads the file's unified patch
+  from `bb--git` and draws it inline below the item with syntax highlighting.
   Likewise, when a brief cites a commit resolvable in local Git or through the
   host's `gh` CLI for a GitHub commit URL, Workstreams attaches a collapsed
   commit toggle showing the short SHA, subject, file count, and diffstat;
@@ -1104,47 +1104,49 @@ A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
 and declarative headline), an optional plain-English context sentence with
 optional orientation bullet points (`leadPoints`), optional `artifacts` links,
 and 1–8 composable modules: `slack` triggering messages; `pull_request`
-task-context cards; labelled `rows` for compact key/value facts; neutral
-bulleted or numbered `list` modules; structured `findings` with `sections`,
-collapsible area `groups`, embedded proof `blocks` (code excerpts, diffs,
-quotes, paragraphs, lists), multi-file `sources`, verification provenance, and
-footer `appendices`; `comparison` tables with an optional recommended row;
-`checks` folded when passing and expanded on failure with reported test totals;
-numbered `review` or unblock steps; `discussion` paragraphs collapsed by default
-behind a disclosure; copyable `excerpt` blocks supporting syntax-highlighted
-code, inline line annotations, diffs, and quoted prose with optional source
-links; `caveat` modules (amber warnings for urgent risks and quiet inline notes
-for minor caveats); inline verification `images` strips served from the thread's
-host for files cited in the brief (clicking a thumbnail opens a pane-sized
-preview where clicking the image or **Full size**, the `−`/`+` controls,
-`Ctrl`/`⌘`+wheel or trackpad pinch, and `+`/`-`/`1`/`0` zoom between fit and
-25%–400% with drag-to-pan); and extra `links` strips. When a thread starts from
-a Slack mention or DM, Workstreams extracts the triggering messages from the
-first prompt, orders them chronologically, strips inter-message `---`
-separators, and prepends a `slack` module to the first Turn Brief. Each message
-renders with a rounded-square initials avatar, an `APP` badge for bots,
-`@mention` and `#channel` highlights, inline code, blockquotes, and **Open in
-Slack** links. Threads that include the parent message show a reply-count
-divider before the replies and keep the first reply separate from the parent,
-while consecutive same-day messages from the same sender group beneath one
-header. When a thread's first prompt supplies one or more GitHub pull requests
-as task context, Workstreams resolves their metadata through `gh` (falling back
-to tracked snapshots or structured prompt details) and prepends up to three
-`pull_request` cards to the first Turn Brief (after any `slack` trigger). Each
-card collapses and expands from its header bar, where a collapsed card shows the
-repository, `#number`, state pill, title, and **Open on GitHub** link; setting
-`collapsed: true` starts the card collapsed by default. Expanded cards also show
-diffstat, author and branch flow, labels, and a collapsible Markdown
-description. Unlike attached pull requests in the composer strip and sidebar,
-these cards capture only the pull requests given as opening task context and do
-not appear on follow-up turns. On pull request reviews, Turn Briefs orient and
-walk through what the pull request changes before listing review findings. The
-renderer also supports existing `version: 1` block documents and approval `plan`
-documents. The validator rejects unknown fields, unsafe URL schemes, directory
-paths, HTML in text, oversized fields, and Turn Briefs over 28,000 characters or
-8 modules, pointing to the field at fault. The composing model must be an AI
-Gateway model (a Pi `vercel-ai-gateway/…` pick) that supports structured JSON
-Schema outputs.
+task-context cards; open structured `prose` sections with optional margin
+headings, paragraphs, and inline bulleted or numbered lists for proposals,
+explanations, and Q&A answers; labelled `rows` for compact key/value facts;
+neutral bulleted or numbered `list` modules; structured `findings` with
+`sections`, collapsible area `groups`, embedded proof `blocks` (code excerpts,
+diffs, quotes, paragraphs, lists), multi-file `sources`, verification
+provenance, and footer `appendices`; `comparison` tables with an optional
+recommended row; `checks` folded when passing and expanded on failure with
+reported test totals; numbered `review` or unblock steps; `discussion`
+paragraphs collapsed by default behind a disclosure; copyable `excerpt` blocks
+supporting syntax-highlighted code, inline line annotations, diffs, and quoted
+prose with optional source links; `caveat` modules (amber warnings for urgent
+risks and quiet inline notes for minor caveats); inline verification `images`
+strips served from the thread's host for files cited in the brief (clicking a
+thumbnail opens a pane-sized preview where clicking the image or **Full size**,
+the `−`/`+` controls, `Ctrl`/`⌘`+wheel or trackpad pinch, and `+`/`-`/`1`/`0`
+zoom between fit and 25%–400% with drag-to-pan); and extra `links` strips. When
+a thread starts from a Slack mention or DM, Workstreams extracts the triggering
+messages from the first prompt, orders them chronologically, strips
+inter-message `---` separators, and prepends a `slack` module to the first Turn
+Brief. Each message renders with a rounded-square initials avatar, an `APP`
+badge for bots, `@mention` and `#channel` highlights, inline code, blockquotes,
+and **Open in Slack** links. Threads that include the parent message show a
+reply-count divider before the replies and keep the first reply separate from
+the parent, while consecutive same-day messages from the same sender group
+beneath one header. When a thread's first prompt supplies one or more GitHub
+pull requests as task context, Workstreams resolves their metadata through `gh`
+(falling back to tracked snapshots or structured prompt details) and prepends up
+to three `pull_request` cards to the first Turn Brief (after any `slack`
+trigger). Each card collapses and expands from its header bar, where a collapsed
+card shows the repository, `#number`, state pill, title, and **Open on GitHub**
+link; setting `collapsed: true` starts the card collapsed by default. Expanded
+cards also show diffstat, author and branch flow, labels, and a collapsible
+Markdown description. Unlike attached pull requests in the composer strip and
+sidebar, these cards capture only the pull requests given as opening task
+context and do not appear on follow-up turns. On pull request reviews, Turn
+Briefs orient and walk through what the pull request changes before listing
+review findings. The renderer also supports existing `version: 1` block
+documents and approval `plan` documents. The validator rejects unknown fields,
+unsafe URL schemes, directory paths, HTML in text, oversized fields, and Turn
+Briefs over 28,000 characters or 8 modules, pointing to the field at fault. The
+composing model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick)
+that supports structured JSON Schema outputs.
 
 ### Structured question card (`AskUserQuestion`)
 

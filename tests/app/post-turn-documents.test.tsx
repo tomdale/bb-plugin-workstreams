@@ -3322,4 +3322,75 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       nowSpy.mockRestore();
     }
   });
+
+  it("renders structured prose modules with margin headings, paragraphs, and inline lists", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Proposal",
+        headline: "Consolidate webhook verification into one backend PR",
+      },
+      lead: "One authoritative backend PR avoids colliding edits across handlers.",
+      modules: [
+        {
+          type: "prose",
+          title: "Why consolidate",
+          blocks: [
+            {
+              type: "paragraph",
+              text: [
+                "All three PRs edit ",
+                { code: "services/webhooks/src/verify.ts" },
+                ".",
+              ],
+            },
+            {
+              type: "list",
+              items: [
+                {
+                  text: "Fold overlapping backend PRs",
+                  detail:
+                    "Close superseded patches once the consolidated PR opens.",
+                },
+                "Keep the retry helper separate.",
+              ],
+            },
+          ],
+        },
+        {
+          type: "prose",
+          blocks: [
+            {
+              type: "paragraph",
+              text: "Nothing has been closed on GitHub yet.",
+            },
+          ],
+        },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-prose]")).toHaveLength(2),
+    );
+    const [titled, untitled] = [
+      ...target.querySelectorAll<HTMLElement>("[data-doc-prose]"),
+    ];
+    expect(titled!.hasAttribute("data-brief-gutter")).toBe(true);
+    expect(titled!.querySelector(".ws-brief-prose-title")?.textContent).toBe(
+      "Why consolidate",
+    );
+    expect(titled!.textContent).toContain("services/webhooks/src/verify.ts");
+    expect(titled!.querySelectorAll("ul > li")).toHaveLength(2);
+    expect(titled!.textContent).toContain("Fold overlapping backend PRs");
+    expect(titled!.textContent).toContain(
+      "Close superseded patches once the consolidated PR opens.",
+    );
+    expect(untitled!.hasAttribute("data-brief-gutter")).toBe(false);
+    expect(untitled!.textContent).toContain(
+      "Nothing has been closed on GitHub yet.",
+    );
+  });
 });

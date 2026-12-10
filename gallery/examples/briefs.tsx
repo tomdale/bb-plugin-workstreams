@@ -1204,6 +1204,42 @@ function TurnBriefExample() {
         </Stage>
       </Section>
 
+      <Section title="Structured prose">
+        <BriefStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/server/inference/presentation/prompt.ts",
+          ]}
+        >
+          {[
+            <Variant label="Structured prose sections">
+              <BriefFrame>
+                <DocumentView
+                  document={structuredProseBrief}
+                  workstream={{
+                    name: "Billing",
+                    color: { hue: 28, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+            <Variant label="Structured prose, narrow">
+              <BriefFrame narrow>
+                <DocumentView
+                  document={structuredProseBrief}
+                  workstream={{
+                    name: "Billing",
+                    color: { hue: 28, level: 0 },
+                  }}
+                  copy={COPY}
+                />
+              </BriefFrame>
+            </Variant>,
+          ]}
+        </BriefStages>
+      </Section>
+
       <Section title="Findings, lists, and rows">
         <BriefStages
           sources={[
@@ -1405,6 +1441,109 @@ function TurnBriefExample() {
     </>
   );
 }
+
+const structuredProseBrief: BriefDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "Proposal",
+    headline:
+      "Consolidate webhook signature fixes into one billing-api PR plus a thin proxy PR",
+  },
+  lead: "Folding the three overlapping backend patches into one PR removes rebase churn, while a small web proxy change preserves raw request bytes on manual replays.",
+  modules: [
+    {
+      type: "prose",
+      title: "Why consolidate",
+      blocks: [
+        {
+          type: "paragraph",
+          text: [
+            "All three open backend PRs (",
+            {
+              url: "https://github.com/acme/billing-api/pull/410",
+              label: "acme/billing-api#410",
+            },
+            ", ",
+            {
+              url: "https://github.com/acme/billing-api/pull/415",
+              label: "acme/billing-api#415",
+            },
+            ", and ",
+            {
+              url: "https://github.com/acme/billing-api/pull/419",
+              label: "acme/billing-api#419",
+            },
+            ") edit ",
+            { code: "services/webhooks/src/verify.ts" },
+            ". Landing them separately creates rebase conflicts and leaves legacy timestamp-skew parsing active between deploys.",
+          ],
+        },
+        {
+          type: "paragraph",
+          text: [
+            "Enforcing HMAC verification, the ",
+            { code: "300s" },
+            " replay window, and tenant-scoped secret lookup centrally in ",
+            { code: "services/webhooks" },
+            " protects dashboard, CLI, and batch replay callers at once without duplicating checks in the BFF.",
+          ],
+        },
+      ],
+    },
+    {
+      type: "prose",
+      title: "Repo-boundary catch",
+      blocks: [
+        {
+          type: "paragraph",
+          text: [
+            "Live webhook deliveries already forward raw bytes and ",
+            { code: "X-Acme-Signature" },
+            " to ",
+            { code: "billing-api" },
+            ", so the backend PR closes that path alone. Manual replays in ",
+            {
+              file: "apps/billing-web/src/routes/replay.ts",
+              label: "replay.ts",
+              line: 94,
+              endLine: 112,
+            },
+            " re-serialize parsed JSON before calling ",
+            { code: "POST /v2/webhooks/replay" },
+            ", breaking raw-body signature verification.",
+          ],
+        },
+        {
+          type: "list",
+          items: [
+            {
+              text: "Fold into the consolidated backend PR",
+              detail:
+                "Close #410 (tenant secret lookup), #415 (replay window), and #419 (failed-delivery audit logs) as superseded.",
+            },
+            {
+              text: "Pair with a thin billing-web proxy PR",
+              detail:
+                "Forward raw request bytes verbatim and remove duplicated BFF signature checks once billing-api enforces them.",
+            },
+            {
+              text: "Keep acme/billing-api#422 separate",
+              detail:
+                "Its standalone retry backoff helper has no file overlap and can land independently as a dependency.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "caveat",
+      tone: "info",
+      title: "Not yet applied",
+      text: "No GitHub pull requests have been edited or closed.",
+    },
+  ],
+};
 
 const rolloutPlan: PlanDocument = {
   version: 1,

@@ -85,6 +85,20 @@ export function extractDocumentPullRequests(
           );
           break;
         }
+        case "prose":
+          addRichText(mod.title);
+          for (const block of mod.blocks) {
+            if (block.type === "paragraph") {
+              addRichText(block.text);
+            } else {
+              for (const item of block.items) {
+                const parts = listItemParts(item);
+                addRichText(parts.text);
+                addRichText(parts.detail);
+              }
+            }
+          }
+          break;
         case "rows":
           addRichText(mod.title);
           for (const row of mod.items) {

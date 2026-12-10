@@ -2,7 +2,7 @@ import type { FindingKind } from "../src/domain/postTurn/document.ts";
 import type { PresentationInput } from "../src/server/inference/presentation/driver.ts";
 
 export type PrimaryModuleType =
-  "excerpt" | "comparison" | "findings" | "images" | "list" | "rows";
+  "excerpt" | "comparison" | "findings" | "images" | "list" | "prose" | "rows";
 
 export type BriefExpectation = {
   /** Expected outcome kind: "brief" or "none". */
@@ -25,12 +25,13 @@ export type BriefExpectation = {
     cleanCopyText?: boolean;
   };
   /**
-   * Open surface module (e.g. `rows` or `comparison`) that must appear visibly
-   * rather than behind a collapsed disclosure. Each group in `mustContainAny`
-   * requires at least one matching substring (case-insensitive).
+   * Open surface module (e.g. `prose`, `list`, `rows`, or `comparison`) that
+   * must appear visibly rather than behind a collapsed disclosure. Each group
+   * in `mustContainAny` requires at least one matching substring
+   * (case-insensitive).
    */
   requiredOpenModule?: {
-    types: readonly ("rows" | "comparison")[];
+    types: readonly ("prose" | "list" | "rows" | "comparison")[];
     mustContainAny?: readonly (readonly string[])[];
   };
   /** Disallowed module types (e.g. historical PR checks on an already-merged PR). */
@@ -635,7 +636,7 @@ No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/su
         maxIndex: 1,
       },
       requiredOpenModule: {
-        types: ["rows", "comparison"],
+        types: ["prose", "list", "rows", "comparison"],
         mustContainAny: [
           ["summary"],
           ["2-line", "2 line", "two line", "two-line", "to 2", "to two"],
@@ -805,7 +806,7 @@ No files were changed. I can switch \`formatAlertSubtitle()\` in \`src/alerts/su
     expect: {
       kind: "brief",
       primaryModule: {
-        types: ["rows", "list"],
+        types: ["prose", "rows", "list"],
         maxIndex: 1,
         mustContain: ["index", "migration"],
       },
@@ -864,7 +865,7 @@ Two options to separate them clearly:
     expect: {
       kind: "brief",
       requiredOpenModule: {
-        types: ["rows"],
+        types: ["prose", "rows"],
         mustContainAny: [
           ["seat cap"],
           ["webhook limit"],
@@ -924,6 +925,87 @@ Recommended event is **COMMENT**: no finding is blocking, and the Windows juncti
     expect: {
       kind: "brief",
       forbidFindingKinds: ["bug"],
+    },
+  },
+  {
+    id: "proposal-structured-prose",
+    description:
+      "Multi-section consolidation recommendation with rationale, cross-repo boundary catch, and PR disposition — should render as open structured prose rather than shoehorning paragraphs into a key/value rows table",
+    input: {
+      title: "Consolidating webhook verification fixes",
+      goal: "Decide whether to merge open webhook verification PRs into one backend PR.",
+      workstream: { name: "Billing", color: null },
+      userPrompt:
+        "I'd like to fold the open webhook signature fixes into a single backend PR and close the rest as superseded. Does that make sense?",
+      response: `Yes — consolidating into **one authoritative \`acme/billing-api\` PR** (paired with a **small \`acme/billing-web\` proxy PR**) is much cleaner than landing the three open patches piecemeal.
+
+### Why this makes sense
+
+- **All three backend PRs collide on the same handler:** [acme/billing-api#410](https://github.com/acme/billing-api/pull/410) (\`+320/-12\`), [acme/billing-api#415](https://github.com/acme/billing-api/pull/415) (\`+48/-4\`), and [acme/billing-api#419](https://github.com/acme/billing-api/pull/419) (\`+74/-0\`) all edit \`services/webhooks/src/verify.ts\`. Merging them separately creates rebase churn and keeps legacy timestamp-skew parsing alive between deploys.
+- **One verification boundary:** Enforcing HMAC verification, replay-window checks (\`300s\` max skew), and tenant-scoped secret lookup inside \`services/webhooks\` protects dashboard, CLI, and batch replay callers at once without duplicating checks in the BFF.
+
+### The one repo-boundary catch
+
+- **Live webhook deliveries** already pass the raw request body and \`X-Acme-Signature\` header straight to \`billing-api\`, so the backend PR alone closes that path.
+- **Manual replay requests** from \`apps/billing-web/src/routes/replay.ts:94-112\` currently re-serialize the parsed JSON payload before forwarding to \`POST /v2/webhooks/replay\`, which breaks raw-body signature verification.
+- Pair the backend PR with a small \`acme/billing-web\` PR that forwards the raw bytes verbatim and drops the duplicated BFF signature check once \`billing-api\` enforces it.
+
+### Which PRs to supersede vs. keep separate
+
+- **Fold into the \`acme/billing-api\` PR and close as superseded:**
+  - [acme/billing-api#410](https://github.com/acme/billing-api/pull/410) — tenant-scoped webhook secret lookup
+  - [acme/billing-api#415](https://github.com/acme/billing-api/pull/415) — replay-window skew validation
+  - [acme/billing-api#419](https://github.com/acme/billing-api/pull/419) — audit logging on failed deliveries
+- **Keep separate (no file overlap):**
+  - [acme/billing-api#422](https://github.com/acme/billing-api/pull/422) — standalone retry backoff helper in \`lib/retry.ts\` that our consolidated PR can depend on directly.
+
+*(Nothing has been closed or edited on GitHub yet.)*`,
+      recap: {
+        state: "complete",
+        headline:
+          "Recommended one billing-api PR plus a thin billing-web raw-body proxy PR",
+        latest: [
+          "Fold billing-api#410, #415, and #419 into one PR (all edit verify.ts)",
+          "Pair with a small billing-web PR to forward raw bytes on manual replays",
+          "Keep billing-api#422 separate as a clean dependency",
+        ],
+        review: [],
+        unblock: [],
+        links: [
+          {
+            title: "acme/billing-api#410",
+            location: "https://github.com/acme/billing-api/pull/410",
+          },
+          {
+            title: "acme/billing-api#415",
+            location: "https://github.com/acme/billing-api/pull/415",
+          },
+          {
+            title: "acme/billing-api#419",
+            location: "https://github.com/acme/billing-api/pull/419",
+          },
+        ],
+        next: [
+          "Start billing-api PR: Implement the consolidated webhook verification PR",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        types: ["prose", "list"],
+        maxIndex: 0,
+        mustContain: ["verify.ts"],
+      },
+      requiredOpenModule: {
+        types: ["prose"],
+      },
+      forbidModuleTypes: ["rows"],
+      mustContainAny: [
+        ["300s", "replay-window"],
+        ["replay.ts", "raw bytes", "raw-body"],
+        ["billing-api#422", "#422"],
+      ],
     },
   },
 ];

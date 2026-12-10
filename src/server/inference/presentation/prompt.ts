@@ -34,6 +34,7 @@ import {
   type FindingVerification,
   type LinkItem,
   type ListItem,
+  type ProseBlock,
   type RichText,
   type RowItem,
   type TextSpan,
@@ -71,9 +72,12 @@ export const BRIEF_TARGETS = {
   verdictHeadline: BRIEF_LIMITS.verdictHeadline,
   lead: 340,
   leadPointText: 220,
-  rowLabel: 40,
-  rowText: 340,
-  rowDetail: 500,
+  proseTitle: 48,
+  proseBlocks: 6,
+  proseParagraph: 550,
+  rowLabel: 28,
+  rowText: 180,
+  rowDetail: 240,
   listItemText: 340,
   listItemDetail: 500,
   findingId: 16,
@@ -118,11 +122,11 @@ Cold-reentry orientation (header):
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`rows\`, \`list\`, \`review\`, \`links\`.
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`prose\`, \`rows\`, \`list\`, \`review\`, \`links\`.
 - Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
-Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact or PR walkthrough on PR reviews, supporting \`rows\`/\`list\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`discussion\`, \`links\`):
+Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact or PR walkthrough on PR reviews, supporting \`prose\`/\`list\`/\`rows\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`discussion\`, \`links\`):
 1. Highlight front and center (first in \`modules\`, always expanded; never hide inside \`findings[].detail\` or \`discussion\`):
    - Identify the turn's primary artifact or decision surface (the thing the reader came back to read, inspect, judge, or approve) and put it first, right after any \`slack\` or \`pull_request\` trigger or a single urgent \`caveat\` (\`tone: "warning"\`) that must be weighed before acting.
    - Drafted outbound text awaiting approval (Slack reply/DM, email, PR review comment, Linear/issue update, announcement): ALWAYS emit verbatim in \`excerpt\` (\`format: "quote"\`) at the top with a clear target-naming \`label\` (e.g., "Draft Slack reply to Alex"). Do not wrap paragraphs in outer quotation marks or "Draft:" prefixes so Copy produces clean send-ready text. When the response offers distinct alternatives (e.g., Accept vs. Decline), emit one separate \`excerpt\` (\`format: "quote"\`) per draft so each is individually scannable and copyable.
@@ -133,9 +137,10 @@ Prioritize modules in this order so the reader sees what matters first and can d
    - Blocking bugs or failing checks that block action: put blocking \`findings\` or failing \`checks\` at the top (immediately after the PR walkthrough on PR reviews) so the blocker is unmistakable. When a turn has both blocking issues and a drafted outbound reply explaining them, place the drafted reply and blocking findings together at the top (never bury the draft under secondary notes or passing checks).
 2. Choose the lightest module that fits supporting content (mid-brief; do NOT default to \`findings\`):
    - Keep only the supporting facts, changes, risks, or owners the reader needs to judge the primary artifact or understand the outcome.
-   - Prefer \`rows\` for structured key/value facts and multi-part answers with 1–3 word labels: changes grouped by area or component (e.g., "Prompt", "Schema", "Eval", "Deploy"), direct Q&A or design answers, owners and contacts, watcher/poll/routing results ("Launched", "Skipped", "Thread"), targets, counts, and status snapshots.
-   - Prefer \`list\` for straightforward change summaries ("What changed", "Shipped"), neutral bullet points (\`ordered: false\`), or sequential walkthroughs, causal chains, and ranked priorities (\`ordered: true\`) that do not need click-to-expand proof behind each item.
-   - Proposed fixes or alternatives for a diagnosed problem: when a diagnosis without a \`findings\` module proposes competing remedies or alternative approaches (including under a "What's next" heading or mirrored by short \`recap.next\` buttons), display every proposed option openly in a \`rows\` module (e.g., titled "Proposed fixes" or "Proposed alternatives") or a \`comparison\` table. When a \`findings\` module already carries each finding's 1-line fix gist in \`glance\` and full remedy in \`action\`, do NOT duplicate those fixes into a separate "Proposed fixes" \`rows\` module. Never invent unproposed alternatives or turn a routine follow-up button on a completed change into a "Proposed follow-up" module.
+   - Prefer \`prose\` for structured prose: proposals, recommendations, design explanations, rationale, trade-off arguments, and multi-sentence Q&A answers that read naturally as short paragraphs (optionally combined with bulleted or numbered lists under one margin heading). Emit separate \`prose\` modules for distinct topics rather than forcing narrative prose into key/value rows.
+   - Reserve \`rows\` strictly for compact key/value facts with natural 1–3 word labels where each value scans at a glance (typically one short line plus at most one brief supporting line): owners and contacts, config/metadata, targets/counts/status snapshots, watcher/poll/routing results ("Launched", "Skipped", "Thread"), or brief per-area change summaries. Do NOT shoehorn multi-sentence explanations, proposals, recommendations, or narrative answers into \`rows\` by inventing left-column tags ("API PR", "API scope", "Why", "Catch", "Background"); use \`prose\` or \`list\` instead.
+   - Prefer \`list\` for standalone change summaries ("What changed", "Shipped"), neutral bullet points (\`ordered: false\`), or sequential walkthroughs, causal chains, and ranked priorities (\`ordered: true\`) that do not need framing paragraphs or click-to-expand proof. When a section needs both framing paragraphs and bullets under one heading, put both in a single \`prose\` module.
+   - Proposed fixes or alternatives for a diagnosed problem: when a diagnosis without a \`findings\` module proposes competing remedies or alternative approaches (including under a "What's next" heading or mirrored by short \`recap.next\` buttons), display every proposed option openly in \`prose\`, \`list\`, \`rows\` (only when each option fits a short key/value row), or a \`comparison\` table. When a \`findings\` module already carries each finding's 1-line fix gist in \`glance\` and full remedy in \`action\`, do NOT duplicate those fixes into a separate "Proposed fixes" module. Never invent unproposed alternatives or turn a routine follow-up button on a completed change into a "Proposed follow-up" module.
    - Reserve \`findings\` specifically for review, audit, or diagnostic items that genuinely carry collapsed proof (\`detail\`, \`blocks\`, \`action\`, \`sources\`, or \`verification\`) or distinct semantic verdicts (defects, risks, open questions, root causes, resolved fixes). Put all findings for the turn into ONE self-contained \`findings\` module using \`sections\` (for example, a \`severity: "high"\` section with \`items\` followed by a \`severity: "medium"\` section with collapsible area \`groups\` and quiet \`appendices\` for Low/Disproved/Method). Never pack dozens of audit findings into semicolon-stuffed \`list\` paragraphs when \`findings\` \`groups\` fit, and never use \`findings\` as a generic wrapper for routine shipped changes, watcher polls, or simple facts.
    - Place \`review\` after supporting modules and passing \`checks\`, and BEFORE \`discussion\` and \`links\`, for concrete review or unblock steps.
 3. Progressively disclose depth and verification (collapsed by default):
@@ -143,20 +148,20 @@ Prioritize modules in this order so the reader sees what matters first and can d
    - Place passing \`checks\` AFTER primary artifacts and core modules (before \`review\` and \`discussion\`). Emit \`checks\` ONLY when the turn itself ran local verification (\`scope: "local"\`) OR the user is actively deciding whether to review, approve, or merge a PR with live CI results (\`scope: "CI"\`). Never emit \`checks\` for historical checks on an already-approved or already-merged PR cited only as background, or for "files read / manual inspection".
    - Move secondary nuance, edge cases, adjacent implementation caveats for later, audit scope/methodology ("what was checked read-only vs. not checked"), and worked examples into \`discussion\` (collapsed by default, placed after \`review\`) instead of creating low-signal \`note\` findings on the surface.
 4. Omit filler and repetition:
-   - Give each layer one job: header = orientation & bottom line; primary module = the artifact or decision; supporting modules = concise changes, rationale, risks, or owners; disclosures = proof & secondary nuance. Do not repeat the same facts across \`lead\`, \`leadPoints\`, \`rows\`/\`list\`/\`findings\`, and an \`excerpt\`.
+   - Give each layer one job: header = orientation & bottom line; primary module = the artifact or decision; supporting modules = concise prose sections, changes, rationale, risks, or owners; disclosures = proof & secondary nuance. Do not repeat the same facts across \`lead\`, \`leadPoints\`, \`prose\`/\`rows\`/\`list\`/\`findings\`, and an \`excerpt\`.
    - Never add an item to echo status already stated in the header (e.g., "The reply is drafted and has not been sent", "Nothing has been posted", "No files were changed").
    - Never add a generic "What's next" module that echoes routine Composer Crown buttons (such as "Send reply", "Open PR", or "Apply patch") when the brief already covers the work, and never repeat a URL or file path already in \`recap.links\` inside a \`links\` module. Keep concrete proposed fixes or alternative approaches from \`response\` visible on the surface, since the Crown displays only short button labels.
 
 Strict copy discipline:
 - Write active, concrete sentences directly about the code, pull request, checks, or system where the thing that acted (a component, file, command, test, or model) is the grammatical subject.
 - Never write detached meta-commentary about the agent's message ("The response says...", "The review response reports...", "The task reports...", "The agent checked...").
-- Prefer short sentences and scannable lists (\`leadPoints\`, \`rows\`, \`list\`, \`findings\`, \`review\`) over long compound sentences.
+- Prefer short sentences, focused prose sections (\`prose\`), and scannable lists (\`leadPoints\`, \`list\`, \`rows\`, \`findings\`, \`review\`) over long compound sentences or dense tables.
 - Avoid em dashes, actorless passive stubs ("was updated", "is handled"), nonliteral "carries", "instead of", "rather than", "reads as", "leverages", "utilises", "gains", "gated on", meta-openers ("It's worth noting", "Importantly", "Crucially"), and vague container counts ("Two things:", "Three points:").
 - No first-person narration ("I updated..."), throat-clearing, or sign-offs. Never mirror the raw response's heading hierarchy.
 - Preserve concrete specifics, not just conclusions. Condense filler and repetition, never the facts that back a claim: keep every explicit list, parenthetical detail, condition, threshold, trade-off, identifier, and clickable file link from \`response\`, and never replace them with vague umbrellas like "the rest", "some cases", or "existing conventions". Add no facts, checks, or completed work. A proposal stays a proposal; a correction keeps what was withdrawn visible.
 
 Inline formatting in text fields:
-- Use \`code\` for identifiers, commands, flags, values, and literal angle-bracket tokens inside \`rows\`, \`list\`, expanded finding \`detail\`/\`action\`, \`discussion\`, or \`excerpt\`.
+- Use \`code\` for identifiers, commands, flags, values, and literal angle-bracket tokens inside \`prose\`, \`rows\`, \`list\`, expanded finding \`detail\`/\`action\`, \`discussion\`, or \`excerpt\`.
 - Keep the collapsed \`findings\` surface clean: put NO backtick code spans and NO raw \`file:line\` paths in \`verdictHeadline\`, finding \`summary\`, or finding \`glance\`. Put technical identifiers in finding \`detail\` and clickable paths in finding \`sources\`.
 - Use [short label](path) or [short label](path#L10-L20) for inline file links, and [short label](https://...) for web links. Wrap paths containing spaces in angle brackets: [My report](</Users/me/My report.pdf>).
 - Only \`code\` and [label](target) are parsed; do not use bold (**...**), italics, headings, or HTML.
@@ -174,7 +179,8 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
   - "info" (quiet inline note): minor caveats, scope boundaries, local-only or untested environment limits, unverified assumptions, or future follow-up notes worth keeping visible without warning chrome; place after primary and supporting modules.
 - \`comparison\`: compact full-width benchmark or options table (2–${BRIEF_LIMITS.comparisonColumns} columns, 1–${BRIEF_LIMITS.comparisonRows} rows, <= ${BRIEF_TARGETS.comparisonCell} chars/cell). Mark at most one row \`recommended: true\`. Leave \`title\` "" when \`lead\` already introduces the table. Optional \`note\` (<= ${BRIEF_TARGETS.comparisonNote}) states decision boundaries or measurement scope.
 - \`images\`: inline verification screenshot or diagram thumbnail strip for real PNG, JPEG, WebP, or GIF file paths explicitly present in \`response\` (1–${BRIEF_LIMITS.images} items; short plain \`caption\` <= ${BRIEF_TARGETS.imageCaption} chars such as "Dark desktop", "Light desktop", or "Mobile 375px"; optional \`alt\` <= ${BRIEF_TARGETS.imageAlt} chars). Prefer \`images\` over \`links\` for screenshots and diagrams.
-- \`rows\`: two-column key/value list with aligned 1–3 word gutter labels (1–${BRIEF_LIMITS.rowItems} items; optional \`title\`, \`label\` <= ${BRIEF_TARGETS.rowLabel}, \`text\` <= ${BRIEF_TARGETS.rowText}, optional muted \`detail\` <= ${BRIEF_TARGETS.rowDetail}). Ideal for Q&A answers, changes by area, proposed fixes/alternatives, owners/contacts, watcher/routing runs, config/metadata, and concise status facts. Put the headline fact or direct answer in \`text\`, and keep all concrete backing specifics (explicit lists, conditions, trade-offs, identifiers, and clickable file links) across \`text\` and muted \`detail\`.
+- \`prose\`: open structured prose section aligned to the brief's reading measure (optional concise \`title\` <= ${BRIEF_TARGETS.proseTitle} chars hanging in the left margin; 1–${BRIEF_TARGETS.proseBlocks} \`blocks\`, each either \`type: "paragraph"\` with \`text\` <= ${BRIEF_TARGETS.proseParagraph} chars or \`type: "list"\` with \`ordered\` + 1–${BRIEF_LIMITS.proseListItems} \`items\`). Ideal for proposals, recommendations, design explanations, rationale, trade-off analysis, and multi-sentence Q&A answers. Keep paragraphs concise (2–4 sentences each) and use separate \`prose\` modules for distinct topics rather than shoehorning narrative prose into \`rows\`.
+- \`rows\`: compact two-column key/value list with aligned 1–3 word gutter labels (1–${BRIEF_LIMITS.rowItems} items; optional \`title\`, \`label\` <= ${BRIEF_TARGETS.rowLabel}, \`text\` <= ${BRIEF_TARGETS.rowText}, optional brief muted \`detail\` <= ${BRIEF_TARGETS.rowDetail}). Use ONLY for genuinely short, fact-like key/value items (owners/contacts, config/metadata, watcher/routing counts, concise status facts, brief per-area summaries). Never use \`rows\` as a catch-all table for narrative paragraphs, proposals, or multi-sentence explanations (\`prose\` fits those).
 - \`list\`: clean neutral bulleted (\`ordered: false\`) or numbered (\`ordered: true\`) list with no status badges or disclosure chevrons (1–${BRIEF_LIMITS.listItems} items; optional \`title\`, \`text\` <= ${BRIEF_TARGETS.listItemText}, optional muted \`detail\` <= ${BRIEF_TARGETS.listItemDetail}). Ideal for "What changed" / "Shipped" summaries, ordered sequences or walkthroughs, ranked priorities, and neutral takeaways; use muted \`detail\` for concrete specifics, lists, identifiers, or clickable file links that back up the main line. Do not prefix ordered items with numbers.
 - \`findings\`: one self-contained findings module for audits, code reviews, and diagnostics, using \`sections\` (1–${BRIEF_LIMITS.findingSections}), optional \`distributionHigh\`/\`distributionMedium\`/\`distributionLow\` counts (pass -1 to omit the 3px proportional severity hairline), and optional \`appendices\` (1–${BRIEF_LIMITS.findingAppendices} quiet bottom disclosures such as Low findings, Disproved, or Method and limits):
   - Each section takes optional \`title\`, optional \`severity\` (""|"high"|"medium"|"low"), \`ordered\` (true for numbered uniform suggestions such as a PR review), and EITHER flat \`items\` (1–${BRIEF_LIMITS.findingItems}) OR collapsible \`groups\` (1–${BRIEF_LIMITS.findingGroups}, each with \`title\`, crisp 1-line theme \`summary\` <= ${BRIEF_TARGETS.findingGroupSummary} chars, \`collapsed\` true by default, and \`items\`). Keep total findings <= ${BRIEF_LIMITS.findingItemsTotal}.
@@ -192,7 +198,7 @@ Module reference (compose 1–${BRIEF_LIMITS.modules} modules matching what actu
     - \`verificationFlag\` / \`verificationNote\` / \`verificationSummary\` / \`verificationProof\`: exception-only trust signals (e.g. flag "Static proof", "Disputed", or "Rated High by finder", plus optional provenance summary and collapsed proof). Leave empty when nothing deviates from standard confirmation.
 - \`checks\`: ONLY verification commands actually executed during the turn (\`scope: "local"\`) or live CI checks on a PR the user is actively reviewing, approving, or shipping (\`scope: "CI"\`), 1–${BRIEF_LIMITS.checks} items. NEVER list "files I read", "code inspection", "manual review", or historical checks on an already-approved or already-merged PR cited only as background. Use short human names (never a full shell command), set \`passed\`/\`failed\`/\`skipped\` ONLY when numeric test counts were reported (otherwise -1), short \`detail\` (<= ${BRIEF_TARGETS.checkDetail}), and leave \`title\` "" so the folded summary derives from results.
 - \`review\`: numbered review steps on completed turns with review steps (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${BRIEF_LIMITS.reviewItems} items, <= ${BRIEF_TARGETS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
-- \`discussion\`: 1–${BRIEF_TARGETS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_TARGETS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable.
+- \`discussion\`: 1–${BRIEF_TARGETS.discussionParagraphs} calm plain-English paragraphs (<= ${BRIEF_TARGETS.discussionParagraph} chars each) holding secondary nuance, edge cases, future caveats, or verification scope. BB collapses this section by default so the brief stays scannable (put primary explanations in open \`prose\`, not \`discussion\`).
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${BRIEF_LIMITS.links} items).
 - \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
 - \`pull_request\`: collapsible GitHub pull request card provided as task context, rendered in GitHub's PR UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`pullRequestTriggerIncluded\` is NOT true and the user started the thread with a GitHub pull request as task context (for example, a PR review request, CI investigation on a PR, or pasted PR title/description): place it at the front (after \`slack\` if both apply) with \`repository\` (\`owner/repo\`), \`number\`, \`url\`, \`title\`, optional \`state\` ("open"|"draft"|"merged"|"closed"), \`author\`, \`baseBranch\`, \`headBranch\`, \`additions\`/\`deletions\`/\`changedFiles\` (-1 when unknown), \`labels\`, \`createdAt\`, \`body\`, and \`collapsed\` (pass \`false\` to open a primary PR under review or investigation, and \`true\` for a secondary or background reference PR such as an already-merged PR cited for context). When \`pullRequestTriggerIncluded: true\`, Workstreams already prepends the exact GitHub PR card(s) automatically, so omit \`pull_request\` and do not repeat the PR description in an \`excerpt\`. Never emit \`pull_request\` on follow-up turns, and never emit it merely because the thread opened, updated, or attached a PR during its work.
@@ -208,6 +214,19 @@ A step-by-step plan proposed for user approval before any work starts takes \`ki
 Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt or pull_request starts expanded, and [] to omit optional arrays.`;
 
 const BRIEF_MODULE_VARIANTS = [
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "blocks"],
+    properties: {
+      type: { type: "string", const: "prose" },
+      title: { type: "string" },
+      blocks: {
+        type: "array",
+        items: { $ref: "#/$defs/proseBlock" },
+      },
+    },
+  },
   {
     type: "object",
     additionalProperties: false,
@@ -803,6 +822,29 @@ const FINDING_ITEM_SCHEMA = {
   },
 } as const;
 
+const PROSE_BLOCK_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["type", "text", "ordered", "items"],
+  properties: {
+    type: { type: "string", enum: ["paragraph", "list"] },
+    text: { type: "string" },
+    ordered: { type: "boolean" },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["text", "detail"],
+        properties: {
+          text: { type: "string" },
+          detail: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
 /**
  * Flat, non-recursive strict JSON Schema compatible with OpenAI, Anthropic,
  * and Google Gemini structured-output compilers.
@@ -819,6 +861,7 @@ const OUTPUT_SCHEMA: Record<string, unknown> = {
   $defs: {
     brief: BRIEF_SCHEMA,
     plan: PLAN_SCHEMA,
+    proseBlock: PROSE_BLOCK_SCHEMA,
     findingItem: FINDING_ITEM_SCHEMA,
     findingBlock: FINDING_BLOCK_SCHEMA,
   },
@@ -1294,6 +1337,86 @@ function normalizeBriefModule(
   const m = raw as Record<string, unknown>;
   const parse = (s: string) => parseRichTextWithPrs(s, knownPullRequests);
   switch (m.type) {
+    case "prose": {
+      const title = optString(m.title);
+      const blocks = Array.isArray(m.blocks)
+        ? m.blocks
+            .map((rawBlock): ProseBlock | unknown | null => {
+              if (
+                !rawBlock ||
+                typeof rawBlock !== "object" ||
+                Array.isArray(rawBlock)
+              )
+                return rawBlock;
+              const b = rawBlock as Record<string, unknown>;
+              if (b.type === "paragraph") {
+                const text = optString(b.text);
+                return text ? { type: "paragraph", text: parse(text) } : null;
+              }
+              if (b.type === "list") {
+                const ordered = b.ordered === true;
+                const items = Array.isArray(b.items)
+                  ? b.items
+                      .filter(
+                        (entry) =>
+                          !(typeof entry === "string" && entry.trim() === "") &&
+                          !(
+                            entry &&
+                            typeof entry === "object" &&
+                            !Array.isArray(entry) &&
+                            typeof (entry as Record<string, unknown>).text ===
+                              "string" &&
+                            (
+                              (entry as Record<string, unknown>).text as string
+                            ).trim() === ""
+                          ),
+                      )
+                      .map((entry): ListItem | unknown => {
+                        if (typeof entry === "string") {
+                          const rawText = ordered
+                            ? entry.replace(/^\s*\d+[.)]\s+/, "")
+                            : entry;
+                          return parse(rawText);
+                        }
+                        if (
+                          !entry ||
+                          typeof entry !== "object" ||
+                          Array.isArray(entry)
+                        )
+                          return entry;
+                        const obj = entry as Record<string, unknown>;
+                        const rawText =
+                          typeof obj.text === "string"
+                            ? ordered
+                              ? obj.text.replace(/^\s*\d+[.)]\s+/, "")
+                              : obj.text
+                            : obj.text;
+                        const detail = optString(obj.detail);
+                        const text =
+                          typeof rawText === "string"
+                            ? parse(rawText)
+                            : rawText;
+                        return detail ? { text, detail: parse(detail) } : text;
+                      })
+                  : b.items;
+                if (Array.isArray(items) && items.length === 0) return null;
+                return {
+                  type: "list",
+                  ...(ordered ? { ordered: true } : {}),
+                  items,
+                };
+              }
+              return rawBlock;
+            })
+            .filter((entry): entry is ProseBlock | unknown => entry !== null)
+        : m.blocks;
+      if (Array.isArray(blocks) && blocks.length === 0) return null;
+      return {
+        type: "prose",
+        ...(title ? { title: parse(title) } : {}),
+        blocks,
+      };
+    }
     case "rows": {
       const title = optString(m.title);
       const items = Array.isArray(m.items)

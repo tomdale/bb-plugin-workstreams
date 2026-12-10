@@ -229,4 +229,56 @@ describe("extractBriefCommitPlacement", () => {
     ]);
     expect(placement.all).toHaveLength(2);
   });
+
+  it("extracts referenced files and commit placements from prose paragraphs and lists", () => {
+    const doc: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Consolidated webhook verification" },
+      modules: [
+        {
+          type: "prose",
+          title: "Scope",
+          blocks: [
+            {
+              type: "paragraph",
+              text: [
+                "Commit 1a2b3c4d updates ",
+                { file: "src/webhooks/verify.ts", label: "verify.ts" },
+                ".",
+              ],
+            },
+            {
+              type: "list",
+              items: [
+                {
+                  text: [
+                    "Commit 5e6f7a8b updates ",
+                    { file: "src/routes/replay.ts", label: "replay.ts" },
+                    ".",
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const ctx = extractBriefDiffContext(doc, "/repo");
+    expect(ctx.commitShas).toEqual(["1a2b3c4d", "5e6f7a8b"]);
+    expect(ctx.referencedFiles).toEqual([
+      "src/webhooks/verify.ts",
+      "src/routes/replay.ts",
+    ]);
+
+    const placement = extractBriefCommitPlacement(doc);
+    expect(placement.byItem.get("modules[0].blocks[0]")).toEqual([
+      { sha: "1a2b3c4d" },
+    ]);
+    expect(placement.byItem.get("modules[0].blocks[1].items[0]")).toEqual([
+      { sha: "5e6f7a8b" },
+    ]);
+    expect(placement.trailing).toEqual([]);
+  });
 });

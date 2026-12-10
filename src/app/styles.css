@@ -1927,6 +1927,17 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-brief] .ws-brief-spine {
   margin-left: var(--ws-brief-axis);
 }
+[data-ws-brief] .ws-brief-prose-titled {
+  display: grid;
+  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
+  column-gap: var(--ws-brief-gap);
+  align-items: baseline;
+}
+[data-ws-brief] .ws-brief-prose-title {
+  text-align: end;
+  overflow-wrap: normal;
+  word-break: normal;
+}
 .ws-brief-review-head {
   margin-bottom: var(--ws-space-2-5);
 }
@@ -2063,6 +2074,13 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
   [data-ws-brief] .ws-brief-head-rule {
     display: none;
+  }
+  [data-ws-brief] .ws-brief-prose-titled {
+    display: block;
+  }
+  [data-ws-brief] .ws-brief-prose-title {
+    margin-bottom: var(--ws-space-1-5);
+    text-align: start;
   }
   .ws-brief-review-head {
     margin-bottom: 0;

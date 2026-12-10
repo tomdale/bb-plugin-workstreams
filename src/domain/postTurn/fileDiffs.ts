@@ -218,6 +218,20 @@ export function extractRichTextCommitShas(
 
 function visitModuleShas(mod: BriefModule, out: string[], seen: Set<string>) {
   switch (mod.type) {
+    case "prose":
+      visitRichTextShas(mod.title, out, seen);
+      for (const block of mod.blocks) {
+        if (block.type === "paragraph") {
+          visitRichTextShas(block.text, out, seen);
+        } else {
+          for (const item of block.items) {
+            const parts = listItemParts(item);
+            visitRichTextShas(parts.text, out, seen);
+            visitRichTextShas(parts.detail, out, seen);
+          }
+        }
+      }
+      break;
     case "rows":
       visitRichTextShas(mod.title, out, seen);
       for (const item of mod.items) {
@@ -394,6 +408,33 @@ export function extractBriefDiffContext(
           seenFiles,
         );
       }
+    } else if (mod.type === "prose") {
+      for (const block of mod.blocks) {
+        if (block.type === "paragraph") {
+          visitRichTextFiles(
+            block.text,
+            workspaceRoot,
+            referencedFiles,
+            seenFiles,
+          );
+        } else {
+          for (const item of block.items) {
+            const parts = listItemParts(item);
+            visitRichTextFiles(
+              parts.text,
+              workspaceRoot,
+              referencedFiles,
+              seenFiles,
+            );
+            visitRichTextFiles(
+              parts.detail,
+              workspaceRoot,
+              referencedFiles,
+              seenFiles,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -563,6 +604,20 @@ export type BriefCommitPlacement = {
 
 function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
   switch (mod.type) {
+    case "prose":
+      visitRichTextCommitRefs(mod.title, out);
+      for (const block of mod.blocks) {
+        if (block.type === "paragraph") {
+          visitRichTextCommitRefs(block.text, out);
+        } else {
+          for (const item of block.items) {
+            const parts = listItemParts(item);
+            visitRichTextCommitRefs(parts.text, out);
+            visitRichTextCommitRefs(parts.detail, out);
+          }
+        }
+      }
+      break;
     case "rows":
       visitRichTextCommitRefs(mod.title, out);
       for (const item of mod.items) {
@@ -726,6 +781,32 @@ export function extractBriefCommitPlacement(
             itemCandidates.push({
               key: `modules[${modIndex}].items[${itemIndex}]`,
               refs,
+            });
+          }
+        });
+      } else if (mod.type === "prose") {
+        mod.blocks.forEach((block, blockIndex) => {
+          if (block.type === "paragraph") {
+            const refs = extractRichTextCommitRefs([block.text]);
+            if (refs.length > 0) {
+              itemCandidates.push({
+                key: `modules[${modIndex}].blocks[${blockIndex}]`,
+                refs,
+              });
+            }
+          } else {
+            block.items.forEach((item, itemIndex) => {
+              const parts = listItemParts(item);
+              const refs = extractRichTextCommitRefs([
+                parts.text,
+                parts.detail,
+              ]);
+              if (refs.length > 0) {
+                itemCandidates.push({
+                  key: `modules[${modIndex}].blocks[${blockIndex}].items[${itemIndex}]`,
+                  refs,
+                });
+              }
             });
           }
         });

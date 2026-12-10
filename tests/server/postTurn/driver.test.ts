@@ -1698,4 +1698,111 @@ describe("runPresentation", () => {
       items: [["Request changes on ", canonicalSpan, "."]],
     });
   });
+
+  it("normalizes structured prose modules, strips empty blocks and list prefixes, and canonicalizes PR mentions", async () => {
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Proposal",
+        verdictHeadline: "Consolidate webhook verification into one backend PR",
+        lead: "One authoritative backend PR avoids overlapping edits.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "prose",
+            title: "Why consolidate",
+            blocks: [
+              {
+                type: "paragraph",
+                text: "All patches edit `verify.ts` alongside PR #3215.",
+                ordered: false,
+                items: [],
+              },
+              {
+                type: "paragraph",
+                text: "   ",
+                ordered: false,
+                items: [],
+              },
+              {
+                type: "list",
+                text: "",
+                ordered: true,
+                items: [
+                  {
+                    text: "1. First step",
+                    detail: "Keep `300s` replay window.",
+                  },
+                  { text: "   ", detail: "Ignored empty item" },
+                  { text: "2. Second step", detail: "" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "prose",
+            title: "Empty module",
+            blocks: [
+              { type: "paragraph", text: "   ", ordered: false, items: [] },
+            ],
+          },
+        ],
+      },
+    };
+    const { model } = scripted([{ text: JSON.stringify(envelope) }]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        pullRequests: [
+          {
+            url: "https://github.com/acme/service/pull/3215",
+            ref: "acme/service#3215",
+            title: "Verify webhook signatures centrally",
+            status: "ready",
+            draft: false,
+          },
+        ],
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+      throw new Error("expected brief document");
+    }
+    expect(outcome.document.modules).toEqual([
+      {
+        type: "prose",
+        title: "Why consolidate",
+        blocks: [
+          {
+            type: "paragraph",
+            text: [
+              "All patches edit ",
+              { code: "verify.ts" },
+              " alongside ",
+              {
+                url: "https://github.com/acme/service/pull/3215",
+                label: "acme/service#3215",
+              },
+              ".",
+            ],
+          },
+          {
+            type: "list",
+            ordered: true,
+            items: [
+              {
+                text: "First step",
+                detail: ["Keep ", { code: "300s" }, " replay window."],
+              },
+              "Second step",
+            ],
+          },
+        ],
+      },
+    ]);
+  });
 });

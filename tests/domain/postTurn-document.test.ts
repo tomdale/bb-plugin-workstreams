@@ -1747,4 +1747,90 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates structured prose brief modules, formats documentText, and enforces prose limits", () => {
+    const brief: BriefDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Proposal",
+        headline: "Consolidate webhook signature fixes into one backend PR",
+      },
+      lead: "One backend PR closes the overlapping handler edits while a thin proxy change preserves raw bytes.",
+      modules: [
+        {
+          type: "prose",
+          title: "Why consolidate",
+          blocks: [
+            {
+              type: "paragraph",
+              text: [
+                "All three PRs modify ",
+                { code: "services/webhooks/src/verify.ts" },
+                ".",
+              ],
+            },
+            {
+              type: "list",
+              ordered: true,
+              items: [
+                {
+                  text: "Fold overlapping PRs",
+                  detail: "Close #410 and #415 as superseded.",
+                },
+                "Keep the retry helper separate.",
+              ],
+            },
+          ],
+        },
+        {
+          type: "prose",
+          blocks: [
+            {
+              type: "paragraph",
+              text: "Nothing has been edited on GitHub yet.",
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("Why consolidate");
+    expect(text).toContain(
+      "All three PRs modify `services/webhooks/src/verify.ts`.",
+    );
+    expect(text).toContain(
+      "1. Fold overlapping PRs\n   Close #410 and #415 as superseded.",
+    );
+    expect(text).toContain("2. Keep the retry helper separate.");
+    expect(text).toContain("Nothing has been edited on GitHub yet.");
+
+    const tooLong = issuesOf({
+      ...brief,
+      modules: [
+        {
+          type: "prose",
+          title: "t".repeat(BRIEF_LIMITS.proseTitle + 1),
+          blocks: [
+            {
+              type: "paragraph",
+              text: "p".repeat(BRIEF_LIMITS.proseParagraph + 1),
+            },
+          ],
+        },
+      ],
+    });
+    expect(tooLong.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining(["modules[0].title", "modules[0].blocks[0].text"]),
+    );
+
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [{ type: "prose", blocks: [] }],
+      }).ok,
+    ).toBe(false);
+  });
 });

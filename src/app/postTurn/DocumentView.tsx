@@ -1284,6 +1284,118 @@ function ListModule({
   );
 }
 
+function ProseModule({
+  mod,
+  path,
+}: {
+  mod: Extract<BriefModule, { type: "prose" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-prose=""
+      data-brief-gutter={mod.title ? "" : undefined}
+      className={`ws-brief-prose min-w-0${mod.title ? " ws-brief-prose-titled" : ""}`}
+    >
+      {mod.title ? (
+        <h4 className="ws-brief-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </h4>
+      ) : null}
+      <div className="ws-brief-prose-body flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-3 text-foreground">
+        {mod.blocks.map((entry, bIdx) => {
+          const blockPath = `${path}.blocks[${bIdx}]`;
+          if (entry.type === "paragraph") {
+            const mentionIndices = interactions?.wrapRowDiff
+              ? firstFileMentionIndices([entry.text])
+              : null;
+            const body = (
+              <>
+                <p className="ws-t-body m-0 [text-wrap:pretty]">
+                  <Rich
+                    text={entry.text}
+                    diffSpanIndices={mentionIndices?.[0]}
+                  />
+                </p>
+                <RowDiffPanels />
+                {interactions?.commitDisclosure?.(blockPath)}
+              </>
+            );
+            return (
+              <div key={bIdx} {...{ [PATH]: blockPath }} className="min-w-0">
+                {wrapWithRowDiff(interactions, [entry.text], body)}
+              </div>
+            );
+          }
+          const List = entry.ordered ? "ol" : "ul";
+          return (
+            <List
+              key={bIdx}
+              {...{ [PATH]: blockPath }}
+              className={`m-0 space-y-1.5 pl-4 text-foreground marker:text-muted-foreground ${
+                entry.ordered ? "list-decimal marker:tabular-nums" : "list-disc"
+              }`}
+            >
+              {entry.items.map((item, i) => {
+                const parts = listItemParts(item);
+                const primary = entry.ordered
+                  ? stripLeadingNumber(parts.text)
+                  : parts.text;
+                const mentionIndices = interactions?.wrapRowDiff
+                  ? firstFileMentionIndices([primary, parts.detail])
+                  : null;
+                const itemPath = `${blockPath}.items[${i}]`;
+                const body = (
+                  <>
+                    {parts.detail ? (
+                      <span className="font-medium text-foreground">
+                        <Rich
+                          text={primary}
+                          diffSpanIndices={mentionIndices?.[0]}
+                        />
+                      </span>
+                    ) : (
+                      <Rich
+                        text={primary}
+                        diffSpanIndices={mentionIndices?.[0]}
+                      />
+                    )}
+                    {parts.detail ? (
+                      <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                        <Rich
+                          text={parts.detail}
+                          diffSpanIndices={mentionIndices?.[1]}
+                        />
+                      </div>
+                    ) : null}
+                    <RowDiffPanels />
+                    {interactions?.commitDisclosure?.(itemPath)}
+                  </>
+                );
+                return (
+                  <li
+                    key={i}
+                    {...{ [PATH]: itemPath }}
+                    className="ws-t-body [text-wrap:pretty]"
+                  >
+                    {wrapWithRowDiff(
+                      interactions,
+                      [primary, parts.detail],
+                      body,
+                    )}
+                  </li>
+                );
+              })}
+            </List>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 type FindingRailMode = "id" | "kind" | "num" | "none";
 
 function resolveFindingRail(
@@ -3780,6 +3892,8 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
       {modules.map((mod, i) => {
         const at = `modules[${i}]`;
         switch (mod.type) {
+          case "prose":
+            return <ProseModule key={i} mod={mod} path={at} />;
           case "rows":
             return <Rows key={i} block={mod} path={at} />;
           case "list":

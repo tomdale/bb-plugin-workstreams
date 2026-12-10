@@ -83,6 +83,20 @@ function moduleVisibleText(mod: BriefModule): string {
           ),
         ),
       ].join(" ");
+    case "prose":
+      return [
+        mod.title ? richTextWithTargets(mod.title) : "",
+        ...mod.blocks.map((block) =>
+          block.type === "paragraph"
+            ? richTextWithTargets(block.text)
+            : block.items
+                .map((item) => {
+                  const parts = listItemParts(item);
+                  return `${richTextWithTargets(parts.text)} ${parts.detail ? richTextWithTargets(parts.detail) : ""}`;
+                })
+                .join(" "),
+        ),
+      ].join(" ");
     case "rows":
       return [
         mod.title ? richTextWithTargets(mod.title) : "",
@@ -325,12 +339,12 @@ function checkBrief(
 
   if (exp.walkthroughBeforeFindings) {
     const walkthroughIdx = nonSlack.findIndex(
-      (m) => m.type === "rows" || m.type === "list",
+      (m) => m.type === "prose" || m.type === "rows" || m.type === "list",
     );
     const findingsIdx = nonSlack.findIndex((m) => m.type === "findings");
     if (walkthroughIdx < 0) {
       problems.push(
-        `Expected a PR walkthrough module (rows or list) before findings, found none (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
+        `Expected a PR walkthrough module (prose, rows, or list) before findings, found none (modules: ${nonSlack.map((m) => m.type).join(", ")})`,
       );
     } else if (findingsIdx < 0) {
       problems.push(
