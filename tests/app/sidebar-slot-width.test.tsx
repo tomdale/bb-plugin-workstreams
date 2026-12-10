@@ -218,7 +218,7 @@ describe.skipIf(browserUnavailable)("slot geometry in the browser", () => {
       ]);
       expect(measured.map((r) => r.slot)).toEqual([8, 8, 8]);
       expect(new Set(measured.map((r) => r.titleLeft)).size).toBe(1);
-      const dot = measured[0]!;
+      const dot = measured.find((r) => r.title === "needs")!;
       expect(dot.markOffset).toBeCloseTo(0, 1);
       // A dot used to sit 9.5px from its title, centered in a 14px slot.
       expect(dot.gap).toBeLessThan(8);

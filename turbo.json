@@ -15,7 +15,7 @@
       "outputs": ["gallery/dist/**"]
     },
     "test": {
-      "tags": ["ci", "ci:cpus:8", "ci:os:ubuntu"],
+      "tags": ["ci", "ci:cpus:16", "ci:os:ubuntu"],
       "passThroughEnv": ["CI", "CHROME_PATH", "PLAYWRIGHT_BROWSERS_PATH"]
     },
     "stream-deck:typecheck": {
