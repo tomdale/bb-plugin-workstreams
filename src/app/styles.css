@@ -85,31 +85,51 @@
   display: flex;
 }
 
-/* Multi-line hover timestamps overlay Line 1's right edge with a fade mask so
-   the title and right-aligned workstream label stay stationary on hover. */
-.ws-row-floating-time {
+/* Hover-revealed metadata (timestamps on Line 1, plus action buttons on
+   compact 1-line rows) overlays the row's right edge with a fade mask so
+   the title, workstream label, and pull request badge stay stationary. */
+.ws-row-floating-time,
+.ws-row-compact-overlay {
   position: absolute;
   right: 0;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 2;
+  z-index: 3;
+}
+.ws-row-compact-overlay {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 @media not (pointer: coarse) {
   .ws-row:is(:hover, :has(:focus-visible), :has([data-state="open"]))
     .ws-row-title-hover-mask {
-    /* slop-ok: 1 user requested hover timestamp overlay with gradual edge fade */
+    /* slop-ok: 1 user requested hover metadata overlay with gradual edge fade */
     -webkit-mask-image: linear-gradient(
       to right,
-      black calc(100% - 62px),
-      color-mix(in oklab, black 45%, transparent) calc(100% - 40px),
-      transparent calc(100% - 24px)
+      black calc(100% - var(--ws-overlay-mask, 62px)),
+      color-mix(in oklab, black 45%, transparent)
+        calc(100% - var(--ws-overlay-mask-mid, 40px)),
+      transparent calc(100% - var(--ws-overlay-mask-edge, 24px))
     );
     mask-image: linear-gradient(
       to right,
-      black calc(100% - 62px),
-      color-mix(in oklab, black 45%, transparent) calc(100% - 40px),
-      transparent calc(100% - 24px)
+      black calc(100% - var(--ws-overlay-mask, 62px)),
+      color-mix(in oklab, black 45%, transparent)
+        calc(100% - var(--ws-overlay-mask-mid, 40px)),
+      transparent calc(100% - var(--ws-overlay-mask-edge, 24px))
     );
+  }
+  /* On compact 1-line rows with actions, fade always-on trailing time out in
+     place behind the floating action overlay so a long age or wake label never
+     ghosts beside a single button. */
+  .ws-row[data-has-actions]:is(
+      :hover,
+      :has(:focus-visible),
+      :has([data-state="open"])
+    )
+    .ws-row-compact-time {
+    opacity: 0;
   }
 }
 
@@ -122,9 +142,9 @@
 :where(.group\/row):has([data-state="open"]) .ws-row-actions {
   margin-left: 0;
 }
-/* Multi-line rows place hover actions on the bottom right of the description
-   row as a floating overlay beside the clickable pull request badge, so
-   revealing them never reflows the row or shifts the badge. */
+/* Thread rows float hover actions as an overlay beside the stationary pull
+   request badge (bottom right of the description on multi-line rows, inline
+   right edge on compact rows) so revealing them never reflows the row. */
 .ws-row-floating-actions {
   position: absolute;
   right: -2px;
@@ -135,7 +155,14 @@
   pointer-events: none;
   transition: opacity 90ms ease-out;
 }
-.ws-row-floating-actions .ws-row-hover-action {
+.ws-row-compact-overlay .ws-row-actions {
+  margin-left: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease-out;
+}
+.ws-row-floating-actions .ws-row-hover-action,
+.ws-row-compact-overlay .ws-row-hover-action {
   max-width: none;
   opacity: 1;
 }
@@ -144,7 +171,14 @@
     :has(:focus-visible),
     :has([data-state="open"])
   )
-  .ws-row-floating-actions {
+  .ws-row-floating-actions,
+.ws-row[data-has-actions]:is(
+    :hover,
+    :has(:focus-visible),
+    :has([data-state="open"])
+  )
+  .ws-row-compact-overlay
+  .ws-row-actions {
   opacity: 1;
   pointer-events: auto;
 }
@@ -184,26 +218,22 @@
   }
 }
 @media (pointer: coarse) {
-  .ws-row-floating-actions {
+  .ws-row-floating-actions,
+  .ws-row-compact-overlay .ws-row-actions {
     display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ws-row-floating-actions {
+  .ws-row-floating-actions,
+  .ws-row-compact-overlay .ws-row-actions {
     transition: none;
   }
 }
 
-/* BB mounts a hidden metadata root even when no badge has content. On
-   one-line rows, hover actions replace the trailing details; multi-line rows
-   keep Line 2's details (including the clickable PR badge) visible. */
+/* BB mounts a hidden metadata root even when no badge has content. */
 .ws-row-details:has(
   > [data-thread-row-metadata]:not([data-has-items]):only-child
-),
-:where(.group\/row:not([data-multiline])):has(:focus-visible)
-  .ws-row-details:not(:has(:focus-visible)),
-:where(.group\/row:not([data-multiline])):has([data-state="open"])
-  .ws-row-details {
+) {
   display: none;
 }
 :where(.group\/replies):has(:focus-visible) .ws-edit-hint {

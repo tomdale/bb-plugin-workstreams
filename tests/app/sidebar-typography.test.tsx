@@ -878,5 +878,206 @@ describe.skipIf(browserUnavailable)(
         expect(measured.wsText).toBe("pi");
       },
     );
+
+    browserTest(
+      "overlays hover metadata on compact 1-line rows without shifting title, workstream, or PR badge",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const pr = trackedPullRequest({
+          id: "pr_102",
+          number: 102,
+          status: "merged",
+          links: [link("compact-overlay")],
+        });
+        for (const placement of ["archived", "pinned"] as const) {
+          const thread = sidebarThread("compact-overlay", {
+            title: "Reviewing compact review replay",
+            isArchived: placement === "archived",
+            latestAttentionAt: Date.now() - 24 * 60 * 60 * 1000,
+          });
+          const slot = renderSlot(
+            { component: Row },
+            {
+              thread,
+              depth: 0,
+              active: false,
+              placement,
+              work: { kind: "none" },
+              workstream: {
+                name: "Vercel Agent › Code Review",
+                color: { hue: 28, level: 0 },
+                prefixColor: { hue: 28, level: 0 },
+              },
+              multiline: false,
+              onNavigate: () => undefined,
+            },
+            {
+              sidebarThreads: {
+                status: "ready",
+                threads: [thread],
+                sections: [],
+                projects: [],
+              },
+              rpc: {
+                prefs: () => ({
+                  prefs: {
+                    sidebar: { timestamps: "hover", showPullRequests: true },
+                  },
+                }),
+                pullRequests: () => ({ items: [pr] }),
+              } as never,
+            },
+          );
+          await waitFor(() => {
+            expect(
+              slot.container
+                .querySelector("[data-timestamp]")
+                ?.getAttribute("data-timestamp"),
+            ).toBe("hover");
+            expect(
+              slot.container.querySelector("[data-pr-badge]"),
+            ).not.toBeNull();
+          });
+          await page.setContent(
+            `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 300px; }</style>${slot.container.innerHTML}`,
+          );
+          slot.lifecycle.unmount();
+
+          const measure = () =>
+            page.evaluate(() => {
+              const row = document.querySelector(".ws-row")!;
+              const title = row
+                .querySelector(".ws-text-thread")!
+                .getBoundingClientRect();
+              const ws = row
+                .querySelector(".ws-row-workstream")!
+                .getBoundingClientRect();
+              const badge = row
+                .querySelector("[data-pr-badge]")!
+                .getBoundingClientRect();
+              const age = row.querySelector("[data-timestamp]") as HTMLElement;
+              const ageRect = age.getBoundingClientRect();
+              const actions = row.querySelector(
+                ".ws-row-actions",
+              ) as HTMLElement | null;
+              const mask = row.querySelector(
+                ".ws-row-title-hover-mask",
+              ) as HTMLElement;
+              const maskImage =
+                getComputedStyle(mask).webkitMaskImage ||
+                getComputedStyle(mask).maskImage;
+              return {
+                height: row.getBoundingClientRect().height,
+                titleWidth: title.width,
+                wsLeft: ws.left,
+                wsRight: ws.right,
+                badgeLeft: badge.left,
+                badgeRight: badge.right,
+                ageVisible: getComputedStyle(age).display !== "none",
+                ageRight: ageRect.right,
+                actionsOpacity: actions
+                  ? getComputedStyle(actions).opacity
+                  : null,
+                masked: maskImage !== "none" && maskImage !== "",
+              };
+            });
+
+          await page.mouse.move(0, 500);
+          const rest = await measure();
+          expect(rest.height).toBe(24);
+          expect(rest.ageVisible).toBe(false);
+          expect(rest.masked).toBe(false);
+          if (placement === "pinned") expect(rest.actionsOpacity).toBe("0");
+
+          await page.locator(".ws-row").hover();
+          const hovered = await measure();
+          expect(hovered.height).toBe(24);
+          expect(hovered.ageVisible).toBe(true);
+          expect(hovered.masked).toBe(true);
+          if (placement === "pinned") expect(hovered.actionsOpacity).toBe("1");
+          // Hover overlay never shifts title, workstream label, or PR badge.
+          expect(hovered.titleWidth).toBe(rest.titleWidth);
+          expect(hovered.wsLeft).toBe(rest.wsLeft);
+          expect(hovered.wsRight).toBe(rest.wsRight);
+          expect(hovered.badgeLeft).toBe(rest.badgeLeft);
+          expect(hovered.badgeRight).toBe(rest.badgeRight);
+          expect(hovered.ageRight).toBeLessThanOrEqual(hovered.badgeLeft);
+        }
+      },
+    );
+
+    browserTest(
+      "shows only wake time on compact snoozed rows and fades it under hover actions without reflow",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const thread = sidebarThread("snoozed-compact", {
+          title: "Follow up on launch checklist",
+          latestAttentionAt: Date.now() - 2 * 60 * 60 * 1000,
+        });
+        const slot = renderSlot(
+          { component: Row },
+          {
+            thread,
+            depth: 0,
+            active: false,
+            placement: "snoozed",
+            context: "9am",
+            work: { kind: "none" },
+            multiline: false,
+            onNavigate: () => undefined,
+          },
+          {
+            sidebarThreads: {
+              status: "ready",
+              threads: [thread],
+              sections: [],
+              projects: [],
+            },
+            rpc: {
+              prefs: () => ({
+                prefs: { sidebar: { timestamps: "show" } },
+              }),
+            } as never,
+          },
+        );
+        await waitFor(() =>
+          expect(slot.container.textContent).toContain("9am"),
+        );
+        // Wake time replaces age instead of rendering both.
+        expect(slot.container.querySelector("[data-timestamp]")).toBeNull();
+        await page.setContent(
+          `<style>${theme}${utilities}${pluginStyles} * { box-sizing: border-box; } button { padding: 0; border: 0; } .ws-row { width: 280px; }</style>${slot.container.innerHTML}`,
+        );
+        slot.lifecycle.unmount();
+
+        const measure = () =>
+          page.evaluate(() => {
+            const row = document.querySelector(".ws-row")!;
+            const title = row
+              .querySelector(".ws-text-thread")!
+              .getBoundingClientRect();
+            const wake = row.querySelector(
+              ".ws-row-compact-time",
+            ) as HTMLElement;
+            const actions = row.querySelector(".ws-row-actions") as HTMLElement;
+            return {
+              titleWidth: title.width,
+              wakeOpacity: getComputedStyle(wake).opacity,
+              actionsOpacity: getComputedStyle(actions).opacity,
+            };
+          });
+
+        await page.mouse.move(0, 500);
+        const rest = await measure();
+        expect(rest.wakeOpacity).toBe("1");
+        expect(rest.actionsOpacity).toBe("0");
+
+        await page.locator(".ws-row").hover();
+        const hovered = await measure();
+        expect(hovered.titleWidth).toBe(rest.titleWidth);
+        expect(hovered.wakeOpacity).toBe("0");
+        expect(hovered.actionsOpacity).toBe("1");
+      },
+    );
   },
 );

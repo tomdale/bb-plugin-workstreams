@@ -232,6 +232,12 @@ export function Row({
       } as CSSProperties)
     : undefined;
 
+  const hoverTimestamp = !(isSnoozed && context) && timestamp?.mode === "hover";
+  const hasCompactOverlay = !isMultiline && (hoverTimestamp || hasActions);
+  const compactOverlayWidth = hasActions
+    ? actionCount * 20 + (hoverTimestamp ? 26 : 0)
+    : 0;
+
   const rowStyle: CSSProperties = {
     paddingLeft,
     ...slotVars,
@@ -240,6 +246,13 @@ export function Row({
       ? ({
           "--ws-actions-mask": `${actionCount * 20 + 14}px`,
           "--ws-actions-mask-edge": `${actionCount * 20 + 2}px`,
+        } as CSSProperties)
+      : undefined),
+    ...(!isMultiline && hasActions
+      ? ({
+          "--ws-overlay-mask": `${compactOverlayWidth + 30}px`,
+          "--ws-overlay-mask-mid": `${compactOverlayWidth + 14}px`,
+          "--ws-overlay-mask-edge": `${compactOverlayWidth + 2}px`,
         } as CSSProperties)
       : undefined),
   };
@@ -291,10 +304,7 @@ export function Row({
 
   const hoverActionsEl = hasActions ? (
     <RowActions
-      className={cn(
-        "ws-row-aside pointer-events-auto",
-        isMultiline && "ws-row-floating-actions",
-      )}
+      className={cn("ws-row-aside", isMultiline && "ws-row-floating-actions")}
     >
       {showPinAction ? (
         <HoverAction
@@ -327,7 +337,6 @@ export function Row({
       className={cn(
         "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[45%] shrink-0 items-center gap-1.5 text-[11px] leading-[14px] tabular-nums text-muted-foreground/70 empty:hidden",
         isMultiline && "h-4",
-        !isMultiline && hasActions && "group-hover/row:hidden",
       )}
       onClick={(event) => {
         if (
@@ -396,23 +405,31 @@ export function Row({
   const workstreamFitClass =
     workstream && workstream.name.length <= 12 ? "shrink-0" : "min-w-14";
 
-  // Right-aligned age (or snoozed wake time) for multi-line rows. Hover-only
-  // timestamps float over Line 1's right edge with a fade mask instead of
-  // shifting the workstream label on hover.
-  const hoverTimestamp = !(isSnoozed && context) && timestamp?.mode === "hover";
-  const trailingTimeEl =
-    isSnoozed && context ? (
-      <span className="ml-auto shrink-0 text-[11px] font-normal leading-[14px] tabular-nums text-muted-foreground/70">
-        {context}
-      </span>
-    ) : timestamp && !hoverTimestamp ? (
-      <span
-        data-timestamp={timestamp.mode}
-        className="ml-auto shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
-      >
-        {timestamp.text}
-      </span>
-    ) : null;
+  const inlineContext = !workstream && !isSnoozed && context ? context : null;
+  // Right-aligned age (or snoozed wake time). Hover-only timestamps overlay
+  // the row's right edge with a fade mask instead of shifting the title or
+  // workstream label on hover.
+  const trailingTimeContent =
+    isSnoozed && context
+      ? { text: context, mode: undefined, leading: "leading-[14px]" }
+      : timestamp && !hoverTimestamp
+        ? {
+            text: timestamp.text,
+            mode: timestamp.mode,
+            leading: "leading-none",
+          }
+        : null;
+  const trailingTimeEl = trailingTimeContent ? (
+    <span
+      data-timestamp={trailingTimeContent.mode}
+      className={cn(
+        "ml-auto shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70",
+        trailingTimeContent.leading,
+      )}
+    >
+      {trailingTimeContent.text}
+    </span>
+  ) : null;
 
   if (isMultiline) {
     // Multi-line row:
@@ -553,41 +570,64 @@ export function Row({
       {pinBadgeEl}
       {statusSlotEl}
       <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          {titleEl}
-          {workstream ? (
-            <span
-              className={cn(
-                "ws-row-workstream ml-auto flex self-center items-center justify-end",
-                workstreamFitClass,
-              )}
-              style={workstreamColorStyle(workstream.color) as CSSProperties}
-            >
-              <WorkstreamName
-                name={workstream.name}
-                prefixColor={workstream.prefixColor}
-                accent
-                showSeparator
-                className="min-w-0 text-[11px] font-medium leading-tight"
-              />
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <span
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2",
+              hasCompactOverlay && "ws-row-title-hover-mask",
+            )}
+          >
+            {titleEl}
+            {workstream ? (
+              <span
+                className={cn(
+                  "ws-row-workstream ml-auto flex items-center justify-end",
+                  workstreamFitClass,
+                )}
+                style={workstreamColorStyle(workstream.color) as CSSProperties}
+              >
+                <WorkstreamName
+                  name={workstream.name}
+                  prefixColor={workstream.prefixColor}
+                  accent
+                  showSeparator
+                  className="min-w-0 text-[11px] font-medium leading-tight"
+                />
+              </span>
+            ) : null}
+            {inlineContext ? (
+              <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
+                {inlineContext}
+              </span>
+            ) : null}
+            {trailingTimeContent ? (
+              <span
+                data-timestamp={trailingTimeContent.mode}
+                className={cn(
+                  "ws-row-compact-time shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70",
+                  !workstream && !inlineContext && "ml-auto",
+                  trailingTimeContent.leading,
+                )}
+              >
+                {trailingTimeContent.text}
+              </span>
+            ) : null}
+          </span>
+          {hasCompactOverlay ? (
+            <span className="ws-row-compact-overlay pointer-events-none">
+              {hoverTimestamp && timestamp ? (
+                <span
+                  data-timestamp="hover"
+                  className="text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
+                >
+                  {timestamp.text}
+                </span>
+              ) : null}
+              {hoverActionsEl}
             </span>
           ) : null}
-          {context && (isSnoozed || !workstream) ? (
-            <span className="block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
-              {context}
-            </span>
-          ) : null}
-          {timestamp ? (
-            <span
-              data-timestamp={timestamp.mode}
-              className="flex shrink-0 text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
-            >
-              {timestamp.text}
-            </span>
-          ) : null}
-        </span>
+        </div>
         {detailsEl}
-        {hoverActionsEl}
         {shortcutEl}
       </span>
     </div>
