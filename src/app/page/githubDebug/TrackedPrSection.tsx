@@ -266,7 +266,7 @@ function TrackedPrRow({
             <span className="min-w-0 truncate text-[13px] font-medium leading-[18px] text-foreground">
               {item.title || `${item.repository}#${item.number}`}
             </span>
-            <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">
+            <span className="max-w-52 shrink-0 truncate text-[11px] leading-4 text-muted-foreground">
               {item.repository}
             </span>
           </div>

@@ -95,7 +95,7 @@ export function RuntimeContextSection({
           <h2 className="m-0 text-[13px] font-medium text-foreground">
             Scheduler and runtime
           </h2>
-          <KeyValueList labelWidth="wide">
+          <KeyValueList labelWidth="wide" className="text-xs">
             <KeyValueRow label="Tracker state">
               {runtime.trackerStarting
                 ? "Waiting for startup thread reconciliation"
@@ -139,7 +139,7 @@ export function RuntimeContextSection({
           <h2 className="m-0 text-[13px] font-medium text-foreground">
             Integration settings
           </h2>
-          <KeyValueList labelWidth="wide">
+          <KeyValueList labelWidth="wide" className="text-xs">
             <KeyValueRow label="Sidebar badges">
               {settings.showSidebarBadges ? "On" : "Off"}
             </KeyValueRow>
