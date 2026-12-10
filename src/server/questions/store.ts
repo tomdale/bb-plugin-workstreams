@@ -184,6 +184,23 @@ function requestInputText(data: unknown): string {
     .join("\n");
 }
 
+/**
+ * The turn a `client/turn/requested` event steered into, when the user sent
+ * that message into a running turn instead of asking for a new one. A steer
+ * adds input to the turn it names and never starts a newer turn.
+ */
+function steeredTurnId(data: unknown): string | null {
+  const target = (data as { target?: unknown } | null | undefined)?.target;
+  if (target === null || typeof target !== "object") return null;
+  const { kind, expectedTurnId } = target as {
+    kind?: unknown;
+    expectedTurnId?: unknown;
+  };
+  return kind === "steer" && typeof expectedTurnId === "string"
+    ? expectedTurnId
+    : null;
+}
+
 type PendingRow = {
   id: string;
   turn_id: string | null;
@@ -695,7 +712,8 @@ export class QuestionStore {
    * other than Workstreams' own reminders or a delivered question answer
    * arrived after the question's turn started (or after the question was
    * opened when its turn id was not recorded), or a newer non-automatic turn
-   * started after it.
+   * started after it. A message steered into the question's own turn is part
+   * of that turn, so it leaves the question answerable.
    */
   private async hasMovedOn(
     threadId: string,
@@ -717,6 +735,7 @@ export class QuestionStore {
           unexplainedTurns += 1;
           continue;
         }
+        if (steeredTurnId(event.data) === row.turn_id) continue;
         const text = requestInputText(event.data);
         if (isNonSupersedingRequest(text)) {
           if (unexplainedTurns > 0) unexplainedTurns -= 1;

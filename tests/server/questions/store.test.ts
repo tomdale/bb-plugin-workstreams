@@ -641,6 +641,67 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
+  it("keeps a question answerable when the user steers a message into the same turn", async () => {
+    const { host, store, events, send } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(id);
+
+    // The user sent "include screenshots in the PR" while t1 was running, so
+    // that message belongs to t1 and does not pass the question by.
+    events.current = [
+      {
+        seq: 3,
+        createdAt: 300,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          target: { kind: "steer", expectedTurnId: "t1" },
+          input: [{ type: "text", text: "Include screenshots in the PR." }],
+        },
+      },
+      {
+        seq: 2,
+        createdAt: 200,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+    ];
+    await store().recover(
+      "thread",
+      id,
+      { answers: { q0: { selected: [], freeText: "Ship it" } } },
+      false,
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await recorded("thread"))[0]).toMatchObject({
+      id,
+      status: "answered",
+    });
+
+    // A steer into a later turn still passes a question from t1 by.
+    const next = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(next);
+    events.current = [
+      {
+        seq: 5,
+        createdAt: 500,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          target: { kind: "steer", expectedTurnId: "t2" },
+          input: [{ type: "text", text: "Include screenshots in the PR." }],
+        },
+      },
+      ...events.current,
+    ];
+    expect(await store().onActive("thread")).toBe(true);
+    expect(
+      (await recorded("thread")).find((row) => row.id === next)?.status,
+    ).toBe("superseded");
+    await host.harness.lifecycle.dispose();
+  });
+
   it("supersedes on a later-turn WorkstreamsRecap while keeping a same-turn dismissed question open", async () => {
     const { host, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
