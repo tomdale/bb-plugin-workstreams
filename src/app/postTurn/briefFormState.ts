@@ -33,7 +33,11 @@ const mountedLatestBriefByThread = new Map<string, number>();
 const shownNowIds = new Set<string>();
 /** Pending question IDs where focus is currently inside the standalone fallback form. */
 const focusedStandaloneIds = new Set<string>();
-let refreshThreadFn: ((threadId: string) => void) | null = null;
+type PresentationRefresher = (
+  threadId: string,
+) => Promise<ReadonlySet<string> | null>;
+
+let refreshThreadFn: PresentationRefresher | null = null;
 let version = 0;
 
 function emit() {
@@ -53,14 +57,20 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 
 /** Registers `PostTurnDocuments`'s invalidation trigger so `QuestionAnchor` can force a fresh read after idle. */
 export function registerPresentationRefresher(
-  fn: ((threadId: string) => void) | null,
+  fn: PresentationRefresher | null,
 ): void {
   refreshThreadFn = fn;
 }
 
-/** Requests a fresh `presentations` load for `threadId`. */
-export function requestPresentationRefresh(threadId: string): void {
-  refreshThreadFn?.(threadId);
+/**
+ * Requests a fresh `presentations` load for `threadId`. Resolves with the
+ * refreshed `docTurns` set when `PostTurnDocuments` completes the scan, `null`
+ * if the load failed or unmounted, or `undefined` when no refresher is mounted.
+ */
+export function requestPresentationRefresh(
+  threadId: string,
+): Promise<ReadonlySet<string> | null | undefined> {
+  return Promise.resolve(refreshThreadFn?.(threadId));
 }
 
 /** Records the latest `presentations` status loaded for `threadId`. */

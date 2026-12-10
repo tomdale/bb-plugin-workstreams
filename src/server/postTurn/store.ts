@@ -94,30 +94,62 @@ export class PresentationStore {
       this.briefTurns.add(`${row.thread_id}:${row.turn_id}`);
   }
 
+  /** True when a valid document is stored for `messageId`. */
   has(messageId: string): boolean {
-    return !!this.db
-      .prepare("SELECT 1 FROM ws_post_turn_document WHERE message_id = ?")
-      .get(messageId);
+    return this.get(messageId) !== null;
   }
 
-  /** Stores a document unless one is already stored; true when this call stored it. */
+  /**
+   * Stores a document unless a valid one is already stored; replaces any
+   * existing row that no longer validates under the current schema. True when
+   * this call stored it.
+   */
   save(entry: StoredPresentation): boolean {
-    const result = this.db
-      .prepare(
-        `INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at, absorbed_message_ids)
-         VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(message_id) DO NOTHING`,
-      )
-      .run(
-        entry.messageId,
-        entry.threadId,
-        entry.turnId,
-        entry.workstream ? JSON.stringify(entry.workstream) : null,
-        JSON.stringify(entry.document),
-        entry.createdAt,
-        entry.absorbedMessageIds?.length
-          ? JSON.stringify(entry.absorbedMessageIds)
-          : null,
-      );
+    const existing = this.db
+      .prepare("SELECT * FROM ws_post_turn_document WHERE message_id = ?")
+      .get(entry.messageId) as Row | undefined;
+    if (existing && this.parse(existing) !== null) {
+      this.clearPending(entry.messageId);
+      this.clearIssue(entry.messageId);
+      return false;
+    }
+    const workstream = entry.workstream
+      ? JSON.stringify(entry.workstream)
+      : null;
+    const document = JSON.stringify(entry.document);
+    const absorbed = entry.absorbedMessageIds?.length
+      ? JSON.stringify(entry.absorbedMessageIds)
+      : null;
+    const result = existing
+      ? this.db
+          .prepare(
+            `UPDATE ws_post_turn_document
+             SET thread_id = ?, turn_id = ?, workstream = ?, document = ?, created_at = ?, absorbed_message_ids = ?
+             WHERE message_id = ?`,
+          )
+          .run(
+            entry.threadId,
+            entry.turnId,
+            workstream,
+            document,
+            entry.createdAt,
+            absorbed,
+            entry.messageId,
+          )
+      : this.db
+          .prepare(
+            `INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at, absorbed_message_ids)
+             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(message_id) DO NOTHING`,
+          )
+          .run(
+            entry.messageId,
+            entry.threadId,
+            entry.turnId,
+            workstream,
+            document,
+            entry.createdAt,
+            absorbed,
+          );
     if (result.changes > 0 && isBriefDocument(entry.document)) {
       this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
     }
@@ -287,19 +319,30 @@ export class PresentationStore {
     return rows.map((row) => row.turn_id);
   }
 
-  /** Drops expired, exhausted, or already-stored pending entries. */
+  /** Drops expired, exhausted, or already-stored valid pending entries. */
   prunePending(options: { olderThan: number; maxAttempts: number }): number {
-    return this.db
+    let removed = this.db
       .prepare(
         `DELETE FROM ws_post_turn_pending
-         WHERE created_at < ?
-            OR attempts >= ?
-            OR EXISTS (
-              SELECT 1 FROM ws_post_turn_document d
-              WHERE d.message_id = ws_post_turn_pending.message_id
-            )`,
+         WHERE created_at < ? OR attempts >= ?`,
       )
       .run(options.olderThan, options.maxAttempts).changes;
+    const overlapping = this.db
+      .prepare(
+        `SELECT d.*
+         FROM ws_post_turn_document d
+         INNER JOIN ws_post_turn_pending p ON p.message_id = d.message_id`,
+      )
+      .all() as Row[];
+    const drop = this.db.prepare(
+      "DELETE FROM ws_post_turn_pending WHERE message_id = ?",
+    );
+    for (const row of overlapping) {
+      if (this.parse(row) !== null) {
+        removed += drop.run(row.message_id).changes;
+      }
+    }
+    return removed;
   }
 
   /** True when a valid `BriefDocument` (`kind: "brief"`) is stored for this turn. */

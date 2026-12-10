@@ -1477,9 +1477,17 @@ export function PostTurnDocuments() {
       return true;
     };
 
+    const refreshWaiters: {
+      threadId: string;
+      resolve: (docTurns: ReadonlySet<string> | null) => void;
+    }[] = [];
     const scan = async () => {
       scheduled = false;
-      if (!active) return;
+      const waiters = refreshWaiters.splice(0);
+      if (!active) {
+        for (const waiter of waiters) waiter.resolve(null);
+        return;
+      }
       let docChanged = false;
       let debugChanged = false;
       if (prune || full) {
@@ -1517,7 +1525,10 @@ export function PostTurnDocuments() {
           return judge(row, shouldReconcile, debugLayout, reads);
         }),
       );
-      if (!active) return;
+      if (!active) {
+        for (const waiter of waiters) waiter.resolve(null);
+        return;
+      }
       // Reserve arriving cards before publishing stored turn IDs to RecapCard.
       for (const [tid, { list, data }] of reads) {
         if (lists.get(tid) === list)
@@ -1530,6 +1541,16 @@ export function PostTurnDocuments() {
       if (docChanged) publishDocs();
       else briefScroll.settleLoaded(loadedBriefIds, composingThreads);
       if (debugChanged) publishDebug();
+      for (const waiter of waiters) {
+        const read = reads.get(waiter.threadId);
+        if (read && lists.get(waiter.threadId) === read.list) {
+          waiter.resolve(read.data.docTurns);
+        } else if (scheduled) {
+          refreshWaiters.push(waiter);
+        } else {
+          waiter.resolve(null);
+        }
+      }
     };
     const schedule = () => {
       if (scheduled) return;
@@ -1640,7 +1661,12 @@ export function PostTurnDocuments() {
       prune = true;
       schedule();
     };
-    registerPresentationRefresher((tid) => invalidate.current(tid));
+    registerPresentationRefresher((tid) => {
+      invalidate.current(tid);
+      return new Promise<ReadonlySet<string> | null>((resolve) => {
+        refreshWaiters.push({ threadId: tid, resolve });
+      });
+    });
     reconnected.current = () => {
       invalidate.current(null);
     };
@@ -1648,6 +1674,7 @@ export function PostTurnDocuments() {
     return () => {
       active = false;
       registerPresentationRefresher(null);
+      for (const waiter of refreshWaiters.splice(0)) waiter.resolve(null);
       clearRetry(null);
       briefScroll.dispose();
       if (briefScrollRef.current === briefScroll) briefScrollRef.current = null;

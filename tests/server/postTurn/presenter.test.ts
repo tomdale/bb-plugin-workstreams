@@ -1569,8 +1569,119 @@ describe("PresentationStore", () => {
       expect(store.list(THREAD).map((entry) => entry.messageId)).toEqual([
         "m1",
       ]);
+      expect(store.has("m1")).toBe(true);
+      expect(store.has("m2")).toBe(false);
+      // Pending regeneration for an unreadable row must survive startup pruning.
+      store.enqueuePending({
+        messageId: "m1",
+        threadId: THREAD,
+        turnId: "t1",
+        createdAt: 100,
+      });
+      store.enqueuePending({
+        messageId: "m2",
+        threadId: THREAD,
+        turnId: "t2",
+        createdAt: 100,
+      });
+      expect(store.prunePending({ olderThan: 0, maxAttempts: 3 })).toBe(1);
+      expect(store.pendingTurnsForThread(THREAD)).toEqual(["t2"]);
+      // Saving refuses to overwrite a valid row, but replaces an invalid row.
+      expect(
+        store.save({
+          messageId: "m1",
+          threadId: THREAD,
+          turnId: "t1",
+          workstream: null,
+          document: DEPLOYED_CHANGE,
+          createdAt: 3,
+        }),
+      ).toBe(false);
+      expect(
+        store.save({
+          messageId: "m2",
+          threadId: THREAD,
+          turnId: "t2",
+          workstream: null,
+          document: DEPLOYED_CHANGE,
+          createdAt: 4,
+        }),
+      ).toBe(true);
+      expect(store.has("m2")).toBe(true);
+      expect(store.pendingTurnsForThread(THREAD)).toEqual([]);
+      expect(store.list(THREAD).map((entry) => entry.messageId)).toEqual([
+        "m2",
+        "m1",
+      ]);
       expect(store.forget(THREAD)).toBe(2);
       expect(store.list(THREAD)).toEqual([]);
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
+
+  it("regenerates over an older-schema stored row when forced", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      const log = eventLog();
+      log.startTurn("t-old");
+      log.message(
+        "t-old",
+        "m-old",
+        "Updated `src/server/postTurn/store.ts` to replace stale documents.",
+      );
+      log.endTurn("t-old");
+      const messageId = idOf("t-old", "m-old");
+      db.prepare(
+        "INSERT INTO ws_post_turn_document (message_id, thread_id, turn_id, workstream, document, created_at) VALUES (?, ?, 't-old', NULL, ?, 1)",
+      ).run(
+        messageId,
+        THREAD,
+        JSON.stringify({
+          version: 2,
+          kind: "brief",
+          verdict: { headline: "Old schema brief" },
+          lead: "Uses retired findings fields.",
+          modules: [
+            {
+              type: "findings",
+              title: "Retired shape",
+              items: [{ text: "No sections array" }],
+            },
+          ],
+        }),
+      );
+
+      expect(store.list(THREAD)).toEqual([]);
+      expect(store.has(messageId)).toBe(false);
+
+      const compose = vi.fn<Compose>(async () => ({
+        kind: "document",
+        document: DEPLOYED_CHANGE,
+      }));
+      const changed = vi.fn();
+      const presenter = new PostTurnPresenter({
+        sdk: () => sdkFor(log),
+        store,
+        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        compose,
+        title: () => "Stale schema",
+        workstream: () => null,
+        changed,
+        log: host.bb.log,
+      });
+
+      expect(
+        await presenter.present(THREAD, null, { turnId: "t-old", force: true }),
+      ).toEqual({ kind: "stored", messageId });
+      expect(compose).toHaveBeenCalledTimes(1);
+      expect(changed).toHaveBeenCalledWith(THREAD);
+      expect(store.list(THREAD)).toMatchObject([
+        { messageId, document: DEPLOYED_CHANGE },
+      ]);
+      presenter.dispose();
     } finally {
       await host.harness.lifecycle.dispose();
     }

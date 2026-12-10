@@ -505,4 +505,151 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
     await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
     expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
   });
+
+  it("surfaces feedback when server reports an existing brief that does not load on refresh", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [],
+      pendingTurns: [],
+      checking: false,
+      issues: [],
+    }));
+    const presentation_generate = vi.fn(async () => ({
+      outcome: {
+        kind: "skipped" as const,
+        reason: "This response already has one.",
+      },
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          presentation_generate,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(debugBar.dataset.wsBriefDebugState).toBe("missing");
+
+    fireEvent.click(
+      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+    );
+    await waitFor(() => {
+      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.textContent).toContain(
+        "Server reported an existing Turn Brief, but none could be loaded for this turn.",
+      );
+    });
+  });
+
+  it("mounts the existing brief without error when already-exists refresh finds it", async () => {
+    const target = row(T1_M1);
+    let stored = false;
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: stored
+        ? [
+            {
+              messageId: T1_M1,
+              workstream: null,
+              document: SAMPLE_BRIEF,
+              outcome: null,
+            },
+          ]
+        : [],
+      pendingTurns: [],
+      checking: false,
+      issues: [],
+    }));
+    const presentation_generate = vi.fn(async () => {
+      stored = true;
+      return {
+        outcome: {
+          kind: "skipped" as const,
+          reason: "This response already has one.",
+        },
+      };
+    });
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          presentation_generate,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    fireEvent.click(
+      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+    );
+    await waitFor(() => {
+      expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+      expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    });
+  });
+
+  it("surfaces feedback when stored outcome does not display after refresh", async () => {
+    const target = row(T1_M1);
+    const presentations = vi.fn(async () => ({
+      enabled: true,
+      eligible: true,
+      items: [],
+      pendingTurns: [],
+      checking: false,
+      issues: [],
+    }));
+    const presentation_generate = vi.fn(async () => ({
+      outcome: { kind: "stored" as const, messageId: T1_M1 },
+    }));
+
+    renderSlot(
+      { component: PostTurnDocuments },
+      {},
+      {
+        rpc: {
+          presentations,
+          presentation_generate,
+          prefs: async () => prefsWith(true),
+        } as never,
+      },
+    );
+
+    const debugBar = await waitFor(() => {
+      const el = target.querySelector<HTMLElement>("[data-ws-post-turn-debug]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    fireEvent.click(
+      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+    );
+    await waitFor(() => {
+      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.textContent).toContain(
+        "Turn Brief was saved, but could not be displayed for this turn.",
+      );
+    });
+  });
 });

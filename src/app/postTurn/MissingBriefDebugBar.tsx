@@ -4,7 +4,7 @@
  * recorded presentation trace when one exists, and offers a one-click retry or
  * on-demand generation.
  */
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { experimental_Icon as Icon, useRpc } from "@get-bb/plugin-sdk/app";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { PresentationIssue } from "../../domain/postTurn/message.ts";
@@ -44,6 +44,13 @@ export function MissingBriefDebugBar({
   const [localError, setLocalError] = useState<LocalError | null>(null);
   const latestIssueRef = useRef(issue);
   latestIssueRef.current = issue;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const supersededByFreshIssue =
     localError !== null &&
@@ -65,16 +72,39 @@ export function MissingBriefDebugBar({
     void rpc
       .call("presentation_generate", { threadId, turnId })
       .then(
-        ({ outcome }) => {
+        async ({ outcome }) => {
           if (outcome.kind === "stored") {
-            requestPresentationRefresh(threadId);
+            const docTurns = await requestPresentationRefresh(threadId);
+            if (!mountedRef.current) return;
+            if (docTurns === undefined || docTurns?.has(turnId)) return;
+            disarm?.();
+            setLocalError({
+              reason:
+                docTurns === null
+                  ? "Turn Brief was saved, but refreshing the thread failed."
+                  : "Turn Brief was saved, but could not be displayed for this turn.",
+              beforeClickIssueAt,
+              settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
+            });
             return;
           }
           if (outcome.reason === "This response already has one.") {
-            requestPresentationRefresh(threadId);
+            const docTurns = await requestPresentationRefresh(threadId);
+            if (!mountedRef.current) return;
+            if (docTurns?.has(turnId)) return;
+            disarm?.();
+            setLocalError({
+              reason:
+                docTurns === null
+                  ? "Server reported an existing Turn Brief, but refreshing the thread failed."
+                  : "Server reported an existing Turn Brief, but none could be loaded for this turn.",
+              beforeClickIssueAt,
+              settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
+            });
             return;
           }
           disarm?.();
+          if (!mountedRef.current) return;
           setLocalError({
             reason: outcome.reason,
             beforeClickIssueAt,
@@ -83,6 +113,7 @@ export function MissingBriefDebugBar({
         },
         (error: unknown) => {
           disarm?.();
+          if (!mountedRef.current) return;
           const reason =
             error instanceof Error && error.message
               ? error.message
@@ -94,7 +125,9 @@ export function MissingBriefDebugBar({
           });
         },
       )
-      .finally(() => setGenerating(false));
+      .finally(() => {
+        if (mountedRef.current) setGenerating(false);
+      });
   }, [armGeneration, busy, rpc, threadId, turnId]);
 
   if (isRunning && isLatestRow && !issue && !busy && !activeLocalError) {
