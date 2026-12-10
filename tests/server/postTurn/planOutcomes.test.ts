@@ -101,6 +101,30 @@ describe("PlanOutcomes", () => {
     });
   });
 
+  it("stays open when a steer or automatic delivery joined the plan's own turn", async () => {
+    const { log, outcomes, outcome, send } = await setup();
+    log.request("Include dark mode.", {
+      target: { kind: "steer", expectedTurnId: "t1" },
+    });
+    log.request('Subagent "Audit" completed.', {
+      target: { kind: "auto", expectedTurnId: "t1" },
+    });
+    await outcomes.onActive(THREAD);
+    expect(outcome()).toBeNull();
+    await outcomes.answer(THREAD, "m1", { kind: "approve" });
+    expect(outcome()).toEqual({ kind: "approved" });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("supersedes when a steer or automatic delivery targets a later turn", async () => {
+    const { log, outcomes, outcome } = await setup();
+    log.request('Subagent "Audit" completed.', {
+      target: { kind: "auto", expectedTurnId: "t2" },
+    });
+    await outcomes.onActive(THREAD);
+    expect(outcome()).toEqual({ kind: "superseded" });
+  });
+
   it("refuses a document that is not a plan, or one in another thread", async () => {
     const { store, outcomes } = await setup();
     store.save({

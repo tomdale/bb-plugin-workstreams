@@ -43,3 +43,22 @@ export function prWatchWakeId(
     ? (PR_WATCH_MARKER.exec(block.text)?.[1] ?? null)
     : null;
 }
+
+/**
+ * The running turn a `client/turn/requested` event joined, when a user steer
+ * (`target.kind === "steer"`) or an automatic delivery such as a subagent
+ * completion (`target.kind === "auto"`) arrived while that turn was active.
+ * Input that joins a turn belongs to that turn and never starts a newer one.
+ */
+export function joinedTurnId(data: unknown): string | null {
+  const target = (data as { target?: unknown } | null | undefined)?.target;
+  if (target === null || typeof target !== "object") return null;
+  const { kind, expectedTurnId } = target as {
+    kind?: unknown;
+    expectedTurnId?: unknown;
+  };
+  return (kind === "steer" || kind === "auto") &&
+    typeof expectedTurnId === "string"
+    ? expectedTurnId
+    : null;
+}

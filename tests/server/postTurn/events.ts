@@ -69,6 +69,11 @@ export function eventLog() {
         initiator?: "user" | "agent" | "system";
         systemMessageKind?: string;
         originPluginId?: string;
+        target?:
+          | { kind: "thread-start" }
+          | { kind: "new-turn" }
+          | { kind: "auto"; expectedTurnId: string | null }
+          | { kind: "steer"; expectedTurnId: string | null };
       },
     ) {
       return add({
@@ -82,6 +87,7 @@ export function eventLog() {
           ...(options?.originPluginId
             ? { originPluginId: options.originPluginId }
             : {}),
+          ...(options?.target ? { target: options.target } : {}),
           input: [
             {
               type: "text",

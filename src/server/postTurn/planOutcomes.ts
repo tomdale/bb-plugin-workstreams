@@ -19,7 +19,10 @@ import type { PlanOutcome } from "../../domain/postTurn/message.ts";
 import { UserError } from "../service.ts";
 import type { PresentationStore } from "./store.ts";
 
-import { WORKSTREAMS_PROMPT_PREFIX } from "../internalDispatch.ts";
+import {
+  joinedTurnId,
+  WORKSTREAMS_PROMPT_PREFIX,
+} from "../internalDispatch.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -121,8 +124,9 @@ export class PlanOutcomes {
 
   /**
    * Whether a turn request other than Workstreams' own reminders arrived
-   * after the plan's turn started. A plan whose turn is out of reach counts
-   * as passed.
+   * after the plan's turn started. Steers and automatic deliveries that joined
+   * the plan's own turn belong to that turn and do not pass it. A plan whose
+   * turn is out of reach counts as passed.
    */
   private async passed(threadId: string, turnId: string): Promise<boolean> {
     const events = await this.deps.sdk().threads.events.list({
@@ -137,6 +141,7 @@ export class PlanOutcomes {
           return false;
         continue;
       }
+      if (joinedTurnId(event.data) === turnId) continue;
       const input = (event.data as { input?: unknown }).input;
       const first = Array.isArray(input) ? (input[0] as unknown) : null;
       const text =

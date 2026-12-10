@@ -702,6 +702,70 @@ describe("durable questions", () => {
     await host.harness.lifecycle.dispose();
   });
 
+  it("keeps a question open when an automatic delivery (such as a subagent completion) joined the same turn", async () => {
+    const { host, store, events, send } = setup();
+    const id = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(id);
+
+    // A background subagent finished while t1 was still running, so BB delivered
+    // its output into t1 as an automatic request before the card opened.
+    events.current = [
+      {
+        seq: 3,
+        createdAt: 300,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          target: { kind: "auto", expectedTurnId: "t1" },
+          input: [{ type: "text", text: 'Subagent "Review pass" completed.' }],
+        },
+      },
+      {
+        seq: 2,
+        createdAt: 200,
+        type: "turn/started",
+        scope: { kind: "turn", turnId: "t1" },
+        data: {},
+      },
+    ];
+    expect(await store().onActive("thread")).toBe(false);
+    expect(store().pending("thread")?.id).toBe(id);
+
+    await store().recover(
+      "thread",
+      id,
+      { answers: { q0: { selected: [], freeText: "Post review" } } },
+      false,
+    );
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await recorded("thread"))[0]).toMatchObject({
+      id,
+      status: "answered",
+    });
+
+    // An automatic delivery without a matching expectedTurnId still supersedes.
+    const next = store().open("thread", buildInteractionPayload(input), "t1");
+    store().interrupted(next);
+    events.current = [
+      {
+        seq: 5,
+        createdAt: 500,
+        type: "client/turn/requested",
+        scope: { kind: "thread" },
+        data: {
+          target: { kind: "auto", expectedTurnId: null },
+          input: [{ type: "text", text: 'Subagent "Later pass" completed.' }],
+        },
+      },
+      ...events.current,
+    ];
+    expect(await store().onActive("thread")).toBe(true);
+    expect(
+      (await recorded("thread")).find((row) => row.id === next)?.status,
+    ).toBe("superseded");
+    await host.harness.lifecycle.dispose();
+  });
+
   it("supersedes on a later-turn WorkstreamsRecap while keeping a same-turn dismissed question open", async () => {
     const { host, store } = setup();
     const id = store().open("thread", buildInteractionPayload(input), "t1");
