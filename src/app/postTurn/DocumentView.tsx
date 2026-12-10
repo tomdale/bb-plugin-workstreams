@@ -1107,6 +1107,34 @@ export type DocumentCopy = {
   onClick?: () => void;
 };
 
+export type DocumentReadAloud = {
+  active: boolean;
+  onClick: () => void;
+};
+
+export function ReadAloudIcon({
+  active,
+  className = "size-3 shrink-0",
+}: {
+  active: boolean;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      {active ? (
+        <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
+      ) : (
+        <path d="M4.5 2.5v11l9-5.5z" />
+      )}
+    </svg>
+  );
+}
+
 /**
  * What a plan's reader can do. Without it, as in the preview, an open plan is
  * drawn with Approve and its replies, which do nothing.
@@ -4124,6 +4152,23 @@ function CopyButton({ copy }: { copy: DocumentCopy }) {
   );
 }
 
+function ReadAloudButton({ readAloud }: { readAloud: DocumentReadAloud }) {
+  return (
+    <button
+      type="button"
+      data-ws-read-aloud=""
+      aria-pressed={readAloud.active}
+      onClick={readAloud.onClick}
+      className={`ws-t-control inline-flex min-h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 whitespace-nowrap transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+        readAloud.active ? "text-foreground" : "text-muted-foreground"
+      }`}
+    >
+      <ReadAloudIcon active={readAloud.active} className="size-3 shrink-0" />
+      {readAloud.active ? "Stop reading" : "Read aloud"}
+    </button>
+  );
+}
+
 /** A plan's divided section, such as Risks or Notes. */
 function PlanSection({
   title,
@@ -4183,12 +4228,14 @@ function PlanView({
   plan,
   workstream,
   copy,
+  readAloud,
   original,
   controls,
 }: {
   plan: Plan;
   workstream: DocumentWorkstream | null;
   copy: DocumentCopy;
+  readAloud?: DocumentReadAloud;
   original?: DocumentAction;
   controls?: PlanControls;
 }) {
@@ -4230,6 +4277,7 @@ function PlanView({
           />
           <div className="flex shrink-0 items-center gap-0.5">
             {original ? <HeaderAction action={original} /> : null}
+            {readAloud ? <ReadAloudButton readAloud={readAloud} /> : null}
             <CopyButton copy={copy} />
           </div>
         </div>
@@ -4383,6 +4431,7 @@ export function DocumentView({
   document,
   workstream,
   copy,
+  readAloud,
   original,
   showVerdict,
   plan,
@@ -4390,6 +4439,7 @@ export function DocumentView({
   document: EnhancedDocument;
   workstream: DocumentWorkstream | null;
   copy: DocumentCopy;
+  readAloud?: DocumentReadAloud;
   original?: DocumentAction;
   /** Shows `verdict` on a `BriefDocument` when its RecapCard is no longer docked. */
   showVerdict?: boolean;
@@ -4440,6 +4490,7 @@ export function DocumentView({
         plan={document.plan}
         workstream={workstream}
         copy={copy}
+        readAloud={readAloud}
         original={original}
         controls={plan}
       />
@@ -4460,6 +4511,7 @@ export function DocumentView({
           </span>
           <div className="flex shrink-0 items-center gap-1">
             {original ? <HeaderAction action={original} /> : null}
+            {readAloud ? <ReadAloudButton readAloud={readAloud} /> : null}
             <CopyButton copy={copy} />
           </div>
         </header>

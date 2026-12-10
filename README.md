@@ -1019,8 +1019,12 @@ it is on:
   Workstreams renders the form inline at the bottom of that Turn Brief (and
   reveals it together with the brief as soon as composition finishes). A **Show
   agent response** toggle below the brief expands BB's original Markdown
-  underneath it without hiding the brief. Turn Briefs replace the assistant
-  message column automatically as soon as composition finishes.
+  underneath it without hiding the brief. When BB's Read aloud plugin (`tts`) is
+  active, Turn Briefs show a **Read aloud** button beside **Show agent
+  response** (and Plans and documents show it beside **Copy**); clicking it
+  speaks a spoken-prose version of the enhanced reply and mounts Read aloud's
+  inline player directly beneath it. Turn Briefs replace the assistant message
+  column automatically as soon as composition finishes.
 - When a brief arrives while you’re reading the response, the response fades out
   before the brief appears. Opening a thread with a stored brief shows it
   immediately. With reduced motion, the text fades in place.

@@ -49,6 +49,7 @@ import {
   validateDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
+import { documentSpeechText } from "../../domain/postTurn/speechText.ts";
 import { createBriefMotion, type BriefMotion } from "./briefMotion.ts";
 import { clearAllBriefTurns, setThreadBriefTurns } from "./activeBriefs.ts";
 import {
@@ -122,15 +123,18 @@ import {
   DocumentView,
   FileChipLabel,
   INLINE_LINK_CLASS,
+  ReadAloudIcon,
   UrlChipLabel,
   type DocumentFileLinkProps,
   type DocumentInteractions,
   type DocumentPullRequestProps,
+  type DocumentReadAloud,
   type DocumentRowDiffScopeProps,
   type DocumentShaProps,
   type DocumentUrlLinkProps,
   type PlanControls,
 } from "./DocumentView.tsx";
+import { useReadAloud } from "./readAloudBridge.ts";
 
 const ROW = "[data-timeline-row-id]";
 const ANCHOR = "data-ws-post-turn-anchor";
@@ -854,6 +858,18 @@ function DocumentPanel({
     ],
   );
   const plan = usePlanControls(item);
+  const readAloud = useReadAloud(item.messageId);
+  const speechText = useMemo(
+    () => (readAloud.available ? documentSpeechText(item.document) : ""),
+    [readAloud.available, item.document],
+  );
+  const readAloudControl: DocumentReadAloud | undefined =
+    readAloud.available && threadId && speechText.length > 0
+      ? {
+          active: readAloud.status !== null,
+          onClick: () => readAloud.toggle(threadId, speechText),
+        }
+      : undefined;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -881,98 +897,128 @@ function DocumentPanel({
     );
   }
   return (
-    <div
-      data-bb-plugin-root=""
-      data-bb-plugin={scope["data-bb-plugin"]}
-      data-ws-post-turn=""
-      data-ws-has-brief={brief ? "" : undefined}
-      // Briefs and plans align with BB's prose column (`px-2`).
-      className={
-        brief || isPlanDocument(item.document) ? "mt-4 mb-2 px-2" : "mt-1 mb-2"
-      }
-    >
-      <Stack gap="block">
-        <Stack
-          gap="module"
-          style={
-            (brief || isPlanDocument(item.document)) && workstream?.color
-              ? (workstreamColorStyle(workstream.color) as React.CSSProperties)
-              : undefined
-          }
-        >
-          <CommitScopeProvider
-            environmentId={environmentId}
-            openCommit={openCommit}
-            openUrl={(url) => openThreadUrl(threadId, url)}
-          >
-            <DocumentInteractionsContext.Provider value={interactions}>
-              <DocumentView
-                document={item.document}
-                workstream={workstream}
-                plan={isPlanDocument(item.document) ? plan : undefined}
-                showVerdict={docked === false}
-                original={
-                  brief
-                    ? undefined
-                    : {
-                        label: "Original",
-                        onClick: () => disclose(true),
-                      }
-                }
-                copy={{
-                  label: copied ? "Copied" : "Copy",
-                  icon: (
-                    <Icon
-                      name="Copy"
-                      aria-hidden
-                      className="size-3.5 shrink-0"
-                    />
-                  ),
-                  onClick: () => {
-                    // A refused clipboard leaves the label as it was.
-                    void navigator.clipboard
-                      ?.writeText(documentText(item.document))
-                      .then(
-                        () => setCopied(true),
-                        () => {},
-                      );
-                  },
-                }}
-              />
-            </DocumentInteractionsContext.Provider>
-          </CommitScopeProvider>
-          {hasInlineForm && threadId ? (
-            <BriefInlineForm
-              threadId={threadId}
-              pending={matchesPending ? pending : null}
-              prReviewSession={matchesStreamingReview ? prReview : null}
-              workstream={workstream}
-              variant="brief"
-            />
-          ) : null}
-        </Stack>
-        {brief ? (
-          <div
-            className={
-              hasInlineForm
-                ? "ws-brief-toggle-row flex items-center pt-1"
-                : "ws-brief-toggle-row flex items-center"
+    <>
+      <div
+        data-bb-plugin-root=""
+        data-bb-plugin={scope["data-bb-plugin"]}
+        data-ws-post-turn=""
+        data-ws-has-brief={brief ? "" : undefined}
+        // Briefs and plans align with BB's prose column (`px-2`).
+        className={
+          brief || isPlanDocument(item.document)
+            ? "mt-4 mb-2 px-2"
+            : "mt-1 mb-2"
+        }
+      >
+        <Stack gap="block">
+          <Stack
+            gap="module"
+            style={
+              (brief || isPlanDocument(item.document)) && workstream?.color
+                ? (workstreamColorStyle(
+                    workstream.color,
+                  ) as React.CSSProperties)
+                : undefined
             }
           >
-            <button
-              type="button"
-              data-ws-toggle-original=""
-              aria-expanded={showOriginal}
-              onClick={() => disclose(!expanded.current)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            <CommitScopeProvider
+              environmentId={environmentId}
+              openCommit={openCommit}
+              openUrl={(url) => openThreadUrl(threadId, url)}
             >
-              <DisclosureChevron open={showOriginal} className="text-current" />
-              {showOriginal ? "Hide agent response" : "Show agent response"}
-            </button>
-          </div>
-        ) : null}
-      </Stack>
-    </div>
+              <DocumentInteractionsContext.Provider value={interactions}>
+                <DocumentView
+                  document={item.document}
+                  workstream={workstream}
+                  plan={isPlanDocument(item.document) ? plan : undefined}
+                  showVerdict={docked === false}
+                  readAloud={brief ? undefined : readAloudControl}
+                  original={
+                    brief
+                      ? undefined
+                      : {
+                          label: "Original",
+                          onClick: () => disclose(true),
+                        }
+                  }
+                  copy={{
+                    label: copied ? "Copied" : "Copy",
+                    icon: (
+                      <Icon
+                        name="Copy"
+                        aria-hidden
+                        className="size-3.5 shrink-0"
+                      />
+                    ),
+                    onClick: () => {
+                      // A refused clipboard leaves the label as it was.
+                      void navigator.clipboard
+                        ?.writeText(documentText(item.document))
+                        .then(
+                          () => setCopied(true),
+                          () => {},
+                        );
+                    },
+                  }}
+                />
+              </DocumentInteractionsContext.Provider>
+            </CommitScopeProvider>
+            {hasInlineForm && threadId ? (
+              <BriefInlineForm
+                threadId={threadId}
+                pending={matchesPending ? pending : null}
+                prReviewSession={matchesStreamingReview ? prReview : null}
+                workstream={workstream}
+                variant="brief"
+              />
+            ) : null}
+          </Stack>
+          {brief ? (
+            <div
+              className={
+                hasInlineForm
+                  ? "ws-brief-toggle-row flex items-center gap-3 pt-1"
+                  : "ws-brief-toggle-row flex items-center gap-3"
+              }
+            >
+              <button
+                type="button"
+                data-ws-toggle-original=""
+                aria-expanded={showOriginal}
+                onClick={() => disclose(!expanded.current)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <DisclosureChevron
+                  open={showOriginal}
+                  className="text-current"
+                />
+                {showOriginal ? "Hide agent response" : "Show agent response"}
+              </button>
+              {readAloudControl ? (
+                <button
+                  type="button"
+                  data-ws-read-aloud=""
+                  aria-pressed={readAloudControl.active}
+                  onClick={readAloudControl.onClick}
+                  className={`inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                    readAloudControl.active
+                      ? "text-foreground"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  <ReadAloudIcon
+                    active={readAloudControl.active}
+                    className="size-3 shrink-0"
+                  />
+                  {readAloudControl.active ? "Stop reading" : "Read aloud"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </Stack>
+      </div>
+      <div data-tts-player-host="" />
+    </>
   );
 }
 
