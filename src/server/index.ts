@@ -119,6 +119,7 @@ import {
   PullRequestError,
   PullRequestTracker,
 } from "./pullRequests/tracker.ts";
+import { collectPullRequestDebugSnapshot } from "./pullRequests/debug.ts";
 import { registerStreamDeck, type StreamDeck } from "./streamDeck.ts";
 import {
   PRESENTATION_SYSTEM_PROMPT,
@@ -3273,6 +3274,23 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     pullRequests: async () => ({ items: tracker.list() }),
+    pullRequestDebug: () =>
+      collectPullRequestDebugSnapshot({
+        now: () => Date.now(),
+        prefs: currentPrefs,
+        snoozePrefs: () => loadSnoozePrefs(db),
+        spendPaused: () => spendGuard.status().level === "capped",
+        hosts: () => bb.sdk.hosts.list(),
+        tracker,
+        watches,
+        reviewSessions,
+        questions,
+        githubContext,
+        waker,
+        recaps,
+      }),
+    pullRequestDebugRefresh: ({ id }) =>
+      trackerFacing(async () => ({ item: await tracker.refresh(id) })),
     pullRequestTrack: ({ url, threadId, role }) =>
       trackerFacing(async () => {
         const parsed = parsePullRequestUrl(url);

@@ -116,6 +116,45 @@ export class SnoozeWaker {
   }
 
   /**
+   * Read-only diagnostic view of snoozed threads that wake on events and their
+   * pull request attention polling state (via `bb--github-pr-status`).
+   */
+  debugPullRequestChecks(): {
+    threadId: string;
+    snoozedAt: number;
+    until: number | null;
+    lastAttention: string | null;
+    recorded: boolean;
+    lastCheckedAt: number | null;
+    nextCheckAt: number | null;
+  }[] {
+    const snoozes = this.deps.snoozes.all();
+    const out: ReturnType<SnoozeWaker["debugPullRequestChecks"]> = [];
+    for (const [threadId, snooze] of Object.entries(snoozes)) {
+      if (!wakesOnEvents(snooze)) continue;
+      const key = `${threadId}@${snooze.at}`;
+      const lastCheckedAt = this.prCheckedAt.get(key) ?? null;
+      const nextCheckAt =
+        snooze.pr === "merged"
+          ? null
+          : lastCheckedAt !== null
+            ? lastCheckedAt + PR_POLL_MS
+            : null;
+      out.push({
+        threadId,
+        snoozedAt: snooze.at,
+        until: snooze.until,
+        lastAttention: snooze.pr ?? null,
+        recorded: snooze.pr !== undefined,
+        lastCheckedAt,
+        nextCheckAt,
+      });
+    }
+    out.sort((a, b) => a.snoozedAt - b.snoozedAt);
+    return out;
+  }
+
+  /**
    * A question card or approval is pending on a thread: wakes the thread if
    * it's snoozed, or the snoozed thread it is a child thread of.
    */

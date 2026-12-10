@@ -8,9 +8,10 @@
  * disclosure below. Shown with the debug UI only; the slots are
  * feature-detected, so bb builds without them skip the registrations.
  */
-import { useState, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import {
   experimental_InfoSection as InfoSection,
+  useBbNavigate,
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadInfoProps,
 } from "@get-bb/plugin-sdk/app";
@@ -43,6 +44,12 @@ import type {
   WorkstreamAssignment,
   WorkstreamState,
 } from "../../domain/workstreams.ts";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import type { PrWatchSummary } from "../../server/contract.ts";
+import {
+  linkedPullRequests,
+  usePullRequestSelector,
+} from "../pullRequests/store.ts";
 import { usePrefsSelector } from "../prefs.ts";
 import {
   useSharedServerStateSelector,
@@ -275,6 +282,95 @@ function UpNextPriorityDiagnostics({
   );
 }
 
+function PullRequestDiagnostics({
+  threadId,
+  pullRequests,
+  watches,
+}: {
+  threadId: string;
+  pullRequests: readonly TrackedPullRequest[];
+  watches: readonly PrWatchSummary[];
+}) {
+  const navigate = useBbNavigate();
+  if (pullRequests.length === 0 && watches.length === 0) return null;
+  const now = Date.now();
+  return (
+    <div
+      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
+      data-ws-context-debug-entry="Pull requests"
+    >
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="text-xs font-medium leading-4 text-muted-foreground">
+          Pull requests
+        </span>
+        <button
+          type="button"
+          onClick={() => navigate.toPluginPanel("home", { subPath: "github" })}
+          className="cursor-pointer text-[11px] font-medium text-foreground/80 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          Open GitHub debug
+        </button>
+      </div>
+      {pullRequests.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[11px] leading-4">
+          {pullRequests.map((pr) => {
+            const link = pr.links.find((l) => l.threadId === threadId);
+            return (
+              <li
+                key={pr.id}
+                className="flex min-w-0 items-baseline justify-between gap-2"
+              >
+                <span className="min-w-0 truncate text-foreground">
+                  {pr.repository}#{pr.number}
+                  {link ? (
+                    <span className="ml-1.5 text-muted-foreground">
+                      {link.source}
+                      {link.role ? `, ${link.role}` : ""}
+                    </span>
+                  ) : null}
+                </span>
+                <span
+                  className={cn(
+                    "shrink-0 tabular-nums",
+                    pr.error
+                      ? "text-(--ws-failed-text)"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {pr.error
+                    ? "read error"
+                    : `${pr.status}, ${relativeAge(pr.lastSuccessAt, now)}`}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {watches.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4 text-muted-foreground">
+          {watches.map((watch) => (
+            <li
+              key={watch.id}
+              className="flex min-w-0 items-baseline justify-between gap-2"
+            >
+              <span className="min-w-0 truncate">
+                Watch: {watch.events.join(", ")}
+              </span>
+              <span className="shrink-0">
+                {watch.waitingForSpendCap
+                  ? "deferred"
+                  : watch.pausesStatusCheck
+                    ? "pauses timer"
+                    : "active"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function DebugBody({
   threadId,
   surface,
@@ -291,6 +387,8 @@ function DebugBody({
   freshWithinMs,
   assignment,
   tree,
+  pullRequests,
+  watches,
 }: {
   threadId: string;
   surface: "card" | "info";
@@ -307,6 +405,8 @@ function DebugBody({
   freshWithinMs: number;
   assignment: WorkstreamAssignment | undefined;
   tree: WorkstreamState | undefined;
+  pullRequests: readonly TrackedPullRequest[];
+  watches: readonly PrWatchSummary[];
 }) {
   const workstreamId = assignment?.workstreamId ?? null;
   const workstream = workstreamId
@@ -391,7 +491,14 @@ function DebugBody({
           shownLimit,
         })
       : null;
-  const hasFacts = Boolean(analysis || assignment || upNextSignals || priority);
+  const hasFacts = Boolean(
+    analysis ||
+    assignment ||
+    upNextSignals ||
+    priority ||
+    pullRequests.length > 0 ||
+    watches.length > 0,
+  );
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
   const hasActions = showInspect || showDiscuss;
 
@@ -523,6 +630,12 @@ function DebugBody({
             upNextSignals={upNextSignals}
           />
 
+          <PullRequestDiagnostics
+            threadId={threadId}
+            pullRequests={pullRequests}
+            watches={watches}
+          />
+
           {hasProse ? (
             <div className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5">
               {analysis?.goal ? (
@@ -621,6 +734,17 @@ function WorkstreamsDebugContent({
   const freshWindow = usePrefsSelector(
     (prefs) => prefs?.upNext.freshWindow ?? "off",
   );
+  const pullRequests = usePullRequestSelector(
+    (state) => linkedPullRequests(state, threadId),
+    threadId,
+  );
+  const allWatches = useSharedServerStateSelector(
+    (server) => server.pullRequestWatches,
+  );
+  const threadWatches = useMemo(
+    () => (allWatches ?? []).filter((w) => w.threadId === threadId),
+    [allWatches, threadId],
+  );
 
   return (
     <InfoSection label="Workstreams debug">
@@ -641,6 +765,8 @@ function WorkstreamsDebugContent({
         freshWithinMs={UP_NEXT_FRESH_WINDOWS[freshWindow]}
         assignment={assignment}
         tree={tree}
+        pullRequests={pullRequests}
+        watches={threadWatches}
       />
     </InfoSection>
   );

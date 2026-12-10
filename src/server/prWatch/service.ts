@@ -325,4 +325,16 @@ export class PrWatchService {
     // Keep the ledger open until every admitted send has reported its usage.
     await Promise.allSettled(this.deliveries);
   }
+  debugSnapshot(recentLimit = 50) {
+    this.expire();
+    const watches = this.deps.store.debugList(recentLimit);
+    return {
+      nextExpiryAt: this.deps.store.nextExpiry(),
+      deliveringCount: this.deliveries.size,
+      deferredCount: watches.filter(
+        (w) => w.status === "active" && w.waitingForSpendCap,
+      ).length,
+      watches,
+    };
+  }
 }

@@ -120,6 +120,39 @@ export class GitHubContextFetcher {
   }
 
   /**
+   * Read-only diagnostic view of non-expired cache entries, in-flight URL
+   * fetches, and hosts in a `gh_missing` backoff window.
+   */
+  debugSnapshot(): {
+    entries: { lookup: GitHubContextLookup; expiresAt: number }[];
+    inFlightUrls: string[];
+    hostMissingUntil: { hostId: string; until: number }[];
+  } {
+    const now = this.now();
+    const entries: { lookup: GitHubContextLookup; expiresAt: number }[] = [];
+    for (const [url, entry] of this.cache) {
+      if (entry.expiresAt <= now) {
+        this.cache.delete(url);
+        continue;
+      }
+      entries.push({ lookup: entry.lookup, expiresAt: entry.expiresAt });
+    }
+    const hostMissingUntil: { hostId: string; until: number }[] = [];
+    for (const [hostId, until] of this.hostMissingUntil) {
+      if (until <= now) {
+        this.hostMissingUntil.delete(hostId);
+        continue;
+      }
+      hostMissingUntil.push({ hostId, until });
+    }
+    return {
+      entries: entries.reverse(),
+      inFlightUrls: [...this.inFlight.keys()],
+      hostMissingUntil,
+    };
+  }
+
+  /**
    * Extracts GitHub PR and issue URLs from `text` and returns fetched metadata
    * for each URL that `gh` resolved. Never throws on `gh`, host, or network
    * failures; rethrows only when `options.signal` aborts.

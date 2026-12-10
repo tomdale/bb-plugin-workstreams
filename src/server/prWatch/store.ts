@@ -242,4 +242,59 @@ export class PrWatchStore {
       )
       .run(before).changes;
   }
+  /**
+   * All active watches plus up to `recentLimit` recent non-active watches,
+   * including baseline, pending-wake deferral, and user-supersession state.
+   */
+  debugList(recentLimit = 50): (PrWatch & {
+    supersededAt: number | null;
+    hasPendingWake: boolean;
+    pendingWakeSummary: string | null;
+    waitingForSpendCap: boolean;
+  })[] {
+    type DebugRow = Row & {
+      supersededAt: number | null;
+      pendingWake: string | null;
+    };
+    const parse = (row: DebugRow) => {
+      let pendingWakeSummary: string | null = null;
+      let waitingForSpendCap = false;
+      if (row.pendingWake) {
+        try {
+          const parsed = JSON.parse(row.pendingWake) as {
+            summary?: unknown;
+            waitingForSpendCap?: unknown;
+          };
+          if (typeof parsed.summary === "string")
+            pendingWakeSummary = parsed.summary;
+          waitingForSpendCap = Boolean(parsed.waitingForSpendCap);
+        } catch {
+          // Malformed pending wake JSON stays null.
+        }
+      }
+      const { supersededAt, pendingWake, ...rest } = row;
+      return {
+        ...decode(rest),
+        supersededAt,
+        hasPendingWake: pendingWake !== null,
+        pendingWakeSummary,
+        waitingForSpendCap,
+      };
+    };
+    const active = this.db
+      .prepare(
+        `SELECT ${columns}, baseline, superseded_at AS supersededAt, pending_wake AS pendingWake
+         FROM ws_pr_watch WHERE status='active' ORDER BY created_at DESC, id`,
+      )
+      .all() as DebugRow[];
+    const recent = this.db
+      .prepare(
+        `SELECT ${columns}, baseline, superseded_at AS supersededAt, pending_wake AS pendingWake
+         FROM ws_pr_watch WHERE status!='active'
+         ORDER BY COALESCE(triggered_at, superseded_at, expires_at, created_at) DESC, id
+         LIMIT ?`,
+      )
+      .all(recentLimit) as DebugRow[];
+    return [...active.map(parse), ...recent.map(parse)];
+  }
 }

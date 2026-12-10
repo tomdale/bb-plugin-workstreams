@@ -21,6 +21,7 @@ import { useWorkstreams } from "../useWorkstreams.ts";
 import { useDebugMode, useDebugUi } from "../debug/debug.ts";
 import { Activity } from "./Activity.tsx";
 import { GalleryView } from "./GalleryView.tsx";
+import { GitHubDebugView } from "./githubDebug/GitHubDebugView.tsx";
 import { OrganizeTab } from "./organize/OrganizeTab.tsx";
 import { PriorityView } from "./PriorityView.tsx";
 import { Queue } from "./queue/Queue.tsx";
@@ -36,6 +37,7 @@ type View =
   | { kind: "organize" }
   | { kind: "usage" }
   | { kind: "priority" }
+  | { kind: "github" }
   | { kind: "gallery" }
   | { kind: "overview"; id: string }
   | { kind: "activity"; focus: string | null; modelCalls: boolean };
@@ -47,13 +49,15 @@ type TabId =
   | "usage"
   | "traces"
   | "priority"
+  | "github"
   | "gallery";
 
 /**
  * `subPath` deep links open a view: `activity[/<entry>]`, `debug` / `traces`
- * (recorded model traces), `priority` (Up Next priority scores), `gallery`
- * (design system gallery), `organize`, `usage`, and `overview/<workstream>`
- * (a sidebar workstream's id, or `other` for Other).
+ * (recorded model traces), `priority` (Up Next priority scores), `github` /
+ * `prs` (GitHub and pull request diagnostics), `gallery` (design system
+ * gallery), `organize`, `usage`, and `overview/<workstream>` (a sidebar
+ * workstream's id, or `other` for Other).
  */
 function viewOf(subPath: string): View {
   const [head, ...rest] = subPath.split("/");
@@ -66,6 +70,7 @@ function viewOf(subPath: string): View {
     };
   if (head === "usage") return { kind: "usage" };
   if (head === "priority") return { kind: "priority" };
+  if (head === "github" || head === "prs") return { kind: "github" };
   if (head === "gallery") return { kind: "gallery" };
   if (head === "overview" && rest.length)
     return { kind: "overview", id: decodeURIComponent(rest.join("/")) };
@@ -84,6 +89,8 @@ function activeTabOf(view: View, debugActivity: boolean): TabId | null {
       return "usage";
     case "priority":
       return "priority";
+    case "github":
+      return "github";
     case "gallery":
       return "gallery";
     case "activity":
@@ -143,6 +150,13 @@ export function WorkstreamsPage({
             </h1>
             <PriorityView ws={ws} />
           </PageFrame>
+        ) : view.kind === "github" ? (
+          <PageFrame width="wide">
+            <h1 className="text-[15px] font-semibold tracking-tight">
+              {VIEW_TITLES.github}
+            </h1>
+            <GitHubDebugView rpc={ws.rpc} />
+          </PageFrame>
         ) : (
           <PageFrame width="reading">
             <h1 className="text-[15px] font-semibold tracking-tight">
@@ -176,6 +190,7 @@ const VIEW_TITLES: Record<View["kind"], string> = {
   organize: "Organize",
   usage: "Usage",
   priority: "Up Next priority",
+  github: "GitHub & pull requests",
   gallery: "Gallery",
   overview: "Overview",
   activity: "Activity",
@@ -237,6 +252,12 @@ function PageTabs({
             label: "Priority",
             debug: true,
             view: { kind: "priority" } as const,
+          },
+          {
+            id: "github" as const,
+            label: "GitHub",
+            debug: true,
+            view: { kind: "github" } as const,
           },
           {
             id: "gallery" as const,

@@ -59,6 +59,7 @@ import {
   PULL_REQUEST_LINK_ROLES,
   trackedPullRequestSchema,
 } from "../domain/pullRequests.ts";
+import { pullRequestDebugSnapshotSchema } from "../domain/pullRequestDebug.ts";
 import { prWatchSchema } from "../domain/prWatch.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
@@ -1231,6 +1232,19 @@ export const rpcContract = defineRpcContract({
   pullRequests: {
     input: z.object({}),
     output: z.object({ items: z.array(trackedPullRequestSchema) }),
+  },
+  /**
+   * Read-only diagnostic snapshot of every GitHub and pull request integration
+   * lifecycle for the debug UI.
+   */
+  pullRequestDebug: {
+    input: z.null(),
+    output: pullRequestDebugSnapshotSchema,
+  },
+  /** Reads one tracked pull request immediately from its captured machine for the debug UI. */
+  pullRequestDebugRefresh: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ item: trackedPullRequestSchema.nullable() }),
   },
   pullRequestWatchCancel: {
     input: z.object({ id: z.string().min(1) }),

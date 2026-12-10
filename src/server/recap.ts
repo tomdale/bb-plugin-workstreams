@@ -1345,6 +1345,79 @@ export class AgentRecaps {
       .run(Date.now() + delay, threadId, recap.id).changes;
     if (released) this.scheduleWaiting(threadId, recap);
   }
+
+  /**
+   * Read-only diagnostic view of active Waiting recaps whose threads have
+   * linked pull requests or active pull request watches, showing whether
+   * watches pause the Waiting countdown timer.
+   */
+  debugPrCoverage(): {
+    threadId: string;
+    recapId: string;
+    headline: string;
+    watchesCover: boolean;
+    waitingNextAt: number | null;
+    waitingCancelled: boolean;
+    waitingChecks: number;
+    waitingSendFailures: number;
+    linkedPrIds: string[];
+    activeWatchIds: string[];
+  }[] {
+    const rows = this.deps.db
+      .prepare(
+        `SELECT thread_id, recap, waiting_next_at, waiting_cancelled, waiting_checks, waiting_send_failures
+         FROM ws_agent_recap
+         WHERE recap IS NOT NULL AND json_extract(recap, '$.state') = 'waiting'`,
+      )
+      .all() as {
+      thread_id: string;
+      recap: string;
+      waiting_next_at: number | null;
+      waiting_cancelled: number;
+      waiting_checks: number;
+      waiting_send_failures: number;
+    }[];
+    const allPrs = this.deps.pullRequests?.() ?? [];
+    const activeWatches = this.deps.db
+      .prepare(
+        `SELECT id, thread_id FROM ws_pr_watch WHERE status = 'active' ORDER BY created_at, id`,
+      )
+      .all() as { id: string; thread_id: string }[];
+    const watchesByThread = new Map<string, string[]>();
+    for (const w of activeWatches) {
+      const list = watchesByThread.get(w.thread_id) ?? [];
+      list.push(w.id);
+      watchesByThread.set(w.thread_id, list);
+    }
+    const out: ReturnType<AgentRecaps["debugPrCoverage"]> = [];
+    for (const row of rows) {
+      const recap = parse(row.recap);
+      if (!recap || recap.state !== "waiting") continue;
+      const linkedPrIds = allPrs
+        .filter((pr) =>
+          pr.links.some((link) => link.threadId === row.thread_id),
+        )
+        .map((pr) => pr.id);
+      const activeWatchIds = watchesByThread.get(row.thread_id) ?? [];
+      if (linkedPrIds.length === 0 && activeWatchIds.length === 0) continue;
+      out.push({
+        threadId: row.thread_id,
+        recapId: recap.id,
+        headline: recap.headline,
+        watchesCover: this.watchCoverage(row.thread_id, recap, {
+          inTransit: false,
+        }).covered,
+        waitingNextAt: row.waiting_next_at,
+        waitingCancelled: row.waiting_cancelled === 1,
+        waitingChecks: row.waiting_checks,
+        waitingSendFailures: row.waiting_send_failures,
+        linkedPrIds,
+        activeWatchIds,
+      });
+    }
+    out.sort((a, b) => a.threadId.localeCompare(b.threadId));
+    return out;
+  }
 }
 
 function parse(raw: string | null): Recap | null {

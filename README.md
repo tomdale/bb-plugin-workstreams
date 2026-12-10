@@ -1690,13 +1690,19 @@ A top tab bar switches directly between **Queue** and the other views:
 
 - **Traces** (debug UI, badged with the debug bug icon): Activity filtered to
   the recorded model calls behind Workstreams' decisions.
+- **Priority** (debug UI, badged with the debug bug icon): lists active threads
+  with their Up Next placement, score factors, and System One signals.
+- **GitHub** (debug UI, badged with the debug bug icon): inspects tracked pull
+  request polling, pull request watches, review sessions, approval cards, the
+  GitHub context cache, machine availability, snooze PR wake checks, and Waiting
+  recap PR coverage.
 - **Gallery** (debug UI, badged with the debug bug icon): embeds the built
   standalone Workstreams design system gallery inside a sandboxed iframe
   matching BB's active theme.
 
 Deep links open any view directly: `/plugins/workstreams/home/activity`,
-`/organize`, `/usage`, `/traces` (or `/debug`), `/gallery`, and
-`/overview/<workstream>`.
+`/organize`, `/usage`, `/traces` (or `/debug`), `/priority`, `/github` (or
+`/prs`), `/gallery`, and `/overview/<workstream>`.
 
 #### Overview
 
@@ -2161,6 +2167,31 @@ What the UI shows:
   when a presentation trace was recorded, and a **Retry** or **Generate brief**
   button that composes a brief on demand. While an automatic retry is pending,
   the bar shows the failing error beside the spinner.
+- **GitHub and pull request diagnostics:** With **Debug UI** on, the Workstreams
+  page adds a **GitHub** tab (`/plugins/workstreams/home/github` or `/prs`)
+  covering:
+  - **Tracked PRs:** every tracked pull request with its GitHub status, polling
+    cadence (`30s fast`, `60s watch`, `5m quiet`, backoff retry, paused while
+    all linked threads are archived, or stopped after merge/close), host
+    binding, linked threads with link source and role, failing or running
+    checks, a per-PR **Refresh** button, and copyable JSON.
+  - **Watches:** active, spend-cap deferred, triggered, superseded, cancelled,
+    expired, and failed `WatchPullRequest` records with their watched events,
+    diff baseline, Waiting recap coverage flag, and **Check now** / **Cancel**
+    controls.
+  - **Review & approval:** streaming, awaiting-review, submitted, dismissed, and
+    orphaned `AddPullRequestReviewFinding` / `RequestPullRequestReviewApproval`
+    sessions (including head-moved detection, disposition and decision counts,
+    and existing GitHub pending drafts), plus pending and recent
+    `RequestPullRequestApproval` cards.
+  - **Context & pollers:** tracker and watch scheduler timers, spend-guard pause
+    state, machine readiness and `gh_missing` backoff windows, cached
+    `GitHubContextFetcher` entries with TTLs, active Waiting recaps covered by
+    watches, and snoozed threads checking `bb--github-pr-status`.
+
+  In a thread's Info tab and context card, **Workstreams debug** also lists that
+  thread's linked pull requests and active watches with an **Open GitHub debug**
+  link.
 
 ---
 

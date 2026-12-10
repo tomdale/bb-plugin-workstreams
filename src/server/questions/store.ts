@@ -416,6 +416,122 @@ export class QuestionStore {
     ).map((row) => row.thread_id);
   }
 
+  /**
+   * Diagnostic snapshot of pending and recent resolved `RequestPullRequestApproval`
+   * cards, including whether a pending card is live vs recoverable.
+   */
+  debugPrApprovals(recentLimit = 30): {
+    id: string;
+    threadId: string;
+    turnId: string | null;
+    status: "pending" | "sending" | "resolved";
+    outcome: "answered" | "dismissed" | "superseded" | "unknown" | null;
+    recoverable: boolean;
+    hidden: boolean;
+    createdAt: number | null;
+    decision: "approved" | "changes_requested" | "cancelled" | null;
+    feedback: string | null;
+    pullRequests: {
+      action: "create" | "update";
+      repository: string;
+      number: number | null;
+      head: string;
+      base: string;
+      title: string;
+      draft: boolean | null;
+      pushed: boolean | null;
+      url: string | null;
+      editedFields: string[];
+    }[];
+  }[] {
+    type Row = {
+      id: string;
+      thread_id: string;
+      turn_id: string | null;
+      payload: string;
+      result: string | null;
+      status: string;
+      outcome: string | null;
+      hidden: number;
+      created_at: number | null;
+    };
+    const activeRows = this.db
+      .prepare(
+        `SELECT id, thread_id, turn_id, payload, result, status, outcome, hidden, created_at
+         FROM ws_question
+         WHERE status IN ('pending', 'sending')
+           AND json_valid(payload)
+           AND json_extract(payload, '$.kind') = 'pull-request-approval'
+         ORDER BY created_at DESC, rowid DESC`,
+      )
+      .all() as Row[];
+    const recentRows = this.db
+      .prepare(
+        `SELECT id, thread_id, turn_id, payload, result, status, outcome, hidden, created_at
+         FROM ws_question
+         WHERE status NOT IN ('pending', 'sending')
+           AND json_valid(payload)
+           AND json_extract(payload, '$.kind') = 'pull-request-approval'
+         ORDER BY created_at DESC, rowid DESC
+         LIMIT ?`,
+      )
+      .all(recentLimit) as Row[];
+    const out: ReturnType<QuestionStore["debugPrApprovals"]> = [];
+    for (const row of [...activeRows, ...recentRows]) {
+      try {
+        const payload = pendingInteractionPayloadSchema.parse(
+          JSON.parse(row.payload),
+        );
+        if (!isPrApprovalPayload(payload)) continue;
+        const parsedResult = row.result
+          ? prApprovalToolResultSchema.safeParse(JSON.parse(row.result))
+          : null;
+        const result = parsedResult?.success ? parsedResult.data : null;
+        const status =
+          row.status === "pending" || row.status === "sending"
+            ? row.status
+            : "resolved";
+        const outcome =
+          row.outcome === "answered" ||
+          row.outcome === "dismissed" ||
+          row.outcome === "superseded" ||
+          row.outcome === "unknown"
+            ? row.outcome
+            : null;
+        out.push({
+          id: row.id,
+          threadId: row.thread_id,
+          turnId: row.turn_id,
+          status,
+          outcome,
+          recoverable: status === "pending" && !this.live.has(row.id),
+          hidden: row.hidden === 1,
+          createdAt: row.created_at,
+          decision: result?.decision ?? null,
+          feedback: result?.feedback ?? null,
+          pullRequests: payload.pullRequests.map((pr, index) => {
+            const edited = result?.pullRequests?.[index]?.editedFields ?? [];
+            return {
+              action: pr.action,
+              repository: pr.repository,
+              number: pr.number ?? null,
+              head: pr.head,
+              base: pr.base,
+              title: pr.title,
+              draft: pr.draft ?? null,
+              pushed: pr.pushed ?? null,
+              url: pr.url ?? null,
+              editedFields: [...edited],
+            };
+          }),
+        });
+      } catch {
+        // Ignore malformed legacy rows in debug snapshots.
+      }
+    }
+    return out;
+  }
+
   /** Card kind (`question`, `pull-request-approval`, or `pull-request-review`) per pending thread. */
   pendingKinds(): Record<string, PendingQuestionKind> {
     const rows = this.db

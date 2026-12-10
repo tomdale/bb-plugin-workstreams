@@ -15,6 +15,7 @@
  */
 import {
   PULL_REQUEST_BATCH_SIZE,
+  compareTrackedPullRequests,
   pullRequestsForThread,
   PULL_REQUEST_FAST_POLL_MS,
   PULL_REQUEST_OFFLINE_RECHECK_MS,
@@ -211,6 +212,74 @@ export class PullRequestTracker {
       this.deps.store.all().map((s) => s.item),
       threadId,
     );
+  }
+
+  /**
+   * Read-only diagnostic view of the tracker's scheduler, in-flight reads,
+   * and every stored pull request's polling state and link activity.
+   */
+  debugSnapshot(): {
+    starting: boolean;
+    ticking: boolean;
+    notBefore: number;
+    nextTimerAt: number | null;
+    inFlightUrls: string[];
+    rows: {
+      stored: StoredPullRequest;
+      inFlight: boolean;
+      hasActiveLink: boolean;
+      watchPollOverrideMs: number | null;
+      links: {
+        threadId: string;
+        source: PullRequestLinkSource;
+        role: PullRequestLinkRole | null;
+        position: number;
+        createdAt: number;
+        threadActive: boolean;
+      }[];
+    }[];
+  } {
+    const all = this.deps.store.all();
+    const inFlightUrlSet = new Set<string>();
+    for (const key of this.inFlight.keys()) {
+      const url = key.split("\n")[2];
+      if (url) inFlightUrlSet.add(url);
+    }
+    let nextTimerAt: number | null = null;
+    const rows = all.map((stored) => {
+      if (
+        this.polled(stored) &&
+        (nextTimerAt === null || stored.nextPollAt! < nextTimerAt)
+      ) {
+        nextTimerAt = stored.nextPollAt;
+      }
+      const links = stored.item.links.map((link) => ({
+        ...link,
+        threadActive: this.deps.isThreadActive(link.threadId),
+      }));
+      const inFlight = this.inFlight.has(
+        `${stored.item.hostId}\n${stored.item.hostname}\n${stored.item.url}`,
+      );
+      return {
+        stored,
+        inFlight,
+        hasActiveLink: links.some((link) => link.threadActive),
+        watchPollOverrideMs: this.deps.pollOverrideMs?.(stored.item) ?? null,
+        links,
+      };
+    });
+    rows.sort((a, b) =>
+      compareTrackedPullRequests(a.stored.item, b.stored.item),
+    );
+    return {
+      starting: this.starting,
+      ticking: this.ticking !== null,
+      notBefore: this.notBefore,
+      nextTimerAt:
+        nextTimerAt === null ? null : Math.max(nextTimerAt, this.notBefore),
+      inFlightUrls: [...inFlightUrlSet],
+      rows,
+    };
   }
 
   // --- Commands --------------------------------------------------------------

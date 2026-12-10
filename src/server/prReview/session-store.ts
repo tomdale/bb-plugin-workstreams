@@ -116,6 +116,48 @@ export class PrReviewSessionStore {
       .prepare("DELETE FROM ws_pr_review_session WHERE thread_id=?")
       .run(threadId);
   }
+  /**
+   * All active (streaming / awaiting_review) sessions plus up to `recentLimit`
+   * recent closed sessions, annotated with whether an active session is
+   * orphaned (no pending question row).
+   */
+  debugList(
+    recentLimit = 30,
+  ): { session: PrReviewSession; orphaned: boolean }[] {
+    type Row = { data_json: string; orphaned: number };
+    const select = (where: string, limit?: number) => {
+      const sql = `SELECT s.data_json,
+        CASE WHEN s.status='streaming' OR (s.status='awaiting_review' AND NOT EXISTS (
+          SELECT 1 FROM ws_question q WHERE q.thread_id=s.thread_id
+            AND q.status IN ('pending','sending')
+            AND json_extract(q.payload,'$.session')=s.session
+        )) THEN 1 ELSE 0 END AS orphaned
+        FROM ws_pr_review_session s
+        WHERE ${where}
+        ORDER BY s.updated_at DESC, s.rowid DESC${limit !== undefined ? " LIMIT ?" : ""}`;
+      const rows = (
+        limit !== undefined
+          ? this.db.prepare(sql).all(limit)
+          : this.db.prepare(sql).all()
+      ) as Row[];
+      const out: { session: PrReviewSession; orphaned: boolean }[] = [];
+      for (const row of rows) {
+        try {
+          const session = this.decode(row);
+          if (session) out.push({ session, orphaned: row.orphaned === 1 });
+        } catch {
+          // Skip malformed legacy rows in debug snapshots.
+        }
+      }
+      return out;
+    };
+    const active = select("s.status IN ('streaming','awaiting_review')");
+    const closed = select(
+      "s.status NOT IN ('streaming','awaiting_review')",
+      recentLimit,
+    );
+    return [...active, ...closed];
+  }
   private persist(s: PrReviewSession) {
     s.updatedAt = Date.now();
     this.db

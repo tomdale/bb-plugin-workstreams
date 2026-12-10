@@ -1038,12 +1038,46 @@ it("shows debug-badged Traces and Gallery tabs only when debug UI is on", async 
       },
     }),
     traces: () => ({ traces: [] }),
+    pullRequestDebug: () => ({
+      capturedAt: Date.now(),
+      settings: {
+        showSidebarBadges: true,
+        watchByDefault: true,
+        snoozeEvents: {
+          changesRequested: true,
+          checksFailed: true,
+          readyToMerge: true,
+        },
+      },
+      runtime: {
+        trackerStarting: false,
+        trackerTicking: false,
+        trackerNotBefore: 0,
+        trackerNextTimerAt: null,
+        trackerInFlightUrls: [],
+        watchNextExpiryAt: null,
+        watchDeliveringCount: 0,
+        watchDeferredCount: 0,
+        spendPaused: false,
+        githubContextInFlightUrls: [],
+      },
+      hosts: [],
+      tracked: [],
+      watches: [],
+      reviewSessions: [],
+      approvalCards: [],
+      githubContextCache: [],
+      snoozePrChecks: [],
+      waitingRecapCoverage: [],
+    }),
   });
   const tracesTab = await withDebug.findByRole("tab", { name: "Traces" });
   const priorityTab = withDebug.getByRole("tab", { name: "Priority" });
+  const githubTab = withDebug.getByRole("tab", { name: "GitHub" });
   const galleryTab = withDebug.getByRole("tab", { name: "Gallery" });
   expect(tracesTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
   expect(priorityTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
+  expect(githubTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
   expect(galleryTab.querySelector("[data-ws-debug-badge]")).not.toBeNull();
 
   fireEvent.click(tracesTab);
@@ -1052,6 +1086,11 @@ it("shows debug-badged Traces and Gallery tabs only when debug UI is on", async 
   fireEvent.click(priorityTab);
   expect(
     withDebug.getByRole("heading", { name: "Up Next priority" }),
+  ).toBeTruthy();
+
+  fireEvent.click(githubTab);
+  expect(
+    withDebug.getByRole("heading", { name: "GitHub & pull requests" }),
   ).toBeTruthy();
 
   fireEvent.click(galleryTab);
