@@ -1470,13 +1470,14 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const brief = list?.closest<HTMLElement>("[data-ws-brief]");
         if (!list || !brief || !brief.parentElement) return null;
 
-        // Wrap the brief inside a simulated centered post-turn column with overhang enabled.
+        // Wrap the brief inside a simulated centered post-turn column with wide overhang enabled.
         const host = document.createElement("div");
         host.setAttribute("data-ws-post-turn", "");
         host.setAttribute("data-ws-has-brief", "");
         host.setAttribute("data-ws-brief-overhang", "");
+        host.style.setProperty("--ws-brief-margin", "224px");
         host.style.width = "712px";
-        host.style.marginLeft = "240px";
+        host.style.marginLeft = "280px";
         brief.parentElement.insertBefore(host, brief);
         host.appendChild(brief);
 
@@ -1498,6 +1499,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           headerRight: Math.round(headerRect.right),
           titleLeft: Math.round(titleRect.left),
           titleRight: Math.round(titleRect.right),
+          titleWidth: Math.round(titleRect.width),
           titleTop: Math.round(titleRect.top),
           bodyLeft: Math.round(bodyRect.left),
           bodyTop: Math.round(bodyRect.top),
@@ -1515,12 +1517,69 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(
         Math.abs(overhang!.headerRight - overhang!.hostRight),
       ).toBeLessThanOrEqual(1);
-      // Gutter heading overhangs into the left margin outside the column.
+      // Widened gutter heading overhangs 224px into the left margin outside the column.
+      expect(overhang!.titleWidth).toBe(224);
       expect(overhang!.titleRight).toBeLessThan(overhang!.hostLeft);
       expect(overhang!.titleLeft).toBeLessThan(overhang!.hostLeft);
       expect(
         Math.abs(overhang!.titleTop - overhang!.bodyTop),
       ).toBeLessThanOrEqual(4);
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
+    "keeps finding section severity dots adjacent to and centered on the first word even when titles wrap",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#turn-brief`);
+      await page.locator("[data-doc-finding-section]").first().waitFor();
+
+      const dots = await page.evaluate(() => {
+        const results: Array<{
+          text: string;
+          gapPx: number;
+          midDiffY: number;
+        }> = [];
+        for (const section of document.querySelectorAll(
+          "[data-doc-finding-section]",
+        )) {
+          const head = section.querySelector(".ws-brief-head");
+          const dot = head?.querySelector<HTMLElement>(".rounded-full");
+          if (!dot || !head) continue;
+          const dr = dot.getBoundingClientRect();
+          let node: Node | null = dot.nextSibling;
+          while (node && node.nodeType !== Node.TEXT_NODE) {
+            node = node.firstChild ?? node.nextSibling;
+          }
+          if (!node || !node.textContent) continue;
+          const range = document.createRange();
+          range.setStart(node, 0);
+          range.setEnd(node, Math.min(6, node.textContent.length));
+          const tr = range.getBoundingClientRect();
+          results.push({
+            text: head.textContent?.trim() ?? "",
+            gapPx: Math.round(tr.left - dr.right),
+            midDiffY: Math.abs(
+              dr.top + dr.height / 2 - (tr.top + tr.height / 2),
+            ),
+          });
+        }
+        return results;
+      });
+
+      expect(dots.length).toBeGreaterThanOrEqual(2);
+      for (const dot of dots) {
+        expect(dot.gapPx, `${dot.text} dot-to-word gap`).toBeGreaterThanOrEqual(
+          4,
+        );
+        expect(dot.gapPx, `${dot.text} dot-to-word gap`).toBeLessThanOrEqual(
+          10,
+        );
+        expect(dot.midDiffY, `${dot.text} vertical center`).toBeLessThanOrEqual(
+          2,
+        );
+      }
     },
     60_000,
   );

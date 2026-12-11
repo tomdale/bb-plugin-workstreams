@@ -1913,16 +1913,14 @@ function FindingSectionView({
       {section.title || groups.length > 1 ? (
         <div className="ws-brief-head">
           {section.title ? (
-            <p className="ws-t-h2 m-0 inline-flex items-start justify-end gap-1.5 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+            <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
               {severityTone ? (
                 <span
                   aria-hidden="true"
-                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${severityTone.dot}`}
+                  className={`mr-1.5 inline-block size-1.5 -translate-y-[0.06em] rounded-full align-middle ${severityTone.dot}`}
                 />
               ) : null}
-              <span>
-                <Rich text={section.title} />
-              </span>
+              <Rich text={section.title} />
             </p>
           ) : (
             <span />

@@ -3,6 +3,7 @@ import { useRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  briefOverhangMarginPx,
   canBriefOverhang,
   useBriefOverhang,
 } from "../../../src/app/postTurn/briefOverhang.ts";
@@ -29,7 +30,7 @@ describe("briefOverhang", () => {
     document.body.innerHTML = "";
   });
 
-  it("enables overhang only when the thread scroller leaves >= 10rem to the left of a wide host", () => {
+  it("scales overhanging margin width from 8rem up to 14rem when left space allows", () => {
     const scroller = document.createElement("div");
     scroller.className = "thread-scrollbar";
     const host = document.createElement("div");
@@ -37,14 +38,27 @@ describe("briefOverhang", () => {
     scroller.appendChild(host);
     document.body.appendChild(scroller);
 
+    // 1920px viewport: left space = (756 + 8) - 320 = 444px -> caps at 14rem (224px).
     setRect(scroller, 320, 1600);
-    setRect(host, 756, 728); // left space = (756 + 8) - 320 = 444px >= 160px
+    setRect(host, 756, 728);
     expect(canBriefOverhang(host)).toBe(true);
+    expect(briefOverhangMarginPx(host)).toBe(224);
+
+    // 1440px viewport without right rail: left space = (516 + 8) - 320 = 204px -> 204 - 32 = 172px.
+    setRect(scroller, 320, 1120);
+    setRect(host, 516, 728);
+    expect(briefOverhangMarginPx(host)).toBe(172);
+
+    // Exact 10rem (160px) threshold -> minimum 8rem (128px) overhang margin.
+    setRect(scroller, 320, 1000);
+    setRect(host, 472, 728); // (472 + 8) - 320 = 160px -> 128px
+    expect(briefOverhangMarginPx(host)).toBe(128);
 
     // 1440px viewport with right rail open leaves 72px to the left (< 160px).
     setRect(scroller, 320, 1120);
     setRect(host, 384, 728);
     expect(canBriefOverhang(host)).toBe(false);
+    expect(briefOverhangMarginPx(host)).toBeNull();
 
     // Narrow host (<= 24rem = 384px) never overhangs even with wide left room.
     setRect(scroller, 0, 1400);
@@ -112,6 +126,7 @@ describe("briefOverhang", () => {
     });
     const host = pageWrapper.querySelector<HTMLElement>("[data-ws-post-turn]")!;
     expect(host.hasAttribute("data-ws-brief-overhang")).toBe(true);
+    expect(host.style.getPropertyValue("--ws-brief-margin")).toBe("224px");
     expect(observed).toContain(scroller);
     expect(observed).toContain(pageWrapper);
     expect(observed).toContain(host);
@@ -123,18 +138,21 @@ describe("briefOverhang", () => {
       roCallback?.([], {} as ResizeObserver);
     });
     expect(host.hasAttribute("data-ws-brief-overhang")).toBe(false);
+    expect(host.style.getPropertyValue("--ws-brief-margin")).toBe("");
 
-    // Closing the right rail restores enough left room to overhang again.
+    // Closing the right rail restores enough left room to overhang again (172px).
     hostLeft = 516;
     applyRects(host);
     act(() => {
       roCallback?.([], {} as ResizeObserver);
     });
     expect(host.hasAttribute("data-ws-brief-overhang")).toBe(true);
+    expect(host.style.getPropertyValue("--ws-brief-margin")).toBe("172px");
 
-    // Disabling clears the attribute and disconnects observers.
+    // Disabling clears the attribute, inline custom property, and disconnects observers.
     rerender(<Harness enabled={false} />);
     expect(host.hasAttribute("data-ws-brief-overhang")).toBe(false);
+    expect(host.style.getPropertyValue("--ws-brief-margin")).toBe("");
     expect(disconnect).toHaveBeenCalled();
   });
 });

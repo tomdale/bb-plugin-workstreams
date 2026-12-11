@@ -2091,9 +2091,12 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   margin-left: var(--ws-brief-axis);
 }
 /* When the thread scroller leaves room to the left of the centered message
-   column, hang the 9rem Turn Brief margin gutter outside the column so the
-   masthead, body, rules, inline forms, and toggle row align flush with BB's
-   prose column. */
+   column, hang the Turn Brief margin gutter (8rem–14rem depending on left
+   space) outside the column so the masthead, body, rules, inline forms, and
+   toggle row align flush with BB's prose column. */
+[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] {
+  --ws-brief-axis: calc(var(--ws-brief-margin) + var(--ws-brief-gap));
+}
 [data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] [data-ws-brief] {
   margin-left: calc(-1 * var(--ws-brief-axis));
 }

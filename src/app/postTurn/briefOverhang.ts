@@ -2,39 +2,56 @@ import { useLayoutEffect, type RefObject } from "react";
 import { findThreadScroller } from "./briefScroll.ts";
 
 /**
- * Minimum space from the thread scroller's left edge to the Turn Brief's prose
- * column: 9rem (`--ws-brief-axis` = 8rem margin + 1rem gap) plus 1rem clearance
- * so overhanging margin headings never touch the sidebar border.
+ * Interior Turn Brief gutter width (`--ws-brief-margin` = 8rem) and maximum
+ * overhanging gutter width on wide screens (14rem = 224px at 16px root font,
+ * wide enough for typical 3–4 word section headings to sit on one line).
  */
-const OVERHANG_MIN_LEFT_REM = 10;
+const MIN_OVERHANG_MARGIN_REM = 8;
+const MAX_OVERHANG_MARGIN_REM = 14;
+/** Gutter gap (`--ws-brief-gap` = 1rem) plus minimum 1rem scroller clearance. */
+const OVERHANG_OVERHEAD_REM = 2;
 /** Matches `@container doc (max-width: 24rem)` where margin headings stack. */
 const NARROW_MAX_REM = 24;
 
-export function canBriefOverhang(host: HTMLElement): boolean {
+/**
+ * Returns the overhanging `--ws-brief-margin` width in pixels (`8rem..14rem`)
+ * when the thread scroller leaves enough space to the left of a wide Turn Brief
+ * host, or `null` when the brief should keep its interior `8rem` gutter.
+ */
+export function briefOverhangMarginPx(host: HTMLElement): number | null {
   const scroller = findThreadScroller(host);
-  if (!scroller) return false;
+  if (!scroller) return null;
   const hostRect = host.getBoundingClientRect();
   const scrollerRect = scroller.getBoundingClientRect();
-  if (hostRect.width <= 0 || scrollerRect.width <= 0) return false;
+  if (hostRect.width <= 0 || scrollerRect.width <= 0) return null;
   const rootFontSize =
     Number.parseFloat(getComputedStyle(document.documentElement).fontSize) ||
     16;
-  if (hostRect.width <= NARROW_MAX_REM * rootFontSize) return false;
+  if (hostRect.width <= NARROW_MAX_REM * rootFontSize) return null;
   const padLeft = Number.parseFloat(getComputedStyle(host).paddingLeft) || 0;
   const availableLeft = hostRect.left + padLeft - scrollerRect.left;
-  return availableLeft >= OVERHANG_MIN_LEFT_REM * rootFontSize;
+  const fittingMargin = availableLeft - OVERHANG_OVERHEAD_REM * rootFontSize;
+  const minMargin = MIN_OVERHANG_MARGIN_REM * rootFontSize;
+  if (fittingMargin < minMargin) return null;
+  const maxMargin = Math.round(MAX_OVERHANG_MARGIN_REM * rootFontSize);
+  return Math.min(maxMargin, Math.floor(fittingMargin));
+}
+
+export function canBriefOverhang(host: HTMLElement): boolean {
+  return briefOverhangMarginPx(host) !== null;
 }
 
 /**
- * Toggles `data-ws-brief-overhang` on a `[data-ws-post-turn]` host whenever
- * the thread scroller leaves enough space to the left of the centered message
- * column for the Turn Brief's 9rem margin gutter to overhang outside it.
+ * Toggles `data-ws-brief-overhang` and widens `--ws-brief-margin` (up to 14rem)
+ * on a `[data-ws-post-turn]` host whenever the thread scroller leaves enough
+ * space to the left of the centered message column for the Turn Brief margin
+ * gutter to overhang outside it.
  *
  * Observing the scroller, its first child (`.@container/page`, whose
  * content-box shrinks when a right rail adds `padding-right`), and the host
- * keeps the attribute current across sidebar, rail, and window resizes without
- * React re-renders or layout oscillation (overhang shifts only `[data-ws-brief]`
- * inside the host, leaving `host` stationary).
+ * keeps the attribute and width current across sidebar, rail, and window
+ * resizes without React re-renders or layout oscillation (overhang shifts only
+ * `[data-ws-brief]` inside the host, leaving `host` stationary).
  */
 export function useBriefOverhang(
   hostRef: RefObject<HTMLDivElement | null>,
@@ -43,12 +60,22 @@ export function useBriefOverhang(
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    if (!enabled) {
+    const clear = () => {
       host.removeAttribute("data-ws-brief-overhang");
+      host.style.removeProperty("--ws-brief-margin");
+    };
+    if (!enabled) {
+      clear();
       return;
     }
     const update = () => {
-      host.toggleAttribute("data-ws-brief-overhang", canBriefOverhang(host));
+      const marginPx = briefOverhangMarginPx(host);
+      if (marginPx === null) {
+        clear();
+      } else {
+        host.setAttribute("data-ws-brief-overhang", "");
+        host.style.setProperty("--ws-brief-margin", `${marginPx}px`);
+      }
     };
     update();
     const scroller = findThreadScroller(host);
@@ -67,7 +94,7 @@ export function useBriefOverhang(
     return () => {
       window.removeEventListener("resize", update);
       for (const ro of observers) ro.disconnect();
-      host.removeAttribute("data-ws-brief-overhang");
+      clear();
     };
   }, [hostRef, enabled]);
 }
