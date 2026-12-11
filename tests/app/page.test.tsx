@@ -1122,6 +1122,7 @@ it("re-reads the queue's suggestions only for writes beyond recaps and analysis"
       snoozes: 0,
       tree: 0,
       suggestions: 0,
+      todos: 0,
     },
   };
   await act(async () => {

@@ -32,6 +32,7 @@ import {
   pullRequestCommands,
   type PullRequestCommandDeps,
 } from "./pullRequests/commands.ts";
+import { todoCommands, type TodoCommandDeps } from "./todos/commands.ts";
 import {
   displayTitle,
   listActiveThreads,
@@ -486,6 +487,7 @@ export function registerCli(
     presenter,
     usage,
     pullRequests,
+    todos,
   }: {
     /** The sidebar's stored order and focused workstreams. */
     arrangement: {
@@ -516,6 +518,8 @@ export function registerCli(
     usage: UsageReportDeps;
     /** Pull request tracking behind `pr track`, `pr list`, and `pr untrack`. */
     pullRequests?: PullRequestCommandDeps;
+    /** Personal and agent-captured todos feeding into Up Next. */
+    todos?: TodoCommandDeps;
     /** Renames the threads Workstreams titled in an earlier title form. */
   },
 ): void {
@@ -1778,6 +1782,7 @@ export function registerCli(
           },
         }),
         ...(pullRequests ? pullRequestCommands(pullRequests) : {}),
+        ...(todos ? todoCommands(todos) : {}),
       },
     }),
   );

@@ -17,6 +17,7 @@ import {
 import type { PluginHomepageSectionProps } from "@get-bb/plugin-sdk/app";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
 import { colorForWorkstream } from "../../domain/workstreamColor.ts";
+import { isTodoActive } from "../../domain/todos.ts";
 import { usePrefs } from "../prefs.ts";
 import { useNow, useWorkstreams } from "../useWorkstreams.ts";
 import { WorkstreamGroups, type HomeEnv } from "./Groups.tsx";
@@ -122,11 +123,13 @@ function HomeScreen({
   // takeover's placeholder; a read that never answers stops being waited for.
   const settled = useSettled(prefs !== null && server.ready === true);
   const status = ws.status === "ready" && !settled ? "loading" : ws.status;
+  const hasActiveTodos =
+    ws.showForYou && ws.todos.some((todo) => isTodoActive(todo, ws.now));
   const mode = homeMode({
     placement,
     enabled: prefs?.sidebar.phoneHome ?? true,
     status,
-    hasContent: !plan.isEmpty,
+    hasContent: !plan.isEmpty || hasActiveTodos,
   });
   if (mode === "hidden") return <span hidden data-ws-home="hidden" />;
 
@@ -159,11 +162,13 @@ function HomeScreen({
         </p>
       ) : (
         <>
-          {plan.upNext ? (
+          {plan.upNext || (ws.showForYou && ws.todos.length > 0) ? (
             <UpNextBlock
-              rows={plan.upNext.rows}
-              more={plan.upNext.more}
-              trimmed={plan.upNext.trimmed}
+              rows={plan.upNext?.rows ?? []}
+              more={plan.upNext?.more ?? []}
+              trimmed={plan.upNext?.trimmed ?? []}
+              todos={ws.todos}
+              shownLimit={ws.upNextOptions.shown}
               current={currentRows}
               focused={plan.focus.active}
               work={ws.work}

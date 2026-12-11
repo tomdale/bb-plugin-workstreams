@@ -87,6 +87,7 @@ it("replaces the countdown when a watch starts and refreshes the queue card afte
       snoozes: 0,
       tree: 0,
       suggestions: 0,
+      todos: 0,
     },
   });
   const summaries = () => ({

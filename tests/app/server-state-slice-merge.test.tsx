@@ -22,6 +22,7 @@ it("publishes the archive response while only the newer tree is outstanding", as
       order: 0,
       snoozes: 0,
       suggestions: 0,
+      todos: 0,
     },
   };
   const archived = {

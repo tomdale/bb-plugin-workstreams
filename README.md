@@ -1544,6 +1544,30 @@ Workstreams stores watches in SQLite across plugin restarts: on startup, it
 cancels watches whose thread link is gone, evaluates stored snapshots and
 deferred wakes, and prunes ended watches older than `30` days.
 
+### Todos (`WorkstreamsTodo`)
+
+Todos are personal or agent-captured action items that feed directly into Up
+Next alongside threads in the sidebar, phone Home, and the **Priority** debug
+view.
+
+- Each todo has a priority (`critical`, `normal`, or `low`), plus optional
+  notes, an HTTP(S) URL, a workstream, a linked BB thread, and a due date. Up
+  Next reserves a protected slot floor for critical, overdue, and due-soon
+  (within 24 hours) todos so thread churn does not push them behind **Show
+  more**, and shows critical or overdue todos even when focus is active on
+  another workstream. Normal todos escalate after 24 hours unless completed or
+  snoozed, while low-priority todos wait in the backlog unless due or Up Next
+  has spare slots.
+- Add a todo from the **+** button in the Up Next header, from the **Todos** tab
+  on the Workstreams page (`/plugins/workstreams/home/todos`), from the
+  `bb workstreams todo` CLI, or from any top-level thread via the
+  `WorkstreamsTodo` agent tool.
+- Clicking a todo in Up Next opens its linked thread when one is set, opens its
+  URL directly when it has a link, or opens the todo in the **Todos** tab when
+  it is plain text. Row actions mark a todo done (with Undo), snooze it with
+  Workstreams' snooze presets, or start a new BB thread pre-filled with the
+  todo's title, link, and notes.
+
 ### Workstreams page (`/plugins/workstreams/home`)
 
 Open **Workstreams** in the main navigation panel. The page is a queue that
@@ -2071,6 +2095,24 @@ bb workstreams thread automatic <thread-id> [--json]
 `thread show` and `thread move` also accept archived threads; moving an archived
 child thread updates its top-level parent's workstream. `thread automatic`
 accepts only open threads whose top-level parent is open.
+
+### Todos
+
+```sh
+# List open todos ranked by Up Next priority (--all adds completed and dismissed items)
+bb workstreams todo list [--all] [--workstream <name-or-id>] [--priority critical|normal|low] [--json]
+
+# Add a todo that feeds into Up Next
+bb workstreams todo add "<title>" [--url <url>] [--notes "<text>"] [--priority critical|normal|low] [--due <YYYY-MM-DD|iso>] [--workstream <name-or-id>] [--thread <thread-id>] [--json]
+
+# Inspect, update, complete, reopen, snooze, or delete a todo
+bb workstreams todo show <todo-id> [--json]
+bb workstreams todo update <todo-id> [--title "<text>"] [--url <url>] [--notes "<text>"] [--priority critical|normal|low] [--due <YYYY-MM-DD|iso|none>] [--workstream <name-or-id|none>] [--thread <thread-id|none>] [--json]
+bb workstreams todo done <todo-id> [--json]
+bb workstreams todo reopen <todo-id> [--json]
+bb workstreams todo snooze <todo-id> [--minutes <n> | --until <iso> | --wake] [--json]
+bb workstreams todo rm <todo-id> [--json]
+```
 
 ---
 

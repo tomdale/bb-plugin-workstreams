@@ -46,6 +46,7 @@ function emptyState(): ServerState {
       assignments: {},
       revision: 1,
     },
+    todos: [],
   };
 }
 
@@ -63,6 +64,7 @@ const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   snoozes: ["snoozes", "snoozePrefs"],
   tree: ["tree"],
   suggestions: ["pendingSuggestions"],
+  todos: ["todos"],
 };
 
 class ServerStore {

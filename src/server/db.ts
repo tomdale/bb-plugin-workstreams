@@ -1014,6 +1014,25 @@ export const MIGRATIONS = [
   // When the current Waiting recap's status check first failed to send; its
   // retries stop two minutes later (src/server/recap.ts).
   "ALTER TABLE ws_agent_recap ADD COLUMN waiting_first_failure_at INTEGER",
+  // Workstreams todos: personal and agent-captured items that feed into Up Next
+  // (src/server/todos/store.ts).
+  `CREATE TABLE ws_todo (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    notes TEXT,
+    url TEXT,
+    priority TEXT NOT NULL DEFAULT 'normal',
+    status TEXT NOT NULL DEFAULT 'open',
+    workstream_id TEXT,
+    thread_id TEXT,
+    due_at INTEGER,
+    snoozed_until INTEGER,
+    source TEXT NOT NULL DEFAULT 'user',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    completed_at INTEGER
+  )`,
+  "CREATE INDEX ws_todo_status ON ws_todo (status, updated_at DESC)",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

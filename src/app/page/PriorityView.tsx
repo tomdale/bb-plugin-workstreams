@@ -20,6 +20,7 @@ import {
   type UpNextPriorityRow,
 } from "../../domain/upNextPriority.ts";
 import { UP_NEXT_SIGNAL_NAMES } from "../../domain/upNextSignals.ts";
+import { computeTodoUpNextPriority, isTodoActive } from "../../domain/todos.ts";
 import {
   colorForWorkstream,
   workstreamColorStyle,
@@ -149,6 +150,18 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
     [diagnostics.rows, filter, needle, wsIndex, sectionNames, ws.server.tree],
   );
 
+  const activeTodos = useMemo(
+    () =>
+      ws.todos
+        .filter((todo) => isTodoActive(todo, ws.now))
+        .map((todo) => ({
+          todo,
+          priority: computeTodoUpNextPriority(todo, ws.now),
+        }))
+        .sort((a, b) => b.priority.raw - a.priority.raw),
+    [ws.todos, ws.now],
+  );
+
   const toggleRow = (threadId: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -171,6 +184,9 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           </span>
           <span>{diagnostics.protectedCount} protected</span>
           <span>{diagnostics.escalatedCount} escalated</span>
+          {activeTodos.length > 0 ? (
+            <span>{activeTodos.length} active todos</span>
+          ) : null}
           {diagnostics.focused ? <span>Focus active</span> : null}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
@@ -311,6 +327,54 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           className="h-7 w-60 max-w-full rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
       </div>
+
+      {activeTodos.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <h2 className="text-xs font-semibold text-muted-foreground">
+            Active todos feeding into Up Next
+          </h2>
+          <ul
+            role="list"
+            className="m-0 flex list-none flex-col divide-y divide-border/60 rounded-lg border border-border/70 p-0"
+          >
+            {activeTodos.map(({ todo, priority }) => (
+              <li
+                key={todo.id}
+                className="flex flex-wrap items-center gap-2.5 px-3 py-2 text-xs"
+              >
+                <span className="w-8 shrink-0 font-semibold tabular-nums text-foreground">
+                  {priority.score}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigate.toPluginPanel("home", {
+                      subPath: `todos/${todo.id}`,
+                    })
+                  }
+                  className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium text-foreground hover:underline"
+                >
+                  {todo.title}
+                </button>
+                <span className="text-[11px] text-muted-foreground">
+                  {priority.protected
+                    ? "Protected todo"
+                    : priority.escalated
+                      ? "Escalated todo"
+                      : `${todo.priority} todo`}
+                </span>
+                <span className="flex flex-wrap gap-1.5 text-[11px] tabular-nums text-muted-foreground">
+                  {priority.factors.map((f) => (
+                    <span key={f.id}>
+                      {f.label} {formatSigned(f.points)}
+                    </span>
+                  ))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {visibleRows.length === 0 ? (
         <p className="py-8 text-center text-xs text-muted-foreground">

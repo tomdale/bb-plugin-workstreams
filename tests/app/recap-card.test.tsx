@@ -2121,6 +2121,7 @@ it("re-reads its recap only for changes that can concern its thread", async () =
       snoozes: 0,
       tree: 0,
       suggestions: 0,
+      todos: 0,
     },
   };
   await slot.behavior.emitRealtime("changed", {

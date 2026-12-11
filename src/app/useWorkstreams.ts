@@ -34,6 +34,7 @@ import type {
   PendingQuestionKind,
   StoredUpNextSignals,
 } from "../domain/upNextSignals.ts";
+import type { Todo } from "../domain/todos.ts";
 import { useServerStateReader, useSharedServerState } from "./serverState.ts";
 import { usePrefsRealtime, usePrefs, usePrefsSelector } from "./prefs.ts";
 import { projectionStoreFor } from "./sharedProjection.ts";
@@ -74,6 +75,8 @@ export type ServerState = {
   tree?: WorkstreamState;
   /** Organizing suggestions waiting for your decision. */
   pendingSuggestions?: number;
+  /** Workstreams todos feeding into Up Next (open + recent history). */
+  todos?: Todo[];
 };
 
 export type ReorderChange =
@@ -128,6 +131,7 @@ export function useWorkstreams() {
     order,
     snoozes,
     tree,
+    todos,
   } = server;
   const protectWaiting = prefs?.upNext.protectWaiting ?? true;
   const { projection, now } = shared.read({
@@ -140,6 +144,7 @@ export function useWorkstreams() {
     pendingQuestions,
     order,
     snoozes,
+    todos,
   });
   /** What nests the workstreams (see `nestGroups`). */
   const workstreams: WorkstreamTree | undefined = useMemo(
@@ -161,6 +166,7 @@ export function useWorkstreams() {
     sections,
     projects,
     server,
+    todos: todos ?? [],
     work: (thread: PluginSidebarThread) =>
       workView(thread, analysis[thread.id], recaps[thread.id]),
     upNextOptions,

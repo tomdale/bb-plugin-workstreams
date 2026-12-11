@@ -151,6 +151,7 @@ import {
   loadPresentationPrefs,
   savePresentationPrefs,
 } from "./postTurn/prefs.ts";
+import { TodoError, TodoStore } from "./todos/store.ts";
 
 export { rpcContract } from "./contract.ts";
 
@@ -185,6 +186,11 @@ export default async function plugin(bb: BbPluginApi) {
   const notify = changes.notify;
   const SNOOZES = { slices: ["snoozes"], threadIds: [] } as const;
   const ORDER = { slices: ["order"], threadIds: [] } as const;
+  const TODOS = { slices: ["todos"], threadIds: [] } as const;
+  const todoStore = new TodoStore(db, {
+    now: Date.now,
+    onChange: () => notify(TODOS),
+  });
   const snoozes = new ThreadSnoozes(db);
   const service = new WorkstreamService(
     () => bb.sdk,
@@ -2335,6 +2341,7 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     suggestions: () => ({ pendingSuggestions: suggestions.pendingCount() }),
+    todos: () => ({ todos: todoStore.allForState() }),
   } satisfies Record<StateSlice, () => object>;
 
   pullRequests = new PullRequestTracker({
@@ -2490,6 +2497,7 @@ export default async function plugin(bb: BbPluginApi) {
     presenter,
     watches,
     () => loadPrefs(db).pullRequests.watchByDefault,
+    { store: todoStore, workstreams: workstreamStore },
   );
   tracker.start(reconciled);
   void reconciled.then(() => watches.start()).catch(logWatchError);
@@ -2834,6 +2842,7 @@ export default async function plugin(bb: BbPluginApi) {
           sourceWorkstreamId,
           targetWorkstreamId,
         );
+        todoStore.remapWorkstream(sourceWorkstreamId, target.id);
         organizerInstance.trigger();
         notify();
         return { target };
@@ -2913,6 +2922,7 @@ export default async function plugin(bb: BbPluginApi) {
       ...readSlice.snoozes(),
       ...readSlice.tree(),
       ...readSlice.suggestions(),
+      ...readSlice.todos(),
     }),
     stateSlices: async ({ slices }) =>
       Object.assign(
@@ -3510,6 +3520,58 @@ export default async function plugin(bb: BbPluginApi) {
       flags: usageMonitor.flags().length,
     }),
     usageResume: async () => ({ state: spendGuard.resume() }),
+    todo_create: (input) =>
+      userFacing(async () => {
+        try {
+          return { todo: todoStore.create({ ...input, source: "user" }) };
+        } catch (error) {
+          if (error instanceof TodoError) throw new UserError(error.message);
+          throw error;
+        }
+      }),
+    todo_update: ({ id, ...patch }) =>
+      userFacing(async () => {
+        try {
+          return { todo: todoStore.update(id, patch) };
+        } catch (error) {
+          if (error instanceof TodoError) throw new UserError(error.message);
+          throw error;
+        }
+      }),
+    todo_complete: ({ id }) =>
+      userFacing(async () => {
+        try {
+          return { todo: todoStore.complete(id) };
+        } catch (error) {
+          if (error instanceof TodoError) throw new UserError(error.message);
+          throw error;
+        }
+      }),
+    todo_reopen: ({ id }) =>
+      userFacing(async () => {
+        try {
+          return { todo: todoStore.reopen(id) };
+        } catch (error) {
+          if (error instanceof TodoError) throw new UserError(error.message);
+          throw error;
+        }
+      }),
+    todo_snooze: ({ id, until }) =>
+      userFacing(async () => {
+        const now = Date.now();
+        if (until !== null && until <= now)
+          throw new UserError("Pick a time in the future.");
+        if (until !== null && until > now + MAX_SNOOZE_MS)
+          throw new UserError("Pick a time in the next year.");
+        try {
+          return { todo: todoStore.snooze(id, until) };
+        } catch (error) {
+          if (error instanceof TodoError) throw new UserError(error.message);
+          throw error;
+        }
+      }),
+    todo_delete: ({ id }) =>
+      userFacing(async () => ({ deleted: todoStore.remove(id) })),
   });
 
   streamDeck = registerStreamDeck(bb, async () => {
@@ -3587,5 +3649,6 @@ export default async function plugin(bb: BbPluginApi) {
     suggestions,
     presenter,
     usage: usageReportDeps,
+    todos: { store: todoStore, workstreams: workstreamStore },
   });
 }

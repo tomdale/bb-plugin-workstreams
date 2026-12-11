@@ -65,6 +65,7 @@ function server() {
         assignments: { live: assignment("live") },
         revision: 1,
       },
+      todos: [],
     } as Required<
       Omit<
         ServerState,
@@ -89,6 +90,7 @@ function server() {
     snoozes: ["snoozes", "snoozePrefs"],
     tree: ["tree"],
     suggestions: ["pendingSuggestions"],
+    todos: ["todos"],
   };
   const state = vi.fn(async () =>
     copy({ ...world.state, changes: world.changes }),

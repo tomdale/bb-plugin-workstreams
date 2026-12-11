@@ -110,6 +110,7 @@ it("re-reads only for writes beyond recaps, analysis, snoozes and order", async 
       snoozes: 0,
       tree: 0,
       suggestions: 0,
+      todos: 0,
     },
   };
   await act(async () => {

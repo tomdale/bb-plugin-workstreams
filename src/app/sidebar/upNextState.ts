@@ -59,6 +59,7 @@ export function planSidebarUpNext<T extends UpNextThread>(
       index,
       shown: rows.map((row) => row.thread.id),
     },
+    selection,
     rows,
     expanded,
     moreCount: selection.more.filter((row) => !rows.includes(row)).length,

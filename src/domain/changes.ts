@@ -22,6 +22,7 @@ export const STATE_SLICES = [
   "snoozes",
   "tree",
   "suggestions",
+  "todos",
 ] as const;
 
 export type StateSlice = (typeof STATE_SLICES)[number];

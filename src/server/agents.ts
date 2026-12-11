@@ -15,6 +15,12 @@ import {
 } from "./prWatch/tool.ts";
 import type { PrWatchService } from "./prWatch/service.ts";
 import { RESPONSE_INSTRUCTIONS } from "../domain/postTurn/instructions.ts";
+import {
+  WORKSTREAMS_TODO_TOOL_NAME,
+  registerWorkstreamsTodoTool,
+} from "./todos/tool.ts";
+import type { TodoStore } from "./todos/store.ts";
+import type { WorkstreamStore } from "./workstreams.ts";
 
 /**
  * Internal inference workers receive no tools or instructions. Side chats
@@ -30,8 +36,10 @@ export function registerAgentInstructions(
   },
   watches: PrWatchService,
   watchPrByDefault: () => boolean = () => true,
+  todos?: { store: TodoStore; workstreams: WorkstreamStore },
 ): void {
   registerWatchPullRequest(bb, watches);
+  if (todos) registerWorkstreamsTodoTool(bb, todos);
   bb.agents.configure((context) => {
     if (isWorkstreamsWorker(context.pluginMetadata))
       return { tools: [], skills: [] };
@@ -52,6 +60,7 @@ export function registerAgentInstructions(
               PR_REVIEW_ADD_FINDING_TOOL_NAME,
               PR_REVIEW_APPROVAL_TOOL_NAME,
               WATCH_PULL_REQUEST,
+              ...(todos ? [WORKSTREAMS_TODO_TOOL_NAME] : []),
             ]
           : []),
         ...mode.tools,

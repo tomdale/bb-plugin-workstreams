@@ -51,6 +51,7 @@ const stamp = (epoch: string) => ({
     snoozes: 1,
     tree: 1,
     suggestions: 1,
+    todos: 1,
   },
 });
 

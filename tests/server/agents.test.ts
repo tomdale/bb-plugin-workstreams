@@ -16,6 +16,7 @@ import {
   WATCH_PULL_REQUEST_INSTRUCTIONS,
 } from "../../src/server/prWatch/tool.ts";
 import { RESPONSE_INSTRUCTIONS } from "../../src/domain/postTurn/instructions.ts";
+import { WORKSTREAMS_TODO_INSTRUCTIONS } from "../../src/server/todos/tool.ts";
 
 /**
  * bb's cap on each instruction contribution, in characters: it cuts longer
@@ -151,8 +152,10 @@ describe("configure", () => {
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
       "WatchPullRequest",
+      "WorkstreamsTodo",
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
+    expect(delivered(task)).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_ADD_FINDING_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_APPROVAL_INSTRUCTIONS);
@@ -221,6 +224,7 @@ describe("configure", () => {
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
       "WatchPullRequest",
+      "WorkstreamsTodo",
     ]);
     expect(delivered(normal)).toContain(RECAP_INSTRUCTIONS);
   });
@@ -318,6 +322,7 @@ describe("configure", () => {
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
       "WatchPullRequest",
+      "WorkstreamsTodo",
     ]);
     // Recap and question guidance are unchanged.
     expect(delivered(root)).toContain(RECAP_INSTRUCTIONS);
@@ -402,12 +407,15 @@ describe("configure", () => {
       expect(text).toContain(QUESTION_INSTRUCTIONS);
       expect(selected.includes(PR_APPROVAL_TOOL_NAME)).toBe(!options.sideChat);
       expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
+      expect(selected.includes("WorkstreamsTodo")).toBe(!options.sideChat);
       if (!options.sideChat) {
         expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
         expect(text).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
+        expect(text).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
       } else {
         expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
         expect(text).not.toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
+        expect(text).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
       }
 
       const recap = !options.sideChat && !options.noRecap;

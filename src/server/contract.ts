@@ -64,6 +64,14 @@ import { prWatchSchema } from "../domain/prWatch.ts";
 import { COMMIT_SHA_PATTERN, commitMetadataSchema } from "../domain/commit.ts";
 import { changeStampSchema, stateSliceSchema } from "../domain/changes.ts";
 import { storedUpNextSignalsSchema } from "../domain/upNextSignals.ts";
+import {
+  TODO_NOTES_MAX,
+  TODO_PRIORITIES,
+  TODO_STATUSES,
+  TODO_TITLE_MAX,
+  TODO_URL_MAX,
+  todoSchema,
+} from "../domain/todos.ts";
 
 const analysisSchema = z.object({
   recap: z.string(),
@@ -434,6 +442,8 @@ const stateFields = {
   /** Organizing suggestions waiting for your decision. */
   pendingSuggestions: z.number(),
   tree: treeStateSchema,
+  /** Workstreams todos feeding into Up Next (open + recent history). */
+  todos: z.array(todoSchema),
 };
 
 /**
@@ -1282,6 +1292,52 @@ export const rpcContract = defineRpcContract({
       url: z.string().url().max(2048).optional(),
     }),
     output: z.object({ commit: commitMetadataSchema.nullable() }),
+  },
+  todo_create: {
+    input: z.object({
+      title: z.string().min(1).max(TODO_TITLE_MAX),
+      notes: z.string().max(TODO_NOTES_MAX).nullable().optional(),
+      url: z.string().max(TODO_URL_MAX).nullable().optional(),
+      priority: z.enum(TODO_PRIORITIES).optional(),
+      workstreamId: z.string().min(1).nullable().optional(),
+      threadId: z.string().min(1).nullable().optional(),
+      dueAt: z.number().int().nullable().optional(),
+    }),
+    output: z.object({ todo: todoSchema }),
+  },
+  todo_update: {
+    input: z.object({
+      id: z.string().min(1),
+      title: z.string().min(1).max(TODO_TITLE_MAX).optional(),
+      notes: z.string().max(TODO_NOTES_MAX).nullable().optional(),
+      url: z.string().max(TODO_URL_MAX).nullable().optional(),
+      priority: z.enum(TODO_PRIORITIES).optional(),
+      status: z.enum(TODO_STATUSES).optional(),
+      workstreamId: z.string().min(1).nullable().optional(),
+      threadId: z.string().min(1).nullable().optional(),
+      dueAt: z.number().int().nullable().optional(),
+      snoozedUntil: z.number().int().nullable().optional(),
+    }),
+    output: z.object({ todo: todoSchema }),
+  },
+  todo_complete: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ todo: todoSchema }),
+  },
+  todo_reopen: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ todo: todoSchema }),
+  },
+  todo_snooze: {
+    input: z.object({
+      id: z.string().min(1),
+      until: z.number().int().positive().nullable(),
+    }),
+    output: z.object({ todo: todoSchema }),
+  },
+  todo_delete: {
+    input: z.object({ id: z.string().min(1) }),
+    output: z.object({ deleted: z.boolean() }),
   },
 });
 

@@ -40,6 +40,7 @@ import {
 import type { ManualOrder } from "../domain/order.ts";
 import { UP_NEXT_SHOWN, type Prefs } from "../domain/prefs.ts";
 import { isSnoozed, type ThreadSnooze } from "../domain/snooze.ts";
+import { nextTodoDeadline, type Todo } from "../domain/todos.ts";
 import type { StoredAnalysis } from "../server/analyzer.ts";
 
 /** What the projection derives from, each a shared store's current value. */
@@ -54,6 +55,7 @@ export type ProjectionInputs = {
   readonly pendingQuestionKinds?: Readonly<Record<string, PendingQuestionKind>>;
   readonly order: ManualOrder;
   readonly snoozes: Readonly<Record<string, ThreadSnooze>>;
+  readonly todos?: readonly Todo[];
 };
 
 export type SharedProjection = {
@@ -75,7 +77,8 @@ const sameInputs = (a: ProjectionInputs, b: ProjectionInputs) =>
   a.recaps === b.recaps &&
   a.pendingQuestions === b.pendingQuestions &&
   a.order === b.order &&
-  a.snoozes === b.snoozes;
+  a.snoozes === b.snoozes &&
+  a.todos === b.todos;
 
 function derive(
   inputs: ProjectionInputs,
@@ -91,6 +94,7 @@ function derive(
     pendingQuestions,
     order,
     snoozes,
+    todos = [],
   } = inputs;
   const threads = withPendingQuestions(inputs.threads, pendingQuestions);
   const workOf = (thread: PluginSidebarThread) =>
@@ -128,6 +132,7 @@ function derive(
       now,
       snoozedUntil,
     }) ?? Number.POSITIVE_INFINITY,
+    nextTodoDeadline(todos, now) ?? Number.POSITIVE_INFINITY,
   );
   return {
     projection,

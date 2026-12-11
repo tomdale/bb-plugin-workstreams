@@ -25,15 +25,18 @@ import { GitHubDebugView } from "./githubDebug/GitHubDebugView.tsx";
 import { OrganizeTab } from "./organize/OrganizeTab.tsx";
 import { PriorityView } from "./PriorityView.tsx";
 import { Queue } from "./queue/Queue.tsx";
+import { TodosView } from "./TodosView.tsx";
 import { Usage } from "./Usage.tsx";
 import { UsageMark } from "../usage/UsageMark.tsx";
 import { useUsageIndicator } from "../usage/useUsage.ts";
 import { Overview } from "./overview/Overview.tsx";
 import { PageFrame } from "../layout/PageFrame.tsx";
 import { setOpenOverview } from "./overview/route.ts";
+import { isTodoActive } from "../../domain/todos.ts";
 
 type View =
   | { kind: "queue" }
+  | { kind: "todos"; focus: string | null }
   | { kind: "organize" }
   | { kind: "usage" }
   | { kind: "priority" }
@@ -44,6 +47,7 @@ type View =
 
 type TabId =
   | "queue"
+  | "todos"
   | "activity"
   | "organize"
   | "usage"
@@ -61,6 +65,7 @@ type TabId =
  */
 function viewOf(subPath: string): View {
   const [head, ...rest] = subPath.split("/");
+  if (head === "todos") return { kind: "todos", focus: rest.join("/") || null };
   if (head === "organize") return { kind: "organize" };
   if (head === "activity")
     return {
@@ -83,6 +88,8 @@ function activeTabOf(view: View, debugActivity: boolean): TabId | null {
   switch (view.kind) {
     case "queue":
       return "queue";
+    case "todos":
+      return "todos";
     case "organize":
       return "organize";
     case "usage":
@@ -122,6 +129,7 @@ export function WorkstreamsPage({
     [projection],
   );
   const activeTab = activeTabOf(view, debugActivity);
+  const openTodoCount = ws.todos.filter((t) => isTodoActive(t, ws.now)).length;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -130,6 +138,7 @@ export function WorkstreamsPage({
         rpc={ws.rpc}
         debugUi={debugUi}
         debugActivity={debugActivity}
+        openTodoCount={openTodoCount}
         onSelect={setView}
       />
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -164,7 +173,9 @@ export function WorkstreamsPage({
                 ? "Traces"
                 : VIEW_TITLES[view.kind]}
             </h1>
-            {view.kind === "organize" ? (
+            {view.kind === "todos" ? (
+              <TodosView ws={ws} focusId={view.focus} />
+            ) : view.kind === "organize" ? (
               <OrganizeTab ws={ws} query="" />
             ) : view.kind === "usage" ? (
               <Usage rpc={ws.rpc} />
@@ -187,6 +198,7 @@ export function WorkstreamsPage({
 
 const VIEW_TITLES: Record<View["kind"], string> = {
   queue: "",
+  todos: "Todos",
   organize: "Organize",
   usage: "Usage",
   priority: "Up Next priority",
@@ -214,18 +226,21 @@ function PageTabs({
   rpc,
   debugUi,
   debugActivity,
+  openTodoCount,
   onSelect,
 }: {
   active: TabId | null;
   rpc: ReturnType<typeof useRpc<RpcContract>>;
   debugUi: boolean;
   debugActivity: boolean;
+  openTodoCount: number;
   onSelect: (view: View) => void;
 }) {
   const usage = useUsageIndicator(rpc);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const primaryTabs: TabSpec[] = [
     { id: "queue", label: "Queue", view: { kind: "queue" } },
+    { id: "todos", label: "Todos", view: { kind: "todos", focus: null } },
     {
       id: "activity",
       label: "Activity",
@@ -335,6 +350,11 @@ function PageTabs({
                 />
               ) : null}
               <span>{tab.label}</span>
+              {tab.id === "todos" && openTodoCount > 0 ? (
+                <span className="text-[11px] font-normal tabular-nums text-muted-foreground">
+                  {openTodoCount}
+                </span>
+              ) : null}
               {tab.id === "usage" ? <UsageMark indicator={usage} /> : null}
               {selected ? (
                 <span

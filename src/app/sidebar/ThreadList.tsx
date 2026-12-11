@@ -63,10 +63,20 @@ import {
   focusedSections,
   type GroupArrangement,
 } from "../../domain/groups.ts";
-import { selectRecentWindow } from "../../domain/upNext.ts";
+import {
+  agedKind,
+  selectRecentWindow,
+  waitsOnUser,
+} from "../../domain/upNext.ts";
+import { computeUpNextPriority } from "../../domain/upNextPriority.ts";
+import { selectUpNextWithTodos } from "../../domain/upNextTodos.ts";
+import type { Todo, TodoUpNextPriority } from "../../domain/todos.ts";
 import { initialUpNextState, planSidebarUpNext } from "./upNextState.ts";
 import { publishSidebarUpNext } from "../upNext/sidebarOrder.ts";
 import { UpNextAdvanceSwitch } from "../upNext/UpNextAdvanceSwitch.tsx";
+import { QuickAddTodo } from "../todos/QuickAddTodo.tsx";
+import { snoozeTodoWithToast } from "../todos/actions.ts";
+import { SidebarTodoRow } from "./SidebarTodoRow.tsx";
 import { useWorkstreams } from "../useWorkstreams.ts";
 import { shareArrangement } from "../shareNodes.ts";
 import { useStableSidebarThreads } from "../useStableSidebarThreads.ts";
@@ -170,6 +180,7 @@ function ThreadList({
   } = useSidebarSnooze(ws);
   const [error, setError] = useState<string | null>(null);
   const [choosingWorkstream, setChoosingWorkstream] = useState(false);
+  const [customTodoSnooze, setCustomTodoSnooze] = useState<Todo | null>(null);
   const [showMore, setShowMore] = useState(false);
   const [recentPages, setRecentPages] = useState(1);
   const [lastRecentLimit, setLastRecentLimit] = useState(ws.recentLimit);
@@ -247,8 +258,87 @@ function ThreadList({
       ),
     [projection, ws.upNextOptions, focused, activeThreadId, showMore],
   );
-  if (showMore !== upNext.expanded) setShowMore(upNext.expanded);
-  const { rows: shownNeedsRows, moreCount, trimmed: trimmedNeeds } = upNext;
+  const focusedWorkstreamIds = useMemo(() => {
+    const out = new Set<string>();
+    const bindings = ws.server.tree?.groups;
+    for (const sectionId of focused) {
+      out.add(bindings?.[sectionId] ?? sectionId);
+    }
+    return out;
+  }, [focused, ws.server.tree?.groups]);
+  const mixedUpNext = useMemo(
+    () =>
+      selectUpNextWithTodos(upNext.selection, ws.todos, {
+        now: ws.now,
+        shown: ws.upNextOptions.shown,
+        fill: ws.upNextOptions.fill,
+        focusedWorkstreamIds,
+        threadPriorityOf: (thread) => {
+          const kind = agedKind(
+            thread,
+            ws.upNextOptions.kindOf(thread),
+            ws.now,
+          );
+          const p = computeUpNextPriority({
+            thread,
+            kind,
+            signals: ws.server.upNextSignals?.[thread.id],
+            recap: ws.server.recaps[thread.id],
+            pendingKind: ws.server.pendingQuestionKinds?.[thread.id],
+            protectWaiting: prefs?.upNext.protectWaiting ?? true,
+            now: ws.now,
+          });
+          return {
+            raw: p.raw,
+            escalated: p.escalated,
+            urgentPending:
+              thread.hasPendingInteraction && !p.deferredReviewCard,
+            onYou: waitsOnUser(kind) || p.protection !== "normal",
+          };
+        },
+      }),
+    [
+      upNext.selection,
+      ws.todos,
+      ws.now,
+      ws.upNextOptions,
+      focusedWorkstreamIds,
+      ws.server.upNextSignals,
+      ws.server.recaps,
+      ws.server.pendingQuestionKinds,
+      prefs?.upNext.protectWaiting,
+    ],
+  );
+  const effectiveExpanded = showMore && mixedUpNext.more.length > 0;
+  if (showMore !== effectiveExpanded) setShowMore(effectiveExpanded);
+  const shownMixedItems = effectiveExpanded
+    ? [...mixedUpNext.items, ...mixedUpNext.more]
+    : mixedUpNext.items;
+  const shownNeedsRows = useMemo(
+    () =>
+      ws.todos.length === 0
+        ? upNext.rows
+        : shownMixedItems
+            .filter(
+              (
+                item,
+              ): item is {
+                readonly kind: "thread";
+                readonly key: string;
+                readonly row: ThreadRow;
+              } => item.kind === "thread",
+            )
+            .map((item) => item.row),
+    [ws.todos.length, upNext.rows, shownMixedItems],
+  );
+  const moreCount =
+    ws.todos.length === 0
+      ? upNext.moreCount
+      : effectiveExpanded
+        ? 0
+        : mixedUpNext.more.length;
+  const trimmedNeeds =
+    ws.todos.length === 0 ? upNext.trimmed : mixedUpNext.trimmedKeys;
   useLayoutEffect(() => {
     upNextState.current = upNext.state;
     publishSidebarUpNext(upNext.state.shown);
@@ -429,18 +519,33 @@ function ThreadList({
   ]);
   const rowKey = (row: ThreadRow) => row.thread.id;
   const showMoreControl = showMore || moreCount > 0;
-  const upNextItems = useMemo<UpNextItem[]>(
-    () =>
-      ws.showForYou
-        ? [
-            ...shownNeedsRows.map((row) => ({ kind: "row" as const, row })),
-            ...(showMoreControl
-              ? [{ kind: "more" as const, count: moreCount }]
-              : []),
-          ]
-        : [],
-    [ws.showForYou, shownNeedsRows, showMoreControl, moreCount],
-  );
+  const upNextItems = useMemo<UpNextItem[]>(() => {
+    if (!ws.showForYou) return [];
+    const base: UpNextItem[] =
+      ws.todos.length === 0
+        ? shownNeedsRows.map((row) => ({ kind: "row" as const, row }))
+        : shownMixedItems.map((item) =>
+            item.kind === "thread"
+              ? { kind: "row" as const, row: item.row }
+              : {
+                  kind: "todo" as const,
+                  key: item.key,
+                  todo: item.todo,
+                  priority: item.priority,
+                },
+          );
+    return [
+      ...base,
+      ...(showMoreControl ? [{ kind: "more" as const, count: moreCount }] : []),
+    ];
+  }, [
+    ws.showForYou,
+    ws.todos.length,
+    shownNeedsRows,
+    shownMixedItems,
+    showMoreControl,
+    moreCount,
+  ]);
   // Up Next's rows and Show more, as drawn: a change in which rows show
   // waits out its burst, then every slot moves at once (see `useSpringList`).
   const upNextPointer = usePointerHold();
@@ -453,7 +558,8 @@ function ThreadList({
     holdUntil: upNextPointer.holdUntil,
   });
   const showBand = upNextSlots.some(
-    (slot) => slot.item.kind === "row" && !slot.leaving,
+    (slot) =>
+      (slot.item.kind === "row" || slot.item.kind === "todo") && !slot.leaving,
   );
   const pinnedRows = projection.pinnedThreads;
   const pinnedSlot = useMemo(
@@ -499,6 +605,26 @@ function ThreadList({
     }
     return out;
   }, [sections, treeWorkstreams, colorBindings, storedColors]);
+  const workstreamById = useMemo(() => {
+    const byId = new Map((treeWorkstreams ?? []).map((w) => [w.id, w]));
+    const treeColors = colorBindings
+      ? { groups: colorBindings, colors: storedColors }
+      : undefined;
+    const out = new Map<string, RowWorkstream>();
+    for (const node of treeWorkstreams ?? []) {
+      const color = colorForWorkstream(node.id, treeColors, node.id);
+      const parent = node.parentId ? byId.get(node.parentId) : undefined;
+      const prefixColor = node.parentId
+        ? colorForWorkstream(node.parentId, treeColors, node.parentId)
+        : undefined;
+      const name =
+        parent && !splitWorkstreamName(node.name)
+          ? `${parent.name}${PATH_SEPARATOR}${node.name}`
+          : node.name;
+      out.set(node.id, { name, color, prefixColor });
+    }
+    return out;
+  }, [treeWorkstreams, colorBindings, storedColors]);
   /**
    * Draws one row. Each row selects its own analysis, recap, and snooze (see
    * `SidebarThreadRow`), so a server change leaves this renderer, and every
@@ -1049,8 +1175,16 @@ function ThreadList({
                     <Band
                       title={UP_NEXT}
                       box="attention"
-                      markless={needsSlot === 0}
-                      menu={<UpNextAdvanceSwitch />}
+                      markless={
+                        needsSlot === 0 &&
+                        !upNextSlots.some((slot) => slot.item.kind === "todo")
+                      }
+                      menu={
+                        <div className="flex items-center gap-0.5">
+                          <QuickAddTodo workstreams={treeWorkstreams ?? []} />
+                          <UpNextAdvanceSwitch />
+                        </div>
+                      }
                       badge={
                         focus.active ? (
                           <Hint label="Showing focused workstreams">
@@ -1080,6 +1214,22 @@ function ThreadList({
                                 "up-next",
                                 needsSlot,
                               )
+                            ) : slot.item.kind === "todo" ? (
+                              <SidebarTodoRow
+                                todo={slot.item.todo}
+                                priority={slot.item.priority}
+                                workstream={
+                                  slot.item.todo.workstreamId
+                                    ? workstreamById.get(
+                                        slot.item.todo.workstreamId,
+                                      )
+                                    : undefined
+                                }
+                                slotWidth={needsSlot}
+                                snoozePrefs={snoozePrefs}
+                                onNavigate={onNavigate}
+                                onCustomSnooze={setCustomTodoSnooze}
+                              />
                             ) : (
                               <li>
                                 <button
@@ -1236,6 +1386,16 @@ function ThreadList({
             if (customSnooze) applySnooze(customSnooze, when);
           }}
         />
+        <CustomSnoozeDialog
+          open={customTodoSnooze !== null}
+          onClose={() => setCustomTodoSnooze(null)}
+          onSubmit={(when) => {
+            if (!customTodoSnooze) return;
+            const until = when.until ?? Date.now() + 24 * 60 * 60 * 1000;
+            void snoozeTodoWithToast(ws.rpc, customTodoSnooze, until);
+            setCustomTodoSnooze(null);
+          }}
+        />
       </div>
     </DndContext>
   );
@@ -1254,9 +1414,15 @@ function useGroupItems(groups: readonly ThreadNode[]): string[] {
 /** The band of threads most worth the user's attention (see `selectUpNext`). */
 const UP_NEXT = "Up Next";
 
-/** One of Up Next's slots: a row, or Show more below the rows. */
+/** One of Up Next's slots: a thread row, a todo row, or Show more below them. */
 type UpNextItem =
   | { readonly kind: "row"; readonly row: ThreadRow }
+  | {
+      readonly kind: "todo";
+      readonly key: string;
+      readonly todo: Todo;
+      readonly priority: TodoUpNextPriority;
+    }
   | {
       readonly kind: "more";
       /** The rows Show more holds, counted with the rows shown above it. */
@@ -1264,7 +1430,11 @@ type UpNextItem =
     };
 const UP_NEXT_MORE_KEY = ":more";
 const upNextItemKey = (item: UpNextItem) =>
-  item.kind === "row" ? item.row.thread.id : UP_NEXT_MORE_KEY;
+  item.kind === "row"
+    ? item.row.thread.id
+    : item.kind === "todo"
+      ? item.key
+      : UP_NEXT_MORE_KEY;
 const PINNED = "Pinned";
 /** The fold keys of the Recents and Workstreams sections, open by default. */
 const RECENT_FOLD = "__recent";
