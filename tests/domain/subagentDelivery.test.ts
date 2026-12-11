@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { subagentEnvelope } from "../../src/domain/subagentDelivery.ts";
+import {
+  isSubagentDelivery,
+  subagentBatchEnvelope,
+  subagentEnvelope,
+} from "../../src/domain/subagentDelivery.ts";
 
 const id = "12345678-1234-1234-1234-123456789abc";
 const body = "The controls fit the app.";
@@ -60,4 +64,71 @@ it("parses killed and failed envelopes with a trailing subagent_resume hint", ()
     threadId: "thr_worker",
     output: "",
   });
+});
+
+it("parses Subagents batch envelopes including detached members and threadless failures", () => {
+  const batchId = "0b9c1111-2222-3333-4444-555566667777";
+  const m1 = "1a2b1111-2222-3333-4444-555566667777";
+  const m2 = "3c4d1111-2222-3333-4444-555566667777";
+  const m3 = "5e6f1111-2222-3333-4444-555566667777";
+  const batchText = [
+    `Subagent batch "PR \\"review\\" panel" (${batchId}) settled: 1 completed, 1 failed, 1 detached.`,
+    `Read a member's full stored output with subagent_status({ id }); subagent_resume({ id, message? }) continues one, and it then reports on its own.`,
+    "",
+    `[subagent batch ${batchId} member 1/3]`,
+    `Subagent "Security" (${m1}) completed. `,
+    "No vulnerabilities found.",
+    "Full transcript: @thread:thr_sec",
+    "",
+    `[subagent batch ${batchId} member 2/3]`,
+    `Subagent "Perf" (${m2}) failed. Spawn failed.`,
+    "",
+    "Full transcript: none",
+    "",
+    `[subagent batch ${batchId} member 3/3]`,
+    `Subagent "API" (${m3}) detached. The user took it over as child thread @thread:thr_api; it no longer reports here.`,
+    "",
+    "Full transcript: @thread:thr_api",
+  ].join("\n");
+
+  expect(subagentEnvelope(batchText)).toBeNull();
+  expect(isSubagentDelivery(batchText)).toBe(true);
+  expect(subagentBatchEnvelope(batchText)).toEqual({
+    batchId,
+    title: 'PR "review" panel',
+    summary: "1 completed, 1 failed, 1 detached",
+    members: [
+      {
+        runId: m1,
+        threadId: "thr_sec",
+        title: "Security",
+        status: "completed",
+        error: "",
+        output: "No vulnerabilities found.",
+      },
+      {
+        runId: m2,
+        threadId: null,
+        title: "Perf",
+        status: "failed",
+        error: "Spawn failed.",
+        output: "",
+      },
+      {
+        runId: m3,
+        threadId: "thr_api",
+        title: "API",
+        status: "detached",
+        error:
+          "The user took it over as child thread @thread:thr_api; it no longer reports here.",
+        output: "",
+      },
+    ],
+  });
+
+  // Out-of-order or wrong-count markers fail closed
+  expect(
+    subagentBatchEnvelope(batchText.replace("member 2/3", "member 3/3")),
+  ).toBeNull();
+  expect(isSubagentDelivery("Plain user message")).toBe(false);
 });

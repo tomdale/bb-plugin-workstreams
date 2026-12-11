@@ -42,6 +42,10 @@ export type WatchdogAgentSnapshot = {
   readonly secondsSinceLastEvent: number | null;
   readonly inFlight: WatchdogInFlightItem | null;
   readonly recentActivity: readonly string[];
+  /** Settled member of an open or ready Subagents batch; parent waits for the combined report. */
+  readonly awaitingBatch?: boolean;
+  /** True when the batch holding this settled member is already `ready` for delivery. */
+  readonly batchReady?: boolean;
 };
 
 export type WaitingWatchdogInput = {
@@ -104,8 +108,17 @@ export function assessAwaitedAgents(
     Math.min(WAITING_MAX_SILENCE_SECONDS, options.timeoutSeconds),
   );
   let recentIdle = false;
+  let activeCount = 0;
+  let batchWaitingCount = 0;
+  let anyBatchReady = false;
 
   for (const agent of agents) {
+    if (agent.awaitingBatch) {
+      batchWaitingCount += 1;
+      if (agent.batchReady) anyBatchReady = true;
+      continue;
+    }
+    activeCount += 1;
     if (!agent.available)
       return {
         action: "wake",
@@ -169,6 +182,24 @@ export function assessAwaitedAgents(
       delaySeconds: WAITING_IDLE_GRACE_SECONDS,
       reason: "Awaited thread just went idle; allowing completion delivery.",
     };
+
+  if (activeCount === 0 && batchWaitingCount > 0) {
+    if (anyBatchReady)
+      return {
+        action: "defer",
+        delaySeconds: WAITING_IDLE_GRACE_SECONDS,
+        reason: "Subagent batch is ready; allowing combined delivery.",
+      };
+    return {
+      action: "defer",
+      delaySeconds: clampWatchdogDelaySeconds(
+        options.timeoutSeconds,
+        options.timeoutSeconds,
+      ),
+      reason:
+        "Settled subagents belong to an open batch awaiting remaining members.",
+    };
+  }
 
   return { action: "judge" };
 }

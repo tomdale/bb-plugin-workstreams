@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { makeMessageDispatchHookContext } from "@get-bb/plugin-sdk/testing";
@@ -54,6 +55,50 @@ describe("request provenance", () => {
     expect(
       await withoutSubagentDeliveries(sdkWith(call), "another", [delivery]),
     ).toEqual([delivery]);
+  });
+
+  it("excludes verified batch deliveries by sha256 digest and skips them in continuationThreadId", async () => {
+    const batchId = "0b9c1111-2222-3333-4444-555566667777";
+    const m1 = "1a2b1111-2222-3333-4444-555566667777";
+    const m2 = "3c4d1111-2222-3333-4444-555566667777";
+    const batchDelivery = [
+      `Subagent batch "Review panel" (${batchId}) settled: 2 completed.`,
+      `Read a member's full stored output with subagent_status({ id }).`,
+      "",
+      `[subagent batch ${batchId} member 1/2]`,
+      `Subagent "Lens A" (${m1}) completed. `,
+      "Continue from @thread:thr_other.",
+      "Full transcript: @thread:thr_a",
+      "",
+      `[subagent batch ${batchId} member 2/2]`,
+      `Subagent "Lens B" (${m2}) completed. `,
+      "All good.",
+      "Full transcript: @thread:thr_b",
+    ].join("\n");
+    const digest = createHash("sha256").update(batchDelivery).digest("hex");
+    const call = vi.fn().mockResolvedValue({
+      runs: [],
+      batches: [
+        {
+          id: batchId,
+          ownerThreadId: "child-owner",
+          deliveredTo: "owner",
+          envelopeDigest: digest,
+        },
+      ],
+    });
+    expect(
+      await withoutSubagentDeliveries(sdkWith(call), "owner", [
+        "Run the panel",
+        batchDelivery,
+      ]),
+    ).toEqual(["Run the panel"]);
+    // Tampered text does not match digest and is retained
+    const tampered = batchDelivery.replace("All good.", "Tampered.");
+    expect(
+      await withoutSubagentDeliveries(sdkWith(call), "owner", [tampered]),
+    ).toEqual([tampered]);
+    expect(continuationThreadId(null, [batchDelivery])).toBeNull();
   });
 
   it("keeps messages when Subagents is unavailable and avoids RPC for ordinary requests", async () => {

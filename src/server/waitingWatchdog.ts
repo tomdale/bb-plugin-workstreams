@@ -4,6 +4,7 @@
  * working, and inspects tracked pull requests for CI/merge waiting recaps.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { z } from "zod";
 import { excerpt } from "../domain/analysis.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import type { TrackedPullRequest } from "../domain/pullRequests.ts";
@@ -48,6 +49,33 @@ export interface WaitingWatchdogService {
 const EVENT_WINDOW = "40";
 const JUDGE_TIMEOUT_MS = 20_000;
 const OUTPUT_TAIL_CHARS = 400;
+const SUBAGENTS_RPC_TIMEOUT_MS = 2_000;
+
+const subagentsBatchStateSchema = z.object({
+  runs: z.array(
+    z.object({
+      threadId: z.string().nullable(),
+      status: z.string(),
+      control: z.string().optional(),
+      batchId: z.string().nullable().optional(),
+    }),
+  ),
+  batches: z
+    .array(
+      z.object({
+        id: z.string(),
+        state: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+const SETTLED_SUBAGENT_STATUSES = new Set([
+  "completed",
+  "failed",
+  "killed",
+  "timed-out",
+]);
 
 type RawEvent = {
   type: string;
@@ -282,8 +310,46 @@ export class WaitingWatchdog implements WaitingWatchdogService {
     const now = this.now();
     const sdk = this.deps.sdk();
 
+    const batchStateByThread = new Map<string, "open" | "ready">();
+    if (agents.length > 0) {
+      try {
+        const listed = await sdk.plugins.callRpc({
+          pluginId: "subagents",
+          method: "list",
+          input: { threadId },
+          outputSchema: subagentsBatchStateSchema,
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(SUBAGENTS_RPC_TIMEOUT_MS),
+          ]),
+        });
+        const batchesById = new Map<string, string>(
+          (listed.batches ?? []).map((batch) => [batch.id, batch.state]),
+        );
+        for (const run of listed.runs) {
+          if (!run.threadId || !run.batchId) continue;
+          const batchState = batchesById.get(run.batchId);
+          if (batchState !== "open" && batchState !== "ready") continue;
+          const settled =
+            run.control === "user" ||
+            run.control === "returned" ||
+            SETTLED_SUBAGENT_STATUSES.has(run.status);
+          if (settled) batchStateByThread.set(run.threadId, batchState);
+        }
+      } catch {
+        // Subagents unavailable or older build without batches; proceed normally.
+      }
+    }
+
     const snapshots = await Promise.all(
       agents.map(async (agent): Promise<WatchdogAgentSnapshot> => {
+        const batchState = batchStateByThread.get(agent.threadId);
+        const batchFlags = batchState
+          ? {
+              awaitingBatch: true as const,
+              batchReady: batchState === "ready",
+            }
+          : {};
         try {
           const [thread, events] = await Promise.all([
             sdk.threads.get({ threadId: agent.threadId, signal }),
@@ -296,12 +362,15 @@ export class WaitingWatchdog implements WaitingWatchdogService {
               })
               .catch(() => []),
           ]);
-          return buildAgentSnapshot(
-            agent,
-            thread as Parameters<typeof buildAgentSnapshot>[1],
-            events as readonly RawEvent[],
-            now,
-          );
+          return {
+            ...buildAgentSnapshot(
+              agent,
+              thread as Parameters<typeof buildAgentSnapshot>[1],
+              events as readonly RawEvent[],
+              now,
+            ),
+            ...batchFlags,
+          };
         } catch (error) {
           if (signal.aborted) throw error;
           return {
@@ -317,6 +386,7 @@ export class WaitingWatchdog implements WaitingWatchdogService {
             secondsSinceLastEvent: null,
             inFlight: null,
             recentActivity: [],
+            ...batchFlags,
           };
         }
       }),
@@ -326,6 +396,7 @@ export class WaitingWatchdog implements WaitingWatchdogService {
     if (assessed.action === "wake") return assessed;
     if (assessed.action === "defer") return assessed;
 
+    const activeSnapshots = snapshots.filter((agent) => !agent.awaitingBatch);
     try {
       const { value } = await this.deps.inference.run(
         "waiting-watchdog",
@@ -333,7 +404,7 @@ export class WaitingWatchdog implements WaitingWatchdogService {
           headline: recap.headline,
           timeoutSeconds,
           checkNumber,
-          agents: snapshots,
+          agents: activeSnapshots,
         },
         {
           model: await this.deps.model(),

@@ -1234,4 +1234,117 @@ describe("a refused status check", () => {
     );
     expect(checks).toHaveLength(2);
   });
+
+  it("does not wake the parent when a settled worker belongs to an open or ready subagent batch", async () => {
+    let judgePrompts: string[] = [];
+    const s = await setup({
+      complete: ({ prompt }) => {
+        if (prompt.includes("<awaited_agents>")) {
+          judgePrompts.push(prompt);
+          return JSON.stringify({
+            verdict: "healthy",
+            reason: "Remaining batch member is actively working.",
+            nextCheckSeconds: 30,
+          });
+        }
+        return JSON.stringify({
+          recap: "Waiting.",
+          state: "waiting",
+          ask: null,
+          title: null,
+        });
+      },
+    });
+    vi.useFakeTimers();
+    const now = Date.now();
+    // worker1 is already archived (finished first in an open batch); worker2 is still active
+    s.w.addThread("worker1", {
+      status: "idle",
+      archivedAt: now - 25_000,
+      createdAt: now - 60_000,
+      updatedAt: now - 25_000,
+    });
+    s.w.addThread("worker2", {
+      status: "active",
+      createdAt: now - 60_000,
+      updatedAt: now - 5_000,
+    });
+    stubThreadEvents(s.w, {
+      worker1: [],
+      worker2: [
+        {
+          id: "w2-1",
+          threadId: "worker2",
+          seq: 1,
+          scope: { kind: "turn", turnId: "worker2-t1" },
+          type: "turn/started",
+          createdAt: now - 60_000,
+          data: {},
+        },
+        {
+          id: "w2-2",
+          threadId: "worker2",
+          seq: 2,
+          scope: { kind: "turn", turnId: "worker2-t1" },
+          type: "item/completed",
+          createdAt: now - 5_000,
+          data: {
+            item: {
+              type: "toolCall",
+              id: "tc-1",
+              tool: "read",
+              status: "completed",
+            },
+          },
+        },
+      ],
+    });
+    let batchState: "open" | "ready" = "open";
+    s.w.harness.sdk.stub("plugins.callRpc", async () => ({
+      runs: [
+        {
+          threadId: "worker1",
+          status: "completed",
+          control: "agent",
+          batchId: "batch-1",
+        },
+        {
+          threadId: "worker2",
+          status: batchState === "ready" ? "completed" : "running",
+          control: "agent",
+          batchId: "batch-1",
+        },
+      ],
+      batches: [{ id: "batch-1", state: batchState }],
+    }));
+
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for review batch",
+      timeout: 10,
+      waitingAgents: [
+        { threadId: "worker1", task: "Security review" },
+        { threadId: "worker2", task: "Perf review" },
+      ],
+    });
+    await s.idle();
+    await vi.advanceTimersByTimeAsync(11_000);
+
+    // Must stay asleep; worker1 is excluded from the LLM judge prompt
+    expect(s.nudges()).toHaveLength(0);
+    expect(judgePrompts).toHaveLength(1);
+    expect(judgePrompts[0]).toContain("worker2");
+    expect(judgePrompts[0]).not.toContain("worker1");
+
+    // Once both finish and batch is `ready`, watchdog defers for the idle grace instead of waking early
+    batchState = "ready";
+    s.w.addThread("worker2", {
+      status: "idle",
+      archivedAt: Date.now() - 20_000,
+      createdAt: now - 60_000,
+      updatedAt: Date.now() - 20_000,
+    });
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(s.nudges()).toHaveLength(0);
+  });
 });

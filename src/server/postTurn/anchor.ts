@@ -13,7 +13,7 @@ import {
   assistantMessageId,
   type AssistantMessageRef,
 } from "../../domain/postTurn/message.ts";
-import { subagentEnvelope } from "../../domain/subagentDelivery.ts";
+import { isSubagentDelivery } from "../../domain/subagentDelivery.ts";
 import { inputText, isSubstantiveRequest, isUserRequest } from "../requests.ts";
 
 type Sdk = BbPluginApi["sdk"];
@@ -72,7 +72,7 @@ type InputBlock = { type?: string; text?: string; visibility?: string };
 const isOrientationRequest = (text: string) =>
   isSubstantiveRequest(text) &&
   !TOOL_CALLBACK_PREFIX.test(text.trim()) &&
-  subagentEnvelope(text) === null;
+  !isSubagentDelivery(text);
 
 export type FinalMessageLookup =
   { ok: true; message: FinalMessage } | { ok: false; reason: string };
@@ -138,7 +138,7 @@ export function isSyntheticTurnRequest(event: LooseEvent): boolean {
   return (
     !isUserRequest(text) ||
     TOOL_CALLBACK_PREFIX.test(text.trim()) ||
-    subagentEnvelope(text) !== null
+    isSubagentDelivery(text)
   );
 }
 
