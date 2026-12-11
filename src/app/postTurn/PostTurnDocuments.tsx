@@ -51,6 +51,7 @@ import {
 } from "../../domain/postTurn/document.ts";
 import { documentSpeechText } from "../../domain/postTurn/speechText.ts";
 import { createBriefMotion, type BriefMotion } from "./briefMotion.ts";
+import { useBriefOverhang } from "./briefOverhang.ts";
 import { clearAllBriefTurns, setThreadBriefTurns } from "./activeBriefs.ts";
 import {
   clearAllPresentationStatuses,
@@ -872,6 +873,8 @@ function DocumentPanel({
         }
       : undefined;
   const [copied, setCopied] = useState(false);
+  const briefHostRef = useRef<HTMLDivElement>(null);
+  useBriefOverhang(briefHostRef, brief && !docked);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1_500);
@@ -900,6 +903,7 @@ function DocumentPanel({
   return (
     <>
       <div
+        ref={briefHostRef}
         data-bb-plugin-root=""
         data-bb-plugin={scope["data-bb-plugin"]}
         data-ws-post-turn=""

@@ -2090,8 +2090,23 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
   margin-left: var(--ws-brief-axis);
 }
+/* When the thread scroller leaves room to the left of the centered message
+   column, hang the 9rem Turn Brief margin gutter outside the column so the
+   masthead, body, rules, inline forms, and toggle row align flush with BB's
+   prose column. */
+[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] [data-ws-brief] {
+  margin-left: calc(-1 * var(--ws-brief-axis));
+}
+[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang]
+  .ws-brief-toggle-row {
+  margin-left: 0;
+}
 @container (max-width: 24rem) {
   [data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
+    margin-left: 0;
+  }
+  [data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang]
+    [data-ws-brief] {
     margin-left: 0;
   }
 }

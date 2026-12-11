@@ -1452,4 +1452,76 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "overhangs Turn Brief margin headings left of the column edge when data-ws-brief-overhang is set",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#turn-brief`);
+      await page
+        .locator("[data-doc-list][data-brief-gutter]")
+        .first()
+        .waitFor();
+
+      const overhang = await page.evaluate(() => {
+        const list = document.querySelector<HTMLElement>(
+          "[data-ws-brief] [data-doc-list][data-brief-gutter]",
+        );
+        const brief = list?.closest<HTMLElement>("[data-ws-brief]");
+        if (!list || !brief || !brief.parentElement) return null;
+
+        // Wrap the brief inside a simulated centered post-turn column with overhang enabled.
+        const host = document.createElement("div");
+        host.setAttribute("data-ws-post-turn", "");
+        host.setAttribute("data-ws-has-brief", "");
+        host.setAttribute("data-ws-brief-overhang", "");
+        host.style.width = "712px";
+        host.style.marginLeft = "240px";
+        brief.parentElement.insertBefore(host, brief);
+        host.appendChild(brief);
+
+        const header = brief.querySelector<HTMLElement>(
+          "[data-doc-brief-header]",
+        );
+        const title = list.querySelector<HTMLElement>(".ws-brief-gutter-title");
+        const body = list.querySelector<HTMLElement>("ul, ol");
+        if (!header || !title || !body) return null;
+
+        const hostRect = host.getBoundingClientRect();
+        const headerRect = header.getBoundingClientRect();
+        const titleRect = title.getBoundingClientRect();
+        const bodyRect = body.getBoundingClientRect();
+        return {
+          hostLeft: Math.round(hostRect.left),
+          hostRight: Math.round(hostRect.right),
+          headerLeft: Math.round(headerRect.left),
+          headerRight: Math.round(headerRect.right),
+          titleLeft: Math.round(titleRect.left),
+          titleRight: Math.round(titleRect.right),
+          titleTop: Math.round(titleRect.top),
+          bodyLeft: Math.round(bodyRect.left),
+          bodyTop: Math.round(bodyRect.top),
+        };
+      });
+
+      expect(overhang).not.toBeNull();
+      // Header and body align flush with the centered column's left edge.
+      expect(
+        Math.abs(overhang!.headerLeft - overhang!.hostLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(overhang!.bodyLeft - overhang!.hostLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(overhang!.headerRight - overhang!.hostRight),
+      ).toBeLessThanOrEqual(1);
+      // Gutter heading overhangs into the left margin outside the column.
+      expect(overhang!.titleRight).toBeLessThan(overhang!.hostLeft);
+      expect(overhang!.titleLeft).toBeLessThan(overhang!.hostLeft);
+      expect(
+        Math.abs(overhang!.titleTop - overhang!.bodyTop),
+      ).toBeLessThanOrEqual(4);
+    },
+    60_000,
+  );
 });
