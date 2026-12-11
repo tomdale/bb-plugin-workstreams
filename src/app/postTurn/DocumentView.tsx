@@ -698,18 +698,16 @@ function LinksBlock({
       {...{ [PATH]: path }}
       data-doc-links=""
       data-brief-gutter={block.title ? "" : undefined}
-      className="min-w-0"
+      className={`min-w-0${block.title ? " ws-brief-gutter-section" : ""}`}
     >
       {block.title ? (
-        <div className="ws-brief-head mb-2">
-          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
-            <Rich text={block.title} />
-          </p>
-        </div>
+        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={block.title} />
+        </p>
       ) : null}
       <ul
         aria-label={block.title ? plainText(block.title) : "Links"}
-        className={`m-0 flex list-none flex-wrap gap-1.5 p-0${block.title ? " ws-brief-spine" : ""}`}
+        className="m-0 flex min-w-0 list-none flex-wrap gap-1.5 p-0"
       >
         {block.items.map((item, i) => (
           <li
@@ -1254,19 +1252,17 @@ function ListModule({
       {...{ [PATH]: path }}
       data-doc-list=""
       data-brief-gutter={mod.title ? "" : undefined}
-      className="min-w-0"
+      className={`min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <div className="ws-brief-head mb-2">
-          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
-            <Rich text={mod.title} />
-          </p>
-        </div>
+        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </p>
       ) : null}
       <List
-        className={`m-0 max-w-[58ch] space-y-2 pl-4 text-foreground marker:text-muted-foreground ${
-          mod.title ? "ws-brief-spine " : ""
-        }${mod.ordered ? "list-decimal marker:tabular-nums" : "list-disc"}`}
+        className={`m-0 min-w-0 max-w-[58ch] space-y-2 pl-4 text-foreground marker:text-muted-foreground ${
+          mod.ordered ? "list-decimal marker:tabular-nums" : "list-disc"
+        }`}
       >
         {mod.items.map((item, i) => {
           const parts = listItemParts(item);
@@ -1325,10 +1321,10 @@ function ProseModule({
       {...{ [PATH]: path }}
       data-doc-prose=""
       data-brief-gutter={mod.title ? "" : undefined}
-      className={`ws-brief-prose min-w-0${mod.title ? " ws-brief-prose-titled" : ""}`}
+      className={`ws-brief-prose min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <h4 className="ws-brief-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-brief-gutter-title ws-brief-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </h4>
       ) : null}
@@ -2261,82 +2257,83 @@ function ComparisonModule({
       {...{ [PATH]: path }}
       data-doc-comparison=""
       data-brief-gutter={mod.title ? "" : undefined}
-      className="m-0 min-w-0"
+      data-gutter-align={mod.title ? "start" : undefined}
+      className={`m-0 min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <figcaption className="ws-brief-head mb-2">
-          <span className="ws-t-h2 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <figcaption className="ws-brief-gutter-title m-0">
+          <span className="ws-t-h2 block text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
             <Rich text={mod.title} />
           </span>
         </figcaption>
       ) : null}
-      <div
-        role="region"
-        aria-label={label}
-        tabIndex={0}
-        data-doc-scroll=""
-        className={`min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring${mod.title ? " ws-brief-spine" : ""}`}
-      >
-        <table className="ws-t-detail w-full border-separate border-spacing-0 text-left">
-          <thead>
-            <tr>
-              {mod.columns.map((column, i) => (
-                <th
-                  key={i}
-                  scope="col"
-                  className="ws-t-label border-b border-border bg-muted/60 py-2 pr-4 align-bottom font-semibold whitespace-nowrap text-foreground/85 first:rounded-tl-md first:pl-2.5 last:rounded-tr-md last:pr-2.5"
-                >
-                  <Rich text={column} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {mod.rows.map((row, i) => (
-              <tr
-                key={i}
-                {...{ [PATH]: `${path}.rows[${i}]` }}
-                data-recommended={row.recommended ? "" : undefined}
-                className={
-                  row.recommended
-                    ? "bg-[var(--ws-accent-surface,color-mix(in_oklab,var(--ws-info)_8%,transparent))]"
-                    : undefined
-                }
-              >
-                {row.cells.map((value, j) => (
-                  <td
-                    key={j}
-                    className={`border-b border-border/80 py-2 pr-4 align-top tabular-nums first:pl-2.5 last:pr-2.5 ${
-                      i === mod.rows.length - 1 ? "border-b-0" : ""
-                    } ${
-                      row.recommended
-                        ? `font-semibold text-foreground ${
-                            i === mod.rows.length - 1
-                              ? "first:rounded-bl-md last:rounded-br-md"
-                              : ""
-                          }`
-                        : "text-foreground/85"
-                    } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
+      <div className="min-w-0">
+        <div
+          role="region"
+          aria-label={label}
+          tabIndex={0}
+          data-doc-scroll=""
+          className="min-w-0 overflow-x-auto rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <table className="ws-t-detail w-full border-separate border-spacing-0 text-left">
+            <thead>
+              <tr>
+                {mod.columns.map((column, i) => (
+                  <th
+                    key={i}
+                    scope="col"
+                    className="ws-t-label border-b border-border bg-muted/60 py-2 pr-4 align-bottom font-semibold whitespace-nowrap text-foreground/85 first:rounded-tl-md first:pl-2.5 last:rounded-tr-md last:pr-2.5"
                   >
-                    {typeof value === "number" ? (
-                      value.toLocaleString("en-US")
-                    ) : (
-                      <Rich text={value} inTableCell />
-                    )}
-                  </td>
+                    <Rich text={column} />
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {mod.rows.map((row, i) => (
+                <tr
+                  key={i}
+                  {...{ [PATH]: `${path}.rows[${i}]` }}
+                  data-recommended={row.recommended ? "" : undefined}
+                  className={
+                    row.recommended
+                      ? "bg-[var(--ws-accent-surface,color-mix(in_oklab,var(--ws-info)_8%,transparent))]"
+                      : undefined
+                  }
+                >
+                  {row.cells.map((value, j) => (
+                    <td
+                      key={j}
+                      className={`border-b border-border/80 py-2 pr-4 align-top tabular-nums first:pl-2.5 last:pr-2.5 ${
+                        i === mod.rows.length - 1 ? "border-b-0" : ""
+                      } ${
+                        row.recommended
+                          ? `font-semibold text-foreground ${
+                              i === mod.rows.length - 1
+                                ? "first:rounded-bl-md last:rounded-br-md"
+                                : ""
+                            }`
+                          : "text-foreground/85"
+                      } ${typeof value === "number" ? "whitespace-nowrap" : ""}`}
+                    >
+                      {typeof value === "number" ? (
+                        value.toLocaleString("en-US")
+                      ) : (
+                        <Rich text={value} inTableCell />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {mod.note ? (
+          <p className="ws-t-detail m-0 mt-1.5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
+            <Rich text={mod.note} />
+          </p>
+        ) : null}
       </div>
-      {mod.note ? (
-        <p
-          className={`ws-t-detail m-0 mt-1.5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]${mod.title ? " ws-brief-spine" : ""}`}
-        >
-          <Rich text={mod.note} />
-        </p>
-      ) : null}
     </figure>
   );
 }
@@ -2997,18 +2994,15 @@ function ImagesModule({
       {...{ [PATH]: path }}
       data-doc-images=""
       data-brief-gutter={mod.title ? "" : undefined}
-      className="min-w-0"
+      data-gutter-align={mod.title ? "start" : undefined}
+      className={`min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <div className="ws-brief-head mb-2">
-          <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
-            <Rich text={mod.title} />
-          </p>
-        </div>
+        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </p>
       ) : null}
-      <div
-        className={`grid gap-2.5 ${gridClass}${mod.title ? " ws-brief-spine" : ""}`}
-      >
+      <div className={`grid min-w-0 gap-2.5 ${gridClass}`}>
         {resolved.map((item, i) => {
           const where = `${path}.items[${i}]`;
           if (!item.src) {

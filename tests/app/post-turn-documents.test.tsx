@@ -3393,4 +3393,88 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       "Nothing has been closed on GitHub yet.",
     );
   });
+
+  it("renders titled list, links, comparison, images, and prose modules as gutter sections", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: { headline: "Gutter section modules" },
+      modules: [
+        {
+          type: "list" as const,
+          title: "Proposed rules",
+          items: [{ text: "Keep each change focused." }],
+        },
+        {
+          type: "list" as const,
+          items: [{ text: "Untitled list stays on the spine." }],
+        },
+        {
+          type: "links" as const,
+          title: "References",
+          items: [{ label: "Docs", url: "https://example.com/docs" }],
+        },
+        {
+          type: "comparison" as const,
+          title: "Options",
+          columns: ["Choice", "Cost"],
+          rows: [{ cells: ["A", "Low"] }],
+          note: "Measured on local build.",
+        },
+        {
+          type: "images" as const,
+          title: "Captures",
+          items: [{ file: "shots/a.png", caption: "Before" }],
+        },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-list]")).toHaveLength(2),
+    );
+
+    const [titledList, untitledList] = [
+      ...target.querySelectorAll<HTMLElement>("[data-doc-list]"),
+    ];
+    expect(titledList!.classList.contains("ws-brief-gutter-section")).toBe(
+      true,
+    );
+    expect(
+      titledList!.querySelector(".ws-brief-gutter-title")?.textContent,
+    ).toBe("Proposed rules");
+    expect(
+      titledList!.querySelector("ul")?.classList.contains("ws-brief-spine"),
+    ).toBe(false);
+    expect(untitledList!.classList.contains("ws-brief-gutter-section")).toBe(
+      false,
+    );
+    expect(untitledList!.hasAttribute("data-brief-gutter")).toBe(false);
+
+    const links = target.querySelector<HTMLElement>("[data-doc-links]");
+    expect(links?.classList.contains("ws-brief-gutter-section")).toBe(true);
+    expect(links?.querySelector(".ws-brief-gutter-title")?.textContent).toBe(
+      "References",
+    );
+
+    const comparison = target.querySelector<HTMLElement>(
+      "[data-doc-comparison]",
+    );
+    expect(comparison?.classList.contains("ws-brief-gutter-section")).toBe(
+      true,
+    );
+    expect(comparison?.getAttribute("data-gutter-align")).toBe("start");
+    expect(
+      comparison?.querySelector("figcaption.ws-brief-gutter-title .ws-t-h2")
+        ?.textContent,
+    ).toBe("Options");
+
+    const images = target.querySelector<HTMLElement>("[data-doc-images]");
+    expect(images?.classList.contains("ws-brief-gutter-section")).toBe(true);
+    expect(images?.getAttribute("data-gutter-align")).toBe("start");
+    expect(images?.querySelector(".ws-brief-gutter-title")?.textContent).toBe(
+      "Captures",
+    );
+  });
 });

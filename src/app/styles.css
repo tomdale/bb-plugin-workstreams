@@ -1957,13 +1957,24 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-brief] .ws-brief-spine {
   margin-left: var(--ws-brief-axis);
 }
-[data-ws-brief] .ws-brief-prose-titled {
+/* Titled Turn Brief modules whose body has no per-row margin labels (Prose,
+   List, Links, Comparison, Images): hang the right-aligned section title in
+   the 8rem left margin aligned with the top of its body, collapsing to a
+   stacked flush-left heading below 24rem. */
+.ws-brief-gutter-title {
+  margin-bottom: var(--ws-space-2);
+}
+[data-ws-brief] .ws-brief-gutter-section {
   display: grid;
   grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
   column-gap: var(--ws-brief-gap);
   align-items: baseline;
 }
-[data-ws-brief] .ws-brief-prose-title {
+[data-ws-brief] .ws-brief-gutter-section[data-gutter-align="start"] {
+  align-items: start;
+}
+[data-ws-brief] .ws-brief-gutter-section > .ws-brief-gutter-title {
+  margin-bottom: 0;
   text-align: end;
   overflow-wrap: normal;
   word-break: normal;
@@ -2104,10 +2115,10 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   [data-ws-brief] .ws-brief-head-rule {
     display: none;
   }
-  [data-ws-brief] .ws-brief-prose-titled {
+  [data-ws-brief] .ws-brief-gutter-section {
     display: block;
   }
-  [data-ws-brief] .ws-brief-prose-title {
+  [data-ws-brief] .ws-brief-gutter-section > .ws-brief-gutter-title {
     margin-bottom: var(--ws-space-1-5);
     text-align: start;
   }

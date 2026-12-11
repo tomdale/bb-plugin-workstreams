@@ -1348,4 +1348,108 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "top-aligns titled list, comparison, and image Turn Brief sections with their bodies and stacks them when narrow",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#turn-brief`);
+      await page
+        .locator("[data-doc-list][data-brief-gutter]")
+        .first()
+        .waitFor();
+
+      const measureAll = () =>
+        page.evaluate(() => {
+          const specs: Array<{
+            name: string;
+            rootSel: string;
+            bodySel: string;
+          }> = [
+            {
+              name: "list",
+              rootSel: "[data-ws-brief] [data-doc-list][data-brief-gutter]",
+              bodySel: "ul, ol",
+            },
+            {
+              name: "comparison",
+              rootSel:
+                "[data-ws-brief] [data-doc-comparison][data-brief-gutter]",
+              bodySel: "[data-doc-scroll]",
+            },
+            {
+              name: "images",
+              rootSel: "[data-ws-brief] [data-doc-images][data-brief-gutter]",
+              bodySel: ".grid",
+            },
+          ];
+          return specs.map(({ name, rootSel, bodySel }) => {
+            const root = document.querySelector<HTMLElement>(rootSel);
+            const brief = root?.closest<HTMLElement>("[data-ws-brief]");
+            const header = brief?.querySelector<HTMLElement>(
+              "[data-doc-brief-header]",
+            );
+            const title = root?.querySelector<HTMLElement>(
+              ".ws-brief-gutter-title",
+            );
+            const body = root?.querySelector<HTMLElement>(bodySel);
+            if (!root || !header || !title || !body) {
+              return { name, found: false as const };
+            }
+            const h = header.getBoundingClientRect();
+            const t = title.getBoundingClientRect();
+            const b = body.getBoundingClientRect();
+            const r = root.getBoundingClientRect();
+            return {
+              name,
+              found: true as const,
+              headerLeft: Math.round(h.left),
+              titleLeft: Math.round(t.left),
+              titleRight: Math.round(t.right),
+              titleTop: Math.round(t.top),
+              titleBottom: Math.round(t.bottom),
+              bodyLeft: Math.round(b.left),
+              bodyTop: Math.round(b.top),
+              overflow: Math.max(0, Math.round(root.scrollWidth - r.width)),
+            };
+          });
+        });
+
+      const wide = await measureAll();
+      for (const m of wide) {
+        expect(m.found, `${m.name} section missing`).toBe(true);
+        if (!m.found) continue;
+        expect(m.titleRight, `${m.name} title right of body`).toBeLessThan(
+          m.bodyLeft,
+        );
+        expect(
+          Math.abs(m.bodyLeft - m.headerLeft),
+          `${m.name} body spine`,
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(m.titleTop - m.bodyTop),
+          `${m.name} title/body top alignment`,
+        ).toBeLessThanOrEqual(4);
+        expect(m.overflow, `${m.name} overflow`).toBe(0);
+      }
+
+      // Narrow container width (<= 24rem) stacks titles above their bodies.
+      await page.setViewportSize({ width: 360, height: 1000 });
+      const narrow = await measureAll();
+      for (const m of narrow) {
+        expect(m.found, `${m.name} narrow section missing`).toBe(true);
+        if (!m.found) continue;
+        expect(
+          m.titleBottom,
+          `${m.name} narrow stacked vertically`,
+        ).toBeLessThanOrEqual(m.bodyTop);
+        expect(
+          Math.abs(m.titleLeft - m.bodyLeft),
+          `${m.name} narrow flush left`,
+        ).toBeLessThanOrEqual(1);
+        expect(m.overflow, `${m.name} narrow overflow`).toBe(0);
+      }
+    },
+    60_000,
+  );
 });
