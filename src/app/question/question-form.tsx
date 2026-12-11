@@ -4,6 +4,8 @@ import {
   MARKDOWN_CLASS,
   DETAILS_CLASS,
   OPTION_TEXT_INDENT,
+  QuestionDetailsMarkdown,
+  QuestionInlineMarkdown,
   QuestionOptionRow,
   QuestionOptionPreview,
 } from "./question-presentation.tsx";
@@ -29,9 +31,9 @@ import {
 } from "react";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
-import { Markdown, useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
+import { MentionText } from "../sidebar/MentionText.tsx";
+import { useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { plainText } from "../../domain/recap.ts";
-import { formatQuestionText } from "./question-markdown.ts";
 import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -231,7 +233,10 @@ function QuestionTabs({
       <div className="-mx-4 -mt-3 mb-3 flex shrink-0 items-center gap-2.5 rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed px-4 py-1">
         <div className="flex items-center">
           {steps.map(({ question, index, active, answered }) => (
-            <Hint key={question.id} label={plainText(question.prompt)}>
+            <Hint
+              key={question.id}
+              label={<MentionText text={plainText(question.prompt)} />}
+            >
               <button
                 type="button"
                 onClick={() => onSelect(index)}
@@ -276,7 +281,10 @@ function QuestionTabs({
     >
       <TabsList className="flex h-auto w-full items-stretch justify-start gap-1 overflow-x-auto rounded-none rounded-t-[calc(var(--radius-lg,0.5rem)-1px)] border-b border-border/70 bg-surface-recessed p-0 px-3 text-muted-foreground">
         {steps.map(({ question, index, active, answered }) => (
-          <Hint key={question.id} label={plainText(question.prompt)}>
+          <Hint
+            key={question.id}
+            label={<MentionText text={plainText(question.prompt)} />}
+          >
             <TabsTrigger
               value={String(index)}
               onClick={() => onSelect(index)}
@@ -409,9 +417,9 @@ function QuestionInputBlock({
           : 0;
     if (step === 0 || event.altKey || event.ctrlKey || event.metaKey) return;
     const rows = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'),
     );
-    const current = rows.indexOf(event.target as HTMLButtonElement);
+    const current = rows.indexOf(event.target as HTMLElement);
     if (current < 0) return;
     event.preventDefault();
     const next = rows[(current + step + rows.length) % rows.length]!;
@@ -429,7 +437,9 @@ function QuestionInputBlock({
       className="contents [&>*]:min-w-0 [&>*]:shrink-0"
       aria-describedby={question.details ? `${question.id}-details` : undefined}
     >
-      <legend className="sr-only">{plainText(question.prompt)}</legend>
+      <legend className="sr-only">
+        <MentionText text={plainText(question.prompt)} />
+      </legend>
       {question.prompt ? (
         <div
           id={`${question.id}-prompt`}
@@ -437,7 +447,10 @@ function QuestionInputBlock({
           aria-level={2}
           className={cn("pt-0.5", PROMPT_CLASS)}
         >
-          <Markdown content={question.prompt} className={MARKDOWN_CLASS} />
+          <QuestionInlineMarkdown
+            content={question.prompt}
+            className={MARKDOWN_CLASS}
+          />
         </div>
       ) : null}
       {question.details ? (
@@ -445,10 +458,7 @@ function QuestionInputBlock({
           id={`${question.id}-details`}
           className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]"
         >
-          <Markdown
-            content={formatQuestionText(question.details)}
-            className={DETAILS_CLASS}
-          />
+          <QuestionDetailsMarkdown content={question.details} />
         </div>
       ) : null}
       {question.artifacts?.length ? (
@@ -469,6 +479,7 @@ function QuestionInputBlock({
             <div key={option.value}>
               <QuestionOptionRow
                 checked={checked}
+                disabled={disabled}
                 label={option.label}
                 description={option.description}
                 multiSelect={question.multiSelect}
@@ -494,6 +505,7 @@ function QuestionInputBlock({
         {question.allowFreeText && options.length > 0 ? (
           <QuestionOptionRow
             checked={state.otherSelected}
+            disabled={disabled}
             label={OTHER_OPTION_LABEL}
             multiSelect={question.multiSelect}
             onSelect={onSelectOther}

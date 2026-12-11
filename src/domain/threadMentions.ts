@@ -1,3 +1,5 @@
+import { recapMarkdownSpans } from "./recapFileLinks.ts";
+
 /** A run of literal text, or a reference to a thread by id. */
 export type MentionPart = string | { threadId: string };
 
@@ -25,4 +27,55 @@ export function splitThreadMentions(text: string): MentionPart[] {
   }
   if (at < text.length || parts.length === 0) parts.push(text.slice(at));
   return parts;
+}
+
+/**
+ * Splits text around `@thread:<id>` mentions while respecting inline code spans,
+ * URLs, and Markdown links. A code span holding only a single `@thread:<id>`
+ * mention becomes that mention; other code spans, URLs, and links stay intact.
+ */
+export function splitInlineThreadMentions(text: string): MentionPart[] {
+  if (!text.includes("@thread:")) return [text];
+  const parts: MentionPart[] = [];
+  let buffer = "";
+  let last = 0;
+  const flush = () => {
+    if (!buffer) return;
+    parts.push(buffer);
+    buffer = "";
+  };
+  const scan = (chunk: string) => {
+    if (!chunk) return;
+    for (const part of splitThreadMentions(chunk)) {
+      if (typeof part === "string") {
+        buffer += part;
+      } else {
+        flush();
+        parts.push(part);
+      }
+    }
+  };
+  for (const span of recapMarkdownSpans(text)) {
+    scan(text.slice(last, span.index));
+    const codeInner = /^`([^`]+)`$/.exec(span.text)?.[1];
+    const threadId = codeInner ? exactThreadMention(codeInner) : null;
+    if (threadId) {
+      flush();
+      parts.push({ threadId });
+    } else {
+      buffer += span.text;
+    }
+    last = span.index + span.text.length;
+  }
+  scan(text.slice(last));
+  flush();
+  return parts.length > 0 ? parts : [text];
+}
+
+/** Whether `text` contains at least one renderable inline `@thread:<id>` mention. */
+export function hasThreadMention(text: string): boolean {
+  if (!text.includes("@thread:")) return false;
+  return splitInlineThreadMentions(text).some(
+    (part) => typeof part !== "string",
+  );
 }

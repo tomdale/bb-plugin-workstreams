@@ -25,6 +25,7 @@ import {
   type UpNextProtectionTier,
 } from "../../domain/upNextSignals.ts";
 import { StatusMark } from "../sidebar/StatusMark.tsx";
+import { MentionText } from "../sidebar/MentionText.tsx";
 import { presenceProps } from "../sidebar/motion.ts";
 
 /** Stable clock prop for memoized rows that show neither age nor wake time. */
@@ -240,7 +241,11 @@ export function HomeRow({
                     <span className="ws-home-ws-name">{workstream.name}</span>
                   </span>
                 ) : null}
-                {ask ? <span className="ws-home-ask">{ask}</span> : null}
+                {ask ? (
+                  <span className="ws-home-ask">
+                    <MentionText text={ask} />
+                  </span>
+                ) : null}
               </span>
             ) : null}
           </span>

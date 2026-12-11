@@ -1175,6 +1175,12 @@ form:
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (concise labels, optional short descriptions, number-key
   shortcuts, and optional Markdown previews) plus an **Other…** freeform input.
+  `@thread:<id>` references (bare or wrapped in single backticks) render as
+  status-tinted thread chips with the hover popover across question prompts,
+  details outside fenced code blocks, option labels and descriptions, and
+  expanded question history cards. Clicking a thread chip inside an option opens
+  that thread without selecting the option, while collapsed history summaries
+  and tab tooltips show the referenced thread's title.
 - A question can hold up to `4` artifacts: the exact content it asks you to
   approve or review, such as an issue title and body, a review comment, or a
   patch. The card shows one artifact at a time between the question and its

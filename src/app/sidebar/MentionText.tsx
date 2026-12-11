@@ -1,5 +1,5 @@
 import { ThreadTitle } from "@get-bb/plugin-sdk/app";
-import { splitThreadMentions } from "../../domain/threadMentions.ts";
+import { splitInlineThreadMentions } from "../../domain/threadMentions.ts";
 
 /**
  * One line of a row's text with each `@thread:<id>` mention replaced by that
@@ -9,7 +9,7 @@ import { splitThreadMentions } from "../../domain/threadMentions.ts";
  * (`.ws-row-mention`).
  */
 export function MentionText({ text }: { text: string }) {
-  const parts = splitThreadMentions(text);
+  const parts = splitInlineThreadMentions(text);
   if (parts.length === 1 && typeof parts[0] === "string") return <>{text}</>;
   return (
     <>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
-  Markdown,
   useRealtime,
   useRpc,
   useSdk,
@@ -17,17 +16,19 @@ import {
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { MentionText } from "../sidebar/MentionText.tsx";
 import { QuestionAttachment } from "./QuestionAttachment.tsx";
 import { QuestionArtifacts } from "./QuestionArtifacts.tsx";
 import {
   QUESTION_CARD_CLASS,
   PROMPT_CLASS,
   MARKDOWN_CLASS,
-  DETAILS_CLASS,
+  QuestionDetailsMarkdown,
+  QuestionInlineMarkdown,
+  QuestionMentionText,
   QuestionOptionRow,
   QuestionOptionPreview,
 } from "./question-presentation.tsx";
-import { formatQuestionText } from "./question-markdown.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { questionChannel } from "../../domain/changes.ts";
 
@@ -237,10 +238,14 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                 return (
                   <span key={q.id} className="block min-w-0 text-sm">
                     <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
-                      {q.prompt}
+                      <MentionText text={q.prompt} />
                     </span>
                     <span className="line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-                      {parts.join(" · ") || unansweredLabel(record.status)}
+                      <MentionText
+                        text={
+                          parts.join(" · ") || unansweredLabel(record.status)
+                        }
+                      />
                     </span>
                   </span>
                 );
@@ -268,14 +273,14 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                     {q.multiSelect ? " · Select multiple" : ""}
                   </p>
                   <div role="heading" aria-level={2} className={PROMPT_CLASS}>
-                    <Markdown content={q.prompt} className={MARKDOWN_CLASS} />
+                    <QuestionInlineMarkdown
+                      content={q.prompt}
+                      className={MARKDOWN_CLASS}
+                    />
                   </div>
                   {q.details ? (
                     <div className="mt-1 text-[12.5px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
-                      <Markdown
-                        content={formatQuestionText(q.details)}
-                        className={DETAILS_CLASS}
-                      />
+                      <QuestionDetailsMarkdown content={q.details} />
                     </div>
                   ) : null}
                   {q.artifacts?.length ? (
@@ -315,20 +320,24 @@ export function QuestionHistoryCard({ record }: { record: QuestionHistory }) {
                       <ul className="space-y-1 text-sm font-medium">
                         {submitted.selected.map((value) => (
                           <li key={value}>
-                            {q.options.find((o) => o.value === value)?.label ??
-                              value}
+                            <QuestionMentionText
+                              text={
+                                q.options.find((o) => o.value === value)
+                                  ?.label ?? value
+                              }
+                            />
                           </li>
                         ))}
                       </ul>
                     ) : null}
                     {submitted?.freeText ? (
                       <p className="whitespace-pre-wrap break-words text-sm">
-                        {submitted.freeText}
+                        <QuestionMentionText text={submitted.freeText} />
                       </p>
                     ) : null}
                     {!submitted && answer ? (
                       <p className="whitespace-pre-wrap break-words text-sm">
-                        {answer}
+                        <QuestionMentionText text={answer} />
                       </p>
                     ) : null}
                     {!submitted &&

@@ -3,6 +3,7 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { QuestionHistoryInline } from "../../../src/app/question/QuestionHistory.tsx";
+import { sidebarThread } from "../fixtures.ts";
 afterEach(cleanup);
 it("renders the saved Q&A at the form row", async () => {
   const payload = {
@@ -524,4 +525,125 @@ it("renders a superseded question as read-only and transitions from pending on r
       "input, textarea, [role=radio], [role=checkbox], [contenteditable=true]",
     ),
   ).toBeNull();
+});
+
+it("renders @thread references in collapsed summaries and expanded history cards", async () => {
+  const payload = {
+    questions: [
+      {
+        id: "q0",
+        prompt: "Which thread should lead @thread:thr_lead?",
+        details: "Comparing @thread:thr_lead with `@thread:thr_side`.",
+        shortLabel: "Lead",
+        multiSelect: false,
+        allowFreeText: true,
+        options: [
+          {
+            value: "q0o0",
+            label: "Promote @thread:thr_lead (Recommended)",
+            description: "Keeps @thread:thr_side attached",
+          },
+        ],
+      },
+    ],
+  };
+  const slot = renderSlot(
+    { component: QuestionHistoryInline },
+    {
+      row: {
+        id: "thread:form:mentions",
+        threadId: "thread",
+        turnId: null,
+        kind: "workstreams/ask-user-question",
+        toolName: null,
+        status: "completed",
+        startedAt: 123,
+        completedAt: 124,
+      },
+      payload: null,
+      presentation: null,
+      thread: { id: "thread", providerId: "pi" },
+      Original: () => <p>Original row</p>,
+    },
+    {
+      rpc: {
+        question_at: () => ({
+          id: "saved-mentions",
+          at: 123,
+          status: "answered",
+          payload,
+          result: {
+            questions: [
+              {
+                question: payload.questions[0]!.prompt,
+                details: payload.questions[0]!.details,
+                header: "Lead",
+                multiSelect: false,
+                options: payload.questions[0]!.options,
+              },
+            ],
+            answers: {
+              [payload.questions[0]!.prompt]:
+                "Promote @thread:thr_lead (Recommended)",
+            },
+            submission: {
+              answers: {
+                q0: {
+                  selected: ["q0o0"],
+                  freeText: "Also notify @thread:thr_side",
+                },
+              },
+            },
+          },
+        }),
+      },
+      sidebarThreads: {
+        status: "ready",
+        threads: [
+          sidebarThread("thr_lead", { title: "Primary rollout" }),
+          sidebarThread("thr_side", { title: "Side investigation" }),
+        ],
+        sections: [],
+        projects: [
+          {
+            id: "proj_1",
+            name: "demo",
+            isPersonal: false,
+            href: "/projects/proj_1",
+            settingsHref: "/projects/proj_1/settings",
+          },
+        ],
+      },
+    },
+  );
+
+  await slot.findAllByText(/Primary rollout/);
+  // Collapsed summary stays inside the toggle button without nesting <a> tags.
+  const toggle = slot.getByRole("button", { expanded: false });
+  expect(toggle.querySelector("a")).toBeNull();
+  expect(toggle.textContent).toContain(
+    "Which thread should lead Primary rollout?",
+  );
+  expect(toggle.textContent).toContain("Promote Primary rollout (Recommended)");
+  expect(toggle.textContent).toContain("Also notify Side investigation");
+
+  // Expanding renders interactive ThreadChip links across prompt, details, options, and answer.
+  fireEvent.click(toggle);
+  const details = slot.container.querySelector("[data-ws-question-details]")!;
+  const leadChips = details.querySelectorAll<HTMLAnchorElement>(
+    'a.ws-thread-chip[data-doc-thread="thr_lead"]',
+  );
+  const sideChips = details.querySelectorAll<HTMLAnchorElement>(
+    'a.ws-thread-chip[data-doc-thread="thr_side"]',
+  );
+  // Prompt + details + option label + selected answer = 4 lead chips.
+  expect(leadChips).toHaveLength(4);
+  // Details + option description + freeText note = 3 side chips.
+  expect(sideChips).toHaveLength(3);
+  expect(leadChips[0]!.getAttribute("href")).toBe(
+    "/projects/proj_1/threads/thr_lead",
+  );
+  expect(sideChips[0]!.getAttribute("href")).toBe(
+    "/projects/proj_1/threads/thr_side",
+  );
 });

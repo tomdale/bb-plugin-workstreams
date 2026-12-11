@@ -1,3 +1,5 @@
+import { hasThreadMention } from "../../domain/threadMentions.ts";
+
 /**
  * Prepares agent-written question text for BB's Markdown renderer.
  *
@@ -87,4 +89,135 @@ export function formatQuestionText(source: string): string {
     );
   });
   return out.join("\n");
+}
+
+const LIST_ITEM_PARTS = /^([ \t]*)(?:([-*+])|(\d{1,9})[.)])[ \t]+([\s\S]*)$/;
+
+export type QuestionDetailsBlock =
+  | { kind: "markdown"; content: string }
+  | { kind: "paragraph"; lines: string[] }
+  | { kind: "list"; ordered: boolean; items: string[][] };
+
+function stripTrailingHardBreak(line: string): string {
+  return line.replace(/(?: {2}|\\)$/, "");
+}
+
+/**
+ * Splits `details` into renderable blocks only when at least one paragraph or
+ * flat list item contains a `@thread:<id>` mention outside fenced code blocks.
+ * Returns `null` when the text needs no special thread-chip rendering so
+ * callers can pass `formatQuestionText(source)` directly to `<Markdown>`.
+ */
+export function parseQuestionDetailsBlocks(
+  source: string,
+): QuestionDetailsBlock[] | null {
+  if (!source.includes("@thread:")) return null;
+  const lines = classify(source);
+  const hasRenderableMention = lines.some(
+    (line) =>
+      (line.kind === "text" || line.kind === "item") &&
+      hasThreadMention(line.text),
+  );
+  if (!hasRenderableMention) return null;
+
+  const blocks: QuestionDetailsBlock[] = [];
+  let markdownLines: string[] = [];
+  const flushMarkdown = () => {
+    while (markdownLines.length > 0 && markdownLines[0]!.trim() === "")
+      markdownLines.shift();
+    while (
+      markdownLines.length > 0 &&
+      markdownLines[markdownLines.length - 1]!.trim() === ""
+    )
+      markdownLines.pop();
+    if (markdownLines.length === 0) return;
+    blocks.push({
+      kind: "markdown",
+      content: formatQuestionText(markdownLines.join("\n")),
+    });
+    markdownLines = [];
+  };
+
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index]!;
+    if (
+      line.kind === "blank" ||
+      line.kind === "code" ||
+      line.kind === "block"
+    ) {
+      markdownLines.push(line.text);
+      index += 1;
+      continue;
+    }
+
+    if (line.kind === "text") {
+      const start = index;
+      while (index < lines.length && lines[index]!.kind === "text") index += 1;
+      const run = lines.slice(start, index).map((item) => item.text);
+      if (run.some(hasThreadMention)) {
+        flushMarkdown();
+        blocks.push({
+          kind: "paragraph",
+          lines: run.map(stripTrailingHardBreak),
+        });
+      } else {
+        markdownLines.push(...run);
+      }
+      continue;
+    }
+
+    // `line.kind === "item"`: collect a contiguous list of the same kind.
+    const firstMatch = LIST_ITEM_PARTS.exec(line.text);
+    const ordered = Boolean(firstMatch?.[3]);
+    const baseIndent = firstMatch?.[1]?.length ?? 0;
+    const rawRun: string[] = [];
+    const items: string[][] = [];
+    let nested = false;
+
+    while (index < lines.length) {
+      const current = lines[index]!;
+      if (current.kind === "item") {
+        const match = LIST_ITEM_PARTS.exec(current.text);
+        if (!match) break;
+        const itemIndent = match[1]!.length;
+        const itemOrdered = Boolean(match[3]);
+        if (itemIndent > baseIndent) {
+          nested = true;
+          rawRun.push(current.text);
+          index += 1;
+          continue;
+        }
+        if (itemOrdered !== ordered || itemIndent !== baseIndent) break;
+        rawRun.push(current.text);
+        items.push([stripTrailingHardBreak(match[4]!)]);
+        index += 1;
+        continue;
+      }
+      if (
+        current.kind === "text" &&
+        indentOf(current.text) >= baseIndent + ITEM_CONTINUATION_INDENT
+      ) {
+        rawRun.push(current.text);
+        if (items.length > 0) {
+          items[items.length - 1]!.push(
+            stripTrailingHardBreak(current.text.trimStart()),
+          );
+        }
+        index += 1;
+        continue;
+      }
+      break;
+    }
+
+    if (!nested && rawRun.some(hasThreadMention)) {
+      flushMarkdown();
+      blocks.push({ kind: "list", ordered, items });
+    } else {
+      markdownLines.push(...rawRun);
+    }
+  }
+
+  flushMarkdown();
+  return blocks;
 }

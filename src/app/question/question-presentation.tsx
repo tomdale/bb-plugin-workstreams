@@ -1,7 +1,17 @@
-import { memo } from "react";
+import { Fragment, memo, type KeyboardEvent, type MouseEvent } from "react";
+import { Markdown } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import {
+  hasThreadMention,
+  splitInlineThreadMentions,
+} from "../../domain/threadMentions.ts";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 import type { QuestionShortcut } from "./question-form-host.tsx";
+import {
+  formatQuestionText,
+  parseQuestionDetailsBlocks,
+} from "./question-markdown.ts";
 
 export const QUESTION_CARD_CLASS =
   "@container/question relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
@@ -27,6 +37,10 @@ export const MARKDOWN_CLASS =
 // tight to their paragraphs.
 export const DETAILS_CLASS =
   "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_li]:!text-inherit [&_ul]:!text-inherit [&_ol]:!text-inherit [&_strong]:!text-inherit [&_:is(h1,h2,h3,h4,h5,h6)]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
+// Inline Markdown inside split details blocks preserves link color, bold
+// weight, and foreground inline code while collapsing paragraph margins.
+const DETAILS_INLINE_CLASS =
+  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_p]:!m-0 [&_strong]:!text-inherit [&_strong]:!font-semibold [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
 // Agents put paths and URLs in option text; wrap them rather than overflow.
 export const LABEL_CLASS =
   "text-[13.5px] leading-[1.38] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";
@@ -36,6 +50,162 @@ const DESCRIPTION_CLASS =
 // starts. Details lists, option previews, and the answer field align to it.
 export const OPTION_TEXT_INDENT = "ml-6 max-md:pointer-coarse:ml-7";
 
+/**
+ * Renders plain question text (option labels, descriptions, and saved answers)
+ * with `@thread:<id>` mentions (including single-mention code spans) drawn as
+ * Workstreams' interactive thread chips.
+ */
+export const QuestionMentionText = memo(function QuestionMentionText({
+  text,
+}: {
+  text: string;
+}) {
+  const parts = splitInlineThreadMentions(text);
+  if (parts.length === 1 && typeof parts[0] === "string") return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, index) =>
+        typeof part === "string" ? (
+          <Fragment key={index}>{part}</Fragment>
+        ) : (
+          <ThreadChip
+            key={index}
+            threadId={part.threadId}
+            fallback={part.threadId}
+            inline
+          />
+        ),
+      )}
+    </>
+  );
+});
+
+/**
+ * Renders a single line of Markdown (a question prompt or details line) while
+ * keeping `@thread:<id>` mentions outside `<Markdown>` so they render as
+ * Workstreams' status-tinted `ThreadChip` with its hover popover.
+ */
+export const QuestionInlineMarkdown = memo(function QuestionInlineMarkdown({
+  content,
+  className,
+}: {
+  content: string;
+  className?: string;
+}) {
+  const parts = splitInlineThreadMentions(content);
+  if (parts.length === 1 && typeof parts[0] === "string") {
+    return <Markdown content={content} className={className} />;
+  }
+  return (
+    <>
+      {parts.map((part, index) => {
+        if (typeof part !== "string") {
+          return (
+            <ThreadChip
+              key={index}
+              threadId={part.threadId}
+              fallback={part.threadId}
+              inline
+            />
+          );
+        }
+        // Markdown trims its source, so edge spaces are kept outside it.
+        const body = part.trim();
+        return (
+          <Fragment key={index}>
+            {/^\s/.test(part) ? " " : null}
+            {body ? (
+              <Markdown
+                content={body}
+                className={cn(
+                  "!inline !text-[length:inherit] !leading-[inherit] [&_p]:!inline",
+                  className,
+                )}
+              />
+            ) : null}
+            {/\s$/.test(part) && body ? " " : null}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+});
+
+/**
+ * Renders multi-line question `details` Markdown, keeping fenced code blocks
+ * literal while turning `@thread:<id>` mentions in paragraphs and flat lists
+ * into `ThreadChip`s.
+ */
+export const QuestionDetailsMarkdown = memo(function QuestionDetailsMarkdown({
+  content,
+}: {
+  content: string;
+}) {
+  const blocks = parseQuestionDetailsBlocks(content);
+  if (!blocks) {
+    return (
+      <Markdown
+        content={formatQuestionText(content)}
+        className={DETAILS_CLASS}
+      />
+    );
+  }
+  return (
+    <>
+      {blocks.map((block, index) => {
+        if (block.kind === "markdown") {
+          return (
+            <Markdown
+              key={index}
+              content={block.content}
+              className={cn(DETAILS_CLASS, "mb-1.5 last:mb-0")}
+            />
+          );
+        }
+        if (block.kind === "paragraph") {
+          return (
+            <p key={index} className="mb-1.5 last:mb-0">
+              {block.lines.map((line, lineIndex) => (
+                <Fragment key={lineIndex}>
+                  {lineIndex > 0 ? <br /> : null}
+                  <QuestionInlineMarkdown
+                    content={line}
+                    className={DETAILS_INLINE_CLASS}
+                  />
+                </Fragment>
+              ))}
+            </p>
+          );
+        }
+        const List = block.ordered ? "ol" : "ul";
+        return (
+          <List
+            key={index}
+            className={cn(
+              "mb-1.5 pl-6 last:mb-0",
+              block.ordered ? "list-decimal" : "list-disc",
+            )}
+          >
+            {block.items.map((lines, itemIndex) => (
+              <li key={itemIndex} className="mb-0.5 last:mb-0">
+                {lines.map((line, lineIndex) => (
+                  <Fragment key={lineIndex}>
+                    {lineIndex > 0 ? <br /> : null}
+                    <QuestionInlineMarkdown
+                      content={line}
+                      className={DETAILS_INLINE_CLASS}
+                    />
+                  </Fragment>
+                ))}
+              </li>
+            ))}
+          </List>
+        );
+      })}
+    </>
+  );
+});
+
 interface QuestionOptionRowProps {
   checked: boolean;
   label: string;
@@ -43,6 +213,7 @@ interface QuestionOptionRowProps {
   multiSelect: boolean;
   onSelect?: () => void;
   readOnly?: boolean;
+  disabled?: boolean;
   shortcut?: QuestionShortcut;
   /** Single-select rows form a radio group with one tab stop. */
   tabStop?: boolean;
@@ -51,6 +222,7 @@ interface QuestionOptionRowProps {
 export function QuestionOptionRow({
   checked,
   readOnly = false,
+  disabled = false,
   label,
   description,
   multiSelect,
@@ -58,23 +230,56 @@ export function QuestionOptionRow({
   shortcut,
   tabStop,
 }: QuestionOptionRowProps) {
-  const Row = readOnly ? "div" : "button";
+  // Interactive thread chips render anchor links, which cannot nest inside a
+  // native <button>. When an option mentions a thread, use an ARIA radio or
+  // checkbox <div> so clicking the chip navigates without selecting the option.
+  const hasInteractiveMention =
+    !readOnly &&
+    (hasThreadMention(label) ||
+      (description ? hasThreadMention(description) : false));
+  const useButton = !readOnly && !hasInteractiveMention;
+  const Row = useButton ? "button" : "div";
+  const handleClick = (event: MouseEvent<HTMLElement>) => {
+    if (readOnly || disabled) return;
+    if (
+      hasInteractiveMention &&
+      (event.target as Element | null)?.closest("a")
+    ) {
+      return;
+    }
+    onSelect?.();
+  };
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (
+      !hasInteractiveMention ||
+      disabled ||
+      event.target !== event.currentTarget
+    ) {
+      return;
+    }
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      onSelect?.();
+    }
+  };
   return (
     <Row
-      type={readOnly ? undefined : "button"}
+      type={useButton ? "button" : undefined}
       role={readOnly ? undefined : multiSelect ? "checkbox" : "radio"}
       aria-checked={readOnly ? undefined : checked}
+      aria-disabled={hasInteractiveMention && disabled ? true : undefined}
       aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
-      tabIndex={readOnly ? undefined : tabStop ? 0 : -1}
-      onClick={readOnly ? undefined : onSelect}
+      tabIndex={readOnly ? undefined : disabled ? -1 : tabStop ? 0 : -1}
+      onClick={readOnly ? undefined : handleClick}
+      onKeyDown={hasInteractiveMention ? handleKeyDown : undefined}
       // The row's padding extends its hover fill and focus outline 8px past
       // the content edge, while the radio and label stay on it. A phone row
       // reaches the 44px touch target.
       className={cn(
-        readOnly
+        readOnly || disabled
           ? "cursor-default"
           : "cursor-pointer hover:bg-state-hover hover:duration-0",
-        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1 text-left transition-colors duration-150 disabled:cursor-default disabled:hover:bg-transparent max-md:pointer-coarse:py-3",
+        "group -mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-md px-2 py-1 text-left transition-colors duration-150 disabled:cursor-default disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-md:pointer-coarse:py-3",
       )}
     >
       <span
@@ -83,7 +288,7 @@ export function QuestionOptionRow({
           multiSelect ? "rounded" : "rounded-full",
           checked
             ? "border-(--ws-needs-input-strong) bg-(--ws-needs-input-strong) text-(--ws-needs-input-on-strong)"
-            : readOnly
+            : readOnly || disabled
               ? "border-foreground/55"
               : "border-foreground/55 group-hover:border-foreground/80",
         )}
@@ -98,7 +303,7 @@ export function QuestionOptionRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block font-medium text-foreground", LABEL_CLASS)}>
-          {label}
+          <QuestionMentionText text={label} />
           {readOnly && checked ? (
             <span className="sr-only"> (Selected)</span>
           ) : null}
@@ -110,7 +315,7 @@ export function QuestionOptionRow({
               DESCRIPTION_CLASS,
             )}
           >
-            {description}
+            <QuestionMentionText text={description} />
           </span>
         ) : null}
       </span>

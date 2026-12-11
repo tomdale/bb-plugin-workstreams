@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatQuestionText } from "../../../src/app/question/question-markdown.ts";
+import {
+  formatQuestionText,
+  parseQuestionDetailsBlocks,
+} from "../../../src/app/question/question-markdown.ts";
 
 describe("formatQuestionText", () => {
   it("leaves well-formed Markdown unchanged", () => {
@@ -78,5 +81,48 @@ describe("formatQuestionText", () => {
 
   it("normalizes Windows line endings", () => {
     expect(formatQuestionText("a\r\nb")).toBe("a  \nb");
+  });
+});
+
+describe("parseQuestionDetailsBlocks", () => {
+  it("returns null when there are no mentions outside fenced code", () => {
+    expect(parseQuestionDetailsBlocks("Compare **two** options.")).toBeNull();
+    expect(
+      parseQuestionDetailsBlocks("```bash\nbb show @thread:thr_a\n```"),
+    ).toBeNull();
+  });
+
+  it("splits paragraphs and flat lists with thread mentions while keeping code blocks literal", () => {
+    const source = [
+      "Active threads:",
+      "• @thread:thr_a — first",
+      "• @thread:thr_b — second",
+      "  extra detail for `@thread:thr_c`",
+      "",
+      "Check @thread:thr_d before continuing.",
+      "",
+      "```bash",
+      "bb show @thread:thr_code",
+      "```",
+    ].join("\n");
+    expect(parseQuestionDetailsBlocks(source)).toEqual([
+      { kind: "markdown", content: "Active threads:" },
+      {
+        kind: "list",
+        ordered: false,
+        items: [
+          ["@thread:thr_a — first"],
+          ["@thread:thr_b — second", "extra detail for `@thread:thr_c`"],
+        ],
+      },
+      {
+        kind: "paragraph",
+        lines: ["Check @thread:thr_d before continuing."],
+      },
+      {
+        kind: "markdown",
+        content: "```bash\nbb show @thread:thr_code\n```",
+      },
+    ]);
   });
 });

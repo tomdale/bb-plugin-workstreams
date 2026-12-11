@@ -1185,6 +1185,169 @@ describe("question interaction adapter", () => {
       );
     });
 
+    it("renders @thread references as interactive chips across prompts, details, and options", async () => {
+      const submit = vi.fn(async () => undefined);
+      const threads = [
+        sidebarThread("thr_alpha", { title: "Rollup coordinator" }),
+        sidebarThread("thr_beta", { title: "Migration worker" }),
+        sidebarThread("thr_gamma", { title: "Audit follow-up" }),
+      ];
+      const payload: InteractionPayload = {
+        questions: [
+          {
+            id: "q0",
+            prompt: "Promote @thread:thr_alpha as the manager?",
+            details: [
+              "Related threads:",
+              "• @thread:thr_beta — active work",
+              "",
+              "```bash",
+              "bb thread show @thread:thr_gamma",
+              "```",
+            ].join("\n"),
+            shortLabel: "Manager",
+            multiSelect: false,
+            allowFreeText: true,
+            options: [
+              {
+                value: "q0o0",
+                label: "Promote @thread:thr_alpha (Recommended)",
+                description: "Replaces `@thread:thr_beta` as parent",
+              },
+              {
+                value: "q0o1",
+                label: "Start a fresh thread",
+                description: "Clean coordinator",
+              },
+            ],
+          },
+          {
+            id: "q1",
+            prompt: "Notify @thread:thr_gamma?",
+            shortLabel: "Notify",
+            multiSelect: false,
+            allowFreeText: true,
+            options: [{ value: "q1o0", label: "Yes" }],
+          },
+        ],
+      };
+      const slot = renderSlot(
+        { component: QuestionInteraction },
+        {
+          interaction: {
+            id: "pint_mentions",
+            threadId: "thr_test",
+            title: "Manager",
+            payload: payload as never,
+            createdAt: 0,
+            expiresAt: null,
+          },
+          submit,
+          cancel: async () => undefined,
+        },
+        {
+          context: { projectId: "proj_1", threadId: "thr_test" },
+          sidebarThreads: {
+            status: "ready",
+            threads,
+            sections: [],
+            projects: [
+              {
+                id: "proj_1",
+                name: "demo",
+                isPersonal: false,
+                href: "/projects/proj_1",
+                settingsHref: "/projects/proj_1/settings",
+              },
+            ],
+          },
+        },
+      );
+
+      // Prompt renders a ThreadChip and legend resolves the thread title.
+      const heading = slot.getByRole("heading", { level: 2 });
+      const headingChip = heading.querySelector<HTMLAnchorElement>(
+        'a.ws-thread-chip[data-doc-thread="thr_alpha"]',
+      );
+      expect(headingChip).not.toBeNull();
+      expect(headingChip?.getAttribute("href")).toBe(
+        "/projects/proj_1/threads/thr_alpha",
+      );
+      expect(headingChip?.textContent).toContain("Rollup coordinator");
+      expect(slot.container.querySelector("legend")?.textContent).toBe(
+        "Promote Rollup coordinator as the manager?",
+      );
+
+      // Details list renders a ThreadChip while fenced code keeps raw @thread text.
+      const details = slot.container.querySelector("#q0-details")!;
+      const detailsChip = details.querySelector<HTMLAnchorElement>(
+        'a.ws-thread-chip[data-doc-thread="thr_beta"]',
+      );
+      expect(detailsChip?.textContent).toContain("Migration worker");
+      expect(
+        details.querySelector('a.ws-thread-chip[data-doc-thread="thr_gamma"]'),
+      ).toBeNull();
+      expect(details.textContent).toContain("bb thread show @thread:thr_gamma");
+
+      // Option label and description render ThreadChips without nesting <a> inside <button>.
+      const radios = slot.getAllByRole("radio");
+      const firstRadio = radios[0]!;
+      const secondRadio = radios[1]!;
+      expect(firstRadio.tagName).toBe("DIV");
+      expect(secondRadio.tagName).toBe("BUTTON");
+      const labelChip = firstRadio.querySelector<HTMLAnchorElement>(
+        'a.ws-thread-chip[data-doc-thread="thr_alpha"]',
+      );
+      const descChip = firstRadio.querySelector<HTMLAnchorElement>(
+        'a.ws-thread-chip[data-doc-thread="thr_beta"]',
+      );
+      expect(labelChip?.closest("button")).toBeNull();
+      expect(labelChip?.textContent).toContain("Rollup coordinator");
+      expect(descChip?.textContent).toContain("Migration worker");
+
+      // Clicking the chip inside the option navigates without selecting the option.
+      fireEvent.click(labelChip!);
+      expect(slot.inspection.navigateCalls).toContainEqual({
+        method: "openUrl",
+        url: "/projects/proj_1/threads/thr_alpha",
+      });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("false");
+
+      // Pressing Enter while focused on the chip link does not select the option.
+      labelChip!.focus();
+      fireEvent.keyDown(labelChip!, { key: "Enter" });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("false");
+
+      // Clicking the option text outside the chip selects it.
+      fireEvent.click(firstRadio);
+      expect(firstRadio.getAttribute("aria-checked")).toBe("true");
+
+      // Arrow keys move seamlessly between <div> and <button> radio rows.
+      firstRadio.focus();
+      fireEvent.keyDown(firstRadio, { key: "ArrowDown" });
+      expect(secondRadio.getAttribute("aria-checked")).toBe("true");
+      expect(document.activeElement).toBe(secondRadio);
+      fireEvent.keyDown(secondRadio, { key: "ArrowUp" });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("true");
+      expect(document.activeElement).toBe(firstRadio);
+
+      // Space selects the <div> radio directly.
+      fireEvent.click(secondRadio);
+      expect(firstRadio.getAttribute("aria-checked")).toBe("false");
+      firstRadio.focus();
+      fireEvent.keyDown(firstRadio, { key: " " });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("true");
+
+      // Tab tooltip resolves the thread title instead of showing raw @thread:<id>.
+      const notifyTab = getButtonByText(slot, "Notify");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        expect(await hintText(notifyTab)).toBe("Notify Audit follow-up?");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("collapses to dots and the current label in a compact viewport", () => {
       mockMedia(true);
       const slot = render(two);
