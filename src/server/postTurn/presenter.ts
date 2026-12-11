@@ -661,7 +661,7 @@ export class PostTurnPresenter {
       turnId: message.turnId,
       workstream: this.deps.workstream(message.threadId),
       document: valid.document,
-      createdAt: this.now(),
+      createdAt: message.createdAt ?? this.now(),
     };
     if (!this.deps.store.save(entry))
       return { kind: "skipped", reason: "This response already has one." };
@@ -1006,7 +1006,7 @@ export class PostTurnPresenter {
         turnId: message.turnId,
         workstream,
         document: finalDocument,
-        createdAt: this.now(),
+        createdAt: message.createdAt ?? this.now(),
         ...(message.absorbedMessageIds?.length
           ? { absorbedMessageIds: message.absorbedMessageIds }
           : {}),

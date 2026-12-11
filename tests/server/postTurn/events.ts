@@ -5,6 +5,7 @@
 type Event = {
   seq: number;
   type: string;
+  createdAt?: number;
   scope: { kind: "turn"; turnId: string } | { kind: "thread" };
   data: Record<string, unknown>;
 };
@@ -26,9 +27,16 @@ export function eventLog() {
         data: nested ? { parentToolCallId: "call_1" } : {},
       });
     },
-    message(turnId: string, itemId: string, text: string, nested = false) {
+    message(
+      turnId: string,
+      itemId: string,
+      text: string,
+      nested = false,
+      createdAt?: number,
+    ) {
       return add({
         type: "item/completed",
+        ...(createdAt !== undefined ? { createdAt } : {}),
         scope: turn(turnId),
         data: {
           item: {
@@ -101,9 +109,10 @@ export function eventLog() {
         },
       });
     },
-    endTurn(turnId: string, status = "completed") {
+    endTurn(turnId: string, status = "completed", createdAt?: number) {
       return add({
         type: "turn/completed",
+        ...(createdAt !== undefined ? { createdAt } : {}),
         scope: turn(turnId),
         data: { status },
       });

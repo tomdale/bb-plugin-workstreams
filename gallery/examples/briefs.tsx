@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { FixedClock } from "../../src/app/clock";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -12,6 +13,9 @@ import { Section, Segmented, Stage, Toggle, Variant } from "../ExampleFrame";
 import type { GalleryExample } from "../examples";
 
 const COPY = { label: "Copy", icon: null };
+const GALLERY_NOW = Date.parse("2026-12-11T19:33:00Z");
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
 
 function gallerySvgImage(
   width: number,
@@ -1138,7 +1142,7 @@ function TurnBriefExample() {
   const [verdict, setVerdict] = useState(true);
   const hue = accents.find((option) => option.value === accent)!.hue;
   return (
-    <>
+    <FixedClock.Provider value={GALLERY_NOW}>
       <div className="gallery-section">
         <Stage
           size="lg"
@@ -1196,6 +1200,7 @@ function TurnBriefExample() {
                     name: "Workstreams",
                     color: { hue: 265, level: 0 },
                   }}
+                  createdAt={GALLERY_NOW - 12 * MINUTE_MS}
                   copy={COPY}
                 />
               </DocumentInteractionsContext.Provider>
@@ -1220,6 +1225,7 @@ function TurnBriefExample() {
                     name: "Billing",
                     color: { hue: 28, level: 0 },
                   }}
+                  createdAt={GALLERY_NOW - 31 * MINUTE_MS}
                   copy={COPY}
                 />
               </BriefFrame>
@@ -1232,6 +1238,7 @@ function TurnBriefExample() {
                     name: "Billing",
                     color: { hue: 28, level: 0 },
                   }}
+                  createdAt={GALLERY_NOW - 31 * MINUTE_MS}
                   copy={COPY}
                 />
               </BriefFrame>
@@ -1420,6 +1427,7 @@ function TurnBriefExample() {
                     name: "Core Storage",
                     color: { hue: 47, level: 0 },
                   }}
+                  createdAt={GALLERY_NOW - 2 * HOUR_MS}
                   original={{ label: "Original" }}
                   copy={COPY}
                 />
@@ -1430,6 +1438,7 @@ function TurnBriefExample() {
                 <DocumentView
                   document={rolloutPlan}
                   workstream={{ name: "Core Storage", color: null }}
+                  createdAt={GALLERY_NOW - 2 * HOUR_MS}
                   original={{ label: "Original" }}
                   copy={COPY}
                 />
@@ -1438,7 +1447,7 @@ function TurnBriefExample() {
           ]}
         </BriefStages>
       </Section>
-    </>
+    </FixedClock.Provider>
   );
 }
 

@@ -221,6 +221,7 @@ type Item = {
   workstream: DocumentWorkstream | null;
   document: EnhancedDocument;
   outcome: PlanOutcome | null;
+  createdAt?: number;
   absorbedMessageIds?: readonly string[];
 };
 
@@ -932,6 +933,7 @@ function DocumentPanel({
                   workstream={workstream}
                   plan={isPlanDocument(item.document) ? plan : undefined}
                   showVerdict={docked === false}
+                  createdAt={item.createdAt}
                   readAloud={brief ? undefined : readAloudControl}
                   original={
                     brief
@@ -1028,6 +1030,7 @@ type Lists = Map<string, Promise<ThreadPresentations>>;
 function sameItem(a: Item, b: Item): boolean {
   return (
     a.messageId === b.messageId &&
+    a.createdAt === b.createdAt &&
     JSON.stringify(a.workstream) === JSON.stringify(b.workstream) &&
     JSON.stringify(a.outcome) === JSON.stringify(b.outcome) &&
     JSON.stringify(a.absorbedMessageIds ?? null) ===
@@ -1227,6 +1230,11 @@ export function PostTurnDocuments() {
                       workstream: entry.workstream,
                       document: valid.document,
                       outcome: entry.outcome ?? null,
+                      ...(typeof entry.createdAt === "number" &&
+                      Number.isFinite(entry.createdAt) &&
+                      entry.createdAt > 0
+                        ? { createdAt: entry.createdAt }
+                        : {}),
                       ...(entry.absorbedMessageIds?.length
                         ? { absorbedMessageIds: entry.absorbedMessageIds }
                         : {}),

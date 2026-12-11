@@ -3016,15 +3016,24 @@ export default async function plugin(bb: BbPluginApi) {
         eligible,
         items: presentations
           .list(threadId)
-          .map(({ messageId, workstream, document, absorbedMessageIds }) => ({
-            messageId,
-            workstream: liveWorkstream ?? workstream,
-            document,
-            outcome: outcomes.get(messageId) ?? null,
-            ...(absorbedMessageIds?.length
-              ? { absorbedMessageIds: [...absorbedMessageIds] }
-              : {}),
-          })),
+          .map(
+            ({
+              messageId,
+              workstream,
+              document,
+              createdAt,
+              absorbedMessageIds,
+            }) => ({
+              messageId,
+              workstream: liveWorkstream ?? workstream,
+              document,
+              outcome: outcomes.get(messageId) ?? null,
+              createdAt,
+              ...(absorbedMessageIds?.length
+                ? { absorbedMessageIds: [...absorbedMessageIds] }
+                : {}),
+            }),
+          ),
         pendingTurns: presentations.pendingTurnsForThread(threadId),
         checking: presenter.isChecking(threadId),
         issues: presentations.listIssues(threadId),

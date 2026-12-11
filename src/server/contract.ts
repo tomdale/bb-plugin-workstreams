@@ -741,6 +741,8 @@ export const rpcContract = defineRpcContract({
           outcome: planOutcomeSchema.nullable(),
           /** Earlier same-turn assistant message IDs absorbed into this brief. */
           absorbedMessageIds: z.array(z.string()).optional(),
+          /** Epoch ms when the response finished (or when the document was stored). */
+          createdAt: z.number().optional(),
         }),
       ),
       /** Turn IDs currently queued or actively composing a Turn Brief. */

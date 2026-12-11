@@ -24,7 +24,9 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../../components/ui/button.tsx";
+import { useClock } from "../clock.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import { Hint } from "../Hint.tsx";
 import { ImageLightbox } from "./ImageLightbox.tsx";
 import { KeyValueList, KeyValueRow, MarkRow, Stack } from "../layout/index.ts";
 import {
@@ -100,6 +102,7 @@ import {
   type PullRequestLookupScope,
   type PullRequestReference,
 } from "../../domain/pullRequestMentions.ts";
+import { relativeAgeLabel } from "../../domain/presentation.ts";
 import {
   exactThreadMention,
   splitThreadMentions,
@@ -4023,16 +4026,61 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
   );
 }
 
+const TWENTY_EIGHT_DAYS_MS = 28 * 24 * 60 * 60_000;
+
+function isValidTimestamp(value: number | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/**
+ * Formats an enhanced response's generation timestamp as relative age for
+ * recent responses and a compact calendar date once four weeks old.
+ */
+export function formatDocumentAge(at: number, now: number): string {
+  if (now - at < TWENTY_EIGHT_DAYS_MS) return relativeAgeLabel(at, now);
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+    new Date(at),
+  );
+}
+
+/** Exact local date and time shown in the hover tooltip for a response timestamp. */
+export function formatDocumentExactTime(at: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(at));
+}
+
+function DocumentTimestamp({ createdAt }: { createdAt: number }) {
+  const relative = useClock((now) => formatDocumentAge(createdAt, now));
+  const exact = useMemo(() => formatDocumentExactTime(createdAt), [createdAt]);
+  const iso = useMemo(() => new Date(createdAt).toISOString(), [createdAt]);
+  return (
+    <Hint label={exact} side="top">
+      <time
+        data-doc-timestamp=""
+        dateTime={iso}
+        aria-label={`Generated ${relative}, ${exact}`}
+        className="shrink-0 cursor-default whitespace-nowrap text-[11px] leading-4 font-normal tabular-nums text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {relative}
+      </time>
+    </Hint>
+  );
+}
+
 function BriefView({
   document,
   workstream,
   original,
   showVerdict = false,
+  createdAt,
 }: {
   document: BriefDocument;
   workstream: DocumentWorkstream | null;
   original?: DocumentAction;
   showVerdict?: boolean;
+  createdAt?: number;
 }) {
   const accented = Boolean(workstream?.color);
   const style = (
@@ -4044,7 +4092,9 @@ function BriefView({
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
   const trailingCommits = interactions?.commitDisclosure?.("trailing") ?? null;
   const hasBody = document.modules.length > 0 || showArtifacts;
-  const hasTopRow = Boolean(label || original);
+  const hasTimestamp = isValidTimestamp(createdAt);
+  const hasTopRule = Boolean(label || hasTimestamp);
+  const hasTopRow = Boolean(hasTopRule || original);
   return (
     <section
       data-ws-document=""
@@ -4056,30 +4106,33 @@ function BriefView({
       <header
         data-doc-brief-header=""
         data-has-body={hasBody ? "" : undefined}
-        data-has-eyebrow={label ? "" : undefined}
-        className={`ws-brief-header ${label ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
+        data-has-eyebrow={hasTopRule ? "" : undefined}
+        className={`ws-brief-header ${hasTopRule ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
         {hasTopRow ? (
-          <div className="ws-brief-top-row mb-2 flex min-w-0 items-center gap-2.5">
+          <div className="ws-brief-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
             {label ? (
-              <>
-                <span
-                  data-doc-verdict-label=""
-                  className="ws-t-eyebrow min-w-0 max-w-full shrink-0 truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Tom approved the inline uppercase Turn Brief eyebrow */
-                >
-                  {label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="ws-brief-top-rule min-w-0 flex-1"
-                />
-              </>
-            ) : (
-              <span className="min-w-0 flex-1" />
-            )}
-            {original ? (
-              <div className="flex shrink-0 items-center gap-0.5">
-                <HeaderAction action={original} />
+              <span
+                data-doc-verdict-label=""
+                className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Tom approved the inline uppercase Turn Brief eyebrow */
+              >
+                {label}
+              </span>
+            ) : null}
+            {hasTopRule ? (
+              <span
+                aria-hidden="true"
+                className="ws-brief-top-rule min-w-0 flex-1"
+              />
+            ) : null}
+            {hasTimestamp || original ? (
+              <div
+                className={`flex shrink-0 items-center gap-2${!label ? " ml-auto" : ""}`}
+              >
+                {hasTimestamp ? (
+                  <DocumentTimestamp createdAt={createdAt} />
+                ) : null}
+                {original ? <HeaderAction action={original} /> : null}
               </div>
             ) : null}
           </div>
@@ -4087,7 +4140,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${!label && original ? " mt-1" : ""}`}
+            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${!hasTopRule && original ? " mt-1" : ""}`}
           >
             <Rich text={headline} />
           </h3>
@@ -4225,6 +4278,7 @@ function PlanView({
   readAloud,
   original,
   controls,
+  createdAt,
 }: {
   plan: Plan;
   workstream: DocumentWorkstream | null;
@@ -4232,6 +4286,7 @@ function PlanView({
   readAloud?: DocumentReadAloud;
   original?: DocumentAction;
   controls?: PlanControls;
+  createdAt?: number;
 }) {
   const accented = Boolean(workstream?.color);
   const style = (
@@ -4244,6 +4299,7 @@ function PlanView({
   const open = outcome === null;
   const busy = sending !== null;
   const replies = plan.replies ?? [];
+  const hasTimestamp = isValidTimestamp(createdAt);
   return (
     <section
       data-ws-document=""
@@ -4258,10 +4314,10 @@ function PlanView({
         data-has-eyebrow=""
         className="ws-brief-header pt-0 pb-4"
       >
-        <div className="ws-brief-top-row mb-2 flex min-w-0 items-center gap-2.5">
+        <div className="ws-brief-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
           <span
             data-doc-plan-label=""
-            className="ws-t-eyebrow min-w-0 max-w-full shrink-0 truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Matches the Turn Brief inline uppercase eyebrow */
+            className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Matches the Turn Brief inline uppercase eyebrow */
           >
             Plan
           </span>
@@ -4269,10 +4325,13 @@ function PlanView({
             aria-hidden="true"
             className="ws-brief-top-rule min-w-0 flex-1"
           />
-          <div className="flex shrink-0 items-center gap-0.5">
-            {original ? <HeaderAction action={original} /> : null}
-            {readAloud ? <ReadAloudButton readAloud={readAloud} /> : null}
-            <CopyButton copy={copy} />
+          <div className="flex shrink-0 items-center gap-2">
+            {hasTimestamp ? <DocumentTimestamp createdAt={createdAt} /> : null}
+            <div className="flex shrink-0 items-center gap-0.5">
+              {original ? <HeaderAction action={original} /> : null}
+              {readAloud ? <ReadAloudButton readAloud={readAloud} /> : null}
+              <CopyButton copy={copy} />
+            </div>
           </div>
         </div>
         <h3
@@ -4429,6 +4488,7 @@ export function DocumentView({
   original,
   showVerdict,
   plan,
+  createdAt,
 }: {
   document: EnhancedDocument;
   workstream: DocumentWorkstream | null;
@@ -4438,6 +4498,8 @@ export function DocumentView({
   /** Shows `verdict` on a `BriefDocument` when its RecapCard is no longer docked. */
   showVerdict?: boolean;
   plan?: PlanControls;
+  /** Epoch ms when the response was generated, shown as live relative time. */
+  createdAt?: number;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   const documentPrs = useMemo(
@@ -4476,6 +4538,7 @@ export function DocumentView({
         workstream={workstream}
         original={original}
         showVerdict={showVerdict}
+        createdAt={createdAt}
       />
     );
   } else if (isPlanDocument(document)) {
@@ -4487,12 +4550,14 @@ export function DocumentView({
         readAloud={readAloud}
         original={original}
         controls={plan}
+        createdAt={createdAt}
       />
     );
   } else {
     const style = (
       workstream?.color ? workstreamColorStyle(workstream.color) : {}
     ) as CSSProperties;
+    const hasTimestamp = isValidTimestamp(createdAt);
     content = (
       <section
         data-ws-document=""
@@ -4503,6 +4568,7 @@ export function DocumentView({
           <span className="ws-workstream-name min-w-0 flex-1 truncate text-[12px] font-medium leading-[18px]">
             {workstream?.name}
           </span>
+          {hasTimestamp ? <DocumentTimestamp createdAt={createdAt} /> : null}
           <div className="flex shrink-0 items-center gap-1">
             {original ? <HeaderAction action={original} /> : null}
             {readAloud ? <ReadAloudButton readAloud={readAloud} /> : null}

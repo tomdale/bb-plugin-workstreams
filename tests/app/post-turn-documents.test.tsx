@@ -9,7 +9,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import { DocumentView } from "../../src/app/postTurn/DocumentView.tsx";
+import { FixedClock } from "../../src/app/clock.ts";
+import {
+  DocumentView,
+  formatDocumentAge,
+  formatDocumentExactTime,
+} from "../../src/app/postTurn/DocumentView.tsx";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
 import { useRegisterThreadPanel } from "../../src/app/commit/panel.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
@@ -59,6 +64,7 @@ function mount(
   items: () => {
     messageId: string;
     document: unknown;
+    createdAt?: number;
     workstream?: {
       name: string;
       color: { hue: number; level: -1 | 0 | 1 } | null;
@@ -3475,6 +3481,149 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(images?.getAttribute("data-gutter-align")).toBe("start");
     expect(images?.querySelector(".ws-brief-gutter-title")?.textContent).toBe(
       "Captures",
+    );
+  });
+
+  it("renders relative timestamps in Turn Briefs (with and without eyebrow), Plans, and block documents", async () => {
+    const now = Date.parse("2026-12-11T19:33:00.000Z");
+    const generatedAt = now - 31 * 60_000;
+    const oldAt = now - 35 * 24 * 60 * 60_000;
+
+    expect(formatDocumentAge(now - 10_000, now)).toBe("just now");
+    expect(formatDocumentAge(generatedAt, now)).toBe("31 minutes ago");
+    expect(formatDocumentAge(now - 3 * 60 * 60_000, now)).toBe("3 hours ago");
+    expect(formatDocumentAge(now - 4 * 24 * 60 * 60_000, now)).toBe(
+      "4 days ago",
+    );
+    expect(formatDocumentAge(oldAt, now)).toBe(
+      new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+        new Date(oldAt),
+      ),
+    );
+
+    const labeledBrief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: {
+        label: "Ready for review",
+        headline: "Updated cache invalidation before reconnect",
+      },
+      lead: "Stale entries clear before new reads.",
+      modules: [
+        {
+          type: "list" as const,
+          title: "Details",
+          items: ["Added regression test."],
+        },
+      ],
+    };
+    const unlabeledBrief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: { headline: "Updated cache invalidation before reconnect" },
+      lead: "Stale entries clear before new reads.",
+      modules: [
+        {
+          type: "list" as const,
+          title: "Details",
+          items: ["Added regression test."],
+        },
+      ],
+    };
+
+    const { container, rerender } = render(
+      <FixedClock.Provider value={now}>
+        <DocumentView
+          document={labeledBrief}
+          workstream={{ name: "Core Storage", color: { hue: 295, level: 0 } }}
+          createdAt={generatedAt}
+          copy={{ label: "Copy", icon: null }}
+        />
+      </FixedClock.Provider>,
+    );
+
+    const labeledTime = container.querySelector<HTMLElement>(
+      "[data-doc-brief-header] .ws-brief-top-row time[data-doc-timestamp]",
+    );
+    expect(labeledTime?.textContent).toBe("31 minutes ago");
+    expect(labeledTime?.getAttribute("dateTime")).toBe(
+      new Date(generatedAt).toISOString(),
+    );
+    expect(labeledTime?.getAttribute("aria-label")).toBe(
+      `Generated 31 minutes ago, ${formatDocumentExactTime(generatedAt)}`,
+    );
+
+    // Without an eyebrow, the top rule still draws inline alongside the timestamp.
+    rerender(
+      <FixedClock.Provider value={now}>
+        <DocumentView
+          document={unlabeledBrief}
+          workstream={{ name: "Core Storage", color: { hue: 295, level: 0 } }}
+          createdAt={generatedAt}
+          copy={{ label: "Copy", icon: null }}
+        />
+      </FixedClock.Provider>,
+    );
+    const unlabeledHeader = container.querySelector<HTMLElement>(
+      "[data-doc-brief-header]",
+    );
+    expect(unlabeledHeader?.hasAttribute("data-has-eyebrow")).toBe(true);
+    expect(unlabeledHeader?.querySelector(".ws-brief-top-rule")).not.toBeNull();
+    expect(
+      unlabeledHeader?.querySelector("time[data-doc-timestamp]")?.textContent,
+    ).toBe("31 minutes ago");
+
+    // Plans show the timestamp in the masthead top row beside plan actions.
+    rerender(
+      <FixedClock.Provider value={now}>
+        <DocumentView
+          document={SETTINGS_PLAN}
+          workstream={{ name: "Core Storage", color: null }}
+          createdAt={now - 2 * 60 * 60_000}
+          copy={{ label: "Copy", icon: null }}
+        />
+      </FixedClock.Provider>,
+    );
+    expect(
+      container.querySelector(
+        "[data-doc-plan-header] .ws-brief-top-row time[data-doc-timestamp]",
+      )?.textContent,
+    ).toBe("2 hours ago");
+
+    // Legacy block documents show the timestamp in their header bar.
+    rerender(
+      <FixedClock.Provider value={now}>
+        <DocumentView
+          document={DEPLOYED_CHANGE}
+          workstream={{ name: "Core Storage", color: null }}
+          createdAt={oldAt}
+          copy={{ label: "Copy", icon: null }}
+        />
+      </FixedClock.Provider>,
+    );
+    expect(
+      container.querySelector("header time[data-doc-timestamp]")?.textContent,
+    ).toBe(formatDocumentAge(oldAt, now));
+  });
+
+  it("passes createdAt from the presentations RPC into mounted Turn Briefs", async () => {
+    const target = row(T1);
+    const createdAt = Date.now() - 15 * 60_000;
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { label: "Done", headline: "Finished the audit" },
+      lead: "All checks passed.",
+      modules: [
+        { type: "list", title: "Summary", items: ["No blockers found."] },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief, createdAt }]);
+    await waitFor(() =>
+      expect(
+        target.querySelector("time[data-doc-timestamp]")?.textContent,
+      ).toBe("15 minutes ago"),
     );
   });
 });

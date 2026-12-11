@@ -2040,4 +2040,62 @@ describe("inline brief forms turn capture & presenter eligibility", () => {
       await host.harness.lifecycle.dispose();
     }
   });
+
+  it("records the original message completion timestamp rather than late backfill time", async () => {
+    const host = await createInitializedTestPluginHost();
+    try {
+      const db = openDatabase(host.bb);
+      const store = new PresentationStore(db);
+      const messageTime = Date.parse("2026-12-11T17:00:00.000Z");
+      const backfillTime = Date.parse("2026-12-11T19:30:00.000Z");
+      const log = eventLog();
+      log.startTurn("t-ts");
+      log.message(
+        "t-ts",
+        "m-ts",
+        "Updated `src/app/postTurn/DocumentView.tsx` with relative timestamps.",
+        false,
+        messageTime,
+      );
+      log.endTurn("t-ts", "completed", messageTime + 1_000);
+
+      const found = await findFinalMessage(sdkFor(log), THREAD, null, {
+        turnId: "t-ts",
+      });
+      expect(found).toMatchObject({
+        ok: true,
+        message: { createdAt: messageTime },
+      });
+
+      const presenter = new PostTurnPresenter({
+        sdk: () => sdkFor(log),
+        store,
+        prefs: () => ({ enabled: true, model: DEFAULT_PRESENTATION_MODEL }),
+        compose: async () => ({
+          kind: "document",
+          document: DEPLOYED_CHANGE,
+          reason: null,
+          modelCalls: 1,
+          usage: { input: 100, output: 50, cost: 0.001 },
+        }),
+        title: () => "Timestamped turn",
+        workstream: () => null,
+        changed: vi.fn(),
+        log: host.bb.log,
+        now: () => backfillTime,
+      });
+
+      await expect(
+        presenter.present(THREAD, null, { turnId: "t-ts", force: true }),
+      ).resolves.toEqual({
+        kind: "stored",
+        messageId: idOf("t-ts", "m-ts"),
+      });
+
+      expect(store.get(idOf("t-ts", "m-ts"))?.createdAt).toBe(messageTime);
+      presenter.dispose();
+    } finally {
+      await host.harness.lifecycle.dispose();
+    }
+  });
 });

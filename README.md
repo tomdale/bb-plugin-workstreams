@@ -1002,19 +1002,22 @@ it is on:
   as **Ready for review**, **Draft ready**, or **Root cause**, omitted when the
   headline stands alone), the header places it in tracked uppercase inline with
   the 2px top rule; otherwise the 2px rule spans the column above the headline.
-  A full-contrast summary follows the headline, with a hairline divider before
-  any body sections. When the thread belongs to a workstream, the header and
-  modules draw from that workstream's calculated OKLCH accent tint ladder
-  (`--ws-accent` for the headline and section headings, `--ws-accent-muted` for
-  the eyebrow, `--ws-accent-rule` for the top rule, `--ws-accent-hairline` for
-  the bottom divider, and `--ws-accent-surface` for recommended table rows).
-  When BB's unread **New** divider sits immediately above the brief's timeline
-  row, Workstreams hides the brief's own top rule so the two lines do not stack.
-  When you switch to a thread whose latest turn ends with a Turn Brief,
-  Workstreams scrolls the thread viewport to the top of that brief (or to the
-  unread **New** divider immediately above it) below any visible thread heading,
-  unless you scroll first or open an explicit message link (`#msg=`). When the
-  turn opened an interactive form (`AskUserQuestion`,
+  The right end of that top row (and the header of plans and block documents)
+  shows how long ago the response finished as live relative time (switching to a
+  calendar date after four weeks), with the exact local date and time in a
+  tooltip on hover. A full-contrast summary follows the headline, with a
+  hairline divider before any body sections. When the thread belongs to a
+  workstream, the header and modules draw from that workstream's calculated
+  OKLCH accent tint ladder (`--ws-accent` for the headline and section headings,
+  `--ws-accent-muted` for the eyebrow, `--ws-accent-rule` for the top rule,
+  `--ws-accent-hairline` for the bottom divider, and `--ws-accent-surface` for
+  recommended table rows). When BB's unread **New** divider sits immediately
+  above the brief's timeline row, Workstreams hides the brief's own top rule so
+  the two lines do not stack. When you switch to a thread whose latest turn ends
+  with a Turn Brief, Workstreams scrolls the thread viewport to the top of that
+  brief (or to the unread **New** divider immediately above it) below any
+  visible thread heading, unless you scroll first or open an explicit message
+  link (`#msg=`). When the turn opened an interactive form (`AskUserQuestion`,
   `RequestPullRequestApproval`, or `RequestPullRequestReviewApproval`),
   Workstreams renders the form inline at the bottom of that Turn Brief (and
   reveals it together with the brief as soon as composition finishes). A **Show

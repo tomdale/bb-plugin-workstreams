@@ -30,6 +30,8 @@ export type FinalMessage = AssistantMessageRef & {
   /** Earlier same-turn assistant message IDs whose prose was absorbed into `composeText`. */
   absorbedMessageIds?: readonly string[];
   seq: number;
+  /** Epoch ms when the assistant response finished, from BB's thread event log. */
+  createdAt?: number;
   /**
    * The user-facing prompt this turn is answering. When the turn was started
    * by a synthetic, system, or agent-only plugin request, falls back to the
@@ -93,6 +95,7 @@ const ITEM_PAGES = 5;
 type LooseEvent = {
   type?: string;
   seq?: number;
+  createdAt?: number;
   scope?: { kind?: string; turnId?: string };
   data?: {
     parentToolCallId?: string;
@@ -376,6 +379,12 @@ export async function findFinalMessage(
       : [deduped[0]!, ...deduped.slice(-(maxRecent - 1))];
   const turnTools = [...turnToolsSet];
   const ref = { threadId, turnId, itemId: item.id };
+  const validTimestamp = (value: unknown): number | undefined =>
+    typeof value === "number" && Number.isFinite(value) && value > 0
+      ? value
+      : undefined;
+  const createdAt =
+    validTimestamp(final.createdAt) ?? validTimestamp(completed.createdAt);
   return {
     ok: true,
     message: {
@@ -385,6 +394,7 @@ export async function findFinalMessage(
       ...(composeText !== undefined ? { composeText } : {}),
       ...(absorbedMessageIds !== undefined ? { absorbedMessageIds } : {}),
       seq: final.seq,
+      ...(createdAt !== undefined ? { createdAt } : {}),
       ...(userPrompt !== null ? { userPrompt } : {}),
       ...(triggerPrompt !== null ? { triggerPrompt } : {}),
       ...(isSyntheticTurn ? { isSyntheticTurn: true } : {}),

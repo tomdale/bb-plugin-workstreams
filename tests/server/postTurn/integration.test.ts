@@ -46,7 +46,12 @@ const finish = (w: World, id: string, text: string) => {
 const list = async (w: World, threadId: string) =>
   (await w.harness.behavior.callRpc("presentations", { threadId })) as {
     enabled: boolean;
-    items: { messageId: string; document: unknown; outcome: unknown }[];
+    items: {
+      messageId: string;
+      document: unknown;
+      outcome: unknown;
+      createdAt?: number;
+    }[];
   };
 
 describe("bb workstreams present", () => {
@@ -106,6 +111,10 @@ describe("bb workstreams present", () => {
       expect(stored.stdout).toContain(
         assistantMessageId({ threadId: "task", turnId, itemId: "item0" }),
       );
+      const listed = await list(w, "task");
+      expect(listed.items).toHaveLength(1);
+      expect(typeof listed.items[0]!.createdAt).toBe("number");
+      expect(listed.items[0]!.createdAt).toBeGreaterThan(0);
       const again = await w.harness.behavior.runCli([
         "present",
         "task",
@@ -154,6 +163,7 @@ describe("Enhanced responses through the plugin", () => {
           workstream: { name: "Snooze", color: null },
           document: DEPLOYED_CHANGE,
           outcome: null,
+          createdAt: expect.any(Number),
         },
       ]),
     );
@@ -295,6 +305,7 @@ describe("Enhanced responses through the plugin", () => {
           workstream: { name: "Snooze", color: { hue: 47, level: 0 } },
           document: DEPLOYED_CHANGE,
           outcome: null,
+          createdAt: expect.any(Number),
         },
       ]),
     );
