@@ -616,8 +616,8 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
             : null;
           out.push({
             kind: rail === "kind" ? "label" : "mark",
-            // 11px uppercase margin label/ID is baseline-aligned to the 15px
-            // summary, so its vertical center sits within ~2.5px of the summary.
+            // 15px medium margin label/ID is baseline-aligned to the 15px
+            // summary, so its vertical center sits close to the summary's.
             markDelta: Math.abs(leadMid - lineMid),
             trailingDelta:
               trailingMid === null ? 0 : Math.abs(trailingMid - lineMid),
@@ -744,39 +744,55 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page.locator("[data-doc-comparison] figcaption").first().waitFor();
-      const sizes = await page.evaluate(() => {
+      const metrics = await page.evaluate(() => {
         const px = (selector: string) => {
           const el = document.querySelector(selector);
           if (!el) return null;
           return parseFloat(getComputedStyle(el).fontSize);
         };
+        const styleOf = (selector: string) => {
+          const el = document.querySelector(selector);
+          if (!el) return null;
+          const cs = getComputedStyle(el);
+          return {
+            fontWeight: cs.fontWeight,
+            textTransform: cs.textTransform,
+          };
+        };
         return {
-          headline: px("[data-ws-brief] [data-doc-headline]"),
-          findingsTitle: px("[data-ws-brief] [data-doc-findings] .ws-t-h2"),
-          rowsTitle: px("[data-ws-brief] [data-doc-rows] .ws-t-h2"),
-          comparisonTitle: px(
-            "[data-ws-brief] [data-doc-comparison] figcaption .ws-t-h2",
+          sizes: {
+            headline: px("[data-ws-brief] [data-doc-headline]"),
+            findingsTitle: px("[data-ws-brief] [data-doc-findings] .ws-t-h2"),
+            rowsTitle: px("[data-ws-brief] [data-doc-rows] .ws-t-h2"),
+            comparisonTitle: px(
+              "[data-ws-brief] [data-doc-comparison] figcaption .ws-t-h2",
+            ),
+            lead: px("[data-ws-brief] [data-doc-lead]"),
+            leadPoint: px("[data-ws-brief] [data-doc-lead-points] li"),
+            rowLead: px("[data-ws-brief] [data-doc-rows] .ws-brief-row-lead"),
+            findingSummary: px(
+              "[data-ws-brief] [data-doc-findings] summary .ws-brief-finding-summary",
+            ),
+            findingGlance: px(
+              "[data-ws-brief] [data-doc-findings] summary .ws-t-detail",
+            ),
+            tableCell: px("[data-ws-brief] [data-doc-comparison] td"),
+            discussionSummary: px(
+              "[data-ws-brief] [data-doc-discussion] summary",
+            ),
+            verdictLabel: px("[data-ws-brief] [data-doc-verdict-label]"),
+            findingLabel: px("[data-ws-brief] [data-doc-finding-label]"),
+            rowLabel: px("[data-ws-brief] [data-doc-rows] dt"),
+            tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),
+          },
+          rowLabelStyle: styleOf("[data-ws-brief] [data-doc-rows] dt"),
+          findingLabelStyle: styleOf(
+            "[data-ws-brief] [data-doc-finding-label]",
           ),
-          lead: px("[data-ws-brief] [data-doc-lead]"),
-          leadPoint: px("[data-ws-brief] [data-doc-lead-points] li"),
-          rowLead: px("[data-ws-brief] [data-doc-rows] .ws-brief-row-lead"),
-          findingSummary: px(
-            "[data-ws-brief] [data-doc-findings] summary .ws-brief-finding-summary",
-          ),
-          findingGlance: px(
-            "[data-ws-brief] [data-doc-findings] summary .ws-t-detail",
-          ),
-          tableCell: px("[data-ws-brief] [data-doc-comparison] td"),
-          discussionSummary: px(
-            "[data-ws-brief] [data-doc-discussion] summary",
-          ),
-          verdictLabel: px("[data-ws-brief] [data-doc-verdict-label]"),
-          findingLabel: px("[data-ws-brief] [data-doc-finding-label]"),
-          rowLabel: px("[data-ws-brief] [data-doc-rows] dt"),
-          tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),
         };
       });
-      // Every role renders and obeys headline > module heading = row/finding leads > body = detail = discussion > margin labels.
+      const { sizes, rowLabelStyle, findingLabelStyle } = metrics;
+      // Every role renders and obeys headline > module heading = row/finding leads = margin labels > body = detail = discussion > table header > eyebrow.
       expect(Object.values(sizes).every((v) => typeof v === "number")).toBe(
         true,
       );
@@ -792,9 +808,17 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(sizes.tableCell).toBe(13);
       expect(sizes.discussionSummary).toBe(13);
       expect(sizes.verdictLabel).toBe(11);
-      expect(sizes.findingLabel).toBe(11);
-      expect(sizes.rowLabel).toBe(11);
+      expect(sizes.findingLabel).toBe(15);
+      expect(sizes.rowLabel).toBe(15);
       expect(sizes.tableHeader).toBe(12);
+      expect(rowLabelStyle).toEqual({
+        fontWeight: "500",
+        textTransform: "none",
+      });
+      expect(findingLabelStyle).toEqual({
+        fontWeight: "500",
+        textTransform: "none",
+      });
     },
     60_000,
   );

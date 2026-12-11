@@ -1976,7 +1976,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   line-height: var(--ws-t-lead-row-lh);
   letter-spacing: var(--ws-t-lead-row-track);
   font-weight: var(--ws-w-display);
-  color: color-mix(in oklab, var(--foreground) 76%, var(--muted-foreground));
+  color: color-mix(in oklab, var(--foreground) 95%, var(--muted-foreground));
   max-width: var(--ws-measure-prose);
 }
 .ws-brief-row-detail {
@@ -2035,7 +2035,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
-/* Turn Brief KeyValueList override: hang bright uppercase labels in the 8rem
+/* Turn Brief KeyValueList override: hang 15px medium muted labels in the 8rem
    left margin and draw row dividers from the spine onward. */
 [data-ws-brief] .ws-kv {
   grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
@@ -2062,12 +2062,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-brief] .ws-kv[data-label-align="end"] .ws-kv-label {
   max-width: none;
   padding-inline-start: 0;
-  font-size: var(--ws-t-eyebrow-size);
-  line-height: var(--ws-t-eyebrow-lh);
-  letter-spacing: var(--ws-t-eyebrow-track);
-  font-weight: var(--ws-w-semibold);
-  text-transform: uppercase; /* slop-ok: 1 Tom approved uppercase margin-gutter labels in Turn Briefs */
-  color: var(--foreground);
+  font-size: var(--ws-t-h2-size);
+  line-height: var(--ws-t-h2-lh);
+  letter-spacing: var(--ws-t-h2-track);
+  font-weight: var(--ws-w-medium);
+  color: var(--muted-foreground);
   text-align: end;
   white-space: normal;
   text-wrap: balance;
@@ -3034,11 +3033,10 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-finding-label {
     min-width: 0;
     padding-inline-start: 0;
-    font-size: var(--ws-t-eyebrow-size);
-    line-height: var(--ws-t-eyebrow-lh);
-    letter-spacing: var(--ws-t-eyebrow-track);
-    font-weight: var(--ws-w-semibold);
-    text-transform: uppercase; /* slop-ok: 1 Tom approved uppercase margin-gutter labels in Turn Briefs */
+    font-size: var(--ws-t-h2-size);
+    line-height: var(--ws-t-h2-lh);
+    letter-spacing: var(--ws-t-h2-track);
+    font-weight: var(--ws-w-medium);
     justify-content: flex-end;
     text-align: end;
     text-wrap: balance;
@@ -3259,7 +3257,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
       text-align: start;
       text-wrap: pretty;
       min-height: 0;
-      line-height: var(--ws-t-eyebrow-lh);
+      line-height: var(--ws-t-h2-lh);
     }
     .ws-finding-detail {
       padding-left: 0;
