@@ -38,6 +38,7 @@ export type HomeOptions = {
   status?: "loading" | "ready" | "error";
   prefs?: SidebarPrefs;
   analysis?: Record<string, unknown>;
+  upNextSignals?: Record<string, unknown>;
   tree?: WorkstreamState;
   recaps?: Record<string, unknown>;
   order?: { workstreams?: string[]; focused?: string[] };
@@ -132,6 +133,9 @@ export async function mountHome(options: HomeOptions = {}) {
             ...emptyState(),
             ...(options.tree ? { tree: options.tree } : {}),
             analysis: options.analysis ?? {},
+            ...(options.upNextSignals
+              ? { upNextSignals: options.upNextSignals }
+              : {}),
             recaps: options.recaps ?? {},
             order: {
               workstreams: options.order?.workstreams ?? [],

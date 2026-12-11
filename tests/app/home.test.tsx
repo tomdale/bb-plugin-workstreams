@@ -207,6 +207,51 @@ describe("Home screen", () => {
       expect(within(band).getByText("5")).toBeTruthy();
     });
 
+    it("shows the recap headline instead of a generic protection label on read protected Up Next rows", async () => {
+      const attentionAt = minutes(20);
+      const slot = await mountHome({
+        threads: [
+          sidebarThread("prot", {
+            sectionId: "sec_a",
+            title: "Explaining merge",
+            isUnread: false,
+            latestAttentionAt: attentionAt,
+          }),
+        ],
+        recaps: {
+          prot: {
+            ...recapOf("complete"),
+            headline: "Drafted reply explaining how the merge landed",
+          },
+        },
+        upNextSignals: {
+          prot: {
+            probs: {
+              reviewingOthersWork: 0,
+              replyOwedToPerson: 0.95,
+              undeliveredHandoff: 0.95,
+              activelyBroken: 0,
+              quickActionRemaining: 0.95,
+              midTaskUnblock: 0,
+              alreadyCompleted: 0,
+              exploratoryOrIterative: 0,
+            },
+            revision: attentionAt,
+            at: attentionAt + 1_000,
+            model: "openai/gpt-6-luna-decisions",
+            traceId: "tr_1",
+          },
+        },
+      });
+      const band = await slot.findByRole("region", { name: "Up Next" });
+      const row = within(band).getByRole("link", { name: /Explaining merge/ });
+      expect(
+        within(row).getByText("Drafted reply explaining how the merge landed"),
+      ).toBeTruthy();
+      expect(row.textContent).not.toContain("Colleague waiting");
+      slot.lifecycle.unmount();
+    });
+
     it("lists trimmed unread threads behind Show more", async () => {
       const slot = await mountHome({
         threads: [1, 2, 3, 4, 5, 6, 7].map((n) =>

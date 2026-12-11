@@ -53,24 +53,19 @@ export function presentRow(
 }
 
 /**
- * The second line of a Full or Up Next row: a concise summary of what the
- * agent needs from the user, what it is blocked on, or the result of the
- * completed turn — or null when nothing is known and the row stays one line.
+ * Thread-specific summary text for a row's second line, without generic status
+ * or protection fallbacks:
  *
  * - Needs input: the open interaction card's prompt, else what the turn asks.
  * - Blocked: what the agent is blocked on.
  * - Waiting or Complete: the turn's headline result.
  * - Working, or a turn not yet analyzed: the thread's goal, which holds
  *   across turns, since the last turn's result no longer describes it.
- *
- * A thread with a status and none of that text names its status, so a new
- * thread's first turn and a failed turn still read as two lines.
  */
-export function rowDetail(
+export function knownRowDetail(
   thread: PluginSidebarThread,
   work: WorkView | undefined,
   pendingPrompt?: string | null,
-  protection?: UpNextProtectionTier,
 ): string | null {
   const view = work ?? { kind: "none" };
   const status = threadStatus(thread, view);
@@ -79,30 +74,38 @@ export function rowDetail(
     const prompt = text(pendingPrompt);
     if (prompt) return prompt;
   }
-  // A read protected thread in Up Next explains why it stayed in view.
-  if (protection && protection !== "normal" && !thread.isUnread) {
-    return PROTECTION_TIER_LABEL[protection];
-  }
-  let known: string | null = null;
-  if (view.kind === "pending") known = text(view.previous.goal);
-  else if (view.kind === "current") {
+  if (view.kind === "pending") return text(view.previous.goal);
+  if (view.kind === "current") {
     const { analysis } = view;
     const asks = status === "needs-input" || status === "blocked";
-    known =
-      status === "working"
-        ? text(analysis.goal)
-        : ((asks ? text(analysis.ask) : null) ??
+    return status === "working"
+      ? text(analysis.goal)
+      : ((asks ? text(analysis.ask) : null) ??
           text(analysis.recap) ??
           text(analysis.goal));
   }
-  return (
-    known ??
-    (protection && protection !== "normal"
-      ? PROTECTION_TIER_LABEL[protection]
-      : status
-        ? STATUS_LABEL[status]
-        : null)
-  );
+  return null;
+}
+
+/**
+ * The second line of a Full or Up Next row: the thread-specific summary from
+ * `knownRowDetail`, falling back to the protection tier label (for protected
+ * Up Next rows with no summary yet) or the status label when nothing specific
+ * is known — or null when the thread has neither and the row stays one line.
+ */
+export function rowDetail(
+  thread: PluginSidebarThread,
+  work: WorkView | undefined,
+  pendingPrompt?: string | null,
+  protection?: UpNextProtectionTier,
+): string | null {
+  const known = knownRowDetail(thread, work, pendingPrompt);
+  if (known) return known;
+  if (protection && protection !== "normal") {
+    return PROTECTION_TIER_LABEL[protection];
+  }
+  const status = threadStatus(thread, work ?? { kind: "none" });
+  return status ? STATUS_LABEL[status] : null;
 }
 
 type CountVisibility = "always" | "collapsed" | "never";

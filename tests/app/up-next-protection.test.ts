@@ -7,7 +7,10 @@ import {
   type StoredUpNextSignals,
 } from "../../src/domain/upNextSignals.ts";
 import { ProjectionStore } from "../../src/app/sharedProjection.ts";
-import { rowDetail } from "../../src/app/sidebar/presentation.ts";
+import {
+  knownRowDetail,
+  rowDetail,
+} from "../../src/app/sidebar/presentation.ts";
 import { dismissUpNextProtectionThreadAction } from "../../src/app/thread/threadActions.ts";
 
 const base = 100 * DAY_MS;
@@ -55,37 +58,65 @@ const colleagueSignal: StoredUpNextSignals = {
 };
 
 describe("Up Next handoff protection UI helpers", () => {
-  it("shows a concise protection reason on a read protected Up Next row", () => {
+  it("prefers thread-specific detail on read protected Up Next rows and uses protection labels only as a fallback", () => {
     const readThread = makeThread({ isUnread: false });
+    const reportedWork = {
+      kind: "current" as const,
+      reported: true,
+      analysis: {
+        recap: "Drafted Request Changes review",
+        state: "complete" as const,
+        ask: null,
+        title: null,
+        revision: base,
+        at: base,
+        model: "agent",
+      },
+    };
+    const goalOnlyWork = {
+      kind: "current" as const,
+      reported: false,
+      analysis: {
+        recap: "",
+        state: "complete" as const,
+        ask: null,
+        goal: "Audit secret scrubbing changes",
+        title: null,
+        revision: base,
+        at: base,
+        model: "test",
+      },
+    };
+
+    // Read protected rows keep their specific recap or goal rather than showing
+    // a generic protection label like "Colleague waiting".
+    expect(rowDetail(readThread, reportedWork, null, "colleague-waiting")).toBe(
+      "Drafted Request Changes review",
+    );
+    expect(rowDetail(readThread, reportedWork, null, "staged-handoff")).toBe(
+      "Drafted Request Changes review",
+    );
+    expect(rowDetail(readThread, goalOnlyWork, null, "colleague-waiting")).toBe(
+      "Audit secret scrubbing changes",
+    );
+    expect(knownRowDetail(readThread, reportedWork, null)).toBe(
+      "Drafted Request Changes review",
+    );
+
+    // Unread rows also keep their specific recap/ask detail.
+    const unreadThread = makeThread({ isUnread: true });
+    expect(
+      rowDetail(unreadThread, reportedWork, null, "colleague-waiting"),
+    ).toBe("Drafted Request Changes review");
+
+    // Protection labels apply only when nothing thread-specific is known yet.
+    expect(knownRowDetail(readThread, { kind: "none" }, null)).toBeNull();
     expect(
       rowDetail(readThread, { kind: "none" }, null, "colleague-waiting"),
     ).toBe("Colleague waiting");
     expect(
       rowDetail(readThread, { kind: "none" }, null, "staged-handoff"),
     ).toBe("Ready to send");
-
-    // Unread rows keep their normal recap/ask detail.
-    const unreadThread = makeThread({ isUnread: true });
-    expect(
-      rowDetail(
-        unreadThread,
-        {
-          kind: "current",
-          reported: true,
-          analysis: {
-            recap: "Drafted Request Changes review",
-            state: "complete",
-            ask: null,
-            title: null,
-            revision: base,
-            at: base,
-            model: "agent",
-          },
-        },
-        null,
-        "colleague-waiting",
-      ),
-    ).toBe("Drafted Request Changes review");
   });
 
   it("offers Dismiss from Up Next only when protection is enabled and active", () => {

@@ -27,6 +27,7 @@ import {
 import { StatusMark } from "../sidebar/StatusMark.tsx";
 import { MentionText } from "../sidebar/MentionText.tsx";
 import { presenceProps } from "../sidebar/motion.ts";
+import { knownRowDetail } from "../sidebar/presentation.ts";
 
 /** Stable clock prop for memoized rows that show neither age nor wake time. */
 export const HIDDEN_NOW = 0;
@@ -107,11 +108,10 @@ export const HomeThreadRow = memo(function HomeThreadRow({
       }
       ask={
         variant === "attention"
-          ? pendingPrompt?.trim() ||
-            (work.kind === "current" ? work.analysis.ask : null) ||
-            (protection && protection !== "normal" && !thread.isUnread
+          ? (knownRowDetail(thread, work, pendingPrompt) ??
+            (protection && protection !== "normal"
               ? PROTECTION_TIER_LABEL[protection]
-              : null)
+              : null))
           : null
       }
       showPin={showPin}
