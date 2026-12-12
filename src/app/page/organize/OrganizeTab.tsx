@@ -80,7 +80,7 @@ function useOrganizer(ws: Workstreams) {
       setSuggestions((previous) => shareJson(previous, s.value.state));
   }, [ws.rpc]);
   useEffect(() => {
-    void read();
+    void Promise.resolve().then(() => read());
   }, [read]);
   useUnscopedChanged(() => void read());
   const working = suggestions?.running === true;
@@ -119,15 +119,21 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
   const ready = pending.filter((s) => !s.problem && s.change);
   const stale = pending.filter((s) => s.problem);
   // Blocks keep their place while the page is open, a decided one included.
-  const kept = useRef<string[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
   const weight = (s: Suggestion) =>
     s.change?.moves.reduce((n, m) => n + m.threads.length + m.carried, 0) ?? 0;
   const live = [
     ...[...ready].sort((a, b) => weight(b) - weight(a)).map((s) => s.id),
     ...[...decided.keys()],
   ];
-  kept.current = keepOrder(kept.current, live);
-  const listed = kept.current
+  const nextKept = keepOrder(kept, live);
+  if (
+    nextKept.length !== kept.length ||
+    nextKept.some((id, i) => id !== kept[i])
+  ) {
+    setKept(nextKept);
+  }
+  const listed = nextKept
     .map((id) => byId.get(id))
     .filter((s): s is Suggestion => s?.change != null);
   const threads = listed.filter((s) => ledgerKind(s.change!) === "threads");
@@ -231,7 +237,9 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
 
   // Keys: the focused block's decisions, unless typing or in a dialog.
   const keys = useRef({ focusable, focused, decide, undo });
-  keys.current = { focusable, focused, decide, undo };
+  useEffect(() => {
+    keys.current = { focusable, focused, decide, undo };
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;

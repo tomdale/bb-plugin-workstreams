@@ -310,6 +310,8 @@ function useColumnFilled(mount: Mount | null): boolean {
   useLayoutEffect(() => {
     if (!mount) return;
     if (hasText(mount.column)) {
+      // Synchronous layout check before paint prevents a flash of the minimized heading.
+      // eslint-disable-next-line react/set-state-in-effect
       setFilled(mount);
       return;
     }
@@ -387,15 +389,20 @@ function useScrollState(
   // render. Only changes visible under the current limit and step commit a
   // render, so scrolling beyond a collapsed heading, or a streaming reply
   // growing the timeline under a reader at its bottom, stays idle.
-  const latest = useRef<ScrollMeasurement>({
+  const emptyMeasurement: ScrollMeasurement = {
     fromBottom: 0,
     range: null,
     fade: false,
-  });
+  };
+  const [shown, setRendered] = useState<ScrollMeasurement>(emptyMeasurement);
+  const [prevScroller, setPrevScroller] = useState(scroller);
+  if (prevScroller !== scroller) {
+    setPrevScroller(scroller);
+    // A new scroller (another thread) starts expanded until it is measured.
+    setRendered(emptyMeasurement);
+  }
   /** The measurement the committed heading was drawn from. */
-  const rendered = useRef(latest.current);
-  const [, setRendered] = useState(rendered.current);
-  const shown = latest.current;
+  const rendered = useRef(emptyMeasurement);
   useLayoutEffect(() => {
     rendered.current = shown;
   });
@@ -407,18 +414,11 @@ function useScrollState(
   const readNow = () => {
     if (!scroller) return;
     const next = readScroller(scroller);
-    latest.current = next;
     rendered.current = next;
     setRendered(next);
   };
   /** The scroller whose first measurement has been taken. */
   const measuredScroller = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
-    // A new scroller (another thread) starts expanded until it is measured.
-    latest.current = { fromBottom: 0, range: null, fade: false };
-    rendered.current = latest.current;
-    setRendered(latest.current);
-  }, [scroller]);
   useLayoutEffect(() => {
     if (!scroller) {
       measuredScroller.current = null;
@@ -430,7 +430,6 @@ function useScrollState(
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const next = read();
-        latest.current = next;
         if (
           scrollKey(rendered.current, scrollLimit, step) ===
           scrollKey(next, scrollLimit, step)
@@ -449,7 +448,6 @@ function useScrollState(
       // frame after the transcript it belongs to.
       measuredScroller.current = scroller;
       const next = read();
-      latest.current = next;
       rendered.current = next;
       setRendered(next);
     }
@@ -648,10 +646,12 @@ function usePlacement(
 ): HeadingPlacement | null {
   const [placement, setPlacement] = useState<HeadingPlacement | null>(null);
   const placed = useRef<{ mount: Mount; filled: boolean } | null>(null);
+  if (!mount && placement !== null) {
+    setPlacement(null);
+  }
   useLayoutEffect(() => {
     if (!mount) {
       placed.current = null;
-      setPlacement(null);
       return;
     }
     let frame = 0;
@@ -781,15 +781,7 @@ function useSettled(
       : { mount, settled: isDetached(mount), userScrolled: false };
 
   useEffect(() => {
-    if (!mount) {
-      setState({ mount: null, settled: false, userScrolled: false });
-      return;
-    }
-    if (isDetached(mount)) {
-      setState({ mount, settled: true, userScrolled: false });
-      return;
-    }
-    setState({ mount, settled: false, userScrolled: false });
+    if (!mount || isDetached(mount)) return;
     let interacted = false;
     let done = false;
     const finish = () => {
@@ -843,6 +835,47 @@ function useSettled(
  * Its plate and text share a layer above the pane, so neither can be displaced
  * by the message column's bottom edge as the timeline scrolls.
  */
+function syncMountLayout(
+  mount: { root: HTMLElement; scroller: HTMLElement },
+  collapsed: boolean,
+  hasPlacement: boolean,
+  height: number,
+  collapsedClearance: number,
+  collapseDistance: number,
+  choreographed: boolean,
+  scrollPadding: number,
+): void {
+  if (mount.root.dataset.collapsed !== String(collapsed))
+    mount.root.dataset.collapsed = String(collapsed);
+  if (hasPlacement) {
+    const expandedValue = String(height);
+    const collapsedValue = String(collapsedClearance);
+    const distanceValue = String(collapseDistance);
+    if (mount.root.dataset.wsExpandedClearance !== expandedValue)
+      mount.root.dataset.wsExpandedClearance = expandedValue;
+    if (mount.root.dataset.wsCollapsedClearance !== collapsedValue)
+      mount.root.dataset.wsCollapsedClearance = collapsedValue;
+    if (mount.root.dataset.wsCollapseDistance !== distanceValue)
+      mount.root.dataset.wsCollapseDistance = distanceValue;
+  }
+  // Wrapped text changes the reserved space, but must not detach a reader
+  // who is following the newest message. A choreographed heading sets the
+  // gap itself, frame by frame.
+  const gapChanged =
+    !choreographed && mount.root.style.marginBottom !== `${height}px`;
+  if (gapChanged) {
+    const wasAtBottom =
+      mount.scroller.scrollHeight -
+        mount.scroller.clientHeight -
+        mount.scroller.scrollTop <
+      24;
+    mount.root.style.marginBottom = `${height}px`;
+    if (wasAtBottom) mount.scroller.scrollTop = mount.scroller.scrollHeight;
+  }
+  if (mount.scroller.style.scrollPaddingTop !== `${scrollPadding}px`)
+    mount.scroller.style.scrollPaddingTop = `${scrollPadding}px`;
+}
+
 export function StickyGoalHeader(): React.ReactElement | null {
   const { threadId } = useBbContext();
   const context = useGoalContext(threadId);
@@ -884,13 +917,15 @@ export function StickyGoalHeader(): React.ReactElement | null {
   const title = context?.title;
   const paneWidth = placement?.pane.width ?? 0;
   const narrow = placement?.narrow ?? false;
+  if ((!narrow || !titleProbe) && wrappedLines !== 1) {
+    setWrappedLines(1);
+  }
   useLayoutEffect(() => {
     const probe = titleProbe;
-    if (!narrow || !probe) {
-      setWrappedLines(1);
-      return;
-    }
+    if (!narrow || !probe) return;
     const line = base * TITLE_SIZE * TITLE_LINE;
+    // Measure rendered title wrap height before paint.
+    // eslint-disable-next-line react/set-state-in-effect
     setWrappedLines(
       Math.min(2, Math.max(1, Math.round(probe.scrollHeight / line))),
     );
@@ -959,7 +994,9 @@ export function StickyGoalHeader(): React.ReactElement | null {
       : headingScrollLimit(exitDistance),
     step,
   );
-  readScroll.current = readNow;
+  useLayoutEffect(() => {
+    readScroll.current = readNow;
+  });
   const titleBlock = base * TITLE_SIZE * TITLE_LINE * titleLines;
   // A floating heading never makes the move to the compact copy: it stays at
   // rest over the timeline, which scrolls beneath its shadow. A pane too short
@@ -1055,35 +1092,16 @@ export function StickyGoalHeader(): React.ReactElement | null {
   const plateEdge = Math.min(anchoredEdge(base, collapsed), solidPlateHeight);
   useLayoutEffect(() => {
     if (!mount) return;
-    if (mount.root.dataset.collapsed !== String(collapsed))
-      mount.root.dataset.collapsed = String(collapsed);
-    if (hasPlacement) {
-      const expandedValue = String(height);
-      const collapsedValue = String(collapsedClearance);
-      const distanceValue = String(collapseDistance);
-      if (mount.root.dataset.wsExpandedClearance !== expandedValue)
-        mount.root.dataset.wsExpandedClearance = expandedValue;
-      if (mount.root.dataset.wsCollapsedClearance !== collapsedValue)
-        mount.root.dataset.wsCollapsedClearance = collapsedValue;
-      if (mount.root.dataset.wsCollapseDistance !== distanceValue)
-        mount.root.dataset.wsCollapseDistance = distanceValue;
-    }
-    // Wrapped text changes the reserved space, but must not detach a reader
-    // who is following the newest message. A choreographed heading sets the
-    // gap itself, frame by frame.
-    const gapChanged =
-      !choreographed && mount.root.style.marginBottom !== `${height}px`;
-    if (gapChanged) {
-      const wasAtBottom =
-        mount.scroller.scrollHeight -
-          mount.scroller.clientHeight -
-          mount.scroller.scrollTop <
-        24;
-      mount.root.style.marginBottom = `${height}px`;
-      if (wasAtBottom) mount.scroller.scrollTop = mount.scroller.scrollHeight;
-    }
-    if (mount.scroller.style.scrollPaddingTop !== `${scrollPadding}px`)
-      mount.scroller.style.scrollPaddingTop = `${scrollPadding}px`;
+    syncMountLayout(
+      mount,
+      collapsed,
+      hasPlacement,
+      height,
+      collapsedClearance,
+      collapseDistance,
+      choreographed,
+      scrollPadding,
+    );
   }, [
     mount,
     collapsed,

@@ -129,27 +129,27 @@ export function useTimelineReviewHost(
   const mountRef = useRef<TimelineMount | null>(null);
   const hostRef = useRef<HTMLElement | null>(null);
 
+  if (!active && (state.target !== null || !state.resolved)) {
+    setState({ target: null, resolved: true });
+    if (!inView) setInView(true);
+  } else if (active && !anchor && (state.target !== null || state.resolved)) {
+    setState({ target: null, resolved: false });
+  }
+
   useLayoutEffect(() => {
     if (!active) {
       mountRef.current = null;
       hostRef.current = null;
-      setState({ target: null, resolved: true });
-      setInView(true);
       return;
     }
-    if (!anchor) {
-      setState((prev) =>
-        prev.target === null && !prev.resolved
-          ? prev
-          : { target: null, resolved: false },
-      );
-      return;
-    }
+    if (!anchor) return;
 
     const initial = findTimelineMount(anchor);
     if (!initial) {
       mountRef.current = null;
       hostRef.current = null;
+      // Layout-time DOM portal discovery must resolve before paint.
+      // eslint-disable-next-line react/set-state-in-effect
       setState({ target: null, resolved: true });
       setInView(true);
       return;

@@ -220,7 +220,12 @@ export function PrReviewSurface({
   const scrollOnShowRef = useRef(false);
 
   // A new interaction (or none) after a send means the agent took it.
-  useEffect(() => setBusy(false), [live?.interactionId, pending?.id]);
+  const interactionKey = `${live?.interactionId ?? ""}:${pending?.id ?? ""}`;
+  const [prevInteractionKey, setPrevInteractionKey] = useState(interactionKey);
+  if (prevInteractionKey !== interactionKey) {
+    setPrevInteractionKey(interactionKey);
+    setBusy(false);
+  }
 
   const hasOpenSession = Boolean(
     session &&
@@ -385,7 +390,9 @@ export function PrReviewInteraction({
   const anchor = useAnchor(threadId);
   const pending = usePendingQuestion(threadId);
   const calls = useRef({ submit, cancel });
-  calls.current = { submit, cancel };
+  useEffect(() => {
+    calls.current = { submit, cancel };
+  });
   const session = parsed.success ? parsed.data.session : null;
   const live = useMemo<LiveReview | null>(
     () =>

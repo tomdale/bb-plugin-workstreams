@@ -23,6 +23,7 @@ import {
   workstreamColorStyle,
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
+import { useLatest } from "../useLatest.ts";
 import { usePrefs } from "../prefs.ts";
 import { useOverviewOpen } from "../page/overview/route.ts";
 import type { GroupSnooze, ThreadNode } from "./types.ts";
@@ -91,12 +92,14 @@ export function WorkstreamGroup({
   const isWorkstream = group.hasSection;
   const counts = headerCounts(group, collapsed, prefs?.sidebar);
   const fold = useSpringCollapse(!collapsed);
-  const refSection = useRef(sectionRef);
-  refSection.current = sectionRef;
-  const setSection = useCallback((element: HTMLElement | null) => {
-    section.current = element;
-    refSection.current?.(element);
-  }, []);
+  const refSection = useLatest(sectionRef);
+  const setSection = useCallback(
+    (element: HTMLElement | null) => {
+      section.current = element;
+      refSection.current?.(element);
+    },
+    [refSection],
+  );
   useSpringMarginTop(section, marginTop);
   // Positioned so the row's fill (a positioned pseudo-element) paints beneath it.
   const headingClass = "relative flex min-w-0 flex-1 items-center gap-1";

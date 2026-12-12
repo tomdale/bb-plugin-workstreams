@@ -283,7 +283,7 @@ export function PrReviewHistoryInline({
     });
   }, [rpc, row.id, row.threadId, stored, prefix, direct]);
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(() => load());
   }, [load]);
   useRealtime(questionChannel(row.threadId), () => {
     if ((loaded?.misses ?? 0) < MISSING_READS) void load();

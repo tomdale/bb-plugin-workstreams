@@ -126,8 +126,10 @@ export function FeedbackDialog({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const screenshotsRef = useRef<LocalScreenshot[]>([]);
-  screenshotsRef.current = screenshots;
+  const screenshotsRef = useRef<LocalScreenshot[]>(screenshots);
+  useEffect(() => {
+    screenshotsRef.current = screenshots;
+  });
 
   const revokeAll = useCallback((items: readonly LocalScreenshot[]) => {
     for (const item of items) {

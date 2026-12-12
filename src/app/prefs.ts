@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../server/contract.ts";
 import { shareJson } from "./structuralSharing.ts";
@@ -115,7 +115,7 @@ function useStore(): PrefsStore {
 }
 
 function useRealtimeReader(store: PrefsStore): void {
-  const reader = useRef({}).current;
+  const [reader] = useState(() => ({}));
   useEffect(() => store.joinRealtime(reader), [store, reader]);
   useRealtime("prefs", (payload) => store.receiveRealtime(reader, payload));
 }
@@ -133,16 +133,13 @@ export function useSavePrefs(): (patch: PrefsPatch) => Promise<void> {
 /** Selects a stable value without rerendering for unrelated preference changes. */
 export function usePrefsSelector<T>(selector: (prefs: Prefs | null) => T): T {
   const store = useStore();
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
   const cache = useRef<{
     prefs: Prefs | null;
     selector: (prefs: Prefs | null) => T;
     value: T;
   } | null>(null);
-  const snapshot = useCallback(() => {
+  const snapshot = () => {
     const prefs = store.snapshot();
-    const selector = selectorRef.current;
     const previous = cache.current;
     if (previous && previous.prefs === prefs && previous.selector === selector)
       return previous.value;
@@ -151,7 +148,7 @@ export function usePrefsSelector<T>(selector: (prefs: Prefs | null) => T): T {
     return previous && Object.is(previous.value, value)
       ? previous.value
       : value;
-  }, [store]);
+  };
   useEffect(() => {
     store.load();
   }, [store]);

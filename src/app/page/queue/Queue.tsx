@@ -24,7 +24,14 @@
  * menu), E archive, O open, U undo, ↓ → skip ahead, ↑ ← skip back.
  */
 import { KeyChip } from "../../primitives/KeyChip.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   experimental_useAppPanel,
   useBbNavigate,
@@ -103,7 +110,7 @@ function useSuggestions(ws: Workstreams) {
     }
   }, [ws.rpc]);
   useEffect(() => {
-    void read();
+    void Promise.resolve().then(() => read());
   }, [read]);
   useUnscopedChanged(() => void read());
   const ready = useMemo(
@@ -267,7 +274,9 @@ export function Queue({
   // An item acted on may leave every list (archived), so its last known
   // row is kept for its receipt and for Undo.
   const lastRow = useRef(new Map<string, Row<PluginSidebarThread>>());
-  for (const [id, row] of rowOf) lastRow.current.set(id, row);
+  useLayoutEffect(() => {
+    for (const [id, row] of rowOf) lastRow.current.set(id, row);
+  }, [rowOf]);
   const suggestionOf = useMemo(
     () =>
       new Map(suggestions.all.map((s) => [suggestionKey(s.id), s] as const)),
@@ -295,9 +304,15 @@ export function Queue({
     ...suggestions.ready.map((s) => suggestionKey(s.id)),
     ...(earlier ? plan.earlier.map((row) => row.thread.id) : []),
   ];
-  const kept = useRef<string[]>([]);
-  kept.current = keepOrder(kept.current, live);
-  const remaining = kept.current.filter(
+  const [kept, setKept] = useState<string[]>([]);
+  const nextKept = keepOrder(kept, live);
+  if (
+    nextKept.length !== kept.length ||
+    nextKept.some((id, i) => id !== kept[i])
+  ) {
+    setKept(nextKept);
+  }
+  const remaining = nextKept.filter(
     (id) => !cleared.has(id) && (rowOf.has(id) || suggestionOf.has(id)),
   );
   // The requested item may be one move ahead while the drum waits at its gate.
@@ -320,7 +335,9 @@ export function Queue({
   const current =
     motion.front && remaining.includes(motion.front) ? motion.front : requested;
   const activeItem = useRef(current);
-  activeItem.current = current;
+  useEffect(() => {
+    activeItem.current = current;
+  });
   const position = current ? remaining.indexOf(current) : -1;
   const earlierLeft = plan.earlier.filter(
     (row) => !cleared.has(row.thread.id),
@@ -491,17 +508,19 @@ export function Queue({
     pendingQuestion,
     dismissRecap,
   });
-  keys.current = {
-    answer,
-    archive,
-    open,
-    thread,
-    suggestion,
-    undo,
-    skip,
-    pendingQuestion,
-    dismissRecap,
-  };
+  useEffect(() => {
+    keys.current = {
+      answer,
+      archive,
+      open,
+      thread,
+      suggestion,
+      undo,
+      skip,
+      pendingQuestion,
+      dismissRecap,
+    };
+  });
   useEffect(() => {
     // Repeat independently of the OS key-repeat settings, as in the motion lab.
     let heldKey: string | null = null;
@@ -705,19 +724,19 @@ export function Queue({
   };
   // A card leaving the pile (an item acted on has left the feed) is drawn as
   // it last was until the motion has taken it out of sight.
-  const retained = useRef(new Map<string, StackCard>());
+  const [retained] = useState(() => new Map<string, StackCard>());
   const cards = [...before, ...pile].flatMap((id) => stackCard(id) ?? []);
-  for (const card of cards) retained.current.set(card.key, card);
+  for (const card of cards) retained.set(card.key, card);
   const leaving = motion
     .held()
     .filter((key) => !before.includes(key) && !pile.includes(key))
-    .flatMap((key) => retained.current.get(key) ?? []);
-  for (const key of retained.current.keys())
+    .flatMap((key) => retained.get(key) ?? []);
+  for (const key of retained.keys())
     if (
       !cards.some((c) => c.key === key) &&
       !leaving.some((c) => c.key === key)
     )
-      retained.current.delete(key);
+      retained.delete(key);
 
   const archiveLeads =
     card?.kind === "recap" &&

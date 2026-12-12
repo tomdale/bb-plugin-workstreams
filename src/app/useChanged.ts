@@ -10,17 +10,17 @@ import {
   useRealtimeConnectionState,
 } from "@get-bb/plugin-sdk/app";
 import { isScopedChange, touchesThread } from "../domain/changes.ts";
+import { useLatest } from "./useLatest.ts";
 
 function useReconnected(onReconnect: () => void): void {
   const connection = useRealtimeConnectionState();
   const previous = useRef(connection);
-  const callback = useRef(onReconnect);
-  callback.current = onReconnect;
+  const callback = useLatest(onReconnect);
   useEffect(() => {
     const was = previous.current;
     previous.current = connection;
     if (connection === "connected" && was !== "connected") callback.current();
-  }, [connection]);
+  }, [connection, callback]);
 }
 
 /** Calls `onChange` when this thread's records (recap, question) may have changed. */

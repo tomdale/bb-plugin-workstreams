@@ -99,7 +99,7 @@ function useSpendState() {
     request.current++;
   }, []);
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(() => load());
     return bumpRequest;
   }, [load, bumpRequest]);
   useRealtime("usage", () => void load());
@@ -237,14 +237,18 @@ function LimitRow({
   const errorId = useId();
   // A stored change, from a save here or in another window, replaces what
   // that field holds; the field beside it keeps what is being typed.
-  useEffect(() => {
+  const [prevWarn, setPrevWarn] = useState(stored.warn);
+  if (prevWarn !== stored.warn) {
+    setPrevWarn(stored.warn);
     setText((was) => ({ ...was, warn: textOf(stored.warn) }));
     setErrors((was) => ({ ...was, warn: undefined }));
-  }, [stored.warn]);
-  useEffect(() => {
+  }
+  const [prevCap, setPrevCap] = useState(stored.cap);
+  if (prevCap !== stored.cap) {
+    setPrevCap(stored.cap);
     setText((was) => ({ ...was, cap: textOf(stored.cap) }));
     setErrors((was) => ({ ...was, cap: undefined }));
-  }, [stored.cap]);
+  }
 
   const commit = (side: Side) => {
     const other: Side = side === "warn" ? "cap" : "warn";

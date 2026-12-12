@@ -21,6 +21,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -163,12 +164,14 @@ function useCodeCache(
   const byPath = useRef(new Map<string, PrReviewCode>());
   const [, bump] = useReducer((value: number) => value + 1, 0);
   const load = useRef(loadCode);
-  load.current = loadCode;
   const headRef = useRef(head);
-  if (headRef.current !== head) {
-    headRef.current = head;
-    byPath.current.clear();
-  }
+  useLayoutEffect(() => {
+    load.current = loadCode;
+    if (headRef.current !== head) {
+      headRef.current = head;
+      byPath.current.clear();
+    }
+  });
   const read = useCallback(
     (finding: PrReviewStoredFinding, path?: string) =>
       cache.current.get(codeKey(finding, headRef.current, path)) ?? null,
@@ -341,7 +344,7 @@ export function PrReviewForm({
     (value: number) => value + 1,
     0,
   );
-  const waitingForNext = useRef(false);
+  const [waitingForNext, setWaitingForNext] = useState(false);
   // Holds in-progress NoteDrawer and CommentEditor text without re-rendering
   // PrReviewForm on every keystroke; merged into `local` on save, view switch,
   // close, or navigation.
@@ -363,21 +366,24 @@ export function PrReviewForm({
   const envelopeTimer = useRef<number | null>(null);
 
   const sessionRef = useRef(session);
-  sessionRef.current = session;
   const localRef = useRef(local);
-  localRef.current = local;
   const saveRef = useRef(saveDraft);
-  saveRef.current = saveDraft;
   const holdRef = useRef(hold);
-  holdRef.current = hold;
   const eventEditRef = useRef(eventEdit);
-  eventEditRef.current = eventEdit;
   const summaryEditRef = useRef(summaryEdit);
-  summaryEditRef.current = summaryEdit;
   const onStepChangeRef = useRef(onStepChange);
-  onStepChangeRef.current = onStepChange;
-  const inlineRef = useRef(layout === "inline" && !expanded);
-  inlineRef.current = layout === "inline" && !expanded;
+  const isInline = layout === "inline" && !expanded;
+  const inlineRef = useRef(isInline);
+  useLayoutEffect(() => {
+    sessionRef.current = session;
+    localRef.current = local;
+    saveRef.current = saveDraft;
+    holdRef.current = hold;
+    eventEditRef.current = eventEdit;
+    summaryEditRef.current = summaryEdit;
+    onStepChangeRef.current = onStepChange;
+    inlineRef.current = isInline;
+  });
 
   const codes = useCodeCache(loadCode, session.currentHeadSha ?? "");
 
@@ -414,17 +420,17 @@ export function PrReviewForm({
     if (entries.length === 0) return localRef.current;
     textDraftsRef.current = {};
     const current = sessionRef.current;
-    let nextLocal = localRef.current;
-    let changed = false;
+    let nextLocal: Record<string, FindingDraft> | null = null;
     for (const [id, pending] of entries) {
       const finding = current.findings.find((f) => f.id === id);
       if (!finding || finding.revision !== pending.revision) continue;
-      const base = effectiveDraft(nextLocal, current, finding);
+      const source = nextLocal ?? localRef.current;
+      const base = effectiveDraft(source, current, finding);
       const nextFeedback = pending.feedback ?? base.feedback;
       const nextBody = pending.commentBody ?? base.comment.body;
       if (nextFeedback === base.feedback && nextBody === base.comment.body)
         continue;
-      if (!changed) nextLocal = Object.assign({}, nextLocal);
+      nextLocal ??= { ...localRef.current };
       nextLocal[id] = {
         ...base,
         feedback: nextFeedback,
@@ -433,13 +439,13 @@ export function PrReviewForm({
             ? base.comment
             : { ...base.comment, body: nextBody },
       };
-      changed = true;
     }
-    if (changed) {
+    if (nextLocal) {
       localRef.current = nextLocal;
       setLocal(nextLocal);
+      return nextLocal;
     }
-    return nextLocal;
+    return localRef.current;
   }, [summaryEdit]);
 
   const setExpanded = (value: boolean) => {
@@ -663,7 +669,9 @@ export function PrReviewForm({
     step.kind === "finding" ? findings.findIndex((f) => f.id === step.id) : -1;
   const current = stepIndex >= 0 ? findings[stepIndex]! : null;
   const currentRef = useRef(current);
-  currentRef.current = current;
+  useLayoutEffect(() => {
+    currentRef.current = current;
+  });
   const currentDraft = current ? drafts[current.id]! : null;
 
   const select = useCallback(
@@ -676,7 +684,7 @@ export function PrReviewForm({
       setAdvancing(false);
       setPeekState(null);
       setIndexOpen(false);
-      waitingForNext.current = false;
+      setWaitingForNext(false);
       setStep(next);
       if (scrollRef.current) scrollRef.current.scrollTop = 0;
       else if (inlineRef.current) onStepChangeRef.current?.();
@@ -685,23 +693,30 @@ export function PrReviewForm({
   );
 
   // A finding id that vanished (a revised session) falls back to the first.
-  useEffect(() => {
-    if (step.kind === "finding" && stepIndex < 0) {
-      const first = findings[0];
-      setStep(first ? { kind: "finding", id: first.id } : { kind: "submit" });
-    }
-  }, [step, stepIndex, findings]);
+  if (step.kind === "finding" && stepIndex < 0) {
+    const first = findings[0];
+    setStep(first ? { kind: "finding", id: first.id } : { kind: "submit" });
+  }
 
   // Reaching Submit by approving the last finding while more are streaming
   // waits there for the next one and opens it as it arrives.
   const findingCount = findings.length;
+  const [prevFindingCount, setPrevFindingCount] = useState(findingCount);
+  const [autoAdvanceTick, setAutoAdvanceTick] = useState(0);
+  if (prevFindingCount !== findingCount) {
+    setPrevFindingCount(findingCount);
+    if (waitingForNext && step.kind === "submit") {
+      const next = firstUndecidedId(session, drafts);
+      if (next) {
+        setWaitingForNext(false);
+        setStep({ kind: "finding", id: next });
+        setAutoAdvanceTick((n) => n + 1);
+      }
+    }
+  }
   useEffect(() => {
-    if (!waitingForNext.current || step.kind !== "submit") return;
-    const next = firstUndecidedId(session, drafts);
-    if (next) select({ kind: "finding", id: next });
-    // Only a new arrival moves the reviewer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [findingCount]);
+    if (autoAdvanceTick > 0) onStepChangeRef.current?.();
+  }, [autoAdvanceTick]);
 
   const nextAfter = (
     fromId: string,
@@ -720,7 +735,7 @@ export function PrReviewForm({
     const target = nextAfter(fromId, decided);
     const go = () => {
       select(target);
-      if (target.kind === "submit" && streaming) waitingForNext.current = true;
+      if (target.kind === "submit" && streaming) setWaitingForNext(true);
     };
     if (!animate || reducedMotion) {
       go();
@@ -774,6 +789,7 @@ export function PrReviewForm({
 
   const openNote = (prefill?: string) => {
     if (!current) return;
+    syncTextDrafts();
     if (prefill !== undefined) {
       updateDraft(
         current.id,
@@ -852,12 +868,15 @@ export function PrReviewForm({
   // Queued Discuss notes go out once the last finding arrives.
   useEffect(() => {
     if (!queuedSend || !submittable || streaming || busy) return;
-    if (counts.discuss === 0) {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
       setQueuedSend(false);
-      return;
-    }
-    setQueuedSend(false);
-    onSubmit(buildDiscussResponse(session, drafts));
+      if (counts.discuss > 0) onSubmit(buildDiscussResponse(session, drafts));
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedSend, submittable, streaming, busy]);
 
@@ -922,19 +941,19 @@ export function PrReviewForm({
 
   useEffect(() => {
     if (!hold) return;
-    if (hold.remaining <= 0) {
-      setHold(null);
-      setExpanded(false);
-      onSubmit(hold.response);
-      return;
-    }
-    const timer = window.setTimeout(
-      () =>
+    const delay = hold.remaining <= 0 ? 0 : 1000;
+    const timer = window.setTimeout(() => {
+      const nextRemaining = hold.remaining - 1;
+      if (nextRemaining <= 0) {
+        setHold(null);
+        setExpanded(false);
+        onSubmit(hold.response);
+      } else {
         setHold((prev) =>
-          prev ? { ...prev, remaining: prev.remaining - 1 } : prev,
-        ),
-      1000,
-    );
+          prev ? { ...prev, remaining: nextRemaining } : prev,
+        );
+      }
+    }, delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hold]);
@@ -1454,107 +1473,98 @@ export function PrReviewForm({
     </div>
   );
 
-  const renderStep = () => {
-    if (step.kind === "submit") {
-      return (
-        <SubmitStep
-          session={session}
-          drafts={drafts}
-          counts={counts}
-          streaming={streaming}
-          envelope={envelope}
-          onEnvelope={updateEnvelope}
-          summaryView={summaryView}
-          onSummaryView={(view) => {
-            syncTextDrafts();
-            setSummaryView(view);
-          }}
-          unverified={unverified}
-          refuted={refuted}
-          partlyConfirmed={partlyConfirmed}
-          postProblems={postProblems}
-          onAskVerify={askVerify}
-          onJump={(id) => select({ kind: "finding", id })}
-          firstUndecided={firstUndecidedId(session, drafts)}
-          queuedSend={queuedSend}
-          onCancelQueued={() => setQueuedSend(false)}
-          disabled={disabled}
-          tall
-          inline={false}
-        />
-      );
-    }
-    if (!current || !currentDraft) {
-      return (
-        <p className="m-0 flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
-          <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
-          Waiting for the first finding
-        </p>
-      );
-    }
-    const noteIsOpen = noteOpen[current.id] === true;
-    return (
-      <FindingStep
-        session={session}
-        finding={current}
-        draft={currentDraft}
-        code={freshCode}
-        displayCode={displayCode}
-        codeLoading={
-          !freshEntry || (freshEntry.code === null && !freshEntry.error)
-        }
-        onRetryCode={
-          freshEntry?.error || freshEntry?.code?.error
-            ? retryCurrentCode
-            : undefined
-        }
-        codeView={effectiveCodeView}
-        onCodeView={chooseCodeView}
-        peek={peek}
-        peekCode={peekEntry?.code ?? null}
-        onPeek={setPeek}
-        commentView={commentView}
-        onCommentView={setCommentView}
-        onComment={setComment}
-        onCommentBody={(body) => updateCommentBody(current.id, body)}
-        onRecheck={(note) => openNote(note)}
-        onRestore={() =>
+  const stepContent = !expanded ? null : step.kind === "submit" ? (
+    <SubmitStep
+      session={session}
+      drafts={drafts}
+      counts={counts}
+      streaming={streaming}
+      envelope={envelope}
+      onEnvelope={updateEnvelope}
+      summaryView={summaryView}
+      onSummaryView={(view) => {
+        syncTextDrafts();
+        setSummaryView(view);
+      }}
+      unverified={unverified}
+      refuted={refuted}
+      partlyConfirmed={partlyConfirmed}
+      postProblems={postProblems}
+      onAskVerify={askVerify}
+      onJump={(id) => select({ kind: "finding", id })}
+      firstUndecided={firstUndecidedId(session, drafts)}
+      queuedSend={queuedSend}
+      onCancelQueued={() => setQueuedSend(false)}
+      disabled={disabled}
+      tall
+      inline={false}
+    />
+  ) : !current || !currentDraft ? (
+    <p className="m-0 flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+      <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
+      Waiting for the first finding
+    </p>
+  ) : (
+    <FindingStep
+      session={session}
+      finding={current}
+      draft={currentDraft}
+      code={freshCode}
+      displayCode={displayCode}
+      codeLoading={
+        !freshEntry || (freshEntry.code === null && !freshEntry.error)
+      }
+      onRetryCode={
+        freshEntry?.error || freshEntry?.code?.error
+          ? retryCurrentCode
+          : undefined
+      }
+      codeView={effectiveCodeView}
+      onCodeView={chooseCodeView}
+      peek={peek}
+      peekCode={peekEntry?.code ?? null}
+      onPeek={setPeek}
+      commentView={commentView}
+      onCommentView={setCommentView}
+      onComment={setComment}
+      onCommentBody={(body) => updateCommentBody(current.id, body)}
+      onRecheck={(note) => openNote(note)}
+      onRestore={() =>
+        updateDraft(
+          current.id,
+          (draft) => ({ ...draft, decision: "undecided", restored: true }),
+          true,
+        )
+      }
+      note={{
+        open: noteOpen[current.id] === true,
+        feedback: currentDraft.feedback,
+        feedbackVersion: noteSyncVersion,
+        scope: currentDraft.feedbackScope,
+        undecidedCount,
+        canSendNow: submittable && !streaming,
+        noteRef,
+        onFeedback: (feedback) => updateFeedback(current.id, feedback),
+        onScope: (feedbackScope: FeedbackScope) =>
           updateDraft(
             current.id,
-            (draft) => ({ ...draft, decision: "undecided", restored: true }),
+            (draft) => ({ ...draft, feedbackScope }),
             true,
-          )
-        }
-        note={{
-          open: noteIsOpen,
-          feedback: readDraft(current).feedback,
-          feedbackVersion: noteSyncVersion,
-          scope: currentDraft.feedbackScope,
-          undecidedCount,
-          canSendNow: submittable && !streaming,
-          noteRef,
-          onFeedback: (feedback) => updateFeedback(current.id, feedback),
-          onScope: (feedbackScope: FeedbackScope) =>
-            updateDraft(
-              current.id,
-              (draft) => ({ ...draft, feedbackScope }),
-              true,
-            ),
-          onSave: () => saveNote(false),
-          onSend: () => saveNote(true),
-          onClose: () => {
-            syncTextDrafts();
-            setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
-          },
-        }}
-        commentRef={commentRef}
-        environmentId={environmentId}
-        disabled={disabled}
-        tall
-        inline={false}
-      />
-    );
-  };
+          ),
+        onSave: () => saveNote(false),
+        onSend: () => saveNote(true),
+        onClose: () => {
+          syncTextDrafts();
+          setNoteOpen((prev) => ({ ...prev, [current.id]: false }));
+        },
+      }}
+      commentRef={commentRef}
+      environmentId={environmentId}
+      disabled={disabled}
+      tall
+      inline={false}
+    />
+  );
 
   const renderCollapsedCard = () => (
     <div
@@ -1731,109 +1741,107 @@ export function PrReviewForm({
     </div>
   );
 
-  const renderModalSurface = () => {
-    const showIndex = indexOpen && findings.length > 1;
-    const indexToggle = {
-      open: showIndex,
-      onToggle: () => setIndexOpen((open) => !open),
-      controlsId: indexId,
-    };
-    return (
-      <div
-        ref={modalFormRef}
-        data-ws-pr-review-form=""
-        data-ws-pr-review-layout="dialog"
-        data-advancing={advancing ? "" : undefined}
-        tabIndex={-1}
-        onKeyDown={handleKeyDown}
-        className="flex h-full min-h-0 flex-1 flex-col text-foreground outline-none"
-      >
-        <PrContextHeader
-          variant="modal"
-          pullRequest={session.pullRequest}
-          currentHeadSha={session.currentHeadSha}
-          trackedPullRequest={trackedPullRequest}
-          notice={priorNoticeElement}
-          trailing={
-            <>
-              {progressReadout}
-              <Hint
-                label={
-                  <>
-                    Close<Keys>Esc</Keys>
-                  </>
-                }
+  const showModalIndex = indexOpen && findings.length > 1;
+  const modalIndexToggle = {
+    open: showModalIndex,
+    onToggle: () => setIndexOpen((open) => !open),
+    controlsId: indexId,
+  };
+  const modalSurface = expanded ? (
+    <div
+      ref={modalFormRef}
+      data-ws-pr-review-form=""
+      data-ws-pr-review-layout="dialog"
+      data-advancing={advancing ? "" : undefined}
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="flex h-full min-h-0 flex-1 flex-col text-foreground outline-none"
+    >
+      <PrContextHeader
+        variant="modal"
+        pullRequest={session.pullRequest}
+        currentHeadSha={session.currentHeadSha}
+        trackedPullRequest={trackedPullRequest}
+        notice={priorNoticeElement}
+        trailing={
+          <>
+            {progressReadout}
+            <Hint
+              label={
+                <>
+                  Close<Keys>Esc</Keys>
+                </>
+              }
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close"
+                onClick={() => setExpanded(false)}
+                className="size-7 text-muted-foreground hover:text-foreground"
               >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Close"
-                  onClick={() => setExpanded(false)}
-                  className="size-7 text-muted-foreground hover:text-foreground"
-                >
-                  <Icon name="X" className="size-4" aria-hidden />
-                </Button>
-              </Hint>
-            </>
-          }
-        />
+                <Icon name="X" className="size-4" aria-hidden />
+              </Button>
+            </Hint>
+          </>
+        }
+      />
 
-        <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 min-[1100px]:hidden">
-          <FindingRail
+      <div className="shrink-0 border-b border-border/70 bg-background px-5 py-1.5 min-[1100px]:hidden">
+        <FindingRail
+          session={session}
+          drafts={drafts}
+          step={step}
+          streaming={streaming}
+          onSelect={select}
+          borderless
+          indexToggle={modalIndexToggle}
+        />
+      </div>
+      {showModalIndex ? (
+        <div className="min-[1100px]:hidden">
+          <InlineFindingIndex
+            id={indexId}
             session={session}
             drafts={drafts}
             step={step}
             streaming={streaming}
             onSelect={select}
-            borderless
-            indexToggle={indexToggle}
           />
         </div>
-        {showIndex ? (
-          <div className="min-[1100px]:hidden">
-            <InlineFindingIndex
-              id={indexId}
-              session={session}
-              drafts={drafts}
-              step={step}
-              streaming={streaming}
-              onSelect={select}
-            />
-          </div>
-        ) : null}
+      ) : null}
 
-        <div className="flex min-h-0 flex-1">
-          <div className="hidden min-h-0 min-[1100px]:flex">
-            <FindingList
-              session={session}
-              drafts={drafts}
-              step={step}
-              streaming={streaming}
-              onSelect={select}
-            />
-          </div>
-          <div
-            ref={scrollRef}
-            className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
-            onKeyDown={(event) => {
-              // Enter and Escape inside a field stay with that field.
-              if (
-                event.target !== event.currentTarget &&
-                isTypingTarget(event.target) &&
-                event.key === "Escape"
-              )
-                event.stopPropagation();
-            }}
-          >
-            <div className="mx-auto w-full max-w-6xl">{renderStep()}</div>
-          </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="hidden min-h-0 min-[1100px]:flex">
+          <FindingList
+            session={session}
+            drafts={drafts}
+            step={step}
+            streaming={streaming}
+            onSelect={select}
+          />
         </div>
-
-        {renderModalFooter()}
+        <div
+          ref={scrollRef}
+          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
+          onKeyDown={(event) => {
+            // Enter and Escape inside a field stay with that field.
+            if (
+              event.target !== event.currentTarget &&
+              isTypingTarget(event.target) &&
+              event.key === "Escape"
+            )
+              event.stopPropagation();
+          }}
+        >
+          <div className="mx-auto w-full max-w-6xl">{stepContent}</div>
+        </div>
       </div>
-    );
-  };
+
+      {renderModalFooter()}
+    </div>
+  ) : null;
 
   return (
     <>
@@ -1857,7 +1865,7 @@ export function PrReviewForm({
           className="flex h-[min(92dvh,64rem)] w-[min(96vw,84rem)] max-w-[84rem] flex-col gap-0 overflow-hidden border-border bg-background p-0 sm:max-w-[84rem]"
         >
           <DialogTitle className="sr-only">{heading}</DialogTitle>
-          {expanded ? renderModalSurface() : null}
+          {modalSurface}
         </DialogContent>
       </Dialog>
     </>

@@ -113,7 +113,9 @@ export function useAnchor(threadId: string): HTMLElement | null {
 export function QuestionAnchor() {
   const composer = useComposer();
   const composerRef = useRef(composer);
-  composerRef.current = composer;
+  useEffect(() => {
+    composerRef.current = composer;
+  });
   const { scope } = composer;
   const threadId = scope.kind === "thread" ? scope.threadId : null;
   const pending = usePendingQuestion(threadId);
@@ -155,9 +157,11 @@ export function QuestionAnchor() {
   );
   const isLegacyNativeCard = Boolean(native && pending);
 
-  useEffect(() => {
+  const [prevPendingId, setPrevPendingId] = useState(pending?.id);
+  if (prevPendingId !== pending?.id) {
+    setPrevPendingId(pending?.id);
     setError(null);
-  }, [pending?.id]);
+  }
 
   useEffect(() => {
     if (!native && pending && !pending.recoverable) refreshPending();
@@ -165,37 +169,31 @@ export function QuestionAnchor() {
 
   // Track running -> idle transition so we hold for a brief grace period until
   // `presentations` reports whether composition started or skipped.
-  const wasRunningRef = useRef(isRunning);
+  const [prevRunning, setPrevRunning] = useState(isRunning);
   const [inPostIdleGrace, setInPostIdleGrace] = useState(false);
-  useEffect(() => {
-    const wasRunning = wasRunningRef.current;
-    wasRunningRef.current = isRunning;
-    if (!threadId) return;
-    if (isRunning) {
+  if (prevRunning !== isRunning) {
+    setPrevRunning(isRunning);
+    if (!threadId || isRunning) {
       setInPostIdleGrace(false);
-      return;
-    }
-    if (wasRunning && activeFormId && enhancedResponseStatus.enabled) {
+    } else if (activeFormId && enhancedResponseStatus.enabled) {
       setInPostIdleGrace(true);
-      void requestPresentationRefresh(threadId);
-      const timer = setTimeout(
-        () => setInPostIdleGrace(false),
-        POST_IDLE_GRACE_MS,
-      );
-      return () => clearTimeout(timer);
     }
-  }, [isRunning, threadId, activeFormId, enhancedResponseStatus.enabled]);
-
+  }
+  if (
+    inPostIdleGrace &&
+    (isEnhancedResponseHosting || !enhancedResponseStatus.enabled || !threadId)
+  ) {
+    setInPostIdleGrace(false);
+  }
   useEffect(() => {
-    if (!inPostIdleGrace) return;
-    if (isEnhancedResponseHosting || !enhancedResponseStatus.enabled) {
-      setInPostIdleGrace(false);
-    }
-  }, [
-    inPostIdleGrace,
-    isEnhancedResponseHosting,
-    enhancedResponseStatus.enabled,
-  ]);
+    if (!inPostIdleGrace || !threadId) return;
+    void requestPresentationRefresh(threadId);
+    const timer = setTimeout(
+      () => setInPostIdleGrace(false),
+      POST_IDLE_GRACE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [inPostIdleGrace, threadId]);
 
   // Ensure presentation status is loaded even when PostTurnDocuments has no
   // assistant rows to scan (for example, a tool-only turn or isolated mount).
@@ -253,26 +251,20 @@ export function QuestionAnchor() {
   );
   const [enhancedResponseMountTimedOut, setEnhancedResponseMountTimedOut] =
     useState(false);
+  const waitingForEnhancedResponseMount = Boolean(
+    enhancedResponseStoredForTurn && !isEnhancedResponseHosting && !isRunning,
+  );
+  if (!waitingForEnhancedResponseMount && enhancedResponseMountTimedOut) {
+    setEnhancedResponseMountTimedOut(false);
+  }
   useEffect(() => {
-    if (
-      !enhancedResponseStoredForTurn ||
-      isEnhancedResponseHosting ||
-      isRunning
-    ) {
-      setEnhancedResponseMountTimedOut(false);
-      return;
-    }
+    if (!waitingForEnhancedResponseMount) return;
     const timer = setTimeout(
       () => setEnhancedResponseMountTimedOut(true),
       ENHANCED_RESPONSE_MOUNT_TIMEOUT_MS,
     );
     return () => clearTimeout(timer);
-  }, [
-    enhancedResponseStoredForTurn,
-    isEnhancedResponseHosting,
-    isRunning,
-    activeFormId,
-  ]);
+  }, [waitingForEnhancedResponseMount, activeFormId]);
 
   const hasForm = Boolean(pending || hasOpenReviewSession);
   const isHidden = Boolean(

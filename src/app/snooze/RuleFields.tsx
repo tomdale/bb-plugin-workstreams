@@ -5,7 +5,7 @@
  * switching kinds and back loses nothing, and validates it only when read.
  * A timed kind also offers waking early on events (see domain/wake.ts).
  */
-import { useEffect, useId, useRef } from "react";
+import { useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -194,17 +194,18 @@ export function SnoozeRuleFields({
   autoFocus?: boolean;
 }) {
   const name = useId();
-  const focusOnMount = useRef(autoFocus);
-  useEffect(() => {
-    focusOnMount.current = false;
-  }, []);
+  const [initialKind] = useState(draft.kind);
   const set = (change: Partial<SnoozeDraft>) =>
     onChange({ ...draft, ...change });
   const fields = (
     <KindFields
       draft={draft}
       set={set}
-      autoFocus={picker === "radios" ? focusOnMount.current : autoFocus}
+      autoFocus={
+        picker === "radios"
+          ? autoFocus && draft.kind === initialKind
+          : autoFocus
+      }
     />
   );
   const wakeEarly =

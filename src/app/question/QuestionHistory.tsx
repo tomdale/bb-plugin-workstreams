@@ -428,10 +428,13 @@ export function QuestionHistoryInline({
   );
   const direct = questionResultRecord(payload, row.id, row.startedAt);
   const directRef = useRef(direct);
-  directRef.current = direct;
-  const finalRef = useRef(false);
-  finalRef.current =
+  const isFinal =
     direct !== null || (loaded?.rowId === row.id && loaded.settled);
+  const finalRef = useRef(isFinal);
+  useEffect(() => {
+    directRef.current = direct;
+    finalRef.current = isFinal;
+  });
   const scheduler = useRef({
     key: "",
     generation: 0,
@@ -513,7 +516,7 @@ export function QuestionHistoryInline({
     state.inFlight = false;
     state.trailing = false;
     state.missing = 0;
-    void load(true);
+    void Promise.resolve().then(() => load(true));
     return () => {
       state.generation++;
       state.inFlight = false;

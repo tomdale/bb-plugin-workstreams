@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLatest } from "../useLatest.ts";
 import { LOCATION_TRAITS, type RowLocation } from "./rows.ts";
 
 /** Room left between a revealed row and the scroll region's edge. */
@@ -37,8 +38,7 @@ export function useRevealActiveThread(
 ): void {
   const pending = useRef<string | null>(null);
   const stopSettling = useRef<() => void>(() => {});
-  const hostScroller = useRef<HTMLElement | null>(scrollElement ?? null);
-  hostScroller.current = scrollElement ?? null;
+  const hostScroller = useLatest<HTMLElement | null>(scrollElement ?? null);
   useLayoutEffect(() => {
     stopSettling.current();
     pending.current = activeThreadId;

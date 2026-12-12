@@ -135,15 +135,12 @@ export function AdvanceAfterLeaving(): null {
   const snoozesLoaded = ws.server.loaded === true;
   const seen = useRef<Seen | undefined>(undefined);
   const route = useRef(threadId);
-  route.current = threadId;
   /** What the sidebar lists now, for a move still waiting out its delay. */
   const currentList = useRef(listed);
-  currentList.current = listed;
   const pending = useRef<PendingArchive | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const actionsRef = useRef({ navigate, rpc, setSnoozes });
-  actionsRef.current = { navigate, rpc, setSnoozes };
 
   const clearTimer = () => {
     if (timer.current !== null) {
@@ -220,7 +217,12 @@ export function AdvanceAfterLeaving(): null {
   };
 
   const armArchiveFallbackRef = useRef(armArchiveFallback);
-  armArchiveFallbackRef.current = armArchiveFallback;
+  useEffect(() => {
+    route.current = threadId;
+    currentList.current = listed;
+    actionsRef.current = { navigate, rpc, setSnoozes };
+    armArchiveFallbackRef.current = armArchiveFallback;
+  });
 
   useEffect(() => {
     const unsubscribe = subscribeArchiveRequests(() => {

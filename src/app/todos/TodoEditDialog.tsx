@@ -3,7 +3,7 @@
  * dialog contents stay stable while the modal animates closed, and renders
  * notes through `DraftTextarea` to honor BB's typing invariants.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -45,27 +45,36 @@ export function TodoEditDialog({
   onClose: () => void;
 }) {
   const rpc = useRpc<RpcContract>();
-  const [title, setTitle] = useState("");
-  const [notes, setNotes] = useState("");
-  const [url, setUrl] = useState("");
-  const [priority, setPriority] = useState<TodoPriority>("normal");
-  const [dueDate, setDueDate] = useState("");
-  const [workstreamId, setWorkstreamId] = useState("");
-  const [threadId, setThreadId] = useState("");
+  const initial = open && todo ? todo : null;
+  const [title, setTitle] = useState(() => initial?.title ?? "");
+  const [notes, setNotes] = useState(() => initial?.notes ?? "");
+  const [url, setUrl] = useState(() => initial?.url ?? "");
+  const [priority, setPriority] = useState<TodoPriority>(
+    () => initial?.priority ?? "normal",
+  );
+  const [dueDate, setDueDate] = useState(() =>
+    initial ? toDateInputValue(initial.dueAt) : "",
+  );
+  const [workstreamId, setWorkstreamId] = useState(
+    () => initial?.workstreamId ?? "",
+  );
+  const [threadId, setThreadId] = useState(() => initial?.threadId ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open || !todo) return;
-    setTitle(todo.title);
-    setNotes(todo.notes ?? "");
-    setUrl(todo.url ?? "");
-    setPriority(todo.priority);
-    setDueDate(toDateInputValue(todo.dueAt));
-    setWorkstreamId(todo.workstreamId ?? "");
-    setThreadId(todo.threadId ?? "");
-    setError(null);
-  }, [open, todo]);
+  const [prevSync, setPrevSync] = useState({ open, todo });
+  if (prevSync.open !== open || prevSync.todo !== todo) {
+    setPrevSync({ open, todo });
+    if (open && todo) {
+      setTitle(todo.title);
+      setNotes(todo.notes ?? "");
+      setUrl(todo.url ?? "");
+      setPriority(todo.priority);
+      setDueDate(toDateInputValue(todo.dueAt));
+      setWorkstreamId(todo.workstreamId ?? "");
+      setThreadId(todo.threadId ?? "");
+      setError(null);
+    }
+  }
 
   const workstreamOptions = [
     { value: "", label: "No workstream" },

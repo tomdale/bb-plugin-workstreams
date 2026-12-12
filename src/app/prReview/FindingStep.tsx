@@ -8,7 +8,6 @@
 import {
   memo,
   useMemo,
-  useRef,
   useState,
   type KeyboardEvent,
   type ReactNode,
@@ -97,9 +96,9 @@ function NoteDrawer({
   // Keep typing local so keystrokes only re-render this drawer rather than
   // the entire review card, code diff, and Markdown sections.
   const [text, setText] = useState(feedback);
-  const syncedVersion = useRef(feedbackVersion);
-  if (feedbackVersion !== syncedVersion.current) {
-    syncedVersion.current = feedbackVersion;
+  const [syncedVersion, setSyncedVersion] = useState(feedbackVersion);
+  if (feedbackVersion !== syncedVersion) {
+    setSyncedVersion(feedbackVersion);
     if (text !== feedback) setText(feedback);
   }
   const empty = text.trim().length === 0;

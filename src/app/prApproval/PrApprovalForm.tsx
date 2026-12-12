@@ -407,7 +407,9 @@ export function PrApprovalForm({
   const sdk = useSdk();
 
   const latestState = useRef(formState);
-  latestState.current = formState;
+  useLayoutEffect(() => {
+    latestState.current = formState;
+  });
   // Keeps in-progress title, body, and feedback typing off React state until a
   // visible boundary (edited/valid/submittable state, counter, mode switch, or
   // submit) needs it, so keystrokes do not re-render Markdown or diffs.
@@ -499,9 +501,9 @@ export function PrApprovalForm({
     },
     [persist, mergePendingText],
   );
-  useEffect(() => {
-    if (!disabled) setSubmittingKind(null);
-  }, [disabled]);
+  if (!disabled && submittingKind !== null) {
+    setSubmittingKind(null);
+  }
 
   const safeIndex = Math.min(
     currentIndex,

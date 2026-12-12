@@ -196,10 +196,15 @@ export function ImageLightbox({
     };
   }, []);
 
-  // Reset zoom and re-read natural dimensions when switching images.
-  useLayoutEffect(() => {
+  // Reset zoom and natural dimensions when switching images.
+  const [prevSrc, setPrevSrc] = useState(active?.src);
+  if (prevSrc !== active?.src) {
+    setPrevSrc(active?.src);
     setZoom("fit");
     setDragging(false);
+    setNaturalSize(null);
+  }
+  useLayoutEffect(() => {
     panRef.current = null;
     suppressClickRef.current = false;
     pendingAnchorRef.current = null;
@@ -209,9 +214,9 @@ export function ImageLightbox({
     }
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-      setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
-    } else {
-      setNaturalSize(null);
+      const width = img.naturalWidth;
+      const height = img.naturalHeight;
+      queueMicrotask(() => setNaturalSize({ width, height }));
     }
   }, [active?.src]);
 

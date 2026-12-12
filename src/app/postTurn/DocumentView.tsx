@@ -15,7 +15,6 @@ import {
   Fragment,
   createContext,
   useContext,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -1814,10 +1813,14 @@ function FindingGroupRow({
   sectionSeverity?: FindingSeverity;
   forceOpen: boolean | null;
 }) {
-  const [open, setOpen] = useState(() => group.collapsed === false);
-  useEffect(() => {
+  const [open, setOpen] = useState(() =>
+    forceOpen !== null ? forceOpen : group.collapsed === false,
+  );
+  const [prevForceOpen, setPrevForceOpen] = useState(forceOpen);
+  if (prevForceOpen !== forceOpen) {
+    setPrevForceOpen(forceOpen);
     if (forceOpen !== null) setOpen(forceOpen);
-  }, [forceOpen]);
+  }
 
   const titleText = plainText(group.title);
   const rail = resolveFindingRail(group.items, false, titleText);
@@ -3134,6 +3137,7 @@ function ImagesModule({
   const rootRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLButtonElement | null>(null);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [contentPane, setContentPane] = useState<HTMLElement | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set());
 
   const resolved = mod.items.map((item) => ({
@@ -3146,15 +3150,10 @@ function ImagesModule({
     (entry): entry is typeof entry & { src: string } => entry.src !== null,
   );
   const active = activeIndex !== null ? (viewable[activeIndex] ?? null) : null;
-  const contentPane = active
-    ? (rootRef.current?.closest<HTMLElement>(CONTENT_PANE) ?? null)
-    : null;
 
-  useEffect(() => {
-    if (activeIndex !== null && viewable.length === 0) {
-      setActiveIndex(null);
-    }
-  }, [activeIndex, viewable.length]);
+  if (activeIndex !== null && viewable.length === 0) {
+    setActiveIndex(null);
+  }
 
   const closeLightbox = () => {
     setActiveIndex(null);
@@ -3222,6 +3221,9 @@ function ImagesModule({
                 type="button"
                 onClick={(event) => {
                   returnFocusRef.current = event.currentTarget;
+                  setContentPane(
+                    rootRef.current?.closest<HTMLElement>(CONTENT_PANE) ?? null,
+                  );
                   setActiveIndex(viewIdx >= 0 ? viewIdx : 0);
                 }}
                 className="block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-surface-recessed p-0 text-left transition-colors hover:border-foreground/35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -3839,10 +3841,18 @@ function PullRequestModule({
   const [expanded, setExpanded] = useState(false);
   const contentId = useId();
 
-  useEffect(() => {
+  const [prevPrKey, setPrevPrKey] = useState({
+    url: mod.url,
+    defaultCollapsed,
+  });
+  if (
+    prevPrKey.url !== mod.url ||
+    prevPrKey.defaultCollapsed !== defaultCollapsed
+  ) {
+    setPrevPrKey({ url: mod.url, defaultCollapsed });
     setCollapsed(defaultCollapsed);
     setExpanded(false);
-  }, [mod.url, defaultCollapsed]);
+  }
 
   const parsedBody = mod.body ? parseGitHubMarkdown(mod.body) : [];
   const preview = previewGitHubBlocks(parsedBody);

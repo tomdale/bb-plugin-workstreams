@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   useRealtime,
   useRpc,
@@ -254,7 +254,6 @@ export function Activity({
   const [entries, setEntries] = useState<JournalEntry[] | null>(null);
   const [calls, setCalls] = useState<TraceSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const hadDebug = useRef(false);
   const loader = useMemo(
     () =>
       createActivityLoader(
@@ -291,17 +290,16 @@ export function Activity({
     void load();
     return () => loader.cancel();
   }, [load, loader]);
-  useEffect(() => {
-    if (debug) {
-      hadDebug.current = true;
-      return;
+  const [prevDebug, setPrevDebug] = useState(debug);
+  if (prevDebug !== debug) {
+    setPrevDebug(debug);
+    if (!debug) {
+      setShowCalls(false);
+      setCallKind("");
+      setFailuresOnly(false);
+      if (action === MODEL_CALLS) setAction("");
     }
-    if (!hadDebug.current) return;
-    setShowCalls(false);
-    setCallKind("");
-    setFailuresOnly(false);
-    if (action === MODEL_CALLS) setAction("");
-  }, [debug, action]);
+  }
 
   const clearTraces = async () => {
     setClearing(true);

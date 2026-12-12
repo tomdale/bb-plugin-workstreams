@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../primitives/StatusDot.tsx";
@@ -159,19 +159,22 @@ function ColorPicker({
       pick: () => onChange({ kind: "theme", color }),
     }),
   );
-  const custom: Swatch = {
-    key: "custom",
-    label: "Custom color",
-    fill: choice.kind === "custom" ? choice.color : WHEEL,
-    checked: choice.kind === "custom",
-    pick: () =>
+  const pickCustom = useCallback(
+    () =>
       onChange({
         kind: "custom",
         // Start from the color the token shows now.
         color: currentHex(chip.current, token),
       }),
+    [onChange, token],
+  );
+  const customMeta = {
+    key: "custom",
+    label: "Custom color",
+    fill: choice.kind === "custom" ? choice.color : WHEEL,
+    checked: choice.kind === "custom",
   };
-  const all = [defaults, ...themes, custom];
+  const all = [defaults, ...themes, customMeta];
   const named =
     all.find((option) => option.key === pointed) ??
     all.find((option) => option.checked);
@@ -229,7 +232,16 @@ function ColorPicker({
           <Divider />
           {themes.map(swatch)}
           <Divider />
-          {swatch(custom)}
+          <SwatchOption
+            key={customMeta.key}
+            group={group}
+            option={{ ...customMeta, pick: pickCustom }}
+            onPoint={(pointing) =>
+              setPointed((was) =>
+                pointing ? customMeta.key : was === customMeta.key ? null : was,
+              )
+            }
+          />
         </div>
         {choice.kind === "custom" ? (
           <CustomColorFields
@@ -326,11 +338,13 @@ function CustomColorFields({
 }) {
   const [draft, setDraft] = useState(value);
   const [text, setText] = useState(value);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
     setDraft(value);
     setText(value);
-  }, [value]);
+  }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);

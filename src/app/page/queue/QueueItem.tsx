@@ -120,16 +120,20 @@ export function CardStack({
   stage: Ref<HTMLDivElement>;
 }) {
   // Cards keep their place in the DOM so moving one never reorders the others.
-  const order = useRef<string[]>([]);
+  const [order, setOrder] = useState<string[]>([]);
   const keys = new Set(cards.map((card) => card.key));
-  order.current = [
-    ...order.current.filter((key) => keys.has(key)),
-    ...cards
-      .map((card) => card.key)
-      .filter((key) => !order.current.includes(key)),
+  const nextOrder = [
+    ...order.filter((key) => keys.has(key)),
+    ...cards.map((card) => card.key).filter((key) => !order.includes(key)),
   ];
+  if (
+    nextOrder.length !== order.length ||
+    nextOrder.some((key, i) => key !== order[i])
+  ) {
+    setOrder(nextOrder);
+  }
   const stable = [...cards].sort(
-    (a, b) => order.current.indexOf(a.key) - order.current.indexOf(b.key),
+    (a, b) => nextOrder.indexOf(a.key) - nextOrder.indexOf(b.key),
   );
   return (
     <div ref={stage} data-queue-part="stack" className="ws-stage">

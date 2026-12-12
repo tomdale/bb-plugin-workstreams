@@ -246,14 +246,16 @@ const WIDE_ROW_CLASS =
 /** Whole seconds until a waiting recap's status check; 0 once due or cancelled. */
 export function useWaitingCountdown(recap: Recap, cancelled: boolean) {
   const [now, setNow] = useState(Date.now);
+  const countdownKey = `${recap.id}:${recap.at}:${recap.timeout ?? ""}:${recap.state}:${cancelled}`;
+  const [prevKey, setPrevKey] = useState(countdownKey);
+  if (prevKey !== countdownKey) {
+    setPrevKey(countdownKey);
+    if (recap.state === "waiting" && !cancelled) setNow(Date.now());
+  }
   useEffect(() => {
     if (recap.state !== "waiting" || cancelled) return;
     const due = recap.at + (recap.timeout ?? 0) * 1000;
-    if (due <= Date.now()) {
-      setNow(Date.now());
-      return;
-    }
-    setNow(Date.now());
+    if (due <= Date.now()) return;
     const timer = setInterval(() => {
       const current = Date.now();
       setNow(current);
@@ -1047,13 +1049,15 @@ function useRecap(threadId: string | null) {
   // dismiss and restore, and the snapshot is not consulted again.
   const snapshot = useSnapshotRecap(threadId);
   const [answered, setState] = useState<RecapResponse | null>(null);
-  const state = answered ?? snapshot ?? EMPTY;
+  const state = threadId ? (answered ?? snapshot ?? EMPTY) : EMPTY;
   const shownState = useRef(state);
-  shownState.current = state;
+  useLayoutEffect(() => {
+    shownState.current = state;
+  });
   const version = useRef(0);
   const load = useCallback(() => {
     const current = ++version.current;
-    if (!threadId) return setState(EMPTY);
+    if (!threadId) return;
     void rpc
       .call("recap_get", { threadId })
       .then((next) => {
@@ -1266,11 +1270,9 @@ function ShiftKey() {
  */
 function useShiftHeld(active: boolean) {
   const [held, setHeld] = useState(false);
+  if (!active && held) setHeld(false);
   useEffect(() => {
-    if (!active) {
-      setHeld(false);
-      return;
-    }
+    if (!active) return;
     // Watched on the window, which the menu's trapped focus only helps: Shift
     // pressed before the menu opens, or while a row has focus, both count.
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1837,19 +1839,14 @@ function useScrollBelow(
   active: boolean,
 ): boolean {
   const [below, setBelow] = useState(false);
+  if (!active && below) setBelow(false);
   useEffect(() => {
-    if (!active) {
-      setBelow(false);
-      return;
-    }
+    if (!active) return;
     const slot = slotRef.current;
     const footer = slot?.closest("[data-scroll-footer]");
     const content = footer?.parentElement;
     const scroller = content?.parentElement;
-    if (!scroller || !(scroller instanceof HTMLElement)) {
-      setBelow(false);
-      return;
-    }
+    if (!scroller || !(scroller instanceof HTMLElement)) return;
     const update = () => {
       const next =
         scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 2;
@@ -1946,7 +1943,9 @@ export function RecapCard() {
   const composer = useComposer();
   const { scope, isEmpty, attachmentCount, isRunning, isSubmitting } = composer;
   const composerRef = useRef(composer);
-  composerRef.current = composer;
+  useLayoutEffect(() => {
+    composerRef.current = composer;
+  });
   const composeNext = useCallback((message: string) => {
     composerRef.current.insert(message, { at: "end" });
     composerRef.current.focus();
@@ -1991,15 +1990,22 @@ export function RecapCard() {
     Boolean(hasEnhancedResponse),
   );
   const markerRef = useRef<HTMLDivElement>(null);
+  const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);
+  const setMarker = useCallback((el: HTMLDivElement | null) => {
+    markerRef.current = el;
+    const next = el?.closest<HTMLElement>(".thread-scrollbar") ?? null;
+    setScrollRoot((prev) => (prev === next ? prev : next));
+  }, []);
   const arriving = useArrivingEnhancedResponse(
     threadId,
     visibleRecap?.turnId ?? null,
-    markerRef.current?.closest(".thread-scrollbar") ?? null,
+    scrollRoot,
   );
-  const wasArriving = useRef(false);
-  useLayoutEffect(() => {
-    wasArriving.current = arriving;
-  }, [arriving]);
+  const [prevArriving, setPrevArriving] = useState(arriving);
+  const wasArriving = prevArriving;
+  if (prevArriving !== arriving) {
+    setPrevArriving(arriving);
+  }
   const isCrown = Boolean(
     visibleRecap &&
     visibleRecap.state !== "waiting" &&
@@ -2008,7 +2014,9 @@ export function RecapCard() {
   );
   const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
   const archiveAction = useRef(archive.archive);
-  archiveAction.current = archive.archive;
+  useLayoutEffect(() => {
+    archiveAction.current = archive.archive;
+  });
   const onArchive = useCallback(() => {
     void archiveAction.current();
   }, []);
@@ -2034,10 +2042,7 @@ export function RecapCard() {
   // height it starts at (nothing, or what a hold had left) so the thread
   // makes room gradually, while the card fades in.
   const [entrance, setEntrance] = useState<{ from: number } | null>(null);
-  const mountedAt = useRef<number | null>(null);
-  useEffect(() => {
-    mountedAt.current = performance.now();
-  }, []);
+  const [mountedAt] = useState(() => performance.now());
 
   // BB exposes no inline-editor flag on the composer view; its frame marker is
   // the only signal. A composer keeps the frame it mounted in, so one look at
@@ -2135,8 +2140,7 @@ export function RecapCard() {
       if (
         !hold &&
         !arriving &&
-        mountedAt.current !== null &&
-        performance.now() - mountedAt.current > ENTRANCE_AFTER_MS
+        performance.now() - mountedAt > ENTRANCE_AFTER_MS
       )
         setEntrance({ from: 0 });
     }
@@ -2145,30 +2149,33 @@ export function RecapCard() {
       // The hold's slot is still in the DOM until this render commits, and it
       // may have given back some of its space by now.
       setEntrance({
+        // eslint-disable-next-line react/refs
         from: slotRef.current?.getBoundingClientRect().height ?? 0,
       });
     }
   } else if (shown) {
     setShown(false);
+    // Read the last committed frame and live slot height before unmount so the held slot prevents scroll clamping.
+    // eslint-disable-next-line react/refs
+    const priorFrame = lastFrame.current;
     if (
       !inlineEditor &&
-      lastFrame.current &&
-      !(wasArriving.current && isCrown && !crownHasContent)
+      priorFrame &&
+      !(wasArriving && isCrown && !crownHasContent)
     ) {
+      // eslint-disable-next-line react/refs
       const height = shownHeight.current?.height() ?? 0;
       if (height > 0)
         setHold({
           id: ++holdCount,
           height,
-          ghost: lastFrame.current,
+          ghost: priorFrame,
         });
     }
   }
 
   useHold(hold, slotRef, ghostRef, setHold);
 
-  // What a hold keeps: the card as last committed, and its slot's height
-  // including the card's margin.
   useLayoutEffect(() => {
     if (frame) lastFrame.current = frame;
   });
@@ -2190,14 +2197,14 @@ export function RecapCard() {
     return followResizes(card, body);
   }, [shown, arriving, isCrown]);
 
+  if (entrance && arriving) {
+    setEntrance(null);
+  }
+
   useLayoutEffect(() => {
     const card = cardRef.current;
     const slot = slotRef.current;
-    if (!entrance || !card || !slot) return;
-    if (arriving) {
-      setEntrance(null);
-      return;
-    }
+    if (!entrance || arriving || !card || !slot) return;
     const grow = growSlot(slot, entrance.from);
     const enter = animateCardIn(card);
     void Promise.all([enter.finished, grow.finished]).then(() =>
@@ -2219,7 +2226,7 @@ export function RecapCard() {
   );
   return (
     <CommitScopeProvider environmentId={environmentId} openCommit={openCommit}>
-      <div ref={markerRef} className="contents">
+      <div ref={setMarker} className="contents">
         {frame ? (
           // flow-root keeps the card's bottom margin inside the measured slot.
           <div

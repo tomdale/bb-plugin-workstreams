@@ -72,7 +72,7 @@ export function useUsageReport(rpc: Rpc) {
     request.current++;
   }, []);
   useEffect(() => {
-    void load();
+    void Promise.resolve().then(() => load());
     const timer = setInterval(() => void load(), REPORT_REFRESH_MS);
     return () => {
       clearInterval(timer);

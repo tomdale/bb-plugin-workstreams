@@ -106,45 +106,52 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
 
-  const load = useCallback((): Promise<void> => {
-    if (active.current) {
-      trailing.current = true;
-      return active.current;
-    }
-    const request = ++generation.current;
-    const running = (async () => {
-      try {
-        const next = await rpc.call("threadActivity", { threadId });
-        if (request !== generation.current) return;
-        setResult((previous) => shareJson(previous, next));
-        setError(null);
-      } catch (cause) {
-        if (request === generation.current)
-          setError(cause instanceof Error ? cause.message : String(cause));
+  const load = useCallback(
+    function load(): Promise<void> {
+      if (active.current) {
+        trailing.current = true;
+        return active.current;
       }
-    })();
-    active.current = running;
-    void running.then(() => {
-      if (active.current !== running) return;
-      active.current = null;
-      if (!trailing.current) return;
-      trailing.current = false;
-      void load();
-    });
-    return running;
-  }, [rpc, threadId]);
+      const request = ++generation.current;
+      const running = (async () => {
+        try {
+          const next = await rpc.call("threadActivity", { threadId });
+          if (request !== generation.current) return;
+          setResult((previous) => shareJson(previous, next));
+          setError(null);
+        } catch (cause) {
+          if (request === generation.current)
+            setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      })();
+      active.current = running;
+      void running.then(() => {
+        if (active.current !== running) return;
+        active.current = null;
+        if (!trailing.current) return;
+        trailing.current = false;
+        void load();
+      });
+      return running;
+    },
+    [rpc, threadId],
+  );
 
   const resetPending = useCallback(() => {
     generation.current++;
     active.current = null;
     trailing.current = false;
   }, []);
-  useEffect(() => {
+  const [prevThreadId, setPrevThreadId] = useState(threadId);
+  if (prevThreadId !== threadId) {
+    setPrevThreadId(threadId);
     setResult(null);
     setError(null);
     setExpanded(false);
     setShowAll(false);
-    void load();
+  }
+  useEffect(() => {
+    void Promise.resolve().then(() => load());
     return resetPending;
   }, [load, resetPending]);
 

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { OTHER_ID, type Group } from "../../domain/project.ts";
@@ -68,9 +68,9 @@ export function WorkstreamGroups({
   const [showLower, setShowLower] = useState(false);
   // Without a focused workstream there is no toggle, and the next time one
   // is focused the rest start hidden again.
-  useEffect(() => {
-    if (!plan.tiered) setShowLower(false);
-  }, [plan.tiered]);
+  if (!plan.tiered && showLower) {
+    setShowLower(false);
+  }
   const lowerShown = !plan.tiered || showLower;
   const visibleGroups = [
     ...plan.focused,

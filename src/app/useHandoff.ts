@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, useRef } from "react";
+import { useLayoutEffect, useReducer, useState } from "react";
 import { Handoff, type HandoffConfig } from "./headingHandoff.ts";
 
 /** The longest a frame counts for, so a stalled tab does not jump the springs. */
@@ -17,23 +17,25 @@ export function useHandoff(
   resetKey: unknown,
   enabled: boolean,
 ): number {
-  const driver = useRef<Handoff | null>(null);
-  const started = useRef<{
+  const [handoff] = useState(() => new Handoff(config));
+  const [started, setStarted] = useState<{
     key: unknown;
     drive: HandoffConfig["drive"];
   } | null>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const handoff = (driver.current ??= new Handoff(config));
   if (enabled) {
     handoff.configure(config);
-    const begun = started.current;
-    if (!begun || begun.key !== resetKey || begun.drive !== config.drive) {
-      started.current = { key: resetKey, drive: config.drive };
+    if (
+      !started ||
+      started.key !== resetKey ||
+      started.drive !== config.drive
+    ) {
+      setStarted({ key: resetKey, drive: config.drive });
       handoff.reset(s);
     }
     handoff.scroll(s);
-  } else {
-    started.current = null;
+  } else if (started !== null) {
+    setStarted(null);
   }
   const progress = handoff.progress;
 

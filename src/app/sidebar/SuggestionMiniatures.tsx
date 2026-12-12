@@ -283,6 +283,7 @@ export function SuggestionMiniatures({
   });
   const [active, setActive] = useState<number | null>(null);
   const [cardHeight, setCardHeight] = useState(0);
+  const [wrapHeight, setWrapHeight] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
   const flowStyles = useMemo(
     () => model.flows.map((flow) => workstreamColorStyle(flow.color)),
@@ -327,6 +328,7 @@ export function SuggestionMiniatures({
   const flow = shown === null ? null : (model.flows[shown] ?? null);
   useLayoutEffect(() => {
     setCardHeight(card.current?.offsetHeight ?? 0);
+    setWrapHeight(wrap.current?.clientHeight ?? 0);
   }, [shown, model]);
   const cardTop =
     flow && geometry.centers[flow.index] !== undefined
@@ -334,7 +336,7 @@ export function SuggestionMiniatures({
           0,
           Math.min(
             geometry.centers[flow.index]! - scrollTop - cardHeight / 2,
-            (wrap.current?.clientHeight ?? 0) - cardHeight,
+            wrapHeight - cardHeight,
           ),
         )
       : 0;

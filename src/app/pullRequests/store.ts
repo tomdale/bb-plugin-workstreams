@@ -6,7 +6,7 @@
  * reader, untouched; a changed one replaces only the pull requests that moved,
  * so a list re-renders for its own rows, not for the whole sidebar.
  */
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   useRealtime,
   useRealtimeConnectionState,
@@ -157,23 +157,21 @@ export function usePullRequestSelector<T>(
   inputs = "",
 ): T {
   const store = useStore();
-  const selectRef = useRef(select);
-  selectRef.current = select;
   const last = useRef<{
     state: PullRequestsState;
     inputs: string;
     value: T;
   } | null>(null);
-  const snapshot = useCallback(() => {
+  const snapshot = () => {
     const state = store.snapshot();
     const previous = last.current;
     if (previous && previous.state === state && previous.inputs === inputs)
       return previous.value;
-    const next = selectRef.current(state);
+    const next = select(state);
     const value = previous ? shareJson(previous.value, next) : next;
     last.current = { state, inputs, value };
     return value;
-  }, [store, inputs]);
+  };
   return useSyncExternalStore(store.subscribe, snapshot, snapshot);
 }
 

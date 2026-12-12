@@ -87,7 +87,9 @@ export function useArchiveOffer(
   // changed (for example, a child or lifecycle dependent settled), when the
   // plugin server restarts, or when the realtime link reconnects.
   const offeredRef = useRef(offered);
-  offeredRef.current = offered;
+  useEffect(() => {
+    offeredRef.current = offered;
+  });
   useRealtime(archiveChannel(threadId ?? ""), () => {
     if (threadId && offeredRef.current) setRevision((n) => n + 1);
   });
@@ -108,9 +110,12 @@ export function useArchiveOffer(
       setRevision((n) => n + 1);
   }, [connection, threadId]);
 
-  useEffect(() => {
+  const offerKey = `${offered}:${threadId}:${recapId ?? ""}`;
+  const [prevOfferKey, setPrevOfferKey] = useState(offerKey);
+  if (prevOfferKey !== offerKey) {
+    setPrevOfferKey(offerKey);
     setEligible(null);
-  }, [offered, threadId, recapId]);
+  }
 
   useEffect(() => {
     let canceled = false;
@@ -147,7 +152,11 @@ export function useArchiveOffer(
     thread?.isArchived,
     revision,
   ]);
-  useEffect(() => setError(null), [recapId]);
+  const [prevRecapId, setPrevRecapId] = useState(recapId);
+  if (prevRecapId !== recapId) {
+    setPrevRecapId(recapId);
+    setError(null);
+  }
 
   const visible = offered && eligible === recapId;
   const archive = async () => {

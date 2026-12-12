@@ -6,7 +6,7 @@
  * on mount/unmount. Workstreams renders no Read Aloud controls when the bridge
  * is absent and reacts live when Read Aloud loads, reloads, or stops.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 export const READ_ALOUD_BRIDGE_KEY = Symbol.for("bb.readAloud.v1");
 export const READ_ALOUD_BRIDGE_EVENT = "bb:read-aloud-bridge";
@@ -61,40 +61,36 @@ function statusForMessage(
     : null;
 }
 
+function subscribeReadAloud(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  let unsubscribeBridge = readBridge()?.subscribe(onStoreChange);
+  const onBridgeEvent = () => {
+    unsubscribeBridge?.();
+    unsubscribeBridge = readBridge()?.subscribe(onStoreChange);
+    onStoreChange();
+  };
+  window.addEventListener(READ_ALOUD_BRIDGE_EVENT, onBridgeEvent);
+  return () => {
+    unsubscribeBridge?.();
+    window.removeEventListener(READ_ALOUD_BRIDGE_EVENT, onBridgeEvent);
+  };
+}
+
 export function useReadAloud(messageId: string): {
   available: boolean;
   status: ReadAloudPlaybackState;
   toggle: (threadId: string, text: string) => void;
 } {
-  const [bridge, setBridge] = useState<ReadAloudBridge | null>(() =>
-    readBridge(),
+  const available = useSyncExternalStore(
+    subscribeReadAloud,
+    () => readBridge() !== null,
+    () => false,
   );
-  const [status, setStatus] = useState<ReadAloudPlaybackState>(() =>
-    statusForMessage(readBridge()?.getState(), messageId),
+  const status = useSyncExternalStore(
+    subscribeReadAloud,
+    () => statusForMessage(readBridge()?.getState(), messageId),
+    () => null,
   );
-
-  useEffect(() => {
-    const syncBridge = () => {
-      const next = readBridge();
-      setBridge(next);
-      setStatus(statusForMessage(next?.getState(), messageId));
-    };
-    syncBridge();
-    window.addEventListener(READ_ALOUD_BRIDGE_EVENT, syncBridge);
-    return () =>
-      window.removeEventListener(READ_ALOUD_BRIDGE_EVENT, syncBridge);
-  }, [messageId]);
-
-  useEffect(() => {
-    if (!bridge) {
-      setStatus(null);
-      return;
-    }
-    setStatus(statusForMessage(bridge.getState(), messageId));
-    return bridge.subscribe((next) => {
-      setStatus(statusForMessage(next, messageId));
-    });
-  }, [bridge, messageId]);
 
   const toggle = useCallback(
     (threadId: string, text: string) => {
@@ -105,5 +101,5 @@ export function useReadAloud(messageId: string): {
     [messageId],
   );
 
-  return { available: bridge !== null, status, toggle };
+  return { available, status, toggle };
 }

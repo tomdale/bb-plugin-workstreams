@@ -23,8 +23,8 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useReducer,
   useRef,
+  useState,
   type RefObject,
 } from "react";
 
@@ -737,6 +737,24 @@ export type SpringListOptions<T> = {
  * Under reduced motion, and without Web Animations (tests), every change
  * applies at once: nothing waits, moves, or fades.
  */
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
+}
+
+function samePresence<T>(
+  a: readonly PresenceEntry<T>[] | null,
+  b: readonly PresenceEntry<T>[],
+): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]!.key !== b[i]!.key || a[i]!.phase !== b[i]!.phase) return false;
+  }
+  return true;
+}
+
 export function useSpringList<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
@@ -749,10 +767,9 @@ export function useSpringList<T>(
   const enterDelayMs = options.enterDelayMs ?? UP_NEXT_MOTION.enterDelayMs;
   const keys = items.map(keyOf);
   const signature = keys.join("\n");
-  const shown = useRef<ShownSlots<T> | null>(null);
+  const [shown, setShown] = useState<ShownSlots<T> | null>(null);
   const latest = useRef<ShownSlots<T> | null>(null);
-  const immediate = useRef(options.immediate);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [prevImmediate, setPrevImmediate] = useState(options.immediate);
 
   const byKey = new Map(items.map((item) => [keyOf(item), item]));
   const live: ShownSlots<T> = {
@@ -761,14 +778,23 @@ export function useSpringList<T>(
     signature,
     trimmed,
   };
-  let display = shown.current;
+  let display = shown;
   if (
     display === null ||
     !animate ||
     burstMs <= 0 ||
-    options.immediate !== immediate.current
+    options.immediate !== prevImmediate
   )
     display = live;
+  if (prevImmediate !== options.immediate) setPrevImmediate(options.immediate);
+  if (
+    display !== shown &&
+    (shown === null ||
+      display.signature !== shown.signature ||
+      !sameSet(display.trimmed, shown.trimmed))
+  ) {
+    setShown(display);
+  }
   const displayItems = display.keys.flatMap((key) => {
     const held = display.items.get(key);
     const item =
@@ -778,40 +804,46 @@ export function useSpringList<T>(
     return item === undefined ? [] : [item];
   });
 
-  const committed = useRef<PresenceEntry<T>[] | null>(null);
+  const [committed, setCommitted] = useState<PresenceEntry<T>[] | null>(null);
   const presence = mergePresence(
-    committed.current ?? [],
+    committed ?? [],
     displayItems,
     keyOf,
-    animate && committed.current !== null,
+    animate && committed !== null,
   );
+  if (!samePresence(committed, presence)) {
+    setCommitted(presence);
+  }
 
-  const springs = useRef<SlotSprings | null>(null);
-  if (springs.current === null)
-    springs.current = new SlotSprings(
-      (closedKeys) => {
-        const gone = new Set(closedKeys);
-        committed.current = (committed.current ?? []).filter(
-          (entry) => entry.phase !== "leave" || !gone.has(entry.key),
-        );
-        redraw();
-      },
-      {
-        responseMs,
-        burstMs,
-        enterDelayMs,
-        enterMs: UP_NEXT_MOTION.enterMs,
-        leaveMs: UP_NEXT_MOTION.leaveMs,
-        scheduler: springScheduler,
-      },
-    );
-  const engine = springs.current;
-  const refs = useRef(new Map<string, (element: HTMLElement | null) => void>());
+  const [engine] = useState(
+    () =>
+      new SlotSprings(
+        (closedKeys) => {
+          const gone = new Set(closedKeys);
+          setCommitted((prev) =>
+            (prev ?? []).filter(
+              (entry) => entry.phase !== "leave" || !gone.has(entry.key),
+            ),
+          );
+        },
+        {
+          responseMs,
+          burstMs,
+          enterDelayMs,
+          enterMs: UP_NEXT_MOTION.enterMs,
+          leaveMs: UP_NEXT_MOTION.leaveMs,
+          scheduler: springScheduler,
+        },
+      ),
+  );
+  const [refMap] = useState(
+    () => new Map<string, (element: HTMLElement | null) => void>(),
+  );
   const refFor = (key: string) => {
-    let ref = refs.current.get(key);
+    let ref = refMap.get(key);
     if (!ref) {
       ref = (element) => engine.attach(key, element);
-      refs.current.set(key, ref);
+      refMap.set(key, ref);
     }
     return ref;
   };
@@ -823,13 +855,10 @@ export function useSpringList<T>(
     present: number;
   } | null>(null);
   useLayoutEffect(() => {
-    shown.current = display;
     latest.current = live;
-    immediate.current = options.immediate;
-    committed.current = presence;
-    for (const key of refs.current.keys())
+    for (const key of refMap.keys())
       if (!byKey.has(key) && !presence.some((entry) => entry.key === key))
-        refs.current.delete(key);
+        refMap.delete(key);
     if (!animate) {
       arranged.current = null;
       return;
@@ -878,12 +907,14 @@ export function useSpringList<T>(
   } | null>(null);
   const settledAt = useRef<number>(Number.NEGATIVE_INFINITY);
   const settleKey = useRef(options.settleKey);
-  if (settleKey.current !== options.settleKey) {
-    settleKey.current = options.settleKey;
-    settledAt.current = performance.now();
-  }
   const holdUntil = useRef(options.holdUntil);
-  holdUntil.current = options.holdUntil;
+  useLayoutEffect(() => {
+    if (settleKey.current !== options.settleKey) {
+      settleKey.current = options.settleKey;
+      settledAt.current = performance.now();
+    }
+    holdUntil.current = options.holdUntil;
+  });
   useEffect(() => {
     if (display.signature === signature) {
       if (timer.current) clearTimeout(timer.current.id);
@@ -903,8 +934,7 @@ export function useSpringList<T>(
         return;
       }
       timer.current = null;
-      shown.current = latest.current;
-      redraw();
+      setShown(latest.current);
     };
     timer.current = {
       signature,
@@ -1265,32 +1295,31 @@ export function useSpringCollapse(
   const animate = options.animate ?? true;
   const gap = options.gap ?? 0;
   const responseMs = options.responseMs ?? SIDEBAR_SPRING.collapseResponseMs;
-  const committed = useRef<FoldState | null>(null);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-
-  const state = foldState(
-    committed.current ?? { render: open, phase: "idle", open },
+  const [state, setState] = useState<FoldState>(() => ({
+    render: open,
+    phase: "idle",
     open,
-    animate && committed.current !== null && canAnimate(),
+  }));
+  const nextState = foldState(state, open, animate && canAnimate());
+  if (
+    nextState.render !== state.render ||
+    nextState.phase !== state.phase ||
+    nextState.open !== state.open
+  ) {
+    setState(nextState);
+  }
+
+  const [engine] = useState(
+    () =>
+      new CollapseSpring(
+        () => setState((prev) => settleFold(prev)),
+        responseMs,
+        springScheduler,
+      ),
   );
 
-  const engineRef = useRef<CollapseSpring | null>(null);
-  if (engineRef.current === null) {
-    engineRef.current = new CollapseSpring(
-      () => {
-        if (!committed.current) return;
-        committed.current = settleFold(committed.current);
-        redraw();
-      },
-      responseMs,
-      springScheduler,
-    );
-  }
-  const engine = engineRef.current;
-
   useLayoutEffect(() => {
-    committed.current = state;
-    engine.transition(state.phase, gap, performance.now());
+    engine.transition(nextState.phase, gap, performance.now());
   });
 
   useEffect(() => () => engine.destroy(), [engine]);
@@ -1302,7 +1331,7 @@ export function useSpringCollapse(
     [engine],
   );
 
-  return { ...state, ref };
+  return { ...nextState, ref };
 }
 
 /** Alias for fold call sites (`WorkstreamGroup`, `Bands`). */
@@ -1419,10 +1448,7 @@ export function useSpringMarginTop(
   ref: RefObject<HTMLElement | null>,
   marginTop: number,
 ): void {
-  const engineRef = useRef<MarginTopSpring | null>(null);
-  if (engineRef.current === null)
-    engineRef.current = new MarginTopSpring(springScheduler);
-  const engine = engineRef.current;
+  const [engine] = useState(() => new MarginTopSpring(springScheduler));
 
   useLayoutEffect(() => {
     engine.sync(ref.current, marginTop, canAnimate());
@@ -1525,10 +1551,7 @@ export function useSpringFlip(
 ): (moved?: string) => void {
   const before = useRef<Map<string, number> | null>(null);
   const movedKey = useRef<string | undefined>(undefined);
-  const engineRef = useRef<FlipSprings | null>(null);
-  if (engineRef.current === null)
-    engineRef.current = new FlipSprings(springScheduler);
-  const engine = engineRef.current;
+  const [engine] = useState(() => new FlipSprings(springScheduler));
 
   useEffect(() => () => engine.destroy(), [engine]);
 

@@ -138,30 +138,44 @@ function Key({ children, filled }: { children: string; filled?: boolean }) {
  * Slides the highlight to the selected row, and sets it in place at once
  * when the row only moved because the list did (a resize, a decision above).
  */
+function positionHighlight(
+  listEl: HTMLElement | null,
+  el: HTMLElement | null,
+  selected: string | null,
+  animate: boolean,
+  still: boolean,
+): void {
+  if (!el) return;
+  const row = [
+    ...(listEl?.querySelectorAll<HTMLElement>("[data-pick]") ?? []),
+  ].find((candidate) => candidate.dataset.pick === selected);
+  if (!row) {
+    el.style.opacity = "0";
+    return;
+  }
+  el.style.transition = animate && !still ? "" : "none";
+  el.style.opacity = "1";
+  el.style.top = `${row.offsetTop}px`;
+  el.style.height = `${row.offsetHeight}px`;
+}
+
 function useSlidingHighlight(
-  list: RefObject<HTMLElement | null>,
-  highlight: RefObject<HTMLElement | null>,
+  listRef: RefObject<HTMLElement | null>,
+  highlightRef: RefObject<HTMLElement | null>,
   selected: string | null,
 ) {
   const still = usePrefersReducedMotion();
   const last = useRef<string | null | undefined>(undefined);
   const place = useCallback(
-    (animate: boolean) => {
-      const el = highlight.current;
-      if (!el) return;
-      const row = [
-        ...(list.current?.querySelectorAll<HTMLElement>("[data-pick]") ?? []),
-      ].find((candidate) => candidate.dataset.pick === selected);
-      if (!row) {
-        el.style.opacity = "0";
-        return;
-      }
-      el.style.transition = animate && !still ? "" : "none";
-      el.style.opacity = "1";
-      el.style.top = `${row.offsetTop}px`;
-      el.style.height = `${row.offsetHeight}px`;
-    },
-    [list, highlight, selected, still],
+    (animate: boolean) =>
+      positionHighlight(
+        listRef.current,
+        highlightRef.current,
+        selected,
+        animate,
+        still,
+      ),
+    [listRef, highlightRef, selected, still],
   );
   // Every render: a row can move with no change of selection.
   useLayoutEffect(() => {
@@ -169,19 +183,19 @@ function useSlidingHighlight(
     last.current = selected;
   });
   useEffect(() => {
-    const el = list.current;
+    const el = listRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => place(false));
     watch.observe(el);
     return () => watch.disconnect();
-  }, [list, place]);
+  }, [listRef, place]);
 }
 
 export function SuggestionsReview({
   rpc,
   feed,
   sidebar,
-  focusInitial,
+  focusInitial: focusInitialRef,
   onClose,
   onOpenOrganize,
 }: {
@@ -213,10 +227,10 @@ export function SuggestionsReview({
     `review-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
   );
   /** The live receipts, oldest first; U undoes the last. */
-  const receipts = useRef<string[]>([]);
-  const kept = useRef<string[]>([]);
+  const [receipts, setReceipts] = useState<string[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
   /** Every suggestion offered here, so one that goes can stay as a line. */
-  const seen = useRef(new Map<string, string>());
+  const [seen, setSeen] = useState<Map<string, string>>(() => new Map());
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -251,15 +265,28 @@ export function SuggestionsReview({
   const ready = pending.filter((s) => !s.problem && s.change);
   const blocked = pending.filter((s) => Boolean(s.problem) || !s.change);
   const readyById = new Map(ready.map((s) => [s.id, s] as const));
-  for (const s of ready) seen.current.set(s.id, s.headline);
-  kept.current = keepOrder(kept.current, [
+  let activeSeen = seen;
+  for (const s of ready) {
+    if (activeSeen.get(s.id) !== s.headline) {
+      if (activeSeen === seen) activeSeen = new Map(seen);
+      activeSeen.set(s.id, s.headline);
+    }
+  }
+  if (activeSeen !== seen) setSeen(activeSeen);
+  const nextKept = keepOrder(kept, [
     ...[...ready].sort((a, b) => weight(b) - weight(a)).map((s) => s.id),
     ...decided.keys(),
-    ...[...seen.current.keys()].filter(
+    ...[...activeSeen.keys()].filter(
       (id) => !readyById.has(id) && !decided.has(id) && !dismissed.has(id),
     ),
   ]);
-  const items: Item[] = kept.current.flatMap((id): Item[] => {
+  if (
+    nextKept.length !== kept.length ||
+    nextKept.some((id, i) => id !== kept[i])
+  ) {
+    setKept(nextKept);
+  }
+  const items: Item[] = nextKept.flatMap((id): Item[] => {
     const done = decided.get(id);
     if (done) return [{ id, kind: "decided", decided: done }];
     const suggestion = readyById.get(id);
@@ -268,7 +295,7 @@ export function SuggestionsReview({
       {
         id,
         kind: "outdated",
-        headline: seen.current.get(id) ?? "",
+        headline: activeSeen.get(id) ?? "",
         problem: allById.get(id)?.problem ?? null,
       },
     ];
@@ -282,7 +309,7 @@ export function SuggestionsReview({
     items.find((item) => item.kind === "outdated") ??
     null;
   const selectedId = current?.id ?? null;
-  const live = receipts.current.filter((id) => decided.get(id)?.live);
+  const live = receipts.filter((id) => decided.get(id)?.live);
   const latestReceipt = live.at(-1);
 
   useSlidingHighlight(list, highlight, selectedId);
@@ -307,8 +334,10 @@ export function SuggestionsReview({
     [base, delta],
   );
 
-  const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = selectedId;
+  const selectedIdRef = useRef<string | null>(selectedId);
+  useLayoutEffect(() => {
+    selectedIdRef.current = selectedId;
+  });
   /** Focus goes to the selected suggestion, or the drop-down on a compact viewport. */
   const focusSelected = useCallback(() => {
     requestAnimationFrame(() => {
@@ -320,7 +349,9 @@ export function SuggestionsReview({
       });
     });
   }, []);
-  focusInitial.current = focusSelected;
+  useLayoutEffect(() => {
+    focusInitialRef.current = focusSelected;
+  }, [focusInitialRef, focusSelected]);
   const initialFocused = useRef(false);
   useEffect(() => {
     if (!selectedId || initialFocused.current) return;
@@ -333,7 +364,7 @@ export function SuggestionsReview({
       clearTimeout(timers.current.get(id));
       timers.current.delete(id);
     }
-    receipts.current = receipts.current.filter((id) => !ids.includes(id));
+    setReceipts((prev) => prev.filter((id) => !ids.includes(id)));
     setDecided((was) => {
       const next = new Map(was);
       for (const id of ids) next.delete(id);
@@ -346,7 +377,7 @@ export function SuggestionsReview({
       id,
       setTimeout(() => {
         timers.current.delete(id);
-        receipts.current = receipts.current.filter((other) => other !== id);
+        setReceipts((prev) => prev.filter((other) => other !== id));
         setDecided((was) => {
           const entry = was.get(id);
           return entry ? new Map(was).set(id, { ...entry, live: false }) : was;
@@ -397,7 +428,7 @@ export function SuggestionsReview({
         return next;
       });
       for (const s of applied) {
-        receipts.current = [...receipts.current, s.id];
+        setReceipts((prev) => [...prev, s.id]);
         settle(s.id);
       }
       setAnnouncement(
@@ -508,7 +539,9 @@ export function SuggestionsReview({
   // The modal holds focus, so the keys are the document's while it is open;
   // the handler it calls is the latest render's.
   const keys = useRef(onKeyDown);
-  keys.current = onKeyDown;
+  useEffect(() => {
+    keys.current = onKeyDown;
+  });
   useEffect(() => {
     const listen = (event: KeyboardEvent) => keys.current(event);
     document.addEventListener("keydown", listen);
@@ -609,7 +642,12 @@ export function SuggestionsReview({
   });
 
   const dismissOutdated = (id: string) => {
-    seen.current.delete(id);
+    setSeen((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
     setDismissed((was) => new Set(was).add(id));
     if (open.length > 0) {
       setSelected(open[0]!.id);
@@ -631,7 +669,11 @@ export function SuggestionsReview({
         decision: "decline",
       });
       setState(result.state);
-      for (const id of result.applied) seen.current.delete(id);
+      setSeen((prev) => {
+        const next = new Map(prev);
+        for (const id of result.applied) next.delete(id);
+        return next;
+      });
       setDismissed((was) => {
         const next = new Set(was);
         for (const id of result.applied) next.add(id);

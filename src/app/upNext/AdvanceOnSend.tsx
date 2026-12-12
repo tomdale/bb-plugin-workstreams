@@ -99,7 +99,9 @@ export function AdvanceOnSend() {
     prefs ? prefs.upNext.advanceOnSend : null,
   );
   const activeRef = useRef(active);
-  activeRef.current = active;
+  useEffect(() => {
+    activeRef.current = active;
+  });
 
   useEffect(() => {
     if (!showToggle) return;
@@ -125,16 +127,12 @@ function AdvanceOnSendActive(): null {
   );
 
   const routeRef = useRef(threadId);
-  routeRef.current = threadId;
   const hasSidebarDraftRef = useRef(hasUnsubmittedDraft);
-  hasSidebarDraftRef.current = hasUnsubmittedDraft;
   const hasUnsentDraft = (targetThreadId: string): boolean =>
     (routeRef.current === targetThreadId && hasSidebarDraftRef.current) ||
     hasThreadComposerDraft(targetThreadId);
   const readUpNextRef = useRef(readUpNext);
-  readUpNextRef.current = readUpNext;
   const navigateRef = useRef(navigate);
-  navigateRef.current = navigate;
   const pendingRef = useRef<PendingAdvance | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recentlySubmittedRef = useRef(new Map<string, RecentSubmission>());
@@ -341,7 +339,13 @@ function AdvanceOnSendActive(): null {
   };
 
   const scheduleAdvanceRef = useRef(scheduleAdvance);
-  scheduleAdvanceRef.current = scheduleAdvance;
+  useEffect(() => {
+    routeRef.current = threadId;
+    hasSidebarDraftRef.current = hasUnsubmittedDraft;
+    readUpNextRef.current = readUpNext;
+    navigateRef.current = navigate;
+    scheduleAdvanceRef.current = scheduleAdvance;
+  });
 
   useEffect(() => {
     const pending = pendingRef.current;

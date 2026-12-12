@@ -270,7 +270,9 @@ export function useQueueMotion(
   /** When the receipt's crossfade last began. */
   const lastCrossfade = useRef({ receipt: -1e9 });
   const shown = useRef(front);
-  shown.current = front;
+  useLayoutEffect(() => {
+    shown.current = front;
+  });
   const moving = useRef(false);
 
   const yOf = useCallback((el: Element) => {
@@ -546,7 +548,7 @@ export function useQueueMotion(
         ? yOf(child) - yOf(piece.copy) - piece.childOffset
         : 0;
       if (Math.abs(drift) > 0.5)
-        piece.copy.style.top = `${piece.y - y - drift}px`;
+        piece.copy.style.setProperty("top", `${piece.y - y - drift}px`);
       if (part === "actions") copies.current[part] = piece.copy;
     }
     if (!reduced)

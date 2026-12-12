@@ -8,7 +8,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -112,9 +111,11 @@ export function WorkstreamsPage({
 }: Partial<PluginNavPanelProps>) {
   const ws = useWorkstreams();
   const [view, setView] = useState<View>(() => viewOf(subPath));
-  useLayoutEffect(() => {
+  const [prevSubPath, setPrevSubPath] = useState(subPath);
+  if (prevSubPath !== subPath) {
+    setPrevSubPath(subPath);
     setView(viewOf(subPath));
-  }, [subPath]);
+  }
   const debugUi = useDebugUi();
   const debugActivity = useDebugMode("activity");
   const { projection } = ws;

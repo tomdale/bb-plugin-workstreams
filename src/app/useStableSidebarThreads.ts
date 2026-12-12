@@ -244,12 +244,16 @@ function useSidebarThreadsSource(
  * another view. The old view's lease is released when the new one commits.
  */
 function useWideLease(store: SidebarThreadsStore): number {
-  const lease = useRef<{ store: SidebarThreadsStore; source: number } | null>(
-    null,
-  );
-  if (lease.current?.store !== store)
-    lease.current = { store, source: store.claimWideConsumer() };
-  return lease.current.source;
+  const [lease, setLease] = useState(() => ({
+    store,
+    source: store.claimWideConsumer(),
+  }));
+  if (lease.store !== store) {
+    const next = { store, source: store.claimWideConsumer() };
+    setLease(next);
+    return next.source;
+  }
+  return lease.source;
 }
 
 export function useStableSidebarThreads(options?: Options): SidebarThreads {
@@ -304,16 +308,13 @@ export function useSidebarThreadsSelector<T>(
   if (selection.wide)
     // eslint-disable-next-line react-hooks/rules-of-hooks, react/hooks
     useSidebarThreadsSource(store, selection.source!, options);
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
   const cache = useRef<{
     snapshot: SidebarThreads;
     selector: (snapshot: SidebarThreads) => T;
     value: T;
   } | null>(null);
-  const snapshot = useCallback(() => {
+  const snapshot = () => {
     const current = store.snapshot();
-    const selector = selectorRef.current;
     const previous = cache.current;
     if (
       previous &&
@@ -326,7 +327,7 @@ export function useSidebarThreadsSelector<T>(
       : selector(current);
     cache.current = { snapshot: current, selector, value };
     return value;
-  }, [store]);
+  };
   return useSyncExternalStore(store.subscribe, snapshot, snapshot);
 }
 

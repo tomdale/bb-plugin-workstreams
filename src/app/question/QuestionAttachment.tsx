@@ -14,11 +14,15 @@ export function QuestionAttachment({ attachment }: { attachment: Attachment }) {
     path,
     name = path.split("/").at(-1) ?? "Attachment",
   } = attachment;
+  const [prevKey, setPrevKey] = useState({ projectId, path });
+  if (prevKey.projectId !== projectId || prevKey.path !== path) {
+    setPrevKey({ projectId, path });
+    setUrl(null);
+    setFailed(false);
+  }
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl: string | undefined;
-    setUrl(null);
-    setFailed(false);
     void sdk.projects.attachments
       .read({ projectId, path, signal: controller.signal })
       .then((file) => {

@@ -60,14 +60,13 @@ function useInlineContextCardVisible(
     visible: boolean;
   }>({ threadId: null, visible: false });
 
+  if (!active && (observed.threadId !== null || observed.visible)) {
+    setObserved({ threadId: null, visible: false });
+  }
+
   useLayoutEffect(() => {
     if (!active) {
       threadWindowRef.current = null;
-      setObserved((prev) =>
-        prev.threadId === null && !prev.visible
-          ? prev
-          : { threadId: null, visible: false },
-      );
       return;
     }
     const threadWindow =

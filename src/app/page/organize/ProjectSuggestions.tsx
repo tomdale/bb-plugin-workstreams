@@ -38,7 +38,7 @@ export function ProjectSuggestions({
     generation.current++;
   }, []);
   useEffect(() => {
-    void read();
+    void Promise.resolve().then(() => read());
     return bumpGeneration;
   }, [read, bumpGeneration]);
   useEffect(() => {

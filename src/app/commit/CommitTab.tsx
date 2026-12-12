@@ -281,12 +281,17 @@ function CommitView({
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   // Reset per-commit UI state when viewing a different commit.
-  useEffect(() => {
+  const [prevCommitKey, setPrevCommitKey] = useState({ sha, environmentId });
+  if (
+    prevCommitKey.sha !== sha ||
+    prevCommitKey.environmentId !== environmentId
+  ) {
+    setPrevCommitKey({ sha, environmentId });
     setMetadata(null);
     setMetadataLoaded(false);
     setLoadFullDiff(false);
     setExpanded({});
-  }, [sha, environmentId]);
+  }
 
   const queryReady = Boolean(visible && sha && environmentId);
 

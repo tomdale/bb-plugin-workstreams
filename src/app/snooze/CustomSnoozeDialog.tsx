@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,9 +42,11 @@ export function CustomSnoozeDialog({
   const [draft, setDraft] = useState<SnoozeDraft>(() =>
     draftOf(undefined, Date.now(), "date"),
   );
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) setDraft(draftOf(undefined, Date.now(), "date"));
-  }, [open]);
+  }
   const result = resolveDraft(draft, Date.now());
 
   const submit = (event: FormEvent) => {

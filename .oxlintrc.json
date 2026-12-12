@@ -24,10 +24,10 @@
   },
   "rules": {
     "react/react-in-jsx-scope": "off",
-    "react/refs": "off",
-    "react/set-state-in-effect": "off",
+    "react/refs": "error",
+    "react/set-state-in-effect": "error",
     "react/purity": "off",
-    "react/immutability": "off",
+    "react/immutability": "error",
     "react/preserve-manual-memoization": "off",
     "react/exhaustive-effect-dependencies": "off",
     "react/memo-dependencies": "off",

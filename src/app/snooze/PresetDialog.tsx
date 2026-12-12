@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,27 +47,30 @@ export function PresetDialog({
     wakeOnEvents: boolean;
   }) => void;
 }) {
-  const [label, setLabel] = useState("");
-  const [draft, setDraft] = useState<SnoozeDraft>(() =>
-    draftOf(preset?.rule, Date.now()),
-  );
-  useEffect(() => {
-    if (!open) return;
-    setLabel(preset?.label ?? "");
-    setDraft(
-      draftOf(
-        preset?.rule ?? { kind: "duration", amount: 2, unit: "hours" },
-        Date.now(),
-        undefined,
-        // A choice that matches its kind's default follows the kind, so
-        // changing the kind brings that kind's default.
-        preset &&
-          presetWakesOnEvents(preset) !== defaultWakeOnEvents(preset.rule.kind)
-          ? presetWakesOnEvents(preset)
-          : null,
-      ),
+  const initDraft = (target: SnoozePreset | null | undefined) =>
+    draftOf(
+      target?.rule ?? { kind: "duration", amount: 2, unit: "hours" },
+      Date.now(),
+      undefined,
+      // A choice that matches its kind's default follows the kind, so
+      // changing the kind brings that kind's default.
+      target &&
+        presetWakesOnEvents(target) !== defaultWakeOnEvents(target.rule.kind)
+        ? presetWakesOnEvents(target)
+        : null,
     );
-  }, [open, preset]);
+  const [label, setLabel] = useState(() => (open ? (preset?.label ?? "") : ""));
+  const [draft, setDraft] = useState<SnoozeDraft>(() =>
+    open ? initDraft(preset) : draftOf(preset?.rule, Date.now()),
+  );
+  const [prevSync, setPrevSync] = useState({ open, preset });
+  if (prevSync.open !== open || prevSync.preset !== preset) {
+    setPrevSync({ open, preset });
+    if (open) {
+      setLabel(preset?.label ?? "");
+      setDraft(initDraft(preset));
+    }
+  }
   const now = Date.now();
   const result = resolveDraft(draft, now);
   // Focus starts on the rule's first field, or on the label when the rule

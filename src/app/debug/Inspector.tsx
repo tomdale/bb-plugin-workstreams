@@ -122,12 +122,16 @@ function InspectorBody({
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const key = JSON.stringify(target);
-  useEffect(() => {
-    let live = true;
-    const ids = traceIdsOf(target);
+  const [prevKey, setPrevKey] = useState(key);
+  if (prevKey !== key) {
+    setPrevKey(key);
     setList(null);
     setTruncated(false);
     setError(null);
+  }
+  useEffect(() => {
+    let live = true;
+    const ids = traceIdsOf(target);
     rpc
       .call(
         "traces",
@@ -322,7 +326,9 @@ function TraceDetail({
     setTrace(result.trace);
   }, [rpc, id]);
   useEffect(() => {
-    load().catch((cause: unknown) => setError(message(cause)));
+    void Promise.resolve()
+      .then(() => load())
+      .catch((cause: unknown) => setError(message(cause)));
   }, [load]);
 
   if (trace === undefined)

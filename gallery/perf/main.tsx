@@ -9,7 +9,7 @@
  * `(size) => Component`, list it in `pages`, and describe it under the same
  * name in `pages` in `scripts/perf.mjs`.
  */
-import { Profiler, useState, type ComponentType } from "react";
+import { Profiler, useLayoutEffect, useState, type ComponentType } from "react";
 import { createRoot, flushSync } from "react-dom/profiling";
 import { installGalleryHost } from "../host.tsx";
 import { questionPage } from "./question.tsx";
@@ -70,7 +70,9 @@ const Page = createPage(Number(query.get("size")));
 
 function Fixture() {
   const [, setRevision] = useState(0);
-  perf.rerender = () => flushSync(() => setRevision((value) => value + 1));
+  useLayoutEffect(() => {
+    perf.rerender = () => flushSync(() => setRevision((value) => value + 1));
+  }, []);
   return (
     <Profiler
       id="perf"

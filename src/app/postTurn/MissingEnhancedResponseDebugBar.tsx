@@ -43,7 +43,9 @@ export function MissingEnhancedResponseDebugBar({
   const [generating, setGenerating] = useState(false);
   const [localError, setLocalError] = useState<LocalError | null>(null);
   const latestIssueRef = useRef(issue);
-  latestIssueRef.current = issue;
+  useEffect(() => {
+    latestIssueRef.current = issue;
+  });
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;

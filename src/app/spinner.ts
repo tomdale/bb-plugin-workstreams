@@ -5,7 +5,7 @@
  * in settings shows at once and is saved after a short pause, so dragging
  * through a color picker sends one write rather than dozens.
  */
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRealtime, useRpc, useSdk } from "@get-bb/plugin-sdk/app";
 import {
   DEFAULT_SPINNER,
@@ -140,25 +140,68 @@ function read(store: Store): void {
   );
 }
 
+function subscribeStore(store: Store, listener: () => void): () => void {
+  store.listeners.add(listener);
+  if (store.listeners.size === 1) {
+    store.lifetime += 1;
+    store.realtimeDirty = true;
+    read(store);
+  }
+  return () => {
+    store.listeners.delete(listener);
+    if (store.listeners.size === 0) {
+      store.lifetime += 1;
+      store.realtimeDirty = true;
+    }
+  };
+}
+
+function applyPatch(
+  store: Store,
+  patch: Partial<SpinnerStyle>,
+  onError: (cause: unknown) => void,
+): void {
+  publish(store, { ...store.value, ...patch });
+  store.changing = true;
+  store.generation += 1;
+  const generation = store.generation;
+  if (store.timer) clearTimeout(store.timer);
+  store.timer = setTimeout(() => {
+    store.timer = null;
+    const pending = store.value;
+    store.rpc.call("setSpinner", { spinner: pending }).then(
+      ({ spinner }) => {
+        // Saves can finish in either order. Advance the canonical style
+        // only for a newer confirmation, and keep newer edits overlaid.
+        if (generation > store.confirmedGeneration) {
+          store.saved = parseSpinner(spinner);
+          store.confirmedGeneration = generation;
+          store.loaded = true;
+        }
+        const latest = generation === store.generation && !store.timer;
+        if (latest) store.changing = false;
+        if (generation === store.confirmedGeneration && !store.changing) {
+          publish(store, store.saved);
+        }
+        if (latest) reconcile(store);
+      },
+      (cause: unknown) => {
+        if (generation === store.generation && !store.timer) {
+          store.changing = false;
+          publish(store, store.saved);
+          reconcile(store);
+        }
+        onError(cause);
+      },
+    );
+  }, SAVE_DELAY_MS);
+}
+
 /** The chosen style; BB's own until the stored choice loads. */
 export function useSpinner(): SpinnerStyle {
   const store = useStore();
   const subscribe = useCallback(
-    (listener: () => void) => {
-      store.listeners.add(listener);
-      if (store.listeners.size === 1) {
-        store.lifetime += 1;
-        store.realtimeDirty = true;
-        read(store);
-      }
-      return () => {
-        store.listeners.delete(listener);
-        if (store.listeners.size === 0) {
-          store.lifetime += 1;
-          store.realtimeDirty = true;
-        }
-      };
-    },
+    (listener: () => void) => subscribeStore(store, listener),
     [store],
   );
   const value = useSyncExternalStore(
@@ -169,7 +212,7 @@ export function useSpinner(): SpinnerStyle {
   useEffect(() => {
     if (!store.loaded) read(store);
   }, [store]);
-  const reader = useRef({}).current;
+  const [reader] = useState(() => ({}));
   useEffect(() => joinRealtime(store, reader), [store, reader]);
   useRealtime("spinner", (payload) => receiveRealtime(store, reader, payload));
   return value;
@@ -186,42 +229,7 @@ export function useSetSpinner(
 ): (patch: Partial<SpinnerStyle>) => void {
   const store = useStore();
   return useCallback(
-    (patch: Partial<SpinnerStyle>) => {
-      publish(store, { ...store.value, ...patch });
-      store.changing = true;
-      store.generation += 1;
-      const generation = store.generation;
-      if (store.timer) clearTimeout(store.timer);
-      store.timer = setTimeout(() => {
-        store.timer = null;
-        const pending = store.value;
-        store.rpc.call("setSpinner", { spinner: pending }).then(
-          ({ spinner }) => {
-            // Saves can finish in either order. Advance the canonical style
-            // only for a newer confirmation, and keep newer edits overlaid.
-            if (generation > store.confirmedGeneration) {
-              store.saved = parseSpinner(spinner);
-              store.confirmedGeneration = generation;
-              store.loaded = true;
-            }
-            const latest = generation === store.generation && !store.timer;
-            if (latest) store.changing = false;
-            if (generation === store.confirmedGeneration && !store.changing) {
-              publish(store, store.saved);
-            }
-            if (latest) reconcile(store);
-          },
-          (cause: unknown) => {
-            if (generation === store.generation && !store.timer) {
-              store.changing = false;
-              publish(store, store.saved);
-              reconcile(store);
-            }
-            onError(cause);
-          },
-        );
-      }, SAVE_DELAY_MS);
-    },
+    (patch: Partial<SpinnerStyle>) => applyPatch(store, patch, onError),
     [store, onError],
   );
 }

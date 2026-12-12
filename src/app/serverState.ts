@@ -4,7 +4,13 @@ import {
   useRpc,
   useSdk,
 } from "@get-bb/plugin-sdk/app";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import type { RpcContract } from "../server/contract.ts";
 import type { ManualOrder } from "../domain/order.ts";
 import {
@@ -431,16 +437,13 @@ export function useSharedServerStateSelector<T>(
   selector: (server: ServerState) => T,
 ): T {
   const store = useStore();
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
   const cache = useRef<{
     server: ServerState;
     selector: (server: ServerState) => T;
     value: T;
   } | null>(null);
-  const snapshot = useCallback(() => {
+  const snapshot = () => {
     const server = store.snapshot();
-    const selector = selectorRef.current;
     const previous = cache.current;
     if (
       previous &&
@@ -453,7 +456,7 @@ export function useSharedServerStateSelector<T>(
     return previous && Object.is(previous.value, value)
       ? previous.value
       : value;
-  }, [store]);
+  };
   return useSyncExternalStore(store.subscribe, snapshot, snapshot);
 }
 
@@ -568,13 +571,11 @@ export function useThreadRecordSelector<T>(
   threadId: string | null,
   select: (record: ThreadRecord) => T,
 ): T | undefined {
-  const selectRef = useRef(select);
-  selectRef.current = select;
   const covered = useSharedServerStateSelector((server) => {
     if (!threadId) return LOADING;
     if (!server.ready) return LOADING;
     if (!inSnapshot(server, threadId)) return OUTSIDE;
-    return selectRef.current({
+    return select({
       recap: server.recaps[threadId] ?? null,
       dismissed: (server.dismissedRecaps ?? []).includes(
         server.recaps[threadId]?.id ?? "",
@@ -599,11 +600,12 @@ export function useThreadRecordSelector<T>(
         ? record && select(record)
         : covered;
   const last = useRef<{ threadId: string | null; value: T } | null>(null);
-  if (value !== undefined) {
-    last.current = { threadId, value: value as T };
-    return value as T;
-  }
-  return covered === OUTSIDE && last.current?.threadId === threadId
-    ? last.current.value
-    : undefined;
+  useLayoutEffect(() => {
+    if (value !== undefined) last.current = { threadId, value: value as T };
+  }, [threadId, value]);
+  if (value !== undefined) return value as T;
+  // Hold the last committed value without extra state renders while an outside record loads.
+  if (covered !== OUTSIDE) return undefined;
+  // eslint-disable-next-line react/refs
+  return last.current?.threadId === threadId ? last.current.value : undefined;
 }

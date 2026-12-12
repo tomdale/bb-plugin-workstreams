@@ -1,6 +1,5 @@
 import {
   forwardRef,
-  useEffect,
   useState,
   type ComponentPropsWithoutRef,
   type ElementRef,
@@ -60,11 +59,14 @@ export const Hint = forwardRef<
   // on close, until the pointer leaves or focus moves on.
   const [quiet, setQuiet] = useState(false);
   const show = open && !menuOpen && !quiet;
-  useEffect(() => {
-    if (!menuOpen) return;
-    setOpen(false);
-    setQuiet(true);
-  }, [menuOpen]);
+  const [prevMenuOpen, setPrevMenuOpen] = useState(menuOpen);
+  if (prevMenuOpen !== menuOpen) {
+    setPrevMenuOpen(menuOpen);
+    if (menuOpen) {
+      setOpen(false);
+      setQuiet(true);
+    }
+  }
   return (
     <TooltipPrimitive.Provider delayDuration={delay} skipDelayDuration={200}>
       <TooltipPrimitive.Root open={show} onOpenChange={setOpen}>

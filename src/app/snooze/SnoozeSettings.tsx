@@ -64,7 +64,7 @@ export function SnoozeSettings() {
     preset?: SnoozePreset;
   }>({ open: false });
   const [announcement, setAnnouncement] = useState("");
-  const [refocus, setRefocus] = useState<Refocus | null>(null);
+  const refocusRef = useRef<Refocus | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const instructionsId = useId();
   const defaultName = useId();
@@ -97,7 +97,7 @@ export function SnoozeSettings() {
     );
     // The focused Delete leaves with its row; the next row's takes focus.
     const next = rest[Math.min(index, rest.length - 1)]!;
-    setRefocus({ id: next.id, control: "delete" });
+    refocusRef.current = { id: next.id, control: "delete" };
     setAnnouncement(`Deleted ${presetLabel(preset)}.`);
   };
   const save = (
@@ -113,15 +113,16 @@ export function SnoozeSettings() {
   // Moving a row can drop the focus on its handle, and deleting one takes
   // its focused Delete away; put focus back once the list has redrawn.
   useEffect(() => {
+    const refocus = refocusRef.current;
     if (!refocus) return;
+    refocusRef.current = null;
     const controls = list.current?.querySelectorAll<HTMLElement>(
       `[data-preset-${refocus.control}]`,
     );
     [...(controls ?? [])]
       .find((control) => control.dataset.presetId === refocus.id)
       ?.focus();
-    setRefocus(null);
-  }, [refocus, presets]);
+  }, [presets]);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
@@ -213,7 +214,7 @@ export function SnoozeSettings() {
                     instructionsId={instructionsId}
                     canDelete={presets.length > 1}
                     onMove={(step) => {
-                      setRefocus({ id: preset.id, control: "handle" });
+                      refocusRef.current = { id: preset.id, control: "handle" };
                       move(index, index + step);
                     }}
                     onMakeDefault={() => change({ default: preset.id })}

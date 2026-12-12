@@ -1075,7 +1075,9 @@ export function PostTurnDocuments() {
   const rpc = useRpc<RpcContract>();
   const debugUi = useDebugUi();
   const debugUiRef = useRef(debugUi);
-  debugUiRef.current = debugUi;
+  useEffect(() => {
+    debugUiRef.current = debugUi;
+  });
   const [targets, setTargets] = useState<Target[]>([]);
   const [debugTargets, setDebugTargets] = useState<DebugTarget[]>([]);
   const enhancedResponseScrollRef =

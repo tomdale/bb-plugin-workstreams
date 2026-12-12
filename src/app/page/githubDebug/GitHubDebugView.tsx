@@ -70,7 +70,7 @@ export function GitHubDebugView({ rpc }: { rpc: Rpc }) {
 
   useEffect(() => {
     mounted.current = true;
-    void load();
+    void Promise.resolve().then(() => load());
     return () => {
       mounted.current = false;
       if (debounceTimer.current) clearTimeout(debounceTimer.current);

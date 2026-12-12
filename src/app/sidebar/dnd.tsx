@@ -65,31 +65,32 @@ type AcceptsThreadDrop = (fromGroupId: string, toGroupId: string) => boolean;
  * pointer counts, so releasing over a band or outside the list changes
  * nothing.
  */
-const collision =
-  (acceptsThread: AcceptsThreadDrop): CollisionDetection =>
-  (args) => {
-    const active = dataOf(args.active.data.current);
-    const activeType = active?.type;
-    const accepts = (data: DragData | undefined) =>
-      activeType === "group"
-        ? data?.type === "group" &&
-          !!data.focused === (active?.type === "group" && !!active.focused)
-        : active?.type === "thread" &&
-          data !== undefined &&
-          acceptsThread(active.groupId, data.groupId);
-    const hits = pointerWithin({
-      ...args,
-      droppableContainers: args.droppableContainers.filter((container) =>
-        accepts(dataOf(container.data.current)),
-      ),
-    });
-    if (activeType !== "thread") return hits;
-    const rows = hits.filter(
-      (hit) =>
-        dataOf(hit.data?.droppableContainer?.data.current)?.type === "thread",
-    );
-    return rows.length ? rows : hits;
-  };
+function detectCollision(
+  args: Parameters<CollisionDetection>[0],
+  acceptsThread: AcceptsThreadDrop,
+): ReturnType<CollisionDetection> {
+  const active = dataOf(args.active.data.current);
+  const activeType = active?.type;
+  const accepts = (data: DragData | undefined) =>
+    activeType === "group"
+      ? data?.type === "group" &&
+        !!data.focused === (active?.type === "group" && !!active.focused)
+      : active?.type === "thread" &&
+        data !== undefined &&
+        acceptsThread(active.groupId, data.groupId);
+  const hits = pointerWithin({
+    ...args,
+    droppableContainers: args.droppableContainers.filter((container) =>
+      accepts(dataOf(container.data.current)),
+    ),
+  });
+  if (activeType !== "thread") return hits;
+  const rows = hits.filter(
+    (hit) =>
+      dataOf(hit.data?.droppableContainer?.data.current)?.type === "thread",
+  );
+  return rows.length ? rows : hits;
+}
 
 /** Highlights only a group that collision detection has accepted for this tree. */
 export function IncomingThread({
@@ -176,11 +177,13 @@ export function useSidebarDnd({
     },
     [containerRef, suppressClick],
   );
-  const accepts = useCallback(
-    (from: string, to: string) => latest.current.acceptsThread(from, to),
+  const collisionDetection = useCallback<CollisionDetection>(
+    (args) =>
+      detectCollision(args, (from, to) =>
+        latest.current.acceptsThread(from, to),
+      ),
     [],
   );
-  const collisionDetection = useMemo(() => collision(accepts), [accepts]);
 
   return useMemo(
     () => ({
@@ -291,6 +294,8 @@ export function Sortable({
         boxShadow: "0 4px 12px rgb(0 0 0 / 0.25)",
       }),
     };
+    // Forward @dnd-kit's ref callback through the render prop; it is attached to DOM, not read.
+    // eslint-disable-next-line react/refs
     if (surface) return surface({ ref: setNodeRef, style, children: content });
     return (
       <li ref={setNodeRef} style={style} className={className}>

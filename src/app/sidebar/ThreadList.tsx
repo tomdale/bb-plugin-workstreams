@@ -59,11 +59,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
-import {
-  arrangeGroups,
-  focusedSections,
-  type GroupArrangement,
-} from "../../domain/groups.ts";
+import { arrangeGroups, focusedSections } from "../../domain/groups.ts";
 import {
   agedKind,
   selectRecentWindow,
@@ -209,15 +205,21 @@ function ThreadList({
   // workstreams. With any workstream focused, the rest (with Other and
   // Dormant) sit hidden behind a toggle below the focused ones.
   /** The arrangement this one replaces: unchanged groups keep their nodes. */
-  const previousArrangement = useRef<
-    GroupArrangement<PluginSidebarThread> | undefined
-  >(undefined);
-  const arrangement = useMemo(() => {
-    const next = arrangeGroups(projection, groupSort, ws.workstreams);
-    const shared = shareArrangement(previousArrangement.current, next);
-    previousArrangement.current = shared;
-    return shared;
-  }, [projection, groupSort, ws.workstreams]);
+  const rawArrangement = useMemo(
+    () => arrangeGroups(projection, groupSort, ws.workstreams),
+    [projection, groupSort, ws.workstreams],
+  );
+  const [arranged, setArranged] = useState(() => ({
+    raw: rawArrangement,
+    shared: shareArrangement(undefined, rawArrangement),
+  }));
+  if (arranged.raw !== rawArrangement) {
+    setArranged({
+      raw: rawArrangement,
+      shared: shareArrangement(arranged.shared, rawArrangement),
+    });
+  }
+  const arrangement = arranged.shared;
   const {
     focused: focusedGroups,
     populated: populatedGroups,
@@ -247,18 +249,33 @@ function ThreadList({
     [arrangement, focusedIds],
   );
 
-  const upNextState = useRef(initialUpNextState);
+  const [upNextState, setUpNextState] = useState(initialUpNextState);
   const upNext = useMemo(
     () =>
       planSidebarUpNext(
-        upNextState.current,
+        upNextState,
         projection,
         { ...ws.upNextOptions, focused },
         activeThreadId,
         showMore,
       ),
-    [projection, ws.upNextOptions, focused, activeThreadId, showMore],
+    [
+      upNextState,
+      projection,
+      ws.upNextOptions,
+      focused,
+      activeThreadId,
+      showMore,
+    ],
   );
+  if (
+    upNext.state.threadId !== upNextState.threadId ||
+    upNext.state.index !== upNextState.index ||
+    upNext.state.shown.length !== upNextState.shown.length ||
+    upNext.state.shown.some((id, i) => id !== upNextState.shown[i])
+  ) {
+    setUpNextState(upNext.state);
+  }
   const focusedWorkstreamIds = useMemo(() => {
     const out = new Set<string>();
     const bindings = ws.server.tree?.groups;
@@ -345,7 +362,6 @@ function ThreadList({
   const trimmedNeeds =
     ws.todos.length === 0 ? upNext.trimmed : mixedUpNext.trimmedKeys;
   useLayoutEffect(() => {
-    upNextState.current = upNext.state;
     publishSidebarUpNext(upNext.state.shown);
   });
   useLayoutEffect(() => () => publishSidebarUpNext(null), []);
@@ -421,6 +437,9 @@ function ThreadList({
   );
   const captureLayout = useSpringFlip(listRef, [...focused].sort().join(" "));
   /** Focus covers a whole top-level group, so it names every section in it. */
+  const report = (cause: unknown) =>
+    setError(cause instanceof Error ? cause.message : String(cause));
+
   const toggleFocus = useStableCallback((group: ThreadNode) => {
     setError(null);
     captureLayout(`group:${group.id}`);
@@ -432,9 +451,6 @@ function ThreadList({
         ];
     ws.reorder({ kind: "focused", ids }).catch(report);
   });
-
-  const report = (cause: unknown) =>
-    setError(cause instanceof Error ? cause.message : String(cause));
   const onDrop = async (drop: Drop) => {
     setError(null);
     const plan = planDrop(
@@ -809,10 +825,9 @@ function ThreadList({
     setShowLower(false);
     setLowerExpanded(new Set());
   }
-  const wasTiered = useRef(tiered);
-  useLayoutEffect(() => {
-    wasTiered.current = tiered;
-  });
+  const [prevTiered, setPrevTiered] = useState(tiered);
+  const sameTiered = prevTiered === tiered;
+  if (!sameTiered) setPrevTiered(tiered);
   const toggleLower = () => {
     if (showLower) setLowerExpanded(new Set());
     setShowLower(!showLower);
@@ -1053,7 +1068,7 @@ function ThreadList({
     <SpringCollapse
       key="lower"
       open={hasLower && (!tiered || showLower)}
-      animate={wasTiered.current === tiered}
+      animate={sameTiered}
       data-flip-key="lower"
     >
       {() => (

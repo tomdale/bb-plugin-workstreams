@@ -126,16 +126,13 @@ export function EnhancedResponseComposingPlaceholder({
   onShowNow,
   delayMs = 150,
 }: EnhancedResponseComposingPlaceholderProps) {
-  const [visible, setVisible] = useState(delayMs <= 0);
+  const [elapsed, setElapsed] = useState(false);
   useEffect(() => {
-    if (delayMs <= 0) {
-      setVisible(true);
-      return;
-    }
-    const timer = setTimeout(() => setVisible(true), delayMs);
+    if (delayMs <= 0) return;
+    const timer = setTimeout(() => setElapsed(true), delayMs);
     return () => clearTimeout(timer);
   }, [delayMs]);
-  if (!visible) return null;
+  if (delayMs > 0 && !elapsed) return null;
   return (
     <div
       data-ws-enhanced-form-placeholder=""
@@ -310,10 +307,12 @@ export function EnhancedResponseInlineForm({
   const [error, setError] = useState<string | null>(null);
 
   const pendingId = pending?.id ?? prReviewSession?.session ?? null;
-  useEffect(() => {
+  const [prevPendingId, setPrevPendingId] = useState(pendingId);
+  if (prevPendingId !== pendingId) {
+    setPrevPendingId(pendingId);
     setBusy(false);
     setError(null);
-  }, [pendingId]);
+  }
 
   useLayoutEffect(() => trackWorkstreamsInteraction(threadId), [threadId]);
 

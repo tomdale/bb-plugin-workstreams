@@ -81,6 +81,22 @@ function faceStyle(
   };
 }
 
+function applyHeldGap(
+  mount: { root: HTMLElement; scroller: HTMLElement },
+  gap: number,
+): void {
+  const { root, scroller } = mount;
+  const change = gap - Number.parseFloat(root.style.marginBottom);
+  if (!(Math.abs(change) >= 0.25)) return;
+  // Everything below the gap moves by the change, so the scroll position
+  // moves with it. The position is read before the gap is written and never
+  // after: setting it lays the column out once and clamps to the new range,
+  // and lands on the same position if the browser had already anchored it.
+  const wanted = scroller.scrollTop + change;
+  root.style.marginBottom = `${gap.toFixed(2)}px`;
+  scroller.scrollTop = Math.max(0, wanted);
+}
+
 const wordsOf = (text: string) => text.split(" ");
 const countLetters = (text: string) =>
   wordsOf(text).reduce((n, word) => n + Array.from(word).length, 0);
@@ -255,16 +271,7 @@ export function ChoreographedHeading({
   // nothing on screen moves.
   const gap = heldGap(base, height, pose);
   useLayoutEffect(() => {
-    const { root, scroller } = mount;
-    const change = gap - Number.parseFloat(root.style.marginBottom);
-    if (!(Math.abs(change) >= 0.25)) return;
-    // Everything below the gap moves by the change, so the scroll position
-    // moves with it. The position is read before the gap is written and never
-    // after: setting it lays the column out once and clamps to the new range,
-    // and lands on the same position if the browser had already anchored it.
-    const wanted = scroller.scrollTop + change;
-    root.style.marginBottom = `${gap.toFixed(2)}px`;
-    scroller.scrollTop = Math.max(0, wanted);
+    applyHeldGap(mount, gap);
   }, [mount, gap]);
 
   // Where each clip sits: the expanded lines in the scroller's width, the
@@ -277,16 +284,9 @@ export function ChoreographedHeading({
   const cy = paneTop - compactClip.y;
   const reach = cascade ? CASCADE_REACH : 0;
 
-  const workstreamLine = (
-    f: Face,
-    dx: number,
-    dy: number,
-    width: number,
-    ref?: React.Ref<HTMLDivElement>,
-  ) =>
+  const workstreamLine = (f: Face, dx: number, dy: number, width: number) =>
     workstream && eyebrow ? (
       <div
-        ref={ref}
         className="ws-sticky-goal__workstream"
         style={
           {
@@ -412,15 +412,23 @@ export function ChoreographedHeading({
           height: bar.height,
         }}
       >
-        {pose.compact.eyebrow
-          ? workstreamLine(
-              pose.compact.eyebrow,
-              cx,
-              cy,
-              bar.width / eyebrowScale,
-              eyebrowRef,
-            )
-          : null}
+        {pose.compact.eyebrow && workstream && eyebrow ? (
+          <div
+            ref={eyebrowRef}
+            className="ws-sticky-goal__workstream"
+            style={
+              {
+                fontSize: eyebrow.size,
+                maxWidth: bar.width / eyebrowScale,
+                ...faceStyle(pose.compact.eyebrow, origin, cx, cy),
+                ...workstreamColorStyle(workstream.color),
+              } as React.CSSProperties
+            }
+          >
+            <WorkstreamIcon className="size-4 text-current" />
+            <span>{workstream.name}</span>
+          </div>
+        ) : null}
         <div
           className={`ws-sticky-goal__title${cascade ? " ws-sticky-goal__title--cascade" : ""}`}
           style={{

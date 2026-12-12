@@ -786,7 +786,9 @@ export function QuestionForm({
   });
   const [currentIndex, setCurrentIndex] = useState(0);
   const latestFormState = useRef(formState);
-  latestFormState.current = formState;
+  useLayoutEffect(() => {
+    latestFormState.current = formState;
+  });
   // Keeps in-progress textarea edits off React state until a visible boundary
   // (answered state, character counter, tab switch, or submit) needs them.
   const textDraftsRef = useRef<
@@ -972,11 +974,11 @@ export function QuestionForm({
 
   // Lock body min-height to the tallest tab for inline multi-question cards so
   // switching tabs never shifts the card vertically under the pointer.
+  if ((!isInline || totalQuestions <= 1) && lockedBodyHeight !== 0) {
+    setLockedBodyHeight(0);
+  }
   useLayoutEffect(() => {
-    if (!isInline || totalQuestions <= 1) {
-      setLockedBodyHeight(0);
-      return;
-    }
+    if (!isInline || totalQuestions <= 1) return;
     const el = scrollRef.current;
     if (!el) return;
     const initialWidth = Math.round(el.getBoundingClientRect().width);

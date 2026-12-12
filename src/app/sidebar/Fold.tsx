@@ -126,11 +126,26 @@ export function useFoldFocusRestore({
 }): void {
   const wasOpen = useRef(open);
   const focusInside = useRef(false);
-  focusInside.current = focusInsideFold(root(), contents());
+  useEffect(() => {
+    if (!open) return;
+    const sync = () => {
+      focusInside.current = focusInsideFold(root(), contents());
+    };
+    sync();
+    document.addEventListener("focusin", sync, true);
+    document.addEventListener("focusout", sync, true);
+    return () => {
+      document.removeEventListener("focusin", sync, true);
+      document.removeEventListener("focusout", sync, true);
+    };
+    // Refs the getters read are not reactive; only `open` gates the effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     const closing = wasOpen.current && !open;
     wasOpen.current = open;
     if (closing && focusInside.current) {
+      focusInside.current = false;
       root()
         ?.querySelector<HTMLButtonElement>("button[aria-expanded]")
         ?.focus();

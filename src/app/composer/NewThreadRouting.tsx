@@ -34,7 +34,9 @@ export function NewThreadRouting() {
   const [model, setModel] = useState<NewWorkModel | null>(null);
   const [composerRoot, setComposerRoot] = useState<HTMLElement | null>(null);
   const composerRef = useRef(composer);
-  composerRef.current = composer;
+  useEffect(() => {
+    composerRef.current = composer;
+  });
 
   useEffect(() => {
     const primary = root?.closest<HTMLElement>(
@@ -47,6 +49,8 @@ export function NewThreadRouting() {
       primary.closest('[role="dialog"]') ||
       scope.kind !== "new-thread"
     ) {
+      // Inspects live host DOM ancestors once the banner mounts.
+      // eslint-disable-next-line react/set-state-in-effect
       setCheckedRoot(true);
       return;
     }

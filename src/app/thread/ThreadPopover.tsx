@@ -11,7 +11,6 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
   type FocusEvent,
   type KeyboardEvent,
@@ -87,13 +86,20 @@ export function ThreadPopover({
 }) {
   const portalScope = usePortalScopeProps();
   const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const cancel = () => clearTimeout(timer.current);
-  const schedule = (next: boolean, delay: number) => {
-    cancel();
-    timer.current = setTimeout(() => setOpen(next), delay);
-  };
-  useEffect(() => cancel, []);
+  const [hoverTimer] = useState(() => {
+    let id: ReturnType<typeof setTimeout> | undefined;
+    return {
+      cancel: () => clearTimeout(id),
+      schedule: (fn: () => void, delay: number) => {
+        clearTimeout(id);
+        id = setTimeout(fn, delay);
+      },
+    };
+  });
+  const cancel = hoverTimer.cancel;
+  const schedule = (next: boolean, delay: number) =>
+    hoverTimer.schedule(() => setOpen(next), delay);
+  useEffect(() => cancel, [cancel]);
   const close = () => {
     cancel();
     setOpen(false);

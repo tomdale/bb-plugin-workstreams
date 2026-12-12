@@ -152,6 +152,8 @@ function useSections(page: string, root: HTMLElement | null) {
       [...root.querySelectorAll("[data-gallery-section] > div > h2[id]")].map(
         (heading) => ({ id: heading.id, title: heading.textContent ?? "" }),
       );
+    // Measures rendered section headings from the DOM after page switch.
+    // eslint-disable-next-line react/set-state-in-effect
     setSections(read());
   }, [page, root]);
   return sections;

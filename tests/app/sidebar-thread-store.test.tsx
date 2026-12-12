@@ -65,10 +65,13 @@ const view = (threads: PluginSidebarThread[]): PluginSidebarThreadsState => ({
 });
 
 let lookupRenders: Record<string, number> = {};
+const recordLookupRender = (id: string) => {
+  lookupRenders[id] = (lookupRenders[id] ?? 0) + 1;
+};
 /** A thread link as a page draws it: memoized, so only its lookup renders it. */
 const Lookup = memo(function Lookup({ id }: { id: string }) {
   const thread = useSidebarThread(id);
-  lookupRenders[id] = (lookupRenders[id] ?? 0) + 1;
+  recordLookupRender(id);
   return <p data-id={id}>{thread?.displayTitle ?? "none"}</p>;
 });
 

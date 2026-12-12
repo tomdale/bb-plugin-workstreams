@@ -4,13 +4,7 @@
  * Up Next urgency cues, inline complete/reopen/snooze/start-thread/open-link/
  * edit/delete actions, and deep-link highlighting (`todos/<id>`).
  */
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type FormEvent,
-} from "react";
+import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { useBbNavigate } from "@get-bb/plugin-sdk/app";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { toast } from "sonner";
@@ -139,14 +133,24 @@ export function TodosView({
 
   // Deep-link focus (`todos/<id>`): switch to the matching status tab and open
   // the editor if requested via direct navigation.
-  useEffect(() => {
-    if (!focusId) return;
-    const found = ws.todos.find((t) => t.id === focusId);
-    if (!found) return;
-    if (found.status !== "open") setStatusFilter("done");
-    else if (isTodoSnoozed(found, now)) setStatusFilter("snoozed");
-    else setStatusFilter("open");
-  }, [focusId, ws.todos, now]);
+  const focusedTodo = focusId
+    ? ws.todos.find((t) => t.id === focusId)
+    : undefined;
+  const focusedTab = focusedTodo
+    ? focusedTodo.status !== "open"
+      ? "done"
+      : isTodoSnoozed(focusedTodo, now)
+        ? "snoozed"
+        : "open"
+    : null;
+  const [prevFocus, setPrevFocus] = useState({
+    focusId,
+    focusedTab,
+  });
+  if (prevFocus.focusId !== focusId || prevFocus.focusedTab !== focusedTab) {
+    setPrevFocus({ focusId, focusedTab });
+    if (focusedTab) setStatusFilter(focusedTab);
+  }
 
   const counts = useMemo(() => {
     let open = 0;
