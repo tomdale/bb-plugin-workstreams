@@ -120,6 +120,45 @@ function QuestionNotesField({
 }
 
 /**
+ * Below this width, `scrollRef` is collapsed or mid-layout (for example, its
+ * `-mx-2` bleed reports `16px` inside a `0px` parent). Measuring there wraps
+ * every character under `[overflow-wrap:anywhere]` into a multi-thousand-pixel
+ * column, so height locking waits for a real card width.
+ */
+const MIN_MEASURE_WIDTH_PX = 160;
+/** Upper bound on locked inline tab height so a tall spike never leaves multi-screen blank space. */
+const MAX_LOCKED_BODY_HEIGHT_PX = 720;
+const MAX_LOCKED_BODY_VIEWPORT_RATIO = 0.7;
+
+function clampLockedBodyHeight(height: number): number {
+  if (!Number.isFinite(height) || height <= 0) return 0;
+  const viewportCap =
+    typeof window !== "undefined" && window.innerHeight > 0
+      ? Math.round(window.innerHeight * MAX_LOCKED_BODY_VIEWPORT_RATIO)
+      : MAX_LOCKED_BODY_HEIGHT_PX;
+  const cap = Math.min(MAX_LOCKED_BODY_HEIGHT_PX, viewportCap);
+  return Math.min(Math.ceil(height), Math.max(0, cap));
+}
+
+/**
+ * Reads `container`'s natural content height without any prior inline
+ * `minHeight` lock inflating the measurement, returning `0` while collapsed.
+ */
+function measureLiveBodyHeight(container: HTMLElement): number {
+  const width = container.getBoundingClientRect().width;
+  if (width < MIN_MEASURE_WIDTH_PX) return 0;
+  const previousMinHeight = container.style.minHeight;
+  if (previousMinHeight) container.style.minHeight = "";
+  try {
+    return Math.ceil(
+      container.getBoundingClientRect().height || container.offsetHeight,
+    );
+  } finally {
+    if (previousMinHeight) container.style.minHeight = previousMinHeight;
+  }
+}
+
+/**
  * Measures the tallest question's base layout height at `container`'s current
  * width using a temporary off-screen probe (immediately removed before paint),
  * so multi-question inline cards lock their body height across tabs without
@@ -130,7 +169,7 @@ function measureMaxQuestionHeight(
   questions: readonly Question[],
 ): number {
   const width = container.getBoundingClientRect().width;
-  if (width <= 0 || questions.length <= 1) return 0;
+  if (width < MIN_MEASURE_WIDTH_PX || questions.length <= 1) return 0;
   const host = container.parentElement ?? document.body;
   const probe = document.createElement("div");
   probe.style.position = "fixed";
@@ -139,7 +178,7 @@ function measureMaxQuestionHeight(
   probe.style.left = "-9999px";
   probe.style.top = "0";
   probe.style.width = `${width}px`;
-  probe.className = "flex flex-col pb-1";
+  probe.className = "box-border flex flex-col px-2 pb-1";
   host.appendChild(probe);
 
   let maxH = 0;
@@ -198,7 +237,7 @@ function measureMaxQuestionHeight(
   } finally {
     probe.remove();
   }
-  return maxH;
+  return clampLockedBodyHeight(maxH);
 }
 
 interface QuestionTabsProps {
@@ -919,12 +958,13 @@ export function QuestionForm({
     (next: number | ((index: number) => number)) => {
       syncTextDrafts();
       if (isInline && totalQuestions > 1 && scrollRef.current) {
-        const currentHeight = Math.ceil(
-          scrollRef.current.getBoundingClientRect().height ||
-            scrollRef.current.offsetHeight,
+        const currentHeight = clampLockedBodyHeight(
+          measureLiveBodyHeight(scrollRef.current),
         );
         if (currentHeight > 0) {
-          setLockedBodyHeight((prev) => Math.max(prev, currentHeight));
+          setLockedBodyHeight((prev) =>
+            Math.max(clampLockedBodyHeight(prev), currentHeight),
+          );
         }
       }
       setCurrentIndex(next);
@@ -941,23 +981,31 @@ export function QuestionForm({
     }
     const el = scrollRef.current;
     if (!el) return;
-    let lastWidth = Math.round(el.getBoundingClientRect().width);
+    const initialWidth = Math.round(el.getBoundingClientRect().width);
+    let lastWidth = initialWidth >= MIN_MEASURE_WIDTH_PX ? initialWidth : 0;
     const measure = () => {
-      const measured = measureMaxQuestionHeight(el, questions);
-      const live = Math.ceil(
-        el.getBoundingClientRect().height || el.offsetHeight,
+      const next = clampLockedBodyHeight(
+        Math.max(
+          measureMaxQuestionHeight(el, questions),
+          measureLiveBodyHeight(el),
+        ),
       );
-      const next = Math.max(measured, live);
-      setLockedBodyHeight((prev) => (next > 0 && next !== prev ? next : prev));
+      setLockedBodyHeight((prev) => (next !== prev ? next : prev));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       const nextWidth = Math.round(el.getBoundingClientRect().width);
-      if (nextWidth <= 0 || Math.abs(nextWidth - lastWidth) <= 2) return;
+      if (nextWidth < MIN_MEASURE_WIDTH_PX) {
+        if (lastWidth !== 0) {
+          lastWidth = 0;
+          setLockedBodyHeight(0);
+        }
+        return;
+      }
+      if (Math.abs(nextWidth - lastWidth) <= 2) return;
       lastWidth = nextWidth;
-      const measured = measureMaxQuestionHeight(el, questions);
-      setLockedBodyHeight(measured);
+      measure();
     });
     observer.observe(el);
     return () => observer.disconnect();

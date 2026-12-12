@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
 import { QuestionAnchor } from "../../../src/app/question/QuestionCard.tsx";
@@ -607,5 +607,333 @@ describe("inline forms inside Turn Briefs", () => {
     await waitFor(() => {
       expect(body.style.minHeight).toBe("280px");
     });
+  });
+
+  it("ignores collapsed widths (< 160px) during mount, tab switches, and resize", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const multiPayload: InteractionPayload = {
+      questions: [
+        {
+          id: "q0",
+          prompt: "Which deployment targets should we update?",
+          shortLabel: "Targets",
+          multiSelect: true,
+          allowFreeText: true,
+          options: [
+            { value: "q0o0", label: "Staging environment (Recommended)" },
+            { value: "q0o1", label: "Production environment" },
+          ],
+        },
+        {
+          id: "q1",
+          prompt: "Clean up temporary build files?",
+          shortLabel: "Cleanup",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "q1o0", label: "Remove temporary files" }],
+        },
+      ],
+    };
+
+    const observers: Array<{
+      callback: ResizeObserverCallback;
+      targets: Set<Element>;
+    }> = [];
+    class FakeResizeObserver {
+      private readonly entry: {
+        callback: ResizeObserverCallback;
+        targets: Set<Element>;
+      };
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: new Set() };
+        observers.push(this.entry);
+      }
+      observe(target: Element) {
+        this.entry.targets.add(target);
+      }
+      unobserve(target: Element) {
+        this.entry.targets.delete(target);
+      }
+      disconnect() {
+        this.entry.targets.clear();
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+    let boxWidth = 16;
+    let boxHeight = 2248;
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (
+          this.matches(
+            '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+          )
+        ) {
+          const minH = Number.parseFloat(this.style.minHeight) || 0;
+          return new DOMRect(0, 0, boxWidth, Math.max(boxHeight, minH));
+        }
+        if (this.style.left === "-9999px") {
+          const probeW = Number.parseFloat(this.style.width) || 0;
+          return new DOMRect(0, 0, probeW, probeW < 160 ? 2248 : 171);
+        }
+        return origGetRect.call(this);
+      },
+    );
+
+    try {
+      const slot = renderSlot(
+        { component: () => <ThreadHarness rowIds={[finalId]} /> },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              projectId: "proj_1",
+              environmentId: null,
+              threadId: THREAD,
+            },
+          },
+          sidebarThreads: {
+            threads: [sidebarThread(THREAD, { status: "idle" })],
+          },
+          rpc: {
+            presentations: () => ({
+              enabled: true,
+              items: [
+                {
+                  messageId: finalId,
+                  workstream: null,
+                  document: BRIEF,
+                  outcome: null,
+                },
+              ],
+              pendingTurns: [],
+              checking: false,
+            }),
+            question_pending: () => ({
+              id: "q_narrow",
+              turnId: "t1",
+              recoverable: true,
+              hidden: false,
+              payload: multiPayload,
+            }),
+          },
+        },
+      );
+
+      const body = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(
+          '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      });
+
+      // Mounted at 16px (collapsed parent + -mx-2): must never lock the 2248px wrap height.
+      expect(body.style.minHeight).toBe("");
+
+      // Switching tabs while still collapsed must also refuse to lock.
+      fireEvent.click(slot.getByRole("tab", { name: "Cleanup" }));
+      expect(body.style.minHeight).toBe("");
+
+      const notifyResize = () => {
+        act(() => {
+          for (const observer of observers) {
+            if (observer.targets.has(body)) {
+              observer.callback([], {} as ResizeObserver);
+            }
+          }
+        });
+      };
+
+      // Expanding to a real card width locks cleanly to the measured height.
+      boxWidth = 640;
+      boxHeight = 320;
+      notifyResize();
+      expect(body.style.minHeight).toBe("320px");
+
+      // Collapsing back to 16px clears the lock instead of locking a narrow wrap height.
+      boxWidth = 16;
+      boxHeight = 2248;
+      notifyResize();
+      expect(body.style.minHeight).toBe("");
+
+      // Expanding again re-locks from the current width rather than retaining a stale height.
+      boxWidth = 640;
+      boxHeight = 260;
+      notifyResize();
+      expect(body.style.minHeight).toBe("260px");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("clamps lockedBodyHeight to viewport and absolute ceilings and shrinks on widen", async () => {
+    const finalId = assistantMessageId({
+      threadId: THREAD,
+      turnId: "t1",
+      itemId: "final",
+    });
+    const multiPayload: InteractionPayload = {
+      questions: [
+        {
+          id: "q0",
+          prompt: "Question one?",
+          shortLabel: "One",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "q0o0", label: "Alpha" }],
+        },
+        {
+          id: "q1",
+          prompt: "Question two?",
+          shortLabel: "Two",
+          multiSelect: false,
+          allowFreeText: true,
+          options: [{ value: "q1o0", label: "Beta" }],
+        },
+      ],
+    };
+
+    const observers: Array<{
+      callback: ResizeObserverCallback;
+      targets: Set<Element>;
+    }> = [];
+    class FakeResizeObserver {
+      private readonly entry: {
+        callback: ResizeObserverCallback;
+        targets: Set<Element>;
+      };
+      constructor(callback: ResizeObserverCallback) {
+        this.entry = { callback, targets: new Set() };
+        observers.push(this.entry);
+      }
+      observe(target: Element) {
+        this.entry.targets.add(target);
+      }
+      unobserve(target: Element) {
+        this.entry.targets.delete(target);
+      }
+      disconnect() {
+        this.entry.targets.clear();
+      }
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      writable: true,
+      value: 1084,
+    });
+
+    let boxWidth = 640;
+    let naturalHeight = 2400;
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (
+          this.matches(
+            '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+          )
+        ) {
+          const minH = Number.parseFloat(this.style.minHeight) || 0;
+          return new DOMRect(0, 0, boxWidth, Math.max(naturalHeight, minH));
+        }
+        if (this.style.left === "-9999px") {
+          const probeW = Number.parseFloat(this.style.width) || 0;
+          return new DOMRect(0, 0, probeW, 180);
+        }
+        return origGetRect.call(this);
+      },
+    );
+
+    try {
+      const slot = renderSlot(
+        { component: () => <ThreadHarness rowIds={[finalId]} /> },
+        {},
+        {
+          composer: {
+            scope: {
+              kind: "thread",
+              projectId: "proj_1",
+              environmentId: null,
+              threadId: THREAD,
+            },
+          },
+          sidebarThreads: {
+            threads: [sidebarThread(THREAD, { status: "idle" })],
+          },
+          rpc: {
+            presentations: () => ({
+              enabled: true,
+              items: [
+                {
+                  messageId: finalId,
+                  workstream: null,
+                  document: BRIEF,
+                  outcome: null,
+                },
+              ],
+              pendingTurns: [],
+              checking: false,
+            }),
+            question_pending: () => ({
+              id: "q_clamp",
+              turnId: "t1",
+              recoverable: true,
+              hidden: false,
+              payload: multiPayload,
+            }),
+          },
+        },
+      );
+
+      const body = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>(
+          '[data-ws-inline-form="question"] .-mx-2.flex.min-h-0.flex-col',
+        );
+        expect(el).not.toBeNull();
+        return el!;
+      });
+
+      // Clamped to MAX_LOCKED_BODY_HEIGHT_PX (720px) even when live height is 2400px.
+      expect(body.style.minHeight).toBe("720px");
+
+      // On a shorter viewport (600px), switching tabs clamps to 70% of viewport (420px).
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        writable: true,
+        value: 600,
+      });
+      fireEvent.click(slot.getByRole("tab", { name: "Two" }));
+      await waitFor(() => {
+        expect(body.style.minHeight).toBe("420px");
+      });
+
+      // Widening the card clears the previous minHeight while measuring so it shrinks to 240px.
+      boxWidth = 820;
+      naturalHeight = 240;
+      act(() => {
+        for (const observer of observers) {
+          if (observer.targets.has(body)) {
+            observer.callback([], {} as ResizeObserver);
+          }
+        }
+      });
+      expect(body.style.minHeight).toBe("240px");
+    } finally {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        writable: true,
+        value: origInnerHeight,
+      });
+      vi.unstubAllGlobals();
+    }
   });
 });
