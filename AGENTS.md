@@ -27,16 +27,19 @@ Activity, with undo where supported. Invalid model output never moves a thread
 or clears a valid workstream. Up Next is the short ranked list of threads most
 worth the user's attention, shared by the sidebar, phone Home, and the
 next-Up-Next command (`src/domain/upNext.ts`). `docs/organization.md` details
-the organizer. `README.md` is the user-facing reference; update it with any
-user-visible change. In UI copy, questions, and reports, use the terms
-`README.md` and the app already use; do not coin new ones. `ISSUES.md` records
-known limits. When a feature is retired, delete its code, settings, and tests
-rather than leaving compatibility shims. Measure before optimizing analysis:
-check live traces and costs, and evaluate prompt or model changes with `eval/`
-(see `eval/README.md`). For profiling, benchmarking, or a speedup claim, follow
-`.agents/skills/measuring-performance/SKILL.md`; it holds the recipes for Chrome
-CDP counters and traces, frame capture, the real-scale fixture, and server pass
-and payload benchmarks.
+the organizer. User documentation lives in `README.md` (overview, quick start,
+core vocabulary), `docs/guide/` (workflow manual with animated WebP demos in
+`docs/media/`), and `docs/reference.md` (settings, CLI, and behavior reference);
+update whichever of those a user-visible change or addition affects, and
+regenerate affected `docs/media/` demos. In UI copy, questions, and reports, use
+the terms `README.md` and the app already use; do not coin new ones. `ISSUES.md`
+records known limits. When a feature is retired, delete its code, settings, and
+tests rather than leaving compatibility shims. Measure before optimizing
+analysis: check live traces and costs, and evaluate prompt or model changes with
+`eval/` (see `eval/README.md`). For profiling, benchmarking, or a speedup claim,
+follow `.agents/skills/measuring-performance/SKILL.md`; it holds the recipes for
+Chrome CDP counters and traces, frame capture, the real-scale fixture, and
+server pass and payload benchmarks.
 
 Every attempt that can spend provider money (a model call, an enhanced-response
 composition, a debug thread, a waiting check, or a pull request watch wake)

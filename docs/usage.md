@@ -1,8 +1,9 @@
 # Usage
 
 How Workstreams accounts for what its model calls spend, finds spend that looks
-wrong, and stops it. `README.md` covers the settings and the Usage page; this
-file holds the rules behind them.
+wrong, and stops it. [docs/reference.md](reference.md) covers the settings and
+the Usage page, and [docs/guide/tuning-and-costs.md](guide/tuning-and-costs.md)
+walks through monitoring spend and caps; this file holds the rules behind them.
 
 ## Ledger
 

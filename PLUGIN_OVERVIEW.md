@@ -50,5 +50,7 @@ optional Stream Deck plugin.
   keys and a dial. It reads token-protected routes and bundles
   `src/domain/streamDeck.ts`, the wire format, which imports nothing.
 
-See [README.md](README.md) for usage and
+See [README.md](README.md) for a quick start,
+[docs/guide/README.md](docs/guide/README.md) for the workflow manual,
+[docs/reference.md](docs/reference.md) for the technical reference, and
 [docs/organization.md](docs/organization.md) for the organizer.
