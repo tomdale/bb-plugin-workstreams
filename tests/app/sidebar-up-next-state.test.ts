@@ -38,7 +38,7 @@ function view(
     active,
     expanded,
   );
-  return { ...plan, recent: selectRecent(projection, plan.rows, 5) };
+  return { ...plan, recent: selectRecent(projection, 5) };
 }
 
 it.each([
@@ -61,10 +61,13 @@ it.each([
     // The held row is shown, so it isn't trimmed even past the limit.
     expect([...current.trimmed]).toEqual([]);
     expect(current.rows[0]!.thread.title).toBe("Updated result");
-    expect(ids(current.recent)).not.toContain("result");
+    // Recents is the five newest by activity, so this row is out on age
+    // alone, not because Up Next holds it.
+    expect(ids(current.recent)).toEqual(["o1", "o2", "o3", "o4", "o5"]);
     current = view(threads, next, current.state);
     expect(ids(current.rows)).not.toContain("result");
-    expect(ids(current.recent)).toContain("result");
+    // Leaving Up Next leaves its place in Recents alone.
+    expect(ids(current.recent)).toEqual(["o1", "o2", "o3", "o4", "o5"]);
     current = view(threads, "result", current.state);
     expect(ids(current.rows)).not.toContain("result");
   },

@@ -6,7 +6,8 @@
  * BB's) that holds a visible thread, Other, and a Dormant fold; Snoozed and
  * Archived sections follow. Every section folds from its heading. Up Next,
  * Pinned, and Recents are overlays: every visible thread appears in exactly
- * one group, or in Snoozed.
+ * one group, or in Snoozed. Recents orders the top-level threads by activity
+ * alone, so a thread Up Next lists appears in both bands.
  *
  * Groups nest by workstream (see `nestGroups`): a group lists its own
  * threads, then the threads of workstreams too small for headers, each
@@ -356,20 +357,8 @@ function ThreadList({
     if (recentPages !== 1) setRecentPages(1);
   }
   const recent = useMemo(
-    () =>
-      selectRecentWindow(
-        projection,
-        ws.showForYou ? shownNeedsRows : [],
-        ws.recentLimit,
-        effectiveRecentPages,
-      ),
-    [
-      projection,
-      ws.showForYou,
-      shownNeedsRows,
-      ws.recentLimit,
-      effectiveRecentPages,
-    ],
+    () => selectRecentWindow(projection, ws.recentLimit, effectiveRecentPages),
+    [projection, ws.recentLimit, effectiveRecentPages],
   );
   if (recentPages !== recent.pages && lastRecentLimit === ws.recentLimit)
     setRecentPages(recent.pages);

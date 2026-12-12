@@ -710,7 +710,7 @@ describe("selectUpNext", () => {
 });
 
 describe("selectRecent", () => {
-  it("carries on past Up Next with the newest top-level threads it leaves out", () => {
+  it("lists the newest top-level threads, the ones Up Next shows included", () => {
     const threads = [
       ...Array.from({ length: 8 }, (_, i) => t(`or${i}`, 100 - i)),
       t("qu1", 1),
@@ -723,21 +723,20 @@ describe("selectRecent", () => {
     });
     const shown = selectUpNext(projection, { kindOf, now: clock }).rows;
     expect(ids(shown)).toEqual(["qu1", "or0", "or1", "or2", "or3"]);
-    expect(ids(selectRecent(projection, shown, 3))).toEqual([
+    // Recents orders by activity alone: Up Next's rows keep their place here,
+    // while a child stays under its parent and a snoozed thread stays out.
+    expect(ids(selectRecent(projection, 3))).toEqual(["or0", "or1", "or2"]);
+    expect(ids(selectRecent(projection, 20))).toEqual([
+      "or0",
+      "or1",
+      "or2",
+      "or3",
       "or4",
       "or5",
       "or6",
+      "or7",
+      "qu1",
     ]);
-  });
-
-  it("leaves out whatever Up Next draws, including a held row", () => {
-    const projection = projectWorkstreams(
-      [t("or1", 3), t("or2", 2), t("or3", 1)],
-      sections,
-      { now },
-    );
-    const held = projection.rowOf.get("or2")!;
-    expect(ids(selectRecent(projection, [held], 5))).toEqual(["or1", "or3"]);
   });
 });
 
@@ -749,7 +748,7 @@ describe("selectRecentWindow", () => {
   );
 
   it("reveals one batch at a time and caps nextCount to what remains", () => {
-    const first = selectRecentWindow(projection, [], 3, 1);
+    const first = selectRecentWindow(projection, 3, 1);
     expect(ids(first.rows)).toEqual(["t0", "t1", "t2"]);
     expect(first).toMatchObject({
       pages: 1,
@@ -758,7 +757,7 @@ describe("selectRecentWindow", () => {
       expanded: false,
     });
 
-    const second = selectRecentWindow(projection, [], 3, 2);
+    const second = selectRecentWindow(projection, 3, 2);
     expect(ids(second.rows)).toEqual(["t0", "t1", "t2", "t3", "t4", "t5"]);
     expect(second).toMatchObject({
       pages: 2,
@@ -767,7 +766,7 @@ describe("selectRecentWindow", () => {
       expanded: true,
     });
 
-    const third = selectRecentWindow(projection, [], 3, 3);
+    const third = selectRecentWindow(projection, 3, 3);
     expect(ids(third.rows)).toEqual([
       "t0",
       "t1",
@@ -788,7 +787,7 @@ describe("selectRecentWindow", () => {
 
   it("clamps pages down when candidates shrink into fewer batches", () => {
     const small = projectWorkstreams([t("a", 2), t("b", 1)], sections, { now });
-    const window = selectRecentWindow(small, [], 3, 4);
+    const window = selectRecentWindow(small, 3, 4);
     expect(ids(window.rows)).toEqual(["a", "b"]);
     expect(window).toMatchObject({
       pages: 1,

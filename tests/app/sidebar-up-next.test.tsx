@@ -173,11 +173,26 @@ it("holds a result marked read on selection until another thread opens", async (
       "Other 5",
     ]);
   });
-  expect(slot.queryByRole("region", { name: "Recents" })).toBeNull();
+  expect(slot.queryByRole("region", { name: "Recents" })).not.toBeNull();
+  // Recents lists the same threads by activity alone, so the held row stays
+  // out only because it is the oldest of six.
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Other 1",
+    "Other 2",
+    "Other 3",
+    "Other 4",
+    "Other 5",
+  ]);
 
   slot.selectThread("o1");
   expect(groupRows(slot, "Up Next")).not.toContain("Updated result");
-  expect(groupRows(slot, "Recents")).toEqual(["Updated result"]);
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Other 1",
+    "Other 2",
+    "Other 3",
+    "Other 4",
+    "Other 5",
+  ]);
   // Opening it again doesn't bring it back.
   slot.selectThread("result");
   expect(groupRows(slot, "Up Next")).not.toContain("Updated result");

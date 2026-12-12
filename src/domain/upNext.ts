@@ -527,30 +527,26 @@ export function selectUpNext<T extends UpNextThread>(
   };
 }
 
-/** Top-level threads outside Up Next, newest first. */
+/** Top-level threads, newest first. */
 function recentCandidates<T extends WorkstreamThread>(
   projection: Projection<T>,
-  shown: readonly Row<T>[],
 ): Row<T>[] {
-  const inUpNext = new Set(shown.map((row) => row.thread.id));
   return [...projection.groups, projection.other, ...projection.dormant]
     .flatMap((group) => group.rows)
-    .filter((row) => row.depth === 0 && !inUpNext.has(row.thread.id))
+    .filter((row) => row.depth === 0)
     .sort(byAttention);
 }
 
 /**
- * Recents: the most recently active threads at the top of their trees that
- * Up Next doesn't show, newest first, so Recents carries on where Up Next
- * stops and the two never repeat a thread. `shown` is what Up Next draws,
- * including any row it holds in place.
+ * Recents: the most recently active threads at the top of their trees, newest
+ * first. Nothing Up Next shows or holds leaves the list, so a thread can sit in
+ * both bands; Recents orders by activity alone.
  */
 export function selectRecent<T extends WorkstreamThread>(
   projection: Projection<T>,
-  shown: readonly Row<T>[],
   limit: number,
 ): Row<T>[] {
-  return recentCandidates(projection, shown).slice(0, limit);
+  return recentCandidates(projection).slice(0, limit);
 }
 
 export type RecentWindow<T extends WorkstreamThread> = {
@@ -573,11 +569,10 @@ export type RecentWindow<T extends WorkstreamThread> = {
  */
 export function selectRecentWindow<T extends WorkstreamThread>(
   projection: Projection<T>,
-  shown: readonly Row<T>[],
   pageSize: number,
   pages: number,
 ): RecentWindow<T> {
-  const all = recentCandidates(projection, shown);
+  const all = recentCandidates(projection);
   const size = Math.max(1, Math.floor(pageSize));
   const maxPages = Math.max(1, Math.ceil(all.length / size));
   const clampedPages = Math.min(Math.max(1, Math.floor(pages)), maxPages);

@@ -362,7 +362,7 @@ it("draws Recents as a section with a heading like Workstreams, not a card", asy
         latestAttentionAt: 200,
       }),
     ],
-    // Up Next off, so no thread leaves Recents for it.
+    // Up Next off, so only Recents lists these threads above the workstreams.
     { settings: { showUpNext: false } },
   );
   const recent = await slot.findByRole("region", { name: "Recents" });
@@ -619,8 +619,8 @@ it("shows Up Next and Recents as overlays without removing group rows", async ()
       latestAttentionAt: Date.now() - 500,
     }),
   ]);
-  // Up Next takes the question and the four newest others; Recents carries
-  // on with the next one.
+  // Up Next takes the question and the four newest others; Recents orders by
+  // activity alone, so it lists the newest five whether or not Up Next does.
   expect(groupRows(slot, "Up Next")).toEqual([
     "Asking task, Needs input",
     "Other 1",
@@ -628,7 +628,13 @@ it("shows Up Next and Recents as overlays without removing group rows", async ()
     "Other 3",
     "Other 4",
   ]);
-  expect(groupRows(slot, "Recents")).toEqual(["Other 5"]);
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Other 1",
+    "Other 2",
+    "Other 3",
+    "Other 4",
+    "Other 5",
+  ]);
   expect(groupRows(slot, "Recents")).not.toContain("Other 5 child");
   expect(
     within(slot.getByRole("region", { name: "Recents" })).queryByRole("img", {
@@ -664,6 +670,45 @@ it("shows Up Next and Recents as overlays without removing group rows", async ()
   expect(alpha.getAllByText("1", { selector: "span" })).toHaveLength(2);
   fireEvent.click(alpha.getByRole("button", { name: "Expand Alpha" }));
   expect(alpha.queryByTitle("1 needs you")).toBeNull();
+  slot.lifecycle.unmount();
+});
+
+it("lists an open question in Recents while Up Next holds it", async () => {
+  const base = Date.now();
+  const slot = await mountWithBands(
+    [
+      sidebarThread("ask", {
+        sectionId: "sec_a",
+        title: "Asking task",
+        hasPendingInteraction: true,
+        indicator: "waiting-for-input",
+        latestAttentionAt: base,
+      }),
+      ...[1, 2, 3].map((n) =>
+        sidebarThread(`other${n}`, {
+          sectionId: "sec_b",
+          title: `Other ${n}`,
+          latestAttentionAt: base - n * 1_000,
+        }),
+      ),
+    ],
+    { activeThreadId: "ask" },
+  );
+  // Up Next holds the open thread's row, and Recents lists it by activity too.
+  await waitFor(() =>
+    expect(groupRows(slot, "Up Next")).toEqual([
+      "Asking task, Needs input",
+      "Other 1",
+      "Other 2",
+      "Other 3",
+    ]),
+  );
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Asking task, Needs input",
+    "Other 1",
+    "Other 2",
+    "Other 3",
+  ]);
   slot.lifecycle.unmount();
 });
 

@@ -624,8 +624,8 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
 5. **Dormant:** Unfocused workstreams with no activity in the last `30` days and
    nothing that needs you.
 6. **Recents, Snoozed, and Archived sections:**
-   - **Recents** lists the most recently active threads (`1–20`, default `5`)
-     that Up Next isn't showing, so it carries on where Up Next stops. When more
+   - **Recents** lists the most recently active threads (`1–20`, default `5`),
+     newest first, including the threads Up Next lists or holds. When more
      threads follow, **Show N more** reveals the next batch of that size and
      **Show less** collapses back to the first. Recents is a section like
      **Workstreams**, under its own heading. Snoozed threads stay out.
