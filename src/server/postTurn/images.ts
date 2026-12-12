@@ -4,7 +4,7 @@
  *
  * Security invariant: this route is NOT a general file reader. Every request
  * must name a stored `messageId` and a `file` path that appears verbatim inside
- * an `images` module of that validated `BriefDocument`, must resolve to a safe
+ * an `images` module of that validated `EnhancedResponseDocument`, must resolve to a safe
  * raster image extension (PNG, JPEG, WebP, GIF), must not traverse outside its
  * workspace root when relative, and must pass image magic-byte verification
  * before any bytes are returned.
@@ -13,20 +13,20 @@ import { posix, win32 } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import {
   imageMimeType,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
 import type { PresentationStore } from "./store.ts";
 
-export const BRIEF_IMAGE_ROUTE = "/brief-image";
-export const MAX_BRIEF_IMAGE_BYTES = 15 * 1024 * 1024;
+export const ENHANCED_RESPONSE_IMAGE_ROUTE = "/enhanced-response-image";
+export const MAX_ENHANCED_RESPONSE_IMAGE_BYTES = 15 * 1024 * 1024;
 
-export interface BriefImageReadResult {
+export interface EnhancedResponseImageReadResult {
   content: string;
   contentEncoding: "base64" | "utf8";
 }
 
-export interface BriefImageDeps {
+export interface EnhancedResponseImageDeps {
   getPresentation: (messageId: string) => {
     threadId: string;
     document: EnhancedDocument;
@@ -42,15 +42,15 @@ export interface BriefImageDeps {
     hostId?: string;
     path: string;
     rootPath?: string;
-  }) => Promise<BriefImageReadResult>;
+  }) => Promise<EnhancedResponseImageReadResult>;
 }
 
 /** True when a stored document is an enhanced response whose `images` modules cite `file`. */
-export function briefReferencesImage(
+export function enhancedResponseReferencesImage(
   document: EnhancedDocument,
   file: string,
 ): boolean {
-  if (!isBriefDocument(document)) return false;
+  if (!isEnhancedResponseDocument(document)) return false;
   return document.modules.some(
     (mod) =>
       mod.type === "images" && mod.items.some((item) => item.file === file),
@@ -75,7 +75,7 @@ function hasParentTraversal(path: string): boolean {
  * Absolute paths (such as `$BB_THREAD_STORAGE/...`) are kept verbatim after
  * rejecting `..` traversal segments.
  */
-export function resolveBriefImagePath(
+export function resolveEnhancedResponseImagePath(
   file: string,
   workspaceRoot: string | null,
 ): { path: string; rootPath?: string } | null {
@@ -150,7 +150,9 @@ export function matchesImageMagic(
   return false;
 }
 
-export function createBriefImageHandler(deps: BriefImageDeps) {
+export function createEnhancedResponseImageHandler(
+  deps: EnhancedResponseImageDeps,
+) {
   return async (requestUrl: string): Promise<Response> => {
     const url = new URL(requestUrl);
     const messageId = url.searchParams.get("messageId")?.trim() ?? "";
@@ -163,8 +165,10 @@ export function createBriefImageHandler(deps: BriefImageDeps) {
       return new Response("Unsupported image type.", { status: 415 });
     }
     const stored = deps.getPresentation(messageId);
-    if (!stored || !briefReferencesImage(stored.document, file)) {
-      return new Response("Image not found in brief.", { status: 404 });
+    if (!stored || !enhancedResponseReferencesImage(stored.document, file)) {
+      return new Response("Image not found in enhanced response.", {
+        status: 404,
+      });
     }
 
     let hostId: string | undefined;
@@ -180,14 +184,14 @@ export function createBriefImageHandler(deps: BriefImageDeps) {
       /* Fall back to local host without workspace root when metadata lookup fails. */
     }
 
-    const resolved = resolveBriefImagePath(file, workspaceRoot);
+    const resolved = resolveEnhancedResponseImagePath(file, workspaceRoot);
     if (!resolved) {
       return new Response("Image path is outside the allowed scope.", {
         status: 403,
       });
     }
 
-    let read: BriefImageReadResult;
+    let read: EnhancedResponseImageReadResult;
     try {
       read = await deps.readFile({
         ...(hostId ? { hostId } : {}),
@@ -202,7 +206,7 @@ export function createBriefImageHandler(deps: BriefImageDeps) {
       read.content,
       read.contentEncoding === "base64" ? "base64" : "utf8",
     );
-    if (bytes.byteLength > MAX_BRIEF_IMAGE_BYTES) {
+    if (bytes.byteLength > MAX_ENHANCED_RESPONSE_IMAGE_BYTES) {
       return new Response("Image exceeds size limit.", { status: 413 });
     }
     if (!matchesImageMagic(bytes, mimeType)) {
@@ -224,16 +228,18 @@ export function createBriefImageHandler(deps: BriefImageDeps) {
   };
 }
 
-export function registerBriefImageRoute(
+export function registerEnhancedResponseImageRoute(
   bb: BbPluginApi,
   store: PresentationStore,
 ): void {
-  const handle = createBriefImageHandler({
+  const handle = createEnhancedResponseImageHandler({
     getPresentation: (messageId) => store.get(messageId),
     getThread: (threadId) => bb.sdk.threads.get({ threadId }).catch(() => null),
     getEnvironment: (environmentId) =>
       bb.sdk.environments.get({ environmentId }).catch(() => null),
     readFile: (args) => bb.sdk.files.read(args),
   });
-  bb.http.route("GET", BRIEF_IMAGE_ROUTE, (context) => handle(context.req.url));
+  bb.http.route("GET", ENHANCED_RESPONSE_IMAGE_ROUTE, (context) =>
+    handle(context.req.url),
+  );
 }

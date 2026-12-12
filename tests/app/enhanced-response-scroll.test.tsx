@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
-import { createBriefScrollCoordinator } from "../../src/app/postTurn/briefScroll.ts";
+import { createEnhancedResponseScrollCoordinator } from "../../src/app/postTurn/enhancedResponseScroll.ts";
 import { StickyGoalHeader } from "../../src/app/StickyGoalHeader.tsx";
-import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
+import { resetActiveEnhancedResponsesForTest } from "../../src/app/postTurn/activeEnhancedResponses.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
 import { parsePrefs } from "../../src/domain/prefs.ts";
 import { emptyState, sidebarThread } from "./fixtures.ts";
@@ -18,7 +18,10 @@ function installRectMock() {
     function (this: Element) {
       const override = rectOverrides.get(this);
       if (override) return override();
-      if (this instanceof HTMLElement && this.hasAttribute("data-ws-brief")) {
+      if (
+        this instanceof HTMLElement &&
+        this.hasAttribute("data-ws-enhanced-response")
+      ) {
         const row = this.closest<HTMLElement>("[data-timeline-row-id]");
         const rowOverride = row ? rectOverrides.get(row) : undefined;
         if (rowOverride) return rowOverride();
@@ -34,7 +37,7 @@ function setRect(element: Element, read: () => DOMRect) {
 
 afterEach(() => {
   cleanup();
-  resetActiveBriefsForTest();
+  resetActiveEnhancedResponsesForTest();
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
@@ -42,7 +45,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const BRIEF = (headline: string) => ({
+const ENHANCED_RESPONSE = (headline: string) => ({
   version: 2,
   kind: "brief",
   verdict: { headline },
@@ -221,7 +224,7 @@ function createThreadPane(options: {
   };
 }
 
-describe("briefScroll on thread switch", () => {
+describe("enhancedResponseScroll on thread switch", () => {
   it("ignores a pending wrapped brief and a nested row until the blank-frame alignment", () => {
     installRectMock();
     const pane = createThreadPane({
@@ -229,8 +232,8 @@ describe("briefScroll on thread switch", () => {
     });
     const row = pane.rowElements.get("last")!;
     row.innerHTML =
-      '<div data-timeline-row-id="nested"><div data-ws-post-turn-anchor><div data-ws-brief></div></div></div><div><div data-ws-post-turn-anchor data-ws-swap="pending"><div data-ws-brief></div></div></div>';
-    const scroll = createBriefScrollCoordinator();
+      '<div data-timeline-row-id="nested"><div data-ws-post-turn-anchor><div data-ws-enhanced-response></div></div></div><div><div data-ws-post-turn-anchor data-ws-swap="pending"><div data-ws-enhanced-response></div></div></div>';
+    const scroll = createEnhancedResponseScrollCoordinator();
     scroll.observeRow(row, "thread");
     scroll.syncTargets([row], new Map([["thread", new Set(["last"])]]));
     expect(pane.getScrollTop()).toBe(2400);
@@ -267,13 +270,13 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Earlier brief"),
+          document: ENHANCED_RESPONSE("Earlier brief"),
           outcome: null,
         },
         {
           messageId: t2,
           workstream: null,
-          document: BRIEF("Latest brief"),
+          document: ENHANCED_RESPONSE("Latest brief"),
           outcome: null,
         },
       ],
@@ -287,7 +290,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t2)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t2)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -317,7 +320,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Tall brief"),
+          document: ENHANCED_RESPONSE("Tall brief"),
           outcome: null,
         },
       ],
@@ -331,7 +334,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -360,7 +363,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Medium brief"),
+          document: ENHANCED_RESPONSE("Medium brief"),
           outcome: null,
         },
       ],
@@ -374,7 +377,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -403,7 +406,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Floating brief"),
+          document: ENHANCED_RESPONSE("Floating brief"),
           outcome: null,
         },
       ],
@@ -417,7 +420,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -445,7 +448,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Anchored brief"),
+          document: ENHANCED_RESPONSE("Anchored brief"),
           outcome: null,
         },
       ],
@@ -459,7 +462,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -487,7 +490,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Short brief"),
+          document: ENHANCED_RESPONSE("Short brief"),
           outcome: null,
         },
       ],
@@ -501,7 +504,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -532,7 +535,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Short brief"),
+          document: ENHANCED_RESPONSE("Short brief"),
           outcome: null,
         },
       ],
@@ -546,7 +549,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -580,7 +583,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Unread brief"),
+          document: ENHANCED_RESPONSE("Unread brief"),
           outcome: null,
         },
       ],
@@ -594,7 +597,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -631,7 +634,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Old brief"),
+          document: ENHANCED_RESPONSE("Old brief"),
           outcome: null,
         },
       ],
@@ -645,7 +648,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -695,7 +698,7 @@ describe("briefScroll on thread switch", () => {
           {
             messageId: t1,
             workstream: null,
-            document: BRIEF("Loaded brief"),
+            document: ENHANCED_RESPONSE("Loaded brief"),
             outcome: null,
           },
         ],
@@ -704,7 +707,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -733,7 +736,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Brief"),
+          document: ENHANCED_RESPONSE("Brief"),
           outcome: null,
         },
       ],
@@ -747,7 +750,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -781,7 +784,7 @@ describe("briefScroll on thread switch", () => {
               {
                 messageId: tA,
                 workstream: null,
-                document: BRIEF("Brief A"),
+                document: ENHANCED_RESPONSE("Brief A"),
                 outcome: null,
               },
             ]
@@ -789,7 +792,7 @@ describe("briefScroll on thread switch", () => {
               {
                 messageId: tB,
                 workstream: null,
-                document: BRIEF("Brief B"),
+                document: ENHANCED_RESPONSE("Brief B"),
                 outcome: null,
               },
             ],
@@ -803,7 +806,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        paneA.rowElements.get(tA)!.querySelector("[data-ws-brief]"),
+        paneA.rowElements.get(tA)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
     expect(paneA.getScrollTop()).toBe(1784);
@@ -823,7 +826,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        paneB.rowElements.get(tB)!.querySelector("[data-ws-brief]"),
+        paneB.rowElements.get(tB)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
     expect(paneB.getScrollTop()).toBe(1384);
@@ -838,7 +841,9 @@ describe("briefScroll on thread switch", () => {
     });
     await waitFor(() =>
       expect(
-        paneARevisit.rowElements.get(tA)!.querySelector("[data-ws-brief]"),
+        paneARevisit.rowElements
+          .get(tA)!
+          .querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
     expect(paneARevisit.getScrollTop()).toBe(1784);
@@ -866,7 +871,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Seeded brief"),
+          document: ENHANCED_RESPONSE("Seeded brief"),
           outcome: null,
         },
       ],
@@ -880,7 +885,7 @@ describe("briefScroll on thread switch", () => {
 
     await waitFor(() =>
       expect(
-        pane.rowElements.get(t1)!.querySelector("[data-ws-brief]"),
+        pane.rowElements.get(t1)!.querySelector("[data-ws-enhanced-response]"),
       ).not.toBeNull(),
     );
 
@@ -933,14 +938,14 @@ describe("briefScroll on thread switch", () => {
       {
         messageId: t2,
         workstream: null,
-        document: BRIEF("Live brief"),
+        document: ENHANCED_RESPONSE("Live brief"),
         outcome: null,
       },
     ];
     await slot.emitRealtime("presentations", { threadId: "thr_a" });
 
     await waitFor(() =>
-      expect(row2.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(row2.querySelector("[data-ws-enhanced-response]")).not.toBeNull(),
     );
 
     // Thread was already open and settled, so scroll stays at bottom (400).
@@ -1050,7 +1055,7 @@ describe("briefScroll on thread switch", () => {
         {
           messageId: t1,
           workstream: null,
-          document: BRIEF("Integrated brief"),
+          document: ENHANCED_RESPONSE("Integrated brief"),
           outcome: null,
         },
       ],
@@ -1083,7 +1088,7 @@ describe("briefScroll on thread switch", () => {
     );
 
     await waitFor(() =>
-      expect(row.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(row.querySelector("[data-ws-enhanced-response]")).not.toBeNull(),
     );
     await waitFor(() => {
       const root = column.querySelector<HTMLElement>(
@@ -1099,8 +1104,8 @@ describe("briefScroll on thread switch", () => {
 
   it("aligns to the top of a freshly arrived brief with an inline form when waiting at the bottom, and skips if scrolled up", async () => {
     installRectMock();
-    const { createBriefScrollCoordinator } =
-      await import("../../src/app/postTurn/briefScroll.ts");
+    const { createEnhancedResponseScrollCoordinator } =
+      await import("../../src/app/postTurn/enhancedResponseScroll.ts");
 
     const t1 = assistantMessageId({
       threadId: "thr_fresh",
@@ -1114,7 +1119,7 @@ describe("briefScroll on thread switch", () => {
       initiallyAttached: true,
     });
     const row = pane.rowElements.get(t1)!;
-    const coordinator = createBriefScrollCoordinator();
+    const coordinator = createEnhancedResponseScrollCoordinator();
     // Simulate a thread whose initial session already settled earlier while idle (no brief yet).
     coordinator.observeRow(row, "thr_fresh");
     coordinator.settleLoaded(new Map([["thr_fresh", new Set()]]));
@@ -1125,21 +1130,21 @@ describe("briefScroll on thread switch", () => {
     const anchor = document.createElement("div");
     anchor.setAttribute("data-ws-post-turn-anchor", "");
     const brief = document.createElement("section");
-    brief.setAttribute("data-ws-brief", "");
+    brief.setAttribute("data-ws-enhanced-response", "");
     anchor.append(brief);
     row.append(anchor);
 
-    // `alignFreshBrief` scrolls to the top of the brief (1800 - 16 = 1784).
-    coordinator.alignFreshBrief(row, "thr_fresh");
+    // `alignFreshEnhancedResponse` scrolls to the top of the brief (1800 - 16 = 1784).
+    coordinator.alignFreshEnhancedResponse(row, "thr_fresh");
     expect(pane.isAttached()).toBe(false);
     expect(pane.getScrollTop()).toBe(1784);
 
-    // If the user has scrolled up reading earlier history, `alignFreshBrief` leaves scrollTop untouched.
+    // If the user has scrolled up reading earlier history, `alignFreshEnhancedResponse` leaves scrollTop untouched.
     pane.scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
     pane.scroller.scrollTop = 300;
     pane.scroller.dispatchEvent(new Event("scroll"));
     expect(pane.getScrollTop()).toBe(300);
-    coordinator.alignFreshBrief(row, "thr_fresh");
+    coordinator.alignFreshEnhancedResponse(row, "thr_fresh");
     expect(pane.getScrollTop()).toBe(300);
 
     coordinator.dispose();
@@ -1147,8 +1152,8 @@ describe("briefScroll on thread switch", () => {
 
   it("keeps the initial thread-switch scroll session open while a brief is composing", async () => {
     installRectMock();
-    const { createBriefScrollCoordinator } =
-      await import("../../src/app/postTurn/briefScroll.ts");
+    const { createEnhancedResponseScrollCoordinator } =
+      await import("../../src/app/postTurn/enhancedResponseScroll.ts");
 
     const t1 = assistantMessageId({
       threadId: "thr_comp",
@@ -1162,7 +1167,7 @@ describe("briefScroll on thread switch", () => {
       initiallyAttached: true,
     });
     const row = pane.rowElements.get(t1)!;
-    const coordinator = createBriefScrollCoordinator();
+    const coordinator = createEnhancedResponseScrollCoordinator();
     coordinator.observeRow(row, "thr_comp");
 
     // Initial load finishes while composition is still running: must not finalize yet.
@@ -1176,7 +1181,7 @@ describe("briefScroll on thread switch", () => {
     const anchor = document.createElement("div");
     anchor.setAttribute("data-ws-post-turn-anchor", "");
     const brief = document.createElement("section");
-    brief.setAttribute("data-ws-brief", "");
+    brief.setAttribute("data-ws-enhanced-response", "");
     anchor.append(brief);
     row.append(anchor);
     coordinator.syncTargets(

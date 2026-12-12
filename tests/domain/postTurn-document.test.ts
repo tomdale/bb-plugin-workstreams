@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   canonicalDocument,
-  checkBriefCompleteness,
+  checkEnhancedResponseCompleteness,
   checksSummary,
   DOCUMENT_LIMITS,
   documentText,
   excerptCopyText,
   foldedTotals,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   validateDocument,
   type BlocksDocument,
-  type BriefDocument,
+  type EnhancedResponseDocument,
 } from "../../src/domain/postTurn/document.ts";
 import {
   assistantMessageId,
@@ -594,9 +594,9 @@ describe("response contract", () => {
   });
 });
 
-describe("BriefDocument (version 2)", () => {
+describe("EnhancedResponseDocument (version 2)", () => {
   it("validates a composable enhanced response with all seven module types and formats documentText", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -673,7 +673,7 @@ describe("BriefDocument (version 2)", () => {
       ],
     };
     expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
-    expect(isBriefDocument(brief)).toBe(true);
+    expect(isEnhancedResponseDocument(brief)).toBe(true);
     const md = documentText(brief);
     expect(md).toContain("Diagnosed stale cache invalidation on reconnect");
     expect(md).toContain(
@@ -687,7 +687,7 @@ describe("BriefDocument (version 2)", () => {
     const tooMany = issuesOf({
       version: 2,
       kind: "brief",
-      lead: "x".repeat(BRIEF_LIMITS.lead + 1),
+      lead: "x".repeat(ENHANCED_RESPONSE_LIMITS.lead + 1),
       modules: [
         {
           type: "comparison",
@@ -708,7 +708,7 @@ describe("BriefDocument (version 2)", () => {
             {
               label: "Area",
               text: "Summary",
-              detail: "d".repeat(BRIEF_LIMITS.rowDetail + 1),
+              detail: "d".repeat(ENHANCED_RESPONSE_LIMITS.rowDetail + 1),
             },
           ],
         },
@@ -729,11 +729,13 @@ describe("BriefDocument (version 2)", () => {
     expect(paths).toContain("modules[5].items[0].url");
   });
 
-  it("allows longer explanatory row and list details up to BRIEF_LIMITS and rejects overruns", () => {
-    expect(BRIEF_LIMITS.rowDetail).toBeGreaterThanOrEqual(1_500);
-    expect(BRIEF_LIMITS.listItemDetail).toBeGreaterThanOrEqual(1_500);
+  it("allows longer explanatory row and list details up to ENHANCED_RESPONSE_LIMITS and rejects overruns", () => {
+    expect(ENHANCED_RESPONSE_LIMITS.rowDetail).toBeGreaterThanOrEqual(1_500);
+    expect(ENHANCED_RESPONSE_LIMITS.listItemDetail).toBeGreaterThanOrEqual(
+      1_500,
+    );
 
-    const withinLimit: BriefDocument = {
+    const withinLimit: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [
@@ -774,7 +776,7 @@ describe("BriefDocument (version 2)", () => {
           items: [
             {
               text: "Main line",
-              detail: "e".repeat(BRIEF_LIMITS.listItemDetail + 1),
+              detail: "e".repeat(ENHANCED_RESPONSE_LIMITS.listItemDetail + 1),
             },
           ],
         },
@@ -783,7 +785,7 @@ describe("BriefDocument (version 2)", () => {
     expect(overListDetail).toEqual([
       {
         path: "modules[0].items[0].detail",
-        message: `Text is ${BRIEF_LIMITS.listItemDetail + 1} characters; the limit is ${BRIEF_LIMITS.listItemDetail}.`,
+        message: `Text is ${ENHANCED_RESPONSE_LIMITS.listItemDetail + 1} characters; the limit is ${ENHANCED_RESPONSE_LIMITS.listItemDetail}.`,
       },
     ]);
   });
@@ -843,7 +845,7 @@ describe("BriefDocument (version 2)", () => {
   });
 
   it("validates Canvas brief modules (grouped typed findings, comparison, review, discussion, artifacts)", () => {
-    const canvasBrief: BriefDocument = {
+    const canvasEnhancedResponse: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -922,11 +924,11 @@ describe("BriefDocument (version 2)", () => {
         { label: "Queue benchmark report", file: "docs/queue-report.md" },
       ],
     };
-    expect(validateDocument(canvasBrief)).toEqual({
+    expect(validateDocument(canvasEnhancedResponse)).toEqual({
       ok: true,
-      document: canvasBrief,
+      document: canvasEnhancedResponse,
     });
-    const text = documentText(canvasBrief);
+    const text = documentText(canvasEnhancedResponse);
     expect(text).toContain(
       "Queue worker recovers pending jobs without duplicates",
     );
@@ -994,9 +996,13 @@ describe("BriefDocument (version 2)", () => {
     expect(withRetiredBeforeAfter.ok).toBe(false);
   });
 
-  it("allows findingDetail up to BRIEF_LIMITS.findingDetail and rejects longer text", () => {
-    expect(BRIEF_LIMITS.findingDetail).toBeGreaterThanOrEqual(2_000);
-    const makeBrief = (detailLen: number): BriefDocument => ({
+  it("allows findingDetail up to ENHANCED_RESPONSE_LIMITS.findingDetail and rejects longer text", () => {
+    expect(ENHANCED_RESPONSE_LIMITS.findingDetail).toBeGreaterThanOrEqual(
+      2_000,
+    );
+    const makeEnhancedResponse = (
+      detailLen: number,
+    ): EnhancedResponseDocument => ({
       version: 2,
       kind: "brief",
       verdict: { state: "complete", headline: "Detailed finding check" },
@@ -1018,11 +1024,15 @@ describe("BriefDocument (version 2)", () => {
         },
       ],
     });
-    expect(validateDocument(makeBrief(1_200)).ok).toBe(true);
-    expect(validateDocument(makeBrief(BRIEF_LIMITS.findingDetail)).ok).toBe(
-      true,
+    expect(validateDocument(makeEnhancedResponse(1_200)).ok).toBe(true);
+    expect(
+      validateDocument(
+        makeEnhancedResponse(ENHANCED_RESPONSE_LIMITS.findingDetail),
+      ).ok,
+    ).toBe(true);
+    const over = validateDocument(
+      makeEnhancedResponse(ENHANCED_RESPONSE_LIMITS.findingDetail + 1),
     );
-    const over = validateDocument(makeBrief(BRIEF_LIMITS.findingDetail + 1));
     expect(over.ok).toBe(false);
     if (!over.ok) {
       expect(over.issues.map((i) => i.path)).toContain(
@@ -1032,7 +1042,7 @@ describe("BriefDocument (version 2)", () => {
   });
 
   it("validates brief list modules, titleless rows, expanded finding kinds, custom labels, ordered findings, groups, embedded blocks, and appendices", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { state: "complete", headline: "Shipped queue durability" },
@@ -1171,7 +1181,7 @@ describe("BriefDocument (version 2)", () => {
               items: [
                 {
                   kind: "risk",
-                  label: "x".repeat(BRIEF_LIMITS.findingLabel + 1),
+                  label: "x".repeat(ENHANCED_RESPONSE_LIMITS.findingLabel + 1),
                   summary: "Too long label",
                 },
               ],
@@ -1189,7 +1199,7 @@ describe("BriefDocument (version 2)", () => {
   });
 });
 
-describe("checkBriefCompleteness", () => {
+describe("checkEnhancedResponseCompleteness", () => {
   const multiSectionResponse = [
     "### 1. Architecture",
     "a".repeat(1_200),
@@ -1201,7 +1211,7 @@ describe("checkBriefCompleteness", () => {
     "d".repeat(1_200),
   ].join("\n\n");
 
-  const collapsedBrief: BriefDocument = {
+  const collapsedEnhancedResponse: EnhancedResponseDocument = {
     version: 2,
     kind: "brief",
     verdict: { state: "complete", headline: "Short stub brief" },
@@ -1227,15 +1237,18 @@ describe("checkBriefCompleteness", () => {
   };
 
   it("flags a single-module stub that collapses a long multi-section response", () => {
-    const issue = checkBriefCompleteness(multiSectionResponse, collapsedBrief);
+    const issue = checkEnhancedResponseCompleteness(
+      multiSectionResponse,
+      collapsedEnhancedResponse,
+    );
     expect(issue).toMatch(/collapsed a \d+-character, 4-section response/);
   });
 
   it("allows a multi-module brief covering the same long multi-section response", () => {
-    const fullBrief: BriefDocument = {
-      ...collapsedBrief,
+    const fullEnhancedResponse: EnhancedResponseDocument = {
+      ...collapsedEnhancedResponse,
       modules: [
-        ...collapsedBrief.modules,
+        ...collapsedEnhancedResponse.modules,
         {
           type: "comparison",
           title: "Rules",
@@ -1253,7 +1266,12 @@ describe("checkBriefCompleteness", () => {
         },
       ],
     };
-    expect(checkBriefCompleteness(multiSectionResponse, fullBrief)).toBeNull();
+    expect(
+      checkEnhancedResponseCompleteness(
+        multiSectionResponse,
+        fullEnhancedResponse,
+      ),
+    ).toBeNull();
   });
 
   it("ignores fenced code blocks so a long code dump summarized concisely is not rejected", () => {
@@ -1265,18 +1283,20 @@ describe("checkBriefCompleteness", () => {
       "### 3. Notes",
       "All checks passed.",
     ].join("\n\n");
-    expect(checkBriefCompleteness(codeHeavy, collapsedBrief)).toBeNull();
+    expect(
+      checkEnhancedResponseCompleteness(codeHeavy, collapsedEnhancedResponse),
+    ).toBeNull();
   });
 
   it("allows short responses and non-brief documents", () => {
     expect(
-      checkBriefCompleteness(
+      checkEnhancedResponseCompleteness(
         "Short answer with no truncation.",
-        collapsedBrief,
+        collapsedEnhancedResponse,
       ),
     ).toBeNull();
     expect(
-      checkBriefCompleteness(multiSectionResponse, {
+      checkEnhancedResponseCompleteness(multiSectionResponse, {
         version: 1,
         plan: {
           title: "Plan",
@@ -1287,7 +1307,7 @@ describe("checkBriefCompleteness", () => {
   });
 
   it("validates syntax-highlighted, annotated, diff, and quote excerpt modes", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [
@@ -1313,8 +1333,8 @@ describe("checkBriefCompleteness", () => {
           label: "Header-only brief card",
           language: "tsx",
           startLine: 1495,
-          before: '<section className="ws-brief-card">\n  <header />',
-          after: '<section>\n  <header className="ws-brief-header-card" />',
+          before: '<section className="ws-enhanced-card">\n  <header />',
+          after: '<section>\n  <header className="ws-enhanced-header-card" />',
           annotations: [
             {
               line: 1496,
@@ -1348,7 +1368,7 @@ describe("checkBriefCompleteness", () => {
     expect(text).toContain("```ts");
     expect(text).toContain("- Line 80: Returns before `clear()`.");
     expect(text).toContain("```diff");
-    expect(text).toContain('-<section className="ws-brief-card">');
+    expect(text).toContain('-<section className="ws-enhanced-card">');
     expect(text).toContain("> Looks good to merge; keep `429` forwarded.");
 
     // Reject mismatched fields across excerpt formats.
@@ -1397,7 +1417,7 @@ describe("checkBriefCompleteness", () => {
       }).ok,
     ).toBe(false);
 
-    // Quote excerpts allow multi-paragraph drafts up to BRIEF_LIMITS.excerptQuoteParagraphs.
+    // Quote excerpts allow multi-paragraph drafts up to ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraphs.
     expect(
       validateDocument({
         version: 2,
@@ -1408,7 +1428,7 @@ describe("checkBriefCompleteness", () => {
             format: "quote",
             label: "Draft email",
             paragraphs: Array.from(
-              { length: BRIEF_LIMITS.excerptQuoteParagraphs },
+              { length: ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraphs },
               (_, i) => `Paragraph ${i + 1}.`,
             ),
           },
@@ -1425,7 +1445,7 @@ describe("checkBriefCompleteness", () => {
             format: "quote",
             label: "Oversized draft",
             paragraphs: Array.from(
-              { length: BRIEF_LIMITS.excerptQuoteParagraphs + 1 },
+              { length: ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraphs + 1 },
               (_, i) => `Paragraph ${i + 1}.`,
             ),
           },
@@ -1448,7 +1468,7 @@ describe("checkBriefCompleteness", () => {
         "Let me know if anything looks off.\n\nThanks!",
       ],
     };
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [quoteMod],
@@ -1483,7 +1503,7 @@ describe("checkBriefCompleteness", () => {
   });
 
   it("validates inline verification images modules and rejects non-raster files", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [
@@ -1592,13 +1612,13 @@ describe("checkBriefCompleteness", () => {
     expect(
       validateDocument({
         ...brief,
-        leadPoints: ["x".repeat(BRIEF_LIMITS.leadPointText + 1)],
+        leadPoints: ["x".repeat(ENHANCED_RESPONSE_LIMITS.leadPointText + 1)],
       }).ok,
     ).toBe(false);
   });
 
   it("validates slack brief modules and formats them in documentText", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1676,7 +1696,7 @@ describe("checkBriefCompleteness", () => {
   });
 
   it("validates and serializes pull_request brief modules", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1748,7 +1768,7 @@ describe("checkBriefCompleteness", () => {
   });
 
   it("validates structured prose brief modules, formats documentText, and enforces prose limits", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1811,11 +1831,11 @@ describe("checkBriefCompleteness", () => {
       modules: [
         {
           type: "prose",
-          title: "t".repeat(BRIEF_LIMITS.proseTitle + 1),
+          title: "t".repeat(ENHANCED_RESPONSE_LIMITS.proseTitle + 1),
           blocks: [
             {
               type: "paragraph",
-              text: "p".repeat(BRIEF_LIMITS.proseParagraph + 1),
+              text: "p".repeat(ENHANCED_RESPONSE_LIMITS.proseParagraph + 1),
             },
           ],
         },

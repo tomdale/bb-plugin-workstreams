@@ -8,7 +8,7 @@ const styles = readFileSync(
 
 it("styles brief pull request chips' interactive states on the links they render as", () => {
   const elements = [
-    ...styles.matchAll(/(?<![\w-])([a-z]+)\.ws-brief-pr-chip\b/g),
+    ...styles.matchAll(/(?<![\w-])([a-z]+)\.ws-enhanced-pr-chip\b/g),
   ].map((match) => match[1]);
   expect(elements.length).toBeGreaterThan(0);
   expect(new Set(elements)).toEqual(new Set(["a"]));

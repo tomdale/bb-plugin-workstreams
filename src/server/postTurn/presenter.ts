@@ -19,12 +19,12 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { splitCommitHashes } from "../../domain/commitHash.ts";
 import {
-  checkBriefCompleteness,
-  isBriefDocument,
+  checkEnhancedResponseCompleteness,
+  isEnhancedResponseDocument,
   plainText,
   summarizeIssues,
   validateDocument,
-  type PullRequestBriefModule,
+  type PullRequestEnhancedResponseModule,
 } from "../../domain/postTurn/document.ts";
 import {
   buildPullRequestTriggerModules,
@@ -41,7 +41,7 @@ import type {
   DocumentWorkstream,
   PresentationInteractiveForm,
   PresentationIssueKind,
-  PresentationPriorBrief,
+  PresentationPriorEnhancedResponse,
   PresentationPullRequest,
   PresentationRecap,
   StoredPresentation,
@@ -184,7 +184,7 @@ export type ComposeRequest = {
   /** Substantive human requests in this thread up to this turn, oldest first. */
   recentRequests?: readonly string[];
   /** Earlier enhanced response headers in this thread, oldest first. */
-  priorBriefs?: readonly PresentationPriorBrief[];
+  priorEnhancedResponses?: readonly PresentationPriorEnhancedResponse[];
   /** Tracked pull requests linked to this thread. */
   pullRequests?: readonly PresentationPullRequest[];
   workstream: DocumentWorkstream | null;
@@ -295,7 +295,7 @@ export class PostTurnPresenter {
         threadId: string,
         refs: readonly PromptPullRequestReference[],
         signal: AbortSignal,
-      ) => Promise<PullRequestBriefModule[]>;
+      ) => Promise<PullRequestEnhancedResponseModule[]>;
       workstream: (threadId: string) => DocumentWorkstream | null;
       workspaceRoot?: (threadId: string) => string | null;
       recap?: (threadId: string) => Recap | null;
@@ -507,15 +507,16 @@ export class PostTurnPresenter {
         this.running.set(message.messageId, work);
         return await work;
       }
-      const hasPriorBrief = this.deps.store
+      const hasPriorEnhancedResponse = this.deps.store
         .list(message.threadId)
         .some(
           (entry) =>
-            entry.turnId !== message.turnId && isBriefDocument(entry.document),
+            entry.turnId !== message.turnId &&
+            isEnhancedResponseDocument(entry.document),
         );
       const treatAsFirstTurn = Boolean(
         message.isFirstTurn ||
-        (message.isOpeningContinuation && !hasPriorBrief),
+        (message.isOpeningContinuation && !hasPriorEnhancedResponse),
       );
       const slackTrigger = treatAsFirstTurn
         ? parseSlackTrigger(message.userPrompt)
@@ -771,43 +772,45 @@ export class PostTurnPresenter {
         0,
         PRESENTATION_LIMITS.recentRequests,
       );
-      const priorBriefs: PresentationPriorBrief[] = this.deps.store
-        .list(message.threadId)
-        .filter(
-          (entry) =>
-            entry.turnId !== message.turnId && isBriefDocument(entry.document),
-        )
-        .slice(0, PRESENTATION_LIMITS.priorBriefs)
-        .reverse()
-        .flatMap((entry) => {
-          if (!isBriefDocument(entry.document)) return [];
-          const headline = entry.document.verdict
-            ? plainText(entry.document.verdict.headline).trim()
-            : "";
-          if (!headline) return [];
-          const lead = entry.document.lead
-            ? plainText(entry.document.lead).trim()
-            : "";
-          return [
-            {
-              headline: headline.slice(
-                0,
-                PRESENTATION_LIMITS.priorBriefHeadlineChars,
-              ),
-              ...(lead
-                ? {
-                    lead: lead.slice(
-                      0,
-                      PRESENTATION_LIMITS.priorBriefLeadChars,
-                    ),
-                  }
-                : {}),
-              ...(entry.document.verdict?.label
-                ? { label: entry.document.verdict.label }
-                : {}),
-            },
-          ];
-        });
+      const priorEnhancedResponses: PresentationPriorEnhancedResponse[] =
+        this.deps.store
+          .list(message.threadId)
+          .filter(
+            (entry) =>
+              entry.turnId !== message.turnId &&
+              isEnhancedResponseDocument(entry.document),
+          )
+          .slice(0, PRESENTATION_LIMITS.priorEnhancedResponses)
+          .reverse()
+          .flatMap((entry) => {
+            if (!isEnhancedResponseDocument(entry.document)) return [];
+            const headline = entry.document.verdict
+              ? plainText(entry.document.verdict.headline).trim()
+              : "";
+            if (!headline) return [];
+            const lead = entry.document.lead
+              ? plainText(entry.document.lead).trim()
+              : "";
+            return [
+              {
+                headline: headline.slice(
+                  0,
+                  PRESENTATION_LIMITS.priorEnhancedResponseHeadlineChars,
+                ),
+                ...(lead
+                  ? {
+                      lead: lead.slice(
+                        0,
+                        PRESENTATION_LIMITS.priorEnhancedResponseLeadChars,
+                      ),
+                    }
+                  : {}),
+                ...(entry.document.verdict?.label
+                  ? { label: entry.document.verdict.label }
+                  : {}),
+              },
+            ];
+          });
       const pullRequests = (this.deps.pullRequests?.(message.threadId) ?? [])
         .slice(0, PRESENTATION_LIMITS.pullRequests)
         .map((pr) => ({
@@ -831,7 +834,7 @@ export class PostTurnPresenter {
               }
             : {}),
         }));
-      let prTriggers: PullRequestBriefModule[] = [];
+      let prTriggers: PullRequestEnhancedResponseModule[] = [];
       if (promptPrRefs.length > 0) {
         try {
           prTriggers = this.deps.resolvePullRequestTriggers
@@ -904,7 +907,7 @@ export class PostTurnPresenter {
           goal,
           digest,
           ...(recentRequests?.length ? { recentRequests } : {}),
-          ...(priorBriefs.length ? { priorBriefs } : {}),
+          ...(priorEnhancedResponses.length ? { priorEnhancedResponses } : {}),
           ...(pullRequests.length ? { pullRequests } : {}),
           workstream,
           workspaceRoot: this.deps.workspaceRoot?.(message.threadId) ?? null,
@@ -974,19 +977,19 @@ export class PostTurnPresenter {
         };
       }
       let finalDocument = valid.document;
-      if (slackTrigger && isBriefDocument(finalDocument)) {
+      if (slackTrigger && isEnhancedResponseDocument(finalDocument)) {
         const withSlack = validateDocument(
           prependSlackTrigger(finalDocument, slackTrigger),
         );
         if (withSlack.ok) finalDocument = withSlack.document;
       }
-      if (prTriggers.length > 0 && isBriefDocument(finalDocument)) {
+      if (prTriggers.length > 0 && isEnhancedResponseDocument(finalDocument)) {
         const withPrs = validateDocument(
           prependPullRequestTriggers(finalDocument, prTriggers),
         );
         if (withPrs.ok) finalDocument = withPrs.document;
       }
-      const completenessIssue = checkBriefCompleteness(
+      const completenessIssue = checkEnhancedResponseCompleteness(
         responseText,
         finalDocument,
       );

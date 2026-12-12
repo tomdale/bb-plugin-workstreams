@@ -3,16 +3,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
-import { MissingBriefDebugBar } from "../../../src/app/postTurn/MissingBriefDebugBar.tsx";
-import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
-import { clearAllPresentationStatuses } from "../../../src/app/postTurn/briefFormState.ts";
+import { MissingEnhancedResponseDebugBar } from "../../../src/app/postTurn/MissingEnhancedResponseDebugBar.tsx";
+import { resetActiveEnhancedResponsesForTest } from "../../../src/app/postTurn/activeEnhancedResponses.ts";
+import { clearAllPresentationStatuses } from "../../../src/app/postTurn/enhancedResponseFormState.ts";
 import {
   assistantMessageId,
   type PresentationIssue,
 } from "../../../src/domain/postTurn/message.ts";
 import { parsePrefs } from "../../../src/domain/prefs.ts";
 
-const SAMPLE_BRIEF = {
+const SAMPLE_ENHANCED_RESPONSE = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -35,7 +35,7 @@ const SAMPLE_BRIEF = {
 
 afterEach(() => {
   cleanup();
-  resetActiveBriefsForTest();
+  resetActiveEnhancedResponsesForTest();
   clearAllPresentationStatuses();
   document.body.innerHTML = "";
   vi.useRealTimers();
@@ -79,13 +79,13 @@ function prefsWith(debugUi: boolean, debugInspect = true) {
   };
 }
 
-describe("MissingBriefDebugBar in PostTurnDocuments", () => {
+describe("MissingEnhancedResponseDebugBar in PostTurnDocuments", () => {
   it("arms the row before generation can broadcast a stored brief and disarms a failed attempt", async () => {
     const order: string[] = [];
     const slot = renderSlot(
       {
         component: () => (
-          <MissingBriefDebugBar
+          <MissingEnhancedResponseDebugBar
             threadId="thr_a"
             turnId="t1"
             issue={null}
@@ -176,7 +176,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
         {
           messageId: T1_M1,
           workstream: null,
-          document: SAMPLE_BRIEF,
+          document: SAMPLE_ENHANCED_RESPONSE,
           outcome: null,
         },
       ];
@@ -201,13 +201,13 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+    expect(debugBar.dataset.wsEnhancedDebugState).toBe("failed");
     expect(debugBar.textContent).toContain("Enhanced response failed:");
     expect(debugBar.textContent).toContain("host plugin worker exited (0)");
     expect(debugBar.querySelector("[data-workstreams-inspect]")).not.toBeNull();
 
     const retry = debugBar.querySelector<HTMLButtonElement>(
-      "[data-ws-regenerate-brief]",
+      "[data-ws-regenerate-enhanced-response]",
     )!;
     expect(retry.textContent).toBe("Retry");
 
@@ -225,7 +225,9 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
 
     await waitFor(() => {
       expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull();
       expect(target.querySelector("[data-ws-original-bar]")).toBeNull();
     });
   });
@@ -269,7 +271,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
                 ? [
                     {
                       messageId: T1_M1,
-                      document: SAMPLE_BRIEF,
+                      document: SAMPLE_ENHANCED_RESPONSE,
                       workstream: null,
                       outcome: null,
                     },
@@ -352,10 +354,12 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(debugBar.dataset.wsBriefDebugState).toBe("retrying");
+    expect(debugBar.dataset.wsEnhancedDebugState).toBe("retrying");
     expect(debugBar.textContent).toContain("Retrying enhanced response:");
     expect(debugBar.textContent).toContain("host plugin worker exited (0)");
-    expect(debugBar.querySelector("[data-ws-regenerate-brief]")).toBeNull();
+    expect(
+      debugBar.querySelector("[data-ws-regenerate-enhanced-response]"),
+    ).toBeNull();
   });
 
   it("attaches missing-brief chrome only to the last assistant row of a turn without a brief", async () => {
@@ -365,7 +369,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
 
     const earlierSameTurn = row(T1_M1, list);
     const finalSameTurn = row(T1_M2, list);
-    const turnWithBrief = row(T2_M1, list);
+    const turnWithEnhancedResponse = row(T2_M1, list);
 
     const presentations = vi.fn(async () => ({
       enabled: true,
@@ -374,7 +378,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
         {
           messageId: T2_M1,
           workstream: null,
-          document: SAMPLE_BRIEF,
+          document: SAMPLE_ENHANCED_RESPONSE,
           outcome: null,
         },
       ],
@@ -398,12 +402,16 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
       expect(
         finalSameTurn.querySelector("[data-ws-post-turn-debug]"),
       ).not.toBeNull();
-      expect(turnWithBrief.querySelector("[data-ws-brief]")).not.toBeNull();
+      expect(
+        turnWithEnhancedResponse.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull();
     });
     expect(
       earlierSameTurn.querySelector("[data-ws-post-turn-debug]"),
     ).toBeNull();
-    expect(turnWithBrief.querySelector("[data-ws-post-turn-debug]")).toBeNull();
+    expect(
+      turnWithEnhancedResponse.querySelector("[data-ws-post-turn-debug]"),
+    ).toBeNull();
     expect(
       finalSameTurn.querySelector("[data-ws-post-turn-debug]")?.textContent,
     ).toContain("No enhanced response");
@@ -464,16 +472,18 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(debugBar.dataset.wsBriefDebugState).toBe("skipped");
+    expect(debugBar.dataset.wsEnhancedDebugState).toBe("skipped");
     expect(debugBar.textContent).toContain(
       "No enhanced response: The response is a short plain reply.",
     );
 
     fireEvent.click(
-      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+      debugBar.querySelector<HTMLButtonElement>(
+        "[data-ws-regenerate-enhanced-response]",
+      )!,
     );
     await waitFor(() => {
-      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.dataset.wsEnhancedDebugState).toBe("failed");
       expect(debugBar.textContent).toContain(
         "No recent root turn has that id.",
       );
@@ -540,13 +550,15 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(debugBar.dataset.wsBriefDebugState).toBe("missing");
+    expect(debugBar.dataset.wsEnhancedDebugState).toBe("missing");
 
     fireEvent.click(
-      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+      debugBar.querySelector<HTMLButtonElement>(
+        "[data-ws-regenerate-enhanced-response]",
+      )!,
     );
     await waitFor(() => {
-      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.dataset.wsEnhancedDebugState).toBe("failed");
       expect(debugBar.textContent).toContain(
         "Server reported an existing enhanced response, but none could be loaded for this turn.",
       );
@@ -564,7 +576,7 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
             {
               messageId: T1_M1,
               workstream: null,
-              document: SAMPLE_BRIEF,
+              document: SAMPLE_ENHANCED_RESPONSE,
               outcome: null,
             },
           ]
@@ -602,11 +614,15 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
     });
 
     fireEvent.click(
-      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+      debugBar.querySelector<HTMLButtonElement>(
+        "[data-ws-regenerate-enhanced-response]",
+      )!,
     );
     await waitFor(() => {
       expect(target.querySelector("[data-ws-post-turn-debug]")).toBeNull();
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull();
     });
   });
 
@@ -643,10 +659,12 @@ describe("MissingBriefDebugBar in PostTurnDocuments", () => {
     });
 
     fireEvent.click(
-      debugBar.querySelector<HTMLButtonElement>("[data-ws-regenerate-brief]")!,
+      debugBar.querySelector<HTMLButtonElement>(
+        "[data-ws-regenerate-enhanced-response]",
+      )!,
     );
     await waitFor(() => {
-      expect(debugBar.dataset.wsBriefDebugState).toBe("failed");
+      expect(debugBar.dataset.wsEnhancedDebugState).toBe("failed");
       expect(debugBar.textContent).toContain(
         "Enhanced response was saved, but could not be displayed for this turn.",
       );

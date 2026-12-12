@@ -45,13 +45,13 @@ import {
   notifyThreadSubmitted,
   trackWorkstreamsInteraction,
 } from "../upNext/advanceOnSend.ts";
-import { clearShowFormNow } from "./briefFormState.ts";
-import { findThreadScroller } from "./briefScroll.ts";
+import { clearShowFormNow } from "./enhancedResponseFormState.ts";
+import { findThreadScroller } from "./enhancedResponseScroll.ts";
 import type { DocumentWorkstream } from "../../domain/postTurn/message.ts";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { useGoalContext } from "../goalContext.ts";
 
-/** Bordered interactive card surface shared across inline brief and standalone timeline forms. */
+/** Bordered interactive card surface shared across inline enhanced-response and standalone timeline forms. */
 const SURFACE_CLASS =
   "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
@@ -110,10 +110,10 @@ function stickyClearanceFor(element: HTMLElement): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 56) : 52;
 }
 
-export interface BriefComposingPlaceholderProps {
+export interface EnhancedResponseComposingPlaceholderProps {
   kind: InlineFormKind;
   onShowNow: () => void;
-  /** Delay before showing the bar so already-briefed thread switches never flash. */
+  /** Delay before showing the bar so already-loaded thread switches never flash. */
   delayMs?: number;
 }
 
@@ -121,11 +121,11 @@ export interface BriefComposingPlaceholderProps {
  * Quiet inline bar shown at the end of a finished turn while its enhanced response
  * composes, with an immediate "Show now" escape hatch.
  */
-export function BriefComposingPlaceholder({
+export function EnhancedResponseComposingPlaceholder({
   kind,
   onShowNow,
   delayMs = 150,
-}: BriefComposingPlaceholderProps) {
+}: EnhancedResponseComposingPlaceholderProps) {
   const [visible, setVisible] = useState(delayMs <= 0);
   useEffect(() => {
     if (delayMs <= 0) {
@@ -138,7 +138,7 @@ export function BriefComposingPlaceholder({
   if (!visible) return null;
   return (
     <div
-      data-ws-brief-form-placeholder=""
+      data-ws-enhanced-form-placeholder=""
       className="mx-auto my-4 w-full min-w-0 max-w-4xl px-2"
     >
       <div
@@ -270,22 +270,22 @@ function InlinePrReviewBody({
   );
 }
 
-export interface BriefInlineFormProps {
+export interface EnhancedResponseInlineFormProps {
   threadId: string;
   pending: PendingQuestion | null;
   /** Optional active PR review session when findings streamed without finalization yet. */
   prReviewSession?: PrReviewSession | null;
   /** Thread workstream, used to tint the inline card from the workstream accent ladder. */
   workstream?: DocumentWorkstream | null;
-  /** `"brief"` renders flush inside an enhanced response; `"standalone"` renders inline in the timeline. */
-  variant: "brief" | "standalone";
+  /** `"enhanced"` renders flush inside an enhanced response; `"standalone"` renders inline in the timeline. */
+  variant: "enhanced" | "standalone";
   /** Docked fallback when no thread timeline column exists. */
   docked?: boolean;
   onStepChange?: () => void;
   onFocusWithinChange?: (focused: boolean) => void;
 }
 
-export function BriefInlineForm({
+export function EnhancedResponseInlineForm({
   threadId,
   pending,
   prReviewSession = null,
@@ -294,7 +294,7 @@ export function BriefInlineForm({
   docked = false,
   onStepChange,
   onFocusWithinChange,
-}: BriefInlineFormProps) {
+}: EnhancedResponseInlineFormProps) {
   const rpc = useRpc<RpcContract>();
   const goalContext = useGoalContext(threadId);
   const resolvedWorkstream =
@@ -388,7 +388,7 @@ export function BriefInlineForm({
       aria-label={formAriaLabel(kind)}
       data-ws-inline-form={kind}
       data-ws-inline-form-placement={
-        variant === "brief" ? "brief" : docked ? "docked" : "timeline"
+        variant === "enhanced" ? "enhanced" : docked ? "docked" : "timeline"
       }
       data-ws-accented={accented ? "" : undefined}
       style={accentStyle}
@@ -453,7 +453,7 @@ export function BriefInlineForm({
     </div>
   );
 
-  if (variant === "brief" || docked) return inner;
+  if (variant === "enhanced" || docked) return inner;
   return (
     <div className="mx-auto my-4 w-full min-w-0 max-w-4xl px-2">{inner}</div>
   );

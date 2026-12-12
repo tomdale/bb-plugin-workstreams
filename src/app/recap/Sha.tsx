@@ -76,7 +76,7 @@ function isPlainPrimaryClick(event: {
 
 /**
  * An inline commit hash chip, shortened to 7 characters, matching
- * `.ws-brief-pr-chip` and `.ws-thread-chip` with a two-band hover popover
+ * `.ws-enhanced-pr-chip` and `.ws-thread-chip` with a two-band hover popover
  * (`ShaPopover`). Clicking opens the commit in BB's Commit side-panel tab when
  * available in the workspace, opens the linked GitHub commit URL when provided
  * and no local commit is available, or copies the full SHA otherwise.

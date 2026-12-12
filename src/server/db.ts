@@ -971,7 +971,7 @@ export const MIGRATIONS = [
   // example, context written immediately before an AskUserQuestion call).
   "ALTER TABLE ws_post_turn_document ADD COLUMN absorbed_message_ids TEXT",
   // Recorded outcomes when an assistant message did not produce a stored Turn
-  // Brief (failed, skipped, or model returned `none`), surfaced in debug mode.
+  // Enhanced response (failed, skipped, or model returned `none`), surfaced in debug mode.
   `CREATE TABLE ws_post_turn_issue (
     message_id TEXT PRIMARY KEY,
     thread_id TEXT NOT NULL,

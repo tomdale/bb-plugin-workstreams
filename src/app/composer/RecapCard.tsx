@@ -87,9 +87,9 @@ import {
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import {
-  useArrivingBrief,
-  useTurnHasLiveBrief,
-} from "../postTurn/activeBriefs.ts";
+  useArrivingEnhancedResponse,
+  useTurnHasLiveEnhancedResponse,
+} from "../postTurn/activeEnhancedResponses.ts";
 import {
   notifyThreadSubmitted,
   registerThreadComposerDraft,
@@ -973,14 +973,14 @@ type RecapResponse = {
   recap: Recap | null;
   dismissed: boolean;
   waitingCancelled: boolean;
-  hasBrief?: boolean;
+  hasEnhancedResponse?: boolean;
   files: RecapFiles | null;
 };
 const EMPTY: RecapResponse = {
   recap: null,
   dismissed: false,
   waitingCancelled: false,
-  hasBrief: false,
+  hasEnhancedResponse: false,
   files: null,
 };
 
@@ -1013,11 +1013,13 @@ function useSnapshotRecap(threadId: string | null): RecapResponse | null {
       !!server.recaps[threadId] &&
       (server.dismissedRecaps ?? []).includes(server.recaps[threadId].id),
   );
-  const hasBrief = useSharedServerStateSelector(
+  const hasEnhancedResponse = useSharedServerStateSelector(
     (server) =>
       !!threadId &&
       !!server.recaps[threadId] &&
-      (server.briefRecaps ?? []).includes(server.recaps[threadId].id),
+      (server.enhancedResponseRecaps ?? []).includes(
+        server.recaps[threadId].id,
+      ),
   );
   return useMemo(() => {
     if (!stored) return null;
@@ -1031,9 +1033,9 @@ function useSnapshotRecap(threadId: string | null): RecapResponse | null {
       waitingCancelled:
         cancelled === true ||
         (effectiveDismissed && stored.state === "waiting"),
-      hasBrief,
+      hasEnhancedResponse,
     };
-  }, [stored, dismissed, hasBrief]);
+  }, [stored, dismissed, hasEnhancedResponse]);
 }
 
 function useRecap(threadId: string | null) {
@@ -1676,7 +1678,7 @@ function FloatingLinks({
 /**
  * Slim integrated action dock fused onto BB's composer when the active turn
  * has an enhanced response in the timeline: Next action buttons, Archive, and dismiss.
- * The state word lives in the brief's inline header and relevant links float
+ * The state word lives in the enhanced response's inline header and relevant links float
  * directly above this bar.
  */
 const CrownBody = memo(function CrownBody({
@@ -1972,7 +1974,7 @@ export function RecapCard() {
     dismissed,
     files,
     waitingCancelled,
-    hasBrief,
+    hasEnhancedResponse,
     dismiss,
     restore,
     sendNext,
@@ -1982,13 +1984,13 @@ export function RecapCard() {
   const isPhone = useIsCompactViewport();
   const layout: RecapLayout = isPhone ? "minimal" : (prefs?.layout ?? "full");
   const visibleRecap = dismissed ? null : recap;
-  const hasLiveBrief = useTurnHasLiveBrief(
+  const hasLiveEnhancedResponse = useTurnHasLiveEnhancedResponse(
     threadId,
     visibleRecap?.turnId ?? null,
-    Boolean(hasBrief),
+    Boolean(hasEnhancedResponse),
   );
   const markerRef = useRef<HTMLDivElement>(null);
-  const arriving = useArrivingBrief(
+  const arriving = useArrivingEnhancedResponse(
     threadId,
     visibleRecap?.turnId ?? null,
     markerRef.current?.closest(".thread-scrollbar") ?? null,
@@ -2000,7 +2002,7 @@ export function RecapCard() {
   const isCrown = Boolean(
     visibleRecap &&
     visibleRecap.state !== "waiting" &&
-    hasLiveBrief &&
+    hasLiveEnhancedResponse &&
     !arriving,
   );
   const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
@@ -2067,7 +2069,7 @@ export function RecapCard() {
   // The live question card owns the turn's ending until it is resolved.
   const available =
     threadId !== null && !sending && !inlineEditor && !hasPendingInteraction;
-  // Because the state word lives inside the brief's inline header, skip
+  // Because the state word lives inside the enhanced response's inline header, skip
   // rendering an empty crown when there are no links, next actions, or Archive.
   const crownHasContent = Boolean(
     visibleRecap &&
@@ -2219,7 +2221,7 @@ export function RecapCard() {
           // flow-root keeps the card's bottom margin inside the measured slot.
           <div
             key="shown"
-            data-ws-brief-recap={
+            data-ws-enhanced-recap={
               frame.recap.state !== "waiting" ? frame.recap.turnId : undefined
             }
             data-ws-recap-thread={frame.threadId}

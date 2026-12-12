@@ -11,7 +11,7 @@ export type ThreadPresentationStatus = {
   enabled: boolean;
   checking: boolean;
   pendingTurnIds: ReadonlySet<string>;
-  briefTurnIds: ReadonlySet<string>;
+  enhancedResponseTurnIds: ReadonlySet<string>;
 };
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -20,15 +20,15 @@ const UNLOADED_STATUS: ThreadPresentationStatus = {
   enabled: true,
   checking: false,
   pendingTurnIds: EMPTY_SET,
-  briefTurnIds: EMPTY_SET,
+  enhancedResponseTurnIds: EMPTY_SET,
 };
 
 const listeners = new Set<() => void>();
 const statuses = new Map<string, ThreadPresentationStatus>();
 /** Ref-counted mounted enhanced responses keyed by `${threadId}:${turnId}` (supports split panes). */
-const mountedBriefTurns = new Map<string, number>();
+const mountedEnhancedResponseTurns = new Map<string, number>();
 /** Ref-counted mounted enhanced responses that are currently the latest row of `threadId`. */
-const mountedLatestBriefByThread = new Map<string, number>();
+const mountedLatestEnhancedResponseByThread = new Map<string, number>();
 /** Pending question IDs where the user clicked "Show now" on the composing placeholder. */
 const shownNowIds = new Set<string>();
 /** Pending question IDs where focus is currently inside the standalone fallback form. */
@@ -80,11 +80,11 @@ export function setThreadPresentationStatus(
     enabled: boolean;
     checking: boolean;
     pendingTurnIds: Iterable<string>;
-    briefTurnIds: Iterable<string>;
+    enhancedResponseTurnIds: Iterable<string>;
   },
 ): void {
   const pendingTurnIds = new Set(next.pendingTurnIds);
-  const briefTurnIds = new Set(next.briefTurnIds);
+  const enhancedResponseTurnIds = new Set(next.enhancedResponseTurnIds);
   const prev = statuses.get(threadId);
   if (
     prev &&
@@ -92,7 +92,7 @@ export function setThreadPresentationStatus(
     prev.enabled === next.enabled &&
     prev.checking === next.checking &&
     sameSet(prev.pendingTurnIds, pendingTurnIds) &&
-    sameSet(prev.briefTurnIds, briefTurnIds)
+    sameSet(prev.enhancedResponseTurnIds, enhancedResponseTurnIds)
   ) {
     return;
   }
@@ -101,7 +101,7 @@ export function setThreadPresentationStatus(
     enabled: next.enabled,
     checking: next.checking,
     pendingTurnIds,
-    briefTurnIds,
+    enhancedResponseTurnIds,
   });
   emit();
 }
@@ -118,18 +118,18 @@ export function clearAllPresentationStatuses(): void {
  * `(threadId, turnId)`. Reference-counted so split views unmounting one pane
  * keep the other pane's brief registered.
  */
-export function registerMountedBrief(
+export function registerMountedEnhancedResponse(
   threadId: string,
   turnId: string,
   isLatestRow: boolean,
 ): () => void {
   const key = turnKey(threadId, turnId);
-  const prev = mountedBriefTurns.get(key) ?? 0;
-  mountedBriefTurns.set(key, prev + 1);
+  const prev = mountedEnhancedResponseTurns.get(key) ?? 0;
+  mountedEnhancedResponseTurns.set(key, prev + 1);
   let latestChanged = false;
   if (isLatestRow) {
-    const prevLatest = mountedLatestBriefByThread.get(threadId) ?? 0;
-    mountedLatestBriefByThread.set(threadId, prevLatest + 1);
+    const prevLatest = mountedLatestEnhancedResponseByThread.get(threadId) ?? 0;
+    mountedLatestEnhancedResponseByThread.set(threadId, prevLatest + 1);
     latestChanged = prevLatest === 0;
   }
   if (prev === 0 || latestChanged) emit();
@@ -137,21 +137,22 @@ export function registerMountedBrief(
   return () => {
     if (released) return;
     released = true;
-    const next = (mountedBriefTurns.get(key) ?? 1) - 1;
+    const next = (mountedEnhancedResponseTurns.get(key) ?? 1) - 1;
     let changed = false;
     if (next <= 0) {
-      mountedBriefTurns.delete(key);
+      mountedEnhancedResponseTurns.delete(key);
       changed = true;
     } else {
-      mountedBriefTurns.set(key, next);
+      mountedEnhancedResponseTurns.set(key, next);
     }
     if (isLatestRow) {
-      const nextLatest = (mountedLatestBriefByThread.get(threadId) ?? 1) - 1;
+      const nextLatest =
+        (mountedLatestEnhancedResponseByThread.get(threadId) ?? 1) - 1;
       if (nextLatest <= 0) {
-        mountedLatestBriefByThread.delete(threadId);
+        mountedLatestEnhancedResponseByThread.delete(threadId);
         changed = true;
       } else {
-        mountedLatestBriefByThread.set(threadId, nextLatest);
+        mountedLatestEnhancedResponseByThread.set(threadId, nextLatest);
       }
     }
     if (changed) emit();
@@ -207,7 +208,7 @@ export function useThreadPresentationStatus(
  * True when a live enhanced response matching `(threadId, turnId)` is currently
  * mounted in the timeline DOM and able to host the inline form.
  */
-export function useIsBriefHostingForm(
+export function useIsEnhancedResponseHostingForm(
   threadId: string | null,
   turnId: string | null,
   pendingId: string | null,
@@ -216,9 +217,11 @@ export function useIsBriefHostingForm(
   if (!threadId) return false;
   if (pendingId && focusedStandaloneIds.has(pendingId)) return false;
   if (turnId !== null) {
-    return (mountedBriefTurns.get(turnKey(threadId, turnId)) ?? 0) > 0;
+    return (
+      (mountedEnhancedResponseTurns.get(turnKey(threadId, turnId)) ?? 0) > 0
+    );
   }
-  return (mountedLatestBriefByThread.get(threadId) ?? 0) > 0;
+  return (mountedLatestEnhancedResponseByThread.get(threadId) ?? 0) > 0;
 }
 
 /** True when the user clicked "Show now" for `pendingId`. */
@@ -234,10 +237,10 @@ export function useIsStandaloneFormFocused(pendingId: string | null): boolean {
 }
 
 /** Resets module state between unit tests. */
-export function resetBriefFormStateForTest(): void {
+export function resetEnhancedResponseFormStateForTest(): void {
   statuses.clear();
-  mountedBriefTurns.clear();
-  mountedLatestBriefByThread.clear();
+  mountedEnhancedResponseTurns.clear();
+  mountedLatestEnhancedResponseByThread.clear();
   shownNowIds.clear();
   focusedStandaloneIds.clear();
   refreshThreadFn = null;

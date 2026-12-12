@@ -16,7 +16,7 @@ import {
 } from "../pullRequestMentions.ts";
 import {
   allFindingItems,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   isPlanDocument,
   listItemParts,
   type Block,
@@ -66,7 +66,7 @@ export function extractDocumentPullRequests(
     if (loc && "url" in loc) addUrl(loc.url);
   };
 
-  if (isBriefDocument(document)) {
+  if (isEnhancedResponseDocument(document)) {
     for (const item of document.artifacts ?? []) addLink(item);
     addRichText(document.verdict?.headline);
     addRichText(document.lead);

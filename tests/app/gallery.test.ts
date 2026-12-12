@@ -564,7 +564,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "aligns every enhanced response finding mark or semantic label with the first line of its summary",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page
         .locator("[data-doc-findings] .ws-finding-row")
         .first()
@@ -591,7 +591,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           // Narrow (<24rem) containers stack margin labels above the summary.
           if (row.getBoundingClientRect().width <= 384) continue;
           const rail = row.getAttribute("data-rail");
-          const summary = row.querySelector(".ws-brief-finding-summary");
+          const summary = row.querySelector(".ws-enhanced-finding-summary");
           const trailing =
             row.getAttribute("data-trailing") === "true"
               ? row.lastElementChild
@@ -642,7 +642,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "keeps enhanced response disclosure and finding row hovers flush with dividers and quiet in fill",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       const gutterRow = page
         .locator('[data-doc-findings] .ws-finding-row[data-interactive="true"]')
         .first();
@@ -663,7 +663,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       let findingHoverBg: string | null = null;
       for (const row of [gutterRow, numRow]) {
         const before = await row.evaluate((el) => {
-          const summary = el.querySelector(".ws-brief-finding-summary");
+          const summary = el.querySelector(".ws-enhanced-finding-summary");
           const chevron = el.querySelector("svg");
           return {
             summaryColor: summary ? getComputedStyle(summary).color : null,
@@ -677,7 +677,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           const rowRect = el.getBoundingClientRect();
           const liRect = li?.getBoundingClientRect();
           const cs = getComputedStyle(el, "::after");
-          const summary = el.querySelector(".ws-brief-finding-summary");
+          const summary = el.querySelector(".ws-enhanced-finding-summary");
           const chevron = el.querySelector("svg");
           return {
             leftDelta: liRect ? Math.abs(rowRect.left - liRect.left) : 99,
@@ -742,7 +742,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "preserves enhanced response typographic hierarchy across headline, module headings, body, discussion, and labels",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page.locator("[data-doc-comparison] figcaption").first().waitFor();
       const metrics = await page.evaluate(() => {
         const px = (selector: string) => {
@@ -761,33 +761,51 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         };
         return {
           sizes: {
-            headline: px("[data-ws-brief] [data-doc-headline]"),
-            findingsTitle: px("[data-ws-brief] [data-doc-findings] .ws-t-h2"),
-            rowsTitle: px("[data-ws-brief] [data-doc-rows] .ws-t-h2"),
-            comparisonTitle: px(
-              "[data-ws-brief] [data-doc-comparison] figcaption .ws-t-h2",
+            headline: px("[data-ws-enhanced-response] [data-doc-headline]"),
+            findingsTitle: px(
+              "[data-ws-enhanced-response] [data-doc-findings] .ws-t-h2",
             ),
-            lead: px("[data-ws-brief] [data-doc-lead]"),
-            leadPoint: px("[data-ws-brief] [data-doc-lead-points] li"),
-            rowLead: px("[data-ws-brief] [data-doc-rows] .ws-brief-row-lead"),
+            rowsTitle: px(
+              "[data-ws-enhanced-response] [data-doc-rows] .ws-t-h2",
+            ),
+            comparisonTitle: px(
+              "[data-ws-enhanced-response] [data-doc-comparison] figcaption .ws-t-h2",
+            ),
+            lead: px("[data-ws-enhanced-response] [data-doc-lead]"),
+            leadPoint: px(
+              "[data-ws-enhanced-response] [data-doc-lead-points] li",
+            ),
+            rowLead: px(
+              "[data-ws-enhanced-response] [data-doc-rows] .ws-enhanced-row-lead",
+            ),
             findingSummary: px(
-              "[data-ws-brief] [data-doc-findings] summary .ws-brief-finding-summary",
+              "[data-ws-enhanced-response] [data-doc-findings] summary .ws-enhanced-finding-summary",
             ),
             findingGlance: px(
-              "[data-ws-brief] [data-doc-findings] summary .ws-t-detail",
+              "[data-ws-enhanced-response] [data-doc-findings] summary .ws-t-detail",
             ),
-            tableCell: px("[data-ws-brief] [data-doc-comparison] td"),
+            tableCell: px(
+              "[data-ws-enhanced-response] [data-doc-comparison] td",
+            ),
             discussionSummary: px(
-              "[data-ws-brief] [data-doc-discussion] summary",
+              "[data-ws-enhanced-response] [data-doc-discussion] summary",
             ),
-            verdictLabel: px("[data-ws-brief] [data-doc-verdict-label]"),
-            findingLabel: px("[data-ws-brief] [data-doc-finding-label]"),
-            rowLabel: px("[data-ws-brief] [data-doc-rows] dt"),
-            tableHeader: px("[data-ws-brief] [data-doc-comparison] th"),
+            verdictLabel: px(
+              "[data-ws-enhanced-response] [data-doc-verdict-label]",
+            ),
+            findingLabel: px(
+              "[data-ws-enhanced-response] [data-doc-finding-label]",
+            ),
+            rowLabel: px("[data-ws-enhanced-response] [data-doc-rows] dt"),
+            tableHeader: px(
+              "[data-ws-enhanced-response] [data-doc-comparison] th",
+            ),
           },
-          rowLabelStyle: styleOf("[data-ws-brief] [data-doc-rows] dt"),
+          rowLabelStyle: styleOf(
+            "[data-ws-enhanced-response] [data-doc-rows] dt",
+          ),
           findingLabelStyle: styleOf(
-            "[data-ws-brief] [data-doc-finding-label]",
+            "[data-ws-enhanced-response] [data-doc-finding-label]",
           ),
         };
       });
@@ -826,21 +844,21 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "renders enhanced response headers as open top-ruled document mastheads with inline uppercase eyebrows and workstream accent tints",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page
-        .locator("[data-ws-brief] [data-doc-brief-header]")
+        .locator("[data-ws-enhanced-response] [data-doc-enhanced-header]")
         .first()
         .waitFor();
       const metrics = await page.evaluate(() => {
         const unlabeled = document.querySelector<HTMLElement>(
-          "[data-ws-brief][data-ws-accented]:has([data-doc-rows])",
+          "[data-ws-enhanced-response][data-ws-accented]:has([data-doc-rows])",
         );
         const labeled = document.querySelector<HTMLElement>(
-          "[data-ws-brief][data-ws-accented]:has([data-doc-verdict-label])",
+          "[data-ws-enhanced-response][data-ws-accented]:has([data-doc-verdict-label])",
         );
         if (!unlabeled || !labeled) return null;
         const uHeader = unlabeled.querySelector<HTMLElement>(
-          "[data-doc-brief-header]",
+          "[data-doc-enhanced-header]",
         );
         const uHeadline = unlabeled.querySelector<HTMLElement>(
           "[data-doc-headline]",
@@ -851,7 +869,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const uRowValue =
           unlabeled.querySelector<HTMLElement>("[data-doc-rows] dd");
         const lHeader = labeled.querySelector<HTMLElement>(
-          "[data-doc-brief-header]",
+          "[data-doc-enhanced-header]",
         );
         const lEyebrow = labeled.querySelector<HTMLElement>(
           "[data-doc-verdict-label]",
@@ -859,7 +877,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         const lHeadline = labeled.querySelector<HTMLElement>(
           "[data-doc-headline]",
         );
-        const lRule = labeled.querySelector<HTMLElement>(".ws-brief-top-rule");
+        const lRule = labeled.querySelector<HTMLElement>(
+          ".ws-enhanced-top-rule",
+        );
         if (
           !uHeader ||
           !uHeadline ||
@@ -882,7 +902,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           unlabeledBottomBorder: parseFloat(ucs.borderBottomWidth),
           unlabeledLeftBorder: parseFloat(ucs.borderLeftWidth),
           borderRadius: ucs.borderRadius,
-          briefLeft: unlabeled.getBoundingClientRect().left,
+          enhancedResponseLeft: unlabeled.getBoundingClientRect().left,
           headlineLeft: uHeadline.getBoundingClientRect().left,
           bodyHeadingRight: uBodyHeading.getBoundingClientRect().right,
           rowValueLeft: uRowValue.getBoundingClientRect().left,
@@ -905,7 +925,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       // Margin gutter: masthead and row values share the 144px spine while the
       // module heading hangs right-aligned in the 128px margin (16px gap).
       expect(
-        Math.abs(metrics!.headlineLeft - (metrics!.briefLeft + 144)),
+        Math.abs(metrics!.headlineLeft - (metrics!.enhancedResponseLeft + 144)),
       ).toBeLessThanOrEqual(1);
       expect(
         Math.abs(metrics!.headlineLeft - metrics!.rowValueLeft),
@@ -927,17 +947,17 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "suppresses the enhanced response top rule when BB's unread divider precedes its timeline row",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page
-        .locator("[data-ws-brief] [data-doc-brief-header]")
+        .locator("[data-ws-enhanced-response] [data-doc-enhanced-header]")
         .first()
         .waitFor();
       const result = await page.evaluate(() => {
         const unlabeled = document.querySelector<HTMLElement>(
-          "[data-ws-brief][data-ws-accented]:has([data-doc-rows])",
+          "[data-ws-enhanced-response][data-ws-accented]:has([data-doc-rows])",
         );
         const labeled = document.querySelector<HTMLElement>(
-          "[data-ws-brief][data-ws-accented]:has([data-doc-verdict-label])",
+          "[data-ws-enhanced-response][data-ws-accented]:has([data-doc-verdict-label])",
         );
         if (!unlabeled || !labeled) return null;
 
@@ -972,10 +992,11 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           document.body.appendChild(list);
 
           const header = clone.querySelector<HTMLElement>(
-            "[data-doc-brief-header]",
+            "[data-doc-enhanced-header]",
           )!;
-          const topRule =
-            clone.querySelector<HTMLElement>(".ws-brief-top-rule");
+          const topRule = clone.querySelector<HTMLElement>(
+            ".ws-enhanced-top-rule",
+          );
           const withDivider = {
             borderTopWidth: parseFloat(getComputedStyle(header).borderTopWidth),
             borderBottomWidth: parseFloat(
@@ -1039,7 +1060,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "renders single-newline lines and nested indentation on separate visual lines in quote excerpts",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       const quoteParagraph = page
         .locator('[data-doc-excerpt-format="quote"] [data-doc-excerpt-quote] p')
         .first();
@@ -1089,12 +1110,12 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   browserTest.concurrent(
     "spaces enhanced response modules via Stack and suppresses dividers after boxed modules",
     async ({ page }) => {
-      await page.goto(`${server.url}#turn-brief`);
-      const body = page.locator("[data-doc-brief-body]").first();
+      await page.goto(`${server.url}#enhanced-response`);
+      const body = page.locator("[data-doc-enhanced-body]").first();
       await body.waitFor();
       const metrics = await page.evaluate(() => {
         const bodies = [
-          ...document.querySelectorAll<HTMLElement>("[data-doc-brief-body]"),
+          ...document.querySelectorAll<HTMLElement>("[data-doc-enhanced-body]"),
         ];
         const firstBody = bodies[0];
         if (!firstBody) return null;
@@ -1105,24 +1126,24 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         }));
 
         // Verify sibling-aware dividers in a synthetic brief-body Stack:
-        // 1) first child [data-brief-divided] -> no top rule
-        // 2) [data-brief-boxed] + [data-brief-divided] -> no top rule
-        // 3) unboxed + [data-brief-divided] -> 1px top rule + 20px symmetric padding
+        // 1) first child [data-enhanced-divided] -> no top rule
+        // 2) [data-enhanced-boxed] + [data-enhanced-divided] -> no top rule
+        // 3) unboxed + [data-enhanced-divided] -> 1px top rule + 20px symmetric padding
         const probe = document.createElement("div");
         probe.setAttribute("data-ws-stack", "");
         probe.setAttribute("data-gap", "module");
-        probe.setAttribute("data-doc-brief-body", "");
-        probe.className = "ws-stack ws-brief-body";
+        probe.setAttribute("data-doc-enhanced-body", "");
+        probe.className = "ws-stack ws-enhanced-body";
 
         const firstDivided = document.createElement("div");
-        firstDivided.setAttribute("data-brief-divided", "");
+        firstDivided.setAttribute("data-enhanced-divided", "");
         const boxed = document.createElement("div");
-        boxed.setAttribute("data-brief-boxed", "");
+        boxed.setAttribute("data-enhanced-boxed", "");
         const afterBoxed = document.createElement("div");
-        afterBoxed.setAttribute("data-brief-divided", "");
+        afterBoxed.setAttribute("data-enhanced-divided", "");
         const unboxed = document.createElement("div");
         const afterUnboxed = document.createElement("div");
-        afterUnboxed.setAttribute("data-brief-divided", "");
+        afterUnboxed.setAttribute("data-enhanced-divided", "");
 
         probe.append(firstDivided, boxed, afterBoxed, unboxed, afterUnboxed);
         firstBody.parentElement!.appendChild(probe);
@@ -1176,7 +1197,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     "opens the enhanced response image lightbox in fit mode and zooms tall captures to full size",
     async ({ page, expect }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page.locator("[data-doc-images] button").first().waitFor();
 
       // Open the second thumbnail: 1200x2800 tall full-page capture.
@@ -1284,7 +1305,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     "aligns enhanced response structured prose titles in the margin gutter on desktop and stacks them flush-left when narrow",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page.locator("[data-doc-prose]").first().waitFor();
 
       const layout = await page.evaluate(() => {
@@ -1294,16 +1315,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           ].find((el) => el.getAttribute("aria-label") === variantLabel);
           if (!group) return null;
           const header = group.querySelector<HTMLElement>(
-            "[data-doc-brief-header]",
+            "[data-doc-enhanced-header]",
           );
           const prose = group.querySelector<HTMLElement>(
-            "[data-doc-prose][data-brief-gutter]",
+            "[data-doc-prose][data-enhanced-gutter]",
           );
           const title = prose?.querySelector<HTMLElement>(
-            ".ws-brief-prose-title",
+            ".ws-enhanced-prose-title",
           );
           const body = prose?.querySelector<HTMLElement>(
-            ".ws-brief-prose-body",
+            ".ws-enhanced-prose-body",
           );
           if (!header || !prose || !title || !body) return null;
           const h = header.getBoundingClientRect();
@@ -1353,9 +1374,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     "top-aligns titled list, comparison, and image enhanced response sections with their bodies and stacks them when narrow",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page
-        .locator("[data-doc-list][data-brief-gutter]")
+        .locator("[data-doc-list][data-enhanced-gutter]")
         .first()
         .waitFor();
 
@@ -1368,29 +1389,33 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           }> = [
             {
               name: "list",
-              rootSel: "[data-ws-brief] [data-doc-list][data-brief-gutter]",
+              rootSel:
+                "[data-ws-enhanced-response] [data-doc-list][data-enhanced-gutter]",
               bodySel: "ul, ol",
             },
             {
               name: "comparison",
               rootSel:
-                "[data-ws-brief] [data-doc-comparison][data-brief-gutter]",
+                "[data-ws-enhanced-response] [data-doc-comparison][data-enhanced-gutter]",
               bodySel: "[data-doc-scroll]",
             },
             {
               name: "images",
-              rootSel: "[data-ws-brief] [data-doc-images][data-brief-gutter]",
+              rootSel:
+                "[data-ws-enhanced-response] [data-doc-images][data-enhanced-gutter]",
               bodySel: ".grid",
             },
           ];
           return specs.map(({ name, rootSel, bodySel }) => {
             const root = document.querySelector<HTMLElement>(rootSel);
-            const brief = root?.closest<HTMLElement>("[data-ws-brief]");
+            const brief = root?.closest<HTMLElement>(
+              "[data-ws-enhanced-response]",
+            );
             const header = brief?.querySelector<HTMLElement>(
-              "[data-doc-brief-header]",
+              "[data-doc-enhanced-header]",
             );
             const title = root?.querySelector<HTMLElement>(
-              ".ws-brief-gutter-title",
+              ".ws-enhanced-gutter-title",
             );
             const body = root?.querySelector<HTMLElement>(bodySel);
             if (!root || !header || !title || !body) {
@@ -1454,37 +1479,39 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "overhangs enhanced response margin headings left of the column edge when data-ws-brief-overhang is set",
+    "overhangs enhanced response margin headings left of the column edge when data-ws-enhanced-overhang is set",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page
-        .locator("[data-doc-list][data-brief-gutter]")
+        .locator("[data-doc-list][data-enhanced-gutter]")
         .first()
         .waitFor();
 
       const overhang = await page.evaluate(() => {
         const list = document.querySelector<HTMLElement>(
-          "[data-ws-brief] [data-doc-list][data-brief-gutter]",
+          "[data-ws-enhanced-response] [data-doc-list][data-enhanced-gutter]",
         );
-        const brief = list?.closest<HTMLElement>("[data-ws-brief]");
+        const brief = list?.closest<HTMLElement>("[data-ws-enhanced-response]");
         if (!list || !brief || !brief.parentElement) return null;
 
         // Wrap the brief inside a simulated centered post-turn column with wide overhang enabled.
         const host = document.createElement("div");
         host.setAttribute("data-ws-post-turn", "");
-        host.setAttribute("data-ws-has-brief", "");
-        host.setAttribute("data-ws-brief-overhang", "");
-        host.style.setProperty("--ws-brief-margin", "224px");
+        host.setAttribute("data-ws-has-enhanced-response", "");
+        host.setAttribute("data-ws-enhanced-overhang", "");
+        host.style.setProperty("--ws-enhanced-margin", "224px");
         host.style.width = "712px";
         host.style.marginLeft = "280px";
         brief.parentElement.insertBefore(host, brief);
         host.appendChild(brief);
 
         const header = brief.querySelector<HTMLElement>(
-          "[data-doc-brief-header]",
+          "[data-doc-enhanced-header]",
         );
-        const title = list.querySelector<HTMLElement>(".ws-brief-gutter-title");
+        const title = list.querySelector<HTMLElement>(
+          ".ws-enhanced-gutter-title",
+        );
         const body = list.querySelector<HTMLElement>("ul, ol");
         if (!header || !title || !body) return null;
 
@@ -1532,7 +1559,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     "keeps finding section severity dots adjacent to and centered on the first word even when titles wrap",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.goto(`${server.url}#turn-brief`);
+      await page.goto(`${server.url}#enhanced-response`);
       await page.locator("[data-doc-finding-section]").first().waitFor();
 
       const dots = await page.evaluate(() => {
@@ -1544,7 +1571,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         for (const section of document.querySelectorAll(
           "[data-doc-finding-section]",
         )) {
-          const head = section.querySelector(".ws-brief-head");
+          const head = section.querySelector(".ws-enhanced-head");
           const dot = head?.querySelector<HTMLElement>(".rounded-full");
           if (!dot || !head) continue;
           const dr = dot.getBoundingClientRect();

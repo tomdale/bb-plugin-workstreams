@@ -4,7 +4,7 @@ import { QUESTION_CARD_CLASS } from "./question-presentation.tsx";
  * thread.
  *
  * When a turn has an enhanced response, `PostTurnDocuments` embeds the form inline
- * inside the brief itself (`BriefInlineForm`). `QuestionAnchor` handles the
+ * inside the brief itself (`EnhancedResponseInlineForm`). `QuestionAnchor` handles the
  * remaining states cleanly:
  * - Suppresses mid-turn popups while the thread is still running.
  * - Shows a quiet inline composing placeholder ("Preparing response… · Show now")
@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { interactionPayloadSchema } from "../../server/questions/contracts.ts";
 import { isPrReviewPayload } from "../../server/questions/pending-contracts.ts";
 import {
-  isBriefDocument,
+  isEnhancedResponseDocument,
   validateDocument,
 } from "../../domain/postTurn/document.ts";
 import { parseAssistantRowId } from "../../domain/postTurn/message.ts";
@@ -59,16 +59,16 @@ import {
   requestPresentationRefresh,
   setStandaloneFormFocused,
   setThreadPresentationStatus,
-  useIsBriefHostingForm,
+  useIsEnhancedResponseHostingForm,
   useIsShownNow,
   useThreadPresentationStatus,
-} from "../postTurn/briefFormState.ts";
+} from "../postTurn/enhancedResponseFormState.ts";
 import {
-  BriefComposingPlaceholder,
-  BriefInlineForm,
+  EnhancedResponseComposingPlaceholder,
+  EnhancedResponseInlineForm,
   inlineFormKindOf,
   restoreButtonLabel,
-} from "../postTurn/BriefInlineForm.tsx";
+} from "../postTurn/EnhancedResponseInlineForm.tsx";
 import type { RpcContract } from "../../server/contract.ts";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 
@@ -81,7 +81,7 @@ const POST_IDLE_GRACE_MS = 1_500;
  * Safety timeout if the server reports a stored brief for this turn yet no
  * matching timeline row mounted in the DOM (for example, changed row markup).
  */
-const BRIEF_MOUNT_TIMEOUT_MS = 1_000;
+const ENHANCED_RESPONSE_MOUNT_TIMEOUT_MS = 1_000;
 
 /** Banner anchors by thread; one composer per thread shows banners. */
 const anchors = new Map<string, HTMLElement>();
@@ -140,8 +140,8 @@ export function QuestionAnchor() {
   const activeFormId =
     pending?.id ?? (hasOpenReviewSession ? activeReview!.session : null);
 
-  const briefStatus = useThreadPresentationStatus(threadId);
-  const isBriefHosting = useIsBriefHostingForm(
+  const enhancedResponseStatus = useThreadPresentationStatus(threadId);
+  const isEnhancedResponseHosting = useIsEnhancedResponseHostingForm(
     threadId,
     pending?.turnId ?? null,
     activeFormId,
@@ -175,7 +175,7 @@ export function QuestionAnchor() {
       setInPostIdleGrace(false);
       return;
     }
-    if (wasRunning && activeFormId && briefStatus.enabled) {
+    if (wasRunning && activeFormId && enhancedResponseStatus.enabled) {
       setInPostIdleGrace(true);
       void requestPresentationRefresh(threadId);
       const timer = setTimeout(
@@ -184,14 +184,18 @@ export function QuestionAnchor() {
       );
       return () => clearTimeout(timer);
     }
-  }, [isRunning, threadId, activeFormId, briefStatus.enabled]);
+  }, [isRunning, threadId, activeFormId, enhancedResponseStatus.enabled]);
 
   useEffect(() => {
     if (!inPostIdleGrace) return;
-    if (isBriefHosting || !briefStatus.enabled) {
+    if (isEnhancedResponseHosting || !enhancedResponseStatus.enabled) {
       setInPostIdleGrace(false);
     }
-  }, [inPostIdleGrace, isBriefHosting, briefStatus.enabled]);
+  }, [
+    inPostIdleGrace,
+    isEnhancedResponseHosting,
+    enhancedResponseStatus.enabled,
+  ]);
 
   // Ensure presentation status is loaded even when PostTurnDocuments has no
   // assistant rows to scan (for example, a tool-only turn or isolated mount).
@@ -199,7 +203,7 @@ export function QuestionAnchor() {
     threadId &&
     activeFormId &&
     !isRunning &&
-    !briefStatus.loaded &&
+    !enhancedResponseStatus.loaded &&
     !isLegacyNativeCard &&
     !isLegacyNativeReview,
   );
@@ -209,13 +213,13 @@ export function QuestionAnchor() {
     void rpc.call("presentations", { threadId }).then(
       (result) => {
         if (cancelled) return;
-        const briefTurnIds = new Set<string>();
+        const enhancedResponseTurnIds = new Set<string>();
         if (result?.enabled) {
           for (const entry of result.items ?? []) {
             const valid = validateDocument(entry.document);
-            if (valid.ok && isBriefDocument(valid.document)) {
+            if (valid.ok && isEnhancedResponseDocument(valid.document)) {
               const parsed = parseAssistantRowId(entry.messageId);
-              if (parsed) briefTurnIds.add(parsed.turnId);
+              if (parsed) enhancedResponseTurnIds.add(parsed.turnId);
             }
           }
         }
@@ -223,7 +227,7 @@ export function QuestionAnchor() {
           enabled: Boolean(result?.enabled),
           checking: Boolean(result?.checking),
           pendingTurnIds: result?.enabled ? (result.pendingTurns ?? []) : [],
-          briefTurnIds,
+          enhancedResponseTurnIds,
         });
       },
       () => {
@@ -232,7 +236,7 @@ export function QuestionAnchor() {
           enabled: false,
           checking: false,
           pendingTurnIds: [],
-          briefTurnIds: [],
+          enhancedResponseTurnIds: [],
         });
       },
     );
@@ -241,24 +245,34 @@ export function QuestionAnchor() {
     };
   }, [needsStatusProbe, rpc, threadId]);
 
-  const briefStoredForTurn = Boolean(
-    briefStatus.enabled &&
+  const enhancedResponseStoredForTurn = Boolean(
+    enhancedResponseStatus.enabled &&
     (pending?.turnId
-      ? briefStatus.briefTurnIds.has(pending.turnId)
-      : briefStatus.briefTurnIds.size > 0),
+      ? enhancedResponseStatus.enhancedResponseTurnIds.has(pending.turnId)
+      : enhancedResponseStatus.enhancedResponseTurnIds.size > 0),
   );
-  const [briefMountTimedOut, setBriefMountTimedOut] = useState(false);
+  const [enhancedResponseMountTimedOut, setEnhancedResponseMountTimedOut] =
+    useState(false);
   useEffect(() => {
-    if (!briefStoredForTurn || isBriefHosting || isRunning) {
-      setBriefMountTimedOut(false);
+    if (
+      !enhancedResponseStoredForTurn ||
+      isEnhancedResponseHosting ||
+      isRunning
+    ) {
+      setEnhancedResponseMountTimedOut(false);
       return;
     }
     const timer = setTimeout(
-      () => setBriefMountTimedOut(true),
-      BRIEF_MOUNT_TIMEOUT_MS,
+      () => setEnhancedResponseMountTimedOut(true),
+      ENHANCED_RESPONSE_MOUNT_TIMEOUT_MS,
     );
     return () => clearTimeout(timer);
-  }, [briefStoredForTurn, isBriefHosting, isRunning, activeFormId]);
+  }, [
+    enhancedResponseStoredForTurn,
+    isEnhancedResponseHosting,
+    isRunning,
+    activeFormId,
+  ]);
 
   const hasForm = Boolean(pending || hasOpenReviewSession);
   const isHidden = Boolean(
@@ -270,10 +284,10 @@ export function QuestionAnchor() {
     : "pull_request_review";
 
   const pendingTurnComposing = Boolean(
-    briefStatus.enabled &&
+    enhancedResponseStatus.enabled &&
     (pending?.turnId
-      ? briefStatus.pendingTurnIds.has(pending.turnId)
-      : briefStatus.pendingTurnIds.size > 0),
+      ? enhancedResponseStatus.pendingTurnIds.has(pending.turnId)
+      : enhancedResponseStatus.pendingTurnIds.size > 0),
   );
 
   const shouldRenderManaged = Boolean(
@@ -283,22 +297,22 @@ export function QuestionAnchor() {
     !isRunning &&
     !isLegacyNativeCard &&
     !isLegacyNativeReview &&
-    !isBriefHosting,
+    !isEnhancedResponseHosting,
   );
 
-  const waitingForBrief = Boolean(
+  const waitingForEnhancedResponse = Boolean(
     shouldRenderManaged &&
     !shownNow &&
-    briefStatus.enabled &&
-    (!briefStatus.loaded ||
-      briefStatus.checking ||
+    enhancedResponseStatus.enabled &&
+    (!enhancedResponseStatus.loaded ||
+      enhancedResponseStatus.checking ||
       pendingTurnComposing ||
       inPostIdleGrace ||
-      (briefStoredForTurn && !briefMountTimedOut)),
+      (enhancedResponseStoredForTurn && !enhancedResponseMountTimedOut)),
   );
 
-  const showsStandalone = shouldRenderManaged && !waitingForBrief;
-  const needsTimeline = waitingForBrief || showsStandalone;
+  const showsStandalone = shouldRenderManaged && !waitingForEnhancedResponse;
+  const needsTimeline = waitingForEnhancedResponse || showsStandalone;
   const timeline = useTimelineReviewHost(anchor, needsTimeline);
 
   useEffect(() => {
@@ -383,10 +397,13 @@ export function QuestionAnchor() {
     if (activeFormId) markShowFormNow(activeFormId);
   }, [activeFormId]);
 
-  const managedContent = waitingForBrief ? (
-    <BriefComposingPlaceholder kind={formKind} onShowNow={handleShowNow} />
+  const managedContent = waitingForEnhancedResponse ? (
+    <EnhancedResponseComposingPlaceholder
+      kind={formKind}
+      onShowNow={handleShowNow}
+    />
   ) : showsStandalone && threadId ? (
-    <BriefInlineForm
+    <EnhancedResponseInlineForm
       threadId={threadId}
       pending={pending}
       prReviewSession={pending ? null : activeReview}

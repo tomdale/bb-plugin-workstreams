@@ -4,7 +4,7 @@ import type { PresentationInput } from "../src/server/inference/presentation/dri
 export type PrimaryModuleType =
   "excerpt" | "comparison" | "findings" | "images" | "list" | "prose" | "rows";
 
-export type BriefExpectation = {
+export type EnhancedResponseExpectation = {
   /** Expected outcome kind: "brief" or "none". */
   kind: "brief" | "none";
   /**
@@ -54,14 +54,14 @@ export type BriefExpectation = {
   walkthroughBeforeFindings?: boolean;
 };
 
-export type BriefCase = {
+export type EnhancedResponseCase = {
   id: string;
   description: string;
   input: PresentationInput;
-  expect: BriefExpectation;
+  expect: EnhancedResponseExpectation;
 };
 
-export const briefCases: readonly BriefCase[] = [
+export const enhancedResponseCases: readonly EnhancedResponseCase[] = [
   {
     id: "draft-slack-reply",
     description:

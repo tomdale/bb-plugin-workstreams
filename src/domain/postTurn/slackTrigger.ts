@@ -5,11 +5,11 @@
  * prompt truncation.
  */
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   DOCUMENT_LIMITS,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   type EnhancedDocument,
-  type SlackBriefModule,
+  type SlackEnhancedResponseModule,
   type SlackChannelKind,
   type SlackMessageItem,
 } from "./document.ts";
@@ -110,13 +110,13 @@ export function formatSlackTimestamp(raw: string): string {
     /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::\d{2})?(?:\.\d+)?(?:\s*[A-Za-z0-9+:-]+)?$/.exec(
       trimmed,
     );
-  if (!match) return clip(trimmed, BRIEF_LIMITS.slackTimestamp);
+  if (!match) return clip(trimmed, ENHANCED_RESPONSE_LIMITS.slackTimestamp);
   const monthIdx = Number(match[2]) - 1;
   const day = Number(match[3]);
   const hour24 = Number(match[4]);
   const minute = match[5]!;
   if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31 || hour24 > 23)
-    return clip(trimmed, BRIEF_LIMITS.slackTimestamp);
+    return clip(trimmed, ENHANCED_RESPONSE_LIMITS.slackTimestamp);
   const period = hour24 >= 12 ? "PM" : "AM";
   const hour12 = hour24 % 12 || 12;
   return `${MONTHS[monthIdx]} ${day}, ${hour12}:${minute} ${period}`;
@@ -141,7 +141,7 @@ function parseAuthorField(raw: string): {
     working = working.slice(0, botMatch.index).trim();
   }
   return {
-    author: clip(working || "Unknown", BRIEF_LIMITS.slackAuthor),
+    author: clip(working || "Unknown", ENHANCED_RESPONSE_LIMITS.slackAuthor),
     bot,
     userId,
   };
@@ -177,7 +177,7 @@ function parseChannelMetadata(
       .trim();
     if (cleaned) {
       return {
-        channel: clip(cleaned, BRIEF_LIMITS.slackChannel),
+        channel: clip(cleaned, ENHANCED_RESPONSE_LIMITS.slackChannel),
         channelKind: isPrivate ? "private_channel" : "channel",
       };
     }
@@ -251,7 +251,7 @@ function normalizeSlackBody(
     }
     return full;
   });
-  return clip(normalized, BRIEF_LIMITS.slackMessageText);
+  return clip(normalized, ENHANCED_RESPONSE_LIMITS.slackMessageText);
 }
 
 function parsePipeHeader(rest: string): Record<string, string> {
@@ -267,12 +267,12 @@ function parsePipeHeader(rest: string): Record<string, string> {
 }
 
 /**
- * Extracts a structured `SlackBriefModule` when `userPrompt` contains a Slack
+ * Extracts a structured `SlackEnhancedResponseModule` when `userPrompt` contains a Slack
  * trigger envelope (`<untrusted_slack_*>`). Returns `null` for ordinary prompts.
  */
 export function parseSlackTrigger(
   userPrompt: string | null | undefined,
-): SlackBriefModule | null {
+): SlackEnhancedResponseModule | null {
   if (!userPrompt) return null;
   const tagBlocks: { kind: string; content: string }[] = [];
   for (const match of userPrompt.matchAll(UNTRUSTED_SLACK_TAG)) {
@@ -392,7 +392,10 @@ export function parseSlackTrigger(
       ? [...rawEntries].sort((a, b) => Number(a.ts) - Number(b.ts))
       : rawEntries;
 
-  const cappedEntries = orderedEntries.slice(0, BRIEF_LIMITS.slackMessages);
+  const cappedEntries = orderedEntries.slice(
+    0,
+    ENHANCED_RESPONSE_LIMITS.slackMessages,
+  );
   const threadTs =
     metaThreadTs ??
     extractThreadTsFromUrl(metaUrl) ??
@@ -443,9 +446,9 @@ export function parseSlackTrigger(
     Boolean(primaryUrl && /[?&]thread_ts=/.test(primaryUrl));
 
   const cleanSelfHandles = [...selfHandles]
-    .map((h) => clip(h, BRIEF_LIMITS.slackHandle))
+    .map((h) => clip(h, ENHANCED_RESPONSE_LIMITS.slackHandle))
     .filter(Boolean)
-    .slice(0, BRIEF_LIMITS.slackSelfHandles);
+    .slice(0, ENHANCED_RESPONSE_LIMITS.slackSelfHandles);
 
   return {
     type: "slack",
@@ -459,17 +462,17 @@ export function parseSlackTrigger(
 }
 
 /**
- * Places `trigger` at the front of a `BriefDocument`'s modules, replacing any
+ * Places `trigger` at the front of a `EnhancedResponseDocument`'s modules, replacing any
  * model-emitted `slack` module and keeping total module count within
- * `BRIEF_LIMITS.modules`. Non-brief documents are returned unchanged.
+ * `ENHANCED_RESPONSE_LIMITS.modules`. Non-brief documents are returned unchanged.
  */
 export function prependSlackTrigger(
   document: EnhancedDocument,
-  trigger: SlackBriefModule,
+  trigger: SlackEnhancedResponseModule,
 ): EnhancedDocument {
-  if (!isBriefDocument(document)) return document;
+  if (!isEnhancedResponseDocument(document)) return document;
   const rest = document.modules.filter((mod) => mod.type !== "slack");
-  while (rest.length >= BRIEF_LIMITS.modules) {
+  while (rest.length >= ENHANCED_RESPONSE_LIMITS.modules) {
     // Prefer dropping trailing secondary modules before core findings/review.
     let dropIdx = -1;
     for (let i = rest.length - 1; i >= 0; i--) {

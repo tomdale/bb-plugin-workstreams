@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
-import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
+import { resetActiveEnhancedResponsesForTest } from "../../../src/app/postTurn/activeEnhancedResponses.ts";
 import {
   READ_ALOUD_BRIDGE_EVENT,
   READ_ALOUD_BRIDGE_KEY,
@@ -13,9 +13,9 @@ import {
 } from "../../../src/app/postTurn/readAloudBridge.ts";
 import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
 import {
-  BRIEF_VERSION,
+  ENHANCED_RESPONSE_VERSION,
   DOCUMENT_VERSION,
-  type BriefDocument,
+  type EnhancedResponseDocument,
   type BlocksDocument,
   type PlanDocument,
 } from "../../../src/domain/postTurn/document.ts";
@@ -26,8 +26,8 @@ const T1 = assistantMessageId({
   itemId: "m1",
 });
 
-const SAMPLE_BRIEF: BriefDocument = {
-  version: BRIEF_VERSION,
+const SAMPLE_ENHANCED_RESPONSE: EnhancedResponseDocument = {
+  version: ENHANCED_RESPONSE_VERSION,
   kind: "brief",
   verdict: { label: "Done", headline: "Read Aloud bridge ready" },
   lead: "Both plugins coordinate playback cleanly.",
@@ -128,7 +128,7 @@ function mountDocuments(documentPayload: unknown) {
 
 afterEach(() => {
   cleanup();
-  resetActiveBriefsForTest();
+  resetActiveEnhancedResponsesForTest();
   clearBridge();
   document.body.innerHTML = "";
 });
@@ -136,10 +136,12 @@ afterEach(() => {
 describe("PostTurnDocuments Read Aloud integration", () => {
   it("hides Read Aloud controls when the bridge is absent and reacts live on mount/unmount", async () => {
     const { element } = createRow(T1);
-    const slot = mountDocuments(SAMPLE_BRIEF);
+    const slot = mountDocuments(SAMPLE_ENHANCED_RESPONSE);
 
     await waitFor(() =>
-      expect(element.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        element.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
     expect(element.querySelector("[data-ws-read-aloud]")).toBeNull();
     // Player host is placed inside the post-turn anchor, outside Workstreams' plugin root.

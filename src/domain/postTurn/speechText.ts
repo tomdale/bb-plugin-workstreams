@@ -14,13 +14,13 @@ import { parseExactPullRequestReferenceUrl } from "../pullRequestMentions.ts";
 import {
   checksSummary,
   fileDisplayLabel,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   isPlanDocument,
   listItemParts,
   scopeQualifier,
   type Block,
-  type BriefDocument,
-  type BriefModule,
+  type EnhancedResponseDocument,
+  type EnhancedResponseModule,
   type CheckItem,
   type EnhancedDocument,
   type FindingItem,
@@ -243,7 +243,10 @@ function slackBlocksSpeech(blocks: readonly SlackBlock[]): string {
   return normalizeWhitespace(parts.join(" "));
 }
 
-function briefModuleSpeech(mod: BriefModule, out: string[]): void {
+function enhancedResponseModuleSpeech(
+  mod: EnhancedResponseModule,
+  out: string[],
+): void {
   switch (mod.type) {
     case "prose": {
       if (mod.title) pushSentence(out, richSpeech(mod.title));
@@ -397,7 +400,9 @@ function briefModuleSpeech(mod: BriefModule, out: string[]): void {
   }
 }
 
-function briefFallbackSpeech(document: BriefDocument): string[] {
+function enhancedResponseFallbackSpeech(
+  document: EnhancedResponseDocument,
+): string[] {
   const out: string[] = [];
   for (const mod of document.modules) {
     if (mod.type === "links") {
@@ -413,7 +418,7 @@ function briefFallbackSpeech(document: BriefDocument): string[] {
   return out;
 }
 
-function briefSpeech(document: BriefDocument): string[] {
+function enhancedResponseSpeech(document: EnhancedResponseDocument): string[] {
   const out: string[] = [];
   if (document.verdict) {
     const label = document.verdict.label?.trim() ?? "";
@@ -430,10 +435,10 @@ function briefSpeech(document: BriefDocument): string[] {
     }
   }
   for (const mod of document.modules) {
-    briefModuleSpeech(mod, out);
+    enhancedResponseModuleSpeech(mod, out);
   }
   if (out.length === 0) {
-    out.push(...briefFallbackSpeech(document));
+    out.push(...enhancedResponseFallbackSpeech(document));
   }
   return out;
 }
@@ -529,8 +534,8 @@ function blocksSpeech(blocks: readonly Block[], out: string[]): void {
 }
 
 export function documentSpeechText(document: EnhancedDocument): string {
-  if (isBriefDocument(document)) {
-    return briefSpeech(document).join(" ");
+  if (isEnhancedResponseDocument(document)) {
+    return enhancedResponseSpeech(document).join(" ");
   }
   if (isPlanDocument(document)) {
     return planSpeech(document.plan).join(" ");

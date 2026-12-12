@@ -28,11 +28,11 @@ import {
 } from "../fixtures/postTurn.ts";
 import { link, trackedPullRequest } from "./pull-request-fixtures.ts";
 
-import { resetActiveBriefsForTest } from "../../src/app/postTurn/activeBriefs.ts";
+import { resetActiveEnhancedResponsesForTest } from "../../src/app/postTurn/activeEnhancedResponses.ts";
 
 afterEach(() => {
   cleanup();
-  resetActiveBriefsForTest();
+  resetActiveEnhancedResponsesForTest();
   document.body.innerHTML = "";
 });
 
@@ -181,7 +181,9 @@ describe("PostTurnDocuments", () => {
           await slot.emitRealtime("presentations", { threadId: "thr_a" });
         });
         await waitFor(() =>
-          expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+          expect(
+            target.querySelector("[data-ws-enhanced-response]"),
+          ).not.toBeNull(),
         );
         expect(Boolean(target.querySelector('[data-ws-swap="pending"]'))).toBe(
           scenario === "live",
@@ -753,7 +755,7 @@ describe("plan documents", () => {
       "ws-t-eyebrow",
     );
     expect(view.querySelector("h3")?.className).toContain("ws-t-h1");
-    expect(view.querySelector("h3")?.className).toContain("--ws-brief-ws");
+    expect(view.querySelector("h3")?.className).toContain("--ws-enhanced-ws");
     expect(
       view.querySelector('[data-doc-path="plan.summary"]')?.className,
     ).toContain("ws-t-lead");
@@ -967,7 +969,9 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     };
     const { slot } = mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
     // Original column stays untouched in DOM but hidden while Brief is active.
     expect(column.innerHTML).toBe(ORIGINAL);
@@ -989,7 +993,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     const warningCaveat = target.querySelector('[data-doc-caveat="warning"]');
     expect(warningCaveat?.textContent).toContain("Multi-tab offline recovery");
-    expect(warningCaveat?.hasAttribute("data-brief-boxed")).toBe(true);
+    expect(warningCaveat?.hasAttribute("data-enhanced-boxed")).toBe(true);
     expect(warningCaveat?.className).toContain(
       "border-(--ws-needs-input-border)",
     );
@@ -1000,16 +1004,18 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       "Scope note. Benchmarked on macOS only; container memory limits remain to check.",
     );
     expect(infoCaveat?.querySelector("svg")).toBeNull();
-    expect(infoCaveat?.hasAttribute("data-brief-boxed")).toBe(false);
+    expect(infoCaveat?.hasAttribute("data-enhanced-boxed")).toBe(false);
     expect(infoCaveat?.className).toContain("text-muted-foreground");
     expect(infoCaveat?.className).not.toContain("border");
     expect(infoCaveat?.className).not.toContain("bg-(--ws-");
 
     // Brief body uses Stack gap="module" and PostTurnDocuments separates the
     // brief from Show agent response via Stack gap="block".
-    const briefBody = target.querySelector("[data-doc-brief-body]");
-    expect(briefBody?.getAttribute("data-ws-stack")).toBe("");
-    expect(briefBody?.getAttribute("data-gap")).toBe("module");
+    const enhancedResponseBody = target.querySelector(
+      "[data-doc-enhanced-body]",
+    );
+    expect(enhancedResponseBody?.getAttribute("data-ws-stack")).toBe("");
+    expect(enhancedResponseBody?.getAttribute("data-gap")).toBe("module");
     const postTurnStack = target.querySelector(
       "[data-ws-post-turn] > [data-ws-stack]",
     );
@@ -1019,7 +1025,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     // their own copy button, and a subtle toggle below expands BB's original
     // response directly beneath the brief without hiding it.
     expect(
-      target.querySelectorAll("[data-doc-brief-header] button"),
+      target.querySelectorAll("[data-doc-enhanced-header] button"),
     ).toHaveLength(0);
     expect(target.querySelectorAll("[data-doc-excerpt] button")).toHaveLength(
       1,
@@ -1039,7 +1045,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(column.hasAttribute("data-ws-expanded-original")).toBe(true);
     expect(column.style.display).toBe("");
     // Brief stays visible above the expanded original column.
-    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(target.querySelector("[data-ws-enhanced-response]")).not.toBeNull();
     expect(
       target.querySelector("[data-ws-post-turn-anchor]")?.nextElementSibling,
     ).toBe(column);
@@ -1051,7 +1057,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(column.hasAttribute("data-ws-replaced-original")).toBe(true);
     expect(column.hasAttribute("data-ws-expanded-original")).toBe(false);
     expect(column.style.display).toBe("none");
-    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(target.querySelector("[data-ws-enhanced-response]")).not.toBeNull();
 
     // Unmounting always restores the original column.
     slot.unmount();
@@ -1062,7 +1068,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
 
   it("renders a borderless Canvas brief with V1 stacked findings, before/after, single-encoding checks, and Discussion collapsed by default", async () => {
     const target = row(T1);
-    const canvasBrief = {
+    const canvasEnhancedResponse = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1120,24 +1126,30 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         { label: "Reconnect report", url: "https://example.com/report" },
       ],
     };
-    mount(() => [{ messageId: T1, document: canvasBrief }]);
+    mount(() => [{ messageId: T1, document: canvasEnhancedResponse }]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
 
-    const briefEl = target.querySelector("[data-ws-brief]")!;
+    const enhancedResponseEl = target.querySelector(
+      "[data-ws-enhanced-response]",
+    )!;
     // Enhanced response renders canvas-native with a top-ruled document header
     // (optional plain dynamic label, headline, lead) and no card chrome or
     // fixed status badge.
-    expect(briefEl.className).not.toContain("ws-brief-card");
-    const header = briefEl.querySelector("[data-doc-brief-header]")!;
+    expect(enhancedResponseEl.className).not.toContain("ws-enhanced-card");
+    const header = enhancedResponseEl.querySelector(
+      "[data-doc-enhanced-header]",
+    )!;
     expect(header).not.toBeNull();
-    expect(header.className).toContain("ws-brief-header");
-    expect(header.className).not.toContain("ws-brief-header-card");
+    expect(header.className).toContain("ws-enhanced-header");
+    expect(header.className).not.toContain("ws-enhanced-header-card");
     expect(header.hasAttribute("data-has-body")).toBe(true);
     expect(header.hasAttribute("data-has-eyebrow")).toBe(true);
-    expect(header.querySelector(".ws-brief-top-rule")).not.toBeNull();
-    expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
+    expect(header.querySelector(".ws-enhanced-top-rule")).not.toBeNull();
+    expect(header.querySelector(".ws-enhanced-state-dot")).toBeNull();
     expect(header.querySelector("[data-doc-verdict]")).toBeNull();
     expect(header.querySelector("[data-doc-verdict-label]")?.textContent).toBe(
       "Ready for review",
@@ -1148,16 +1160,20 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(header.querySelector("[data-doc-lead]")?.textContent).toContain(
       "The agent moved cache clearing",
     );
-    expect(briefEl.querySelector("[data-doc-brief-body]")).not.toBeNull();
+    expect(
+      enhancedResponseEl.querySelector("[data-doc-enhanced-body]"),
+    ).not.toBeNull();
     expect(header.querySelector("[data-doc-checks]")).toBeNull();
     // Failing checks auto-open with neutral outer border (no redundant red border).
     const checks =
-      briefEl.querySelector<HTMLDetailsElement>("[data-doc-checks]")!;
+      enhancedResponseEl.querySelector<HTMLDetailsElement>(
+        "[data-doc-checks]",
+      )!;
     expect(checks.open).toBe(true);
     expect(checks.className).toContain("border-border");
     expect(checks.className).not.toContain("ws-failed-border");
     // V1 stacked finding starts collapsed behind native <details> with summary + glance visible.
-    const findingDetails = briefEl.querySelector<HTMLDetailsElement>(
+    const findingDetails = enhancedResponseEl.querySelector<HTMLDetailsElement>(
       "[data-doc-findings] details",
     )!;
     expect(findingDetails.open).toBe(false);
@@ -1168,11 +1184,12 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       "Fast reconnects returned before clearing stored state",
     );
     // Review steps render cleanly without double numbering.
-    const reviewText = briefEl.querySelector("[data-doc-review]")?.textContent;
+    const reviewText =
+      enhancedResponseEl.querySelector("[data-doc-review]")?.textContent;
     expect(reviewText).toContain("Verify reconnect traces in staging");
     expect(reviewText).not.toContain("1. Verify");
     // Discussion MUST be collapsed by default.
-    const discussion = briefEl.querySelector<HTMLDetailsElement>(
+    const discussion = enhancedResponseEl.querySelector<HTMLDetailsElement>(
       "[data-doc-discussion]",
     )!;
     expect(discussion).not.toBeNull();
@@ -1345,7 +1362,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
           label: "Header-only brief card",
           language: "tsx",
           startLine: 1495,
-          before: '<section className="ws-brief-card">',
+          before: '<section className="ws-enhanced-card">',
           after: "<section>",
           annotations: [
             {
@@ -1392,7 +1409,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     )!;
     expect(
       diffExcerpt.querySelector('[data-diff-line="remove"]')?.textContent,
-    ).toContain("ws-brief-card");
+    ).toContain("ws-enhanced-card");
     expect(
       diffExcerpt.querySelector('[data-diff-line="add"]')?.textContent,
     ).toContain("<section>");
@@ -1565,7 +1582,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     expect(imgs.length).toBe(2);
     expect(imgs[0]!.getAttribute("src")).toContain(
-      "/api/v1/plugins/workstreams/http/brief-image?",
+      "/api/v1/plugins/workstreams/http/enhanced-response-image?",
     );
     expect(imgs[0]!.getAttribute("src")).toContain("shots%2Fdark.png");
 
@@ -1670,41 +1687,47 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     };
     mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
 
-    const briefEl = target.querySelector("[data-ws-brief]")!;
-    expect(briefEl.className).toContain("ws-t-body");
+    const enhancedResponseEl = target.querySelector(
+      "[data-ws-enhanced-response]",
+    )!;
+    expect(enhancedResponseEl.className).toContain("ws-t-body");
     expect(
-      briefEl.querySelector("[data-doc-verdict-label]")?.className,
+      enhancedResponseEl.querySelector("[data-doc-verdict-label]")?.className,
     ).toContain("ws-t-eyebrow");
     expect(
-      briefEl.querySelector("[data-doc-verdict-label]")?.className,
+      enhancedResponseEl.querySelector("[data-doc-verdict-label]")?.className,
     ).toContain("--ws-accent-muted");
-    expect(briefEl.querySelector("[data-doc-headline]")?.className).toContain(
-      "ws-t-h1",
-    );
-    expect(briefEl.querySelector("[data-doc-lead]")?.className).toContain(
-      "ws-t-lead",
-    );
     expect(
-      briefEl.querySelector("[data-doc-findings] .ws-t-h2")?.className,
+      enhancedResponseEl.querySelector("[data-doc-headline]")?.className,
+    ).toContain("ws-t-h1");
+    expect(
+      enhancedResponseEl.querySelector("[data-doc-lead]")?.className,
+    ).toContain("ws-t-lead");
+    expect(
+      enhancedResponseEl.querySelector("[data-doc-findings] .ws-t-h2")
+        ?.className,
     ).toContain("ws-t-h2");
     expect(
-      briefEl.querySelector("[data-doc-discussion] summary")?.className,
+      enhancedResponseEl.querySelector("[data-doc-discussion] summary")
+        ?.className,
     ).toContain("ws-t-h3");
-    expect(briefEl.querySelector("[data-doc-diff]")?.className).toContain(
-      "ws-t-code-dense",
-    );
-    expect(briefEl.querySelector(".ws-t-micro")).not.toBeNull();
+    expect(
+      enhancedResponseEl.querySelector("[data-doc-diff]")?.className,
+    ).toContain("ws-t-code-dense");
+    expect(enhancedResponseEl.querySelector(".ws-t-micro")).not.toBeNull();
     // Enforce 400/500/600 weight discipline and WCAG AA ink tokens (no bold/700 or subtle-foreground text).
-    expect(briefEl.innerHTML).not.toContain("font-bold");
-    expect(briefEl.innerHTML).not.toContain("subtle-foreground");
+    expect(enhancedResponseEl.innerHTML).not.toContain("font-bold");
+    expect(enhancedResponseEl.innerHTML).not.toContain("subtle-foreground");
   });
 
   it("omits the brief header top row and status badge when verdict.label is absent, even on legacy briefs with verdict.state", async () => {
     const target = row(T1);
-    const legacyBrief = {
+    const legacyEnhancedResponse = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1719,14 +1742,16 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         },
       ],
     };
-    mount(() => [{ messageId: T1, document: legacyBrief }]);
+    mount(() => [{ messageId: T1, document: legacyEnhancedResponse }]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
-    const header = target.querySelector("[data-doc-brief-header]")!;
+    const header = target.querySelector("[data-doc-enhanced-header]")!;
     expect(header.querySelector("[data-doc-verdict]")).toBeNull();
     expect(header.querySelector("[data-doc-verdict-label]")).toBeNull();
-    expect(header.querySelector(".ws-brief-state-dot")).toBeNull();
+    expect(header.querySelector(".ws-enhanced-state-dot")).toBeNull();
     expect(header.firstElementChild?.hasAttribute("data-doc-headline")).toBe(
       true,
     );
@@ -1772,7 +1797,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       expect(target.querySelector("[data-doc-lead-points]")).not.toBeNull(),
     );
     const list = target.querySelector("[data-doc-lead-points]")!;
-    expect(list.closest("[data-doc-brief-header]")).not.toBeNull();
+    expect(list.closest("[data-doc-enhanced-header]")).not.toBeNull();
     const items = list.querySelectorAll("li");
     expect(items).toHaveLength(2);
     expect(items[0]?.textContent).toContain("Approved web#41");
@@ -1979,57 +2004,67 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       },
     ]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
 
-    const briefEl = target.querySelector<HTMLElement>("[data-ws-brief]")!;
-    expect(briefEl.hasAttribute("data-ws-accented")).toBe(true);
-    expect(briefEl.style.getPropertyValue("--ws-color-light")).toContain(
-      "oklch(",
-    );
-    expect(briefEl.style.getPropertyValue("--ws-color-dark")).toContain(
-      "oklch(",
-    );
+    const enhancedResponseEl = target.querySelector<HTMLElement>(
+      "[data-ws-enhanced-response]",
+    )!;
+    expect(enhancedResponseEl.hasAttribute("data-ws-accented")).toBe(true);
+    expect(
+      enhancedResponseEl.style.getPropertyValue("--ws-color-light"),
+    ).toContain("oklch(");
+    expect(
+      enhancedResponseEl.style.getPropertyValue("--ws-color-dark"),
+    ).toContain("oklch(");
 
-    const headline = briefEl.querySelector("[data-doc-headline]")!;
+    const headline = enhancedResponseEl.querySelector("[data-doc-headline]")!;
     expect(headline.className).toContain("ws-t-h1");
-    expect(headline.className).toContain("--ws-brief-ws");
+    expect(headline.className).toContain("--ws-enhanced-ws");
 
-    const lead = briefEl.querySelector("[data-doc-lead]")!;
+    const lead = enhancedResponseEl.querySelector("[data-doc-lead]")!;
     expect(lead.className).toContain("text-foreground");
     expect(lead.className).not.toContain("text-muted-foreground");
 
-    const leadPoints = briefEl.querySelector("[data-doc-lead-points]")!;
+    const leadPoints = enhancedResponseEl.querySelector(
+      "[data-doc-lead-points]",
+    )!;
     expect(leadPoints.className).toContain("text-foreground");
     expect(leadPoints.className).not.toContain("text-muted-foreground");
-    expect(leadPoints.className).toContain("--ws-brief-ws");
+    expect(leadPoints.className).toContain("--ws-enhanced-ws");
 
     // Module headings hang in the margin with the muted workstream accent,
     // while rows keep right-aligned labels and review uses a hanging margin
     // heading above spine-aligned steps.
     expect(
-      briefEl.querySelector("[data-doc-rows] .ws-t-h2")?.className,
+      enhancedResponseEl.querySelector("[data-doc-rows] .ws-t-h2")?.className,
     ).toContain("--ws-accent-muted");
     expect(
-      briefEl
+      enhancedResponseEl
         .querySelector("[data-doc-rows] dl[data-ws-kv]")
         ?.getAttribute("data-label-align"),
     ).toBe("end");
     expect(
-      briefEl.querySelector("[data-doc-rows] dt")?.className,
-    ).not.toContain("--ws-brief-ws");
+      enhancedResponseEl.querySelector("[data-doc-rows] dt")?.className,
+    ).not.toContain("--ws-enhanced-ws");
     expect(
-      briefEl.querySelector("[data-doc-findings] .ws-t-h2")?.className,
-    ).toContain("--ws-accent-muted");
-    expect(
-      briefEl.querySelector("[data-doc-comparison] figcaption .ws-t-h2")
+      enhancedResponseEl.querySelector("[data-doc-findings] .ws-t-h2")
         ?.className,
     ).toContain("--ws-accent-muted");
-    const comparisonTable = briefEl.querySelector(
+    expect(
+      enhancedResponseEl.querySelector(
+        "[data-doc-comparison] figcaption .ws-t-h2",
+      )?.className,
+    ).toContain("--ws-accent-muted");
+    const comparisonTable = enhancedResponseEl.querySelector(
       "[data-doc-comparison] table",
     );
     expect(comparisonTable?.className).toContain("border-separate");
-    const comparisonHeader = briefEl.querySelector("[data-doc-comparison] th");
+    const comparisonHeader = enhancedResponseEl.querySelector(
+      "[data-doc-comparison] th",
+    );
     expect(comparisonHeader?.className).toContain("ws-t-label");
     expect(comparisonHeader?.className).toContain("bg-muted/60");
     expect(comparisonHeader?.className).toContain("font-semibold");
@@ -2037,22 +2072,25 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(comparisonHeader?.className).toContain("first:rounded-tl-md");
     expect(comparisonHeader?.className).toContain("last:rounded-tr-md");
     expect(
-      briefEl.querySelector("[data-doc-comparison] tr[data-recommended]")
-        ?.className,
+      enhancedResponseEl.querySelector(
+        "[data-doc-comparison] tr[data-recommended]",
+      )?.className,
     ).toContain("--ws-accent-surface");
     expect(
-      briefEl.querySelector("[data-doc-comparison] tr[data-recommended] td")
-        ?.className,
+      enhancedResponseEl.querySelector(
+        "[data-doc-comparison] tr[data-recommended] td",
+      )?.className,
     ).toContain("first:rounded-bl-md");
     expect(
-      briefEl.querySelector("[data-doc-review] .ws-t-h2")?.className,
+      enhancedResponseEl.querySelector("[data-doc-review] .ws-t-h2")?.className,
     ).toContain("--ws-accent-muted");
-    expect(briefEl.querySelector("[data-doc-review] ol")?.className).toContain(
-      "ws-brief-steps",
-    );
     expect(
-      briefEl.querySelector("[data-doc-discussion] summary")?.className,
-    ).toContain("--ws-brief-ws");
+      enhancedResponseEl.querySelector("[data-doc-review] ol")?.className,
+    ).toContain("ws-enhanced-steps");
+    expect(
+      enhancedResponseEl.querySelector("[data-doc-discussion] summary")
+        ?.className,
+    ).toContain("--ws-enhanced-ws");
   });
 
   it("keeps short inline code tokens intact in comparison cells and rounds only bottom corners on the last recommended row", async () => {
@@ -2174,11 +2212,17 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       },
     ]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
-    const briefEl = target.querySelector<HTMLElement>("[data-ws-brief]")!;
-    expect(briefEl.hasAttribute("data-ws-accented")).toBe(false);
-    expect(briefEl.style.getPropertyValue("--ws-color-light")).toBe("");
+    const enhancedResponseEl = target.querySelector<HTMLElement>(
+      "[data-ws-enhanced-response]",
+    )!;
+    expect(enhancedResponseEl.hasAttribute("data-ws-accented")).toBe(false);
+    expect(enhancedResponseEl.style.getPropertyValue("--ws-color-light")).toBe(
+      "",
+    );
   });
 
   it("renders brief list modules, semantic finding labels, heading deduplication, and numbered findings", async () => {
@@ -2486,7 +2530,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
 
     await waitFor(() => {
       const trackedChips = target.querySelectorAll(
-        'a.ws-brief-pr-chip[data-doc-pr="acme/billing#482"][data-status="running"]',
+        'a.ws-enhanced-pr-chip[data-doc-pr="acme/billing#482"][data-status="running"]',
       );
       expect(trackedChips.length).toBeGreaterThanOrEqual(4);
     });
@@ -2495,14 +2539,14 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     // draw tinted PR chips with `#N` in-repo and `repo#N` cross-repo while keeping
     // canonical `owner/repo#N` in `data-doc-pr`.
     const headlineChip = target.querySelector<HTMLAnchorElement>(
-      '[data-doc-headline] a.ws-brief-pr-chip[data-doc-pr="acme/billing#482"]',
+      '[data-doc-headline] a.ws-enhanced-pr-chip[data-doc-pr="acme/billing#482"]',
     );
     expect(headlineChip?.textContent).toBe("#482");
     expect(headlineChip?.dataset.tone).toBe("running");
 
     const leadChips = Array.from(
       target.querySelectorAll<HTMLAnchorElement>(
-        "[data-doc-lead] a.ws-brief-pr-chip",
+        "[data-doc-lead] a.ws-enhanced-pr-chip",
       ),
     );
     expect(leadChips.map((el) => el.textContent)).toEqual(["#482", "web#42"]);
@@ -2512,11 +2556,11 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       'a[href="https://github.com/acme/billing/pull/482#discussion_r99"]',
     );
     expect(commentLink).not.toBeNull();
-    expect(commentLink?.classList.contains("ws-brief-pr-chip")).toBe(false);
+    expect(commentLink?.classList.contains("ws-enhanced-pr-chip")).toBe(false);
 
     // Custom link title on a links-module PR chip stays beside the compact ref.
     const customLinkChip = target.querySelector<HTMLAnchorElement>(
-      '[data-doc-links] a.ws-brief-pr-chip[data-doc-pr="acme/web#42"]',
+      '[data-doc-links] a.ws-enhanced-pr-chip[data-doc-pr="acme/web#42"]',
     );
     expect(customLinkChip?.textContent).toBe("web#42Companion frontend");
 
@@ -2549,7 +2593,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
   it("renders shorthand PR mentions as PR chips for untracked PRs using document artifacts and sibling enhanced responses", async () => {
     const target1 = row(T1);
     const target2 = row(T2);
-    const firstBrief = {
+    const firstEnhancedResponse = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -2592,7 +2636,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         },
       ],
     };
-    const secondBrief = {
+    const secondEnhancedResponse = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Posted Slack reply" },
@@ -2611,8 +2655,16 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       items:
         threadId === "thr_a"
           ? [
-              { messageId: T1, document: firstBrief, workstream: null },
-              { messageId: T2, document: secondBrief, workstream: null },
+              {
+                messageId: T1,
+                document: firstEnhancedResponse,
+                workstream: null,
+              },
+              {
+                messageId: T2,
+                document: secondEnhancedResponse,
+                workstream: null,
+              },
             ]
           : [],
     }));
@@ -2628,15 +2680,15 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
 
     await waitFor(() => {
       expect(
-        target1.querySelector("[data-doc-lead] a.ws-brief-pr-chip"),
+        target1.querySelector("[data-doc-lead] a.ws-enhanced-pr-chip"),
       ).not.toBeNull();
       expect(
-        target2.querySelector("[data-doc-lead] a.ws-brief-pr-chip"),
+        target2.querySelector("[data-doc-lead] a.ws-enhanced-pr-chip"),
       ).not.toBeNull();
     });
 
     const leadChip1 = target1.querySelector<HTMLAnchorElement>(
-      '[data-doc-lead] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+      '[data-doc-lead] a.ws-enhanced-pr-chip[data-doc-pr="acme/service#3215"]',
     );
     expect(leadChip1?.textContent).toBe("service#3215");
     expect(leadChip1?.getAttribute("href")).toBe(
@@ -2644,7 +2696,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
 
     const reviewChip1 = target1.querySelector<HTMLAnchorElement>(
-      '[data-doc-review] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+      '[data-doc-review] a.ws-enhanced-pr-chip[data-doc-pr="acme/service#3215"]',
     );
     expect(reviewChip1?.textContent).toBe("service#3215");
 
@@ -2653,11 +2705,11 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       'a[href="https://github.com/acme/service/pull/3215#discussion_r4661591276"]',
     );
     expect(commentLink).not.toBeNull();
-    expect(commentLink?.classList.contains("ws-brief-pr-chip")).toBe(false);
+    expect(commentLink?.classList.contains("ws-enhanced-pr-chip")).toBe(false);
 
     // Follow-up brief on the same thread resolves PR #3215 from Turn 1's document PRs.
     const leadChip2 = target2.querySelector<HTMLAnchorElement>(
-      '[data-doc-lead] a.ws-brief-pr-chip[data-doc-pr="acme/service#3215"]',
+      '[data-doc-lead] a.ws-enhanced-pr-chip[data-doc-pr="acme/service#3215"]',
     );
     expect(leadChip2?.textContent).toBe("service#3215");
   });
@@ -2694,7 +2746,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     const { container } = slot;
     const chips = container.querySelectorAll(
-      '[data-doc-pr="acme/service#3215"].ws-brief-pr-chip',
+      '[data-doc-pr="acme/service#3215"].ws-enhanced-pr-chip',
     );
     // Headline, lead, and review step all resolve to static PR chips.
     expect(chips.length).toBeGreaterThanOrEqual(3);
@@ -3116,13 +3168,15 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     // Initial mount draws the brief before the plugin reloads.
     const first = mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
     expect(column.style.display).toBe("none");
 
     // Plugin reload unmounts the old overlay, restoring the original response.
     first.slot.unmount();
-    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+    expect(target.querySelector("[data-ws-enhanced-response]")).toBeNull();
     expect(column.style.display).toBe("");
 
     // New overlay mounts while the server is still starting and rejects the
@@ -3154,7 +3208,10 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
 
     await waitFor(
-      () => expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      () =>
+        expect(
+          target.querySelector("[data-ws-enhanced-response]"),
+        ).not.toBeNull(),
       { timeout: 2_000 },
     );
     expect(presentations).toHaveBeenCalledTimes(2);
@@ -3201,14 +3258,16 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
 
     await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
-    expect(target.querySelector("[data-ws-brief]")).toBeNull();
+    expect(target.querySelector("[data-ws-enhanced-response]")).toBeNull();
 
     // Realtime reconnect triggers an immediate refresh without waiting on backoff.
     shouldFail = false;
     await slot.behavior.setRealtimeConnectionState("reconnecting");
     await slot.behavior.setRealtimeConnectionState("connected");
     await waitFor(() =>
-      expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        target.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
     expect(column.style.display).toBe("none");
 
@@ -3223,7 +3282,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     shouldFail = true;
     await slot.emitRealtime("presentations", { threadId: "thr_a" });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(target.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(target.querySelector("[data-ws-enhanced-response]")).not.toBeNull();
     expect(
       target
         .querySelector<HTMLButtonElement>("[data-ws-toggle-original]")
@@ -3258,11 +3317,13 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
 
     mount(() => [{ messageId: T1, document: brief }]);
     await waitFor(() =>
-      expect(element.querySelector("[data-ws-brief]")).not.toBeNull(),
+      expect(
+        element.querySelector("[data-ws-enhanced-response]"),
+      ).not.toBeNull(),
     );
     // Let the MutationObserver microtask after DocumentPanel's insertBefore settle.
     await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(element.querySelector("[data-ws-brief]")).not.toBeNull();
+    expect(element.querySelector("[data-ws-enhanced-response]")).not.toBeNull();
     expect(column.style.display).toBe("none");
   });
 
@@ -3303,7 +3364,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       );
 
       await waitFor(() => expect(presentations).toHaveBeenCalledTimes(1));
-      expect(target.querySelector("[data-ws-brief]")).toBeNull();
+      expect(target.querySelector("[data-ws-enhanced-response]")).toBeNull();
       expect(column.style.display).toBe("");
 
       // Simulate 30 seconds of composition time before realtime delivers the brief.
@@ -3321,7 +3382,9 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       });
 
       await waitFor(() =>
-        expect(target.querySelector("[data-ws-brief]")).not.toBeNull(),
+        expect(
+          target.querySelector("[data-ws-enhanced-response]"),
+        ).not.toBeNull(),
       );
       expect(target.querySelector("[data-ws-original-bar]")).toBeNull();
       expect(target.textContent).not.toContain("Show brief");
@@ -3386,8 +3449,8 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const [titled, untitled] = [
       ...target.querySelectorAll<HTMLElement>("[data-doc-prose]"),
     ];
-    expect(titled!.hasAttribute("data-brief-gutter")).toBe(true);
-    expect(titled!.querySelector(".ws-brief-prose-title")?.textContent).toBe(
+    expect(titled!.hasAttribute("data-enhanced-gutter")).toBe(true);
+    expect(titled!.querySelector(".ws-enhanced-prose-title")?.textContent).toBe(
       "Why consolidate",
     );
     expect(titled!.textContent).toContain("services/webhooks/src/verify.ts");
@@ -3396,7 +3459,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(titled!.textContent).toContain(
       "Close superseded patches once the consolidated PR opens.",
     );
-    expect(untitled!.hasAttribute("data-brief-gutter")).toBe(false);
+    expect(untitled!.hasAttribute("data-enhanced-gutter")).toBe(false);
     expect(untitled!.textContent).toContain(
       "Nothing has been closed on GitHub yet.",
     );
@@ -3446,44 +3509,44 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const [titledList, untitledList] = [
       ...target.querySelectorAll<HTMLElement>("[data-doc-list]"),
     ];
-    expect(titledList!.classList.contains("ws-brief-gutter-section")).toBe(
+    expect(titledList!.classList.contains("ws-enhanced-gutter-section")).toBe(
       true,
     );
     expect(
-      titledList!.querySelector(".ws-brief-gutter-title")?.textContent,
+      titledList!.querySelector(".ws-enhanced-gutter-title")?.textContent,
     ).toBe("Proposed rules");
     expect(
-      titledList!.querySelector("ul")?.classList.contains("ws-brief-spine"),
+      titledList!.querySelector("ul")?.classList.contains("ws-enhanced-spine"),
     ).toBe(false);
-    expect(untitledList!.classList.contains("ws-brief-gutter-section")).toBe(
+    expect(untitledList!.classList.contains("ws-enhanced-gutter-section")).toBe(
       false,
     );
-    expect(untitledList!.hasAttribute("data-brief-gutter")).toBe(false);
+    expect(untitledList!.hasAttribute("data-enhanced-gutter")).toBe(false);
 
     const links = target.querySelector<HTMLElement>("[data-doc-links]");
-    expect(links?.classList.contains("ws-brief-gutter-section")).toBe(true);
-    expect(links?.querySelector(".ws-brief-gutter-title")?.textContent).toBe(
+    expect(links?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
+    expect(links?.querySelector(".ws-enhanced-gutter-title")?.textContent).toBe(
       "References",
     );
 
     const comparison = target.querySelector<HTMLElement>(
       "[data-doc-comparison]",
     );
-    expect(comparison?.classList.contains("ws-brief-gutter-section")).toBe(
+    expect(comparison?.classList.contains("ws-enhanced-gutter-section")).toBe(
       true,
     );
     expect(comparison?.getAttribute("data-gutter-align")).toBe("start");
     expect(
-      comparison?.querySelector("figcaption.ws-brief-gutter-title .ws-t-h2")
+      comparison?.querySelector("figcaption.ws-enhanced-gutter-title .ws-t-h2")
         ?.textContent,
     ).toBe("Options");
 
     const images = target.querySelector<HTMLElement>("[data-doc-images]");
-    expect(images?.classList.contains("ws-brief-gutter-section")).toBe(true);
+    expect(images?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
     expect(images?.getAttribute("data-gutter-align")).toBe("start");
-    expect(images?.querySelector(".ws-brief-gutter-title")?.textContent).toBe(
-      "Captures",
-    );
+    expect(
+      images?.querySelector(".ws-enhanced-gutter-title")?.textContent,
+    ).toBe("Captures");
   });
 
   it("renders relative timestamps in enhanced responses (with and without eyebrow), Plans, and block documents", async () => {
@@ -3503,7 +3566,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       ),
     );
 
-    const labeledBrief = {
+    const labeledEnhancedResponse = {
       version: 2 as const,
       kind: "brief" as const,
       verdict: {
@@ -3519,7 +3582,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         },
       ],
     };
-    const unlabeledBrief = {
+    const unlabeledEnhancedResponse = {
       version: 2 as const,
       kind: "brief" as const,
       verdict: { headline: "Updated cache invalidation before reconnect" },
@@ -3536,7 +3599,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const { container, rerender } = render(
       <FixedClock.Provider value={now}>
         <DocumentView
-          document={labeledBrief}
+          document={labeledEnhancedResponse}
           workstream={{ name: "Core Storage", color: { hue: 295, level: 0 } }}
           createdAt={generatedAt}
           copy={{ label: "Copy", icon: null }}
@@ -3545,7 +3608,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
 
     const labeledTime = container.querySelector<HTMLElement>(
-      "[data-doc-brief-header] .ws-brief-top-row time[data-doc-timestamp]",
+      "[data-doc-enhanced-header] .ws-enhanced-top-row time[data-doc-timestamp]",
     );
     expect(labeledTime?.textContent).toBe("31 minutes ago");
     expect(labeledTime?.getAttribute("dateTime")).toBe(
@@ -3559,7 +3622,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     rerender(
       <FixedClock.Provider value={now}>
         <DocumentView
-          document={unlabeledBrief}
+          document={unlabeledEnhancedResponse}
           workstream={{ name: "Core Storage", color: { hue: 295, level: 0 } }}
           createdAt={generatedAt}
           copy={{ label: "Copy", icon: null }}
@@ -3567,10 +3630,12 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       </FixedClock.Provider>,
     );
     const unlabeledHeader = container.querySelector<HTMLElement>(
-      "[data-doc-brief-header]",
+      "[data-doc-enhanced-header]",
     );
     expect(unlabeledHeader?.hasAttribute("data-has-eyebrow")).toBe(true);
-    expect(unlabeledHeader?.querySelector(".ws-brief-top-rule")).not.toBeNull();
+    expect(
+      unlabeledHeader?.querySelector(".ws-enhanced-top-rule"),
+    ).not.toBeNull();
     expect(
       unlabeledHeader?.querySelector("time[data-doc-timestamp]")?.textContent,
     ).toBe("31 minutes ago");
@@ -3588,7 +3653,7 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     expect(
       container.querySelector(
-        "[data-doc-plan-header] .ws-brief-top-row time[data-doc-timestamp]",
+        "[data-doc-plan-header] .ws-enhanced-top-row time[data-doc-timestamp]",
       )?.textContent,
     ).toBe("2 hours ago");
 

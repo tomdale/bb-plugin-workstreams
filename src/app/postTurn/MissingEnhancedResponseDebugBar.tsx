@@ -11,7 +11,7 @@ import type { PresentationIssue } from "../../domain/postTurn/message.ts";
 import type { RpcContract } from "../../server/contract.ts";
 import { InspectButton } from "../debug/InspectButton.tsx";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
-import { requestPresentationRefresh } from "./briefFormState.ts";
+import { requestPresentationRefresh } from "./enhancedResponseFormState.ts";
 
 type LocalError = {
   reason: string;
@@ -19,7 +19,7 @@ type LocalError = {
   settledIssueAt: number | null;
 };
 
-export function MissingBriefDebugBar({
+export function MissingEnhancedResponseDebugBar({
   threadId,
   turnId,
   issue,
@@ -154,7 +154,7 @@ export function MissingBriefDebugBar({
       data-bb-plugin-root=""
       data-bb-plugin={scope["data-bb-plugin"]}
       data-ws-post-turn-debug=""
-      data-ws-brief-debug-state={state}
+      data-ws-enhanced-debug-state={state}
       className="mt-2 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-[12px] leading-[18px]"
     >
       {busy ? (
@@ -204,7 +204,7 @@ export function MissingBriefDebugBar({
           ) : null}
           <button
             type="button"
-            data-ws-regenerate-brief=""
+            data-ws-regenerate-enhanced-response=""
             onClick={regenerate}
             className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
@@ -230,7 +230,7 @@ export function MissingBriefDebugBar({
           ) : null}
           <button
             type="button"
-            data-ws-regenerate-brief=""
+            data-ws-regenerate-enhanced-response=""
             onClick={regenerate}
             className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
@@ -247,7 +247,7 @@ export function MissingBriefDebugBar({
           <span className="text-muted-foreground">No enhanced response</span>
           <button
             type="button"
-            data-ws-regenerate-brief=""
+            data-ws-regenerate-enhanced-response=""
             onClick={regenerate}
             className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >

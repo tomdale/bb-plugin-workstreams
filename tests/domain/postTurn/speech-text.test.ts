@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  BRIEF_VERSION,
+  ENHANCED_RESPONSE_VERSION,
   DOCUMENT_VERSION,
-  type BriefDocument,
+  type EnhancedResponseDocument,
   type BlocksDocument,
   type PlanDocument,
 } from "../../../src/domain/postTurn/document.ts";
@@ -10,8 +10,8 @@ import { documentSpeechText } from "../../../src/domain/postTurn/speechText.ts";
 
 describe("documentSpeechText", () => {
   it("turns an enhanced response into natural spoken prose and skips noise", () => {
-    const brief: BriefDocument = {
-      version: BRIEF_VERSION,
+    const brief: EnhancedResponseDocument = {
+      version: ENHANCED_RESPONSE_VERSION,
       kind: "brief",
       verdict: {
         label: "Done",
@@ -137,8 +137,8 @@ describe("documentSpeechText", () => {
   });
 
   it("expands failing checks and handles Slack, pull_request, quote excerpts, and fallbacks", () => {
-    const brief: BriefDocument = {
-      version: BRIEF_VERSION,
+    const brief: EnhancedResponseDocument = {
+      version: ENHANCED_RESPONSE_VERSION,
       kind: "brief",
       modules: [
         {
@@ -198,8 +198,8 @@ describe("documentSpeechText", () => {
     expect(spoken).toContain("User note. Make it sound natural.");
 
     // Link-only brief falls back to labels instead of returning empty text.
-    const linkOnly: BriefDocument = {
-      version: BRIEF_VERSION,
+    const linkOnly: EnhancedResponseDocument = {
+      version: ENHANCED_RESPONSE_VERSION,
       kind: "brief",
       modules: [
         {

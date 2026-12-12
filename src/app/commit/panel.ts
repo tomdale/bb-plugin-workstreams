@@ -8,7 +8,7 @@
  * `SubagentDeliveries` run in `experimental_appOverlay` outside the thread's
  * React subtree, where BB's default navigation host rejects `openTab`,
  * `openFilePreview`, and `openUrl`. Registering each open thread's panel and
- * navigator lets SHAs, file links, and URLs inside overlay-portaled briefs
+ * navigator lets SHAs, file links, and URLs inside overlay-portaled enhanced responses
  * open on that thread's surface.
  */
 import { useEffect } from "react";

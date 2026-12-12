@@ -33,7 +33,7 @@ function emptyState(): ServerState {
     recaps: {},
     pullRequestWatches: [],
     dismissedRecaps: [],
-    briefRecaps: [],
+    enhancedResponseRecaps: [],
     pendingQuestions: [],
     pendingQuestionKinds: {},
     pendingQuestionPrompts: {},
@@ -54,7 +54,12 @@ function emptyState(): ServerState {
 const SLICE_FIELDS: Record<StateSlice, readonly (keyof ServerState)[]> = {
   analysis: ["analysis"],
   upNextSignals: ["upNextSignals"],
-  recaps: ["recaps", "dismissedRecaps", "briefRecaps", "pullRequestWatches"],
+  recaps: [
+    "recaps",
+    "dismissedRecaps",
+    "enhancedResponseRecaps",
+    "pullRequestWatches",
+  ],
   questions: [
     "pendingQuestions",
     "pendingQuestionKinds",

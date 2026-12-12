@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   DOCUMENT_LIMITS,
   documentText,
-  isBriefDocument,
+  isEnhancedResponseDocument,
 } from "../../../src/domain/postTurn/document.ts";
 import type { Usage } from "../../../src/domain/trace.ts";
 import {
@@ -11,7 +11,7 @@ import {
   type PresentationModel,
 } from "../../../src/server/inference/presentation/driver.ts";
 import {
-  BRIEF_TARGETS,
+  ENHANCED_RESPONSE_TARGETS,
   PLAN_TARGETS,
   PRESENTATION_SYSTEM_PROMPT,
   presentationOutputSchema,
@@ -152,8 +152,8 @@ describe("runPresentation", () => {
   });
 
   it("includes per-field headroom targets and visible-text guidance on Text length-overrun retries", async () => {
-    const overDetail = "a".repeat(BRIEF_LIMITS.rowDetail + 19);
-    const overBrief = {
+    const overDetail = "a".repeat(ENHANCED_RESPONSE_LIMITS.rowDetail + 19);
+    const overEnhancedResponse = {
       kind: "brief",
       plan: null,
       brief: {
@@ -175,10 +175,10 @@ describe("runPresentation", () => {
         ],
       },
     };
-    const fixedBrief = {
-      ...overBrief,
+    const fixedEnhancedResponse = {
+      ...overEnhancedResponse,
       brief: {
-        ...overBrief.brief,
+        ...overEnhancedResponse.brief,
         modules: [
           {
             type: "rows",
@@ -195,8 +195,8 @@ describe("runPresentation", () => {
       },
     };
     const { model, calls } = scripted([
-      { text: JSON.stringify(overBrief) },
-      { text: JSON.stringify(fixedBrief) },
+      { text: JSON.stringify(overEnhancedResponse) },
+      { text: JSON.stringify(fixedEnhancedResponse) },
     ]);
     const outcome = await runPresentation({
       input,
@@ -208,10 +208,12 @@ describe("runPresentation", () => {
     expect(outcome.kind).toBe("document");
     expect(outcome.modelCalls).toBe(2);
     const retryPrompt = calls[1]!.messages.at(-1)!.content;
-    const expectedTarget = Math.floor(BRIEF_LIMITS.rowDetail * 0.85);
+    const expectedTarget = Math.floor(
+      ENHANCED_RESPONSE_LIMITS.rowDetail * 0.85,
+    );
     expect(retryPrompt).toContain("Length fixes");
     expect(retryPrompt).toContain(
-      `- modules[0].items[0].detail: ${(BRIEF_LIMITS.rowDetail + 19).toLocaleString("en-US")} chars (19 over ${BRIEF_LIMITS.rowDetail.toLocaleString("en-US")}) -> tighten to <= ${expectedTarget.toLocaleString("en-US")} chars.`,
+      `- modules[0].items[0].detail: ${(ENHANCED_RESPONSE_LIMITS.rowDetail + 19).toLocaleString("en-US")} chars (19 over ${ENHANCED_RESPONSE_LIMITS.rowDetail.toLocaleString("en-US")}) -> tighten to <= ${expectedTarget.toLocaleString("en-US")} chars.`,
     );
     expect(retryPrompt).toContain("rendered visible characters");
     expect(retryPrompt).toContain("`discussion`");
@@ -275,21 +277,24 @@ describe("runPresentation", () => {
   });
 
   it("keeps prompt editorial targets within hard validator caps", () => {
-    for (const [key, target] of Object.entries(BRIEF_TARGETS)) {
-      const hardCap = BRIEF_LIMITS[key as keyof typeof BRIEF_TARGETS];
-      expect(target, `BRIEF_TARGETS.${key}`).toBeLessThanOrEqual(hardCap);
+    for (const [key, target] of Object.entries(ENHANCED_RESPONSE_TARGETS)) {
+      const hardCap =
+        ENHANCED_RESPONSE_LIMITS[key as keyof typeof ENHANCED_RESPONSE_TARGETS];
+      expect(target, `ENHANCED_RESPONSE_TARGETS.${key}`).toBeLessThanOrEqual(
+        hardCap,
+      );
     }
     expect(PLAN_TARGETS.title).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
     expect(PLAN_TARGETS.stepTitle).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
     expect(PLAN_TARGETS.stepDetail).toBeLessThanOrEqual(DOCUMENT_LIMITS.text);
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
-      `<= ${BRIEF_TARGETS.rowDetail}`,
+      `<= ${ENHANCED_RESPONSE_TARGETS.rowDetail}`,
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
-      `<= ${BRIEF_TARGETS.findingDetail}`,
+      `<= ${ENHANCED_RESPONSE_TARGETS.findingDetail}`,
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
-      `<= ${BRIEF_TARGETS.checkDetail}`,
+      `<= ${ENHANCED_RESPONSE_TARGETS.checkDetail}`,
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
       `<= ${PLAN_TARGETS.stepDetail.toLocaleString("en-US")} chars`,
@@ -297,8 +302,8 @@ describe("runPresentation", () => {
   });
 
   it("omits the rendered-text note when only non-Text fields exceed length limits", async () => {
-    const overLabel = "L".repeat(BRIEF_LIMITS.findingLabel + 6);
-    const overBrief = {
+    const overLabel = "L".repeat(ENHANCED_RESPONSE_LIMITS.findingLabel + 6);
+    const overEnhancedResponse = {
       kind: "brief",
       plan: null,
       brief: {
@@ -343,7 +348,7 @@ describe("runPresentation", () => {
       },
     };
     const { model, calls } = scripted([
-      { text: JSON.stringify(overBrief) },
+      { text: JSON.stringify(overEnhancedResponse) },
       { text: JSON.stringify(VALID_ENVELOPE) },
     ]);
     const outcome = await runPresentation({
@@ -355,9 +360,11 @@ describe("runPresentation", () => {
 
     expect(outcome.kind).toBe("document");
     const retryPrompt = calls[1]!.messages.at(-1)!.content;
-    const expectedTarget = Math.floor(BRIEF_LIMITS.findingLabel * 0.85);
+    const expectedTarget = Math.floor(
+      ENHANCED_RESPONSE_LIMITS.findingLabel * 0.85,
+    );
     expect(retryPrompt).toContain(
-      `- modules[0].sections[0].items[0].label: ${BRIEF_LIMITS.findingLabel + 6} chars (6 over ${BRIEF_LIMITS.findingLabel}) -> tighten to <= ${expectedTarget} chars.`,
+      `- modules[0].sections[0].items[0].label: ${ENHANCED_RESPONSE_LIMITS.findingLabel + 6} chars (6 over ${ENHANCED_RESPONSE_LIMITS.findingLabel}) -> tighten to <= ${expectedTarget} chars.`,
     );
     expect(retryPrompt).not.toContain("rendered visible characters");
   });
@@ -446,7 +453,7 @@ describe("runPresentation", () => {
       ],
       next: ["Merge PR"],
     };
-    const briefEnvelope = {
+    const enhancedResponseEnvelope = {
       kind: "brief",
       plan: null,
       brief: {
@@ -529,7 +536,7 @@ describe("runPresentation", () => {
       },
     };
     const { model, calls } = scripted([
-      { text: JSON.stringify(briefEnvelope) },
+      { text: JSON.stringify(enhancedResponseEnvelope) },
     ]);
     const outcome = await runPresentation({
       input: {
@@ -560,7 +567,8 @@ describe("runPresentation", () => {
     expect(
       (outcome.document as { verdict?: { state?: unknown } }).verdict?.state,
     ).toBeUndefined();
-    if (!isBriefDocument(outcome.document)) throw new Error("expected brief");
+    if (!isEnhancedResponseDocument(outcome.document))
+      throw new Error("expected brief");
     // Missing review steps from recap.review are inserted right before Discussion.
     expect(outcome.document.modules.map((m) => m.type)).toEqual([
       "findings",
@@ -631,7 +639,7 @@ describe("runPresentation", () => {
       "d".repeat(1_200),
     ].join("\n\n");
 
-    const stubBrief = {
+    const stubEnhancedResponse = {
       kind: "brief",
       plan: null,
       brief: {
@@ -674,14 +682,14 @@ describe("runPresentation", () => {
         ],
       },
     };
-    const completeBrief = {
+    const completeEnhancedResponse = {
       kind: "brief",
       plan: null,
       brief: {
         verdictHeadline: "Shared policy covers all four sections",
         lead: "Covers policy, tiers, simulation, and open decisions.",
         modules: [
-          ...stubBrief.brief.modules,
+          ...stubEnhancedResponse.brief.modules,
           {
             type: "comparison",
             title: "Tiers",
@@ -703,8 +711,8 @@ describe("runPresentation", () => {
     };
 
     const { model, calls } = scripted([
-      { text: JSON.stringify(stubBrief) },
-      { text: JSON.stringify(completeBrief) },
+      { text: JSON.stringify(stubEnhancedResponse) },
+      { text: JSON.stringify(completeEnhancedResponse) },
     ]);
     const outcome = await runPresentation({
       input: { ...input, response: longResponse },
@@ -734,7 +742,7 @@ describe("runPresentation", () => {
       "d".repeat(1_200),
     ].join("\n\n");
 
-    const stubBrief = {
+    const stubEnhancedResponse = {
       kind: "brief",
       plan: null,
       brief: {
@@ -778,8 +786,8 @@ describe("runPresentation", () => {
       },
     };
     const { model } = scripted([
-      { text: JSON.stringify(stubBrief) },
-      { text: JSON.stringify(stubBrief) },
+      { text: JSON.stringify(stubEnhancedResponse) },
+      { text: JSON.stringify(stubEnhancedResponse) },
     ]);
     const outcome = await runPresentation({
       input: { ...input, response: longResponse },
@@ -798,7 +806,7 @@ describe("runPresentation", () => {
   });
 
   it("normalizes annotated code, diff, and quote excerpt wire envelopes", async () => {
-    const briefEnvelope = {
+    const enhancedResponseEnvelope = {
       kind: "brief",
       plan: null,
       brief: {
@@ -836,7 +844,7 @@ describe("runPresentation", () => {
             language: "tsx",
             startLine: 1495,
             code: "",
-            before: '<section className="ws-brief-card">',
+            before: '<section className="ws-enhanced-card">',
             after: "<section>",
             paragraphs: [],
             annotations: [
@@ -875,7 +883,9 @@ describe("runPresentation", () => {
         ],
       },
     };
-    const { model } = scripted([{ text: JSON.stringify(briefEnvelope) }]);
+    const { model } = scripted([
+      { text: JSON.stringify(enhancedResponseEnvelope) },
+    ]);
     const outcome = await runPresentation({
       input,
       model,
@@ -883,7 +893,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules).toEqual([
@@ -913,7 +926,7 @@ describe("runPresentation", () => {
         label: "Header card diff",
         language: "tsx",
         startLine: 1495,
-        before: '<section className="ws-brief-card">',
+        before: '<section className="ws-enhanced-card">',
         after: "<section>",
         annotations: [
           {
@@ -946,7 +959,7 @@ describe("runPresentation", () => {
   });
 
   it("normalizes images modules and strips duplicate screenshot targets from links", async () => {
-    const briefEnvelope = {
+    const enhancedResponseEnvelope = {
       kind: "brief",
       plan: null,
       brief: {
@@ -992,7 +1005,9 @@ describe("runPresentation", () => {
         ],
       },
     };
-    const { model } = scripted([{ text: JSON.stringify(briefEnvelope) }]);
+    const { model } = scripted([
+      { text: JSON.stringify(enhancedResponseEnvelope) },
+    ]);
     const outcome = await runPresentation({
       input,
       model,
@@ -1000,7 +1015,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules).toEqual([
@@ -1033,7 +1051,7 @@ describe("runPresentation", () => {
         "Review https://github.com/acme/web/pull/41",
         "Review https://github.com/acme/api/pull/88",
       ],
-      priorBriefs: [
+      priorEnhancedResponses: [
         {
           headline: "Approved frontend PR acme/web#41",
           lead: "Submitted eight inline comments.",
@@ -1062,7 +1080,7 @@ describe("runPresentation", () => {
       "Review https://github.com/acme/web/pull/41",
       "Review https://github.com/acme/api/pull/88",
     ]);
-    expect(parsed.priorBriefs).toHaveLength(1);
+    expect(parsed.priorEnhancedResponses).toHaveLength(1);
     expect(parsed.linkedPullRequests[0]).toMatchObject({
       ref: "acme/api#88",
       title: "Add feature request endpoint",
@@ -1126,7 +1144,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.leadPoints).toEqual([
@@ -1196,7 +1217,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules).toEqual([
@@ -1379,7 +1403,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules).toEqual([
@@ -1527,7 +1554,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     const prSpan = {
@@ -1613,7 +1643,10 @@ describe("runPresentation", () => {
       '"pullRequestTriggerIncluded": true',
     );
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules[0]).toEqual({
@@ -1680,7 +1713,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     const canonicalSpan = {
@@ -1769,7 +1805,10 @@ describe("runPresentation", () => {
       signal: new AbortController().signal,
     });
     expect(outcome.kind).toBe("document");
-    if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
       throw new Error("expected brief document");
     }
     expect(outcome.document.modules).toEqual([

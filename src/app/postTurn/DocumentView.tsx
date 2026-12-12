@@ -40,15 +40,15 @@ import {
   excerptCopyText,
   fileDisplayLabel,
   foldedTotals,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   isPlanDocument,
   listItemParts,
   plainText,
   scopeQualifier,
   totalsText,
   type Block,
-  type BriefDocument,
-  type BriefModule,
+  type EnhancedResponseDocument,
+  type EnhancedResponseModule,
   type EnhancedDocument,
   type ExcerptAnnotation,
   type ExcerptAnnotationTone,
@@ -60,10 +60,10 @@ import {
   type FindingLocation,
   type FindingSection,
   type FindingSeverity,
-  type FindingsBriefModule,
+  type FindingsEnhancedResponseModule,
   type LinkItem,
   type Plan,
-  type PullRequestBriefState,
+  type EnhancedResponsePullRequestState,
   type RichText,
 } from "../../domain/postTurn/document.ts";
 import {
@@ -205,7 +205,7 @@ export type DocumentInteractions = {
   thread?: (threadId: string) => ReactNode;
   sha?: (props: DocumentShaProps) => ReactNode;
   pr?: (props: DocumentPullRequestProps) => ReactNode;
-  /** Pull request lookup scope for resolving plain-text PR refs in stored briefs. */
+  /** Pull request lookup scope for resolving plain-text PR refs in stored enhanced responses. */
   prLookup?: PullRequestLookupScope;
   file?: (props: DocumentFileLinkProps) => ReactNode;
   wrapRowDiff?: (props: DocumentRowDiffScopeProps) => ReactNode;
@@ -298,21 +298,21 @@ function PullRequestRefChip({
       data-doc-pr={pr.ref}
       data-doc-url={pr.url}
       data-tone="muted"
-      className="ws-brief-pr-chip ws-pr-toned"
+      className="ws-enhanced-pr-chip ws-pr-toned"
     >
-      <span className="ws-brief-pr-icon" aria-hidden="true">
+      <span className="ws-enhanced-pr-icon" aria-hidden="true">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
           <path d={PR_OPEN_PATH} />
         </svg>
       </span>
       <span className="min-w-0 truncate">
         {display.prefix ? (
-          <span className="ws-brief-pr-repo">{display.prefix}</span>
+          <span className="ws-enhanced-pr-repo">{display.prefix}</span>
         ) : null}
-        <span className="ws-brief-pr-num">{display.number}</span>
+        <span className="ws-enhanced-pr-num">{display.number}</span>
       </span>
       {customLabel ? (
-        <span className="ws-brief-pr-label">{customLabel}</span>
+        <span className="ws-enhanced-pr-label">{customLabel}</span>
       ) : null}
     </span>
   );
@@ -575,15 +575,15 @@ function Rows({
     <div
       {...{ [PATH]: path }}
       data-doc-rows=""
-      data-brief-gutter=""
+      data-enhanced-gutter=""
       className="min-w-0"
     >
       {block.title ? (
-        <div className="ws-brief-head">
+        <div className="ws-enhanced-head">
           <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
             <Rich text={block.title} />
           </p>
-          <span className="ws-brief-head-rule" aria-hidden="true" />
+          <span className="ws-enhanced-head-rule" aria-hidden="true" />
         </div>
       ) : null}
       <KeyValueList labelAlign="end" className="ws-t-detail">
@@ -593,11 +593,11 @@ function Rows({
             : null;
           const body = (
             <>
-              <div className="ws-brief-row-lead [text-wrap:pretty]">
+              <div className="ws-enhanced-row-lead [text-wrap:pretty]">
                 <Rich text={item.text} diffSpanIndices={mentionIndices?.[0]} />
               </div>
               {item.detail ? (
-                <div className="ws-brief-row-detail ws-t-detail [text-wrap:pretty]">
+                <div className="ws-enhanced-row-detail ws-t-detail [text-wrap:pretty]">
                   <Rich
                     text={item.detail}
                     diffSpanIndices={mentionIndices?.[1]}
@@ -698,11 +698,11 @@ function LinksBlock({
     <div
       {...{ [PATH]: path }}
       data-doc-links=""
-      data-brief-gutter={block.title ? "" : undefined}
-      className={`min-w-0${block.title ? " ws-brief-gutter-section" : ""}`}
+      data-enhanced-gutter={block.title ? "" : undefined}
+      className={`min-w-0${block.title ? " ws-enhanced-gutter-section" : ""}`}
     >
       {block.title ? (
-        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           <Rich text={block.title} />
         </p>
       ) : null}
@@ -782,7 +782,7 @@ function Checks({
         failing ? "border-(--ws-failed-border)" : "border-border"
       }`}
     >
-      <summary className="ws-brief-disclosure group/checks-summary flex list-none items-baseline gap-2 rounded-lg px-3.5 py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
+      <summary className="ws-enhanced-disclosure group/checks-summary flex list-none items-baseline gap-2 rounded-lg px-3.5 py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
         <DisclosureChevron
           className={`${MARK_CLASS} self-start group-hover/checks-summary:text-foreground group-open/checks:rotate-90 group-open/checks:text-foreground`}
         />
@@ -1061,11 +1061,11 @@ const WARNING = "M8 2.5 14 13H2L8 2.5Z M8 6.5v3 M8 11.25v.01";
 
 const FINDING_SEMANTICS: Record<FindingKind, { label: string; tone: string }> =
   {
-    bug: { label: "Defect", tone: "text-(--ws-brief-tone-failed)" },
-    risk: { label: "Risk", tone: "text-(--ws-brief-tone-risk)" },
-    question: { label: "Question", tone: "text-(--ws-brief-tone-info)" },
-    fixed: { label: "Fixed", tone: "text-(--ws-brief-tone-complete)" },
-    win: { label: "Verified", tone: "text-(--ws-brief-tone-complete)" },
+    bug: { label: "Defect", tone: "text-(--ws-enhanced-tone-failed)" },
+    risk: { label: "Risk", tone: "text-(--ws-enhanced-tone-risk)" },
+    question: { label: "Question", tone: "text-(--ws-enhanced-tone-info)" },
+    fixed: { label: "Fixed", tone: "text-(--ws-enhanced-tone-complete)" },
+    win: { label: "Verified", tone: "text-(--ws-enhanced-tone-complete)" },
     cause: { label: "Cause", tone: "text-muted-foreground" },
     gap: { label: "Gap", tone: "text-muted-foreground" },
     change: { label: "Changed", tone: "text-muted-foreground" },
@@ -1161,9 +1161,9 @@ function HeaderAction({ action }: { action: DocumentAction }) {
 }
 
 const SEVERITY_TONES: Record<FindingSeverity, { text: string; dot: string }> = {
-  high: { text: "text-(--ws-brief-tone-failed)", dot: "bg-(--ws-failed)" },
+  high: { text: "text-(--ws-enhanced-tone-failed)", dot: "bg-(--ws-failed)" },
   medium: {
-    text: "text-(--ws-brief-tone-risk)",
+    text: "text-(--ws-enhanced-tone-risk)",
     dot: "bg-(--ws-needs-input)",
   },
   low: { text: "text-muted-foreground", dot: "bg-muted-foreground" },
@@ -1243,7 +1243,7 @@ function ListModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "list" }>;
+  mod: Extract<EnhancedResponseModule, { type: "list" }>;
   path: string;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
@@ -1252,11 +1252,11 @@ function ListModule({
     <div
       {...{ [PATH]: path }}
       data-doc-list=""
-      data-brief-gutter={mod.title ? "" : undefined}
-      className={`min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
+      data-enhanced-gutter={mod.title ? "" : undefined}
+      className={`min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </p>
       ) : null}
@@ -1313,7 +1313,7 @@ function ProseModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "prose" }>;
+  mod: Extract<EnhancedResponseModule, { type: "prose" }>;
   path: string;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
@@ -1321,15 +1321,15 @@ function ProseModule({
     <div
       {...{ [PATH]: path }}
       data-doc-prose=""
-      data-brief-gutter={mod.title ? "" : undefined}
-      className={`ws-brief-prose min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
+      data-enhanced-gutter={mod.title ? "" : undefined}
+      className={`ws-enhanced-prose min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <h4 className="ws-brief-gutter-title ws-brief-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <h4 className="ws-enhanced-gutter-title ws-enhanced-prose-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </h4>
       ) : null}
-      <div className="ws-brief-prose-body flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-3 text-foreground">
+      <div className="ws-enhanced-prose-body flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-3 text-foreground">
         {mod.blocks.map((entry, bIdx) => {
           const blockPath = `${path}.blocks[${bIdx}]`;
           if (entry.type === "paragraph") {
@@ -1641,7 +1641,7 @@ function FindingRow({
         className={
           nested
             ? "ws-t-body font-medium text-foreground [text-wrap:pretty]"
-            : "ws-brief-finding-summary [text-wrap:pretty]"
+            : "ws-enhanced-finding-summary [text-wrap:pretty]"
         }
       >
         <Rich text={item.summary} />
@@ -1835,7 +1835,7 @@ function FindingGroupRow({
       >
         <summary className="ws-finding-group-summary group/fgroup-summary list-none py-2.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 max-w-[60ch] flex-col gap-0.5">
-            <span className="ws-brief-finding-summary [text-wrap:pretty]">
+            <span className="ws-enhanced-finding-summary [text-wrap:pretty]">
               <Rich text={group.title} />
             </span>
             {group.summary ? (
@@ -1909,7 +1909,7 @@ function FindingSectionView({
       className={first ? "min-w-0" : "mt-5 min-w-0"}
     >
       {section.title || groups.length > 1 ? (
-        <div className="ws-brief-head">
+        <div className="ws-enhanced-head">
           {section.title ? (
             <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
               {severityTone ? (
@@ -1924,7 +1924,7 @@ function FindingSectionView({
             <span />
           )}
           <div className="flex min-w-0 items-center gap-3">
-            <span className="ws-brief-head-rule flex-1" aria-hidden="true" />
+            <span className="ws-enhanced-head-rule flex-1" aria-hidden="true" />
             {groups.length > 1 ? (
               <button
                 type="button"
@@ -1940,7 +1940,7 @@ function FindingSectionView({
       ) : null}
       <div className="ws-layout-container w-full">
         {groups.length > 0 ? (
-          <ul className="ws-brief-spine m-0 list-none p-0">
+          <ul className="ws-enhanced-spine m-0 list-none p-0">
             {groups.map((group, gIdx) => (
               <FindingGroupRow
                 key={gIdx}
@@ -1952,7 +1952,7 @@ function FindingSectionView({
             ))}
           </ul>
         ) : (
-          <List className="ws-brief-gutter-list">
+          <List className="ws-enhanced-gutter-list">
             {primaryItems.map((item, i) => (
               <FindingRow
                 key={i}
@@ -1967,11 +1967,14 @@ function FindingSectionView({
         )}
       </div>
       {settledFixed.length > 0 ? (
-        <ul data-doc-findings-settled="" className="ws-brief-gutter-list mt-1">
+        <ul
+          data-doc-findings-settled=""
+          className="ws-enhanced-gutter-list mt-1"
+        >
           {settledFixed.map((item, i) => (
             <li key={i}>
               <div className="ws-finding-row py-2.5">
-                <span className="ws-finding-label inline-flex text-(--ws-brief-tone-complete)">
+                <span className="ws-finding-label inline-flex text-(--ws-enhanced-tone-complete)">
                   {item.label?.trim() || "Fixed"}
                 </span>
                 <span className="ws-t-detail max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
@@ -2000,7 +2003,7 @@ function FindingAppendicesBar({
     <div
       {...{ [PATH]: path }}
       data-doc-finding-appendices=""
-      className="ws-brief-spine mt-4 border-t border-border/60 pt-3"
+      className="ws-enhanced-spine mt-4 border-t border-border/60 pt-3"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {appendices.map((app, i) => {
@@ -2091,7 +2094,7 @@ function FindingsModule({
   mod,
   path,
 }: {
-  mod: FindingsBriefModule;
+  mod: FindingsEnhancedResponseModule;
   path: string;
 }) {
   const dist = mod.distribution;
@@ -2101,14 +2104,14 @@ function FindingsModule({
     <div
       {...{ [PATH]: path }}
       data-doc-findings=""
-      data-brief-gutter=""
+      data-enhanced-gutter=""
       className="min-w-0"
     >
       {dist && distTotal > 0 ? (
         <div
           data-doc-finding-distribution=""
           aria-label={`${dist.high} High, ${dist.medium} Medium, ${dist.low} Low`}
-          className="ws-finding-rule ws-brief-spine mb-5"
+          className="ws-finding-rule ws-enhanced-spine mb-5"
         >
           {dist.high > 0 ? (
             <span
@@ -2148,11 +2151,11 @@ function FindingsModule({
   );
 }
 
-function BriefChecksModule({
+function EnhancedResponseChecksModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "checks" }>;
+  mod: Extract<EnhancedResponseModule, { type: "checks" }>;
   path: string;
 }) {
   const failing = mod.items.some((item) => reportsFailure(item.result));
@@ -2165,11 +2168,11 @@ function BriefChecksModule({
     <details
       {...{ [PATH]: path }}
       data-doc-checks=""
-      data-brief-boxed=""
+      data-enhanced-boxed=""
       open={failing || undefined}
       className="group/checks min-w-0 overflow-hidden rounded-lg border border-border"
     >
-      <summary className="ws-brief-disclosure group/checks-summary ws-t-body flex list-none items-center gap-2 rounded-lg px-3 py-2 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
+      <summary className="ws-enhanced-disclosure group/checks-summary ws-t-body flex list-none items-center gap-2 rounded-lg px-3 py-2 font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/checks:rounded-b-none [&::-webkit-details-marker]:hidden">
         <DisclosureChevron className="group-hover/checks-summary:text-foreground group-open/checks:rotate-90 group-open/checks:text-foreground" />
         <span
           className={`min-w-0 flex-1 ${
@@ -2247,7 +2250,7 @@ function ComparisonModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "comparison" }>;
+  mod: Extract<EnhancedResponseModule, { type: "comparison" }>;
   path: string;
 }) {
   const label = mod.title ? plainText(mod.title) : "Comparison";
@@ -2255,12 +2258,12 @@ function ComparisonModule({
     <figure
       {...{ [PATH]: path }}
       data-doc-comparison=""
-      data-brief-gutter={mod.title ? "" : undefined}
+      data-enhanced-gutter={mod.title ? "" : undefined}
       data-gutter-align={mod.title ? "start" : undefined}
-      className={`m-0 min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
+      className={`m-0 min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <figcaption className="ws-brief-gutter-title m-0">
+        <figcaption className="ws-enhanced-gutter-title m-0">
           <span className="ws-t-h2 block text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
             <Rich text={mod.title} />
           </span>
@@ -2350,24 +2353,24 @@ function ReviewModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "review" }>;
+  mod: Extract<EnhancedResponseModule, { type: "review" }>;
   path: string;
 }) {
   return (
     <div
       {...{ [PATH]: path }}
       data-doc-review=""
-      data-brief-gutter=""
+      data-enhanced-gutter=""
       className="ws-t-body min-w-0"
     >
-      <div className="ws-brief-head ws-brief-review-head">
+      <div className="ws-enhanced-head ws-enhanced-review-head">
         <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           {mod.title ? <Rich text={mod.title} /> : "Review"}
         </p>
-        <span className="ws-brief-head-rule" aria-hidden="true" />
+        <span className="ws-enhanced-head-rule" aria-hidden="true" />
       </div>
-      <div className="ws-brief-spine">
-        <ol className="ws-brief-steps">
+      <div className="ws-enhanced-spine">
+        <ol className="ws-enhanced-steps">
           {mod.items.map((step, i) => (
             <li
               key={i}
@@ -2387,18 +2390,18 @@ function DiscussionModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "discussion" }>;
+  mod: Extract<EnhancedResponseModule, { type: "discussion" }>;
   path: string;
 }) {
   return (
     <details
       {...{ [PATH]: path }}
       data-doc-discussion=""
-      data-brief-divided=""
+      data-enhanced-divided=""
       className="group/discussion min-w-0"
     >
-      <summary className="ws-brief-disclosure group/discussion-summary ws-t-h3 flex list-none items-center gap-2 py-1 pr-2 text-(--ws-brief-ws,var(--foreground)) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <DisclosureChevron className="text-(--ws-brief-ws,var(--muted-foreground)) group-hover/discussion-summary:text-(--ws-brief-ws,var(--foreground)) group-open/discussion:rotate-90 group-open/discussion:text-(--ws-brief-ws,var(--foreground))" />
+      <summary className="ws-enhanced-disclosure group/discussion-summary ws-t-h3 flex list-none items-center gap-2 py-1 pr-2 text-(--ws-enhanced-ws,var(--foreground)) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <DisclosureChevron className="text-(--ws-enhanced-ws,var(--muted-foreground)) group-hover/discussion-summary:text-(--ws-enhanced-ws,var(--foreground)) group-open/discussion:rotate-90 group-open/discussion:text-(--ws-enhanced-ws,var(--foreground))" />
         <span className="[text-wrap:balance]">
           {mod.title ? <Rich text={mod.title} /> : "Discussion"}
         </span>
@@ -2534,7 +2537,7 @@ function ExcerptModule({
   path,
   embedded = false,
 }: {
-  mod: Extract<BriefModule, { type: "excerpt" }>;
+  mod: Extract<EnhancedResponseModule, { type: "excerpt" }>;
   path: string;
   embedded?: boolean;
 }) {
@@ -2572,7 +2575,7 @@ function ExcerptModule({
 
   const headerContent = (
     <>
-      <span className="ws-t-label min-w-0 flex-1 truncate text-(--ws-brief-ws,var(--muted-foreground))">
+      <span className="ws-t-label min-w-0 flex-1 truncate text-(--ws-enhanced-ws,var(--muted-foreground))">
         <Rich text={mod.label} />
       </span>
       {collapsed &&
@@ -2658,7 +2661,7 @@ function ExcerptModule({
           data-doc-excerpt=""
           data-doc-excerpt-format={format}
           data-doc-excerpt-collapsed=""
-          data-brief-boxed=""
+          data-enhanced-boxed=""
           onKeyDown={(event) => {
             if (event.key === "Escape" && detailsRef.current?.open) {
               event.stopPropagation();
@@ -2670,7 +2673,7 @@ function ExcerptModule({
         >
           <summary
             ref={summaryRef}
-            className="ws-brief-disclosure group/excerpt-summary flex min-w-0 list-none items-center gap-2 rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/excerpt:rounded-b-none group-open/excerpt:border-b group-open/excerpt:border-border/60 group-open/excerpt:bg-muted/30 [&::-webkit-details-marker]:hidden"
+            className="ws-enhanced-disclosure group/excerpt-summary flex min-w-0 list-none items-center gap-2 rounded-md px-3 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring group-open/excerpt:rounded-b-none group-open/excerpt:border-b group-open/excerpt:border-border/60 group-open/excerpt:bg-muted/30 [&::-webkit-details-marker]:hidden"
           >
             <DisclosureChevron className="group-hover/excerpt-summary:text-foreground group-open/excerpt:rotate-90 group-open/excerpt:text-foreground" />
             {headerContent}
@@ -2684,7 +2687,7 @@ function ExcerptModule({
         {...{ [PATH]: path, ...attrs }}
         data-doc-excerpt=""
         data-doc-excerpt-format={format}
-        data-brief-boxed=""
+        data-enhanced-boxed=""
         className="min-w-0 overflow-hidden rounded-md border border-border/70 bg-surface-recessed"
       >
         <div className="flex min-w-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
@@ -2876,7 +2879,7 @@ function CaveatModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "caveat" }>;
+  mod: Extract<EnhancedResponseModule, { type: "caveat" }>;
   path: string;
 }) {
   if (mod.tone === "warning") {
@@ -2884,7 +2887,7 @@ function CaveatModule({
       <MarkRow
         {...{ [PATH]: path }}
         data-doc-caveat="warning"
-        data-brief-boxed=""
+        data-enhanced-boxed=""
         mark={
           <Glyph
             path={WARNING}
@@ -2942,7 +2945,7 @@ function ImagesModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "images" }>;
+  mod: Extract<EnhancedResponseModule, { type: "images" }>;
   path: string;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
@@ -2992,12 +2995,12 @@ function ImagesModule({
       ref={rootRef}
       {...{ [PATH]: path }}
       data-doc-images=""
-      data-brief-gutter={mod.title ? "" : undefined}
+      data-enhanced-gutter={mod.title ? "" : undefined}
       data-gutter-align={mod.title ? "start" : undefined}
-      className={`min-w-0${mod.title ? " ws-brief-gutter-section" : ""}`}
+      className={`min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
     >
       {mod.title ? (
-        <p className="ws-brief-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
           <Rich text={mod.title} />
         </p>
       ) : null}
@@ -3262,7 +3265,7 @@ function SlackModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "slack" }>;
+  mod: Extract<EnhancedResponseModule, { type: "slack" }>;
   path: string;
 }) {
   const isDm = mod.channelKind === "dm" || mod.channelKind === "group_dm";
@@ -3296,7 +3299,7 @@ function SlackModule({
     <section
       {...{ [PATH]: path }}
       data-doc-slack=""
-      data-brief-boxed=""
+      data-enhanced-boxed=""
       aria-label={headerLabel}
       className="ws-slack-card min-w-0 overflow-hidden rounded-lg"
     >
@@ -3424,7 +3427,9 @@ function SlackModule({
 const GITHUB_MARK_PATH =
   "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 
-const PR_STATE_PATH: Readonly<Record<PullRequestBriefState, string>> = {
+const PR_STATE_PATH: Readonly<
+  Record<EnhancedResponsePullRequestState, string>
+> = {
   open: "M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z",
   draft:
     "M3.25 1A2.25 2.25 0 0 1 4 5.372v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 3.25 1Zm9.5 14a2.25 2.25 0 1 1 0-4.5 2.25 2.25 0 0 1 0 4.5ZM2.5 3.25a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0ZM3.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm9.5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM14 7.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm0-4.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z",
@@ -3434,7 +3439,9 @@ const PR_STATE_PATH: Readonly<Record<PullRequestBriefState, string>> = {
     "M3.25 1A2.25 2.25 0 0 1 4 5.372v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 3.25 1Zm9.5 5.5a.75.75 0 0 1 .75.75v3.378a2.251 2.251 0 1 1-1.5 0V7.25a.75.75 0 0 1 .75-.75Zm-2.03-5.273a.75.75 0 0 1 1.06 0l.97.97.97-.97a.748.748 0 0 1 1.265.332.75.75 0 0 1-.205.729l-.97.97.97.97a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018l-.97-.97-.97.97a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734l.97-.97-.97-.97a.75.75 0 0 1 0-1.06ZM2.5 3.25a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0ZM3.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm9.5 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z",
 };
 
-const PR_STATE_LABEL: Readonly<Record<PullRequestBriefState, string>> = {
+const PR_STATE_LABEL: Readonly<
+  Record<EnhancedResponsePullRequestState, string>
+> = {
   open: "Open",
   draft: "Draft",
   merged: "Merged",
@@ -3642,7 +3649,7 @@ function PullRequestModule({
   mod,
   path,
 }: {
-  mod: Extract<BriefModule, { type: "pull_request" }>;
+  mod: Extract<EnhancedResponseModule, { type: "pull_request" }>;
   path: string;
 }) {
   const defaultCollapsed = mod.collapsed === true;
@@ -3687,7 +3694,7 @@ function PullRequestModule({
       {...{ [PATH]: path }}
       data-doc-pull-request=""
       data-doc-pull-request-collapsed={collapsed ? "" : undefined}
-      data-brief-boxed=""
+      data-enhanced-boxed=""
       aria-label={`${mod.repository}#${mod.number}: ${mod.title}`}
       className="ws-ghpr-card min-w-0 overflow-hidden rounded-lg"
     >
@@ -3909,7 +3916,11 @@ function PullRequestModule({
   );
 }
 
-function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
+function EnhancedResponseModules({
+  modules,
+}: {
+  modules: readonly EnhancedResponseModule[];
+}) {
   return (
     <>
       {modules.map((mod, i) => {
@@ -3924,7 +3935,7 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
           case "findings":
             return <FindingsModule key={i} mod={mod} path={at} />;
           case "checks":
-            return <BriefChecksModule key={i} mod={mod} path={at} />;
+            return <EnhancedResponseChecksModule key={i} mod={mod} path={at} />;
           case "comparison":
             return <ComparisonModule key={i} mod={mod} path={at} />;
           case "excerpt":
@@ -3949,7 +3960,11 @@ function BriefModules({ modules }: { modules: readonly BriefModule[] }) {
   );
 }
 
-function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
+function EnhancedResponseArtifactLinks({
+  artifacts,
+}: {
+  artifacts: readonly LinkItem[];
+}) {
   const interactions = useContext(DocumentInteractionsContext);
   return (
     <div
@@ -3990,7 +4005,7 @@ function BriefArtifactLinks({ artifacts }: { artifacts: readonly LinkItem[] }) {
         const icon = (
           <Glyph
             path={isUrl ? LINK : FILE}
-            className="size-[13px] shrink-0 text-(--ws-brief-ws,var(--muted-foreground))"
+            className="size-[13px] shrink-0 text-(--ws-enhanced-ws,var(--muted-foreground))"
           />
         );
         const linkNode = isUrl ? (
@@ -4067,14 +4082,14 @@ function DocumentTimestamp({ createdAt }: { createdAt: number }) {
   );
 }
 
-function BriefView({
+function EnhancedResponseView({
   document,
   workstream,
   original,
   showVerdict = false,
   createdAt,
 }: {
-  document: BriefDocument;
+  document: EnhancedResponseDocument;
   workstream: DocumentWorkstream | null;
   original?: DocumentAction;
   showVerdict?: boolean;
@@ -4096,19 +4111,19 @@ function BriefView({
   return (
     <section
       data-ws-document=""
-      data-ws-brief=""
+      data-ws-enhanced-response=""
       data-ws-accented={accented ? "" : undefined}
       style={style}
       className="ws-t-body @container/doc min-w-0 text-foreground [overflow-wrap:anywhere]"
     >
       <header
-        data-doc-brief-header=""
+        data-doc-enhanced-header=""
         data-has-body={hasBody ? "" : undefined}
         data-has-eyebrow={hasTopRule ? "" : undefined}
-        className={`ws-brief-header ${hasTopRule ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
+        className={`ws-enhanced-header ${hasTopRule ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
         {hasTopRow ? (
-          <div className="ws-brief-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
+          <div className="ws-enhanced-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
             {label ? (
               <span
                 data-doc-verdict-label=""
@@ -4120,7 +4135,7 @@ function BriefView({
             {hasTopRule ? (
               <span
                 aria-hidden="true"
-                className="ws-brief-top-rule min-w-0 flex-1"
+                className="ws-enhanced-top-rule min-w-0 flex-1"
               />
             ) : null}
             {hasTimestamp || original ? (
@@ -4138,7 +4153,7 @@ function BriefView({
         {headline ? (
           <h3
             data-doc-headline=""
-            className={`ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]${!hasTopRule && original ? " mt-1" : ""}`}
+            className={`ws-t-h1 m-0 text-(--ws-enhanced-ws,var(--foreground)) [text-wrap:balance]${!hasTopRule && original ? " mt-1" : ""}`}
           >
             <Rich text={headline} />
           </h3>
@@ -4155,7 +4170,7 @@ function BriefView({
         {document.leadPoints?.length ? (
           <ul
             data-doc-lead-points=""
-            className="ws-t-detail m-0 mt-2.5 flex max-w-[58ch] list-disc flex-col gap-1 pl-4 text-foreground marker:text-(--ws-brief-ws,var(--muted-foreground)) [text-wrap:pretty]"
+            className="ws-t-detail m-0 mt-2.5 flex max-w-[58ch] list-disc flex-col gap-1 pl-4 text-foreground marker:text-(--ws-enhanced-ws,var(--muted-foreground)) [text-wrap:pretty]"
           >
             {document.leadPoints.map((point, i) => (
               <li key={i} {...{ [PATH]: `leadPoints[${i}]` }}>
@@ -4168,13 +4183,13 @@ function BriefView({
       {hasBody ? (
         <Stack
           gap="module"
-          data-doc-brief-body=""
-          className="ws-brief-body pt-4"
+          data-doc-enhanced-body=""
+          className="ws-enhanced-body pt-4"
         >
-          <BriefModules modules={document.modules} />
+          <EnhancedResponseModules modules={document.modules} />
           {trailingCommits}
           {showArtifacts && document.artifacts ? (
-            <BriefArtifactLinks artifacts={document.artifacts} />
+            <EnhancedResponseArtifactLinks artifacts={document.artifacts} />
           ) : null}
         </Stack>
       ) : trailingCommits ? (
@@ -4229,7 +4244,7 @@ function PlanSection({
       {...{ [PATH]: path }}
       className="border-t border-border/60 pt-4 pb-4"
     >
-      <h4 className="ws-t-h2 m-0 mb-2 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]">
+      <h4 className="ws-t-h2 m-0 mb-2 text-(--ws-enhanced-ws,var(--foreground)) [text-wrap:balance]">
         {title}
       </h4>
       {children}
@@ -4261,7 +4276,7 @@ function PlanReplyText({ text }: { text: string }) {
 
 /**
  * A plan awaiting approval, drawn directly on BB's thread canvas with the Turn
- * Brief masthead and typography scale: the Plan eyebrow, workstream-accented
+ * Enhanced response masthead and typography scale: the Plan eyebrow, workstream-accented
  * title, summary, numbered steps, risks, notes, and Approve at the prose
  * reading measure, then the suggested replies across the full width. Once
  * approved, Approve becomes an inline Approved status and the replies
@@ -4310,9 +4325,9 @@ function PlanView({
         data-doc-plan-header=""
         data-has-body=""
         data-has-eyebrow=""
-        className="ws-brief-header pt-0 pb-4"
+        className="ws-enhanced-header pt-0 pb-4"
       >
-        <div className="ws-brief-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
+        <div className="ws-enhanced-top-row mb-2 flex min-w-0 items-center justify-between gap-2.5">
           <span
             data-doc-plan-label=""
             className="ws-t-eyebrow min-w-0 max-w-full shrink truncate text-(--ws-accent-muted,var(--muted-foreground))" /* slop-ok: 1 Matches the enhanced response inline uppercase eyebrow */
@@ -4321,7 +4336,7 @@ function PlanView({
           </span>
           <span
             aria-hidden="true"
-            className="ws-brief-top-rule min-w-0 flex-1"
+            className="ws-enhanced-top-rule min-w-0 flex-1"
           />
           <div className="flex shrink-0 items-center gap-2">
             {hasTimestamp ? <DocumentTimestamp createdAt={createdAt} /> : null}
@@ -4334,7 +4349,7 @@ function PlanView({
         </div>
         <h3
           {...{ [PATH]: "plan.title" }}
-          className="ws-t-h1 m-0 text-(--ws-brief-ws,var(--foreground)) [text-wrap:balance]"
+          className="ws-t-h1 m-0 text-(--ws-enhanced-ws,var(--foreground)) [text-wrap:balance]"
         >
           <Rich text={plan.title} />
         </h3>
@@ -4363,7 +4378,7 @@ function PlanView({
               ) : null}
               <span
                 aria-hidden
-                className="ws-t-label flex size-6 shrink-0 items-center justify-center rounded-full border border-(--ws-accent-hairline,var(--border)) bg-(--ws-accent-surface,transparent) tabular-nums text-(--ws-brief-ws,var(--muted-foreground))" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
+                className="ws-t-label flex size-6 shrink-0 items-center justify-center rounded-full border border-(--ws-accent-hairline,var(--border)) bg-(--ws-accent-surface,transparent) tabular-nums text-(--ws-enhanced-ws,var(--muted-foreground))" /* slop-ok: 1 Tom approved the numbered step rail in the plan design */
               >
                 {i + 1}
               </span>
@@ -4382,7 +4397,7 @@ function PlanView({
         </ol>
         {plan.risks ? (
           <PlanSection title="Risks" path="plan.risks">
-            <ul className="m-0 max-w-[58ch] list-disc space-y-1.5 pl-4 text-foreground marker:text-(--ws-brief-ws,var(--muted-foreground))">
+            <ul className="m-0 max-w-[58ch] list-disc space-y-1.5 pl-4 text-foreground marker:text-(--ws-enhanced-ws,var(--muted-foreground))">
               {plan.risks.map((risk, i) => (
                 <li key={i} className="ws-t-body [text-wrap:pretty]">
                   <Rich text={risk} />
@@ -4493,7 +4508,7 @@ export function DocumentView({
   copy: DocumentCopy;
   readAloud?: DocumentReadAloud;
   original?: DocumentAction;
-  /** Shows `verdict` on a `BriefDocument` when its RecapCard is no longer docked. */
+  /** Shows `verdict` on a `EnhancedResponseDocument` when its RecapCard is no longer docked. */
   showVerdict?: boolean;
   plan?: PlanControls;
   /** Epoch ms when the response was generated, shown as live relative time. */
@@ -4529,9 +4544,9 @@ export function DocumentView({
   }, [interactions, documentPrs]);
 
   let content: ReactNode;
-  if (isBriefDocument(document)) {
+  if (isEnhancedResponseDocument(document)) {
     content = (
-      <BriefView
+      <EnhancedResponseView
         document={document}
         workstream={workstream}
         original={original}

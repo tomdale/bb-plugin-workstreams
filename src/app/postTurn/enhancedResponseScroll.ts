@@ -39,7 +39,9 @@ const SCROLL_KEYS = new Set([
 const programmaticScrollers = new WeakSet<HTMLElement>();
 
 /** True while Workstreams is synchronously detaching `scroller` to show a brief. */
-export function isProgrammaticBriefScroll(scroller: HTMLElement): boolean {
+export function isProgrammaticEnhancedResponseScroll(
+  scroller: HTMLElement,
+): boolean {
   return programmaticScrollers.has(scroller);
 }
 
@@ -108,25 +110,27 @@ function isUnreadDivider(element: Element | null): element is HTMLElement {
   );
 }
 
-function briefVisualTopElement(briefRow: HTMLElement): HTMLElement {
+function enhancedResponseVisualTopElement(
+  enhancedResponseRow: HTMLElement,
+): HTMLElement {
   // When BB's unread NEW divider sits immediately above an enhanced response, CSS
   // suppresses the brief's own top rule so the divider acts as its top edge.
-  if (isUnreadDivider(briefRow.previousElementSibling)) {
-    return briefRow.previousElementSibling;
+  if (isUnreadDivider(enhancedResponseRow.previousElementSibling)) {
+    return enhancedResponseRow.previousElementSibling;
   }
-  return activeBrief(briefRow) ?? briefRow;
+  return activeEnhancedResponse(enhancedResponseRow) ?? enhancedResponseRow;
 }
 
-function activeBrief(row: HTMLElement) {
+function activeEnhancedResponse(row: HTMLElement) {
   return [
     ...row.querySelectorAll<HTMLElement>(
-      '[data-ws-post-turn-anchor]:not([data-ws-swap="pending"]) [data-ws-brief]',
+      '[data-ws-post-turn-anchor]:not([data-ws-swap="pending"]) [data-ws-enhanced-response]',
     ),
   ].find((brief) => brief.closest("[data-timeline-row-id]") === row);
 }
 
-function hasActiveBrief(row: HTMLElement): boolean {
-  return Boolean(activeBrief(row));
+function hasActiveEnhancedResponse(row: HTMLElement): boolean {
+  return Boolean(activeEnhancedResponse(row));
 }
 
 export function hasMessageJumpTarget(
@@ -208,7 +212,7 @@ function readHeadingClearance(scroller: HTMLElement): HeadingClearance {
   };
 }
 
-export type BriefScrollPlan = {
+export type EnhancedResponseScrollPlan = {
   target: number;
   maxScrollTop: number;
   headingReady: boolean;
@@ -216,30 +220,31 @@ export type BriefScrollPlan = {
 };
 
 /**
- * Computes the `scrollTop` that places the top of `briefRow` cleanly below any
+ * Computes the `scrollTop` that places the top of `enhancedResponseRow` cleanly below any
  * active header clearance, or `null` when the thread already sits at the bottom
  * with the top of the brief visible.
  */
-export function computeBriefScrollTarget(
+export function computeEnhancedResponseScrollTarget(
   scroller: HTMLElement,
-  briefRow: HTMLElement,
-): BriefScrollPlan | null {
+  enhancedResponseRow: HTMLElement,
+): EnhancedResponseScrollPlan | null {
   const maxScrollTop = Math.max(
     0,
     scroller.scrollHeight - scroller.clientHeight,
   );
   if (maxScrollTop <= 0) return null;
-  const topEl = briefVisualTopElement(briefRow);
+  const topEl = enhancedResponseVisualTopElement(enhancedResponseRow);
   const scrollerRect = scroller.getBoundingClientRect();
   const targetRect = topEl.getBoundingClientRect();
-  const briefDocY = scroller.scrollTop + (targetRect.top - scrollerRect.top);
+  const enhancedResponseDocY =
+    scroller.scrollTop + (targetRect.top - scrollerRect.top);
   const clearance = readHeadingClearance(scroller);
   const clamp = (value: number) => Math.max(0, Math.min(maxScrollTop, value));
 
   const collapsedInset = Math.max(MIN_TOP_PADDING, clearance.collapsed);
   const expandedInset = Math.max(MIN_TOP_PADDING, clearance.expanded);
-  const collapsedTarget = clamp(briefDocY - collapsedInset);
-  const expandedTarget = clamp(briefDocY - expandedInset);
+  const collapsedTarget = clamp(enhancedResponseDocY - collapsedInset);
+  const expandedTarget = clamp(enhancedResponseDocY - expandedInset);
 
   let target: number;
   if (
@@ -291,9 +296,9 @@ function dispatchSyntheticWheel(scroller: HTMLElement): void {
  * BB's `PositionKeeper` detaches from `"bottom"` and anchors onto the brief row
  * (or re-attaches to `"bottom"` when `plan.attachBottom` is true).
  */
-export function applyBriefScroll(
+export function applyEnhancedResponseScroll(
   scroller: HTMLElement,
-  plan: BriefScrollPlan,
+  plan: EnhancedResponseScrollPlan,
 ): boolean {
   const column = findMessageColumn(scroller);
   const isAttached = column?.hasAttribute("data-scroll-attached") ?? false;
@@ -376,18 +381,18 @@ type Session = {
 /** Distance from bottom within which a freshly arrived brief aligns from the bottom. */
 const NEAR_BOTTOM_PX = 80;
 
-export interface BriefScrollCoordinator {
+export interface EnhancedResponseScrollCoordinator {
   /** Registers a timeline row's scroller early (before RPC finishes) so user scrolls cancel auto-scroll. */
   observeRow(row: HTMLElement, threadId: string): void;
   /** Runs synchronously after `<DocumentPanel>` portals commit to align any pending scroller to its latest brief. */
   syncTargets(
     rows: readonly HTMLElement[],
-    loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    loadedEnhancedResponseIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
     composingThreads?: ReadonlySet<string>,
   ): void;
   /** Finalizes pending scrollers for threads whose initial presentations load confirmed no brief on the latest row. */
   settleLoaded(
-    loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    loadedEnhancedResponseIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
     composingThreads?: ReadonlySet<string>,
   ): void;
   /**
@@ -396,7 +401,7 @@ export interface BriefScrollCoordinator {
    * while the reader is waiting at the bottom of the thread). Does nothing if
    * the reader has scrolled up to earlier messages.
    */
-  alignFreshBrief(row: HTMLElement, threadId: string): void;
+  alignFreshEnhancedResponse(row: HTMLElement, threadId: string): void;
   arrivalAlignment(
     row: HTMLElement,
     threadId: string,
@@ -406,7 +411,7 @@ export interface BriefScrollCoordinator {
   dispose(): void;
 }
 
-export function createBriefScrollCoordinator(): BriefScrollCoordinator {
+export function createEnhancedResponseScrollCoordinator(): EnhancedResponseScrollCoordinator {
   const sessionsByScroller = new WeakMap<HTMLElement, Session>();
   const activeSessions = new Set<Session>();
 
@@ -431,7 +436,11 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     if (existing) finish(existing);
 
     const cancelOnInput = (event: Event) => {
-      if (event.type === "wheel" && isProgrammaticBriefScroll(scroller)) return;
+      if (
+        event.type === "wheel" &&
+        isProgrammaticEnhancedResponseScroll(scroller)
+      )
+        return;
       finish(session);
     };
     const cancelOnKey = (event: KeyboardEvent) => {
@@ -486,12 +495,12 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     }
     const rows = topLevelTimelineRows(scroller);
     const lastRow = rows.at(-1);
-    if (!lastRow || !hasActiveBrief(lastRow)) {
+    if (!lastRow || !hasActiveEnhancedResponse(lastRow)) {
       finish(session);
       return;
     }
-    const plan = computeBriefScrollTarget(scroller, lastRow);
-    const moved = plan ? applyBriefScroll(scroller, plan) : false;
+    const plan = computeEnhancedResponseScrollTarget(scroller, lastRow);
+    const moved = plan ? applyEnhancedResponseScroll(scroller, plan) : false;
     const headingReady = plan
       ? plan.headingReady
       : readHeadingClearance(scroller).ready;
@@ -510,15 +519,21 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     });
   };
 
-  const alignToBrief = (session: Session, briefRow: HTMLElement) => {
+  const alignToEnhancedResponse = (
+    session: Session,
+    enhancedResponseRow: HTMLElement,
+  ) => {
     if (session.state === "done") return;
     if (hasMessageJumpTarget(session.scroller, session.threadId)) {
       finish(session);
       return;
     }
-    const plan = computeBriefScrollTarget(session.scroller, briefRow);
+    const plan = computeEnhancedResponseScrollTarget(
+      session.scroller,
+      enhancedResponseRow,
+    );
     if (plan) {
-      applyBriefScroll(session.scroller, plan);
+      applyEnhancedResponseScroll(session.scroller, plan);
     }
     session.stableFrames = 0;
     if (session.state !== "settling") {
@@ -538,7 +553,7 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
 
   const evaluatePending = (
     session: Session,
-    loadedBriefIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
+    loadedEnhancedResponseIdsByThread: ReadonlyMap<string, ReadonlySet<string>>,
     composingThreads?: ReadonlySet<string>,
   ) => {
     if (session.state === "done") return;
@@ -553,12 +568,14 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     const rows = topLevelTimelineRows(session.scroller);
     const lastRow = rows.at(-1);
     if (!lastRow) return;
-    if (hasActiveBrief(lastRow)) {
-      alignToBrief(session, lastRow);
+    if (hasActiveEnhancedResponse(lastRow)) {
+      alignToEnhancedResponse(session, lastRow);
       return;
     }
-    const loadedBriefs = loadedBriefIdsByThread.get(session.threadId);
-    if (!loadedBriefs) return;
+    const loadedEnhancedResponses = loadedEnhancedResponseIdsByThread.get(
+      session.threadId,
+    );
+    if (!loadedEnhancedResponses) return;
     // Keep the initial switch session open while this thread's latest Turn
     // Brief is still composing (unless the user scrolls first), so the
     // viewport lands cleanly at the top of the brief as soon as it arrives.
@@ -567,42 +584,43 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
     // If the thread's initial presentations load finished and the latest row is
     // not a live brief (plain reply or running turn), finalize so a brief
     // arriving later while reading never yanks the viewport.
-    if (!loadedBriefs.has(lastId)) {
+    if (!loadedEnhancedResponses.has(lastId)) {
       finish(session);
     }
   };
 
-  const arrivalAlignment: BriefScrollCoordinator["arrivalAlignment"] = (
-    row,
-    threadId,
-    freshForm,
-  ) => {
-    const scroller = findThreadScroller(row);
-    if (
-      !row.isConnected ||
-      !scroller ||
-      hasMessageJumpTarget(scroller, threadId) ||
-      topLevelTimelineRows(scroller).at(-1) !== row
-    )
-      return null;
-    const existing = sessionsByScroller.get(scroller);
-    if (existing && existing.threadId === threadId && existing.state !== "done")
-      return () => alignToBrief(existing, row);
-    const nearBottom =
-      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <=
-      NEAR_BOTTOM_PX;
-    if (
-      !freshForm ||
-      (!nearBottom &&
-        !findMessageColumn(scroller)?.hasAttribute("data-scroll-attached"))
-    )
-      return null;
-    return () => {
-      if (existing) finish(existing);
-      sessionsByScroller.delete(scroller);
-      alignToBrief(ensureSession(scroller, threadId), row);
+  const arrivalAlignment: EnhancedResponseScrollCoordinator["arrivalAlignment"] =
+    (row, threadId, freshForm) => {
+      const scroller = findThreadScroller(row);
+      if (
+        !row.isConnected ||
+        !scroller ||
+        hasMessageJumpTarget(scroller, threadId) ||
+        topLevelTimelineRows(scroller).at(-1) !== row
+      )
+        return null;
+      const existing = sessionsByScroller.get(scroller);
+      if (
+        existing &&
+        existing.threadId === threadId &&
+        existing.state !== "done"
+      )
+        return () => alignToEnhancedResponse(existing, row);
+      const nearBottom =
+        scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <=
+        NEAR_BOTTOM_PX;
+      if (
+        !freshForm ||
+        (!nearBottom &&
+          !findMessageColumn(scroller)?.hasAttribute("data-scroll-attached"))
+      )
+        return null;
+      return () => {
+        if (existing) finish(existing);
+        sessionsByScroller.delete(scroller);
+        alignToEnhancedResponse(ensureSession(scroller, threadId), row);
+      };
     };
-  };
   return {
     arrivalAlignment,
     observeRow(row, threadId) {
@@ -610,7 +628,7 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
       if (!scroller) return;
       ensureSession(scroller, threadId);
     },
-    syncTargets(rows, loadedBriefIdsByThread, composingThreads) {
+    syncTargets(rows, loadedEnhancedResponseIdsByThread, composingThreads) {
       const seen = new Set<Session>();
       for (const row of rows) {
         if (!row.isConnected) continue;
@@ -619,21 +637,34 @@ export function createBriefScrollCoordinator(): BriefScrollCoordinator {
         const session = sessionsByScroller.get(scroller);
         if (!session || session.state === "done" || seen.has(session)) continue;
         seen.add(session);
-        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
+        evaluatePending(
+          session,
+          loadedEnhancedResponseIdsByThread,
+          composingThreads,
+        );
       }
       for (const session of [...activeSessions]) {
         if (seen.has(session) || session.state === "done") continue;
-        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
+        evaluatePending(
+          session,
+          loadedEnhancedResponseIdsByThread,
+          composingThreads,
+        );
       }
     },
-    settleLoaded(loadedBriefIdsByThread, composingThreads) {
+    settleLoaded(loadedEnhancedResponseIdsByThread, composingThreads) {
       for (const session of [...activeSessions]) {
         if (session.state === "done") continue;
-        evaluatePending(session, loadedBriefIdsByThread, composingThreads);
+        evaluatePending(
+          session,
+          loadedEnhancedResponseIdsByThread,
+          composingThreads,
+        );
       }
     },
-    alignFreshBrief(row, threadId) {
-      if (hasActiveBrief(row)) arrivalAlignment(row, threadId, true)?.();
+    alignFreshEnhancedResponse(row, threadId) {
+      if (hasActiveEnhancedResponse(row))
+        arrivalAlignment(row, threadId, true)?.();
     },
     dispose() {
       for (const session of [...activeSessions]) finish(session);

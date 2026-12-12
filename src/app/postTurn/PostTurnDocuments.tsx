@@ -42,25 +42,31 @@ import { usePortalScopeProps } from "@/lib/portal-scope";
 import type { RpcContract } from "../../server/contract.ts";
 import { notifyThreadSubmitted } from "../upNext/advanceOnSend.ts";
 import {
-  briefImageUrl,
+  enhancedResponseImageUrl,
   documentText,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   isPlanDocument,
   validateDocument,
   type EnhancedDocument,
 } from "../../domain/postTurn/document.ts";
 import { documentSpeechText } from "../../domain/postTurn/speechText.ts";
-import { createBriefMotion, type BriefMotion } from "./briefMotion.ts";
-import { useBriefOverhang } from "./briefOverhang.ts";
-import { clearAllBriefTurns, setThreadBriefTurns } from "./activeBriefs.ts";
+import {
+  createEnhancedResponseMotion,
+  type EnhancedResponseMotion,
+} from "./enhancedResponseMotion.ts";
+import { useEnhancedResponseOverhang } from "./enhancedResponseOverhang.ts";
+import {
+  clearAllEnhancedResponseTurns,
+  setThreadEnhancedResponseTurns,
+} from "./activeEnhancedResponses.ts";
 import {
   clearAllPresentationStatuses,
-  registerMountedBrief,
+  registerMountedEnhancedResponse,
   registerPresentationRefresher,
   setThreadPresentationStatus,
   useIsStandaloneFormFocused,
-} from "./briefFormState.ts";
-import { BriefInlineForm } from "./BriefInlineForm.tsx";
+} from "./enhancedResponseFormState.ts";
+import { EnhancedResponseInlineForm } from "./EnhancedResponseInlineForm.tsx";
 import { workstreamColorStyle } from "../../domain/workstreamColor.ts";
 import { usePendingQuestion } from "../question/pending.ts";
 import { usePrReviewSession } from "../prReview/store.ts";
@@ -72,7 +78,7 @@ import {
   type PresentationIssue,
 } from "../../domain/postTurn/message.ts";
 import { useDebugUi } from "../debug/debug.ts";
-import { MissingBriefDebugBar } from "./MissingBriefDebugBar.tsx";
+import { MissingEnhancedResponseDebugBar } from "./MissingEnhancedResponseDebugBar.tsx";
 import {
   ambiguousShortRepositories,
   formatPullRequestRef,
@@ -111,14 +117,17 @@ import {
 } from "../commit/panel.ts";
 import { useGoalContext } from "../goalContext.ts";
 import {
-  createBriefScrollCoordinator,
-  type BriefScrollCoordinator,
-} from "./briefScroll.ts";
+  createEnhancedResponseScrollCoordinator,
+  type EnhancedResponseScrollCoordinator,
+} from "./enhancedResponseScroll.ts";
 import { useThreadWorkspace } from "./workspace.ts";
 import { useDockedTurn } from "./useDockedTurn.ts";
-import { extractBriefCommitPlacement } from "../../domain/postTurn/fileDiffs.ts";
-import { BriefCommitDisclosures } from "./BriefCommitDisclosures.tsx";
-import { BriefRowDiffScope, useBriefFileDiffs } from "./BriefFileDiffs.tsx";
+import { extractEnhancedResponseCommitPlacement } from "../../domain/postTurn/fileDiffs.ts";
+import { EnhancedResponseCommitDisclosures } from "./EnhancedResponseCommitDisclosures.tsx";
+import {
+  EnhancedResponseRowDiffScope,
+  useEnhancedResponseFileDiffs,
+} from "./EnhancedResponseFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -233,7 +242,7 @@ type Target = {
   anchor: HTMLElement;
   item: Item;
   threadPrs: readonly PullRequestReference[];
-  motion: BriefMotion;
+  motion: EnhancedResponseMotion;
 };
 
 type DebugTarget = {
@@ -251,8 +260,8 @@ type DebugTarget = {
 
 type ThreadPresentations = {
   epoch: number;
-  newBriefs: Set<string>;
-  briefTurnIds: Set<string>;
+  newEnhancedResponses: Set<string>;
+  enhancedResponseTurnIds: Set<string>;
   enabled: boolean;
   eligible: boolean;
   items: Map<string, Item>;
@@ -376,143 +385,145 @@ function findTrackedPullRequest(
   );
 }
 
-const BriefPullRequestChip = memo(function BriefPullRequestChip({
-  pr,
-  label,
-  threadId,
-  displayOptions,
-}: DocumentPullRequestProps & {
-  threadId: string | null;
-  displayOptions?: PullRequestDisplayOptions;
-}) {
-  const tracked = usePullRequestSelector(
-    (state) => findTrackedPullRequest(state.items, pr),
-    `${pr.url}\n${pr.ref}`,
-  );
-  const shape = tracked ? pullRequestShape(tracked.status) : "open";
-  const tone = tracked ? pullRequestTone(tracked) : "muted";
-  const href = safeExternalUrl(tracked?.url ?? pr.url);
-  const repository = tracked?.repository ?? pr.repository;
-  const number = tracked?.number ?? pr.number;
-  const canonicalRef = formatPullRequestRef(repository, number);
-  const display = pullRequestDisplayParts(
-    { repository, number },
+const EnhancedResponsePullRequestChip = memo(
+  function EnhancedResponsePullRequestChip({
+    pr,
+    label,
+    threadId,
     displayOptions,
-  );
-  const title = tracked?.title.trim() || label || `Pull request ${number}`;
-  const cue = tracked ? pullRequestCue(tracked) : null;
-  const ariaLabel = tracked
-    ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue}` : ""}`
-    : `Pull request ${canonicalRef}${label ? `: ${label}` : ""}`;
-  const content = (
-    <>
-      <span className="ws-brief-pr-icon" aria-hidden="true">
-        <Icon
-          name={PULL_REQUEST_ICON[shape]}
-          aria-hidden
-          className="size-[0.95em]"
-        />
+  }: DocumentPullRequestProps & {
+    threadId: string | null;
+    displayOptions?: PullRequestDisplayOptions;
+  }) {
+    const tracked = usePullRequestSelector(
+      (state) => findTrackedPullRequest(state.items, pr),
+      `${pr.url}\n${pr.ref}`,
+    );
+    const shape = tracked ? pullRequestShape(tracked.status) : "open";
+    const tone = tracked ? pullRequestTone(tracked) : "muted";
+    const href = safeExternalUrl(tracked?.url ?? pr.url);
+    const repository = tracked?.repository ?? pr.repository;
+    const number = tracked?.number ?? pr.number;
+    const canonicalRef = formatPullRequestRef(repository, number);
+    const display = pullRequestDisplayParts(
+      { repository, number },
+      displayOptions,
+    );
+    const title = tracked?.title.trim() || label || `Pull request ${number}`;
+    const cue = tracked ? pullRequestCue(tracked) : null;
+    const ariaLabel = tracked
+      ? `Pull request ${canonicalRef}: ${title}${cue ? `, ${cue}` : ""}`
+      : `Pull request ${canonicalRef}${label ? `: ${label}` : ""}`;
+    const content = (
+      <>
+        <span className="ws-enhanced-pr-icon" aria-hidden="true">
+          <Icon
+            name={PULL_REQUEST_ICON[shape]}
+            aria-hidden
+            className="size-[0.95em]"
+          />
+        </span>
+        <span className="min-w-0 truncate">
+          {display.prefix ? (
+            <span className="ws-enhanced-pr-repo">{display.prefix}</span>
+          ) : null}
+          <span className="ws-enhanced-pr-num">{display.number}</span>
+        </span>
+        {label ? <span className="ws-enhanced-pr-label">{label}</span> : null}
+      </>
+    );
+    if (tracked) {
+      return (
+        <PullRequestPopover
+          pr={tracked}
+          shape={shape}
+          tone={tone}
+          side="top"
+          align="start"
+        >
+          {(trigger) => (
+            <span className="inline-flex max-w-full min-w-0 align-baseline">
+              {href ? (
+                <UrlLink
+                  href={href}
+                  data-doc-pr={canonicalRef}
+                  data-status={tracked.status}
+                  data-tone={tone}
+                  aria-label={ariaLabel}
+                  aria-describedby={trigger["aria-describedby"]}
+                  className="ws-enhanced-pr-chip ws-pr-toned"
+                  onClick={(event) => {
+                    trigger.close();
+                    if (!isPlainPrimaryClick(event)) return;
+                    if (openThreadUrl(threadId, href)) {
+                      event.preventDefault();
+                    }
+                  }}
+                  onPointerEnter={trigger.onPointerEnter}
+                  onPointerLeave={trigger.onPointerLeave}
+                  onFocus={trigger.onFocus}
+                  onBlur={trigger.onBlur}
+                  onKeyDown={trigger.onKeyDown}
+                >
+                  {content}
+                </UrlLink>
+              ) : (
+                <span
+                  data-doc-pr={canonicalRef}
+                  data-status={tracked.status}
+                  data-tone={tone}
+                  aria-label={ariaLabel}
+                  className="ws-enhanced-pr-chip ws-pr-toned"
+                  onPointerEnter={trigger.onPointerEnter}
+                  onPointerLeave={trigger.onPointerLeave}
+                >
+                  {content}
+                </span>
+              )}
+            </span>
+          )}
+        </PullRequestPopover>
+      );
+    }
+    const hint = (
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium tabular-nums">{canonicalRef}</span>
+        {label ? <span>{label}</span> : null}
+        <span className="text-muted-foreground">Open on GitHub</span>
       </span>
-      <span className="min-w-0 truncate">
-        {display.prefix ? (
-          <span className="ws-brief-pr-repo">{display.prefix}</span>
-        ) : null}
-        <span className="ws-brief-pr-num">{display.number}</span>
-      </span>
-      {label ? <span className="ws-brief-pr-label">{label}</span> : null}
-    </>
-  );
-  if (tracked) {
+    );
     return (
-      <PullRequestPopover
-        pr={tracked}
-        shape={shape}
-        tone={tone}
-        side="top"
-        align="start"
-      >
-        {(trigger) => (
-          <span className="inline-flex max-w-full min-w-0 align-baseline">
-            {href ? (
-              <UrlLink
-                href={href}
-                data-doc-pr={canonicalRef}
-                data-status={tracked.status}
-                data-tone={tone}
-                aria-label={ariaLabel}
-                aria-describedby={trigger["aria-describedby"]}
-                className="ws-brief-pr-chip ws-pr-toned"
-                onClick={(event) => {
-                  trigger.close();
-                  if (!isPlainPrimaryClick(event)) return;
-                  if (openThreadUrl(threadId, href)) {
-                    event.preventDefault();
-                  }
-                }}
-                onPointerEnter={trigger.onPointerEnter}
-                onPointerLeave={trigger.onPointerLeave}
-                onFocus={trigger.onFocus}
-                onBlur={trigger.onBlur}
-                onKeyDown={trigger.onKeyDown}
-              >
-                {content}
-              </UrlLink>
-            ) : (
-              <span
-                data-doc-pr={canonicalRef}
-                data-status={tracked.status}
-                data-tone={tone}
-                aria-label={ariaLabel}
-                className="ws-brief-pr-chip ws-pr-toned"
-                onPointerEnter={trigger.onPointerEnter}
-                onPointerLeave={trigger.onPointerLeave}
-              >
-                {content}
-              </span>
-            )}
+      <Hint side="top" label={hint}>
+        {href ? (
+          <UrlLink
+            href={href}
+            data-doc-pr={canonicalRef}
+            data-tone={tone}
+            aria-label={ariaLabel}
+            className="ws-enhanced-pr-chip ws-pr-toned"
+            onClick={(event) => {
+              if (!isPlainPrimaryClick(event)) return;
+              if (openThreadUrl(threadId, href)) {
+                event.preventDefault();
+              }
+            }}
+          >
+            {content}
+          </UrlLink>
+        ) : (
+          <span
+            data-doc-pr={canonicalRef}
+            data-tone={tone}
+            aria-label={ariaLabel}
+            className="ws-enhanced-pr-chip ws-pr-toned"
+          >
+            {content}
           </span>
         )}
-      </PullRequestPopover>
+      </Hint>
     );
-  }
-  const hint = (
-    <span className="flex flex-col gap-0.5">
-      <span className="font-medium tabular-nums">{canonicalRef}</span>
-      {label ? <span>{label}</span> : null}
-      <span className="text-muted-foreground">Open on GitHub</span>
-    </span>
-  );
-  return (
-    <Hint side="top" label={hint}>
-      {href ? (
-        <UrlLink
-          href={href}
-          data-doc-pr={canonicalRef}
-          data-tone={tone}
-          aria-label={ariaLabel}
-          className="ws-brief-pr-chip ws-pr-toned"
-          onClick={(event) => {
-            if (!isPlainPrimaryClick(event)) return;
-            if (openThreadUrl(threadId, href)) {
-              event.preventDefault();
-            }
-          }}
-        >
-          {content}
-        </UrlLink>
-      ) : (
-        <span
-          data-doc-pr={canonicalRef}
-          data-tone={tone}
-          aria-label={ariaLabel}
-          className="ws-brief-pr-chip ws-pr-toned"
-        >
-          {content}
-        </span>
-      )}
-    </Hint>
-  );
-});
+  },
+);
 
 function CodeCopyButton({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
@@ -599,17 +610,17 @@ function DocumentPanel({
   host,
   anchor,
   motion,
-  isLatestBrief,
-  onFreshInlineBrief,
+  isLatestEnhancedResponse,
+  onFreshInlineEnhancedResponse,
 }: {
   item: Item;
   threadPrs: readonly PullRequestReference[];
   row: HTMLElement;
   host: HTMLElement;
   anchor: HTMLElement;
-  motion: BriefMotion;
-  isLatestBrief: boolean;
-  onFreshInlineBrief?: (row: HTMLElement, threadId: string) => void;
+  motion: EnhancedResponseMotion;
+  isLatestEnhancedResponse: boolean;
+  onFreshInlineEnhancedResponse?: (row: HTMLElement, threadId: string) => void;
 }) {
   const scope = usePortalScopeProps();
   const panel = experimental_useAppPanel();
@@ -619,16 +630,16 @@ function DocumentPanel({
   const goalContext = useGoalContext(threadId);
   const workstream = goalContext?.workstream ?? item.workstream;
   const docked = useDockedTurn(threadId, turnId);
-  const brief = isBriefDocument(item.document);
+  const enhanced = isEnhancedResponseDocument(item.document);
   const thread = useSidebarThread(threadId);
   const isRunning = thread?.status === "active";
   const pending = usePendingQuestion(threadId);
   const prReview = usePrReviewSession(threadId);
   const activeFormId = pending?.id ?? prReview?.session ?? null;
   const standaloneFocused = useIsStandaloneFormFocused(activeFormId);
-  const isLatestRow = brief ? isLastTopLevelTimelineRow(row) : false;
+  const isLatestRow = enhanced ? isLastTopLevelTimelineRow(row) : false;
   const matchesPending = Boolean(
-    brief &&
+    enhanced &&
     !isRunning &&
     pending !== null &&
     !pending.hidden &&
@@ -636,7 +647,7 @@ function DocumentPanel({
     (pending.turnId === turnId || (pending.turnId === null && isLatestRow)),
   );
   const matchesStreamingReview = Boolean(
-    brief &&
+    enhanced &&
     !isRunning &&
     pending === null &&
     prReview !== null &&
@@ -648,29 +659,29 @@ function DocumentPanel({
   const [showOriginal, setShowOriginal] = useState(false);
 
   useLayoutEffect(() => {
-    if (!threadId || !turnId || !brief) return;
-    return registerMountedBrief(
+    if (!threadId || !turnId || !enhanced) return;
+    return registerMountedEnhancedResponse(
       threadId,
       turnId,
       isLastTopLevelTimelineRow(row),
     );
-  }, [threadId, turnId, brief, row]);
+  }, [threadId, turnId, enhanced, row]);
 
   // When an enhanced response hosting an inline form arrives while the user is waiting
-  // at the bottom of the thread, align the viewport to the top of the brief so
+  // at the bottom of the thread, align the viewport to the top of the enhanced response so
   // the headline and body stay in view above the form.
   const alignedFormIdRef = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (!hasInlineForm || !threadId || !brief) return;
+    if (!hasInlineForm || !threadId || !enhanced) return;
     if (alignedFormIdRef.current === activeFormId) return;
     alignedFormIdRef.current = activeFormId;
-    if (!anchor.dataset.wsSwap) onFreshInlineBrief?.(row, threadId);
+    if (!anchor.dataset.wsSwap) onFreshInlineEnhancedResponse?.(row, threadId);
   }, [
     activeFormId,
     anchor,
-    brief,
+    enhanced,
     hasInlineForm,
-    onFreshInlineBrief,
+    onFreshInlineEnhancedResponse,
     row,
     threadId,
   ]);
@@ -679,22 +690,22 @@ function DocumentPanel({
   const disclose = (open: boolean) => {
     expanded.current = open;
     setShowOriginal(open);
-    motion.disclose(open, brief);
+    motion.disclose(open, enhanced);
   };
 
   useLayoutEffect(() => {
-    // Briefs sit above the original response so "Show agent response" reveals
-    // the original message directly beneath the brief.
-    if (brief) {
+    // Enhanced responses sit above the original response so "Show agent response" reveals
+    // the original message directly beneath it.
+    if (enhanced) {
       if (anchor.nextElementSibling !== host && host.parentNode) {
         host.parentNode.insertBefore(anchor, host);
       }
     } else if (host.nextElementSibling !== anchor && host.parentNode) {
       host.after(anchor);
     }
-    motion.mount(expanded.current, brief);
+    motion.mount(expanded.current, enhanced);
     return motion.dispose;
-  }, [anchor, brief, host, motion]);
+  }, [anchor, enhanced, host, motion]);
 
   const scopedPrs = usePullRequestSelector(
     (state) => linkedPullRequests(state, threadId).map(toPullRequestReference),
@@ -733,14 +744,14 @@ function DocumentPanel({
         : null,
     [threadId, environmentId, panel],
   );
-  const resolveFileDiff = useBriefFileDiffs({
+  const resolveFileDiff = useEnhancedResponseFileDiffs({
     document: item.document,
     environmentId,
     workspaceRoot: files?.root ?? null,
-    isLatestBrief,
+    isLatestEnhancedResponse,
   });
   const commitPlacement = useMemo(
-    () => extractBriefCommitPlacement(item.document),
+    () => extractEnhancedResponseCommitPlacement(item.document),
     [item.document],
   );
   const canHydrateCommits =
@@ -752,7 +763,7 @@ function DocumentPanel({
       thread: drawThread,
       sha: drawSha,
       pr: (props: DocumentPullRequestProps) => (
-        <BriefPullRequestChip
+        <EnhancedResponsePullRequestChip
           {...props}
           threadId={threadId}
           displayOptions={prDisplay}
@@ -799,7 +810,7 @@ function DocumentPanel({
       wrapRowDiff:
         resolveFileDiff && environmentId && threadId
           ? (props: DocumentRowDiffScopeProps) => (
-              <BriefRowDiffScope
+              <EnhancedResponseRowDiffScope
                 files={props.files}
                 commitShas={props.commitShas}
                 resolve={resolveFileDiff}
@@ -808,7 +819,7 @@ function DocumentPanel({
                 openCommit={openCommit}
               >
                 {props.children}
-              </BriefRowDiffScope>
+              </EnhancedResponseRowDiffScope>
             )
           : undefined,
       commitDisclosure: canHydrateCommits
@@ -819,7 +830,7 @@ function DocumentPanel({
                 : commitPlacement.byItem.get(placementKey);
             if (!commits || commits.length === 0) return null;
             return (
-              <BriefCommitDisclosures
+              <EnhancedResponseCommitDisclosures
                 commits={commits}
                 environmentId={environmentId}
                 threadId={threadId}
@@ -844,7 +855,8 @@ function DocumentPanel({
         </UrlLink>
       ),
       copyCode: (code: string) => <CodeCopyButton code={code} />,
-      imageSrc: (file: string) => briefImageUrl(item.messageId, file),
+      imageSrc: (file: string) =>
+        enhancedResponseImageUrl(item.messageId, file),
     }),
     [
       canHydrateCommits,
@@ -873,14 +885,14 @@ function DocumentPanel({
         }
       : undefined;
   const [copied, setCopied] = useState(false);
-  const briefHostRef = useRef<HTMLDivElement>(null);
-  useBriefOverhang(briefHostRef, brief && !docked);
+  const enhancedResponseHostRef = useRef<HTMLDivElement>(null);
+  useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced && !docked);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1_500);
     return () => clearTimeout(timer);
   }, [copied]);
-  if (!brief && showOriginal) {
+  if (!enhanced && showOriginal) {
     return (
       <div
         data-bb-plugin-root=""
@@ -903,14 +915,14 @@ function DocumentPanel({
   return (
     <>
       <div
-        ref={briefHostRef}
+        ref={enhancedResponseHostRef}
         data-bb-plugin-root=""
         data-bb-plugin={scope["data-bb-plugin"]}
         data-ws-post-turn=""
-        data-ws-has-brief={brief ? "" : undefined}
-        // Briefs and plans align with BB's prose column (`px-2`).
+        data-ws-has-enhanced-response={enhanced ? "" : undefined}
+        // Enhanced responses and plans align with BB's prose column (`px-2`).
         className={
-          brief || isPlanDocument(item.document)
+          enhanced || isPlanDocument(item.document)
             ? "mt-4 mb-2 px-2"
             : "mt-1 mb-2"
         }
@@ -919,7 +931,7 @@ function DocumentPanel({
           <Stack
             gap="module"
             style={
-              (brief || isPlanDocument(item.document)) && workstream?.color
+              (enhanced || isPlanDocument(item.document)) && workstream?.color
                 ? (workstreamColorStyle(
                     workstream.color,
                   ) as React.CSSProperties)
@@ -938,9 +950,9 @@ function DocumentPanel({
                   plan={isPlanDocument(item.document) ? plan : undefined}
                   showVerdict={docked === false}
                   createdAt={item.createdAt}
-                  readAloud={brief ? undefined : readAloudControl}
+                  readAloud={enhanced ? undefined : readAloudControl}
                   original={
-                    brief
+                    enhanced
                       ? undefined
                       : {
                           label: "Original",
@@ -970,21 +982,21 @@ function DocumentPanel({
               </DocumentInteractionsContext.Provider>
             </CommitScopeProvider>
             {hasInlineForm && threadId ? (
-              <BriefInlineForm
+              <EnhancedResponseInlineForm
                 threadId={threadId}
                 pending={matchesPending ? pending : null}
                 prReviewSession={matchesStreamingReview ? prReview : null}
                 workstream={workstream}
-                variant="brief"
+                variant="enhanced"
               />
             ) : null}
           </Stack>
-          {brief ? (
+          {enhanced ? (
             <div
               className={
                 hasInlineForm
-                  ? "ws-brief-toggle-row flex items-center gap-3 pt-1"
-                  : "ws-brief-toggle-row flex items-center gap-3"
+                  ? "ws-enhanced-toggle-row flex items-center gap-3 pt-1"
+                  : "ws-enhanced-toggle-row flex items-center gap-3"
               }
             >
               <button
@@ -1061,15 +1073,21 @@ export function PostTurnDocuments() {
   debugUiRef.current = debugUi;
   const [targets, setTargets] = useState<Target[]>([]);
   const [debugTargets, setDebugTargets] = useState<DebugTarget[]>([]);
-  const briefScrollRef = useRef<BriefScrollCoordinator | null>(null);
+  const enhancedResponseScrollRef =
+    useRef<EnhancedResponseScrollCoordinator | null>(null);
   const armGeneration = useRef<
     (target: DebugTarget) => (() => void) | undefined
   >(() => undefined);
-  const loadedBriefIdsRef = useRef<Map<string, Set<string>>>(new Map());
+  const loadedEnhancedResponseIdsRef = useRef<Map<string, Set<string>>>(
+    new Map(),
+  );
   const composingThreadsRef = useRef<Set<string>>(new Set());
-  const alignFreshInlineBrief = useCallback(
+  const alignFreshInlineEnhancedResponse = useCallback(
     (row: HTMLElement, threadId: string) => {
-      briefScrollRef.current?.alignFreshBrief(row, threadId);
+      enhancedResponseScrollRef.current?.alignFreshEnhancedResponse(
+        row,
+        threadId,
+      );
     },
     [],
   );
@@ -1077,7 +1095,7 @@ export function PostTurnDocuments() {
   const invalidate = useRef<
     (
       threadId: string | null,
-      options?: { clearBriefTurns?: boolean; disabled?: boolean },
+      options?: { clearEnhancedResponseTurns?: boolean; disabled?: boolean },
     ) => void
   >(() => {});
   const reconcileDebug = useRef<() => void>(() => {});
@@ -1089,7 +1107,7 @@ export function PostTurnDocuments() {
   const all = useCallback(
     (payload: unknown) =>
       invalidate.current(null, {
-        clearBriefTurns: true,
+        clearEnhancedResponseTurns: true,
         disabled:
           (payload as { prefs?: { enabled?: boolean } } | null)?.prefs
             ?.enabled === false,
@@ -1147,12 +1165,12 @@ export function PostTurnDocuments() {
         if (manual.get(target.row) === intent) manual.delete(target.row);
       };
     };
-    const loadedBriefIds = new Map<string, Set<string>>();
-    loadedBriefIdsRef.current = loadedBriefIds;
+    const loadedEnhancedResponseIds = new Map<string, Set<string>>();
+    loadedEnhancedResponseIdsRef.current = loadedEnhancedResponseIds;
     const composingThreads = new Set<string>();
     composingThreadsRef.current = composingThreads;
-    const briefScroll = createBriefScrollCoordinator();
-    briefScrollRef.current = briefScroll;
+    const enhancedResponseScroll = createEnhancedResponseScrollCoordinator();
+    enhancedResponseScrollRef.current = enhancedResponseScroll;
 
     const clearRetry = (threadId: string | null) => {
       if (threadId === null) {
@@ -1183,18 +1201,21 @@ export function PostTurnDocuments() {
       if (!active || retryTimers.has(threadId)) return;
       const attempt = retryAttempts.get(threadId) ?? 0;
       if (attempt >= LOAD_RETRY_DELAYS_MS.length) {
-        // Exhausted retries without loading briefs; let RecapCard render its
-        // full layout rather than waiting on a brief that did not arrive.
-        setThreadBriefTurns(threadId, []);
+        // Exhausted retries without loading enhanced responses; let RecapCard render its
+        // full layout rather than waiting on one that did not arrive.
+        setThreadEnhancedResponseTurns(threadId, []);
         setThreadPresentationStatus(threadId, {
           enabled: false,
           checking: false,
           pendingTurnIds: [],
-          briefTurnIds: [],
+          enhancedResponseTurnIds: [],
         });
         composingThreads.delete(threadId);
-        loadedBriefIds.set(threadId, new Set());
-        briefScroll.settleLoaded(loadedBriefIds, composingThreads);
+        loadedEnhancedResponseIds.set(threadId, new Set());
+        enhancedResponseScroll.settleLoaded(
+          loadedEnhancedResponseIds,
+          composingThreads,
+        );
         return;
       }
       retryAttempts.set(threadId, attempt + 1);
@@ -1219,8 +1240,8 @@ export function PostTurnDocuments() {
               const byId = new Map<string, Item>();
               const docPrLists: PullRequestReference[][] = [];
               const docTurns = new Set<string>();
-              const briefTurnIds = new Set<string>();
-              const briefMessageIds = new Set<string>();
+              const enhancedResponseTurnIds = new Set<string>();
+              const enhancedResponseMessageIds = new Set<string>();
               const issueById = new Map<string, PresentationIssue>();
               const pendingSet = new Set<string>(
                 enabled ? (pendingTurns ?? []) : [],
@@ -1247,9 +1268,9 @@ export function PostTurnDocuments() {
                     if (docPrs.length > 0) docPrLists.push(docPrs);
                     const parsed = parseAssistantRowId(entry.messageId);
                     if (parsed) docTurns.add(parsed.turnId);
-                    if (isBriefDocument(valid.document)) {
-                      briefMessageIds.add(entry.messageId);
-                      if (parsed) briefTurnIds.add(parsed.turnId);
+                    if (isEnhancedResponseDocument(valid.document)) {
+                      enhancedResponseMessageIds.add(entry.messageId);
+                      if (parsed) enhancedResponseTurnIds.add(parsed.turnId);
                     }
                   }
                 }
@@ -1270,33 +1291,35 @@ export function PostTurnDocuments() {
                 if (enabled)
                   snapshots.set(threadId, {
                     epoch: currentEpoch,
-                    ids: briefMessageIds,
+                    ids: enhancedResponseMessageIds,
                   });
                 else snapshots.delete(threadId);
                 setThreadPresentationStatus(threadId, {
                   enabled,
                   checking: Boolean(checking),
                   pendingTurnIds: pendingSet,
-                  briefTurnIds: enabled ? briefTurnIds : [],
+                  enhancedResponseTurnIds: enabled
+                    ? enhancedResponseTurnIds
+                    : [],
                 });
                 if (enabled && (Boolean(checking) || pendingSet.size > 0)) {
                   composingThreads.add(threadId);
                 } else {
                   composingThreads.delete(threadId);
                 }
-                loadedBriefIds.set(
+                loadedEnhancedResponseIds.set(
                   threadId,
-                  enabled ? briefMessageIds : new Set(),
+                  enabled ? enhancedResponseMessageIds : new Set(),
                 );
               }
               return {
                 epoch: currentEpoch,
-                newBriefs: new Set(
-                  [...briefMessageIds].filter(
+                newEnhancedResponses: new Set(
+                  [...enhancedResponseMessageIds].filter(
                     (id) => previous && !previous.ids.has(id),
                   ),
                 ),
-                briefTurnIds,
+                enhancedResponseTurnIds,
                 enabled,
                 eligible: eligible !== false,
                 items: byId,
@@ -1372,7 +1395,7 @@ export function PostTurnDocuments() {
         row.querySelector<HTMLElement>("[data-message-column]");
       if (!host || host.closest(ROW) !== row)
         return { doc: false, debug: false };
-      briefScroll.observeRow(row, ref.threadId);
+      enhancedResponseScroll.observeRow(row, ref.threadId);
       const list = load(ref.threadId);
       let data: ThreadPresentations;
       try {
@@ -1395,7 +1418,7 @@ export function PostTurnDocuments() {
       if (!item && data.enabled && !host.closest("[data-ws-replaced-original]"))
         raw.set(row, { messageId: id, host, epoch: data.epoch });
       const makeMotion = (anchor: HTMLElement, arrive: boolean) =>
-        createBriefMotion({
+        createEnhancedResponseMotion({
           row,
           host,
           anchor,
@@ -1403,7 +1426,7 @@ export function PostTurnDocuments() {
           ...ref,
           arrive,
           alignment: (fresh) =>
-            briefScroll.arrivalAlignment(row, ref.threadId, fresh),
+            enhancedResponseScroll.arrivalAlignment(row, ref.threadId, fresh),
         });
       if (existing) {
         if (drawn.get(row) !== existing) return { doc: false, debug: false };
@@ -1455,9 +1478,9 @@ export function PostTurnDocuments() {
           obs.messageId === id,
         );
       const arrive =
-        isBriefDocument(item.document) &&
+        isEnhancedResponseDocument(item.document) &&
         (observed(manual.get(row)) ||
-          (data.newBriefs.has(id) && observed(raw.get(row))));
+          (data.newEnhancedResponses.has(id) && observed(raw.get(row))));
       raw.delete(row);
       manual.delete(row);
       drawn.set(row, {
@@ -1590,14 +1613,18 @@ export function PostTurnDocuments() {
       // Reserve arriving cards before publishing stored turn IDs to RecapCard.
       for (const [tid, { list, data }] of reads) {
         if (lists.get(tid) === list)
-          setThreadBriefTurns(tid, data.briefTurnIds);
+          setThreadEnhancedResponseTurns(tid, data.enhancedResponseTurnIds);
       }
       for (const result of results) {
         if (result.doc) docChanged = true;
         if (result.debug) debugChanged = true;
       }
       if (docChanged) publishDocs();
-      else briefScroll.settleLoaded(loadedBriefIds, composingThreads);
+      else
+        enhancedResponseScroll.settleLoaded(
+          loadedEnhancedResponseIds,
+          composingThreads,
+        );
       if (debugChanged) publishDebug();
       for (const waiter of waiters) {
         const read = reads.get(waiter.threadId);
@@ -1695,20 +1722,20 @@ export function PostTurnDocuments() {
       if (threadId === null) {
         lists.clear();
         snapshots.clear();
-        loadedBriefIds.clear();
+        loadedEnhancedResponseIds.clear();
         if (options?.disabled) {
           for (const row of drawn.keys()) release(row);
           for (const row of debugDrawn.keys()) releaseDebug(row);
           publishDocs();
           publishDebug();
         }
-        if (options?.clearBriefTurns) {
-          clearAllBriefTurns();
+        if (options?.clearEnhancedResponseTurns) {
+          clearAllEnhancedResponseTurns();
           clearAllPresentationStatuses();
         }
       } else {
         lists.delete(threadId);
-        loadedBriefIds.delete(threadId);
+        loadedEnhancedResponseIds.delete(threadId);
       }
       markReconcile(threadId);
       full = true;
@@ -1734,8 +1761,9 @@ export function PostTurnDocuments() {
       registerPresentationRefresher(null);
       for (const waiter of refreshWaiters.splice(0)) waiter.resolve(null);
       clearRetry(null);
-      briefScroll.dispose();
-      if (briefScrollRef.current === briefScroll) briefScrollRef.current = null;
+      enhancedResponseScroll.dispose();
+      if (enhancedResponseScrollRef.current === enhancedResponseScroll)
+        enhancedResponseScrollRef.current = null;
       observer.disconnect();
       invalidate.current = () => {};
       reconcileDebug.current = () => {};
@@ -1746,17 +1774,17 @@ export function PostTurnDocuments() {
   }, [rpc]);
 
   useLayoutEffect(() => {
-    briefScrollRef.current?.syncTargets(
+    enhancedResponseScrollRef.current?.syncTargets(
       targets.map((target) => target.row),
-      loadedBriefIdsRef.current,
+      loadedEnhancedResponseIdsRef.current,
       composingThreadsRef.current,
     );
   }, [targets]);
 
-  const latestBriefByThread = useMemo(() => {
+  const latestEnhancedResponseByThread = useMemo(() => {
     const latest = new Map<string, Target>();
     for (const target of targets) {
-      if (!isBriefDocument(target.item.document)) continue;
+      if (!isEnhancedResponseDocument(target.item.document)) continue;
       const ref = parseAssistantRowId(target.item.messageId);
       if (!ref) continue;
       const prev = latest.get(ref.threadId);
@@ -1777,8 +1805,9 @@ export function PostTurnDocuments() {
     <>
       {targets.map((target) => {
         const ref = parseAssistantRowId(target.item.messageId);
-        const isLatestBrief = Boolean(
-          ref && latestBriefByThread.get(ref.threadId)?.key === target.key,
+        const isLatestEnhancedResponse = Boolean(
+          ref &&
+          latestEnhancedResponseByThread.get(ref.threadId)?.key === target.key,
         );
         return createPortal(
           <Boundary key={target.key} onError={target.motion.dispose}>
@@ -1789,8 +1818,8 @@ export function PostTurnDocuments() {
               host={target.host}
               anchor={target.anchor}
               motion={target.motion}
-              isLatestBrief={isLatestBrief}
-              onFreshInlineBrief={alignFreshInlineBrief}
+              isLatestEnhancedResponse={isLatestEnhancedResponse}
+              onFreshInlineEnhancedResponse={alignFreshInlineEnhancedResponse}
             />
           </Boundary>,
           target.anchor,
@@ -1800,7 +1829,7 @@ export function PostTurnDocuments() {
       {debugTargets.map((target) =>
         createPortal(
           <Boundary key={target.key}>
-            <MissingBriefDebugBar
+            <MissingEnhancedResponseDebugBar
               threadId={target.threadId}
               turnId={target.turnId}
               issue={target.issue}

@@ -16,7 +16,7 @@ import { computeLineDiff } from "../prDiff.ts";
 import { RECAP_STATES } from "../recap.ts";
 
 export const DOCUMENT_VERSION = 1;
-export const BRIEF_VERSION = 2;
+export const ENHANCED_RESPONSE_VERSION = 2;
 
 /**
  * Hard bounds on one document, checked before rendering anything.
@@ -71,7 +71,7 @@ export const DOCUMENT_LIMITS = {
  * LLM character-count overshoot, verbatim quote drafts, and dense collapsed
  * details validate cleanly instead of failing composition.
  */
-export const BRIEF_LIMITS = {
+export const ENHANCED_RESPONSE_LIMITS = {
   /** Serialized JSON size, in characters. */
   chars: 64_000,
   /** Composable modules per brief. */
@@ -177,9 +177,12 @@ export function imageMimeType(filePath: string): string | null {
 }
 
 /** Same-origin plugin HTTP route serving a verified brief image file. */
-export function briefImageUrl(messageId: string, file: string): string {
+export function enhancedResponseImageUrl(
+  messageId: string,
+  file: string,
+): string {
   const params = new URLSearchParams({ messageId, file });
-  return `/api/v1/plugins/workstreams/http/brief-image?${params.toString()}`;
+  return `/api/v1/plugins/workstreams/http/enhanced-response-image?${params.toString()}`;
 }
 
 const lineNumber = z.number().int().min(1).max(10_000_000);
@@ -432,7 +435,7 @@ const excerptModuleSchema = z.strictObject({
   source: findingLocation.optional(),
   collapsed: z.boolean().optional(),
 });
-export type ExcerptBriefModule = z.infer<typeof excerptModuleSchema>;
+export type ExcerptEnhancedResponseModule = z.infer<typeof excerptModuleSchema>;
 
 const findingBlockSchema = z.discriminatedUnion("type", [
   excerptModuleSchema,
@@ -517,10 +520,14 @@ const findingsModuleSchema = z.strictObject({
   sections: z.array(findingSectionSchema).min(1),
   appendices: z.array(findingAppendixSchema).min(1).optional(),
 });
-export type FindingsBriefModule = z.infer<typeof findingsModuleSchema>;
+export type FindingsEnhancedResponseModule = z.infer<
+  typeof findingsModuleSchema
+>;
 
 /** Every `FindingItem` across flat `items` and grouped `groups` in a findings module. */
-export function allFindingItems(mod: FindingsBriefModule): FindingItem[] {
+export function allFindingItems(
+  mod: FindingsEnhancedResponseModule,
+): FindingItem[] {
   const out: FindingItem[] = [];
   for (const section of mod.sections) {
     if (section.items) out.push(...section.items);
@@ -546,13 +553,14 @@ export const SLACK_CHANNEL_KINDS = [
 ] as const;
 export type SlackChannelKind = (typeof SLACK_CHANNEL_KINDS)[number];
 
-export const PULL_REQUEST_BRIEF_STATES = [
+export const ENHANCED_RESPONSE_PULL_REQUEST_STATES = [
   "open",
   "draft",
   "merged",
   "closed",
 ] as const;
-export type PullRequestBriefState = (typeof PULL_REQUEST_BRIEF_STATES)[number];
+export type EnhancedResponsePullRequestState =
+  (typeof ENHANCED_RESPONSE_PULL_REQUEST_STATES)[number];
 
 const slackMessageItem = z.strictObject({
   author: z.string().min(1),
@@ -577,7 +585,7 @@ const proseBlockSchema = z.discriminatedUnion("type", [
 ]);
 export type ProseBlock = z.infer<typeof proseBlockSchema>;
 
-const briefModuleSchema = z.discriminatedUnion("type", [
+const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("prose"),
     title: richText.optional(),
@@ -650,7 +658,7 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     number: z.number().int().min(1).max(10_000_000),
     url: z.string().min(1),
     title: z.string().min(1),
-    state: z.enum(PULL_REQUEST_BRIEF_STATES).optional(),
+    state: z.enum(ENHANCED_RESPONSE_PULL_REQUEST_STATES).optional(),
     author: z.string().min(1).optional(),
     baseBranch: z.string().min(1).optional(),
     headBranch: z.string().min(1).optional(),
@@ -663,35 +671,47 @@ const briefModuleSchema = z.discriminatedUnion("type", [
     collapsed: z.boolean().optional(),
   }),
 ]);
-export type BriefModule = z.infer<typeof briefModuleSchema>;
-export type ProseBriefModule = Extract<BriefModule, { type: "prose" }>;
-export type SlackBriefModule = Extract<BriefModule, { type: "slack" }>;
-export type PullRequestBriefModule = Extract<
-  BriefModule,
+export type EnhancedResponseModule = z.infer<
+  typeof enhancedResponseModuleSchema
+>;
+export type ProseEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
+  { type: "prose" }
+>;
+export type SlackEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
+  { type: "slack" }
+>;
+export type PullRequestEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
   { type: "pull_request" }
 >;
 
-const LEGACY_BRIEF_STATES = [...RECAP_STATES, "review"] as const;
+const LEGACY_ENHANCED_RESPONSE_STATES = [...RECAP_STATES, "review"] as const;
 
-const briefVerdictSchema = z.strictObject({
+const enhancedResponseVerdictSchema = z.strictObject({
   /** Legacy stored brief field; no longer emitted or rendered. */
-  state: z.enum(LEGACY_BRIEF_STATES).optional(),
+  state: z.enum(LEGACY_ENHANCED_RESPONSE_STATES).optional(),
   /** Optional short plain-English result label shown above the headline. */
   label: z.string().min(1).optional(),
   headline: richText,
 });
-export type BriefVerdict = z.infer<typeof briefVerdictSchema>;
+export type EnhancedResponseVerdict = z.infer<
+  typeof enhancedResponseVerdictSchema
+>;
 
-const briefDocumentSchema = z.strictObject({
-  version: z.literal(BRIEF_VERSION),
+const enhancedResponseDocumentSchema = z.strictObject({
+  version: z.literal(ENHANCED_RESPONSE_VERSION),
   kind: z.literal("brief"),
-  verdict: briefVerdictSchema.optional(),
+  verdict: enhancedResponseVerdictSchema.optional(),
   lead: richText.optional(),
   leadPoints: z.array(richText).min(1).optional(),
-  modules: z.array(briefModuleSchema).min(1),
+  modules: z.array(enhancedResponseModuleSchema).min(1),
   artifacts: z.array(linkItem).min(1).optional(),
 });
-export type BriefDocument = z.infer<typeof briefDocumentSchema>;
+export type EnhancedResponseDocument = z.infer<
+  typeof enhancedResponseDocumentSchema
+>;
 
 const blocksDocumentSchema = z.strictObject({
   version: z.literal(DOCUMENT_VERSION),
@@ -702,13 +722,14 @@ const planDocumentSchema = z.strictObject({
   plan: planSchema,
 });
 const documentSchema = z.union([
-  briefDocumentSchema,
+  enhancedResponseDocumentSchema,
   blocksDocumentSchema,
   planDocumentSchema,
 ]);
 export type BlocksDocument = { version: 1; blocks: Block[] };
 export type PlanDocument = { version: 1; plan: Plan };
-export type EnhancedDocument = BriefDocument | BlocksDocument | PlanDocument;
+export type EnhancedDocument =
+  EnhancedResponseDocument | BlocksDocument | PlanDocument;
 
 export function isPlanDocument(
   document: EnhancedDocument,
@@ -716,9 +737,9 @@ export function isPlanDocument(
   return "plan" in document;
 }
 
-export function isBriefDocument(
+export function isEnhancedResponseDocument(
   document: EnhancedDocument,
-): document is BriefDocument {
+): document is EnhancedResponseDocument {
   return "kind" in document && document.kind === "brief";
 }
 
@@ -817,14 +838,14 @@ export function validateDocument(candidate: unknown): DocumentValidation {
       ok: false,
       issues: [{ path: "(document)", message: "Not a JSON value." }],
     };
-  const isBriefCandidate =
+  const isEnhancedResponseCandidate =
     !!candidate &&
     typeof candidate === "object" &&
     ("kind" in candidate
       ? (candidate as { kind?: unknown }).kind === "brief"
       : "modules" in candidate && !("blocks" in candidate));
-  const charLimit = isBriefCandidate
-    ? BRIEF_LIMITS.chars
+  const charLimit = isEnhancedResponseCandidate
+    ? ENHANCED_RESPONSE_LIMITS.chars
     : DOCUMENT_LIMITS.chars;
   if (serialized.length > charLimit)
     return {
@@ -841,8 +862,8 @@ export function validateDocument(candidate: unknown): DocumentValidation {
   const planned =
     !!candidate && typeof candidate === "object" && "plan" in candidate;
   const parsed = (
-    isBriefCandidate
-      ? briefDocumentSchema
+    isEnhancedResponseCandidate
+      ? enhancedResponseDocumentSchema
       : planned
         ? planDocumentSchema
         : blocksDocumentSchema
@@ -1100,7 +1121,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
   ) => {
     if (count > limit) add(path, `Use at most ${limit} ${noun}.`);
   };
-  if (isBriefDocument(document)) {
+  if (isEnhancedResponseDocument(document)) {
     const checkFindingLocation = (loc: FindingLocation, path: string) => {
       if ("url" in loc) {
         checkUrlTarget(loc.url, path);
@@ -1111,16 +1132,19 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           checkPlainLabel(loc.label, `${path}.label`, DOCUMENT_LIMITS.title);
       }
     };
-    const checkExcerpt = (excerpt: ExcerptBriefModule, at: string) => {
-      text(excerpt.label, `${at}.label`, BRIEF_LIMITS.excerptLabel);
+    const checkExcerpt = (
+      excerpt: ExcerptEnhancedResponseModule,
+      at: string,
+    ) => {
+      text(excerpt.label, `${at}.label`, ENHANCED_RESPONSE_LIMITS.excerptLabel);
       const format = excerpt.format ?? "code";
       if (excerpt.source) checkFindingLocation(excerpt.source, `${at}.source`);
       const checkLanguage = () => {
         if (excerpt.language === undefined) return;
-        if (excerpt.language.length > BRIEF_LIMITS.excerptLanguage)
+        if (excerpt.language.length > ENHANCED_RESPONSE_LIMITS.excerptLanguage)
           add(
             `${at}.language`,
-            `Language is ${excerpt.language.length} characters; the limit is ${BRIEF_LIMITS.excerptLanguage}.`,
+            `Language is ${excerpt.language.length} characters; the limit is ${ENHANCED_RESPONSE_LIMITS.excerptLanguage}.`,
           );
         if (!/^[A-Za-z0-9_+#.-]+$/.test(excerpt.language))
           add(
@@ -1132,7 +1156,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
         if (!excerpt.annotations) return;
         bounded(
           excerpt.annotations.length,
-          BRIEF_LIMITS.excerptAnnotations,
+          ENHANCED_RESPONSE_LIMITS.excerptAnnotations,
           `${at}.annotations`,
           "annotations",
         );
@@ -1143,14 +1167,18 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               `${where}.endLine`,
               "Annotation end line must be at or after its start line.",
             );
-          text(ann.text, `${where}.text`, BRIEF_LIMITS.excerptAnnotationText);
+          text(
+            ann.text,
+            `${where}.text`,
+            ENHANCED_RESPONSE_LIMITS.excerptAnnotationText,
+          );
         });
       };
       const checkRawCode = (value: string, fieldPath: string) => {
-        if (value.length > BRIEF_LIMITS.excerptCode)
+        if (value.length > ENHANCED_RESPONSE_LIMITS.excerptCode)
           add(
             fieldPath,
-            `Excerpt is ${value.length} characters; the limit is ${BRIEF_LIMITS.excerptCode}.`,
+            `Excerpt is ${value.length} characters; the limit is ${ENHANCED_RESPONSE_LIMITS.excerptCode}.`,
           );
         if (CONTROL.test(value))
           add(fieldPath, "Excerpt contains control characters.");
@@ -1161,7 +1189,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
         else {
           bounded(
             excerpt.paragraphs.length,
-            BRIEF_LIMITS.excerptQuoteParagraphs,
+            ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraphs,
             `${at}.paragraphs`,
             "paragraphs",
           );
@@ -1169,7 +1197,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             text(
               p,
               `${at}.paragraphs[${j}]`,
-              BRIEF_LIMITS.excerptQuoteParagraph,
+              ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraph,
             ),
           );
         }
@@ -1245,20 +1273,36 @@ export function validateDocument(candidate: unknown): DocumentValidation {
     };
     const checkFindingItem = (finding: FindingItem, where: string) => {
       if (finding.id !== undefined)
-        checkPlainLabel(finding.id, `${where}.id`, BRIEF_LIMITS.findingId);
+        checkPlainLabel(
+          finding.id,
+          `${where}.id`,
+          ENHANCED_RESPONSE_LIMITS.findingId,
+        );
       if (finding.label !== undefined)
         checkPlainLabel(
           finding.label,
           `${where}.label`,
-          BRIEF_LIMITS.findingLabel,
+          ENHANCED_RESPONSE_LIMITS.findingLabel,
         );
-      text(finding.summary, `${where}.summary`, BRIEF_LIMITS.findingSummary);
-      optional(finding.glance, `${where}.glance`, BRIEF_LIMITS.findingGlance);
-      optional(finding.detail, `${where}.detail`, BRIEF_LIMITS.findingDetail);
+      text(
+        finding.summary,
+        `${where}.summary`,
+        ENHANCED_RESPONSE_LIMITS.findingSummary,
+      );
+      optional(
+        finding.glance,
+        `${where}.glance`,
+        ENHANCED_RESPONSE_LIMITS.findingGlance,
+      );
+      optional(
+        finding.detail,
+        `${where}.detail`,
+        ENHANCED_RESPONSE_LIMITS.findingDetail,
+      );
       if (finding.blocks) {
         bounded(
           finding.blocks.length,
-          BRIEF_LIMITS.findingBlocks,
+          ENHANCED_RESPONSE_LIMITS.findingBlocks,
           `${where}.blocks`,
           "blocks",
         );
@@ -1269,34 +1313,46 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               checkExcerpt(entry, blockPath);
               break;
             case "paragraph":
-              text(entry.text, `${blockPath}.text`, BRIEF_LIMITS.findingDetail);
+              text(
+                entry.text,
+                `${blockPath}.text`,
+                ENHANCED_RESPONSE_LIMITS.findingDetail,
+              );
               break;
             case "list":
               bounded(
                 entry.items.length,
-                BRIEF_LIMITS.listItems,
+                ENHANCED_RESPONSE_LIMITS.listItems,
                 `${blockPath}.items`,
                 "items",
               );
               entry.items.forEach((li, m) => {
                 const liPath = `${blockPath}.items[${m}]`;
                 const parts = listItemParts(li);
-                text(parts.text, `${liPath}.text`, BRIEF_LIMITS.listItemText);
+                text(
+                  parts.text,
+                  `${liPath}.text`,
+                  ENHANCED_RESPONSE_LIMITS.listItemText,
+                );
                 optional(
                   parts.detail,
                   `${liPath}.detail`,
-                  BRIEF_LIMITS.listItemDetail,
+                  ENHANCED_RESPONSE_LIMITS.listItemDetail,
                 );
               });
               break;
           }
         });
       }
-      optional(finding.action, `${where}.action`, BRIEF_LIMITS.findingAction);
+      optional(
+        finding.action,
+        `${where}.action`,
+        ENHANCED_RESPONSE_LIMITS.findingAction,
+      );
       if (finding.sources) {
         bounded(
           finding.sources.length,
-          BRIEF_LIMITS.findingSources,
+          ENHANCED_RESPONSE_LIMITS.findingSources,
           `${where}.sources`,
           "sources",
         );
@@ -1310,23 +1366,23 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           checkPlainLabel(
             finding.verification.flag,
             `${vPath}.flag`,
-            BRIEF_LIMITS.findingFlag,
+            ENHANCED_RESPONSE_LIMITS.findingFlag,
           );
         optional(
           finding.verification.note,
           `${vPath}.note`,
-          BRIEF_LIMITS.findingFlagNote,
+          ENHANCED_RESPONSE_LIMITS.findingFlagNote,
         );
         if (finding.verification.summary !== undefined)
           checkPlainLabel(
             finding.verification.summary,
             `${vPath}.summary`,
-            BRIEF_LIMITS.findingVerificationSummary,
+            ENHANCED_RESPONSE_LIMITS.findingVerificationSummary,
           );
         optional(
           finding.verification.proof,
           `${vPath}.proof`,
-          BRIEF_LIMITS.findingProof,
+          ENHANCED_RESPONSE_LIMITS.findingProof,
         );
         if (
           finding.verification.flag === undefined &&
@@ -1346,44 +1402,48 @@ export function validateDocument(candidate: unknown): DocumentValidation {
         checkPlainLabel(
           document.verdict.label,
           "verdict.label",
-          BRIEF_LIMITS.verdictLabel,
+          ENHANCED_RESPONSE_LIMITS.verdictLabel,
         );
       }
       text(
         document.verdict.headline,
         "verdict.headline",
-        BRIEF_LIMITS.verdictHeadline,
+        ENHANCED_RESPONSE_LIMITS.verdictHeadline,
       );
     }
-    optional(document.lead, "lead", BRIEF_LIMITS.lead);
+    optional(document.lead, "lead", ENHANCED_RESPONSE_LIMITS.lead);
     if (document.leadPoints) {
       bounded(
         document.leadPoints.length,
-        BRIEF_LIMITS.leadPoints,
+        ENHANCED_RESPONSE_LIMITS.leadPoints,
         "leadPoints",
         "lead points",
       );
       document.leadPoints.forEach((point, j) => {
-        text(point, `leadPoints[${j}]`, BRIEF_LIMITS.leadPointText);
+        text(point, `leadPoints[${j}]`, ENHANCED_RESPONSE_LIMITS.leadPointText);
       });
     }
     if (document.artifacts) {
       bounded(
         document.artifacts.length,
-        BRIEF_LIMITS.artifacts,
+        ENHANCED_RESPONSE_LIMITS.artifacts,
         "artifacts",
         "artifacts",
       );
       document.artifacts.forEach((entry, j) => {
         const where = `artifacts[${j}]`;
-        checkPlainLabel(entry.label, `${where}.label`, BRIEF_LIMITS.linkLabel);
+        checkPlainLabel(
+          entry.label,
+          `${where}.label`,
+          ENHANCED_RESPONSE_LIMITS.linkLabel,
+        );
         if ("url" in entry) checkUrlTarget(entry.url, where);
         else checkFileTarget(entry.file, entry.line, entry.endLine, where);
       });
     }
     bounded(
       document.modules.length,
-      BRIEF_LIMITS.modules,
+      ENHANCED_RESPONSE_LIMITS.modules,
       "modules",
       "modules",
     );
@@ -1395,44 +1455,64 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
-            BRIEF_LIMITS.rowItems,
+            ENHANCED_RESPONSE_LIMITS.rowItems,
             `${at}.items`,
             "rows",
           );
           mod.items.forEach((row, j) => {
             const where = `${at}.items[${j}]`;
-            text(row.label, `${where}.label`, BRIEF_LIMITS.rowLabel);
-            text(row.text, `${where}.text`, BRIEF_LIMITS.rowText);
-            optional(row.detail, `${where}.detail`, BRIEF_LIMITS.rowDetail);
+            text(
+              row.label,
+              `${where}.label`,
+              ENHANCED_RESPONSE_LIMITS.rowLabel,
+            );
+            text(row.text, `${where}.text`, ENHANCED_RESPONSE_LIMITS.rowText);
+            optional(
+              row.detail,
+              `${where}.detail`,
+              ENHANCED_RESPONSE_LIMITS.rowDetail,
+            );
           });
           break;
         case "prose":
-          optional(mod.title, `${at}.title`, BRIEF_LIMITS.proseTitle);
+          optional(
+            mod.title,
+            `${at}.title`,
+            ENHANCED_RESPONSE_LIMITS.proseTitle,
+          );
           bounded(
             mod.blocks.length,
-            BRIEF_LIMITS.proseBlocks,
+            ENHANCED_RESPONSE_LIMITS.proseBlocks,
             `${at}.blocks`,
             "prose blocks",
           );
           mod.blocks.forEach((entry, j) => {
             const bPath = `${at}.blocks[${j}]`;
             if (entry.type === "paragraph") {
-              text(entry.text, `${bPath}.text`, BRIEF_LIMITS.proseParagraph);
+              text(
+                entry.text,
+                `${bPath}.text`,
+                ENHANCED_RESPONSE_LIMITS.proseParagraph,
+              );
             } else {
               bounded(
                 entry.items.length,
-                BRIEF_LIMITS.proseListItems,
+                ENHANCED_RESPONSE_LIMITS.proseListItems,
                 `${bPath}.items`,
                 "items",
               );
               entry.items.forEach((item, k) => {
                 const where = `${bPath}.items[${k}]`;
                 const parts = listItemParts(item);
-                text(parts.text, `${where}.text`, BRIEF_LIMITS.listItemText);
+                text(
+                  parts.text,
+                  `${where}.text`,
+                  ENHANCED_RESPONSE_LIMITS.listItemText,
+                );
                 optional(
                   parts.detail,
                   `${where}.detail`,
-                  BRIEF_LIMITS.listItemDetail,
+                  ENHANCED_RESPONSE_LIMITS.listItemDetail,
                 );
               });
             }
@@ -1442,18 +1522,22 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
-            BRIEF_LIMITS.listItems,
+            ENHANCED_RESPONSE_LIMITS.listItems,
             `${at}.items`,
             "items",
           );
           mod.items.forEach((item, j) => {
             const where = `${at}.items[${j}]`;
             const parts = listItemParts(item);
-            text(parts.text, `${where}.text`, BRIEF_LIMITS.listItemText);
+            text(
+              parts.text,
+              `${where}.text`,
+              ENHANCED_RESPONSE_LIMITS.listItemText,
+            );
             optional(
               parts.detail,
               `${where}.detail`,
-              BRIEF_LIMITS.listItemDetail,
+              ENHANCED_RESPONSE_LIMITS.listItemDetail,
             );
           });
           break;
@@ -1471,7 +1555,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           }
           bounded(
             mod.sections.length,
-            BRIEF_LIMITS.findingSections,
+            ENHANCED_RESPONSE_LIMITS.findingSections,
             `${at}.sections`,
             "sections",
           );
@@ -1488,7 +1572,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             if (section.items) {
               bounded(
                 section.items.length,
-                BRIEF_LIMITS.findingItems,
+                ENHANCED_RESPONSE_LIMITS.findingItems,
                 `${sPath}.items`,
                 "findings",
               );
@@ -1500,7 +1584,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             if (section.groups) {
               bounded(
                 section.groups.length,
-                BRIEF_LIMITS.findingGroups,
+                ENHANCED_RESPONSE_LIMITS.findingGroups,
                 `${sPath}.groups`,
                 "groups",
               );
@@ -1510,11 +1594,11 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                 optional(
                   group.summary,
                   `${gPath}.summary`,
-                  BRIEF_LIMITS.findingGroupSummary,
+                  ENHANCED_RESPONSE_LIMITS.findingGroupSummary,
                 );
                 bounded(
                   group.items.length,
-                  BRIEF_LIMITS.findingItems,
+                  ENHANCED_RESPONSE_LIMITS.findingItems,
                   `${gPath}.items`,
                   "findings",
                 );
@@ -1527,14 +1611,14 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           });
           bounded(
             totalFindings,
-            BRIEF_LIMITS.findingItemsTotal,
+            ENHANCED_RESPONSE_LIMITS.findingItemsTotal,
             `${at}.sections`,
             "total findings",
           );
           if (mod.appendices) {
             bounded(
               mod.appendices.length,
-              BRIEF_LIMITS.findingAppendices,
+              ENHANCED_RESPONSE_LIMITS.findingAppendices,
               `${at}.appendices`,
               "appendices",
             );
@@ -1543,19 +1627,19 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               checkPlainLabel(
                 app.label,
                 `${aPath}.label`,
-                BRIEF_LIMITS.findingAppendixLabel,
+                ENHANCED_RESPONSE_LIMITS.findingAppendixLabel,
               );
               optional(
                 app.summary,
                 `${aPath}.summary`,
-                BRIEF_LIMITS.findingGroupSummary,
+                ENHANCED_RESPONSE_LIMITS.findingGroupSummary,
               );
               if (!app.items && !app.paragraphs)
                 add(aPath, "Appendix requires items or paragraphs.");
               if (app.items) {
                 bounded(
                   app.items.length,
-                  BRIEF_LIMITS.findingAppendixItems,
+                  ENHANCED_RESPONSE_LIMITS.findingAppendixItems,
                   `${aPath}.items`,
                   "items",
                 );
@@ -1565,13 +1649,17 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                     checkPlainLabel(
                       entry.id,
                       `${ePath}.id`,
-                      BRIEF_LIMITS.findingId,
+                      ENHANCED_RESPONSE_LIMITS.findingId,
                     );
-                  text(entry.text, `${ePath}.text`, BRIEF_LIMITS.listItemText);
+                  text(
+                    entry.text,
+                    `${ePath}.text`,
+                    ENHANCED_RESPONSE_LIMITS.listItemText,
+                  );
                   optional(
                     entry.detail,
                     `${ePath}.detail`,
-                    BRIEF_LIMITS.listItemDetail,
+                    ENHANCED_RESPONSE_LIMITS.listItemDetail,
                   );
                   if (entry.source)
                     checkFindingLocation(entry.source, `${ePath}.source`);
@@ -1580,7 +1668,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               if (app.paragraphs) {
                 bounded(
                   app.paragraphs.length,
-                  BRIEF_LIMITS.findingAppendixParagraphs,
+                  ENHANCED_RESPONSE_LIMITS.findingAppendixParagraphs,
                   `${aPath}.paragraphs`,
                   "paragraphs",
                 );
@@ -1588,7 +1676,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                   text(
                     p,
                     `${aPath}.paragraphs[${j}]`,
-                    BRIEF_LIMITS.discussionParagraph,
+                    ENHANCED_RESPONSE_LIMITS.discussionParagraph,
                   ),
                 );
               }
@@ -1601,14 +1689,18 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.scope, `${at}.scope`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
-            BRIEF_LIMITS.checks,
+            ENHANCED_RESPONSE_LIMITS.checks,
             `${at}.items`,
             "checks",
           );
           mod.items.forEach((check, j) => {
             const where = `${at}.items[${j}]`;
             text(check.name, `${where}.name`, DOCUMENT_LIMITS.title);
-            optional(check.detail, `${where}.detail`, BRIEF_LIMITS.checkDetail);
+            optional(
+              check.detail,
+              `${where}.detail`,
+              ENHANCED_RESPONSE_LIMITS.checkDetail,
+            );
             const totals = check.totals;
             if (!totals) return;
             const reported = [totals.passed, totals.failed, totals.skipped];
@@ -1628,7 +1720,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.columns.length,
-            BRIEF_LIMITS.comparisonColumns,
+            ENHANCED_RESPONSE_LIMITS.comparisonColumns,
             `${at}.columns`,
             "columns",
           );
@@ -1637,7 +1729,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           );
           bounded(
             mod.rows.length,
-            BRIEF_LIMITS.comparisonRows,
+            ENHANCED_RESPONSE_LIMITS.comparisonRows,
             `${at}.rows`,
             "rows",
           );
@@ -1654,13 +1746,17 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                 text(
                   value,
                   `${at}.rows[${j}].cells[${k}]`,
-                  BRIEF_LIMITS.comparisonCell,
+                  ENHANCED_RESPONSE_LIMITS.comparisonCell,
                 );
             });
           });
           if (recommended > 1)
             add(`${at}.rows`, "Mark at most one row as recommended.");
-          optional(mod.note, `${at}.note`, BRIEF_LIMITS.comparisonNote);
+          optional(
+            mod.note,
+            `${at}.note`,
+            ENHANCED_RESPONSE_LIMITS.comparisonNote,
+          );
           break;
         }
         case "excerpt":
@@ -1669,25 +1765,29 @@ export function validateDocument(candidate: unknown): DocumentValidation {
         case "caveat":
           caveats++;
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          text(mod.text, `${at}.text`, BRIEF_LIMITS.caveatText);
+          text(mod.text, `${at}.text`, ENHANCED_RESPONSE_LIMITS.caveatText);
           break;
         case "review":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
-            BRIEF_LIMITS.reviewItems,
+            ENHANCED_RESPONSE_LIMITS.reviewItems,
             `${at}.items`,
             "review steps",
           );
           mod.items.forEach((step, j) =>
-            text(step, `${at}.items[${j}]`, BRIEF_LIMITS.reviewItemText),
+            text(
+              step,
+              `${at}.items[${j}]`,
+              ENHANCED_RESPONSE_LIMITS.reviewItemText,
+            ),
           );
           break;
         case "discussion":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.paragraphs.length,
-            BRIEF_LIMITS.discussionParagraphs,
+            ENHANCED_RESPONSE_LIMITS.discussionParagraphs,
             `${at}.paragraphs`,
             "paragraphs",
           );
@@ -1695,19 +1795,24 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             text(
               paragraph,
               `${at}.paragraphs[${j}]`,
-              BRIEF_LIMITS.discussionParagraph,
+              ENHANCED_RESPONSE_LIMITS.discussionParagraph,
             ),
           );
           break;
         case "links":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
-          bounded(mod.items.length, BRIEF_LIMITS.links, `${at}.items`, "links");
+          bounded(
+            mod.items.length,
+            ENHANCED_RESPONSE_LIMITS.links,
+            `${at}.items`,
+            "links",
+          );
           mod.items.forEach((entry, j) => {
             const where = `${at}.items[${j}]`;
             checkPlainLabel(
               entry.label,
               `${where}.label`,
-              BRIEF_LIMITS.linkLabel,
+              ENHANCED_RESPONSE_LIMITS.linkLabel,
             );
             if ("url" in entry) checkUrlTarget(entry.url, where);
             else checkFileTarget(entry.file, entry.line, entry.endLine, where);
@@ -1717,7 +1822,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
             mod.items.length,
-            BRIEF_LIMITS.images,
+            ENHANCED_RESPONSE_LIMITS.images,
             `${at}.items`,
             "images",
           );
@@ -1733,10 +1838,14 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             checkPlainLabel(
               entry.caption,
               `${where}.caption`,
-              BRIEF_LIMITS.imageCaption,
+              ENHANCED_RESPONSE_LIMITS.imageCaption,
             );
             if (entry.alt !== undefined) {
-              checkPlainLabel(entry.alt, `${where}.alt`, BRIEF_LIMITS.imageAlt);
+              checkPlainLabel(
+                entry.alt,
+                `${where}.alt`,
+                ENHANCED_RESPONSE_LIMITS.imageAlt,
+              );
             }
           });
           break;
@@ -1745,13 +1854,13 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             checkPlainLabel(
               mod.channel,
               `${at}.channel`,
-              BRIEF_LIMITS.slackChannel,
+              ENHANCED_RESPONSE_LIMITS.slackChannel,
             );
           if (mod.url !== undefined) checkUrlTarget(mod.url, at);
           if (mod.selfHandles) {
             bounded(
               mod.selfHandles.length,
-              BRIEF_LIMITS.slackSelfHandles,
+              ENHANCED_RESPONSE_LIMITS.slackSelfHandles,
               `${at}.selfHandles`,
               "self handles",
             );
@@ -1759,13 +1868,13 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               checkPlainLabel(
                 handle,
                 `${at}.selfHandles[${j}]`,
-                BRIEF_LIMITS.slackHandle,
+                ENHANCED_RESPONSE_LIMITS.slackHandle,
               ),
             );
           }
           bounded(
             mod.messages.length,
-            BRIEF_LIMITS.slackMessages,
+            ENHANCED_RESPONSE_LIMITS.slackMessages,
             `${at}.messages`,
             "Slack messages",
           );
@@ -1774,21 +1883,21 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             checkPlainLabel(
               msg.author,
               `${where}.author`,
-              BRIEF_LIMITS.slackAuthor,
+              ENHANCED_RESPONSE_LIMITS.slackAuthor,
             );
             if (msg.timestamp !== undefined)
               checkPlainLabel(
                 msg.timestamp,
                 `${where}.timestamp`,
-                BRIEF_LIMITS.slackTimestamp,
+                ENHANCED_RESPONSE_LIMITS.slackTimestamp,
               );
             if (msg.url !== undefined) checkUrlTarget(msg.url, where);
             if (!msg.text.trim())
               add(`${where}.text`, "Message text is empty.");
-            if (msg.text.length > BRIEF_LIMITS.slackMessageText)
+            if (msg.text.length > ENHANCED_RESPONSE_LIMITS.slackMessageText)
               add(
                 `${where}.text`,
-                `Message is ${msg.text.length} characters; the limit is ${BRIEF_LIMITS.slackMessageText}.`,
+                `Message is ${msg.text.length} characters; the limit is ${ENHANCED_RESPONSE_LIMITS.slackMessageText}.`,
               );
             if (CONTROL.test(msg.text))
               add(`${where}.text`, "Message contains control characters.");
@@ -1798,28 +1907,36 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           checkPlainLabel(
             mod.repository,
             `${at}.repository`,
-            BRIEF_LIMITS.prRepository,
+            ENHANCED_RESPONSE_LIMITS.prRepository,
           );
           checkUrlTarget(mod.url, at);
-          checkPlainLabel(mod.title, `${at}.title`, BRIEF_LIMITS.prTitle);
+          checkPlainLabel(
+            mod.title,
+            `${at}.title`,
+            ENHANCED_RESPONSE_LIMITS.prTitle,
+          );
           if (mod.author !== undefined)
-            checkPlainLabel(mod.author, `${at}.author`, BRIEF_LIMITS.prAuthor);
+            checkPlainLabel(
+              mod.author,
+              `${at}.author`,
+              ENHANCED_RESPONSE_LIMITS.prAuthor,
+            );
           if (mod.baseBranch !== undefined)
             checkPlainLabel(
               mod.baseBranch,
               `${at}.baseBranch`,
-              BRIEF_LIMITS.prBranch,
+              ENHANCED_RESPONSE_LIMITS.prBranch,
             );
           if (mod.headBranch !== undefined)
             checkPlainLabel(
               mod.headBranch,
               `${at}.headBranch`,
-              BRIEF_LIMITS.prBranch,
+              ENHANCED_RESPONSE_LIMITS.prBranch,
             );
           if (mod.labels) {
             bounded(
               mod.labels.length,
-              BRIEF_LIMITS.prLabels,
+              ENHANCED_RESPONSE_LIMITS.prLabels,
               `${at}.labels`,
               "labels",
             );
@@ -1827,7 +1944,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               checkPlainLabel(
                 label,
                 `${at}.labels[${j}]`,
-                BRIEF_LIMITS.prLabel,
+                ENHANCED_RESPONSE_LIMITS.prLabel,
               ),
             );
           }
@@ -1835,14 +1952,14 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             checkPlainLabel(
               mod.createdAt,
               `${at}.createdAt`,
-              BRIEF_LIMITS.prCreatedAt,
+              ENHANCED_RESPONSE_LIMITS.prCreatedAt,
             );
           if (mod.body !== undefined) {
             if (!mod.body.trim()) add(`${at}.body`, "PR description is empty.");
-            if (mod.body.length > BRIEF_LIMITS.prBody)
+            if (mod.body.length > ENHANCED_RESPONSE_LIMITS.prBody)
               add(
                 `${at}.body`,
-                `PR description is ${mod.body.length} characters; the limit is ${BRIEF_LIMITS.prBody}.`,
+                `PR description is ${mod.body.length} characters; the limit is ${ENHANCED_RESPONSE_LIMITS.prBody}.`,
               );
             if (CONTROL.test(mod.body))
               add(`${at}.body`, "PR description contains control characters.");
@@ -1850,7 +1967,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           break;
       }
     });
-    bounded(caveats, BRIEF_LIMITS.caveats, "modules", "caveats");
+    bounded(caveats, ENHANCED_RESPONSE_LIMITS.caveats, "modules", "caveats");
     return issues.length ? { ok: false, issues } : { ok: true, document };
   }
   if (isPlanDocument(document)) {
@@ -2049,7 +2166,7 @@ function fencedCode(code: string, language?: string): string {
 
 /** Plain text copied when the user clicks Copy on an excerpt module. */
 export function excerptCopyText(
-  mod: Extract<BriefModule, { type: "excerpt" }>,
+  mod: Extract<EnhancedResponseModule, { type: "excerpt" }>,
 ): string {
   const format = mod.format ?? "code";
   if (format === "quote") {
@@ -2097,8 +2214,8 @@ export function documentText(
 ): string {
   const out: string[] = [];
   if (heading) out.push(heading);
-  if (isBriefDocument(document)) {
-    out.push(...briefText(document));
+  if (isEnhancedResponseDocument(document)) {
+    out.push(...enhancedResponseText(document));
     return out.join("\n\n");
   }
   if (isPlanDocument(document)) {
@@ -2215,7 +2332,7 @@ export function documentText(
   return out.join("\n\n");
 }
 
-function formatExcerptMarkdown(mod: ExcerptBriefModule): string {
+function formatExcerptMarkdown(mod: ExcerptEnhancedResponseModule): string {
   const format = mod.format ?? "code";
   const header = mod.source
     ? `${richMarkdown(mod.label)} (${richMarkdown([mod.source])})`
@@ -2311,7 +2428,7 @@ function formatFindingItemMarkdown(
   return lines.join("\n");
 }
 
-function briefText(brief: BriefDocument): string[] {
+function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
   const out: string[] = [];
   if (brief.verdict) {
     if (brief.verdict.label) out.push(brief.verdict.label);
@@ -2657,7 +2774,7 @@ const FENCED_CODE_BLOCK =
   /^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})[ \t]*$/gm;
 const SECTION_HEADING = /^#{1,4}\s+\S/gm;
 
-function briefItemCount(document: BriefDocument): number {
+function enhancedResponseItemCount(document: EnhancedResponseDocument): number {
   let count = 0;
   for (const mod of document.modules) {
     switch (mod.type) {
@@ -2705,18 +2822,18 @@ function briefItemCount(document: BriefDocument): number {
  * Code blocks are stripped before measuring prose length so a long code dump
  * summarized concisely does not trigger false positives.
  */
-export function checkBriefCompleteness(
+export function checkEnhancedResponseCompleteness(
   response: string,
   document: EnhancedDocument,
 ): string | null {
-  if (!isBriefDocument(document)) return null;
+  if (!isEnhancedResponseDocument(document)) return null;
   const prose = response.replace(FENCED_CODE_BLOCK, "").trim();
   const proseChars = prose.length;
   if (proseChars < 4_000) return null;
 
   const headingCount = prose.match(SECTION_HEADING)?.length ?? 0;
   const moduleCount = document.modules.length;
-  const itemCount = briefItemCount(document);
+  const itemCount = enhancedResponseItemCount(document);
   const renderedChars = documentText(document).length;
 
   if (

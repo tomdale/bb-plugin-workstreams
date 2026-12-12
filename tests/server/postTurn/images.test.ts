@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  BRIEF_VERSION,
-  type BriefDocument,
+  ENHANCED_RESPONSE_VERSION,
+  type EnhancedResponseDocument,
 } from "../../../src/domain/postTurn/document.ts";
 import {
-  MAX_BRIEF_IMAGE_BYTES,
-  createBriefImageHandler,
+  MAX_ENHANCED_RESPONSE_IMAGE_BYTES,
+  createEnhancedResponseImageHandler,
   matchesImageMagic,
-  resolveBriefImagePath,
+  resolveEnhancedResponseImagePath,
 } from "../../../src/server/postTurn/images.ts";
 
 const PNG_BYTES = Uint8Array.from([
@@ -19,9 +19,9 @@ const WEBP_BYTES = Uint8Array.from([
 ]);
 const GIF_BYTES = Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
 
-function makeBrief(files: string[]): BriefDocument {
+function makeEnhancedResponse(files: string[]): EnhancedResponseDocument {
   return {
-    version: BRIEF_VERSION,
+    version: ENHANCED_RESPONSE_VERSION,
     kind: "brief",
     modules: [
       {
@@ -49,23 +49,30 @@ describe("brief image route", () => {
   });
 
   it("resolves workspace-relative and absolute paths while blocking traversal", () => {
-    expect(resolveBriefImagePath("shots/dark.png", "/Users/me/repo")).toEqual({
+    expect(
+      resolveEnhancedResponseImagePath("shots/dark.png", "/Users/me/repo"),
+    ).toEqual({
       path: "/Users/me/repo/shots/dark.png",
       rootPath: "/Users/me/repo",
     });
     expect(
-      resolveBriefImagePath(
+      resolveEnhancedResponseImagePath(
         "/Users/me/.bb/thread-storage/thr_1/dark.png",
         null,
       ),
     ).toEqual({
       path: "/Users/me/.bb/thread-storage/thr_1/dark.png",
     });
-    expect(resolveBriefImagePath("../secret.png", "/Users/me/repo")).toBeNull();
     expect(
-      resolveBriefImagePath("/Users/me/../etc/passwd.png", "/Users/me/repo"),
+      resolveEnhancedResponseImagePath("../secret.png", "/Users/me/repo"),
     ).toBeNull();
-    expect(resolveBriefImagePath("shots/dark.png", null)).toBeNull();
+    expect(
+      resolveEnhancedResponseImagePath(
+        "/Users/me/../etc/passwd.png",
+        "/Users/me/repo",
+      ),
+    ).toBeNull();
+    expect(resolveEnhancedResponseImagePath("shots/dark.png", null)).toBeNull();
   });
 
   it("serves a workspace-relative PNG cited by a stored brief with security headers", async () => {
@@ -73,10 +80,13 @@ describe("brief image route", () => {
       content: Buffer.from(PNG_BYTES).toString("base64"),
       contentEncoding: "base64" as const,
     });
-    const handle = createBriefImageHandler({
+    const handle = createEnhancedResponseImageHandler({
       getPresentation: (id) =>
         id === "msg_1"
-          ? { threadId: "thr_1", document: makeBrief(["shots/dark.png"]) }
+          ? {
+              threadId: "thr_1",
+              document: makeEnhancedResponse(["shots/dark.png"]),
+            }
           : null,
       getThread: async () => ({ environmentId: "env_1" }),
       getEnvironment: async () => ({
@@ -87,7 +97,7 @@ describe("brief image route", () => {
     });
 
     const res = await handle(
-      "http://127.0.0.1/api/v1/plugins/workstreams/http/brief-image?messageId=msg_1&file=shots%2Fdark.png",
+      "http://127.0.0.1/api/v1/plugins/workstreams/http/enhanced-response-image?messageId=msg_1&file=shots%2Fdark.png",
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/png");
@@ -109,10 +119,10 @@ describe("brief image route", () => {
       content: Buffer.from(JPEG_BYTES).toString("base64"),
       contentEncoding: "base64" as const,
     });
-    const handle = createBriefImageHandler({
+    const handle = createEnhancedResponseImageHandler({
       getPresentation: () => ({
         threadId: "thr_1",
-        document: makeBrief([absPath]),
+        document: makeEnhancedResponse([absPath]),
       }),
       getThread: async () => ({ environmentId: "env_1" }),
       getEnvironment: async () => ({
@@ -123,7 +133,7 @@ describe("brief image route", () => {
     });
 
     const res = await handle(
-      `http://127.0.0.1/brief-image?messageId=msg_1&file=${encodeURIComponent(absPath)}`,
+      `http://127.0.0.1/enhanced-response-image?messageId=msg_1&file=${encodeURIComponent(absPath)}`,
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
@@ -138,12 +148,15 @@ describe("brief image route", () => {
       content: Buffer.from("not actually a png").toString("base64"),
       contentEncoding: "base64" as const,
     });
-    const handle = createBriefImageHandler({
+    const handle = createEnhancedResponseImageHandler({
       getPresentation: (id) =>
         id === "msg_1"
           ? {
               threadId: "thr_1",
-              document: makeBrief(["shots/bad.png", "shots/huge.png"]),
+              document: makeEnhancedResponse([
+                "shots/bad.png",
+                "shots/huge.png",
+              ]),
             }
           : null,
       getThread: async () => ({ environmentId: "env_1" }),
@@ -156,25 +169,25 @@ describe("brief image route", () => {
 
     // Unlisted file is rejected without reading disk.
     const unlisted = await handle(
-      "http://127.0.0.1/brief-image?messageId=msg_1&file=shots%2Fother.png",
+      "http://127.0.0.1/enhanced-response-image?messageId=msg_1&file=shots%2Fother.png",
     );
     expect(unlisted.status).toBe(404);
     expect(readFile).not.toHaveBeenCalled();
 
     // SVG is rejected as unsupported media type.
     const svg = await handle(
-      "http://127.0.0.1/brief-image?messageId=msg_1&file=shots%2Fdiagram.svg",
+      "http://127.0.0.1/enhanced-response-image?messageId=msg_1&file=shots%2Fdiagram.svg",
     );
     expect(svg.status).toBe(415);
 
     // Mismatched magic bytes are rejected.
     const badMagic = await handle(
-      "http://127.0.0.1/brief-image?messageId=msg_1&file=shots%2Fbad.png",
+      "http://127.0.0.1/enhanced-response-image?messageId=msg_1&file=shots%2Fbad.png",
     );
     expect(badMagic.status).toBe(415);
 
     // Oversized image is rejected with 413.
-    const huge = Buffer.alloc(MAX_BRIEF_IMAGE_BYTES + 1);
+    const huge = Buffer.alloc(MAX_ENHANCED_RESPONSE_IMAGE_BYTES + 1);
     PNG_BYTES.forEach((b, i) => {
       huge[i] = b;
     });
@@ -183,7 +196,7 @@ describe("brief image route", () => {
       contentEncoding: "base64",
     });
     const tooBig = await handle(
-      "http://127.0.0.1/brief-image?messageId=msg_1&file=shots%2Fhuge.png",
+      "http://127.0.0.1/enhanced-response-image?messageId=msg_1&file=shots%2Fhuge.png",
     );
     expect(tooBig.status).toBe(413);
   });

@@ -7,7 +7,7 @@
  * thread.
  */
 import {
-  isBriefDocument,
+  isEnhancedResponseDocument,
   validateDocument,
 } from "../../domain/postTurn/document.ts";
 import {
@@ -80,10 +80,10 @@ const THREAD_LIMIT = 200;
 
 export class PresentationStore {
   /** In-memory index of `${threadId}:${turnId}` keys for stored enhanced responses. */
-  private readonly briefTurns: Set<string>;
+  private readonly enhancedResponseTurns: Set<string>;
 
   constructor(private readonly db: Database) {
-    this.briefTurns = new Set<string>();
+    this.enhancedResponseTurns = new Set<string>();
     const rows = this.db
       .prepare(
         `SELECT thread_id, turn_id FROM ws_post_turn_document
@@ -91,7 +91,7 @@ export class PresentationStore {
       )
       .all() as { thread_id: string; turn_id: string }[];
     for (const row of rows)
-      this.briefTurns.add(`${row.thread_id}:${row.turn_id}`);
+      this.enhancedResponseTurns.add(`${row.thread_id}:${row.turn_id}`);
   }
 
   /** True when a valid document is stored for `messageId`. */
@@ -150,8 +150,8 @@ export class PresentationStore {
             entry.createdAt,
             absorbed,
           );
-    if (result.changes > 0 && isBriefDocument(entry.document)) {
-      this.briefTurns.add(`${entry.threadId}:${entry.turnId}`);
+    if (result.changes > 0 && isEnhancedResponseDocument(entry.document)) {
+      this.enhancedResponseTurns.add(`${entry.threadId}:${entry.turnId}`);
     }
     this.clearPending(entry.messageId);
     this.clearIssue(entry.messageId);
@@ -345,9 +345,9 @@ export class PresentationStore {
     return removed;
   }
 
-  /** True when a valid `BriefDocument` (`kind: "brief"`) is stored for this turn. */
-  hasBriefForTurn(threadId: string, turnId: string): boolean {
-    if (!this.briefTurns.has(`${threadId}:${turnId}`)) return false;
+  /** True when a valid `EnhancedResponseDocument` (`kind: "brief"`) is stored for this turn. */
+  hasEnhancedResponseForTurn(threadId: string, turnId: string): boolean {
+    if (!this.enhancedResponseTurns.has(`${threadId}:${turnId}`)) return false;
     const rows = this.db
       .prepare(
         `SELECT * FROM ws_post_turn_document
@@ -359,11 +359,11 @@ export class PresentationStore {
   }
 
   /**
-   * `${threadId}:${turnId}` keys for stored `BriefDocument` (`kind: "brief"`)
+   * `${threadId}:${turnId}` keys for stored `EnhancedResponseDocument` (`kind: "brief"`)
    * rows. Served from memory so `stateSlices(["recaps"])` adds no SQL queries.
    */
-  briefTurnKeys(): ReadonlySet<string> {
-    return this.briefTurns;
+  enhancedResponseTurnKeys(): ReadonlySet<string> {
+    return this.enhancedResponseTurns;
   }
 
   /** One message's document, validated like `list`. */
@@ -488,8 +488,8 @@ export class PresentationStore {
   /** Removes a thread's documents, plan outcomes, and pending work; the documents removed. */
   forget(threadId: string): number {
     const prefix = `${threadId}:`;
-    for (const key of [...this.briefTurns]) {
-      if (key.startsWith(prefix)) this.briefTurns.delete(key);
+    for (const key of [...this.enhancedResponseTurns]) {
+      if (key.startsWith(prefix)) this.enhancedResponseTurns.delete(key);
     }
     this.db
       .prepare("DELETE FROM ws_post_turn_pending WHERE thread_id = ?")

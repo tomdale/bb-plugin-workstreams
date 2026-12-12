@@ -16,7 +16,7 @@ import {
   Variants,
 } from "./ExampleFrame";
 import { colorsExample } from "./examples/colors";
-import { briefExample } from "./examples/briefs";
+import { enhancedResponseExample } from "./examples/enhanced-responses";
 import { layoutExample } from "./examples/layout";
 import { prApprovalExample } from "./examples/prApproval";
 import { prReviewExample } from "./examples/prReview";
@@ -436,7 +436,7 @@ export const examples: GalleryExample[] = [
   overlaysExample,
   suggestionsExample,
   recapExample,
-  briefExample,
+  enhancedResponseExample,
   prApprovalExample,
   prReviewExample,
   questionExample,

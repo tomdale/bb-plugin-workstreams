@@ -9,7 +9,7 @@
  * it finishes in a single model call without launching a browser.
  */
 import {
-  checkBriefCompleteness,
+  checkEnhancedResponseCompleteness,
   summarizeIssues,
   validateDocument,
   type DocumentIssue,
@@ -19,7 +19,7 @@ import { PRESENTATION_LIMITS } from "../../../domain/postTurn/limits.ts";
 import type {
   DocumentWorkstream,
   PresentationInteractiveForm,
-  PresentationPriorBrief,
+  PresentationPriorEnhancedResponse,
   PresentationPullRequest,
   PresentationRecap,
 } from "../../../domain/postTurn/message.ts";
@@ -55,7 +55,7 @@ export type PresentationInput = {
   goal?: string | null;
   digest?: string | null;
   recentRequests?: readonly string[];
-  priorBriefs?: readonly PresentationPriorBrief[];
+  priorEnhancedResponses?: readonly PresentationPriorEnhancedResponse[];
   pullRequests?: readonly PresentationPullRequest[];
   workstream: DocumentWorkstream | null;
   workspaceRoot?: string | null;
@@ -399,7 +399,7 @@ export async function runPresentation(options: {
         return unusable(attempt.issue);
       }
 
-      const completenessIssue = checkBriefCompleteness(
+      const completenessIssue = checkEnhancedResponseCompleteness(
         options.input.response,
         valid.document,
       );

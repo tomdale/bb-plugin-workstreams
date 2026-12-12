@@ -76,15 +76,15 @@ export const presentationRecapSchema = z
 export type PresentationRecap = z.infer<typeof presentationRecapSchema>;
 
 /** One earlier enhanced response in this thread, supplying arc context for cold reentry. */
-export const presentationPriorBriefSchema = z
+export const presentationPriorEnhancedResponseSchema = z
   .object({
     headline: z.string().min(1).max(200),
     lead: z.string().max(400).optional(),
     label: z.string().max(60).optional(),
   })
   .strict();
-export type PresentationPriorBrief = z.infer<
-  typeof presentationPriorBriefSchema
+export type PresentationPriorEnhancedResponse = z.infer<
+  typeof presentationPriorEnhancedResponseSchema
 >;
 
 /** One tracked or task-context pull request supplied for brief orientation and PR walkthroughs. */

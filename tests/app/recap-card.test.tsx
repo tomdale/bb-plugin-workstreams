@@ -5,11 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { RecapCard } from "../../src/app/composer/RecapCard.tsx";
 import {
-  beginArrivingBrief,
-  settleArrivingBrief,
-  setThreadBriefTurns,
-  resetActiveBriefsForTest,
-} from "../../src/app/postTurn/activeBriefs.ts";
+  beginArrivingEnhancedResponse,
+  settleArrivingEnhancedResponse,
+  setThreadEnhancedResponseTurns,
+  resetActiveEnhancedResponsesForTest,
+} from "../../src/app/postTurn/activeEnhancedResponses.ts";
 import {
   ARCHIVE_REFRESH_CHANNEL,
   archiveChannel,
@@ -124,7 +124,7 @@ afterEach(() => {
   markdownRendering.fileUrls = false;
   sendingOverride.value = null;
   interactionOverride.value = null;
-  resetActiveBriefsForTest();
+  resetActiveEnhancedResponsesForTest();
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -166,7 +166,7 @@ async function mount(
     layout?: string;
     composer?: { text?: string };
     recap?: Record<string, unknown> | null;
-    hasBrief?: boolean;
+    hasEnhancedResponse?: boolean;
     files?: RecapFiles | null;
     archivable?: boolean;
     archiveStatus?: () =>
@@ -240,7 +240,7 @@ async function mount(
           recap,
           dismissed,
           waitingCancelled,
-          hasBrief: options.hasBrief ?? false,
+          hasEnhancedResponse: options.hasEnhancedResponse ?? false,
           files:
             options.files === undefined
               ? { environmentId: "env_1", root: "/work", hostId: "host_1" }
@@ -2146,11 +2146,11 @@ it("keeps the full recap until the arriving brief settles", async () => {
   const slot = await mount({ archivable: true });
   const card = await slot.findByRole("region", { name: "Latest recap" });
   act(() => {
-    beginArrivingBrief("t1", "turn");
-    setThreadBriefTurns("t1", ["turn"]);
+    beginArrivingEnhancedResponse("t1", "turn");
+    setThreadEnhancedResponseTurns("t1", ["turn"]);
   });
   expect(card.hasAttribute("data-ws-composer-crown")).toBe(false);
-  act(() => settleArrivingBrief("t1", "turn"));
+  act(() => settleArrivingEnhancedResponse("t1", "turn"));
   expect(
     slot
       .getByRole("region", { name: "Latest recap" })
@@ -2161,7 +2161,7 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
   const send = vi.fn(async () => ({ ok: true }));
   const archive = vi.fn(async () => ({ ok: true }));
   const slot = await mount({
-    hasBrief: true,
+    hasEnhancedResponse: true,
     archivable: true,
     send,
     archive,
@@ -2238,7 +2238,7 @@ it("switches to the slim Composer Crown when the active turn has a live Canvas b
 it("keeps the full RecapCard for waiting turns and collapses empty crown shells", async () => {
   // Waiting turns never collapse into the slim crown.
   const waitingSlot = await mount({
-    hasBrief: true,
+    hasEnhancedResponse: true,
     recap: {
       state: "waiting",
       headline: "Waiting on CI build",
@@ -2259,7 +2259,7 @@ it("keeps the full RecapCard for waiting turns and collapses empty crown shells"
   // A live brief with links only (no Next actions or Archive) floats the links
   // above the composer without rendering an empty fused crown bar.
   const linksOnlySlot = await mount({
-    hasBrief: true,
+    hasEnhancedResponse: true,
     archivable: false,
     recap: {
       state: "complete",
@@ -2286,7 +2286,7 @@ it("keeps the full RecapCard for waiting turns and collapses empty crown shells"
 
   // A live brief with no links, next actions, or Archive offer hides the empty crown.
   const emptyCrownSlot = await mount({
-    hasBrief: true,
+    hasEnhancedResponse: true,
     archivable: false,
     recap: {
       state: "complete",

@@ -6,7 +6,7 @@ import {
   type DocumentInteractions,
 } from "../../src/app/postTurn/DocumentView";
 import type {
-  BriefDocument,
+  EnhancedResponseDocument,
   PlanDocument,
 } from "../../src/domain/postTurn/document";
 import { Section, Segmented, Stage, Toggle, Variant } from "../ExampleFrame";
@@ -44,7 +44,7 @@ function gallerySvgImage(
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
+const GALLERY_ENHANCED_RESPONSE_IMAGES: Readonly<Record<string, string>> = {
   "captures/desktop-dark.png": gallerySvgImage(
     1600,
     960,
@@ -137,7 +137,7 @@ const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
       },
       {
         label: "--ws-space-module",
-        value: "20px vertical rhythm between brief modules",
+        value: "20px vertical rhythm between enhanced response modules",
       },
       {
         label: "--ws-radius-md",
@@ -155,10 +155,10 @@ const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
 };
 
 const IMAGE_GALLERY_INTERACTIONS: DocumentInteractions = {
-  imageSrc: (file) => GALLERY_BRIEF_IMAGES[file] ?? null,
+  imageSrc: (file) => GALLERY_ENHANCED_RESPONSE_IMAGES[file] ?? null,
 };
 
-const verificationImagesBrief: BriefDocument = {
+const verificationImagesEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -192,7 +192,7 @@ const verificationImagesBrief: BriefDocument = {
   ],
 };
 
-const channelThreadBrief: BriefDocument = {
+const channelThreadEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -291,7 +291,7 @@ const channelThreadBrief: BriefDocument = {
   ],
 };
 
-const multiMessageDmBrief: BriefDocument = {
+const multiMessageDmEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -330,7 +330,7 @@ const multiMessageDmBrief: BriefDocument = {
   ],
 };
 
-const privateChannelBrief: BriefDocument = {
+const privateChannelEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -357,7 +357,7 @@ const privateChannelBrief: BriefDocument = {
   ],
 };
 
-const multiModuleBrief: BriefDocument = {
+const multiModuleEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -411,7 +411,7 @@ const multiModuleBrief: BriefDocument = {
   ],
 };
 
-const mixedAuditBrief: BriefDocument = {
+const mixedAuditEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -564,7 +564,7 @@ const mixedAuditBrief: BriefDocument = {
   ],
 };
 
-const shippedSummaryBrief: BriefDocument = {
+const shippedSummaryEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -639,7 +639,7 @@ const shippedSummaryBrief: BriefDocument = {
   ],
 };
 
-const openPullRequestBrief: BriefDocument = {
+const openPullRequestEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -716,7 +716,7 @@ const openPullRequestBrief: BriefDocument = {
   ],
 };
 
-const collapsedReferencePrBrief: BriefDocument = {
+const collapsedReferencePrEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -746,7 +746,7 @@ const collapsedReferencePrBrief: BriefDocument = {
   ],
 };
 
-const mergedReferencePrBrief: BriefDocument = {
+const mergedReferencePrEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -776,7 +776,7 @@ const mergedReferencePrBrief: BriefDocument = {
   ],
 };
 
-const draftAndClosedPrBrief: BriefDocument = {
+const draftAndClosedPrEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -817,7 +817,7 @@ const draftAndClosedPrBrief: BriefDocument = {
   ],
 };
 
-const groupedAuditBrief: BriefDocument = {
+const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -1091,7 +1091,7 @@ const accents = [
   hue: number | null;
 }[];
 
-const briefSource = `import { DocumentView } from "../src/app/postTurn/DocumentView";
+const enhancedResponseSource = `import { DocumentView } from "../src/app/postTurn/DocumentView";
 
 <DocumentView
   document={brief}
@@ -1100,8 +1100,8 @@ const briefSource = `import { DocumentView } from "../src/app/postTurn/DocumentV
   copy={{ label: "Copy", icon: null }}
 />`;
 
-/** A brief at the width BB's timeline gives it, or a phone's. */
-function BriefFrame({
+/** An enhanced response at the width BB's timeline gives it, or a phone's. */
+function EnhancedResponseFrame({
   narrow = false,
   children,
 }: {
@@ -1114,10 +1114,10 @@ function BriefFrame({
 }
 
 /**
- * A section's briefs, one stage each: a brief's masthead rule would otherwise
- * run into the brief above it. The section's source links close the last one.
+ * A section's enhanced responses, one stage each: a masthead rule would otherwise
+ * run into the response above it. The section's source links close the last one.
  */
-function BriefStages({
+function EnhancedResponseStages({
   sources,
   children,
 }: {
@@ -1138,7 +1138,7 @@ function BriefStages({
   );
 }
 
-function TurnBriefExample() {
+function EnhancedResponseExample() {
   const [accent, setAccent] = useState<Accent>("amber");
   const [verdict, setVerdict] = useState(true);
   const hue = accents.find((option) => option.value === accent)!.hue;
@@ -1153,7 +1153,7 @@ function TurnBriefExample() {
             "src/domain/postTurn/document.ts",
             "src/app/styles.css",
           ]}
-          source={briefSource}
+          source={enhancedResponseSource}
           controls={
             <>
               <Segmented
@@ -1171,9 +1171,9 @@ function TurnBriefExample() {
             </>
           }
         >
-          <BriefFrame>
+          <EnhancedResponseFrame>
             <DocumentView
-              document={multiModuleBrief}
+              document={multiModuleEnhancedResponse}
               workstream={{
                 name: "Core Storage",
                 color: hue === null ? null : { hue, level: 0 },
@@ -1181,7 +1181,7 @@ function TurnBriefExample() {
               showVerdict={verdict}
               copy={COPY}
             />
-          </BriefFrame>
+          </EnhancedResponseFrame>
         </Stage>
       </div>
 
@@ -1191,12 +1191,12 @@ function TurnBriefExample() {
       >
         <Stage sources={["src/app/postTurn/ImageLightbox.tsx", DOCUMENT_VIEW]}>
           <Variant label="Wide, tall, and compact captures" hideLabel>
-            <BriefFrame>
+            <EnhancedResponseFrame>
               <DocumentInteractionsContext.Provider
                 value={IMAGE_GALLERY_INTERACTIONS}
               >
                 <DocumentView
-                  document={verificationImagesBrief}
+                  document={verificationImagesEnhancedResponse}
                   workstream={{
                     name: "Workstreams",
                     color: { hue: 265, level: 0 },
@@ -1205,13 +1205,13 @@ function TurnBriefExample() {
                   copy={COPY}
                 />
               </DocumentInteractionsContext.Provider>
-            </BriefFrame>
+            </EnhancedResponseFrame>
           </Variant>
         </Stage>
       </Section>
 
       <Section title="Structured prose">
-        <BriefStages
+        <EnhancedResponseStages
           sources={[
             DOCUMENT_VIEW,
             "src/server/inference/presentation/prompt.ts",
@@ -1222,9 +1222,9 @@ function TurnBriefExample() {
               key="Structured prose sections"
               label="Structured prose sections"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={structuredProseBrief}
+                  document={structuredProseEnhancedResponse}
                   workstream={{
                     name: "Billing",
                     color: { hue: 28, level: 0 },
@@ -1232,15 +1232,15 @@ function TurnBriefExample() {
                   createdAt={GALLERY_NOW - 31 * MINUTE_MS}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="Structured prose, narrow"
               label="Structured prose, narrow"
             >
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
-                  document={structuredProseBrief}
+                  document={structuredProseEnhancedResponse}
                   workstream={{
                     name: "Billing",
                     color: { hue: 28, level: 0 },
@@ -1248,14 +1248,14 @@ function TurnBriefExample() {
                   createdAt={GALLERY_NOW - 31 * MINUTE_MS}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
           ]}
-        </BriefStages>
+        </EnhancedResponseStages>
       </Section>
 
       <Section title="Findings, lists, and rows">
-        <BriefStages
+        <EnhancedResponseStages
           sources={[
             DOCUMENT_VIEW,
             "src/server/inference/presentation/prompt.ts",
@@ -1266,56 +1266,56 @@ function TurnBriefExample() {
               key="Grouped deep audit with excerpts and appendices"
               label="Grouped deep audit with excerpts and appendices"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={groupedAuditBrief}
+                  document={groupedAuditEnhancedResponse}
                   workstream={{ name: "Workstreams Plugin", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="Findings and a numbered trace"
               label="Findings and a numbered trace"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={mixedAuditBrief}
+                  document={mixedAuditEnhancedResponse}
                   workstream={{ name: "Security", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="List, rows, and checks"
               label="List, rows, and checks"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={shippedSummaryBrief}
+                  document={shippedSummaryEnhancedResponse}
                   workstream={{ name: "Platform", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Findings, narrow" label="Findings, narrow">
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
-                  document={mixedAuditBrief}
+                  document={mixedAuditEnhancedResponse}
                   workstream={{ name: "Security", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
           ]}
-        </BriefStages>
+        </EnhancedResponseStages>
       </Section>
 
       <Section
         title="Pull requests"
         description="A pull request given as task context renders as a card with its description collapsed."
       >
-        <BriefStages
+        <EnhancedResponseStages
           sources={[
             DOCUMENT_VIEW,
             "src/domain/postTurn/pullRequestTrigger.ts",
@@ -1324,134 +1324,134 @@ function TurnBriefExample() {
         >
           {[
             <Variant key="Open, under review" label="Open, under review">
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={openPullRequestBrief}
+                  document={openPullRequestEnhancedResponse}
                   workstream={{ name: "Pull Request Reviews", color: null }}
                   showVerdict
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="Collapsed reference PR"
               label="Collapsed reference PR"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={collapsedReferencePrBrief}
+                  document={collapsedReferencePrEnhancedResponse}
                   workstream={{
                     name: "Search Index",
                     color: { hue: 265, level: 0 },
                   }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="Collapsed reference PR, narrow"
               label="Collapsed reference PR, narrow"
             >
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
-                  document={collapsedReferencePrBrief}
+                  document={collapsedReferencePrEnhancedResponse}
                   workstream={{
                     name: "Search Index",
                     color: { hue: 265, level: 0 },
                   }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Merged" label="Merged">
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={mergedReferencePrBrief}
+                  document={mergedReferencePrEnhancedResponse}
                   workstream={{
                     name: "Webhooks",
                     color: { hue: 215, level: 0 },
                   }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Draft and closed" label="Draft and closed">
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={draftAndClosedPrBrief}
+                  document={draftAndClosedPrEnhancedResponse}
                   workstream={{ name: "CLI", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Open, narrow" label="Open, narrow">
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
-                  document={openPullRequestBrief}
+                  document={openPullRequestEnhancedResponse}
                   workstream={{ name: "Pull Request Reviews", color: null }}
                   showVerdict
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
           ]}
-        </BriefStages>
+        </EnhancedResponseStages>
       </Section>
 
       <Section title="Slack messages">
-        <BriefStages sources={[DOCUMENT_VIEW]}>
+        <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
           {[
             <Variant
               key="Channel thread from a bot"
               label="Channel thread from a bot"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={channelThreadBrief}
+                  document={channelThreadEnhancedResponse}
                   workstream={{
                     name: "Security",
                     color: { hue: 295, level: 0 },
                   }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Direct messages" label="Direct messages">
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
-                  document={multiMessageDmBrief}
+                  document={multiMessageDmEnhancedResponse}
                   workstream={{
                     name: "Platform",
                     color: { hue: 175, level: 0 },
                   }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant
               key="Private channel, narrow"
               label="Private channel, narrow"
             >
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
-                  document={privateChannelBrief}
+                  document={privateChannelEnhancedResponse}
                   workstream={{ name: "Release", color: null }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
           ]}
-        </BriefStages>
+        </EnhancedResponseStages>
       </Section>
 
       <Section title="Approval plan">
-        <BriefStages sources={[DOCUMENT_VIEW]}>
+        <EnhancedResponseStages sources={[DOCUMENT_VIEW]}>
           {[
             <Variant
               key="Accented plan awaiting approval"
               label="Accented plan awaiting approval"
             >
-              <BriefFrame>
+              <EnhancedResponseFrame>
                 <DocumentView
                   document={rolloutPlan}
                   workstream={{
@@ -1462,10 +1462,10 @@ function TurnBriefExample() {
                   original={{ label: "Original" }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
             <Variant key="Plan, narrow" label="Plan, narrow">
-              <BriefFrame narrow>
+              <EnhancedResponseFrame narrow>
                 <DocumentView
                   document={rolloutPlan}
                   workstream={{ name: "Core Storage", color: null }}
@@ -1473,16 +1473,16 @@ function TurnBriefExample() {
                   original={{ label: "Original" }}
                   copy={COPY}
                 />
-              </BriefFrame>
+              </EnhancedResponseFrame>
             </Variant>,
           ]}
-        </BriefStages>
+        </EnhancedResponseStages>
       </Section>
     </FixedClock.Provider>
   );
 }
 
-const structuredProseBrief: BriefDocument = {
+const structuredProseEnhancedResponse: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -1654,11 +1654,11 @@ const rolloutPlan: PlanDocument = {
   },
 };
 
-export const briefExample: GalleryExample = {
-  id: "turn-brief",
+export const enhancedResponseExample: GalleryExample = {
+  id: "enhanced-response",
   title: "Enhanced response",
   group: "Components",
   description:
     "Enhanced responses with workstream accents, composable modules, Slack messages, and GitHub pull request cards.",
-  render: () => <TurnBriefExample />,
+  render: () => <EnhancedResponseExample />,
 };

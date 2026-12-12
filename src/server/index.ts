@@ -126,7 +126,7 @@ import {
   presentationRequest,
 } from "./inference/presentation/prompt.ts";
 import { PROVIDER, THINKING } from "./inference/gateway.ts";
-import { isBriefDocument } from "../domain/postTurn/document.ts";
+import { isEnhancedResponseDocument } from "../domain/postTurn/document.ts";
 import { pullRequestSummary } from "../domain/postTurn/message.ts";
 import { buildPullRequestTriggerModules } from "../domain/postTurn/pullRequestTrigger.ts";
 import type { TrackedPullRequest } from "../domain/pullRequests.ts";
@@ -135,7 +135,7 @@ import {
   PRESENTATION_LIMITS,
 } from "../domain/postTurn/limits.ts";
 import { PresentationStore } from "./postTurn/store.ts";
-import { registerBriefImageRoute } from "./postTurn/images.ts";
+import { registerEnhancedResponseImageRoute } from "./postTurn/images.ts";
 import { PlanOutcomes } from "./postTurn/planOutcomes.ts";
 import { PostTurnPresenter, type Compose } from "./postTurn/presenter.ts";
 import { SpendCapError, SpendGuard } from "./spendGuard.ts";
@@ -1240,7 +1240,7 @@ export default async function plugin(bb: BbPluginApi) {
     watchByDefault: () => loadPrefs(db).pullRequests.watchByDefault,
   });
   const presentations = new PresentationStore(db);
-  registerBriefImageRoute(bb, presentations);
+  registerEnhancedResponseImageRoute(bb, presentations);
   let presentationEnabled = loadPresentationPrefs(db).enabled;
   /**
    * Runs the bounded presentation loop on the analysis machine. While a spend
@@ -1256,7 +1256,7 @@ export default async function plugin(bb: BbPluginApi) {
     goal,
     digest,
     recentRequests,
-    priorBriefs,
+    priorEnhancedResponses,
     pullRequests: threadPullRequests,
     workstream,
     workspaceRoot,
@@ -1322,9 +1322,13 @@ export default async function plugin(bb: BbPluginApi) {
             : "";
         let summary: string | null = null;
         if (fields.result?.kind === "document" && doc) {
-          if (isBriefDocument(doc as Parameters<typeof isBriefDocument>[0])) {
+          if (
+            isEnhancedResponseDocument(
+              doc as Parameters<typeof isEnhancedResponseDocument>[0],
+            )
+          ) {
             const mods = (doc as { modules: unknown[] }).modules.length;
-            summary = `brief · ${mods} ${mods === 1 ? "module" : "modules"}${callsSuffix}`;
+            summary = `enhanced response · ${mods} ${mods === 1 ? "module" : "modules"}${callsSuffix}`;
           } else if (typeof doc === "object" && doc !== null && "plan" in doc) {
             const steps = (doc as { plan?: { steps?: unknown[] } }).plan?.steps
               ?.length;
@@ -1356,7 +1360,9 @@ export default async function plugin(bb: BbPluginApi) {
               goal: goal ?? null,
               digest: digest ?? null,
               ...(recentRequests?.length ? { recentRequests } : {}),
-              ...(priorBriefs?.length ? { priorBriefs } : {}),
+              ...(priorEnhancedResponses?.length
+                ? { priorEnhancedResponses }
+                : {}),
               ...(threadPullRequests?.length
                 ? { pullRequests: threadPullRequests }
                 : {}),
@@ -1373,7 +1379,9 @@ export default async function plugin(bb: BbPluginApi) {
               goal: goal ?? null,
               digest: digest ?? null,
               ...(recentRequests?.length ? { recentRequests } : {}),
-              ...(priorBriefs?.length ? { priorBriefs } : {}),
+              ...(priorEnhancedResponses?.length
+                ? { priorEnhancedResponses }
+                : {}),
               ...(threadPullRequests?.length
                 ? { pullRequests: threadPullRequests }
                 : {}),
@@ -1427,7 +1435,9 @@ export default async function plugin(bb: BbPluginApi) {
           ...(recentRequests?.length
             ? { recentRequests: [...recentRequests] }
             : {}),
-          ...(priorBriefs?.length ? { priorBriefs: [...priorBriefs] } : {}),
+          ...(priorEnhancedResponses?.length
+            ? { priorEnhancedResponses: [...priorEnhancedResponses] }
+            : {}),
           ...(threadPullRequests?.length
             ? { pullRequests: [...threadPullRequests] }
             : {}),
@@ -2297,12 +2307,12 @@ export default async function plugin(bb: BbPluginApi) {
     upNextSignals: () => ({ upNextSignals: upNextSignals.all() }),
     recaps: () => {
       const visible = recaps.visible();
-      const briefRecaps: string[] = [];
+      const enhancedResponseRecaps: string[] = [];
       if (presentationEnabled) {
-        const keys = presentations.briefTurnKeys();
+        const keys = presentations.enhancedResponseTurnKeys();
         for (const [threadId, recap] of Object.entries(visible)) {
           if (keys.has(`${threadId}:${recap.turnId}`))
-            briefRecaps.push(recap.id);
+            enhancedResponseRecaps.push(recap.id);
         }
       }
       return {
@@ -2313,7 +2323,7 @@ export default async function plugin(bb: BbPluginApi) {
           pausesStatusCheck: recaps.watchesCover(watch.threadId),
         })),
         dismissedRecaps: recaps.visibleDismissedIds(),
-        briefRecaps,
+        enhancedResponseRecaps,
       };
     },
     questions: () => ({
@@ -2605,10 +2615,10 @@ export default async function plugin(bb: BbPluginApi) {
         recap,
         dismissed: stored?.dismissed ?? false,
         waitingCancelled: stored?.waitingCancelled ?? false,
-        hasBrief: Boolean(
+        hasEnhancedResponse: Boolean(
           recap &&
           loadPresentationPrefs(db).enabled &&
-          presentations.hasBriefForTurn(threadId, recap.turnId),
+          presentations.hasEnhancedResponseForTurn(threadId, recap.turnId),
         ),
         assignment: workstreamStore.assignment(threadId, topThreadId),
         files: thread.environmentId

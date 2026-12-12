@@ -423,7 +423,7 @@ const stateFields = {
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps: z.array(z.string()),
   /** Ids of the recaps above whose turn has a stored enhanced response. */
-  briefRecaps: z.array(z.string()),
+  enhancedResponseRecaps: z.array(z.string()),
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions: z.array(z.string()),
   /** Card kind for each thread with an open durable card. */
@@ -455,7 +455,7 @@ const stateSchema = z.object({
   upNextSignals: stateFields.upNextSignals.default({}),
   recaps: stateFields.recaps.default({}),
   dismissedRecaps: stateFields.dismissedRecaps.default([]),
-  briefRecaps: stateFields.briefRecaps.default([]),
+  enhancedResponseRecaps: stateFields.enhancedResponseRecaps.default([]),
   pendingQuestions: stateFields.pendingQuestions.default([]),
   pendingQuestionKinds: stateFields.pendingQuestionKinds.default({}),
   pendingQuestionPrompts: stateFields.pendingQuestionPrompts.default({}),
@@ -625,7 +625,7 @@ export const rpcContract = defineRpcContract({
       dismissed: z.boolean(),
       waitingCancelled: z.boolean(),
       /** True when an enhanced response is stored for this recap's turn and briefs are enabled. */
-      hasBrief: z.boolean().optional(),
+      hasEnhancedResponse: z.boolean().optional(),
       /** The thread's workstream, for threads outside the `state` snapshot. */
       assignment: workstreamAssignmentSchema,
       /** Where the thread's files live, to resolve the recap's file links. */

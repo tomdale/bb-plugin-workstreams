@@ -2,7 +2,7 @@
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BriefCommitDisclosures } from "../../src/app/postTurn/BriefCommitDisclosures.tsx";
+import { EnhancedResponseCommitDisclosures } from "../../src/app/postTurn/EnhancedResponseCommitDisclosures.tsx";
 import type { CommitMetadata } from "../../src/domain/commit.ts";
 
 afterEach(() => {
@@ -21,7 +21,7 @@ const SAMPLE_PATCH = [
   " }",
 ].join("\n");
 
-describe("BriefCommitDisclosures", () => {
+describe("EnhancedResponseCommitDisclosures", () => {
   it("hydrates collapsed local commit disclosures and loads bb--git patches only when expanded", async () => {
     const fullSha = "7e7c657e59b5af4974c5a07fba61aa9338cc88c9";
     const commit: CommitMetadata = {
@@ -77,7 +77,7 @@ describe("BriefCommitDisclosures", () => {
     const slot = renderSlot(
       {
         component: () => (
-          <BriefCommitDisclosures
+          <EnhancedResponseCommitDisclosures
             commits={[{ sha: "7e7c657e" }]}
             environmentId="env_1"
             threadId="thr_1"
@@ -174,7 +174,7 @@ describe("BriefCommitDisclosures", () => {
     const slot = renderSlot(
       {
         component: () => (
-          <BriefCommitDisclosures
+          <EnhancedResponseCommitDisclosures
             commits={[
               {
                 sha: fullSha,
@@ -242,7 +242,7 @@ describe("BriefCommitDisclosures", () => {
     const slot = renderSlot(
       {
         component: () => (
-          <BriefCommitDisclosures
+          <EnhancedResponseCommitDisclosures
             commits={[{ sha: "deadbeef1234" }]}
             environmentId="env_1"
             threadId="thr_1"

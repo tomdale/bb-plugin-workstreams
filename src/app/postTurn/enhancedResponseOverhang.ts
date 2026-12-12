@@ -1,24 +1,26 @@
 import { useLayoutEffect, type RefObject } from "react";
-import { findThreadScroller } from "./briefScroll.ts";
+import { findThreadScroller } from "./enhancedResponseScroll.ts";
 
 /**
- * Interior enhanced response gutter width (`--ws-brief-margin` = 8rem) and maximum
+ * Interior enhanced response gutter width (`--ws-enhanced-margin` = 8rem) and maximum
  * overhanging gutter width on wide screens (14rem = 224px at 16px root font,
  * wide enough for typical 3–4 word section headings to sit on one line).
  */
 const MIN_OVERHANG_MARGIN_REM = 8;
 const MAX_OVERHANG_MARGIN_REM = 14;
-/** Gutter gap (`--ws-brief-gap` = 1rem) plus minimum 1rem scroller clearance. */
+/** Gutter gap (`--ws-enhanced-gap` = 1rem) plus minimum 1rem scroller clearance. */
 const OVERHANG_OVERHEAD_REM = 2;
 /** Matches `@container doc (max-width: 24rem)` where margin headings stack. */
 const NARROW_MAX_REM = 24;
 
 /**
- * Returns the overhanging `--ws-brief-margin` width in pixels (`8rem..14rem`)
+ * Returns the overhanging `--ws-enhanced-margin` width in pixels (`8rem..14rem`)
  * when the thread scroller leaves enough space to the left of a wide enhanced response
  * host, or `null` when the brief should keep its interior `8rem` gutter.
  */
-export function briefOverhangMarginPx(host: HTMLElement): number | null {
+export function enhancedResponseOverhangMarginPx(
+  host: HTMLElement,
+): number | null {
   const scroller = findThreadScroller(host);
   if (!scroller) return null;
   const hostRect = host.getBoundingClientRect();
@@ -37,12 +39,12 @@ export function briefOverhangMarginPx(host: HTMLElement): number | null {
   return Math.min(maxMargin, Math.floor(fittingMargin));
 }
 
-export function canBriefOverhang(host: HTMLElement): boolean {
-  return briefOverhangMarginPx(host) !== null;
+export function canEnhancedResponseOverhang(host: HTMLElement): boolean {
+  return enhancedResponseOverhangMarginPx(host) !== null;
 }
 
 /**
- * Toggles `data-ws-brief-overhang` and widens `--ws-brief-margin` (up to 14rem)
+ * Toggles `data-ws-enhanced-overhang` and widens `--ws-enhanced-margin` (up to 14rem)
  * on a `[data-ws-post-turn]` host whenever the thread scroller leaves enough
  * space to the left of the centered message column for the enhanced response margin
  * gutter to overhang outside it.
@@ -51,9 +53,9 @@ export function canBriefOverhang(host: HTMLElement): boolean {
  * content-box shrinks when a right rail adds `padding-right`), and the host
  * keeps the attribute and width current across sidebar, rail, and window
  * resizes without React re-renders or layout oscillation (overhang shifts only
- * `[data-ws-brief]` inside the host, leaving `host` stationary).
+ * `[data-ws-enhanced-response]` inside the host, leaving `host` stationary).
  */
-export function useBriefOverhang(
+export function useEnhancedResponseOverhang(
   hostRef: RefObject<HTMLDivElement | null>,
   enabled: boolean,
 ): void {
@@ -61,20 +63,20 @@ export function useBriefOverhang(
     const host = hostRef.current;
     if (!host) return;
     const clear = () => {
-      host.removeAttribute("data-ws-brief-overhang");
-      host.style.removeProperty("--ws-brief-margin");
+      host.removeAttribute("data-ws-enhanced-overhang");
+      host.style.removeProperty("--ws-enhanced-margin");
     };
     if (!enabled) {
       clear();
       return;
     }
     const update = () => {
-      const marginPx = briefOverhangMarginPx(host);
+      const marginPx = enhancedResponseOverhangMarginPx(host);
       if (marginPx === null) {
         clear();
       } else {
-        host.setAttribute("data-ws-brief-overhang", "");
-        host.style.setProperty("--ws-brief-margin", `${marginPx}px`);
+        host.setAttribute("data-ws-enhanced-overhang", "");
+        host.style.setProperty("--ws-enhanced-margin", `${marginPx}px`);
       }
     };
     update();

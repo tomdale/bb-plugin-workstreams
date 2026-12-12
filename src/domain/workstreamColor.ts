@@ -207,12 +207,12 @@ export const WORKSTREAM_ACCENT_ROLES = [
   {
     variable: "--ws-accent",
     label: "Accent",
-    use: "Workstream names, brief headlines, and module headings",
+    use: "Workstream names, enhanced response headlines, and module headings",
   },
   {
     variable: "--ws-accent-muted",
     label: "Muted",
-    use: "Brief eyebrows, kickers, and quiet workstream metadata",
+    use: "Enhanced response eyebrows, kickers, and quiet workstream metadata",
   },
   {
     variable: "--ws-accent-rule",

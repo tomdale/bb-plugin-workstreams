@@ -3,17 +3,20 @@ import {
   allFindingItems,
   documentText,
   excerptCopyText,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   listItemParts,
   plainText,
-  type BriefDocument,
-  type BriefModule,
+  type EnhancedResponseDocument,
+  type EnhancedResponseModule,
   type FindingKind,
   type RichText,
 } from "../src/domain/postTurn/document.ts";
 import { gatewayKey } from "../src/server/inference/gateway.ts";
 import { presentOnHost } from "../src/server/inference/presentation/host.ts";
-import { briefCases, type BriefCase } from "./brief-cases.ts";
+import {
+  enhancedResponseCases,
+  type EnhancedResponseCase,
+} from "./enhanced-response-cases.ts";
 
 /**
  * Paid evaluation of enhanced response composition (`PRESENTATION_SYSTEM_PROMPT`,
@@ -28,7 +31,8 @@ const model = process.env.EVAL_MODEL ?? "openai/gpt-6-luna";
 const repetitions = Number(process.env.EVAL_REPETITIONS ?? 1);
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10)
   throw new Error("EVAL_REPETITIONS must be between 1 and 10");
-const outputPath = process.env.EVAL_OUTPUT ?? "/tmp/brief-eval.json";
+const outputPath =
+  process.env.EVAL_OUTPUT ?? "/tmp/enhanced-response-eval.json";
 
 const STATUS_ECHO_RE =
   /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
@@ -69,7 +73,7 @@ function richTextWithTargets(value: RichText): string {
     .join("");
 }
 
-function moduleVisibleText(mod: BriefModule): string {
+function moduleVisibleText(mod: EnhancedResponseModule): string {
   switch (mod.type) {
     case "excerpt":
       return excerptCopyText(mod);
@@ -136,8 +140,8 @@ function moduleVisibleText(mod: BriefModule): string {
   }
 }
 
-function checkBrief(
-  testCase: BriefCase,
+function checkEnhancedResponse(
+  testCase: EnhancedResponseCase,
   outcome: Awaited<ReturnType<typeof presentOnHost>>,
 ): string[] {
   const problems: string[] = [];
@@ -150,14 +154,17 @@ function checkBrief(
     return problems;
   }
 
-  if (outcome.kind !== "document" || !isBriefDocument(outcome.document)) {
+  if (
+    outcome.kind !== "document" ||
+    !isEnhancedResponseDocument(outcome.document)
+  ) {
     problems.push(
       `Expected a brief document, got "${outcome.kind}"${"reason" in outcome ? ` (${outcome.reason})` : ""}`,
     );
     return problems;
   }
 
-  const doc: BriefDocument = outcome.document;
+  const doc: EnhancedResponseDocument = outcome.document;
   const nonSlack = doc.modules.filter(
     (m) => m.type !== "slack" && m.type !== "pull_request",
   );
@@ -402,7 +409,7 @@ const runs: Array<{
 
 for (let rep = 1; rep <= repetitions; rep++) {
   const repResults = await Promise.all(
-    briefCases.map(async (testCase) => {
+    enhancedResponseCases.map(async (testCase) => {
       const t0 = Date.now();
       const outcome = await presentOnHost({
         model,
@@ -410,9 +417,10 @@ for (let rep = 1; rep <= repetitions; rep++) {
         signal: new AbortController().signal,
       });
       const durationMs = Date.now() - t0;
-      const problems = checkBrief(testCase, outcome);
+      const problems = checkEnhancedResponse(testCase, outcome);
       const modules =
-        outcome.kind === "document" && isBriefDocument(outcome.document)
+        outcome.kind === "document" &&
+        isEnhancedResponseDocument(outcome.document)
           ? outcome.document.modules.map((m) => {
               if (m.type === "excerpt") return `excerpt(${m.format ?? "code"})`;
               if (m.type === "caveat") return `caveat(${m.tone})`;

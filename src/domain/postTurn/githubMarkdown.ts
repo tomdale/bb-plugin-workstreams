@@ -6,7 +6,7 @@
  * nodes or Markdown, so untrusted PR descriptions can never inject markup or
  * non-HTTP(S) links.
  */
-import { BRIEF_LIMITS } from "./document.ts";
+import { ENHANCED_RESPONSE_LIMITS } from "./document.ts";
 
 export type GitHubInline =
   | { type: "text"; text: string }
@@ -72,12 +72,12 @@ export function formatPullRequestDate(
   const trimmed = raw.replace(DISALLOWED_CONTROL, "").trim();
   if (!trimmed) return undefined;
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T]|$)/.exec(trimmed);
-  if (!match) return trimmed.slice(0, BRIEF_LIMITS.prCreatedAt);
+  if (!match) return trimmed.slice(0, ENHANCED_RESPONSE_LIMITS.prCreatedAt);
   const year = Number(match[1]);
   const monthIdx = Number(match[2]) - 1;
   const day = Number(match[3]);
   if (monthIdx < 0 || monthIdx > 11 || day < 1 || day > 31)
-    return trimmed.slice(0, BRIEF_LIMITS.prCreatedAt);
+    return trimmed.slice(0, ENHANCED_RESPONSE_LIMITS.prCreatedAt);
   return `${MONTHS[monthIdx]} ${day}, ${year}`;
 }
 
@@ -87,7 +87,7 @@ export function formatPullRequestDate(
  */
 export function cleanPullRequestBody(
   raw: string | null | undefined,
-  maxChars: number = BRIEF_LIMITS.prBody,
+  maxChars: number = ENHANCED_RESPONSE_LIMITS.prBody,
 ): string | undefined {
   if (!raw) return undefined;
   let text = raw.replace(/\r\n?/g, "\n").replace(DISALLOWED_CONTROL, "");

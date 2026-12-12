@@ -319,29 +319,29 @@ exits nonzero when a production-reminder case fails.
 
 ## Enhanced responses
 
-`node eval/briefs.ts` evaluates `PRESENTATION_SYSTEM_PROMPT`, its JSON Schema,
-and the presentation normalizer through `presentOnHost` against synthetic turns
-in `eval/brief-cases.ts`. Cases cover single and multi-option message drafts for
-approval, a pull request review with blockers and a drafted reply, a proposed
-diff awaiting approval, an options comparison table, a shipped change with local
-checks, a read-only bug diagnosis with proposed fix alternatives, a fixed-defect
-postmortem, a watcher routing summary, a mixed pull request audit, a multi-part
-naming and behavior Q&A, and a no-op poll. Each case checks that the primary
-artifact appears at the top in an open module rather than under a disclosure,
-that copyable quote excerpts omit outer quotation marks and label prefixes, that
-proposed fix alternatives and Q&A specifics (trigger conditions, unaffected
-scope, and code or guideline references) appear in an open `rows` or
-`comparison` module on the surface, that passing checks sit below primary
-content, that historical checks on an already-merged pull request are omitted,
-that routine changes and watcher runs use `list` or `rows` with accurate finding
-labels instead of misusing `win` or `bug`, that findings do not echo unsent
-status already in the header, and that no-op polls return `none`. This small
-synthetic set checks structural rubric compliance and does not measure
-production quality.
+`node eval/enhanced-responses.ts` evaluates `PRESENTATION_SYSTEM_PROMPT`, its
+JSON Schema, and the presentation normalizer through `presentOnHost` against
+synthetic turns in `eval/enhanced-response-cases.ts`. Cases cover single and
+multi-option message drafts for approval, a pull request review with blockers
+and a drafted reply, a proposed diff awaiting approval, an options comparison
+table, a shipped change with local checks, a read-only bug diagnosis with
+proposed fix alternatives, a fixed-defect postmortem, a watcher routing summary,
+a mixed pull request audit, a multi-part naming and behavior Q&A, and a no-op
+poll. Each case checks that the primary artifact appears at the top in an open
+module rather than under a disclosure, that copyable quote excerpts omit outer
+quotation marks and label prefixes, that proposed fix alternatives and Q&A
+specifics (trigger conditions, unaffected scope, and code or guideline
+references) appear in an open `rows` or `comparison` module on the surface, that
+passing checks sit below primary content, that historical checks on an
+already-merged pull request are omitted, that routine changes and watcher runs
+use `list` or `rows` with accurate finding labels instead of misusing `win` or
+`bug`, that findings do not echo unsent status already in the header, and that
+no-op polls return `none`. This small synthetic set checks structural rubric
+compliance and does not measure production quality.
 
 - `EVAL_MODEL`: default `openai/gpt-6-luna`
 - `EVAL_REPETITIONS`: 1–10; default `1`
-- `EVAL_OUTPUT`: default `/tmp/brief-eval.json`
+- `EVAL_OUTPUT`: default `/tmp/enhanced-response-eval.json`
 
 The runner writes every generated enhanced response, module order, model call
 count, latency, and reported cost to the report and exits nonzero when any case

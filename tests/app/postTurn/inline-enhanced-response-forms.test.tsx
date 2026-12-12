@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { PostTurnDocuments } from "../../../src/app/postTurn/PostTurnDocuments.tsx";
 import { QuestionAnchor } from "../../../src/app/question/QuestionCard.tsx";
-import { resetActiveBriefsForTest } from "../../../src/app/postTurn/activeBriefs.ts";
-import { resetBriefFormStateForTest } from "../../../src/app/postTurn/briefFormState.ts";
+import { resetActiveEnhancedResponsesForTest } from "../../../src/app/postTurn/activeEnhancedResponses.ts";
+import { resetEnhancedResponseFormStateForTest } from "../../../src/app/postTurn/enhancedResponseFormState.ts";
 import { assistantMessageId } from "../../../src/domain/postTurn/message.ts";
 import type { InteractionPayload } from "../../../src/server/questions/contracts.ts";
 import type { PrApprovalPayload } from "../../../src/server/prApproval/contracts.ts";
@@ -35,15 +35,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  resetActiveBriefsForTest();
-  resetBriefFormStateForTest();
+  resetActiveEnhancedResponsesForTest();
+  resetEnhancedResponseFormStateForTest();
   document.body.innerHTML = "";
   sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
 const THREAD = "thr_inline";
-const BRIEF = {
+const ENHANCED_RESPONSE = {
   version: 2,
   kind: "brief",
   verdict: { headline: "Three trade-offs before implementation" },
@@ -165,7 +165,7 @@ describe("inline forms inside enhanced responses", () => {
                   name: "Workstreams",
                   color: { hue: 209, level: 0 },
                 },
-                document: BRIEF,
+                document: ENHANCED_RESPONSE,
                 outcome: null,
                 absorbedMessageIds: [preId],
               },
@@ -194,7 +194,7 @@ describe("inline forms inside enhanced responses", () => {
     });
     const finalRow = findRow(finalId);
     const preRow = findRow(preId);
-    expect(formRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    expect(formRegion.dataset.wsInlineFormPlacement).toBe("enhanced");
     // Rendered with the bordered question card treatment and inherits workstream accent tint.
     expect(formRegion.className).toContain("rounded-lg");
     expect(formRegion.className).toContain("border");
@@ -206,7 +206,7 @@ describe("inline forms inside enhanced responses", () => {
       document.querySelectorAll('[data-ws-inline-form="question"]'),
     ).toHaveLength(1);
     expect(
-      document.querySelector("[data-ws-brief-form-placeholder]"),
+      document.querySelector("[data-ws-enhanced-form-placeholder]"),
     ).toBeNull();
 
     // Absorbed pre-tool message row is hidden while the brief is active, and
@@ -254,7 +254,7 @@ describe("inline forms inside enhanced responses", () => {
               {
                 messageId: finalId,
                 workstream: null,
-                document: BRIEF,
+                document: ENHANCED_RESPONSE,
                 outcome: null,
               },
             ],
@@ -280,7 +280,7 @@ describe("inline forms inside enhanced responses", () => {
       return region!;
     });
     const prRow = findRow(finalId);
-    expect(prRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    expect(prRegion.dataset.wsInlineFormPlacement).toBe("enhanced");
     expect(prRow.contains(prRegion)).toBe(true);
   });
 
@@ -312,7 +312,7 @@ describe("inline forms inside enhanced responses", () => {
               {
                 messageId: finalId,
                 workstream: null,
-                document: BRIEF,
+                document: ENHANCED_RESPONSE,
                 outcome: null,
               },
             ],
@@ -346,7 +346,7 @@ describe("inline forms inside enhanced responses", () => {
       return region!;
     });
     const revRow = findRow(finalId);
-    expect(revRegion.dataset.wsInlineFormPlacement).toBe("brief");
+    expect(revRegion.dataset.wsInlineFormPlacement).toBe("enhanced");
     expect(revRow.contains(revRegion)).toBe(true);
   });
 
@@ -393,7 +393,7 @@ describe("inline forms inside enhanced responses", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(document.querySelector("[data-ws-inline-form]")).toBeNull();
     expect(
-      document.querySelector("[data-ws-brief-form-placeholder]"),
+      document.querySelector("[data-ws-enhanced-form-placeholder]"),
     ).toBeNull();
   });
 
@@ -439,7 +439,7 @@ describe("inline forms inside enhanced responses", () => {
     const column = slot.getByTestId("timeline-column");
     const placeholder = await waitFor(() => {
       const el = document.querySelector<HTMLElement>(
-        "[data-ws-brief-form-placeholder]",
+        "[data-ws-enhanced-form-placeholder]",
       );
       expect(el).not.toBeNull();
       return el!;
@@ -512,7 +512,7 @@ describe("inline forms inside enhanced responses", () => {
     expect(form.dataset.wsInlineFormPlacement).toBe("timeline");
     expect(column.contains(form)).toBe(true);
     expect(
-      document.querySelector("[data-ws-brief-form-placeholder]"),
+      document.querySelector("[data-ws-enhanced-form-placeholder]"),
     ).toBeNull();
   });
 
@@ -572,7 +572,7 @@ describe("inline forms inside enhanced responses", () => {
                   name: "Workstreams",
                   color: { hue: 245, level: 0 },
                 },
-                document: BRIEF,
+                document: ENHANCED_RESPONSE,
                 outcome: null,
               },
             ],
@@ -710,7 +710,7 @@ describe("inline forms inside enhanced responses", () => {
                 {
                   messageId: finalId,
                   workstream: null,
-                  document: BRIEF,
+                  document: ENHANCED_RESPONSE,
                   outcome: null,
                 },
               ],
@@ -878,7 +878,7 @@ describe("inline forms inside enhanced responses", () => {
                 {
                   messageId: finalId,
                   workstream: null,
-                  document: BRIEF,
+                  document: ENHANCED_RESPONSE,
                   outcome: null,
                 },
               ],

@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  createBriefMotion,
+  createEnhancedResponseMotion,
   planHandoff,
-} from "../../../src/app/postTurn/briefMotion.ts";
-import { clearAllBriefTurns } from "../../../src/app/postTurn/activeBriefs.ts";
+} from "../../../src/app/postTurn/enhancedResponseMotion.ts";
+import { clearAllEnhancedResponseTurns } from "../../../src/app/postTurn/activeEnhancedResponses.ts";
 
 const original = Object.getOwnPropertyDescriptor(Element.prototype, "animate");
 afterEach(() => {
   if (original) Object.defineProperty(Element.prototype, "animate", original);
   else Reflect.deleteProperty(Element.prototype, "animate");
-  clearAllBriefTurns();
+  clearAllEnhancedResponseTurns();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -48,12 +48,12 @@ function geometry(el: Element, top: number, height: number) {
 }
 function fixture({
   height = 100,
-  briefHeight = 160,
+  enhancedResponseHeight = 160,
   attached = false,
   absorbedHeight = 0,
   align = undefined as (() => void) | undefined,
 } = {}) {
-  document.body.innerHTML = `<div class="thread-scrollbar"><div ${attached ? "data-scroll-attached" : ""}><div data-absorbed></div><div data-row><div data-message-column></div><div data-ws-post-turn-anchor><div data-ws-post-turn><section data-ws-brief><header class="ws-brief-header"></header><main data-doc-brief-body></main></section><div><button data-ws-toggle-original></button></div></div></div></div></div><footer data-scroll-footer></footer></div>`;
+  document.body.innerHTML = `<div class="thread-scrollbar"><div ${attached ? "data-scroll-attached" : ""}><div data-absorbed></div><div data-row><div data-message-column></div><div data-ws-post-turn-anchor><div data-ws-post-turn><section data-ws-enhanced-response><header class="ws-enhanced-header"></header><main data-doc-enhanced-body></main></section><div><button data-ws-toggle-original></button></div></div></div></div></div><footer data-scroll-footer></footer></div>`;
   const get = (s: string) => document.querySelector<HTMLElement>(s)!;
   const row = get("[data-row]"),
     host = get("[data-message-column]"),
@@ -64,9 +64,9 @@ function fixture({
   geometry(get("footer"), 400, 200);
   geometry(row, absorbedHeight, height);
   geometry(host, absorbedHeight, height);
-  geometry(wrapper, 0, briefHeight);
+  geometry(wrapper, 0, enhancedResponseHeight);
   geometry(absorbed, 0, absorbedHeight);
-  const motion = createBriefMotion({
+  const motion = createEnhancedResponseMotion({
     row,
     host,
     anchor,
@@ -100,7 +100,7 @@ describe("Enhanced response motion", () => {
     expect(anchor.dataset.wsSwap).toBe("pending");
     expect(effects.map((e) => e.el)).toEqual([host]);
     expect(effects[0]!.timing).toMatchObject({
-      id: "ws-brief-swap",
+      id: "ws-enhanced-swap",
       duration: 110,
       fill: "forwards",
     });
@@ -114,7 +114,9 @@ describe("Enhanced response motion", () => {
     expect(ink.map((e) => e.timing.delay)).toEqual([0, 35, 35]);
     expect(
       ink.every(
-        (e) => !e.el.matches("[data-ws-brief]") && e.frames[0]?.opacity === 0,
+        (e) =>
+          !e.el.matches("[data-ws-enhanced-response]") &&
+          e.frames[0]?.opacity === 0,
       ),
     ).toBe(true);
     motion.dispose();
@@ -128,7 +130,7 @@ describe("Enhanced response motion", () => {
       const effects = recorder();
       const { motion, wrapper, host } = fixture({
         height: 80,
-        briefHeight: 4000,
+        enhancedResponseHeight: 4000,
         attached,
       });
       // An attached pane pins both the response and the brief to its footer.
@@ -159,7 +161,7 @@ describe("Enhanced response motion", () => {
     });
     const { motion, host, anchor, wrapper } = fixture({ align });
     const card = document.createElement("div");
-    card.dataset.wsBriefRecap = "turn";
+    card.dataset.wsEnhancedRecap = "turn";
     card.dataset.wsRecapThread = "thread";
     document.querySelector("footer")!.append(card);
     motion.mount();
@@ -179,7 +181,7 @@ describe("Enhanced response motion", () => {
       const effects = recorder();
       const { motion, absorbed, wrapper } = fixture({
         height: 650,
-        briefHeight: 180,
+        enhancedResponseHeight: 180,
         attached,
         absorbedHeight: 100,
       });
@@ -238,7 +240,7 @@ describe("Enhanced response motion", () => {
     const effects = recorder();
     const { motion, absorbed } = fixture({
       height: 400,
-      briefHeight: 100,
+      enhancedResponseHeight: 100,
       absorbedHeight: 80,
     });
     motion.mount();

@@ -131,7 +131,7 @@ function RowsSpecimen() {
           >
             <Stack gap="micro">
               <span className="ws-t-body font-medium">
-                Shared 16px leading track across briefs and checks
+                Shared 16px leading track across enhanced responses and checks
               </span>
               <span className="ws-t-detail text-muted-foreground">
                 Steps to 18px automatically on coarse-pointer phone views

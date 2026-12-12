@@ -51,7 +51,7 @@ function server() {
       recaps: {},
       pullRequestWatches: [],
       dismissedRecaps: [],
-      briefRecaps: [],
+      enhancedResponseRecaps: [],
       pendingQuestions: [],
       pendingQuestionKinds: {},
       pendingQuestionPrompts: {},
@@ -69,10 +69,14 @@ function server() {
     } as Required<
       Omit<
         ServerState,
-        "ready" | "loaded" | "tree" | "dismissedRecaps" | "briefRecaps"
+        | "ready"
+        | "loaded"
+        | "tree"
+        | "dismissedRecaps"
+        | "enhancedResponseRecaps"
       >
     > &
-      Pick<ServerState, "dismissedRecaps" | "briefRecaps"> & {
+      Pick<ServerState, "dismissedRecaps" | "enhancedResponseRecaps"> & {
         tree: NonNullable<ServerState["tree"]>;
       },
   };

@@ -1,6 +1,6 @@
 /**
  * Interactive thread reference chip shared across enhanced responses, Recap cards,
- * Activity entries, and model call details. Matches `.ws-brief-pr-chip`'s
+ * Activity entries, and model call details. Matches `.ws-enhanced-pr-chip`'s
  * borderless 5px chip geometry, subtle status-color wash, and two-band hover
  * popover (`ThreadPopover`).
  */

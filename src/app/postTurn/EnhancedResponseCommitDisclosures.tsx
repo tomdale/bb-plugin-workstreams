@@ -1,7 +1,7 @@
 /**
  * Hydrates collapsed inline commit disclosures inside enhanced responses from local
  * git (`commitMetadata` + lazy `bb--git` patches) or GitHub (`gh` CLI
- * fallback), matching `BriefFileDiffs`'s quiet disclosure toggle and
+ * fallback), matching `EnhancedResponseFileDiffs`'s quiet disclosure toggle and
  * syntax-highlighted `UnifiedPatchView` without sending commit metadata or
  * diffs through the presentation model.
  */
@@ -19,7 +19,7 @@ import {
 } from "../../domain/commit.ts";
 import {
   shortDiffFileLabels,
-  type BriefCommitRef,
+  type EnhancedResponseCommitRef,
 } from "../../domain/postTurn/fileDiffs.ts";
 import { useClock } from "../clock.ts";
 import { writeClipboard } from "../clipboard.ts";
@@ -40,7 +40,7 @@ import {
 import { Hint } from "../Hint.tsx";
 import type { CommitOpener, CommitUrlOpener } from "../recap/Sha.tsx";
 import { GIT_COMMIT_ICON } from "../workstream-icon.ts";
-import { UnifiedPatchView } from "./BriefFileDiffs.tsx";
+import { UnifiedPatchView } from "./EnhancedResponseFileDiffs.tsx";
 
 const MAX_DISPLAY_FILES = 25;
 
@@ -502,7 +502,7 @@ function InlineCommitDisclosure({
   openCommit,
   openUrl,
 }: {
-  commitRef: BriefCommitRef;
+  commitRef: EnhancedResponseCommitRef;
   environmentId: string | null;
   threadId: string | null;
   openCommit: CommitOpener | null;
@@ -526,7 +526,7 @@ function InlineCommitDisclosure({
     >
       <DisclosureTrigger
         data-ws-inline-commit-toggle=""
-        className="ws-brief-disclosure inline-flex max-w-full items-center gap-1.5 rounded py-0.5 pr-1.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground"
+        className="ws-enhanced-disclosure inline-flex max-w-full items-center gap-1.5 rounded py-0.5 pr-1.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground"
       >
         <Icon
           name={GIT_COMMIT_ICON}
@@ -580,14 +580,14 @@ function InlineCommitDisclosure({
  * Renders one collapsed git-hydrated commit disclosure per commit reference
  * that resolves in local git or GitHub. Renders nothing when none resolve.
  */
-export function BriefCommitDisclosures({
+export function EnhancedResponseCommitDisclosures({
   commits,
   environmentId,
   threadId,
   openCommit,
   openUrl,
 }: {
-  commits: readonly BriefCommitRef[];
+  commits: readonly EnhancedResponseCommitRef[];
   environmentId: string | null;
   threadId: string | null;
   openCommit: CommitOpener | null;

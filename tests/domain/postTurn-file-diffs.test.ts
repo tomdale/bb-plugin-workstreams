@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
+import type { EnhancedResponseDocument } from "../../src/domain/postTurn/document.ts";
 import {
-  extractBriefCommitPlacement,
-  extractBriefDiffContext,
+  extractEnhancedResponseCommitPlacement,
+  extractEnhancedResponseDiffContext,
   extractRawRichTextFileRefs,
   extractRichTextCommitShas,
   extractRichTextFileRefs,
@@ -16,9 +16,9 @@ describe("normalizeWorkspaceFilePath", () => {
     expect(normalizeWorkspaceFilePath("./src/server/prompt.ts#L10-L20")).toBe(
       "src/server/prompt.ts",
     );
-    expect(normalizeWorkspaceFilePath("eval/brief-cases.ts:815")).toBe(
-      "eval/brief-cases.ts",
-    );
+    expect(
+      normalizeWorkspaceFilePath("eval/enhanced-response-cases.ts:815"),
+    ).toBe("eval/enhanced-response-cases.ts");
   });
 
   it("strips workspaceRoot from absolute paths and rejects external paths", () => {
@@ -55,7 +55,7 @@ describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
         line: 80,
       },
       " and ",
-      { code: "eval/brief-cases.ts:820" },
+      { code: "eval/enhanced-response-cases.ts:820" },
       " and ",
       { code: "src/server/inference/presentation/prompt.ts" },
       " and ",
@@ -63,11 +63,11 @@ describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
     ];
     expect(extractRawRichTextFileRefs([rich])).toEqual([
       "src/server/inference/presentation/prompt.ts",
-      "eval/brief-cases.ts",
+      "eval/enhanced-response-cases.ts",
     ]);
     expect(extractRichTextFileRefs([rich])).toEqual([
       "src/server/inference/presentation/prompt.ts",
-      "eval/brief-cases.ts",
+      "eval/enhanced-response-cases.ts",
     ]);
   });
 
@@ -90,9 +90,9 @@ describe("extractRichTextFileRefs and extractRichTextCommitShas", () => {
   });
 });
 
-describe("extractBriefDiffContext", () => {
+describe("extractEnhancedResponseDiffContext", () => {
   it("collects commit SHAs across the brief and file references from rows and list", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -123,18 +123,22 @@ describe("extractBriefDiffContext", () => {
           ordered: false,
           items: [
             {
-              text: ["Added case in ", { code: "eval/brief-cases.ts" }, "."],
+              text: [
+                "Added case in ",
+                { code: "eval/enhanced-response-cases.ts" },
+                ".",
+              ],
             },
           ],
         },
       ],
     };
 
-    expect(extractBriefDiffContext(brief)).toEqual({
+    expect(extractEnhancedResponseDiffContext(brief)).toEqual({
       commitShas: ["b66a2cde", "64e2b367"],
       referencedFiles: [
         "src/server/inference/presentation/prompt.ts",
-        "eval/brief-cases.ts",
+        "eval/enhanced-response-cases.ts",
       ],
     });
   });
@@ -145,7 +149,7 @@ describe("shortDiffFileLabels", () => {
     const labels = shortDiffFileLabels([
       "src/server/inference/presentation/prompt.ts",
       "src/server/inference/classify/prompt.ts",
-      "eval/brief-cases.ts",
+      "eval/enhanced-response-cases.ts",
     ]);
     expect(labels.get("src/server/inference/presentation/prompt.ts")).toBe(
       "presentation/prompt.ts",
@@ -153,7 +157,9 @@ describe("shortDiffFileLabels", () => {
     expect(labels.get("src/server/inference/classify/prompt.ts")).toBe(
       "classify/prompt.ts",
     );
-    expect(labels.get("eval/brief-cases.ts")).toBe("brief-cases.ts");
+    expect(labels.get("eval/enhanced-response-cases.ts")).toBe(
+      "enhanced-response-cases.ts",
+    );
   });
 });
 
@@ -170,7 +176,7 @@ describe("firstFileMentionIndices", () => {
       "See ",
       { file: "src/prompt.ts#L80", label: "prompt.ts:80" },
       " and ",
-      { code: "eval/brief-cases.ts" },
+      { code: "eval/enhanced-response-cases.ts" },
       ".",
     ];
     const [textSet, detailSet] = firstFileMentionIndices([text, detail]);
@@ -179,12 +185,12 @@ describe("firstFileMentionIndices", () => {
   });
 });
 
-describe("extractBriefCommitPlacement", () => {
+describe("extractEnhancedResponseCommitPlacement", () => {
   it("deduplicates prefix-matching SHAs, preserves GitHub URLs, and places row vs trailing commits", () => {
     const fullSha = "a314086088e180a4078784ee25b912d7c525f2f6";
     const ghUrl = `https://github.com/tomdale/bb-plugin-workstreams/commit/${fullSha}`;
     const otherUrl = "https://github.com/acme/web/commit/4d5e6f7a9999";
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Landed a3140860 on main" },
@@ -211,7 +217,7 @@ describe("extractBriefCommitPlacement", () => {
       ],
     };
 
-    const placement = extractBriefCommitPlacement(brief);
+    const placement = extractEnhancedResponseCommitPlacement(brief);
     expect(placement.byItem.get("modules[0].items[0]")).toEqual([
       {
         sha: fullSha,
@@ -231,7 +237,7 @@ describe("extractBriefCommitPlacement", () => {
   });
 
   it("extracts referenced files and commit placements from prose paragraphs and lists", () => {
-    const doc: BriefDocument = {
+    const doc: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Consolidated webhook verification" },
@@ -265,14 +271,14 @@ describe("extractBriefCommitPlacement", () => {
       ],
     };
 
-    const ctx = extractBriefDiffContext(doc, "/repo");
+    const ctx = extractEnhancedResponseDiffContext(doc, "/repo");
     expect(ctx.commitShas).toEqual(["1a2b3c4d", "5e6f7a8b"]);
     expect(ctx.referencedFiles).toEqual([
       "src/webhooks/verify.ts",
       "src/routes/replay.ts",
     ]);
 
-    const placement = extractBriefCommitPlacement(doc);
+    const placement = extractEnhancedResponseCommitPlacement(doc);
     expect(placement.byItem.get("modules[0].blocks[0]")).toEqual([
       { sha: "1a2b3c4d" },
     ]);

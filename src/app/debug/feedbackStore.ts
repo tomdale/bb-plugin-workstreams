@@ -75,7 +75,10 @@ export function collectClientContext(): FeedbackClientContext {
       '[data-ws-recap-card], .ws-recap-card, [data-ws-composer-crown], [aria-label="Latest recap"]',
     ],
     ["reply-block", "[data-ws-reply-block], .ws-reply-block"],
-    ["post-turn-brief", "[data-ws-post-turn-brief], [data-ws-document]"],
+    [
+      "post-turn-enhanced-response",
+      "[data-ws-post-turn-enhanced-response], [data-ws-document]",
+    ],
     ["question-card", "[data-ws-question-card]"],
     ["pr-approval-card", "[data-ws-pr-approval]"],
     ["pr-review-card", "[data-ws-pr-review]"],

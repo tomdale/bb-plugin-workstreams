@@ -10,15 +10,15 @@ import {
 } from "../commitHash.ts";
 import {
   allFindingItems,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   listItemParts,
-  type BriefModule,
+  type EnhancedResponseModule,
   type EnhancedDocument,
   type RichText,
 } from "./document.ts";
 
 /** Maximum distinct commit SHAs queried per brief for inline file diffs. */
-export const MAX_BRIEF_DIFF_COMMITS = 3;
+export const MAX_ENHANCED_RESPONSE_DIFF_COMMITS = 3;
 
 const LINE_SUFFIX = /(?:#L\d+(?:-L?\d+)?|:\d+(?:-\d+)?)$/;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
@@ -216,7 +216,11 @@ export function extractRichTextCommitShas(
   return out;
 }
 
-function visitModuleShas(mod: BriefModule, out: string[], seen: Set<string>) {
+function visitModuleShas(
+  mod: EnhancedResponseModule,
+  out: string[],
+  seen: Set<string>,
+) {
   switch (mod.type) {
     case "prose":
       visitRichTextShas(mod.title, out, seen);
@@ -334,8 +338,8 @@ function visitModuleShas(mod: BriefModule, out: string[], seen: Set<string>) {
   }
 }
 
-export type BriefDiffContext = {
-  /** Up to `MAX_BRIEF_DIFF_COMMITS` commit SHAs cited anywhere in the brief. */
+export type EnhancedResponseDiffContext = {
+  /** Up to `MAX_ENHANCED_RESPONSE_DIFF_COMMITS` commit SHAs cited anywhere in the brief. */
   commitShas: string[];
   /** Workspace-relative file paths referenced inside `rows` or `list` items. */
   referencedFiles: string[];
@@ -345,11 +349,11 @@ export type BriefDiffContext = {
  * Scans a document once to find commit SHAs and row/list file references
  * eligible for collapsed `bb--git` inline diffs.
  */
-export function extractBriefDiffContext(
+export function extractEnhancedResponseDiffContext(
   document: EnhancedDocument,
   workspaceRoot?: string | null,
-): BriefDiffContext {
-  if (!isBriefDocument(document)) {
+): EnhancedResponseDiffContext {
+  if (!isEnhancedResponseDocument(document)) {
     return { commitShas: [], referencedFiles: [] };
   }
   const commitShas: string[] = [];
@@ -439,7 +443,7 @@ export function extractBriefDiffContext(
   }
 
   return {
-    commitShas: commitShas.slice(0, MAX_BRIEF_DIFF_COMMITS),
+    commitShas: commitShas.slice(0, MAX_ENHANCED_RESPONSE_DIFF_COMMITS),
     referencedFiles,
   };
 }
@@ -486,14 +490,14 @@ export function shortDiffFileLabels(
 }
 
 /** A commit reference discovered in an enhanced response, carrying any GitHub URL it came from. */
-export type BriefCommitRef = {
+export type EnhancedResponseCommitRef = {
   readonly sha: string;
   readonly url?: string;
   readonly repository?: string;
 };
 
 /** Maximum distinct commits hydrated into inline disclosures per enhanced response. */
-export const MAX_BRIEF_COMMIT_DISCLOSURES = 3;
+export const MAX_ENHANCED_RESPONSE_COMMIT_DISCLOSURES = 3;
 /** Maximum commit disclosures attached under a single row or list item. */
 export const MAX_ROW_COMMIT_DISCLOSURES = 2;
 
@@ -505,8 +509,8 @@ function sameCommitSha(a: string, b: string): boolean {
 }
 
 function upsertCommitRef(
-  list: BriefCommitRef[],
-  incoming: BriefCommitRef,
+  list: EnhancedResponseCommitRef[],
+  incoming: EnhancedResponseCommitRef,
 ): void {
   const sha = incoming.sha.trim().toLowerCase();
   if (!sha) return;
@@ -529,7 +533,10 @@ function upsertCommitRef(
   };
 }
 
-function scanPlainTextCommitRefs(text: string, out: BriefCommitRef[]): void {
+function scanPlainTextCommitRefs(
+  text: string,
+  out: EnhancedResponseCommitRef[],
+): void {
   for (const match of text.matchAll(BARE_URL_IN_TEXT)) {
     const clean = match[0].replace(TRAILING_URL_PUNCT, "");
     const commit = parseGitHubCommitUrl(clean);
@@ -550,7 +557,7 @@ function scanPlainTextCommitRefs(text: string, out: BriefCommitRef[]): void {
 
 function visitRichTextCommitRefs(
   value: RichText | undefined,
-  out: BriefCommitRef[],
+  out: EnhancedResponseCommitRef[],
 ): void {
   if (!value) return;
   if (typeof value === "string") {
@@ -587,22 +594,25 @@ function visitRichTextCommitRefs(
  */
 export function extractRichTextCommitRefs(
   values: readonly (RichText | undefined)[],
-): BriefCommitRef[] {
-  const out: BriefCommitRef[] = [];
+): EnhancedResponseCommitRef[] {
+  const out: EnhancedResponseCommitRef[] = [];
   for (const value of values) visitRichTextCommitRefs(value, out);
   return out;
 }
 
-export type BriefCommitPlacement = {
+export type EnhancedResponseCommitPlacement = {
   /** Keyed by `${blockOrModulePath}.items[${itemIndex}]` for `rows` and `list` items. */
-  readonly byItem: ReadonlyMap<string, readonly BriefCommitRef[]>;
+  readonly byItem: ReadonlyMap<string, readonly EnhancedResponseCommitRef[]>;
   /** Cited commits not placed under any `rows` or `list` item. */
-  readonly trailing: readonly BriefCommitRef[];
-  /** All placed commits across the brief (capped at `MAX_BRIEF_COMMIT_DISCLOSURES`). */
-  readonly all: readonly BriefCommitRef[];
+  readonly trailing: readonly EnhancedResponseCommitRef[];
+  /** All placed commits across the brief (capped at `MAX_ENHANCED_RESPONSE_COMMIT_DISCLOSURES`). */
+  readonly all: readonly EnhancedResponseCommitRef[];
 };
 
-function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
+function visitModuleCommitRefs(
+  mod: EnhancedResponseModule,
+  out: EnhancedResponseCommitRef[],
+): void {
   switch (mod.type) {
     case "prose":
       visitRichTextCommitRefs(mod.title, out);
@@ -733,13 +743,16 @@ function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
  * cites it, or in `trailing` if cited only in the header, artifacts, links, or
  * other modules.
  */
-export function extractBriefCommitPlacement(
+export function extractEnhancedResponseCommitPlacement(
   document: EnhancedDocument,
-): BriefCommitPlacement {
-  const merged: BriefCommitRef[] = [];
-  const itemCandidates: Array<{ key: string; refs: BriefCommitRef[] }> = [];
+): EnhancedResponseCommitPlacement {
+  const merged: EnhancedResponseCommitRef[] = [];
+  const itemCandidates: Array<{
+    key: string;
+    refs: EnhancedResponseCommitRef[];
+  }> = [];
 
-  if (isBriefDocument(document)) {
+  if (isEnhancedResponseDocument(document)) {
     visitRichTextCommitRefs(document.verdict?.headline, merged);
     visitRichTextCommitRefs(document.lead, merged);
     for (const point of document.leadPoints ?? []) {
@@ -904,21 +917,21 @@ export function extractBriefCommitPlacement(
     visitBlocks(document.blocks, "blocks");
   }
 
-  const canonicalOf = (sha: string): BriefCommitRef | undefined =>
+  const canonicalOf = (sha: string): EnhancedResponseCommitRef | undefined =>
     merged.find((entry) => sameCommitSha(entry.sha, sha));
 
-  const byItem = new Map<string, BriefCommitRef[]>();
-  const placed: BriefCommitRef[] = [];
+  const byItem = new Map<string, EnhancedResponseCommitRef[]>();
+  const placed: EnhancedResponseCommitRef[] = [];
   const isPlaced = (sha: string) =>
     placed.some((entry) => sameCommitSha(entry.sha, sha));
 
   for (const candidate of itemCandidates) {
-    if (placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES) break;
-    const itemRefs: BriefCommitRef[] = [];
+    if (placed.length >= MAX_ENHANCED_RESPONSE_COMMIT_DISCLOSURES) break;
+    const itemRefs: EnhancedResponseCommitRef[] = [];
     for (const ref of candidate.refs) {
       if (
         itemRefs.length >= MAX_ROW_COMMIT_DISCLOSURES ||
-        placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES
+        placed.length >= MAX_ENHANCED_RESPONSE_COMMIT_DISCLOSURES
       ) {
         break;
       }
@@ -930,9 +943,9 @@ export function extractBriefCommitPlacement(
     if (itemRefs.length > 0) byItem.set(candidate.key, itemRefs);
   }
 
-  const trailing: BriefCommitRef[] = [];
+  const trailing: EnhancedResponseCommitRef[] = [];
   for (const ref of merged) {
-    if (placed.length >= MAX_BRIEF_COMMIT_DISCLOSURES) break;
+    if (placed.length >= MAX_ENHANCED_RESPONSE_COMMIT_DISCLOSURES) break;
     if (isPlaced(ref.sha)) continue;
     placed.push(ref);
     trailing.push(ref);

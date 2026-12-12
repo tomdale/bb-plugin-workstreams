@@ -62,7 +62,7 @@ export type ServerState = {
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps?: string[];
   /** Ids of the recaps above whose turn has a stored enhanced response. */
-  briefRecaps?: string[];
+  enhancedResponseRecaps?: string[];
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions?: string[];
   /** Card kind for each thread with an open durable card. */

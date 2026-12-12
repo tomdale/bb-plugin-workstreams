@@ -1,6 +1,6 @@
 /**
  * Shared hover / focus popover for tracked pull requests across sidebar thread
- * row badges, thread composer chips, brief PR chips, the Info tab row, and
+ * row badges, thread composer chips, enhanced response PR chips, the Info tab row, and
  * Overview links.
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored

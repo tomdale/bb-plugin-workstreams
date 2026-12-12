@@ -23,7 +23,7 @@ import {
 import {
   documentWorkstreamSchema,
   presentationInteractiveFormSchema,
-  presentationPriorBriefSchema,
+  presentationPriorEnhancedResponseSchema,
   presentationPullRequestSchema,
   presentationRecapSchema,
 } from "../../domain/postTurn/message.ts";
@@ -230,9 +230,9 @@ export const hostContract = defineRpcContract({
           .array(z.string().max(PRESENTATION_LIMITS.recentRequestChars))
           .max(PRESENTATION_LIMITS.recentRequests)
           .optional(),
-        priorBriefs: z
-          .array(presentationPriorBriefSchema)
-          .max(PRESENTATION_LIMITS.priorBriefs)
+        priorEnhancedResponses: z
+          .array(presentationPriorEnhancedResponseSchema)
+          .max(PRESENTATION_LIMITS.priorEnhancedResponses)
           .optional(),
         pullRequests: z
           .array(presentationPullRequestSchema)

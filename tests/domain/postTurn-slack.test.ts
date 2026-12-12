@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   validateDocument,
-  type BriefDocument,
+  type EnhancedResponseDocument,
 } from "../../src/domain/postTurn/document.ts";
 import {
   parseSlackMrkdwn,
@@ -285,15 +285,17 @@ describe("parseSlackTrigger", () => {
     expect(parseSlackTrigger("Review PR #42 please.")).toBeNull();
     expect(parseSlackTrigger(null)).toBeNull();
 
-    const longBody = "a".repeat(BRIEF_LIMITS.slackMessageText + 400);
+    const longBody = "a".repeat(
+      ENHANCED_RESPONSE_LIMITS.slackMessageText + 400,
+    );
     const mod = parseSlackTrigger(
       `<untrusted_slack_dm>\nMessage 1 | From: Jordan Park\n${longBody}\n</untrusted_slack_dm>`,
     );
     expect(mod).not.toBeNull();
     expect(mod!.messages[0]!.text.length).toBeLessThanOrEqual(
-      BRIEF_LIMITS.slackMessageText,
+      ENHANCED_RESPONSE_LIMITS.slackMessageText,
     );
-    const doc: BriefDocument = {
+    const doc: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [mod!],
@@ -311,7 +313,7 @@ describe("prependSlackTrigger", () => {
   };
 
   it("prepends at index 0 and replaces any model-emitted slack module", () => {
-    const doc: BriefDocument = {
+    const doc: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       modules: [
@@ -330,27 +332,39 @@ describe("prependSlackTrigger", () => {
         },
       ],
     };
-    const merged = prependSlackTrigger(doc, trigger) as BriefDocument;
+    const merged = prependSlackTrigger(
+      doc,
+      trigger,
+    ) as EnhancedResponseDocument;
     expect(merged.modules).toEqual([trigger, doc.modules[1]]);
   });
 
-  it("trims trailing secondary modules when already at BRIEF_LIMITS.modules", () => {
-    const modules = Array.from({ length: BRIEF_LIMITS.modules }, (_, i) =>
-      i === BRIEF_LIMITS.modules - 1
-        ? { type: "discussion" as const, paragraphs: ["Extra nuance."] }
-        : {
-            type: "findings" as const,
-            sections: [
-              {
-                title: `Group ${i}`,
-                items: [{ kind: "note" as const, summary: `Item ${i}.` }],
-              },
-            ],
-          },
+  it("trims trailing secondary modules when already at ENHANCED_RESPONSE_LIMITS.modules", () => {
+    const modules = Array.from(
+      { length: ENHANCED_RESPONSE_LIMITS.modules },
+      (_, i) =>
+        i === ENHANCED_RESPONSE_LIMITS.modules - 1
+          ? { type: "discussion" as const, paragraphs: ["Extra nuance."] }
+          : {
+              type: "findings" as const,
+              sections: [
+                {
+                  title: `Group ${i}`,
+                  items: [{ kind: "note" as const, summary: `Item ${i}.` }],
+                },
+              ],
+            },
     );
-    const doc: BriefDocument = { version: 2, kind: "brief", modules };
-    const merged = prependSlackTrigger(doc, trigger) as BriefDocument;
-    expect(merged.modules).toHaveLength(BRIEF_LIMITS.modules);
+    const doc: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      modules,
+    };
+    const merged = prependSlackTrigger(
+      doc,
+      trigger,
+    ) as EnhancedResponseDocument;
+    expect(merged.modules).toHaveLength(ENHANCED_RESPONSE_LIMITS.modules);
     expect(merged.modules[0]).toEqual(trigger);
     expect(merged.modules.some((m) => m.type === "discussion")).toBe(false);
   });

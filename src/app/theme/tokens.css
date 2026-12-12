@@ -251,7 +251,7 @@
   /* Enhanced response interactive disclosure row hover tint: lighter than
      --state-hover (calibrated for compact buttons) for wide editorial rows
      and disclosure summaries between hairline dividers. */
-  --ws-brief-row-hover: color-mix(
+  --ws-enhanced-row-hover: color-mix(
     in oklab,
     var(--foreground) 3.5%,
     transparent
@@ -352,22 +352,22 @@
   --ws-track-kv-gap: var(--ws-space-4);
   --ws-track-kv-indent: var(--ws-space-4);
   --ws-track-kv-label-max: 6.5rem;
-  --ws-brief-margin: 8rem;
-  --ws-brief-gap: var(--ws-track-kv-gap);
-  --ws-brief-axis: calc(var(--ws-brief-margin) + var(--ws-brief-gap));
+  --ws-enhanced-margin: 8rem;
+  --ws-enhanced-gap: var(--ws-track-kv-gap);
+  --ws-enhanced-axis: calc(var(--ws-enhanced-margin) + var(--ws-enhanced-gap));
   --ws-hit-control: 1.75rem;
 
   /* Softened enhanced response semantic finding label tones (light theme). */
-  --ws-brief-tone-failed: oklch(
+  --ws-enhanced-tone-failed: oklch(
     from var(--ws-failed-text) calc(l - 0.01) calc(c * 0.62) h
   );
-  --ws-brief-tone-risk: oklch(
+  --ws-enhanced-tone-risk: oklch(
     from var(--ws-needs-input-text) calc(l - 0.02) calc(c * 0.56) h
   );
-  --ws-brief-tone-info: oklch(
+  --ws-enhanced-tone-info: oklch(
     from var(--ws-info-text) calc(l - 0.01) calc(c * 0.58) h
   );
-  --ws-brief-tone-complete: oklch(
+  --ws-enhanced-tone-complete: oklch(
     from var(--ws-complete-text) calc(l - 0.01) calc(c * 0.56) h
   );
 
@@ -484,19 +484,23 @@
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 7%, transparent);
   --ws-gh-check-done: #3fb950;
 
-  --ws-brief-row-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --ws-enhanced-row-hover: color-mix(
+    in oklab,
+    var(--foreground) 5%,
+    transparent
+  );
 
   /* Softened enhanced response semantic finding label tones (dark theme). */
-  --ws-brief-tone-failed: oklch(
+  --ws-enhanced-tone-failed: oklch(
     from var(--ws-failed-text) calc(l - 0.02) calc(c * 0.6) h
   );
-  --ws-brief-tone-risk: oklch(
+  --ws-enhanced-tone-risk: oklch(
     from var(--ws-needs-input-text) calc(l - 0.11) calc(c * 0.5) h
   );
-  --ws-brief-tone-info: oklch(
+  --ws-enhanced-tone-info: oklch(
     from var(--ws-info-text) calc(l - 0.04) calc(c * 0.6) h
   );
-  --ws-brief-tone-complete: oklch(
+  --ws-enhanced-tone-complete: oklch(
     from var(--ws-complete-text) calc(l - 0.06) calc(c * 0.5) h
   );
 }

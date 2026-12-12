@@ -21,7 +21,7 @@ import { Icon } from "@/components/ui/icon";
 import { splitUnifiedDiff } from "../../domain/commit.ts";
 import type { EnhancedDocument } from "../../domain/postTurn/document.ts";
 import {
-  extractBriefDiffContext,
+  extractEnhancedResponseDiffContext,
   normalizeWorkspaceFilePath,
 } from "../../domain/postTurn/fileDiffs.ts";
 import {
@@ -115,7 +115,7 @@ type TargetIndex = {
   byPath: Map<string, IndexedFileDiff>;
 };
 
-export type BriefFileDiffResolver = (
+export type EnhancedResponseFileDiffResolver = (
   path: string,
   rowCommitShas: readonly string[],
 ) => IndexedFileDiff | null;
@@ -172,15 +172,16 @@ function shaMatches(a: string, b: string): boolean {
  * Queries `bb--git` for changed files referenced by an enhanced response and returns a
  * resolver for matching per-row file references, or null when no diffs apply.
  */
-export function useBriefFileDiffs(options: {
+export function useEnhancedResponseFileDiffs(options: {
   document: EnhancedDocument;
   environmentId: string | null;
   workspaceRoot: string | null;
-  isLatestBrief: boolean;
-}): BriefFileDiffResolver | null {
-  const { document, environmentId, workspaceRoot, isLatestBrief } = options;
+  isLatestEnhancedResponse: boolean;
+}): EnhancedResponseFileDiffResolver | null {
+  const { document, environmentId, workspaceRoot, isLatestEnhancedResponse } =
+    options;
   const context = useMemo(
-    () => extractBriefDiffContext(document, workspaceRoot),
+    () => extractEnhancedResponseDiffContext(document, workspaceRoot),
     [document, workspaceRoot],
   );
   const active = Boolean(environmentId && context.referencedFiles.length > 0);
@@ -243,7 +244,7 @@ export function useBriefFileDiffs(options: {
     (Boolean(sha2) && commit2.isLoading);
 
   const hasUnmatchedReferencedFile = useMemo(() => {
-    if (!active || !isLatestBrief || commitsPending) return false;
+    if (!active || !isLatestEnhancedResponse || commitsPending) return false;
     if (context.commitShas.length === 0) return true;
     return context.referencedFiles.some(
       (filePath) => !commitIndices.some((idx) => idx.byPath.has(filePath)),
@@ -254,7 +255,7 @@ export function useBriefFileDiffs(options: {
     commitIndices,
     context.commitShas.length,
     context.referencedFiles,
-    isLatestBrief,
+    isLatestEnhancedResponse,
   ]);
 
   const uncommitted = experimental_useRpcQuery({
@@ -274,7 +275,7 @@ export function useBriefFileDiffs(options: {
     [uncommitted.data],
   );
 
-  return useMemo<BriefFileDiffResolver | null>(() => {
+  return useMemo<EnhancedResponseFileDiffResolver | null>(() => {
     if (!active) return null;
     if (commitIndices.length === 0 && !uncommittedIndex?.byPath.size) {
       return null;
@@ -297,12 +298,18 @@ export function useBriefFileDiffs(options: {
         const hit = idx.byPath.get(normalized);
         if (hit) return hit;
       }
-      if (isLatestBrief && uncommittedIndex) {
+      if (isLatestEnhancedResponse && uncommittedIndex) {
         return uncommittedIndex.byPath.get(normalized) ?? null;
       }
       return null;
     };
-  }, [active, commitIndices, isLatestBrief, uncommittedIndex, workspaceRoot]);
+  }, [
+    active,
+    commitIndices,
+    isLatestEnhancedResponse,
+    uncommittedIndex,
+    workspaceRoot,
+  ]);
 }
 
 export function UnifiedPatchView({
@@ -560,7 +567,7 @@ function InlineFileDiffPanel({
  * enhanced response `rows` or `list` item, and draws any expanded patch panels
  * directly beneath that item.
  */
-export function BriefRowDiffScope({
+export function EnhancedResponseRowDiffScope({
   files,
   commitShas,
   resolve,
@@ -571,7 +578,7 @@ export function BriefRowDiffScope({
 }: {
   files: readonly string[];
   commitShas: readonly string[];
-  resolve: BriefFileDiffResolver;
+  resolve: EnhancedResponseFileDiffResolver;
   environmentId: string;
   threadId: string;
   openCommit: CommitOpener | null;

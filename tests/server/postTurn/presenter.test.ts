@@ -13,7 +13,7 @@ import {
   type ComposeResult,
 } from "../../../src/server/postTurn/presenter.ts";
 import type { Recap } from "../../../src/domain/recap.ts";
-import { isBriefDocument } from "../../../src/domain/postTurn/document.ts";
+import { isEnhancedResponseDocument } from "../../../src/domain/postTurn/document.ts";
 import {
   assistantMessageId,
   pullRequestSummary,
@@ -1016,7 +1016,7 @@ describe("PostTurnPresenter", () => {
   });
 
   it("handles other plugins' agent-only and system continuation turns without breaking briefs or opening triggers", async () => {
-    const briefFromModel = {
+    const enhancedResponseFromModel = {
       version: 2 as const,
       kind: "brief" as const,
       verdict: {
@@ -1041,7 +1041,10 @@ describe("PostTurnPresenter", () => {
           title: "Fix cache invalidation",
           state: "open" as const,
         })),
-      compose: async () => ({ kind: "document", document: briefFromModel }),
+      compose: async () => ({
+        kind: "document",
+        document: enhancedResponseFromModel,
+      }),
     });
     const prPrompt =
       "Please review https://github.com/acme/web/pull/77 for regressions.";
@@ -1080,7 +1083,7 @@ describe("PostTurnPresenter", () => {
     const storedT2 = w.store.get(idOf("t2"));
     expect(
       storedT2 &&
-        isBriefDocument(storedT2.document) &&
+        isEnhancedResponseDocument(storedT2.document) &&
         storedT2.document.modules[0]?.type,
     ).toBe("pull_request");
 
@@ -1252,7 +1255,7 @@ describe("PostTurnPresenter", () => {
         },
       ],
     });
-    // Store an earlier brief so the second turn sees it in priorBriefs.
+    // Store an earlier brief so the second turn sees it in priorEnhancedResponses.
     w.store.save({
       messageId: idOf("t0"),
       threadId: THREAD,
@@ -1305,7 +1308,7 @@ describe("PostTurnPresenter", () => {
           "Review https://github.com/acme/web/pull/41",
           "Review https://github.com/acme/api/pull/88",
         ],
-        priorBriefs: [
+        priorEnhancedResponses: [
           {
             headline: "Approved frontend PR acme/web#41 with eight comments",
             lead: "Submitted an APPROVE review on acme/web#41.",
@@ -1329,7 +1332,7 @@ describe("PostTurnPresenter", () => {
   });
 
   it("prepends the triggering Slack message(s) on the first turn only, even past userPromptChars", async () => {
-    const briefDoc = {
+    const enhancedResponseDoc = {
       version: 2 as const,
       kind: "brief" as const,
       verdict: {
@@ -1354,7 +1357,10 @@ describe("PostTurnPresenter", () => {
       ],
     };
     const w = await setup({
-      compose: async () => ({ kind: "document", document: briefDoc }),
+      compose: async () => ({
+        kind: "document",
+        document: enhancedResponseDoc,
+      }),
     });
     const padding = "x".repeat(1_400);
     const slackPrompt = [
@@ -1441,7 +1447,7 @@ describe("PostTurnPresenter", () => {
   });
 
   it("prepends task-context GitHub PR cards on the first turn only, even when not attached as a linked PR", async () => {
-    const briefFromModel = {
+    const enhancedResponseFromModel = {
       version: 2,
       kind: "brief",
       verdict: {
@@ -1484,7 +1490,10 @@ describe("PostTurnPresenter", () => {
           changedFiles: 5,
           body: "Speeds up recent invoice lookups.",
         })),
-      compose: async () => ({ kind: "document", document: briefFromModel }),
+      compose: async () => ({
+        kind: "document",
+        document: enhancedResponseFromModel,
+      }),
     });
 
     // Turn 1: short plain reply still composes because a task-context PR was supplied.

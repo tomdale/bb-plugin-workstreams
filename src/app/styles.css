@@ -973,7 +973,7 @@ body:has([data-ws-suggestions])
 
 /* Inline pull request chip inside enhanced responses and enhanced documents:
    borderless 5px chip with a faint wash of the PR's status color (`ws-pr-toned`). */
-.ws-brief-pr-chip {
+.ws-enhanced-pr-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -996,49 +996,49 @@ body:has([data-ws-suggestions])
     background-color 120ms ease,
     border-color 120ms ease;
 }
-.ws-brief-pr-chip[data-tone="muted"] {
+.ws-enhanced-pr-chip[data-tone="muted"] {
   background: color-mix(in oklab, var(--muted) 72%, transparent);
 }
-[data-doc-headline] .ws-brief-pr-chip {
+[data-doc-headline] .ws-enhanced-pr-chip {
   font-size: 0.8em;
   vertical-align: 1px;
 }
-a.ws-brief-pr-chip {
+a.ws-enhanced-pr-chip {
   cursor: pointer;
 }
-a.ws-brief-pr-chip:hover {
+a.ws-enhanced-pr-chip:hover {
   background: color-mix(in oklab, var(--ws-pr-tone) 18%, transparent);
   text-decoration: none;
 }
-a.ws-brief-pr-chip[data-tone="muted"]:hover {
+a.ws-enhanced-pr-chip[data-tone="muted"]:hover {
   background: var(
     --state-hover,
     color-mix(in oklab, var(--muted) 92%, transparent)
   );
 }
-a.ws-brief-pr-chip:focus-visible {
+a.ws-enhanced-pr-chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-.ws-brief-pr-icon {
+.ws-enhanced-pr-icon {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   color: var(--ws-pr-tone);
 }
-.ws-brief-pr-icon > * {
+.ws-enhanced-pr-icon > * {
   width: 0.95em;
   height: 0.95em;
 }
-.ws-brief-pr-repo {
+.ws-enhanced-pr-repo {
   color: var(--muted-foreground);
   font-weight: 400;
 }
-.ws-brief-pr-num {
+.ws-enhanced-pr-num {
   color: var(--foreground);
   font-weight: 500;
 }
-.ws-brief-pr-label {
+.ws-enhanced-pr-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1047,7 +1047,7 @@ a.ws-brief-pr-chip:focus-visible {
   margin-left: 2px;
 }
 @media (pointer: coarse) {
-  .ws-brief-pr-chip {
+  .ws-enhanced-pr-chip {
     padding: 2px 8px 2px 6px;
   }
 }
@@ -1078,7 +1078,7 @@ a.ws-brief-pr-chip:focus-visible {
 
 /* Thread reference chip shared across enhanced responses, Recap cards, Activity, and
    model call details: borderless 5px chip with a faint wash of the thread's
-   status color (`ws-thread-toned`), matching `.ws-brief-pr-chip`. */
+   status color (`ws-thread-toned`), matching `.ws-enhanced-pr-chip`. */
 .ws-thread-chip {
   display: inline-flex;
   align-items: center;
@@ -1153,7 +1153,7 @@ button.ws-thread-chip:focus-visible {
 
 /* Inline commit SHA chip shared across enhanced responses, Recap cards, and Queue
    cards: borderless 5px chip with a subtle wash and monospace 7-char hash,
-   matching `.ws-brief-pr-chip` and `.ws-thread-chip`. */
+   matching `.ws-enhanced-pr-chip` and `.ws-thread-chip`. */
 .ws-sha-chip {
   display: inline-flex;
   align-items: center;
@@ -1865,9 +1865,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 /* Workstream identity accent inside an enhanced response: aliases --ws-accent from
    src/app/theme/tokens.css when assigned, leaving elements to fall back to
    neutral colors when the thread has no workstream. */
-[data-ws-brief][data-ws-accented],
+[data-ws-enhanced-response][data-ws-accented],
 [data-ws-plan][data-ws-accented] {
-  --ws-brief-ws: var(--ws-accent);
+  --ws-enhanced-ws: var(--ws-accent);
 }
 /* Inline interactive cards keep a crisp neutral surface while inheriting the
    thread's workstream OKLCH accent ladder for their border tint, active tab
@@ -1885,28 +1885,28 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 
 /* Opening masthead for enhanced responses: sits on the interior margin-gutter spine
-   (--ws-brief-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
+   (--ws-enhanced-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
    bottom divider, boxed modules, and body values share one vertical axis while
    module headings and labels hang right-aligned in the 8rem left margin. */
-.ws-brief-header {
-  margin-left: var(--ws-brief-axis);
+.ws-enhanced-header {
+  margin-left: var(--ws-enhanced-axis);
   border-top: 2px solid
     var(
       --ws-accent-rule,
       color-mix(in oklab, var(--foreground) 22%, var(--border))
     );
 }
-.ws-brief-header[data-has-eyebrow] {
+.ws-enhanced-header[data-has-eyebrow] {
   border-top-width: 0;
 }
-.ws-brief-top-rule {
+.ws-enhanced-top-rule {
   height: 2px;
   background: var(
     --ws-accent-rule,
     color-mix(in oklab, var(--foreground) 22%, var(--border))
   );
 }
-.ws-brief-header[data-has-body] {
+.ws-enhanced-header[data-has-body] {
   border-bottom: 1px solid
     var(
       --ws-accent-hairline,
@@ -1918,71 +1918,74 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
    artifacts, trailing commits) sit on the margin-gutter spine, while gutter
    modules (Rows, Findings, Review, titled Lists/Tables/Images/Links) hang
    their right-aligned headings and labels in the 8rem left margin. */
-[data-ws-brief] .ws-brief-body > :not([data-brief-gutter]) {
-  margin-left: var(--ws-brief-axis);
+[data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
+  margin-left: var(--ws-enhanced-axis);
 }
-.ws-brief-body
-  > [data-brief-divided]:not([data-brief-gutter]):not(:first-child) {
+.ws-enhanced-body
+  > [data-enhanced-divided]:not([data-enhanced-gutter]):not(:first-child) {
   border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   padding-top: var(--ws-gap-module);
 }
-.ws-brief-body
-  > [data-brief-boxed]
-  + [data-brief-divided]:not([data-brief-gutter]) {
+.ws-enhanced-body
+  > [data-enhanced-boxed]
+  + [data-enhanced-divided]:not([data-enhanced-gutter]) {
   border-top-width: 0;
   padding-top: 0;
 }
-[data-ws-brief] .ws-brief-head {
+[data-ws-enhanced-response] .ws-enhanced-head {
   display: grid;
-  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
-  column-gap: var(--ws-brief-gap);
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
   align-items: end;
   min-width: 0;
 }
-[data-ws-brief] .ws-brief-head > .ws-t-h2 {
+[data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
   text-align: end;
   color: var(--ws-accent-muted, var(--muted-foreground));
   overflow-wrap: normal;
   word-break: normal;
 }
-.ws-brief-head-rule {
+.ws-enhanced-head-rule {
   display: none;
 }
-[data-ws-brief] .ws-brief-head-rule {
+[data-ws-enhanced-response] .ws-enhanced-head-rule {
   display: block;
   height: 1px;
   margin-bottom: 0.625rem;
   background: color-mix(in oklab, var(--border) 60%, transparent);
 }
-[data-ws-brief] .ws-brief-spine {
-  margin-left: var(--ws-brief-axis);
+[data-ws-enhanced-response] .ws-enhanced-spine {
+  margin-left: var(--ws-enhanced-axis);
 }
 /* Titled enhanced response modules whose body has no per-row margin labels (Prose,
    List, Links, Comparison, Images): hang the right-aligned section title in
    the 8rem left margin aligned with the top of its body, collapsing to a
    stacked flush-left heading below 24rem. */
-.ws-brief-gutter-title {
+.ws-enhanced-gutter-title {
   margin-bottom: var(--ws-space-2);
 }
-[data-ws-brief] .ws-brief-gutter-section {
+[data-ws-enhanced-response] .ws-enhanced-gutter-section {
   display: grid;
-  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
-  column-gap: var(--ws-brief-gap);
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
   align-items: baseline;
 }
-[data-ws-brief] .ws-brief-gutter-section[data-gutter-align="start"] {
+[data-ws-enhanced-response]
+  .ws-enhanced-gutter-section[data-gutter-align="start"] {
   align-items: start;
 }
-[data-ws-brief] .ws-brief-gutter-section > .ws-brief-gutter-title {
+[data-ws-enhanced-response]
+  .ws-enhanced-gutter-section
+  > .ws-enhanced-gutter-title {
   margin-bottom: 0;
   text-align: end;
   overflow-wrap: normal;
   word-break: normal;
 }
-.ws-brief-review-head {
+.ws-enhanced-review-head {
   margin-bottom: var(--ws-space-2-5);
 }
-.ws-brief-row-lead {
+.ws-enhanced-row-lead {
   font-size: var(--ws-t-lead-row-size);
   line-height: var(--ws-t-lead-row-lh);
   letter-spacing: var(--ws-t-lead-row-track);
@@ -1990,12 +1993,12 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   color: color-mix(in oklab, var(--foreground) 95%, var(--muted-foreground));
   max-width: var(--ws-measure-prose);
 }
-.ws-brief-row-detail {
+.ws-enhanced-row-detail {
   margin-top: var(--ws-space-0-5);
   color: var(--muted-foreground);
   max-width: var(--ws-measure-prose);
 }
-.ws-brief-finding-summary {
+.ws-enhanced-finding-summary {
   font-size: var(--ws-t-lead-row-size);
   line-height: var(--ws-t-lead-row-lh);
   letter-spacing: var(--ws-t-lead-row-track);
@@ -2003,42 +2006,42 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   color: color-mix(in oklab, var(--foreground) 88%, var(--muted-foreground));
   max-width: var(--ws-measure-prose);
 }
-.ws-brief-gutter-list {
+.ws-enhanced-gutter-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.ws-brief-gutter-list > li {
+.ws-enhanced-gutter-list > li {
   position: relative;
 }
-.ws-brief-gutter-list > li + li::before {
+.ws-enhanced-gutter-list > li + li::before {
   content: "";
   position: absolute;
   top: 0;
-  left: var(--ws-brief-axis);
+  left: var(--ws-enhanced-axis);
   right: 0;
   height: 1px;
   background: color-mix(in oklab, var(--border) 60%, transparent);
 }
 /* Review steps: numerals hang left of the text edge so step prose lands on the
    margin-gutter spine. */
-.ws-brief-steps {
+.ws-enhanced-steps {
   margin: 0;
   padding: 0;
   list-style: none;
-  counter-reset: ws-brief-step;
+  counter-reset: ws-enhanced-step;
   max-width: var(--ws-measure-prose);
   color: var(--foreground);
 }
-.ws-brief-steps > li {
+.ws-enhanced-steps > li {
   position: relative;
-  counter-increment: ws-brief-step;
+  counter-increment: ws-enhanced-step;
 }
-.ws-brief-steps > li + li {
+.ws-enhanced-steps > li + li {
   margin-top: var(--ws-space-1-5);
 }
-.ws-brief-steps > li::before {
-  content: counter(ws-brief-step) ".";
+.ws-enhanced-steps > li::before {
+  content: counter(ws-enhanced-step) ".";
   position: absolute;
   top: 0;
   right: calc(100% + var(--ws-space-1-5));
@@ -2048,29 +2051,35 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 /* Enhanced response KeyValueList override: hang 15px medium muted labels in the 8rem
    left margin and draw row dividers from the spine onward. */
-[data-ws-brief] .ws-kv {
-  grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
-  column-gap: var(--ws-brief-gap);
+[data-ws-enhanced-response] .ws-kv {
+  grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+  column-gap: var(--ws-enhanced-gap);
 }
-[data-ws-brief] .ws-kv-row {
+[data-ws-enhanced-response] .ws-kv-row {
   position: relative;
   align-items: baseline;
   padding-block: var(--ws-space-2-5);
 }
-[data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row {
+[data-ws-enhanced-response]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
   border-top: 0;
 }
-[data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row::before {
+[data-ws-enhanced-response]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row::before {
   content: "";
   position: absolute;
   top: 0;
-  left: var(--ws-brief-axis);
+  left: var(--ws-enhanced-axis);
   right: 0;
   height: 1px;
   background: color-mix(in oklab, var(--border) 60%, transparent);
 }
-[data-ws-brief] .ws-kv-label,
-[data-ws-brief] .ws-kv[data-label-align="end"] .ws-kv-label {
+[data-ws-enhanced-response] .ws-kv-label,
+[data-ws-enhanced-response] .ws-kv[data-label-align="end"] .ws-kv-label {
   max-width: none;
   padding-inline-start: 0;
   font-size: var(--ws-t-h2-size);
@@ -2084,84 +2093,90 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   overflow-wrap: normal;
   word-break: normal;
 }
-[data-ws-post-turn][data-ws-has-brief] {
+[data-ws-post-turn][data-ws-has-enhanced-response] {
   container-type: inline-size;
 }
-[data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
-  margin-left: var(--ws-brief-axis);
+[data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
+  margin-left: var(--ws-enhanced-axis);
 }
 /* When the thread scroller leaves room to the left of the centered message
    column, hang the enhanced response margin gutter (8rem–14rem depending on left
    space) outside the column so the masthead, body, rules, inline forms, and
    toggle row align flush with BB's prose column. */
-[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] {
-  --ws-brief-axis: calc(var(--ws-brief-margin) + var(--ws-brief-gap));
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang] {
+  --ws-enhanced-axis: calc(var(--ws-enhanced-margin) + var(--ws-enhanced-gap));
 }
-[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] [data-ws-brief] {
-  margin-left: calc(-1 * var(--ws-brief-axis));
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+  [data-ws-enhanced-response] {
+  margin-left: calc(-1 * var(--ws-enhanced-axis));
 }
-[data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang]
-  .ws-brief-toggle-row {
+[data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+  .ws-enhanced-toggle-row {
   margin-left: 0;
 }
 @container (max-width: 24rem) {
-  [data-ws-post-turn][data-ws-has-brief] .ws-brief-toggle-row {
+  [data-ws-post-turn][data-ws-has-enhanced-response] .ws-enhanced-toggle-row {
     margin-left: 0;
   }
-  [data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang]
-    [data-ws-brief] {
+  [data-ws-post-turn][data-ws-has-enhanced-response][data-ws-enhanced-overhang]
+    [data-ws-enhanced-response] {
     margin-left: 0;
   }
 }
 @container doc (max-width: 24rem) {
-  .ws-brief-header {
+  .ws-enhanced-header {
     margin-left: 0;
   }
-  [data-ws-brief] .ws-brief-body > :not([data-brief-gutter]) {
+  [data-ws-enhanced-response] .ws-enhanced-body > :not([data-enhanced-gutter]) {
     margin-left: 0;
   }
-  [data-ws-brief] .ws-brief-spine {
+  [data-ws-enhanced-response] .ws-enhanced-spine {
     margin-left: 0;
   }
-  [data-ws-brief] .ws-brief-head {
+  [data-ws-enhanced-response] .ws-enhanced-head {
     display: block;
   }
-  [data-ws-brief] .ws-brief-head > .ws-t-h2 {
+  [data-ws-enhanced-response] .ws-enhanced-head > .ws-t-h2 {
     margin-bottom: var(--ws-space-2);
     text-align: start;
   }
-  [data-ws-brief] .ws-brief-head-rule {
+  [data-ws-enhanced-response] .ws-enhanced-head-rule {
     display: none;
   }
-  [data-ws-brief] .ws-brief-gutter-section {
+  [data-ws-enhanced-response] .ws-enhanced-gutter-section {
     display: block;
   }
-  [data-ws-brief] .ws-brief-gutter-section > .ws-brief-gutter-title {
+  [data-ws-enhanced-response]
+    .ws-enhanced-gutter-section
+    > .ws-enhanced-gutter-title {
     margin-bottom: var(--ws-space-1-5);
     text-align: start;
   }
-  .ws-brief-review-head {
+  .ws-enhanced-review-head {
     margin-bottom: 0;
   }
-  [data-ws-brief] .ws-kv {
+  [data-ws-enhanced-response] .ws-kv {
     grid-template-columns: minmax(0, 1fr);
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   }
-  [data-ws-brief] .ws-kv[data-divided="true"] .ws-kv-row + .ws-kv-row::before {
+  [data-ws-enhanced-response]
+    .ws-kv[data-divided="true"]
+    .ws-kv-row
+    + .ws-kv-row::before {
     left: 0;
   }
-  [data-ws-brief] .ws-kv-label,
-  [data-ws-brief] .ws-kv[data-label-align="end"] .ws-kv-label {
+  [data-ws-enhanced-response] .ws-kv-label,
+  [data-ws-enhanced-response] .ws-kv[data-label-align="end"] .ws-kv-label {
     text-align: start;
     text-wrap: pretty;
   }
-  .ws-brief-gutter-list {
+  .ws-enhanced-gutter-list {
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   }
-  .ws-brief-gutter-list > li + li::before {
+  .ws-enhanced-gutter-list > li + li::before {
     left: 0;
   }
-  .ws-brief-steps {
+  .ws-enhanced-steps {
     padding-left: var(--ws-space-4);
   }
 }
@@ -2174,7 +2189,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     :has(> [data-testid="thread-unread-divider"])
   )
   + [data-timeline-row-id]
-  [data-ws-post-turn]:has([data-ws-brief], [data-ws-plan]) {
+  [data-ws-post-turn]:has([data-ws-enhanced-response], [data-ws-plan]) {
   margin-top: 0;
 }
 :is(
@@ -2183,7 +2198,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     :has(> [data-testid="thread-unread-divider"])
   )
   + [data-timeline-row-id]
-  .ws-brief-header {
+  .ws-enhanced-header {
   border-top-width: 0;
   padding-top: 0.125rem;
 }
@@ -2193,7 +2208,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     :has(> [data-testid="thread-unread-divider"])
   )
   + [data-timeline-row-id]
-  .ws-brief-top-rule {
+  .ws-enhanced-top-rule {
   display: none;
 }
 :is(
@@ -2202,7 +2217,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     :has(> [data-testid="thread-unread-divider"])
   )
   + [data-timeline-row-id]
-  .ws-brief-top-row {
+  .ws-enhanced-top-row {
   margin-bottom: 0.25rem;
 }
 [data-ws-post-turn-anchor][data-ws-swap="pending"] {
@@ -3015,14 +3030,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 
   .ws-finding-row {
     display: grid;
-    grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
-    column-gap: var(--ws-brief-gap);
+    grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
+    column-gap: var(--ws-enhanced-gap);
     align-items: baseline;
     min-width: 0;
     padding-inline-end: var(--ws-space-2);
   }
   .ws-finding-row[data-trailing="true"] {
-    grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr) auto;
+    grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr) auto;
   }
   .ws-finding-row[data-interactive="true"] {
     position: relative;
@@ -3032,13 +3047,13 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-finding-row[data-interactive="true"]::after {
     content: "";
     position: absolute;
-    inset: 0 0 0 var(--ws-brief-axis);
+    inset: 0 0 0 var(--ws-enhanced-axis);
     z-index: -1;
     border-radius: 0;
     transition: background-color 120ms ease;
   }
   .ws-finding-row[data-interactive="true"]:hover::after {
-    background: var(--ws-brief-row-hover);
+    background: var(--ws-enhanced-row-hover);
   }
   .ws-mark-row.ws-finding-mark-row {
     padding-inline-end: var(--ws-space-2);
@@ -3050,14 +3065,14 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     border-radius: 0;
   }
   .ws-mark-row.ws-finding-mark-row[data-interactive="true"]:hover {
-    background: var(--ws-brief-row-hover);
+    background: var(--ws-enhanced-row-hover);
   }
-  .ws-brief-disclosure {
+  .ws-enhanced-disclosure {
     cursor: pointer;
     transition: background-color 120ms ease;
   }
-  .ws-brief-disclosure:hover {
-    background: var(--ws-brief-row-hover);
+  .ws-enhanced-disclosure:hover {
+    background: var(--ws-enhanced-row-hover);
   }
   .ws-finding-label {
     min-width: 0;
@@ -3073,7 +3088,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     word-break: normal;
   }
   .ws-finding-detail {
-    padding-left: var(--ws-brief-axis);
+    padding-left: var(--ws-enhanced-axis);
   }
   .ws-finding-rule {
     display: flex;
@@ -3093,7 +3108,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     transition: background-color 120ms ease;
   }
   .ws-finding-group-summary:hover {
-    background: var(--ws-brief-row-hover);
+    background: var(--ws-enhanced-row-hover);
   }
   .ws-finding-nested-row {
     display: grid;
@@ -3117,7 +3132,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     transition: background-color 120ms ease;
   }
   .ws-finding-nested-row[data-interactive="true"]:hover {
-    background: var(--ws-brief-row-hover);
+    background: var(--ws-enhanced-row-hover);
   }
   .ws-finding-nested-detail[data-rail="id"] {
     padding-left: calc(3rem + var(--ws-space-3));

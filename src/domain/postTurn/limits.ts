@@ -21,9 +21,9 @@ export const PRESENTATION_LIMITS = {
   recentRequests: 6,
   recentRequestChars: 400,
   /** Prior brief headers from earlier turns in the same thread. */
-  priorBriefs: 3,
-  priorBriefHeadlineChars: 160,
-  priorBriefLeadChars: 240,
+  priorEnhancedResponses: 3,
+  priorEnhancedResponseHeadlineChars: 160,
+  priorEnhancedResponseLeadChars: 240,
   /** Tracked pull requests linked to the thread. */
   pullRequests: 6,
   pullRequestTitleChars: 160,

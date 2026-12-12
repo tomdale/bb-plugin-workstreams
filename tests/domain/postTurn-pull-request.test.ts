@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   validateDocument,
-  type BriefDocument,
-  type PullRequestBriefModule,
+  type EnhancedResponseDocument,
+  type PullRequestEnhancedResponseModule,
 } from "../../src/domain/postTurn/document.ts";
 import {
   cleanPullRequestBody,
@@ -194,7 +194,7 @@ describe("buildPullRequestTriggerModules", () => {
       },
     ]);
 
-    const doc: BriefDocument = {
+    const doc: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Reviewed migration conflict" },
@@ -241,7 +241,7 @@ describe("buildPullRequestTriggerModules", () => {
       headBranch: "devon/dialog-focus",
     });
 
-    const doc: BriefDocument = {
+    const doc: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Reviewed both PRs" },
@@ -271,7 +271,7 @@ describe("buildPullRequestTriggerModules", () => {
 });
 
 describe("prependPullRequestTriggers", () => {
-  const trigger: PullRequestBriefModule = {
+  const trigger: PullRequestEnhancedResponseModule = {
     type: "pull_request",
     repository: "northstar/ledger-db",
     number: 4812,
@@ -281,7 +281,7 @@ describe("prependPullRequestTriggers", () => {
   };
 
   it("places pull_request after a leading slack module and replaces model-emitted pull_request modules", () => {
-    const brief: BriefDocument = {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Reviewed PR" },
@@ -305,34 +305,40 @@ describe("prependPullRequestTriggers", () => {
       ],
     };
 
-    const next = prependPullRequestTriggers(brief, [trigger]) as BriefDocument;
+    const next = prependPullRequestTriggers(brief, [
+      trigger,
+    ]) as EnhancedResponseDocument;
     expect(next.modules.map((m) => m.type)).toEqual([
       "slack",
       "pull_request",
       "list",
     ]);
-    expect((next.modules[1] as PullRequestBriefModule).title).toBe(
+    expect((next.modules[1] as PullRequestEnhancedResponseModule).title).toBe(
       "Add partial created_at index",
     );
   });
 
-  it("trims trailing secondary modules to stay within BRIEF_LIMITS.modules", () => {
-    const brief: BriefDocument = {
+  it("trims trailing secondary modules to stay within ENHANCED_RESPONSE_LIMITS.modules", () => {
+    const brief: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Full brief" },
-      modules: Array.from({ length: BRIEF_LIMITS.modules }, (_, idx) =>
-        idx === BRIEF_LIMITS.modules - 1
-          ? {
-              type: "links" as const,
-              items: [{ label: "Docs", url: "https://example.com" }],
-            }
-          : { type: "list" as const, items: [`Item ${idx}`] },
+      modules: Array.from(
+        { length: ENHANCED_RESPONSE_LIMITS.modules },
+        (_, idx) =>
+          idx === ENHANCED_RESPONSE_LIMITS.modules - 1
+            ? {
+                type: "links" as const,
+                items: [{ label: "Docs", url: "https://example.com" }],
+              }
+            : { type: "list" as const, items: [`Item ${idx}`] },
       ),
     };
 
-    const next = prependPullRequestTriggers(brief, [trigger]) as BriefDocument;
-    expect(next.modules).toHaveLength(BRIEF_LIMITS.modules);
+    const next = prependPullRequestTriggers(brief, [
+      trigger,
+    ]) as EnhancedResponseDocument;
+    expect(next.modules).toHaveLength(ENHANCED_RESPONSE_LIMITS.modules);
     expect(next.modules[0]!.type).toBe("pull_request");
     expect(next.modules.some((m) => m.type === "links")).toBe(false);
   });

@@ -1,7 +1,10 @@
 import { flushSync } from "react-dom";
 import { EASE_IN_OUT, EASE_OUT } from "../composer/recapMotion.ts";
-import { detachInPlace, findThreadScroller } from "./briefScroll.ts";
-import { beginArrivingBrief, settleArrivingBrief } from "./activeBriefs.ts";
+import { detachInPlace, findThreadScroller } from "./enhancedResponseScroll.ts";
+import {
+  beginArrivingEnhancedResponse,
+  settleArrivingEnhancedResponse,
+} from "./activeEnhancedResponses.ts";
 
 const RECEDE_MS = 110,
   REDUCED_RECEDE_MS = 100,
@@ -10,7 +13,7 @@ const RECEDE_MS = 110,
   GROUP_STAGGER_MS = 35;
 /** Matches `[data-ws-expanded-original]`'s top margin in styles.css. */
 const HOST_MARGIN_PX = 8;
-const SWAP = "ws-brief-swap",
+const SWAP = "ws-enhanced-swap",
   DISCLOSE = "ws-original-disclosure";
 const clamp = (min: number, value: number, max: number) =>
   Math.max(min, Math.min(value, max));
@@ -70,7 +73,7 @@ export function planHandoff(
   };
 }
 
-export function createBriefMotion({
+export function createEnhancedResponseMotion({
   row,
   host,
   anchor,
@@ -129,7 +132,7 @@ export function createBriefMotion({
   let pending = arrive && canAnimate() && inBand();
   if (pending) {
     anchor.dataset.wsSwap = "pending";
-    beginArrivingBrief(threadId, turnId, pane);
+    beginArrivingEnhancedResponse(threadId, turnId, pane);
   }
   let generation = 0;
   let disposed = false;
@@ -138,7 +141,7 @@ export function createBriefMotion({
     if (!pending) return;
     pending = false;
     delete anchor.dataset.wsSwap;
-    settleArrivingBrief(threadId, turnId, pane);
+    settleArrivingEnhancedResponse(threadId, turnId, pane);
   }
   function stop() {
     generation++;
@@ -172,10 +175,11 @@ export function createBriefMotion({
   }
   function recap() {
     return [
-      ...(pane?.querySelectorAll<HTMLElement>("[data-ws-brief-recap]") ?? []),
+      ...(pane?.querySelectorAll<HTMLElement>("[data-ws-enhanced-recap]") ??
+        []),
     ].find(
       (el) =>
-        el.dataset.wsBriefRecap === turnId &&
+        el.dataset.wsEnhancedRecap === turnId &&
         el.dataset.wsRecapThread === threadId,
     );
   }
@@ -232,7 +236,7 @@ export function createBriefMotion({
       // after this measurement, and until then props the scroll extent up at
       // its old height. Measure the brief where it will be painted: at the
       // end of the pane's content as it is now laid out.
-      const measureBrief = (isPinned: boolean) => {
+      const measureEnhancedResponse = (isPinned: boolean) => {
         const content = isPinned ? pane?.firstElementChild : null;
         const pin =
           pane && content
@@ -260,7 +264,7 @@ export function createBriefMotion({
           occupied: { top: r.top - mt, bottom: r.bottom + mb },
         };
       };
-      let measured = measureBrief(attached && !align);
+      let measured = measureEnhancedResponse(attached && !align);
       // When the raw response already filled the viewport and the incoming
       // brief is taller than the band, land on the brief's masthead inside
       // this blank swap frame so the reader sees the title instead of the tail.
@@ -274,7 +278,7 @@ export function createBriefMotion({
         if (landTop) {
           align = landTop;
           landTop();
-          measured = measureBrief(false);
+          measured = measureEnhancedResponse(false);
         }
       }
       const { after, rect, pin, marginTop, marginBottom, occupied } = measured;
@@ -386,7 +390,7 @@ export function createBriefMotion({
             fill: "backwards",
           },
         );
-      const header = wrapper.querySelector<HTMLElement>(".ws-brief-header");
+      const header = wrapper.querySelector<HTMLElement>(".ws-enhanced-header");
       if (header) resolve(header, 0);
       const headerRect = header?.getBoundingClientRect();
       const headerVisible =
@@ -401,7 +405,7 @@ export function createBriefMotion({
       const bodyDelay = headerVisible ? GROUP_STAGGER_MS : 0;
       const group = [
         ...wrapper.querySelectorAll<HTMLElement>(
-          "[data-ws-brief] > :not(.ws-brief-header), [data-ws-inline-form]",
+          "[data-ws-enhanced-response] > :not(.ws-enhanced-header), [data-ws-inline-form]",
         ),
       ];
       const toggle = wrapper.querySelector(
@@ -591,4 +595,6 @@ export function createBriefMotion({
   }
   return { mount, disclose, dispose, syncAbsorbed };
 }
-export type BriefMotion = ReturnType<typeof createBriefMotion>;
+export type EnhancedResponseMotion = ReturnType<
+  typeof createEnhancedResponseMotion
+>;

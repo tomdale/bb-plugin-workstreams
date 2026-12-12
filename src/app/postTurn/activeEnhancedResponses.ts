@@ -8,11 +8,11 @@ import { useSyncExternalStore } from "react";
 
 const listeners = new Set<() => void>();
 const loadedThreads = new Set<string>();
-const storedBriefTurns = new Set<string>();
+const storedEnhancedResponseTurns = new Set<string>();
 const arriving = new Map<string, Set<HTMLElement | null>>();
 let version = 0;
 
-export function beginArrivingBrief(
+export function beginArrivingEnhancedResponse(
   threadId: string,
   turnId: string,
   pane: HTMLElement | null = null,
@@ -24,7 +24,7 @@ export function beginArrivingBrief(
   emit();
 }
 
-export function settleArrivingBrief(
+export function settleArrivingEnhancedResponse(
   threadId: string,
   turnId: string,
   pane: HTMLElement | null = null,
@@ -36,7 +36,7 @@ export function settleArrivingBrief(
   emit();
 }
 
-export function useArrivingBrief(
+export function useArrivingEnhancedResponse(
   threadId: string | null,
   turnId: string | null,
   pane: HTMLElement | null,
@@ -58,7 +58,7 @@ function keyOf(threadId: string, turnId: string): string {
 }
 
 /** Records the stored enhanced response turns loaded for one thread. */
-export function setThreadBriefTurns(
+export function setThreadEnhancedResponseTurns(
   threadId: string,
   turnIds: Iterable<string>,
 ): void {
@@ -67,15 +67,15 @@ export function setThreadBriefTurns(
   for (const turnId of turnIds) next.add(keyOf(threadId, turnId));
   let changed = !loadedThreads.has(threadId);
   loadedThreads.add(threadId);
-  for (const existing of [...storedBriefTurns]) {
+  for (const existing of [...storedEnhancedResponseTurns]) {
     if (existing.startsWith(prefix) && !next.has(existing)) {
-      storedBriefTurns.delete(existing);
+      storedEnhancedResponseTurns.delete(existing);
       changed = true;
     }
   }
   for (const key of next) {
-    if (!storedBriefTurns.has(key)) {
-      storedBriefTurns.add(key);
+    if (!storedEnhancedResponseTurns.has(key)) {
+      storedEnhancedResponseTurns.add(key);
       changed = true;
     }
   }
@@ -83,11 +83,16 @@ export function setThreadBriefTurns(
 }
 
 /** Clears cached thread brief knowledge (for example when briefs are disabled). */
-export function clearAllBriefTurns(): void {
-  if (!loadedThreads.size && !storedBriefTurns.size && !arriving.size) return;
+export function clearAllEnhancedResponseTurns(): void {
+  if (
+    !loadedThreads.size &&
+    !storedEnhancedResponseTurns.size &&
+    !arriving.size
+  )
+    return;
   arriving.clear();
   loadedThreads.clear();
-  storedBriefTurns.clear();
+  storedEnhancedResponseTurns.clear();
   emit();
 }
 
@@ -104,22 +109,22 @@ function snapshot(): number {
  * True when `(threadId, turnId)` has a live enhanced response on screen (or known
  * from the server snapshot before the thread's presentations RPC finishes).
  */
-export function useTurnHasLiveBrief(
+export function useTurnHasLiveEnhancedResponse(
   threadId: string | null,
   turnId: string | null,
-  serverHasBrief: boolean,
+  serverHasEnhancedResponse: boolean,
 ): boolean {
   useSyncExternalStore(subscribe, snapshot, snapshot);
   if (!threadId || !turnId) return false;
   const key = keyOf(threadId, turnId);
-  if (loadedThreads.has(threadId)) return storedBriefTurns.has(key);
-  return serverHasBrief;
+  if (loadedThreads.has(threadId)) return storedEnhancedResponseTurns.has(key);
+  return serverHasEnhancedResponse;
 }
 
 /** Resets module state between unit tests. */
-export function resetActiveBriefsForTest(): void {
+export function resetActiveEnhancedResponsesForTest(): void {
   loadedThreads.clear();
-  storedBriefTurns.clear();
+  storedEnhancedResponseTurns.clear();
   arriving.clear();
   version = 0;
 }

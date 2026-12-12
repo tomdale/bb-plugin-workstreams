@@ -7,12 +7,12 @@
 import { extractGitHubUrls, type GitHubItemContext } from "../githubContext.ts";
 import type { TrackedPullRequest } from "../pullRequests.ts";
 import {
-  BRIEF_LIMITS,
+  ENHANCED_RESPONSE_LIMITS,
   DOCUMENT_LIMITS,
-  isBriefDocument,
+  isEnhancedResponseDocument,
   type EnhancedDocument,
-  type PullRequestBriefModule,
-  type PullRequestBriefState,
+  type PullRequestEnhancedResponseModule,
+  type EnhancedResponsePullRequestState,
 } from "./document.ts";
 import {
   cleanPullRequestBody,
@@ -215,14 +215,18 @@ export function extractPromptPullRequests(
   return refs;
 }
 
-function stateFromContext(item: GitHubItemContext): PullRequestBriefState {
+function stateFromContext(
+  item: GitHubItemContext,
+): EnhancedResponsePullRequestState {
   if (item.state === "MERGED") return "merged";
   if (item.state === "CLOSED") return "closed";
   if (item.isDraft) return "draft";
   return "open";
 }
 
-function stateFromTracked(pr: TrackedPullRequest): PullRequestBriefState {
+function stateFromTracked(
+  pr: TrackedPullRequest,
+): EnhancedResponsePullRequestState {
   if (pr.status === "merged") return "merged";
   if (pr.status === "closed") return "closed";
   if (pr.status === "draft" || pr.isDraft) return "draft";
@@ -230,7 +234,7 @@ function stateFromTracked(pr: TrackedPullRequest): PullRequestBriefState {
 }
 
 /**
- * Builds validated-shape `PullRequestBriefModule` items from prompt PR
+ * Builds validated-shape `PullRequestEnhancedResponseModule` items from prompt PR
  * references enriched by GitHub context metadata and/or tracked PR snapshots.
  * References with no resolvable title (e.g. unreachable private URL with no
  * prompt details) are omitted rather than rendering empty stub cards.
@@ -242,7 +246,7 @@ export function buildPullRequestTriggerModules(
     readonly trackedPullRequests?: readonly TrackedPullRequest[];
     readonly collapsed?: boolean;
   } = {},
-): PullRequestBriefModule[] {
+): PullRequestEnhancedResponseModule[] {
   const contextByUrl = new Map<string, GitHubItemContext>();
   for (const item of options.githubContext ?? []) {
     if (item.kind === "pull-request") {
@@ -254,7 +258,7 @@ export function buildPullRequestTriggerModules(
     trackedByUrl.set(pr.url.toLowerCase(), pr);
   }
 
-  const out: PullRequestBriefModule[] = [];
+  const out: PullRequestEnhancedResponseModule[] = [];
   for (const ref of refs.slice(0, MAX_TRIGGER_PULL_REQUESTS)) {
     const key = ref.url.toLowerCase();
     const ctx = contextByUrl.get(key);
@@ -267,13 +271,16 @@ export function buildPullRequestTriggerModules(
 
     const repository = sanitizePlainLabel(
       ctx?.repository || tracked?.repository || ref.repository,
-      BRIEF_LIMITS.prRepository,
+      ENHANCED_RESPONSE_LIMITS.prRepository,
     );
-    const title = sanitizePlainLabel(rawTitle, BRIEF_LIMITS.prTitle);
+    const title = sanitizePlainLabel(
+      rawTitle,
+      ENHANCED_RESPONSE_LIMITS.prTitle,
+    );
     const url = validHttpUrl(ctx?.url || tracked?.url || ref.url);
     if (!repository || !title || !url) continue;
 
-    const state: PullRequestBriefState | undefined = ctx
+    const state: EnhancedResponsePullRequestState | undefined = ctx
       ? stateFromContext(ctx)
       : tracked
         ? stateFromTracked(tracked)
@@ -282,7 +289,7 @@ export function buildPullRequestTriggerModules(
     const rawAuthor =
       ctx?.author?.trim() || tracked?.author?.trim() || details?.author?.trim();
     const author = rawAuthor
-      ? sanitizePlainLabel(rawAuthor, BRIEF_LIMITS.prAuthor)
+      ? sanitizePlainLabel(rawAuthor, ENHANCED_RESPONSE_LIMITS.prAuthor)
       : undefined;
 
     const rawBase =
@@ -290,7 +297,7 @@ export function buildPullRequestTriggerModules(
       tracked?.baseRefName?.trim() ||
       details?.baseBranch?.trim();
     const baseBranch = rawBase
-      ? sanitizePlainLabel(rawBase, BRIEF_LIMITS.prBranch)
+      ? sanitizePlainLabel(rawBase, ENHANCED_RESPONSE_LIMITS.prBranch)
       : undefined;
 
     const rawHead =
@@ -298,7 +305,7 @@ export function buildPullRequestTriggerModules(
       tracked?.headRefName?.trim() ||
       details?.headBranch?.trim();
     const headBranch = rawHead
-      ? sanitizePlainLabel(rawHead, BRIEF_LIMITS.prBranch)
+      ? sanitizePlainLabel(rawHead, ENHANCED_RESPONSE_LIMITS.prBranch)
       : undefined;
 
     const additions =
@@ -327,9 +334,11 @@ export function buildPullRequestTriggerModules(
           : undefined;
 
     const rawLabels = (ctx?.labels ?? [])
-      .map((label) => sanitizePlainLabel(label, BRIEF_LIMITS.prLabel))
+      .map((label) =>
+        sanitizePlainLabel(label, ENHANCED_RESPONSE_LIMITS.prLabel),
+      )
       .filter(Boolean)
-      .slice(0, BRIEF_LIMITS.prLabels);
+      .slice(0, ENHANCED_RESPONSE_LIMITS.prLabels);
 
     const createdAt = formatPullRequestDate(ctx?.createdAt);
     const body = cleanPullRequestBody(ctx?.body || tracked?.body);
@@ -357,27 +366,30 @@ export function buildPullRequestTriggerModules(
 }
 
 /**
- * Places `triggers` at the front of a `BriefDocument`'s modules (immediately
+ * Places `triggers` at the front of a `EnhancedResponseDocument`'s modules (immediately
  * after any leading `slack` module), replacing any model-emitted `pull_request`
- * modules, keeping total modules within `BRIEF_LIMITS.modules`, and trimming
- * PR `body` text if needed to stay within `BRIEF_LIMITS.chars`.
+ * modules, keeping total modules within `ENHANCED_RESPONSE_LIMITS.modules`, and trimming
+ * PR `body` text if needed to stay within `ENHANCED_RESPONSE_LIMITS.chars`.
  */
 export function prependPullRequestTriggers(
   document: EnhancedDocument,
-  triggers: readonly PullRequestBriefModule[],
+  triggers: readonly PullRequestEnhancedResponseModule[],
 ): EnhancedDocument {
-  if (!isBriefDocument(document) || triggers.length === 0) return document;
+  if (!isEnhancedResponseDocument(document) || triggers.length === 0)
+    return document;
   const leadingSlack = document.modules.filter((mod) => mod.type === "slack");
   const rest = document.modules.filter(
     (mod) => mod.type !== "slack" && mod.type !== "pull_request",
   );
   const cappedTriggers = triggers.slice(
     0,
-    Math.max(0, BRIEF_LIMITS.modules - leadingSlack.length),
+    Math.max(0, ENHANCED_RESPONSE_LIMITS.modules - leadingSlack.length),
   );
   const maxRest = Math.max(
     0,
-    BRIEF_LIMITS.modules - leadingSlack.length - cappedTriggers.length,
+    ENHANCED_RESPONSE_LIMITS.modules -
+      leadingSlack.length -
+      cappedTriggers.length,
   );
   while (rest.length > maxRest) {
     let dropIdx = -1;
@@ -392,14 +404,15 @@ export function prependPullRequestTriggers(
   }
 
   const assemble = (
-    prs: readonly PullRequestBriefModule[],
+    prs: readonly PullRequestEnhancedResponseModule[],
   ): EnhancedDocument => ({
     ...document,
     modules: [...leadingSlack, ...prs, ...rest],
   });
 
   const candidate = assemble(cappedTriggers);
-  if (JSON.stringify(candidate).length <= BRIEF_LIMITS.chars) return candidate;
+  if (JSON.stringify(candidate).length <= ENHANCED_RESPONSE_LIMITS.chars)
+    return candidate;
 
   // If the full PR body pushes the brief over the JSON budget, clip or omit body
   // so the task-context PR header still renders cleanly.
@@ -414,7 +427,8 @@ export function prependPullRequestTriggers(
       return { ...pr, body: shorter };
     }),
   );
-  if (JSON.stringify(clipped).length <= BRIEF_LIMITS.chars) return clipped;
+  if (JSON.stringify(clipped).length <= ENHANCED_RESPONSE_LIMITS.chars)
+    return clipped;
 
   return assemble(
     cappedTriggers.map(({ body: _drop, ...withoutBody }) => withoutBody),

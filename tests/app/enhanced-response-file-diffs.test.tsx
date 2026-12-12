@@ -2,11 +2,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
-import type { BriefDocument } from "../../src/domain/postTurn/document.ts";
+import type { EnhancedResponseDocument } from "../../src/domain/postTurn/document.ts";
 import {
-  BriefRowDiffScope,
-  useBriefFileDiffs,
-} from "../../src/app/postTurn/BriefFileDiffs.tsx";
+  EnhancedResponseRowDiffScope,
+  useEnhancedResponseFileDiffs,
+} from "../../src/app/postTurn/EnhancedResponseFileDiffs.tsx";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -27,17 +27,17 @@ const PROMPT_PATCH = [
 ].join("\n");
 
 const CASES_PATCH = [
-  "diff --git a/eval/brief-cases.ts b/eval/brief-cases.ts",
+  "diff --git a/eval/enhanced-response-cases.ts b/eval/enhanced-response-cases.ts",
   "index 3333333..4444444 100644",
-  "--- a/eval/brief-cases.ts",
-  "+++ b/eval/brief-cases.ts",
+  "--- a/eval/enhanced-response-cases.ts",
+  "+++ b/eval/enhanced-response-cases.ts",
   "@@ -1,2 +1,3 @@",
-  " export const briefCases = [",
+  " export const enhancedResponseCases = [",
   "+  { id: 'qa-explanatory-details' },",
   " ];",
 ].join("\n");
 
-const BRIEF_WITH_COMMIT: BriefDocument = {
+const ENHANCED_RESPONSE_WITH_COMMIT: EnhancedResponseDocument = {
   version: 2,
   kind: "brief",
   verdict: {
@@ -67,7 +67,11 @@ const BRIEF_WITH_COMMIT: BriefDocument = {
         },
         {
           label: "Eval",
-          text: ["Added a case in ", { code: "eval/brief-cases.ts" }, "."],
+          text: [
+            "Added a case in ",
+            { code: "eval/enhanced-response-cases.ts" },
+            ".",
+          ],
         },
         {
           label: "Unchanged",
@@ -82,25 +86,25 @@ const BRIEF_WITH_COMMIT: BriefDocument = {
   ],
 };
 
-function TestBriefHarness({
+function TestEnhancedResponseHarness({
   document,
-  isLatestBrief = true,
+  isLatestEnhancedResponse = true,
   openCommit,
 }: {
-  document: BriefDocument;
-  isLatestBrief?: boolean;
+  document: EnhancedResponseDocument;
+  isLatestEnhancedResponse?: boolean;
   openCommit?: (sha: string) => boolean;
 }) {
-  const resolve = useBriefFileDiffs({
+  const resolve = useEnhancedResponseFileDiffs({
     document,
     environmentId: "env_1",
     workspaceRoot: "/repo/main",
-    isLatestBrief,
+    isLatestEnhancedResponse,
   });
   const interactions: DocumentInteractions = {
     wrapRowDiff: resolve
       ? (props: DocumentRowDiffScopeProps) => (
-          <BriefRowDiffScope
+          <EnhancedResponseRowDiffScope
             files={props.files}
             commitShas={props.commitShas}
             resolve={resolve}
@@ -109,7 +113,7 @@ function TestBriefHarness({
             openCommit={openCommit ?? null}
           >
             {props.children}
-          </BriefRowDiffScope>
+          </EnhancedResponseRowDiffScope>
         )
       : undefined,
   };
@@ -156,8 +160,8 @@ describe("Enhanced response collapsed inline file diffs", () => {
     }));
 
     const slot = renderSlot(
-      { component: TestBriefHarness },
-      { document: BRIEF_WITH_COMMIT, openCommit },
+      { component: TestEnhancedResponseHarness },
+      { document: ENHANCED_RESPONSE_WITH_COMMIT, openCommit },
       { rpc: { files: filesRpc, diff: diffRpc } as never },
     );
 
@@ -224,7 +228,7 @@ describe("Enhanced response collapsed inline file diffs", () => {
       outcome: "available",
       files: [
         {
-          path: "eval/brief-cases.ts",
+          path: "eval/enhanced-response-cases.ts",
           previousPath: null,
           changeKind: "modified",
           additions: 1,
@@ -246,19 +250,19 @@ describe("Enhanced response collapsed inline file diffs", () => {
         diff: CASES_PATCH,
         truncated: false,
         shortstat: "1 file changed, 1 insertion(+)",
-        files: "eval/brief-cases.ts",
+        files: "eval/enhanced-response-cases.ts",
       },
     }));
 
     const slot = renderSlot(
-      { component: TestBriefHarness },
-      { document: BRIEF_WITH_COMMIT },
+      { component: TestEnhancedResponseHarness },
+      { document: ENHANCED_RESPONSE_WITH_COMMIT },
       { rpc: { files: filesRpc, diff: diffRpc } as never },
     );
 
     const toggle = await waitFor(() => {
       const el = slot.container.querySelector<HTMLButtonElement>(
-        '[data-ws-inline-diff-toggle][data-ws-diff-path="eval/brief-cases.ts"]',
+        '[data-ws-inline-diff-toggle][data-ws-diff-path="eval/enhanced-response-cases.ts"]',
       );
       expect(el).toBeTruthy();
       return el!;
@@ -277,7 +281,7 @@ describe("Enhanced response collapsed inline file diffs", () => {
   });
 
   it("queries uncommitted changes only on the latest brief when no commit SHA is cited", async () => {
-    const uncommittedBrief: BriefDocument = {
+    const uncommittedEnhancedResponse: EnhancedResponseDocument = {
       version: 2,
       kind: "brief",
       verdict: { headline: "Updated prompt rules locally" },
@@ -330,8 +334,11 @@ describe("Enhanced response collapsed inline file diffs", () => {
 
     // Historical brief without a commit SHA must not query uncommitted working tree edits.
     const olderSlot = renderSlot(
-      { component: TestBriefHarness },
-      { document: uncommittedBrief, isLatestBrief: false },
+      { component: TestEnhancedResponseHarness },
+      {
+        document: uncommittedEnhancedResponse,
+        isLatestEnhancedResponse: false,
+      },
       { rpc: { files: filesRpc } as never },
     );
     expect(filesRpc).not.toHaveBeenCalled();
@@ -342,8 +349,8 @@ describe("Enhanced response collapsed inline file diffs", () => {
 
     // Latest brief queries `{ type: "uncommitted" }` and renders the collapsed toggle.
     const latestSlot = renderSlot(
-      { component: TestBriefHarness },
-      { document: uncommittedBrief, isLatestBrief: true },
+      { component: TestEnhancedResponseHarness },
+      { document: uncommittedEnhancedResponse, isLatestEnhancedResponse: true },
       { rpc: { files: filesRpc } as never },
     );
     await waitFor(() =>

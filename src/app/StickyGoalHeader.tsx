@@ -41,7 +41,7 @@ import {
   changedSubtreesMatch,
   mutationTargetElement,
 } from "./mutationRecords.ts";
-import { isProgrammaticBriefScroll } from "./postTurn/briefScroll.ts";
+import { isProgrammaticEnhancedResponseScroll } from "./postTurn/enhancedResponseScroll.ts";
 
 const SCROLLER = "[data-thread-window] .thread-scrollbar";
 const CONTEXT_CARD = ":scope > [data-thread-context-card]";
@@ -803,7 +803,11 @@ function useSettled(
       setState({ mount, settled: true, userScrolled: interacted });
     };
     const mark = (event: Event) => {
-      if (event.type === "wheel" && isProgrammaticBriefScroll(scroller)) return;
+      if (
+        event.type === "wheel" &&
+        isProgrammaticEnhancedResponseScroll(scroller)
+      )
+        return;
       interacted = true;
       scroller.removeEventListener("wheel", mark);
     };
