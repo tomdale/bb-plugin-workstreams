@@ -186,8 +186,9 @@ function StackRail({
   return (
     <div className="mb-2 flex shrink-0 items-center gap-2 border-b border-border pb-1.5">
       <div
-        role="group"
+        role="toolbar"
         aria-label="Pull request stack"
+        tabIndex={-1}
         onKeyDown={moveStep}
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden"
       >
@@ -822,6 +823,8 @@ export function PrApprovalForm({
       };
 
   const renderSurface = (inDialog: boolean) => (
+    // Captures bubbled keyboard shortcuts from focusable controls inside the approval card.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-ws-pr-approval-form=""
       onKeyDown={handleCardKeyDown}
@@ -868,6 +871,7 @@ export function PrApprovalForm({
       ) : null}
 
       <div
+        role="presentation"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-1"
         onKeyDown={(event) => {
           if (
@@ -986,6 +990,7 @@ export function PrApprovalForm({
               <div
                 role="radiogroup"
                 aria-label="Pull request state"
+                tabIndex={-1}
                 onKeyDown={moveDraftRadio}
                 className="inline-flex items-center rounded-md border border-border bg-background/60 p-0.5 text-xs"
               >

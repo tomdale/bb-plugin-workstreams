@@ -463,11 +463,11 @@ export function ImageLightbox({
   const lightbox = (
     <div
       {...(contentPane ? portalScope : undefined)}
-      role="dialog"
-      aria-modal="true"
-      aria-label={active.caption}
+      role="presentation"
       data-doc-image-lightbox=""
-      onClick={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       className={
         contentPane
           ? "absolute inset-0 z-[60] flex items-center justify-center rounded-[inherit] bg-surface-scrim p-4"
@@ -476,8 +476,10 @@ export function ImageLightbox({
     >
       <div
         ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={active.caption}
         tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
         className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg focus:outline-none"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-3.5 py-2 text-[12px]">
@@ -580,6 +582,8 @@ export function ImageLightbox({
                 : "flex h-full w-full items-center justify-center p-4"
             }
           >
+            {/* Keyboard zoom (+/-/0) is handled at the dialog level; click zooms at the pointer. */}
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
             <img
               ref={imgRef}
               src={active.src}

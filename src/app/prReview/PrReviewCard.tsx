@@ -504,7 +504,7 @@ export function PrReviewQueueCard({
     }
   };
   return (
-    <section data-queue-question role="region" aria-label={CARD_LABEL}>
+    <section data-queue-question aria-label={CARD_LABEL}>
       {session ? (
         <PrReviewForm
           key={session.session}

@@ -164,6 +164,8 @@ export function WorkstreamGroup({
             onNewWork={onNewThread}
             snooze={snooze}
           >
+            {/* Row-surface pointer shortcut; keyboard users activate the heading/overview buttons inside. */}
+            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
             <div
               ref={handle?.ref}
               {...handle?.listeners}

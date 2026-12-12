@@ -64,7 +64,7 @@ const usageCalls = (slot: Awaited<ReturnType<typeof mount>>) =>
 
 /** The chart, once the report has loaded. */
 const chartOf = (slot: Awaited<ReturnType<typeof mount>>) =>
-  slot.findByRole("list", { name: /^Reported cost over/ });
+  slot.findByRole("listbox", { name: /^Reported cost over/ });
 
 /** The row of a breakdown table whose first cell begins with `name`. */
 const rowOf = (slot: Awaited<ReturnType<typeof mount>>, name: string) =>
@@ -72,7 +72,7 @@ const rowOf = (slot: Awaited<ReturnType<typeof mount>>, name: string) =>
 
 it("asks for the last 24 hours first, then for each range chosen", async () => {
   const slot = await mount();
-  await slot.findByRole("list", {
+  await slot.findByRole("listbox", {
     name: "Reported cost over the last 24 hours",
   });
   const labels: Record<UsageRange, string> = {
@@ -84,7 +84,7 @@ it("asks for the last 24 hours first, then for each range chosen", async () => {
   };
   for (const range of USAGE_RANGES.filter((range) => range !== "24h")) {
     chooseOption(slot.getByRole("combobox", { name: "Range" }), labels[range]);
-    await slot.findByRole("list", {
+    await slot.findByRole("listbox", {
       name: `Reported cost over the ${labels[range].toLowerCase()}`,
     });
   }
@@ -98,7 +98,7 @@ it("keeps the chosen range for the session", async () => {
   await waitFor(() => expect(usageCalls(first)).toEqual(["24h", "7d"]));
   first.lifecycle.unmount();
   const second = await mount();
-  await second.findByRole("list", {
+  await second.findByRole("listbox", {
     name: "Reported cost over the last 7 days",
   });
   expect(usageCalls(second)).toEqual(["7d"]);
@@ -121,10 +121,12 @@ it("keeps an earlier range's late answer from replacing the chosen range", async
   });
   expect(slot.getByRole("status").textContent).toBe("Loading usage…");
   chooseOption(slot.getByRole("combobox", { name: "Range" }), "Last hour");
-  await slot.findByRole("list", { name: "Reported cost over the last hour" });
+  await slot.findByRole("listbox", {
+    name: "Reported cost over the last hour",
+  });
   await act(async () => answerDay(usageReport("24h")));
   expect(
-    slot.getByRole("list", { name: "Reported cost over the last hour" }),
+    slot.getByRole("listbox", { name: "Reported cost over the last hour" }),
   ).toBeTruthy();
 });
 
@@ -390,7 +392,7 @@ it("says a range has no calls and still shows the limits", async () => {
   expect(
     await slot.findByText("No model calls in the last hour."),
   ).toBeTruthy();
-  expect(slot.queryByRole("list", { name: /Reported cost/ })).toBeNull();
+  expect(slot.queryByRole("listbox", { name: /Reported cost/ })).toBeNull();
   expect(slot.queryByRole("table")).toBeNull();
   expect(slot.getByRole("meter", { name: "Today" })).toBeTruthy();
 });
@@ -429,7 +431,7 @@ it("reports a failed load and retries", async () => {
   expect(slot.queryByRole("list")).toBeNull();
   fail = false;
   fireEvent.click(slot.getByRole("button", { name: "Retry" }));
-  await slot.findByRole("list", {
+  await slot.findByRole("listbox", {
     name: "Reported cost over the last 24 hours",
   });
   expect(slot.queryByRole("alert")).toBeNull();
@@ -450,7 +452,7 @@ it("keeps the report on screen when a refresh fails", async () => {
   expect((await slot.findByRole("alert")).textContent).toBe(
     "Usage could not be refreshed. Offline",
   );
-  expect(slot.getByRole("list", { name: /Reported cost/ })).toBeTruthy();
+  expect(slot.getByRole("listbox", { name: /Reported cost/ })).toBeTruthy();
   // Another range's failure has no report to keep.
   chooseOption(slot.getByRole("combobox", { name: "Range" }), "Last 7 days");
   await waitFor(() =>
@@ -458,7 +460,7 @@ it("keeps the report on screen when a refresh fails", async () => {
       "Usage could not be loaded. Offline",
     ),
   );
-  expect(slot.queryByRole("list", { name: /Reported cost/ })).toBeNull();
+  expect(slot.queryByRole("listbox", { name: /Reported cost/ })).toBeNull();
 });
 
 it("refreshes on the server's usage signal and every 30 seconds", async () => {
@@ -471,7 +473,7 @@ it("refreshes on the server's usage signal and every 30 seconds", async () => {
     }) as never,
   });
   await slot.findByText("$5.00");
-  const chart = slot.getByRole("list", { name: /Reported cost/ });
+  const chart = slot.getByRole("listbox", { name: /Reported cost/ });
   await slot.behavior.emitRealtime("usage", { state: spendState().state });
   await slot.findByText("$6.00");
   await act(async () => vi.advanceTimersByTime(29_999));
@@ -479,7 +481,7 @@ it("refreshes on the server's usage signal and every 30 seconds", async () => {
   await act(async () => vi.advanceTimersByTime(1));
   await slot.findByText("$7.00");
   // A refresh updates the page in place: the chart is the same element.
-  expect(slot.getByRole("list", { name: /Reported cost/ })).toBe(chart);
+  expect(slot.getByRole("listbox", { name: /Reported cost/ })).toBe(chart);
   slot.lifecycle.unmount();
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(usageCalls(slot)).toHaveLength(3);
@@ -488,8 +490,8 @@ it("refreshes on the server's usage signal and every 30 seconds", async () => {
 it("gives each bucket its time, cost, and requests as text", async () => {
   const report = usageReport("24h");
   const slot = await mount();
-  const chart = await slot.findByRole("list", { name: /Reported cost/ });
-  const bars = within(chart).getAllByRole("img");
+  const chart = await slot.findByRole("listbox", { name: /Reported cost/ });
+  const bars = within(chart).getAllByRole("option");
   expect(bars.map((bar) => bar.getAttribute("aria-label"))).toEqual(
     report.buckets.map((bucket) => bucketText(bucket, report.bucketMs)),
   );
@@ -505,8 +507,8 @@ it("gives each bucket its time, cost, and requests as text", async () => {
 
 it("makes the chart one tab stop and moves between bars with the arrow keys", async () => {
   const slot = await mount();
-  const chart = await slot.findByRole("list", { name: /Reported cost/ });
-  const bars = within(chart).getAllByRole("img");
+  const chart = await slot.findByRole("listbox", { name: /Reported cost/ });
+  const bars = within(chart).getAllByRole("option");
   const stops = () => bars.filter((bar) => bar.tabIndex === 0);
   expect(stops()).toEqual([bars.at(-1)]);
   act(() => bars.at(-1)!.focus());

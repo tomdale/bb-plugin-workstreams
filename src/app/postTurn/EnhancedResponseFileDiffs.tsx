@@ -469,6 +469,8 @@ function InlineFileDiffPanel({
     : file.path;
 
   return (
+    // Handles Escape bubbling from focusable controls inside the open inline diff panel.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       id={panelId}
       data-ws-inline-diff-panel=""

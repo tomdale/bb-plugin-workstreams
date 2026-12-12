@@ -262,7 +262,7 @@ it("stops the click before the row around it hears it", async () => {
   const reactHeard = vi.fn();
   function Wrapped({ subject: target }: { subject: DebugSubject }) {
     return (
-      <div onClick={reactHeard} onPointerDown={reactHeard}>
+      <div role="presentation" onClick={reactHeard} onPointerDown={reactHeard}>
         <DebugThreadButton subject={target} />
       </div>
     );

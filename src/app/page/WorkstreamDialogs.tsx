@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import type { useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +41,9 @@ export function CreateWorkstreamDialog({
   const [aliasesText, setAliasesText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const nameId = useId();
+  const descriptionId = useId();
+  const aliasesId = useId();
   const parentOptions = useMemo(
     () => [
       { value: "", label: "No group" },
@@ -105,23 +108,26 @@ export function CreateWorkstreamDialog({
           ) : null}
 
           <div>
-            <label className="text-xs font-medium text-foreground">
+            <label
+              htmlFor={nameId}
+              className="text-xs font-medium text-foreground"
+            >
               Name *
             </label>
             <Input
+              id={nameId}
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Workstreams, Sidebar, Billing"
               maxLength={200}
               className="mt-1 h-8 text-xs"
-              aria-label="Name *"
               required
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-foreground">Group</label>
+            <span className="text-xs font-medium text-foreground">Group</span>
             <SelectField
               label="Group"
               value={parentId ?? ""}
@@ -132,30 +138,36 @@ export function CreateWorkstreamDialog({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-foreground">
+            <label
+              htmlFor={descriptionId}
+              className="text-xs font-medium text-foreground"
+            >
               Description
             </label>
             <DraftTextarea
+              id={descriptionId}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="What belongs here"
               maxLength={1000}
               rows={2}
-              aria-label="Description"
               className="mt-1 w-full rounded-md border border-input bg-transparent p-2 text-xs"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-foreground">
+            <label
+              htmlFor={aliasesId}
+              className="text-xs font-medium text-foreground"
+            >
               Aliases
             </label>
             <Input
+              id={aliasesId}
               value={aliasesText}
               onChange={(e) => setAliasesText(e.target.value)}
               placeholder="Other names, separated by commas"
               className="mt-1 h-8 text-xs"
-              aria-label="Aliases"
             />
           </div>
 
@@ -271,9 +283,9 @@ export function MergeWorkstreamDialog({
           ) : null}
 
           <div>
-            <label className="text-xs font-medium text-foreground">
+            <span className="text-xs font-medium text-foreground">
               Merge into *
-            </label>
+            </span>
             <SelectField
               label="Merge into *"
               value={targetId}

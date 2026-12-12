@@ -206,6 +206,7 @@ function LayoutShowcase() {
                       {item.size}
                     </td>
                     <td className="py-2 pr-4">
+                      <span className="sr-only">{item.size}</span>
                       <span
                         aria-hidden="true"
                         className="inline-block h-2.5 rounded-xs bg-(--ws-info)"

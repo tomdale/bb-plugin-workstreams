@@ -109,7 +109,11 @@ export function Stepper({
 }) {
   return (
     <div
-      role="group"
+      role="spinbutton"
+      aria-label={label}
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
       tabIndex={0}
       onKeyDown={(event) => {
         if (event.key === "ArrowUp" && value < max) {

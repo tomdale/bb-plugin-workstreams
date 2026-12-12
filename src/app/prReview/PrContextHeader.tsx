@@ -108,6 +108,7 @@ function PrRefLink({
     <PullRequestPopover pr={tracked} side="bottom" align="start">
       {(trigger) => (
         <span
+          role="presentation"
           className="inline-flex min-w-0 items-center"
           onPointerEnter={trigger.onPointerEnter}
           onPointerLeave={trigger.onPointerLeave}

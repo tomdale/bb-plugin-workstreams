@@ -51,7 +51,7 @@ it("opens Usage from its deep link, and the Queue tab returns to the queue", asy
   const slot = await mount("usage");
   expect(slot.getByRole("heading", { level: 1 }).textContent).toBe("Usage");
   expect(usageTab(slot).getAttribute("aria-selected")).toBe("true");
-  await slot.findByRole("list", {
+  await slot.findByRole("listbox", {
     name: "Reported cost over the last 24 hours",
   });
   fireEvent.click(slot.getByRole("tab", { name: "Queue" }));

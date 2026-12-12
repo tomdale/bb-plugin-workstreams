@@ -333,6 +333,8 @@ export function Row({
   ) : null;
 
   const detailsEl = (
+    // Pointer hit-target overlay forwarding clicks to the row's primary <a> link.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <span
       className={cn(
         "ws-row-aside ws-row-details pointer-events-none relative flex max-w-[45%] shrink-0 items-center gap-1.5 text-[11px] leading-[14px] tabular-nums text-muted-foreground/70 empty:hidden",

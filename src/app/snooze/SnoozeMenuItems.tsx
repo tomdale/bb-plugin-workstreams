@@ -159,5 +159,5 @@ export const plainMenuKit: MenuKit = {
     </button>
   ),
   Label: ({ children }) => <div className={MENU_LABEL_CLASS}>{children}</div>,
-  Separator: () => <div role="separator" className={MENU_SEPARATOR_CLASS} />,
+  Separator: () => <hr className={cn("border-0", MENU_SEPARATOR_CLASS)} />,
 };

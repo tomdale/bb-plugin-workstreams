@@ -756,6 +756,8 @@ function CodeBlock({
         </div>
       ) : null}
       <pre
+        role="region"
+        aria-label="Code block"
         data-doc-scroll=""
         tabIndex={0}
         className="m-0 overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[18px] text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -3376,6 +3378,7 @@ function ExcerptModule({
       ) : null}
       {sourceFile ? (
         <span
+          role="presentation"
           className="ws-t-label min-w-0 max-w-[50%] truncate"
           onClick={collapsed ? (event) => event.stopPropagation() : undefined}
         >
@@ -3395,6 +3398,7 @@ function ExcerptModule({
         </span>
       ) : sourceUrl ? (
         <span
+          role="presentation"
           className="ws-t-label min-w-0 max-w-[50%] truncate"
           onClick={collapsed ? (event) => event.stopPropagation() : undefined}
         >
@@ -3404,6 +3408,7 @@ function ExcerptModule({
       {copy ? (
         collapsed ? (
           <span
+            role="presentation"
             className="hidden group-open/excerpt:inline-flex"
             onClick={(event) => event.stopPropagation()}
           >
@@ -3434,6 +3439,8 @@ function ExcerptModule({
     }
     if (collapsed) {
       return (
+        // Handles Escape bubbling from focusable elements inside the open disclosure.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
         <details
           ref={detailsRef}
           {...{ [PATH]: path, ...attrs }}
@@ -3502,6 +3509,8 @@ function ExcerptModule({
     const renderedAnnotations = new Set<ExcerptAnnotation>();
     return wrap(
       <div
+        role="region"
+        aria-label="Code diff"
         data-doc-scroll=""
         data-doc-diff=""
         tabIndex={0}
@@ -3584,6 +3593,8 @@ function ExcerptModule({
   return wrap(
     shouldRenderLines ? (
       <div
+        role="region"
+        aria-label="Code excerpt"
         data-doc-scroll=""
         tabIndex={0}
         className="ws-t-code overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -3643,6 +3654,8 @@ function ExcerptModule({
       </div>
     ) : (
       <pre
+        role="region"
+        aria-label="Code excerpt"
         data-doc-scroll=""
         tabIndex={0}
         className="ws-t-code m-0 overflow-x-auto px-3 py-2.5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -3975,6 +3988,8 @@ function SlackMessageBody({
           return (
             <pre
               key={i}
+              role="region"
+              aria-label="Code block"
               data-doc-scroll=""
               tabIndex={0}
               className="ws-t-code m-0 overflow-x-auto rounded-sm border border-border/60 bg-background/60 px-2.5 py-2 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"

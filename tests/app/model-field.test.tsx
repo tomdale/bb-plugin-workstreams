@@ -88,8 +88,11 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
         </button>
         {open
           ? createPortal(
+              // Test double handling Escape inside the mock dialog.
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
               <div
                 role="dialog"
+                tabIndex={-1}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") setOpen(false);
                 }}
@@ -116,6 +119,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
                 <button
                   type="button"
                   role="option"
+                  aria-selected={false}
                   onClick={() => {
                     setPendingModel("vercel-ai-gateway/openai/gpt-6.2-sol");
                     setOpen(false);
@@ -126,6 +130,7 @@ vi.mock("@get-bb/plugin-sdk/app", () => ({
                 <button
                   type="button"
                   role="radio"
+                  aria-checked={false}
                   onClick={() =>
                     onChange({ ...value, reasoningLevel: "medium" })
                   }

@@ -209,8 +209,11 @@ function TraceStep({
   const linked = step.line !== undefined;
   const peek = linked ? { path: stepPath, line: step.line! } : null;
   return (
+    // Linked trace steps hover/focus to peek code while keeping InlineMarkdown links valid inside <li>.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <li
       data-ws-pr-review-trace-step={linked ? "" : undefined}
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
       tabIndex={linked ? 0 : undefined}
       onMouseEnter={peek ? () => onPeek(peek) : undefined}
       onMouseLeave={peek ? () => onPeek(null) : undefined}

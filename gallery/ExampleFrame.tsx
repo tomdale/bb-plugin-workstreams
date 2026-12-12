@@ -218,7 +218,7 @@ export function SourceCode({ id, source }: { id?: string; source: string }) {
         <Icon name={copied ? "Check" : "Copy"} className="size-3.5" />
         {copied ? "Copied" : "Copy"}
       </button>
-      <pre tabIndex={0} aria-label="Example source code">
+      <pre role="region" tabIndex={0} aria-label="Example source code">
         <code ref={setCode}>{source}</code>
       </pre>
     </div>

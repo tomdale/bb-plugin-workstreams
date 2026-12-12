@@ -1748,6 +1748,8 @@ export function PrReviewForm({
     controlsId: indexId,
   };
   const modalSurface = expanded ? (
+    // Captures bubbled keyboard shortcuts from focusable controls inside the review dialog.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={modalFormRef}
       data-ws-pr-review-form=""
@@ -1823,6 +1825,7 @@ export function PrReviewForm({
           />
         </div>
         <div
+          role="presentation"
           ref={scrollRef}
           className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
           onKeyDown={(event) => {

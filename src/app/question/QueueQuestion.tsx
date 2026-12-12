@@ -80,7 +80,6 @@ export function QueueQuestion({
     return (
       <section
         data-queue-question
-        role="region"
         aria-label="Pull request needs your approval"
       >
         <PrApprovalForm
@@ -98,11 +97,7 @@ export function QueueQuestion({
     );
   }
   return (
-    <section
-      data-queue-question
-      role="region"
-      aria-label="Question needs your answer"
-    >
+    <section data-queue-question aria-label="Question needs your answer">
       <QuestionForm
         persistenceKey={pending.id}
         projectId={projectId}

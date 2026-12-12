@@ -61,6 +61,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
+      tabIndex={-1}
       onKeyDown={move}
       className={cn(
         "inline-flex shrink-0 items-center rounded-md border border-border/80 bg-background/60 p-0.5",

@@ -448,6 +448,8 @@ function Block({
     if (focused) ref.current?.scrollIntoView?.({ block: "nearest" });
   }, [focused]);
   return (
+    // Pointer click selects the suggestion card; keyboard users move focus with J/K and Tab into its buttons.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={ref}
       role="group"

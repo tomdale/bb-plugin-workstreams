@@ -54,56 +54,60 @@ export const SpendChart = memo(function SpendChart({
       <div className="h-4 text-[11px] leading-4 tabular-nums text-muted-foreground">
         {peak > 0 ? formatMoney(peak) : null}
       </div>
-      <ol
+      <div
+        role="listbox"
         aria-label={label}
+        aria-orientation="horizontal"
+        tabIndex={-1}
         onKeyDown={onKeyDown}
         className={cn(
-          "m-0 flex h-28 list-none items-stretch border-b border-t border-border p-0",
+          "m-0 flex h-28 items-stretch border-b border-t border-border p-0",
           buckets.length > DENSE ? "gap-px" : "gap-0.5",
         )}
       >
         {buckets.map((bucket, index) => (
-          <li key={bucket.start} className="flex min-w-0 flex-1">
-            <Hint
-              delay={80}
-              label={
-                <>
-                  <span className="block text-muted-foreground">
-                    {bucketWhen(bucket.start, bucketMs)}
+          <Hint
+            key={bucket.start}
+            delay={80}
+            label={
+              <>
+                <span className="block text-muted-foreground">
+                  {bucketWhen(bucket.start, bucketMs)}
+                </span>
+                {spendLines(bucket).map((line) => (
+                  <span key={line} className="block">
+                    {line}
                   </span>
-                  {spendLines(bucket).map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </>
-              }
+                ))}
+              </>
+            }
+          >
+            <button
+              ref={(node) => {
+                bars.current[index] = node;
+              }}
+              type="button"
+              role="option"
+              aria-selected={index === active}
+              aria-label={bucketText(bucket, bucketMs)}
+              tabIndex={index === active ? 0 : -1}
+              onFocus={() => setChosen(index)}
+              className="group/bar flex min-w-0 flex-1 items-end rounded-t-sm border-0 bg-transparent p-0 hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <span
-                ref={(node) => {
-                  bars.current[index] = node;
-                }}
-                role="img"
-                aria-label={bucketText(bucket, bucketMs)}
-                tabIndex={index === active ? 0 : -1}
-                onFocus={() => setChosen(index)}
-                className="group/bar flex w-full items-end rounded-t-sm hover:bg-state-hover focus-visible:bg-state-hover focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {bucket.cost > 0 ? (
-                  <span
-                    className="w-full rounded-t-[1px] bg-foreground/55 group-hover/bar:bg-foreground group-focus-visible/bar:bg-foreground"
-                    style={{
-                      height: `max(2px, ${(bucket.cost / peak) * 100}%)`,
-                    }}
-                  />
-                ) : bucket.calls > 0 ? (
-                  <span className="h-0.5 w-full bg-muted-foreground/50" />
-                ) : null}
-              </span>
-            </Hint>
-          </li>
+              {bucket.cost > 0 ? (
+                <span
+                  className="w-full rounded-t-[1px] bg-foreground/55 group-hover/bar:bg-foreground group-focus-visible/bar:bg-foreground"
+                  style={{
+                    height: `max(2px, ${(bucket.cost / peak) * 100}%)`,
+                  }}
+                />
+              ) : bucket.calls > 0 ? (
+                <span className="h-0.5 w-full bg-muted-foreground/50" />
+              ) : null}
+            </button>
+          </Hint>
         ))}
-      </ol>
+      </div>
       <div className="mt-1 flex justify-between text-[11px] leading-4 text-muted-foreground">
         <span>{first ? axisStart(first.start, bucketMs) : null}</span>
         <span>Now</span>

@@ -189,6 +189,8 @@ export function RecapPreview({ layout }: { layout: RecapLayout }) {
     </div>
   );
   return (
+    // Handles Left/Right arrow keys bubbling from the carousel's focusable controls.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <section
       aria-roledescription="carousel"
       aria-label="Recap preview"

@@ -134,8 +134,9 @@ export const FindingRail = memo(function FindingRail({
       )}
     >
       <div
-        role="group"
+        role="toolbar"
         aria-label="Findings"
+        tabIndex={-1}
         onKeyDown={moveFocus}
         className="-ml-1 flex shrink-0 flex-wrap items-center"
       >
@@ -258,6 +259,8 @@ export function InlineFindingIndex({
   );
   const pending = streaming ? expected - session.findings.length : 0;
   return (
+    // Arrow-key roving focus across the buttons inside this findings navigation landmark.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav
       id={id}
       aria-label="All findings"
@@ -372,6 +375,8 @@ export function FindingList({
     return !isWithdrawn(finding, draft) && draft.decision === "post";
   }).length;
   return (
+    // Arrow-key roving focus across the buttons inside this findings navigation landmark.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <nav
       aria-label="Findings"
       onKeyDown={moveFocus}

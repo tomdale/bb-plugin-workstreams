@@ -133,6 +133,9 @@ export const QuestionArtifacts = memo(function QuestionArtifacts({
         ) : null}
         {several ? (
           <div
+            role="toolbar"
+            aria-label="Artifacts"
+            tabIndex={-1}
             className="ml-auto flex shrink-0 items-center gap-0.5"
             onKeyDown={(event) => {
               if (event.key === "ArrowLeft") show(index - 1);

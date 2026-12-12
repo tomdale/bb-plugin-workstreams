@@ -212,6 +212,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
       >
         {(trigger) => (
           <div
+            role="presentation"
             className="min-w-0"
             onPointerEnter={trigger.onPointerEnter}
             onPointerLeave={trigger.onPointerLeave}

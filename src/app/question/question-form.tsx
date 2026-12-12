@@ -501,9 +501,12 @@ function QuestionInputBlock({
       {question.artifacts?.length ? (
         <QuestionArtifacts artifacts={question.artifacts} className="mt-2" />
       ) : null}
+      {/* Roving-tabindex arrow navigation for single-select radiogroups; multi-select uses checkboxes. */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         role={question.multiSelect ? "group" : "radiogroup"}
         aria-labelledby={`${question.id}-prompt`}
+        tabIndex={question.multiSelect ? undefined : -1}
         onKeyDown={question.multiSelect ? undefined : moveRadioSelection}
         className={cn(
           "space-y-px",
@@ -1052,6 +1055,8 @@ export function QuestionForm({
   if (!currentQuestion) return null;
 
   return (
+    // Captures bubbled keyboard shortcuts from focusable controls inside the question form.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       ref={formRef}
       tabIndex={-1}
@@ -1104,6 +1109,7 @@ export function QuestionForm({
       ) : null}
       <div className="relative flex min-h-0 flex-col">
         <div
+          role="presentation"
           ref={scrollRef}
           // Extends 8px outward so an option row's hover fill and focus
           // outline are not clipped; the bottom padding does the same for the

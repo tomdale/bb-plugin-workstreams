@@ -250,6 +250,7 @@ export function SubmitStep({
           <div
             role="radiogroup"
             aria-labelledby="ws-pr-review-event"
+            tabIndex={-1}
             onKeyDown={moveEvent}
             className="space-y-0.5"
           >
