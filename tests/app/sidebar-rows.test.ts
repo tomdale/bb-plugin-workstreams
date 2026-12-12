@@ -130,6 +130,41 @@ it("labels unknown workstreams and No workstream and preserves within-group sort
   ]);
 });
 
+it("attaches descendants to recent band trees when passed to planBandRows", () => {
+  const parent = {
+    ...row("parent", { sectionId: "a", latestAttentionAt: 2 }),
+    hasChildren: true,
+  };
+  const child = row("child", { sectionId: "a", latestAttentionAt: 3 }, 1);
+  const solo = row("solo", { sectionId: "b", latestAttentionAt: 1 });
+  const descendants = new Map([["parent", [child]]]);
+  const grouped = planBandRows(
+    [parent, solo],
+    "recent",
+    { sort: "activity", grouped: true },
+    () => undefined,
+    names,
+    descendants,
+  );
+  expect(grouped.map((g) => [g.name, g.trees.map(ids)])).toEqual([
+    ["Alpha", [["parent", "child"]]],
+    ["Beta", [["solo"]]],
+  ]);
+  const folded = visibleEntries(
+    grouped[0]!.trees[0]!,
+    "recent",
+    (id) => id === "parent",
+  );
+  expect(folded).toMatchObject([
+    { key: "parent", depth: 0, disclosureExpanded: false },
+  ]);
+  const expanded = visibleEntries(grouped[0]!.trees[0]!, "recent", () => false);
+  expect(expanded).toMatchObject([
+    { key: "parent", depth: 0, disclosureExpanded: true },
+    { key: "parent/child", depth: 1, disclosureExpanded: undefined },
+  ]);
+});
+
 it("folds a complete subtree without hiding its next sibling and keeps placements independent", () => {
   const rows = [
     row("parent"),

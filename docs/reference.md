@@ -628,10 +628,12 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    nothing that needs you.
 6. **Recents, Snoozed, and Archived sections:**
    - **Recents** lists the most recently active threads (`1–20`, default `5`),
-     newest first, including the threads Up Next lists or holds. When more
-     threads follow, **Show N more** reveals the next batch of that size and
-     **Show less** collapses back to the first. Recents is a section like
-     **Workstreams**, under its own heading. Snoozed threads stay out.
+     newest first, including the threads Up Next lists or holds. Child threads
+     list under their parent, hidden until you open them, as in Up Next and
+     Pinned. When more threads follow, **Show N more** reveals the next batch of
+     that size and **Show less** collapses back to the first. Recents is a
+     section like **Workstreams**, under its own heading. Snoozed threads stay
+     out.
    - **Snoozed** lists snoozed threads ordered by soonest wake time (or
      `On update`), with their child threads under them while snoozed.
    - **Archived** paginates archived threads via BB's archive list.

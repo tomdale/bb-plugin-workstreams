@@ -651,14 +651,24 @@ it("shows Up Next and Recents as overlays without removing group rows", async ()
       name: "Pinned",
     }),
   ).toBeTruthy();
-  expect(
-    within(slot.getByRole("region", { name: "Recents" })).queryByRole(
-      "button",
-      {
-        name: /child threads/i,
-      },
-    ),
-  ).toBeNull();
+  const recents = within(slot.getByRole("region", { name: "Recents" }));
+  fireEvent.click(recents.getByRole("button", { name: "Show child threads" }));
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Other 1",
+    "Other 2",
+    "Other 3",
+    "Other 4",
+    "Other 5",
+    "Other 5 child",
+  ]);
+  fireEvent.click(recents.getByRole("button", { name: "Hide child threads" }));
+  expect(groupRows(slot, "Recents")).toEqual([
+    "Other 1",
+    "Other 2",
+    "Other 3",
+    "Other 4",
+    "Other 5",
+  ]);
   expect(groupRows(slot, "Beta")).toContain("Other 5 child");
   expect(groupRows(slot, "Beta")).toHaveLength(6);
   expect(groupRows(slot, "Alpha")).toEqual(["Asking task, Needs input"]);
@@ -709,6 +719,55 @@ it("lists an open question in Recents while Up Next holds it", async () => {
     "Other 2",
     "Other 3",
   ]);
+  slot.lifecycle.unmount();
+});
+
+it("expands and collapses child threads in Recents while grouped by workstream", async () => {
+  const base = Date.now();
+  const slot = await mountWithBands(
+    [
+      sidebarThread("parent", {
+        sectionId: "sec_a",
+        title: "Parent task",
+        latestAttentionAt: base - 1_000,
+      }),
+      sidebarThread("child", {
+        parentThreadId: "parent",
+        sectionId: "sec_a",
+        title: "Child task",
+        latestAttentionAt: base - 500,
+      }),
+    ],
+    { settings: { showUpNext: false, rows: "full" } },
+  );
+  fireEvent.pointerDown(slot.getByRole("button", { name: "Recents options" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", {
+      name: "Show by workstream",
+    }),
+  );
+  const recentAlpha = within(
+    slot.getByRole("region", { name: "Recents Alpha" }),
+  );
+  expect(groupRows(slot, "Recents Alpha")).toEqual(["Parent task"]);
+  const showButton = recentAlpha.getByRole("button", {
+    name: "Show child threads",
+  });
+  expect(showButton.className).toContain("pointer-events-auto");
+  fireEvent.click(showButton);
+  expect(groupRows(slot, "Recents Alpha")).toEqual([
+    "Parent task",
+    "Child task",
+  ]);
+  fireEvent.click(
+    recentAlpha.getByRole("button", { name: "Hide child threads" }),
+  );
+  expect(groupRows(slot, "Recents Alpha")).toEqual(["Parent task"]);
+  // Group fold state stays independent of Recents.
+  expect(groupRows(slot, "Alpha")).toEqual(["Parent task", "Child task"]);
   slot.lifecycle.unmount();
 });
 

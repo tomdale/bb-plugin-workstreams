@@ -68,7 +68,7 @@ export const LOCATION_TRAITS: Record<RowLocation, RowLocationTraits> = {
   },
   "up-next": { ...band, attention: true, subtitle: "always" },
   pinned: band,
-  recent: { ...band, disclosure: false },
+  recent: band,
   snoozed: { ...band, overlay: false, snooze: "wake" },
   archived: {
     ...band,
@@ -216,8 +216,9 @@ export type BandGroupPlan = {
 };
 
 /**
- * Sort entire snoozed trees; their children stay with their parent threads even
- * when grouped.
+ * Sort band rows as trees so child threads stay under their parent even when
+ * grouped: snoozed rows already arrive flattened in tree order, while recent
+ * top-level rows attach their descendants from the projection.
  */
 export function planBandRows(
   rows: readonly ThreadRow[],
@@ -225,9 +226,14 @@ export function planBandRows(
   options: { sort: BandSort; grouped: boolean },
   snoozeOf: SnoozeOf,
   nameOf: ReadonlyMap<string, string>,
+  descendants?: ReadonlyMap<string, readonly ThreadRow[]>,
 ): BandGroupPlan[] {
   const trees =
-    placement === "snoozed" ? treesOf(rows) : rows.map((row) => [row]);
+    placement === "snoozed"
+      ? treesOf(rows)
+      : placement === "recent" && descendants
+        ? rows.map((row) => [row, ...(descendants.get(row.thread.id) ?? [])])
+        : rows.map((row) => [row]);
   const ordered = [...trees].sort((a, b) =>
     compareBandRows(a[0]!, b[0]!, options.sort, snoozeOf),
   );

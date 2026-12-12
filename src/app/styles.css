@@ -248,6 +248,7 @@
 .ws-status-slot {
   position: relative;
   display: inline-flex;
+  pointer-events: none;
   width: var(--ws-slot-width, var(--ws-group-slot-width, 14px));
   height: 14px;
   flex: 0 0 var(--ws-slot-width, var(--ws-group-slot-width, 14px));
@@ -1816,6 +1817,12 @@ button.ws-sha-chip:focus-visible {
   color: var(--destructive);
 }
 
+/* Row title lines and status slots pass pointer events through to the
+   full-bleed row link; the disclosure button restores hit-testing so clicks
+   toggle child threads instead of navigating. */
+.ws-disclosure {
+  pointer-events: auto;
+}
 /* A row with children and a status mark shows the disclosure chevron in
    place of the mark while hovered or focused. */
 .ws-has-disclosure > .ws-disclosure {

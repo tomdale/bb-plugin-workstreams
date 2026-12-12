@@ -281,7 +281,7 @@ export function Row({
           }
           aria-expanded={disclosure.expanded}
           onClick={disclosure.toggle}
-          className="ws-disclosure absolute inset-y-0 -inset-x-[3px] flex cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
+          className="ws-disclosure pointer-events-auto absolute inset-y-0 -inset-x-[3px] flex cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
         >
           <DisclosureChevron
             open={disclosure.expanded}

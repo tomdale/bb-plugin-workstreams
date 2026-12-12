@@ -705,8 +705,9 @@ function ThreadList({
         bandOptions.recent,
         planningSnoozeOf,
         nameOf,
+        descendants,
       ),
-    [recentRows, bandOptions.recent, planningSnoozeOf, nameOf],
+    [recentRows, bandOptions.recent, planningSnoozeOf, nameOf, descendants],
   );
   // The Recents section opens and closes, and its rows enter and leave, on
   // the shared spring engine. Grouped by workstream, its rows sit in folded
@@ -957,14 +958,10 @@ function ThreadList({
                   {...presenceProps(slot.leaving ? "leave" : "idle")}
                 >
                   <ul>
-                    {entriesOf(
-                      [currentRows.get(slot.item.thread.id) ?? slot.item],
+                    {renderOverlayTree(
+                      currentRows.get(slot.item.thread.id) ?? slot.item,
                       "recent",
-                    ).map((row) =>
-                      renderRow(row, {
-                        placement: "recent",
-                        slotWidth: recentSlot,
-                      }),
+                      recentSlot,
                     )}
                   </ul>
                 </li>

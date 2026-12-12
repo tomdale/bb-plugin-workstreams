@@ -101,3 +101,77 @@ browserTest.skipIf(browserUnavailable)(
     ).toBe("1");
   },
 );
+
+browserTest.skipIf(browserUnavailable)(
+  "hits the disclosure button inside a pointer-events-none multiline title line instead of the row link",
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setContent(`<style>${styles}
+      .relative { position: relative; }
+      .absolute { position: absolute; }
+      .inset-0 { inset: 0; }
+      .inset-y-0 { top: 0; bottom: 0; }
+      .-inset-x-\\[3px\\] { left: -3px; right: -3px; }
+      .flex { display: flex; }
+      .flex-col { flex-direction: column; }
+      .items-center { align-items: center; }
+      .justify-center { justify-content: center; }
+      .pointer-events-none { pointer-events: none; }
+      .ws-row { width: 240px; padding: 6px 8px; }
+      .ws-row-title-line { height: 19px; gap: 6px; }
+    </style>
+      <div class="ws-row relative flex flex-col" data-multiline="">
+        <a id="multi-link" href="#multi" class="absolute inset-0"></a>
+        <div class="ws-row-title-line pointer-events-none relative flex items-center">
+          <span class="ws-status-slot ws-has-disclosure" style="--ws-slot-width: 14px;">
+            <span class="ws-dot ws-dot-complete"></span>
+            <button id="multi-disclosure" type="button" aria-label="Hide child threads" class="ws-disclosure absolute inset-y-0 -inset-x-[3px] flex items-center justify-center">v</button>
+          </span>
+          <span>Parent thread</span>
+        </div>
+      </div>
+      <div class="ws-row relative flex items-center" style="height: 24px;">
+        <a id="compact-link" href="#compact" class="absolute inset-0"></a>
+        <span class="ws-status-slot" style="--ws-slot-width: 14px;">
+          <span id="compact-dot" class="ws-dot ws-dot-complete"></span>
+        </span>
+        <span>Leaf thread</span>
+      </div>
+      <script>
+        window.__clicks = [];
+        for (const id of ["multi-link", "multi-disclosure", "compact-link"]) {
+          document.getElementById(id).addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            window.__clicks.push(id);
+          });
+        }
+      </script>`);
+
+    // Real pointer click (no force) on the disclosure button inside a
+    // pointer-events-none multiline title line must hit the button, not <a>.
+    const disclosure = page.locator("#multi-disclosure");
+    expect(
+      await disclosure.evaluate((node) => getComputedStyle(node).pointerEvents),
+    ).toBe("auto");
+    const box = (await disclosure.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(
+      await disclosure.evaluate((node) => getComputedStyle(node).opacity),
+    ).toBe("1");
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    // Clicking a non-disclosure status dot in a compact row passes through to <a>.
+    const dotBox = (await page.locator("#compact-dot").boundingBox())!;
+    await page.mouse.click(
+      dotBox.x + dotBox.width / 2,
+      dotBox.y + dotBox.height / 2,
+    );
+
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __clicks: string[] }).__clicks,
+      ),
+    ).toEqual(["multi-disclosure", "compact-link"]);
+  },
+);
