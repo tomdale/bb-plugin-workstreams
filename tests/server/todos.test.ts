@@ -85,7 +85,7 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
       },
       { threadId: "t1", projectId: "proj_1" } as never,
     );
-    const added = JSON.parse(String(addedRaw)) as {
+    const added = JSON.parse(addedRaw as string) as {
       todo: {
         id: string;
         priority: string;
@@ -102,7 +102,7 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
       threadId: "t1",
       projectId: "proj_1",
     } as never);
-    const listed = JSON.parse(String(listedRaw)) as {
+    const listed = JSON.parse(listedRaw as string) as {
       todos: Array<{ id: string }>;
     };
     expect(listed.todos.map((t) => t.id)).toContain(added.todo.id);
@@ -111,7 +111,7 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
       { action: "complete", id: added.todo.id },
       { threadId: "t1", projectId: "proj_1" } as never,
     );
-    const completed = JSON.parse(String(completedRaw)) as {
+    const completed = JSON.parse(completedRaw as string) as {
       todo: { status: string };
     };
     expect(completed.todo.status).toBe("done");

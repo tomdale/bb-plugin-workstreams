@@ -147,11 +147,23 @@ export function useWorkstreams() {
     todos,
   });
   /** What nests the workstreams (see `nestGroups`). */
+  const treeWorkstreams = tree?.workstreams;
+  const treeGroups = tree?.groups;
+  const treeLayout = tree?.layout;
+  const treeCategories = tree?.categories;
   const workstreams: WorkstreamTree | undefined = useMemo(
-    () => workstreamsOf(tree),
+    () =>
+      treeWorkstreams && treeGroups
+        ? {
+            workstreams: treeWorkstreams,
+            bindings: treeGroups,
+            layout: treeLayout,
+            categories: treeCategories,
+          }
+        : undefined,
     // Moving a thread changes only threads' workstreams, which nesting never
     // reads.
-    [tree?.workstreams, tree?.groups, tree?.layout, tree?.categories],
+    [treeWorkstreams, treeGroups, treeLayout, treeCategories],
   );
   const upNextOptions = shared.upNextOptions(
     { analysis, upNextSignals, recaps, pendingQuestionKinds },

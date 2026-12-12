@@ -220,8 +220,7 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
   const rebuild = async () => {
     setBusy(true);
     try {
-      const result = await ws.rpc.call("organizeStatus", { action: "rebuild" });
-      void result;
+      await ws.rpc.call("organizeStatus", { action: "rebuild" });
       void read();
     } catch (cause) {
       toast.error(message(cause));

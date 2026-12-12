@@ -1217,7 +1217,10 @@ function TurnBriefExample() {
           ]}
         >
           {[
-            <Variant label="Structured prose sections">
+            <Variant
+              key="Structured prose sections"
+              label="Structured prose sections"
+            >
               <BriefFrame>
                 <DocumentView
                   document={structuredProseBrief}
@@ -1230,7 +1233,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Structured prose, narrow">
+            <Variant
+              key="Structured prose, narrow"
+              label="Structured prose, narrow"
+            >
               <BriefFrame narrow>
                 <DocumentView
                   document={structuredProseBrief}
@@ -1255,7 +1261,10 @@ function TurnBriefExample() {
           ]}
         >
           {[
-            <Variant label="Grouped deep audit with excerpts and appendices">
+            <Variant
+              key="Grouped deep audit with excerpts and appendices"
+              label="Grouped deep audit with excerpts and appendices"
+            >
               <BriefFrame>
                 <DocumentView
                   document={groupedAuditBrief}
@@ -1264,7 +1273,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Findings and a numbered trace">
+            <Variant
+              key="Findings and a numbered trace"
+              label="Findings and a numbered trace"
+            >
               <BriefFrame>
                 <DocumentView
                   document={mixedAuditBrief}
@@ -1273,7 +1285,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="List, rows, and checks">
+            <Variant
+              key="List, rows, and checks"
+              label="List, rows, and checks"
+            >
               <BriefFrame>
                 <DocumentView
                   document={shippedSummaryBrief}
@@ -1282,7 +1297,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Findings, narrow">
+            <Variant key="Findings, narrow" label="Findings, narrow">
               <BriefFrame narrow>
                 <DocumentView
                   document={mixedAuditBrief}
@@ -1307,7 +1322,7 @@ function TurnBriefExample() {
           ]}
         >
           {[
-            <Variant label="Open, under review">
+            <Variant key="Open, under review" label="Open, under review">
               <BriefFrame>
                 <DocumentView
                   document={openPullRequestBrief}
@@ -1317,7 +1332,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Collapsed reference PR">
+            <Variant
+              key="Collapsed reference PR"
+              label="Collapsed reference PR"
+            >
               <BriefFrame>
                 <DocumentView
                   document={collapsedReferencePrBrief}
@@ -1329,7 +1347,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Collapsed reference PR, narrow">
+            <Variant
+              key="Collapsed reference PR, narrow"
+              label="Collapsed reference PR, narrow"
+            >
               <BriefFrame narrow>
                 <DocumentView
                   document={collapsedReferencePrBrief}
@@ -1341,7 +1362,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Merged">
+            <Variant key="Merged" label="Merged">
               <BriefFrame>
                 <DocumentView
                   document={mergedReferencePrBrief}
@@ -1353,7 +1374,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Draft and closed">
+            <Variant key="Draft and closed" label="Draft and closed">
               <BriefFrame>
                 <DocumentView
                   document={draftAndClosedPrBrief}
@@ -1362,7 +1383,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Open, narrow">
+            <Variant key="Open, narrow" label="Open, narrow">
               <BriefFrame narrow>
                 <DocumentView
                   document={openPullRequestBrief}
@@ -1379,7 +1400,10 @@ function TurnBriefExample() {
       <Section title="Slack messages">
         <BriefStages sources={[DOCUMENT_VIEW]}>
           {[
-            <Variant label="Channel thread from a bot">
+            <Variant
+              key="Channel thread from a bot"
+              label="Channel thread from a bot"
+            >
               <BriefFrame>
                 <DocumentView
                   document={channelThreadBrief}
@@ -1391,7 +1415,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Direct messages">
+            <Variant key="Direct messages" label="Direct messages">
               <BriefFrame>
                 <DocumentView
                   document={multiMessageDmBrief}
@@ -1403,7 +1427,10 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Private channel, narrow">
+            <Variant
+              key="Private channel, narrow"
+              label="Private channel, narrow"
+            >
               <BriefFrame narrow>
                 <DocumentView
                   document={privateChannelBrief}
@@ -1419,7 +1446,10 @@ function TurnBriefExample() {
       <Section title="Approval plan">
         <BriefStages sources={[DOCUMENT_VIEW]}>
           {[
-            <Variant label="Accented plan awaiting approval">
+            <Variant
+              key="Accented plan awaiting approval"
+              label="Accented plan awaiting approval"
+            >
               <BriefFrame>
                 <DocumentView
                   document={rolloutPlan}
@@ -1433,7 +1463,7 @@ function TurnBriefExample() {
                 />
               </BriefFrame>
             </Variant>,
-            <Variant label="Plan, narrow">
+            <Variant key="Plan, narrow" label="Plan, narrow">
               <BriefFrame narrow>
                 <DocumentView
                   document={rolloutPlan}

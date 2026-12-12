@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 it("flips the debug UI preference through the prefs RPC", async () => {
   let prefs = parsePrefs({});
-  const slot = await renderSlot(
+  const slot = renderSlot(
     { component: DebugCommandBridge },
     {},
     {
@@ -51,7 +51,7 @@ it("flips the debug UI preference through the prefs RPC", async () => {
 
 it("leaves recording alone when the UI is toggled", async () => {
   let prefs = parsePrefs({});
-  const slot = await renderSlot(
+  const slot = renderSlot(
     { component: DebugCommandBridge },
     {},
     {

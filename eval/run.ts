@@ -88,7 +88,7 @@ export function toInput(c: Case): DescriptionInput {
   const sections = c.excerpts.split(
     /\n\n(?=Initial user request|Recent user request|Last assistant report)/,
   );
-  if (sections.length > 1 || /^Initial user request/.test(c.excerpts)) {
+  if (sections.length > 1 || c.excerpts.startsWith("Initial user request")) {
     for (const section of sections) {
       const body = section.replace(/^[^\n]*:\n/, "").trim();
       if (section.startsWith("Initial user request"))
@@ -145,7 +145,7 @@ async function mapLimit<T, R>(
   limit: number,
   fn: (item: T) => Promise<R>,
 ) {
-  const out: R[] = new Array(items.length);
+  const out: R[] = Array.from({ length: items.length });
   let next = 0;
   await Promise.all(
     Array.from({ length: limit }, async () => {

@@ -1,4 +1,12 @@
-import { mountWithBands } from "./sidebar-fixture.tsx";
+import {
+  mountWithBands,
+  groupRows,
+  mount,
+  snoozeSettings,
+  thirtyMinutes,
+  threeHours,
+  untilUpdate,
+} from "./sidebar-fixture.tsx";
 // @vitest-environment jsdom
 import {
   cleanup,
@@ -9,14 +17,6 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { section, sidebarThread } from "./fixtures.ts";
-import {
-  groupRows,
-  mount,
-  snoozeSettings,
-  thirtyMinutes,
-  threeHours,
-  untilUpdate,
-} from "./sidebar-fixture.tsx";
 beforeEach(() => {
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });

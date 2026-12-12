@@ -24,7 +24,9 @@ function layOut(scroller: HTMLElement) {
     scrollTop: {
       configurable: true,
       get: () => scrollTop,
-      set: (value: number) => (scrollTop = value),
+      set: (value: number) => {
+        scrollTop = value;
+      },
     },
   });
   scroller.getBoundingClientRect = () => rect(0, VIEW_HEIGHT);

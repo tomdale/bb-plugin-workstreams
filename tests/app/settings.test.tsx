@@ -77,7 +77,7 @@ async function mount(
   const section = {
     component: components[sectionId as keyof typeof components],
   };
-  const slot = await renderSlot(
+  const slot = renderSlot(
     section,
     {},
     {

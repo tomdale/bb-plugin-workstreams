@@ -8,10 +8,7 @@ import {
   type Prefs,
   type PrefsPatch,
 } from "../../domain/prefs.ts";
-import {
-  UP_NEXT_FRESH_WINDOWS,
-  type UpNextFreshWindow,
-} from "../../domain/upNext.ts";
+import type { UpNextFreshWindow } from "../../domain/upNext.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
 import { takesThreads, type Workstream } from "../../domain/workstreams.ts";
 import { usePrefs } from "../prefs.ts";

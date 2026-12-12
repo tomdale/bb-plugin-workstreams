@@ -275,36 +275,6 @@ function localMinute(at: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-type CompletedAgentMessage = {
-  seq: number;
-  turnId: string | null;
-  itemId: string;
-  text: string;
-};
-
-function asCompletedAgentMessage(event: unknown): CompletedAgentMessage | null {
-  const e = event as {
-    type?: string;
-    seq?: number;
-    scope?: { kind?: string; turnId?: string };
-    data?: { item?: { type?: string; id?: string; text?: string } };
-  };
-  if (
-    e.type !== "item/completed" ||
-    e.data?.item?.type !== "agentMessage" ||
-    typeof e.data.item.text !== "string" ||
-    typeof e.seq !== "number"
-  ) {
-    return null;
-  }
-  return {
-    seq: Math.floor(e.seq),
-    turnId: e.scope?.kind === "turn" ? (e.scope.turnId ?? null) : null,
-    itemId: e.data.item.id ?? "",
-    text: e.data.item.text,
-  };
-}
-
 function entryLine(entry: JournalEntry): string {
   const when = localMinute(entry.at);
   const status = entry.status === "applied" ? "" : ` [${entry.status}]`;

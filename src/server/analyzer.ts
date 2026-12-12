@@ -691,7 +691,6 @@ export class Analyzer {
       // A failed or invalid workstream is retried with backoff; a result carried
       // over keeps no older failure.
       const { workstreamError: _carried, ...current } = result;
-      void _carried;
       const workstreamError =
         workstreamChoice && !workstreamChoice.ok
           ? workstreamChoice.error

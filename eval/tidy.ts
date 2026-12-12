@@ -135,12 +135,12 @@ await Promise.all(
         test.maxEdits !== undefined && edits.length > test.maxEdits;
       const names = new Map(test.input.workstreams.map((t) => [t.id, t.name]));
       const describe = (edit: TidyEdit) =>
-        `${describeEdit(edit, {
+        describeEdit(edit, {
           workstream: (ref) =>
             ref ? (names.get(ref) ?? ref) : "the top level",
           thread: (id) =>
             test.input.threads.find((t) => t.id === id)?.title ?? id,
-        })}`;
+        });
       results.push({
         id: test.id,
         passed:

@@ -130,14 +130,8 @@ describe("message.dispatch for the New thread view", () => {
   }
 
   it("moves a plain Enter's thread to the workstream the banner reported", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      feature,
-      dispatch,
-      settle,
-      starts,
-    } = await setup();
+    const { w, workstreamStore, feature, dispatch, settle, starts } =
+      await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "root",
       text: "Fix the parser",
@@ -163,13 +157,7 @@ describe("message.dispatch for the New thread view", () => {
   });
 
   it("uses a report that arrives after the dispatch", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      feature,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, feature, dispatch, settle } = await setup();
     await dispatch("t-late", "Fix the parser");
     await settle();
     expect(workstreamStore.assignment("t-late").workstreamId).toBeNull();
@@ -196,13 +184,7 @@ describe("message.dispatch for the New thread view", () => {
   });
 
   it("leaves a thread naming an unknown workstream for classification", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      dispatch,
-      settle,
-      starts,
-    } = await setup();
+    const { w, workstreamStore, dispatch, settle, starts } = await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "root",
       text: "Stale pick",
@@ -219,14 +201,7 @@ describe("message.dispatch for the New thread view", () => {
   });
 
   it("moves and journals nothing for an agent-started thread", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      feature,
-      hook,
-      settle,
-      starts,
-    } = await setup();
+    const { w, workstreamStore, feature, hook, settle, starts } = await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "root",
       text: "Delegated",

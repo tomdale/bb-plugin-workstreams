@@ -121,7 +121,9 @@ function world() {
         });
       },
       isThreadActive: (id) => !archived.has(id),
-      changed: () => void events.changed++,
+      changed: () => {
+        events.changed++;
+      },
       onSnapshot: snapshots,
       pollOverrideMs: () => override,
       log: () => undefined,

@@ -100,13 +100,9 @@ async function setup(placed?: () => string | null) {
 describe("a new thread's first workstream", () => {
   it("is settled by the start call on the first request", async () => {
     let docsId = "";
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup(() => docsId);
+    const { w, workstreamStore, docs, dispatch, settle } = await setup(
+      () => docsId,
+    );
     docsId = docs.id;
     await dispatch("t1", "Make the parser handle tabs");
     await settle();
@@ -122,13 +118,9 @@ describe("a new thread's first workstream", () => {
   });
 
   it("weighs the group it was started from", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parser,
-      dispatch,
-      settle,
-    } = await setup(() => null);
+    const { w, workstreamStore, parser, dispatch, settle } = await setup(
+      () => null,
+    );
     workstreamStore.create("Tabs", "Tab handling", parser.id);
     const section = w.addSection("Parser");
     workstreamStore.bindSection(section.id, parser.id);
@@ -154,13 +146,9 @@ describe("a new thread's first workstream", () => {
 
   it("comes from one start call that also titles it", async () => {
     let parserId = "";
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parser,
-      dispatch,
-      settle,
-    } = await setup(() => parserId);
+    const { w, workstreamStore, parser, dispatch, settle } = await setup(
+      () => parserId,
+    );
     parserId = parser.id;
     await dispatch("t1", "Make the parser handle tabs");
     await settle();
@@ -176,13 +164,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("chooses the workstream by the composer's preview until the start call answers", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "d1",
       text: "Write the docs",
@@ -207,13 +189,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("is the workstream you picked, which the start call never replaces", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "d1",
       text: "Make the parser handle tabs",
@@ -230,13 +206,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("is the workstream you picked even in a project other than its own", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     workstreamStore.edit(docs.id, {
       projectId: "proj_elsewhere",
       projectSource: "manual",
@@ -255,13 +225,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("keeps an automatic preview across projects", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     workstreamStore.edit(docs.id, {
       projectId: "proj_elsewhere",
       projectSource: "manual",
@@ -286,13 +250,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("is the workstream whose ＋ opened the composer", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     const section = w.addSection("Docs");
     workstreamStore.bindSection(section.id, docs.id);
     await w.harness.behavior.callRpc("draftIdentity", {
@@ -314,13 +272,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("is the workstream of the thread an agent started it from", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, docs, dispatch, settle } = await setup();
     w.addThread("caller", { title: "Caller" });
     workstreamStore.assign("caller", docs.id, { provenance: "automatic" });
     await dispatch("t1", "Make the parser handle tabs", {
@@ -336,13 +288,7 @@ describe("a new thread's first workstream", () => {
   });
 
   it("isn't given to a child, which follows its parent", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parser,
-      dispatch,
-      settle,
-    } = await setup();
+    const { w, workstreamStore, parser, dispatch, settle } = await setup();
     w.addThread("parent", { title: "Parent" });
     await dispatch(
       "child",
@@ -361,12 +307,7 @@ describe("a new thread's first workstream", () => {
 
 describe("the composer's preview", () => {
   it("gives the workstream a mention names without a model call, and changes nothing", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      docs,
-      quickCalls,
-    } = await setup();
+    const { w, workstreamStore, docs, quickCalls } = await setup();
     const section = w.addSection("Docs");
     workstreamStore.bindSection(section.id, docs.id);
     const revision = workstreamStore.revision();

@@ -34,12 +34,13 @@ export function ProjectSuggestions({
         setError(cause instanceof Error ? cause.message : String(cause));
     }
   }, [ws.rpc]);
+  const bumpGeneration = useCallback(() => {
+    generation.current++;
+  }, []);
   useEffect(() => {
     void read();
-    return () => {
-      generation.current++;
-    };
-  }, [read]);
+    return bumpGeneration;
+  }, [read, bumpGeneration]);
   useEffect(() => {
     if (busy || !needsFocus.current) return;
     needsFocus.current = false;

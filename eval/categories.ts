@@ -135,44 +135,44 @@ for (const test of queue) {
         error = next
           ? `filed: ${JSON.stringify(fit)}`
           : "sent to a rearrangement";
-      throw null;
+    } else {
+      const completion = await gatewayComplete({
+        apiKey,
+        model,
+        prompt: categoryPrompt(test.input),
+        outputSchema: categorySchema(test.input),
+        maxTokens: 4096,
+        reasoningLevel:
+          process.env.EVAL_REASONING_LEVEL ??
+          DEFAULT_MODELS.category.reasoningLevel,
+        signal: AbortSignal.timeout(60_000),
+      });
+      response = completion.text;
+      cost = completion.usage.cost ?? 0;
+      spent += cost;
+      const decision = parseCategories(response, test.input);
+      const actual = (
+        decision.keep ? test.input.current!.categories : decision.categories
+      )
+        .map((category) => [...category.threadIds].sort().join(","))
+        .sort();
+      const expected = test.partitions
+        .map((partition) => [...partition].sort().join(","))
+        .sort();
+      const chainedNames = decision.keep
+        ? []
+        : decision.categories
+            .map((category) => category.name)
+            .filter((name) => /,|\band\b/.test(name));
+      passed =
+        JSON.stringify(actual) === JSON.stringify(expected) &&
+        (!("keep" in test) || decision.keep === test.keep) &&
+        (!test.noChainNames || chainedNames.length === 0);
+      if (test.noChainNames && chainedNames.length)
+        error = `names joining scopes without "&": ${chainedNames.join("; ")}`;
     }
-    const completion = await gatewayComplete({
-      apiKey,
-      model,
-      prompt: categoryPrompt(test.input),
-      outputSchema: categorySchema(test.input),
-      maxTokens: 4096,
-      reasoningLevel:
-        process.env.EVAL_REASONING_LEVEL ??
-        DEFAULT_MODELS.category.reasoningLevel,
-      signal: AbortSignal.timeout(60_000),
-    });
-    response = completion.text;
-    cost = completion.usage.cost ?? 0;
-    spent += cost;
-    const decision = parseCategories(response, test.input);
-    const actual = (
-      decision.keep ? test.input.current!.categories : decision.categories
-    )
-      .map((category) => [...category.threadIds].sort().join(","))
-      .sort();
-    const expected = test.partitions
-      .map((partition) => [...partition].sort().join(","))
-      .sort();
-    const chainedNames = decision.keep
-      ? []
-      : decision.categories
-          .map((category) => category.name)
-          .filter((name) => /,|\band\b/.test(name));
-    passed =
-      JSON.stringify(actual) === JSON.stringify(expected) &&
-      (!("keep" in test) || decision.keep === test.keep) &&
-      (!test.noChainNames || chainedNames.length === 0);
-    if (test.noChainNames && chainedNames.length)
-      error = `names joining scopes without "&": ${chainedNames.join("; ")}`;
   } catch (failure) {
-    if (failure !== null) error = String(failure);
+    error = failure instanceof Error ? failure.message : String(failure);
   }
   results.push({
     id: test.id,

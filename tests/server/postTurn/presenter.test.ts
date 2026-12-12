@@ -1175,7 +1175,9 @@ describe("PostTurnPresenter", () => {
     // Long substantive breakdowns before a question still compose.
     expect(
       mechanicalHandoffSkipReason({
-        text: `${"Detailed walkthrough of issue 1 with trace and draft text. ".repeat(20)}`,
+        text: "Detailed walkthrough of issue 1 with trace and draft text. ".repeat(
+          20,
+        ),
         turnTools: ["AskUserQuestion"],
       }),
     ).toBeNull();

@@ -167,6 +167,7 @@ export class Repair {
     } catch (error) {
       throw new Error(
         `Applying the preview paused after ${changed} moves. ${error instanceof Error ? error.message : String(error)} For a temporary read failure, retry the same preview; the moves it already made are kept.`,
+        { cause: error },
       );
     } finally {
       this.applying = false;

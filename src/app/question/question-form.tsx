@@ -9,12 +9,6 @@ import {
   QuestionOptionRow,
   QuestionOptionPreview,
 } from "./question-presentation.tsx";
-import type {
-  Question,
-  QuestionOption,
-  QuestionAnswer,
-  QuestionAttachment,
-} from "./question-form-state.ts";
 import {
   useQuestionFormHost,
   type QuestionShortcut,
@@ -47,8 +41,12 @@ import {
   createInitialFormState,
   isQuestionAnswered,
   resolveQuestionShortcutChoice,
+  type Question,
+  type QuestionAnswer,
   type QuestionAnswerState,
+  type QuestionAttachment,
   type QuestionFormState,
+  type QuestionOption,
 } from "./question-form-state.ts";
 
 const OTHER_OPTION_LABEL = "Other…";
@@ -808,7 +806,7 @@ export function QuestionForm({
         const nextOther = patch.otherText ?? prev.otherText;
         const nextNotes = patch.notes ?? prev.notes;
         if (nextOther === prev.otherText && nextNotes === prev.notes) continue;
-        if (!changed) merged = { ...merged };
+        if (!changed) merged = Object.assign({}, merged);
         merged[id] = { ...prev, otherText: nextOther, notes: nextNotes };
         changed = true;
       }

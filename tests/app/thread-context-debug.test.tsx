@@ -25,12 +25,12 @@ vi.mock("@get-bb/plugin-sdk/app", async (importOriginal) => {
   const sdk = await importOriginal<typeof import("@get-bb/plugin-sdk/app")>();
   return {
     ...sdk,
-    experimental_InfoSection: ({
+    experimental_InfoSection: function MockInfoSection({
       label,
       count,
       trailing,
       children,
-    }: ExperimentalInfoSectionProps) => {
+    }: ExperimentalInfoSectionProps) {
       const [collapsed, setCollapsed] = useState(false);
       return (
         <section aria-label={label} data-count={count}>
@@ -132,10 +132,7 @@ const renderSection = (
   );
 
 it("shows classification facts, full-width clamped Goal and Digest, and header actions in the context card", async () => {
-  const slot = await renderSection(
-    true,
-    stateWith("t1", { traceId: "tr_latest" }),
-  );
+  const slot = renderSection(true, stateWith("t1", { traceId: "tr_latest" }));
   await waitFor(() => {
     expect(slot.baseElement.textContent).toContain(
       "Evaluate rename guidance across models.",
@@ -181,7 +178,7 @@ it("shows classification facts, full-width clamped Goal and Digest, and header a
 });
 
 it("renders Goal and Digest expanded in full in the Info tab", async () => {
-  const slot = await renderSection(
+  const slot = renderSection(
     true,
     stateWith("t1", { workstreamError: "Unknown workstream ws_bad" }),
     ThreadInfoDebugSection,
@@ -298,34 +295,29 @@ it("collapses Activity past 5 items and opens every transcript behind an event",
     links: [],
     replays: [],
   });
-  const slot = await renderSection(
-    true,
-    stateWith("t1"),
-    ThreadContextDebugSection,
-    {
-      threadActivity: () => ({ entries: [journal], traces: calls }),
-      traces: ({
-        ids,
-        link,
-      }: {
-        ids?: string[];
-        link?: { kind: string; ref: string };
-      }) => ({
-        traces:
-          link?.kind === "entry" && link.ref === journal.id
-            ? [analysis, placement]
-            : [analysis, placement, ...older, unrelated].filter((call) =>
-                ids?.includes(call.id),
-              ),
-      }),
-      trace: ({ id }: { id: string }) => ({
-        trace:
-          id === analysis.id
-            ? fullTrace(analysis, "Exact analysis prompt")
-            : fullTrace(placement, "Exact placement prompt"),
-      }),
-    },
-  );
+  const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
+    threadActivity: () => ({ entries: [journal], traces: calls }),
+    traces: ({
+      ids,
+      link,
+    }: {
+      ids?: string[];
+      link?: { kind: string; ref: string };
+    }) => ({
+      traces:
+        link?.kind === "entry" && link.ref === journal.id
+          ? [analysis, placement]
+          : [analysis, placement, ...older, unrelated].filter((call) =>
+              ids?.includes(call.id),
+            ),
+    }),
+    trace: ({ id }: { id: string }) => ({
+      trace:
+        id === analysis.id
+          ? fullTrace(analysis, "Exact analysis prompt")
+          : fullTrace(placement, "Exact placement prompt"),
+    }),
+  });
 
   // Activity starts collapsed showing the total count (7 items).
   const toggle = await slot.findByRole("button", { name: /Activity\s*7/ });
@@ -434,12 +426,9 @@ it("coalesces realtime bursts into one active request and one trailing refresh",
         pending.push(() => resolve({ entries: [], traces: [] }));
       }),
   );
-  const slot = await renderSection(
-    true,
-    stateWith("t1"),
-    ThreadContextDebugSection,
-    { threadActivity },
-  );
+  const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
+    threadActivity,
+  });
   await waitFor(() => expect(threadActivity).toHaveBeenCalledTimes(1));
 
   await slot.behavior.emitRealtime("changed", {});
@@ -457,15 +446,10 @@ it("coalesces realtime bursts into one active request and one trailing refresh",
 
 it("restores focus to the Activity toggle when a refresh removes the originating row", async () => {
   let entries = [entry];
-  const slot = await renderSection(
-    true,
-    stateWith("t1"),
-    ThreadContextDebugSection,
-    {
-      threadActivity: () => ({ entries, traces: [] }),
-      traces: () => ({ traces: [] }),
-    },
-  );
+  const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
+    threadActivity: () => ({ entries, traces: [] }),
+    traces: () => ({ traces: [] }),
+  });
   const toggle = await slot.findByRole("button", { name: /Activity/ });
   fireEvent.click(toggle);
   const activity = toggle.closest("[data-ws-thread-activity]") as HTMLElement;
@@ -480,14 +464,9 @@ it("restores focus to the Activity toggle when a refresh removes the originating
 });
 
 it("reports an activity loading failure without hiding the metadata", async () => {
-  const slot = await renderSection(
-    true,
-    stateWith("t1"),
-    ThreadContextDebugSection,
-    {
-      threadActivity: () => Promise.reject(new Error("Activity unavailable")),
-    },
-  );
+  const slot = renderSection(true, stateWith("t1"), ThreadContextDebugSection, {
+    threadActivity: () => Promise.reject(new Error("Activity unavailable")),
+  });
   expect(await slot.findByRole("alert")).toHaveProperty(
     "textContent",
     "Activity unavailable",
@@ -515,7 +494,7 @@ it("renders nothing outside Debug mode", async () => {
 });
 
 it("renders nothing when its own switch is off under Debug mode", async () => {
-  const slot = await renderSection(
+  const slot = renderSection(
     { debugUi: true, debugThreadInfo: false },
     stateWith("t1"),
   );
@@ -530,7 +509,7 @@ it("renders nothing when its own switch is off under Debug mode", async () => {
 });
 
 it("says when a thread has no analysis recorded", async () => {
-  const slot = await renderSection(true, { analysis: {}, tree: {} });
+  const slot = renderSection(true, { analysis: {}, tree: {} });
   await waitFor(() => {
     expect(slot.baseElement.textContent).toContain(
       "No analysis recorded for this thread.",
@@ -639,7 +618,7 @@ it("explains escalation origin, timing, and ranking impact in the thread debug p
 
 it("shows Up Next priority score diagnostics and expandable 8-signal breakdown", async () => {
   const now = Date.now();
-  const slot = await renderSection(
+  const slot = renderSection(
     true,
     {
       ...stateWith("t1"),

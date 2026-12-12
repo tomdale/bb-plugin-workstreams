@@ -47,37 +47,40 @@ vi.mock("@get-bb/plugin-sdk/app", async (importActual) => {
         },
         // The SDK harness renders plain text; anchor regressions need BB's parser.
         markdownRendering.enabled
-          ? React.createElement(ReactMarkdown, {
-              children: props.content,
-              ...(markdownRendering.fileUrls
-                ? {
-                    // BB emits file URLs for local Markdown anchors. The default
-                    // SDK harness has neither the parser nor this routing step.
-                    urlTransform: (url: string) => url,
-                    components: {
-                      a: ({
-                        href,
-                        children,
-                        title,
-                      }: {
-                        href?: string;
-                        children?: React.ReactNode;
-                        title?: string;
-                      }) =>
-                        React.createElement(
-                          "a",
-                          {
-                            href: href?.startsWith("/")
-                              ? `file://${href}`
-                              : href,
-                            title,
-                          },
+          ? React.createElement(
+              ReactMarkdown,
+              {
+                ...(markdownRendering.fileUrls
+                  ? {
+                      // BB emits file URLs for local Markdown anchors. The default
+                      // SDK harness has neither the parser nor this routing step.
+                      urlTransform: (url: string) => url,
+                      components: {
+                        a: ({
+                          href,
                           children,
-                        ),
-                    },
-                  }
-                : {}),
-            })
+                          title,
+                        }: {
+                          href?: string;
+                          children?: React.ReactNode;
+                          title?: string;
+                        }) =>
+                          React.createElement(
+                            "a",
+                            {
+                              href: href?.startsWith("/")
+                                ? `file://${href}`
+                                : href,
+                              title,
+                            },
+                            children,
+                          ),
+                      },
+                    }
+                  : {}),
+              },
+              props.content,
+            )
           : React.createElement(actual.Markdown, props),
       ),
     experimental_useSidebarThreads: () => {
@@ -188,9 +191,7 @@ async function mount(
       : RecapCard,
   };
   let recap =
-    options.recap === null
-      ? null
-      : { ...RECAP, id: recapId, ...(options.recap ?? {}) };
+    options.recap === null ? null : { ...RECAP, id: recapId, ...options.recap };
   let dismissed = false;
   let waitingCancelled = false;
   return renderSlot(

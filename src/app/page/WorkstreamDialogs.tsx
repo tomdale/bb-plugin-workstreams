@@ -82,7 +82,12 @@ export function CreateWorkstreamDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-md">
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form
+          onSubmit={(event) => {
+            void handleSubmit(event);
+          }}
+          className="space-y-3"
+        >
           <DialogHeader>
             <DialogTitle>New workstream</DialogTitle>
             <DialogDescription>
@@ -241,7 +246,12 @@ export function MergeWorkstreamDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-md">
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form
+          onSubmit={(event) => {
+            void handleSubmit(event);
+          }}
+          className="space-y-3"
+        >
           <DialogHeader>
             <DialogTitle>Merge workstream</DialogTitle>
             <DialogDescription>

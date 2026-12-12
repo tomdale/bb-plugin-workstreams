@@ -1,0 +1,144 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "import",
+    "promise"
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "gallery/dist/**",
+    "gallery/sidebar-playground/**",
+    "stream-deck/**",
+    "components/ui/**",
+    "node_modules/**",
+    "prototypes/**",
+    "preview/**"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/react-in-jsx-scope": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/purity": "off",
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/memo-dependencies": "off",
+    "eslint/no-control-regex": "off",
+    "typescript/unbound-method": "off",
+    "unicorn/no-useless-spread": "off",
+
+    "react/rules-of-hooks": "error",
+    "react/hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/globals": "error",
+    "react/no-unstable-nested-components": [
+      "error",
+      {
+        "allowAsProps": true
+      }
+    ],
+    "react/jsx-no-constructed-context-values": "error",
+    "react/jsx-key": "error",
+    "react/no-children-prop": "error",
+
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/no-for-in-array": "error",
+    "typescript/no-implied-eval": "error",
+    "typescript/no-misused-spread": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/require-array-sort-compare": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/no-duplicate-type-constituents": "error",
+    "typescript/no-unnecessary-boolean-literal-compare": "error",
+    "typescript/no-unnecessary-template-expression": "error",
+    "typescript/no-meaningless-void-operator": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "considerDefaultExhaustiveForUnions": true
+      }
+    ],
+
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eslint/no-var": "error",
+    "eslint/no-unmodified-loop-condition": "error",
+    "eslint/no-unexpected-multiline": "error",
+    "eslint/no-unused-expressions": "error",
+    "eslint/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_"
+      }
+    ],
+    "eslint/no-promise-executor-return": [
+      "error",
+      {
+        "allowVoid": true
+      }
+    ],
+    "eslint/preserve-caught-error": "error",
+    "eslint/no-constant-binary-expression": "error",
+    "eslint/no-self-compare": "error",
+    "eslint/no-template-curly-in-string": "error",
+    "eslint/no-unreachable-loop": "error",
+    "eslint/no-setter-return": "error",
+    "eslint/no-empty-pattern": "error",
+    "eslint/no-useless-escape": "error",
+    "eslint/no-useless-rename": "error",
+
+    "oxc/no-accumulating-spread": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "unicorn/no-useless-length-check": "error",
+    "unicorn/no-new-array": "error",
+    "unicorn/prefer-array-flat-map": "error",
+
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error"
+  },
+  "overrides": [
+    {
+      "files": ["tests/**"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/no-focused-tests": "error",
+        "vitest/no-identical-title": "error",
+        "vitest/valid-describe-callback": "error",
+        "vitest/valid-title": "error",
+        "vitest/no-import-node-test": "error",
+        "vitest/no-standalone-expect": "off",
+        "vitest/no-conditional-expect": "off",
+        "vitest/require-mock-type-parameters": "off",
+        "vitest/require-to-throw-message": "off",
+        "vitest/valid-expect": "off",
+        "vitest/expect-expect": "off",
+        "react/globals": "off",
+        "react/no-unstable-nested-components": "off",
+        "react/jsx-no-constructed-context-values": "off",
+        "typescript/no-floating-promises": "off",
+        "typescript/no-misused-promises": "off",
+        "eslint/no-promise-executor-return": "off",
+        "eslint/no-template-curly-in-string": "off"
+      }
+    },
+    {
+      "files": ["gallery/examples/**"],
+      "rules": {
+        "eslint/no-template-curly-in-string": "off"
+      }
+    }
+  ]
+}

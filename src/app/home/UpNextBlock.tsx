@@ -110,12 +110,15 @@ export function UpNextBlock({
   // With nothing left to reveal Show more closes, so the next reveal starts
   // collapsed, as in the sidebar.
   if (showMore && effectiveMoreCount === 0) setShowMore(false);
-  const rows = showMore ? [...kept, ...more] : kept;
-  const visibleMixed = mixed
-    ? showMore
-      ? [...mixed.items, ...mixed.more]
-      : mixed.items
-    : null;
+  const rows = useMemo(
+    () => (showMore ? [...kept, ...more] : kept),
+    [showMore, kept, more],
+  );
+  const visibleMixed = useMemo(
+    () =>
+      mixed ? (showMore ? [...mixed.items, ...mixed.more] : mixed.items) : null,
+    [mixed, showMore],
+  );
   const marks =
     rows.some((row) => hasStatusMark(row.thread, work(row.thread))) ||
     Boolean(visibleMixed?.some((item) => item.kind === "todo"));

@@ -66,13 +66,13 @@ function mount(dismissed: boolean) {
 }
 
 it("draws the snapshot's recap before its own read answers", async () => {
-  const slot = await mount(false);
+  const slot = mount(false);
   const region = await slot.findByRole("region", { name: "Latest recap" });
   expect(region.textContent).toContain("Building the card");
 });
 
 it("offers a dismissed snapshot recap back before its own read answers", async () => {
-  const slot = await mount(true);
+  const slot = mount(true);
   await slot.findByRole("button", { name: "Show recap" });
   await waitFor(() =>
     expect(slot.queryByRole("region", { name: "Latest recap" })).toBeNull(),

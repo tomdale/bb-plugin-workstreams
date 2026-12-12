@@ -4,7 +4,7 @@
  * 0–100 priority score, inline top factors, and an expandable breakdown of
  * every scoring factor and all 8 System One predicates.
  */
-import { useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import {
   useBbNavigate,
   type PluginSidebarThread,
@@ -83,12 +83,16 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
     () => new Map(ws.sections.map((section) => [section.id, section.name])),
     [ws.sections],
   );
-  const workstreamPathOf = (sectionId: string | null): string | null => {
-    if (!sectionId) return null;
-    const wsId = ws.server.tree?.groups?.[sectionId] ?? sectionId;
-    if (wsIndex.byId.has(wsId)) return wsIndex.path(wsId);
-    return sectionNames.get(sectionId) ?? null;
-  };
+  const treeGroups = ws.server.tree?.groups;
+  const workstreamPathOf = useCallback(
+    (sectionId: string | null): string | null => {
+      if (!sectionId) return null;
+      const wsId = treeGroups?.[sectionId] ?? sectionId;
+      if (wsIndex.byId.has(wsId)) return wsIndex.path(wsId);
+      return sectionNames.get(sectionId) ?? null;
+    },
+    [treeGroups, wsIndex, sectionNames],
+  );
 
   const diagnostics = useMemo(
     () =>
@@ -147,7 +151,7 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
           row.category.toLowerCase().includes(needle)
         );
       }),
-    [diagnostics.rows, filter, needle, wsIndex, sectionNames, ws.server.tree],
+    [diagnostics.rows, filter, needle, workstreamPathOf],
   );
 
   const activeTodos = useMemo(

@@ -144,6 +144,7 @@ export default experimental_defineHostEntry({
             : error instanceof Error
               ? error.message
               : FAILURE,
+          { cause: error },
         );
       }
     },
@@ -178,6 +179,7 @@ export default experimental_defineHostEntry({
             : error instanceof Error
               ? error.message
               : FAILURE,
+          { cause: error },
         );
       }
     },

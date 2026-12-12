@@ -128,7 +128,7 @@ async function mountLoaded(
   sidebarThreads: Listing,
   snoozes: Snoozes,
 ) {
-  const slot = await mount(viewed, sidebarThreads, snoozes);
+  const slot = mount(viewed, sidebarThreads, snoozes);
   await act(async () => {
     await slot.emitRealtime("changed", {});
   });

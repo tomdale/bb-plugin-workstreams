@@ -577,7 +577,7 @@ export function Queue({
       else if (!k.thread || k.suggestion) return;
       else if (key === "r" && !k.pendingQuestion)
         setReplying({ id: k.thread.id, text: "" });
-      else if (key === "d" && !k.pendingQuestion) void k.dismissRecap();
+      else if (key === "d" && !k.pendingQuestion) k.dismissRecap();
       else if (key === "s") setSnoozeOpen(true);
       else if (key === "e") k.archive(k.thread.id);
       else if (key === "o") k.open(k.thread.id);

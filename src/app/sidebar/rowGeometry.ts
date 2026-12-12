@@ -4,9 +4,7 @@ import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 /** Children indent at most this many levels; deeper rows stay put. */
 export const MAX_INDENT = 3;
 
-type RowHeight =
-  | typeof SIDEBAR_GEOMETRY.row.rootHeight
-  | typeof SIDEBAR_GEOMETRY.row.childHeight;
+type RowHeight = (typeof SIDEBAR_GEOMETRY.row)["rootHeight" | "childHeight"];
 
 /**
  * The Tailwind class for each one-line row height token. Tailwind generates

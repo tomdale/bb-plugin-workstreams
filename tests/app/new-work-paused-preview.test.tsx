@@ -169,7 +169,7 @@ describe("the composer's Debug disclosure", () => {
   };
   /** Mounts the disclosure, opened, over the draft's model. */
   async function mount(newWork: NewWork) {
-    await renderSlot(
+    renderSlot(
       { component: NewWorkDebug },
       { newWork },
       { settings: {}, rpc: { prefs: () => prefs } as never },

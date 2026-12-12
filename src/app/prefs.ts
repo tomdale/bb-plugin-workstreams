@@ -152,7 +152,9 @@ export function usePrefsSelector<T>(selector: (prefs: Prefs | null) => T): T {
       ? previous.value
       : value;
   }, [store]);
-  useEffect(store.load, [store]);
+  useEffect(() => {
+    store.load();
+  }, [store]);
   return useSyncExternalStore(store.subscribe, snapshot, snapshot);
 }
 
@@ -169,7 +171,9 @@ export function usePrefs() {
     store.snapshot,
     store.snapshot,
   );
-  useEffect(store.load, [store]);
+  useEffect(() => {
+    store.load();
+  }, [store]);
   useRealtimeReader(store);
   return { prefs, save: store.save };
 }

@@ -172,8 +172,8 @@ describe.skipIf(!snapshotPath)("real snapshot", () => {
       sections: Array<{ id: string; name: string }>;
     };
     const threads = raw.threads.map((t) => ({
-      id: String(t.id),
-      title: String(t.title ?? ""),
+      id: typeof t.id === "string" ? t.id : "",
+      title: typeof t.title === "string" ? t.title : "",
       parentThreadId: (t.parentThreadId as string | null) ?? null,
       sectionId: (t.sectionId as string | null) ?? null,
       isHidden: t.visibility === "hidden",

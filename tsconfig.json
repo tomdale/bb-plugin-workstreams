@@ -13,6 +13,11 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": false
   },
   "include": ["src", "components", "lib", "hooks", "tests", "eval", "gallery"]

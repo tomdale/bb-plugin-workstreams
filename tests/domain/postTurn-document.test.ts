@@ -12,7 +12,6 @@ import {
   validateDocument,
   type BlocksDocument,
   type BriefDocument,
-  type EnhancedDocument,
 } from "../../src/domain/postTurn/document.ts";
 import {
   assistantMessageId,

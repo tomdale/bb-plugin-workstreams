@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   cleanup,

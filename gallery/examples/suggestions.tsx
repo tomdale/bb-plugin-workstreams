@@ -452,7 +452,6 @@ function useFakeFeed(initial: Suggestion[]): { feed: Feed; rpc: Rpc } {
     };
     return { feed, rpc };
     // The fake server keeps its own state; the view follows it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 }
 

@@ -13,8 +13,6 @@
  * look and behave like every other row in the list; this module owns only how
  * the band arranges them.
  */
-import { type ReactNode } from "react";
-
 import { OTHER_NAME } from "../../domain/project.ts";
 import { BandGroup } from "./Bands.tsx";
 import {

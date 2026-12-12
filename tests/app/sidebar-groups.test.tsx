@@ -246,7 +246,6 @@ describe("groups and their workstreams", () => {
     );
     const automations = () =>
       slot.getByRole("region", { name: "Beacon › Automations" });
-    const platform = () => slot.getByRole("region", { name: "Platform" });
     await waitFor(() =>
       within(automations()).getByRole("region", {
         name: "Beacon › Automations › Alert Investigations",
@@ -646,7 +645,7 @@ describe("small groups", () => {
     });
     await slot.findByRole("heading", { name: "Reply Block" });
     const group = slot.getByRole("region", { name: "bb › Workstreams Plugin" });
-    const header = within(group).getByRole("button", {
+    within(group).getByRole("button", {
       name: "Collapse bb › Workstreams Plugin",
     });
     expect(group.querySelector(".ws-workstream-name")?.textContent).toBe(

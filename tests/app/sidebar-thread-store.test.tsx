@@ -41,9 +41,9 @@ vi.mock("@get-bb/plugin-sdk/app", async (importActual) => {
   const React = await import("react");
   return {
     ...actual,
-    experimental_useSidebarThreads: (options?: {
+    experimental_useSidebarThreads: function useMockSidebarThreads(options?: {
       experimental_lifecycles: readonly string[];
-    }) => {
+    }) {
       host.calls.push(JSON.stringify(options?.experimental_lifecycles ?? []));
       return React.useSyncExternalStore(host.subscribe, host.snapshot);
     },

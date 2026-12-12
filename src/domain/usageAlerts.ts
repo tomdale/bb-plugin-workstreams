@@ -99,7 +99,7 @@ export function detectUsageFlags(
     ...threadBursts(recent, now),
     ...repeatedPrompts(recent, now),
     ...costUnreported(recent, now),
-    ...unmeteredCalls(recent, now),
+    ...unmeteredCalls(recent),
     ...oversizeInputs(own, now),
     ...failureRuns(recent, now),
   ];
@@ -151,7 +151,7 @@ function spendSpikes(rows: readonly UsageEntry[], now: number): UsageFlag[] {
       title = `Spend in ${span} reached ${money(cost)}`;
       detail = `${amount}. There is under a day of earlier usage to compare with, so this is flagged from ${money(t.noBaseline.warning)} an hour.`;
     } else {
-      const hourly = new Array<number>(baselineHours).fill(0);
+      const hourly = Array.from({ length: baselineHours }, () => 0);
       for (const entry of rows) {
         if (entry.at >= start) break;
         const index = Math.floor((start - 1 - entry.at) / HOUR_MS);
@@ -262,10 +262,7 @@ function costUnreported(
   ];
 }
 
-function unmeteredCalls(
-  recent: readonly UsageEntry[],
-  now: number,
-): UsageFlag[] {
+function unmeteredCalls(recent: readonly UsageEntry[]): UsageFlag[] {
   const t = USAGE_FLAG_THRESHOLDS.unmeteredCalls;
   const total = totalCalls(recent);
   const rows = recent.filter((entry) => entry.cost === null);
@@ -448,7 +445,7 @@ function worstRun(
     score.push(score[i]! + (bad ? 100 - percent : -percent));
     badBefore.push(badBefore[i]! + (bad ? 1 : 0));
   }
-  const nextBad = new Array<number>(rows.length + 1).fill(rows.length);
+  const nextBad = Array.from({ length: rows.length + 1 }, () => rows.length);
   for (let i = rows.length - 1; i >= 0; i--)
     nextBad[i] = wentWrong(rows[i]!) ? i : nextBad[i + 1]!;
   const firstAtMost = firstIndexAtMost(score);
@@ -476,7 +473,7 @@ function firstIndexAtMost(
   values: readonly number[],
 ): (from: number, to: number, limit: number) => number {
   const last = values.length - 1;
-  const mins = new Array<number>(4 * values.length).fill(Infinity);
+  const mins = Array.from({ length: 4 * values.length }, () => Infinity);
   const build = (node: number, lo: number, hi: number): number => {
     if (lo === hi) return (mins[node] = values[lo]!);
     const mid = (lo + hi) >> 1;

@@ -26,7 +26,11 @@ import {
   type ChangeDelta,
   type DeltaWorkstream,
 } from "../../domain/suggestion-change.ts";
-import { arrangeGroups, type GroupSort } from "../../domain/groups.ts";
+import {
+  arrangeGroups,
+  type GroupSort,
+  type WorkstreamNode,
+} from "../../domain/groups.ts";
 import { layoutGroups } from "../../domain/layout.ts";
 import {
   projectWorkstreams,
@@ -40,7 +44,6 @@ import {
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
 import { workstreamHue } from "../../domain/workstreamHue.ts";
-import type { WorkstreamNode } from "../../domain/groups.ts";
 import { PATH_SEPARATOR } from "../../domain/workstream-path.ts";
 
 /** Most ticks one workstream draws; larger ones share them by group. */

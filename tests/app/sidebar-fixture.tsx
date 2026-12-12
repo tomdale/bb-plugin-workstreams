@@ -433,8 +433,11 @@ export const groupRows = (
     .map((a) => a.getAttribute("aria-label"));
 
 /** Requests both overlay bands for tests that exercise their membership or controls. */
-export const mountWithBands: typeof mount = (threads, options = {}) =>
+export const mountWithBands = (
+  threads?: Parameters<typeof mount>[0],
+  options?: Parameters<typeof mount>[1],
+) =>
   mount(threads, {
     ...options,
-    settings: { showUpNext: true, showRecent: true, ...options.settings },
+    settings: { showUpNext: true, showRecent: true, ...options?.settings },
   });

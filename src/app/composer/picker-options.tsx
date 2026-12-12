@@ -18,7 +18,6 @@ import {
 import { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract } from "../../server/contract.ts";
 import { workstreamIndex } from "../../domain/workstream-path.ts";
-import { compareGroupNames } from "../../domain/group-name-order.ts";
 import type { Workstream } from "../../domain/workstreams.ts";
 import {
   Command,

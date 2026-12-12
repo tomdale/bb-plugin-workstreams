@@ -711,7 +711,7 @@ it("shows a toast with Go back that reopens the thread you sent from and replace
 
 it("shows no toast when staying put or when the user navigated away during the delay", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
-  const alone = await mount({
+  await mount({
     viewed: "ask",
     threads: [sidebarThread("ask", waitingOnUser(300))],
   });

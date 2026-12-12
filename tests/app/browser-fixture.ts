@@ -49,23 +49,25 @@ const executablePath = [
 // and emulation between tests without launching Chrome for every assertion.
 export const browserTest = it.extend<{ browser: Browser; page: Page }>({
   browser: [
-    async ({}, use) => {
+    // Vitest's it.extend requires an object destructuring pattern for the 1st arg.
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, provide) => {
       const server = await chromium.launchServer({
         executablePath,
         headless: true,
       });
       try {
-        await use(await chromium.connect(server.wsEndpoint()));
+        await provide(await chromium.connect(server.wsEndpoint()));
       } finally {
         await server.kill();
       }
     },
     { scope: "file" },
   ],
-  page: async ({ browser }, use) => {
+  page: async ({ browser }, provide) => {
     const context = await browser.newContext();
     try {
-      await use(await context.newPage());
+      await provide(await context.newPage());
     } finally {
       await context.close();
     }

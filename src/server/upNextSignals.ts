@@ -406,7 +406,9 @@ export class UpNextSignalsRunner {
                 ? null
                 : fields.error instanceof Error
                   ? fields.error.message
-                  : String(fields.error),
+                  : typeof fields.error === "string"
+                    ? fields.error
+                    : JSON.stringify(fields.error),
           },
           [{ kind: "thread", ref: threadId }],
         );

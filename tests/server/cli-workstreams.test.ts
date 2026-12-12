@@ -127,7 +127,7 @@ describe("CLI workstream commands", () => {
   });
 
   it("create creates a new workstream with a group and aliases", async () => {
-    const { w, workstreamStore: workstreamStore } = await setup();
+    const { w, workstreamStore } = await setup();
 
     const createRes = await w.harness.behavior.runCli([
       "create",
@@ -151,7 +151,7 @@ describe("CLI workstream commands", () => {
   });
 
   it("edit updates name, description, and aliases atomically", async () => {
-    const { w, workstreamStore: workstreamStore, shelves } = await setup();
+    const { w, workstreamStore, shelves } = await setup();
 
     const editRes = await w.harness.behavior.runCli([
       "edit",
@@ -172,7 +172,7 @@ describe("CLI workstream commands", () => {
   });
 
   it("move moves a workstream under a new parent or to the top", async () => {
-    const { w, workstreamStore: workstreamStore, shelves } = await setup();
+    const { w, workstreamStore, shelves } = await setup();
 
     // Move shelves to the top
     const toRoot = await w.harness.behavior.runCli([
@@ -197,12 +197,7 @@ describe("CLI workstream commands", () => {
   });
 
   it("merge merges source into target and preserves assignments", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      shelves,
-      parentThread: thread,
-    } = await setup();
+    const { w, workstreamStore, shelves, parentThread: thread } = await setup();
     const other = workstreamStore.create("Legacy Shelves", "Old", null, [
       "OldRacks",
     ]);
@@ -221,7 +216,7 @@ describe("CLI workstream commands", () => {
   });
 
   it("edit failure on alias conflict is atomic and rolls back name changes", async () => {
-    const { w, workstreamStore: workstreamStore, shelves } = await setup();
+    const { w, workstreamStore, shelves } = await setup();
 
     // Storage already has alias "Warehouse" in top-level scope.
     // Shelves is a child of Storage. Let's create a workstream with an alias
@@ -362,13 +357,8 @@ describe("CLI thread workstream commands", () => {
   });
 
   it("thread move manually sets the parent's workstream when called on a child thread", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      childThread,
-      parentThread,
-      storage,
-    } = await setup();
+    const { w, workstreamStore, childThread, parentThread, storage } =
+      await setup();
     const docks = workstreamStore.create("Docks", "Docks feature", storage.id);
 
     // Assign via child thread -> must mutate parent task!
@@ -393,12 +383,7 @@ describe("CLI thread workstream commands", () => {
   });
 
   it("thread clear clears the thread's workstream to none and mutates the parent", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      childThread,
-      parentThread,
-    } = await setup();
+    const { w, workstreamStore, childThread, parentThread } = await setup();
 
     const clearRes = await w.harness.behavior.runCli([
       "thread",
@@ -415,12 +400,7 @@ describe("CLI thread workstream commands", () => {
   });
 
   it("thread reclassify re-runs classification against the workstream tree", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parentThread,
-      shelves,
-    } = await setup();
+    const { w, workstreamStore, parentThread, shelves } = await setup();
     workstreamStore.clear(parentThread.id);
 
     const reclassifyRes = await w.harness.behavior.runCli([
@@ -440,12 +420,7 @@ describe("CLI thread workstream commands", () => {
   });
 
   it("thread mutations notify realtime views", async () => {
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parentThread,
-      storage,
-    } = await setup();
+    const { w, workstreamStore, parentThread, storage } = await setup();
     const docks = workstreamStore.create("Docks", "Docks feature", storage.id);
 
     const count0 = w.harness.inspection.realtimeSignals.length;
@@ -495,15 +470,10 @@ describe("CLI thread workstream commands", () => {
 
   it("thread reclassify on a child settles its parent thread at once, and organizing asks nothing more", async () => {
     const prompts: string[] = [];
-    const {
-      w,
-      workstreamStore: workstreamStore,
-      parentThread,
-      childThread,
-      shelves,
-    } = await setup({
-      onPrompt: (p) => prompts.push(p),
-    });
+    const { w, workstreamStore, parentThread, childThread, shelves } =
+      await setup({
+        onPrompt: (p) => prompts.push(p),
+      });
     w.converse(parentThread.id, ["Design warehouse shelves distribution"]);
     w.converse(childThread.id, ["Fix minor child button styling"]);
 

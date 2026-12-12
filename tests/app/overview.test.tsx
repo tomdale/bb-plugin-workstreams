@@ -330,7 +330,9 @@ it("offers Pin, Snooze, and Archive on row hover in title-bar order and wraps ro
       .map((button) => button.getAttribute("aria-label"))
       .filter(
         (label) =>
-          label === "Pin" || label === "Archive" || /^Snooze/.test(label ?? ""),
+          label === "Pin" ||
+          label === "Archive" ||
+          (label ?? "").startsWith("Snooze"),
       ),
   ).toEqual(["Pin", expect.stringMatching(/^Snooze until/), "Archive"]);
   slot.lifecycle.unmount();

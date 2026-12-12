@@ -433,7 +433,7 @@ export function PrApprovalForm({
         const nextTitle = patch.title ?? prev.title;
         const nextBody = patch.body ?? prev.body;
         if (nextTitle === prev.title && nextBody === prev.body) continue;
-        if (!draftsChanged) nextDrafts = { ...nextDrafts };
+        if (!draftsChanged) nextDrafts = Object.assign({}, nextDrafts);
         nextDrafts[id] = { ...prev, title: nextTitle, body: nextBody };
         draftsChanged = true;
       }

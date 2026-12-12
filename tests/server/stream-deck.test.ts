@@ -212,7 +212,15 @@ describe("Stream Deck routes", () => {
       STREAM_DECK_ROUTES.live,
     );
     const received = () =>
-      socket.sent.map((data) => parseStreamDeckSnapshot(JSON.parse(`${data}`)));
+      socket.sent.map((data) =>
+        parseStreamDeckSnapshot(
+          JSON.parse(
+            typeof data === "string"
+              ? data
+              : Buffer.from(data).toString("utf8"),
+          ),
+        ),
+      );
     await vi.waitFor(() => expect(received()).toHaveLength(1));
     expect(ids(received()[0]!.rows)).toEqual([
       "ask",

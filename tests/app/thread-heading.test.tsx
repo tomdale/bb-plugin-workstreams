@@ -38,11 +38,12 @@ vi.mock("@get-bb/plugin-sdk/app", async (importActual) => {
   const React = await import("react");
   return {
     ...actual,
-    experimental_useSidebarThreads: () =>
-      React.useSyncExternalStore(
+    experimental_useSidebarThreads: function useMockSidebarThreads() {
+      return React.useSyncExternalStore(
         sidebarControl.subscribe,
         sidebarControl.snapshot,
-      ),
+      );
+    },
   };
 });
 

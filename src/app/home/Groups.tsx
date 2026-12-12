@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { DisclosureChevron } from "../Disclosure.tsx";
-import { OTHER_ID, type Group, type Row } from "../../domain/project.ts";
+import { OTHER_ID, type Group } from "../../domain/project.ts";
 import { categoryRows } from "../../domain/categoryRows.ts";
 import type { WorkstreamNode } from "../../domain/groups.ts";
 import { shortWake, type ThreadSnooze } from "../../domain/snooze.ts";
@@ -234,9 +234,9 @@ export function WorkstreamGroups({
 const inlineGroups = (
   group: WorkstreamNode<Thread>,
 ): WorkstreamNode<Thread>[] =>
-  group.workstreams
-    .filter((sub) => sub.inline)
-    .flatMap((sub) => [sub, ...inlineGroups(sub)]);
+  group.workstreams.flatMap((sub) =>
+    sub.inline ? [sub, ...inlineGroups(sub)] : [],
+  );
 
 /**
  * A group: a header that opens and closes its threads, then those of

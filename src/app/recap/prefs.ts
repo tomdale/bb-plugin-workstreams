@@ -20,8 +20,8 @@ function applyPatches(
   prefs: RecapPrefs,
   patches: Iterable<Partial<RecapPrefs>>,
 ): RecapPrefs {
-  let value = prefs;
-  for (const patch of patches) value = { ...value, ...patch };
+  const value = { ...prefs };
+  for (const patch of patches) Object.assign(value, patch);
   return value;
 }
 
@@ -205,7 +205,9 @@ export function useRecapPrefs() {
     store.snapshot,
     store.snapshot,
   );
-  useEffect(store.load, [store]);
+  useEffect(() => {
+    store.load();
+  }, [store]);
   useRealtime("recapPrefs", store.broadcast);
   const connection = useRealtimeConnectionState();
   const previous = useRef(connection);

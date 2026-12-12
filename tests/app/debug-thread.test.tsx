@@ -99,7 +99,7 @@ it("stays out of the UI unless the debug UI shows it", async () => {
   );
   expect(screen.queryByRole("button", { name: /new thread/ })).toBeNull();
   narrowed.unmount();
-  const on = mount({ debugUi: true, debugDiscuss: true });
+  mount({ debugUi: true, debugDiscuss: true });
   expect(
     await screen.findByRole("button", { name: "Debug in new thread" }),
   ).toBeTruthy();

@@ -176,11 +176,11 @@ export function SubmitStep({
       EVENT_ORDER[(index + step + EVENT_ORDER.length) % EVENT_ORDER.length]!;
     onEnvelope({ event: next });
     const group = event.currentTarget;
-    requestAnimationFrame(() =>
-      group
-        .querySelectorAll<HTMLButtonElement>('[role="radio"]')
-        [EVENT_ORDER.indexOf(next)]?.focus(),
-    );
+    requestAnimationFrame(() => {
+      const radios =
+        group.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+      radios[EVENT_ORDER.indexOf(next)]?.focus();
+    });
   };
 
   return (

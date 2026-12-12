@@ -328,7 +328,7 @@ describe("debug mode on", () => {
       .get(original.id) as { data: string };
     const stored = JSON.parse(row.data) as Record<string, unknown>;
     delete stored.outputSchema;
-    stored.prompt = `${stored.prompt}\nReturn \"names\" too.`;
+    stored.prompt = `${stored.prompt as string}\nReturn "names" too.`;
     stored.parsed = {
       ...(stored.parsed as object),
       names: { products: ["Lumen"], features: [] },

@@ -76,6 +76,9 @@ export function StatusMark({
       return <WorkingMark label={aria} />;
     case "waiting":
       return <WorkingMark label={aria} waiting />;
+    case "complete":
+    case "needs-input":
+      return null;
   }
 }
 

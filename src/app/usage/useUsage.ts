@@ -68,14 +68,17 @@ export function useUsageReport(rpc: Rpc) {
     }
   }, [rpc, range]);
 
+  const bumpRequest = useCallback(() => {
+    request.current++;
+  }, []);
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), REPORT_REFRESH_MS);
     return () => {
       clearInterval(timer);
-      request.current++;
+      bumpRequest();
     };
-  }, [load]);
+  }, [load, bumpRequest]);
   useRealtime("usage", () => void load());
 
   const setRange = useCallback((next: UsageRange) => {

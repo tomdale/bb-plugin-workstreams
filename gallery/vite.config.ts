@@ -51,7 +51,9 @@ function inlineAssets(): Plugin {
 
 const page = process.env.GALLERY_PAGE as Page | undefined;
 if (page !== undefined && !(page in pages))
-  throw new Error(`GALLERY_PAGE must be one of: ${Object.keys(pages)}`);
+  throw new Error(
+    `GALLERY_PAGE must be one of: ${Object.keys(pages).join(", ")}`,
+  );
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),

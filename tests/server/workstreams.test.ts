@@ -20,7 +20,7 @@ afterEach(async () => {
 
 describe("WorkstreamStore", () => {
   it("builds missing local ancestry", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const direct = workstreamStore.rememberProposal({
       name: "Root Item",
       description: "No ancestors",
@@ -41,7 +41,7 @@ describe("WorkstreamStore", () => {
     );
   });
   it("records a proposal that restates existing ancestry under that ancestry", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const subagents = workstreamStore.create("Subagents", "Background workers");
     const revision = workstreamStore.revision();
     const workforest = workstreamStore.rememberProposal({
@@ -180,7 +180,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("resolves aliases and scopes matching names by explicit parent", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const left = workstreamStore.create("Platform", "", null);
     const right = workstreamStore.create("Commerce", "", null);
     const leftFeature = workstreamStore.create("Settings", "left", left.id, [
@@ -197,7 +197,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("rejects unknown parents and invalid cyclic parent updates", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const db = openDatabase(host.bb);
     expect(() => workstreamStore.create("Orphan", "", "missing")).toThrow(
       /Unknown group/,
@@ -217,7 +217,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("rejects an unknown workstream and keeps specific workstreams inside a broad group", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     expect(() => workstreamStore.assign("thread-x", "missing")).toThrow(
       /Unknown workstream/,
     );
@@ -231,7 +231,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("choosing a workstream doesn't move the thread's native section", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const db = openDatabase(host.bb);
     db.prepare(
       "INSERT INTO ws_seen_thread(thread_id, section_id, parent_thread_id, title) VALUES ('t1', 'sec-home', NULL, 'Thread 1')",
@@ -251,7 +251,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("moving thread doesn't rewrite task identity", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const db = openDatabase(host.bb);
     db.prepare(
       "INSERT INTO ws_seen_thread(thread_id, section_id, parent_thread_id, title) VALUES ('t1', 'sec-old', NULL, 'Thread 1')",
@@ -271,7 +271,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("merges update references across thread assignments, groups, and children", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const source = workstreamStore.create(
       "OldAlpha",
       "Old alpha feature",
@@ -315,7 +315,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("rejects cycles on reparenting", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const root = workstreamStore.create("Root", "Root item");
     const child = workstreamStore.create("Child", "Child item", root.id);
     expect(() =>
@@ -337,7 +337,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("keeps manual selections stable across restart and analyses", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const workstream = workstreamStore.create("Billing", "Billing feature");
     workstreamStore.assign("t1", workstream.id, { provenance: "manual" });
     expect(
@@ -360,7 +360,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("ensures children inherit the top thread's workstream and changes apply to it", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const db = openDatabase(host.bb);
     db.prepare(
       "INSERT INTO ws_seen_thread(thread_id, section_id, parent_thread_id, title) VALUES ('t-parent', NULL, NULL, 'Parent')",
@@ -443,7 +443,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("resolves one thread without reading the workstream tree, and many from one read", () => {
-    const { host, workstreamStore: workstreamStore } = store();
+    const { host, workstreamStore } = store();
     const db = openDatabase(host.bb);
     for (const [id, parent] of [
       ["parent", null],
@@ -486,7 +486,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("validates scoped name and alias collisions on rename and reparent", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const root = workstreamStore.create("Root", "");
     workstreamStore.create("Alpha", "first", root.id, ["AliasA"]);
     const b = workstreamStore.create("Beta", "second", root.id);
@@ -506,7 +506,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("updates metadata with validation and bumps revision", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const root = workstreamStore.create("Platform", "Base platform");
     const feature = workstreamStore.create("Auth", "Initial auth", root.id, [
       "Login",
@@ -536,7 +536,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("rejects a duplicate name or a colliding alias on creation", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     workstreamStore.create("Alpha", "Initial alpha");
 
     // Strict create rejects duplicate name in same scope
@@ -551,7 +551,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("atomic updateMetadata validates collisions, supports no-op, and updates revision", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const e1 = workstreamStore.create("Billing", "Billing engine", null, [
       "Invoice",
     ]);
@@ -584,7 +584,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("merges matching second-level workstreams and preserves leaf references", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const targetRoot = workstreamStore.create("TargetRoot");
     const targetBackend = workstreamStore.create("Backend", "", targetRoot.id);
     const sourceRoot = workstreamStore.create("SourceRoot");
@@ -625,7 +625,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("merge rolls back completely on alias collision with no partial updates", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const parentA = workstreamStore.create("ParentA");
     const parentB = workstreamStore.create("ParentB");
 
@@ -662,7 +662,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("mutation no-ops do not bump revision for identical assign and clear", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const workstream = workstreamStore.create("Feature", "Feature desc");
     workstreamStore.assign("t1", workstream.id, { provenance: "manual" });
     const rev1 = workstreamStore.revision();
@@ -684,7 +684,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("applies analyses under the source priority", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const a = workstreamStore.create("Alpha", "");
     const b = workstreamStore.create("Beta", "");
     const answer = (id: string | null, scopeShift = false) => ({
@@ -731,7 +731,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("keeps inherited priority when a proposed child still needs a reviewed move plan", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const product = workstreamStore.create(
       "Product",
       "A multi-capability product",
@@ -765,7 +765,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("lets the turn-end analysis narrow an inherited workstream without a scope shift", () => {
-    const { workstreamStore: workstreamStore, db } = store();
+    const { workstreamStore, db } = store();
     const product = workstreamStore.create("Product", "");
     const other = workstreamStore.create("Other", "");
     const answer = (
@@ -815,7 +815,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("inherits a workstream only into a thread with none or a quick guess", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const a = workstreamStore.create("Alpha", "");
     const b = workstreamStore.create("Beta", "");
     workstreamStore.assign("source", a.id, { provenance: "automatic" });
@@ -830,7 +830,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("keeps a discovered workstream with an associated project until the association is cleared", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const workstream = workstreamStore.rememberProposal({
       name: "Configured",
       description: "",
@@ -846,7 +846,7 @@ describe("WorkstreamStore", () => {
   });
 
   it("prunes discovered workstreams nothing uses, deepest first, and keeps yours", () => {
-    const { workstreamStore: workstreamStore } = store();
+    const { workstreamStore } = store();
     const mine = workstreamStore.create("Mine", "");
     const leaf = workstreamStore.rememberProposal({
       name: "Leaf",

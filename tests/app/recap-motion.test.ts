@@ -74,7 +74,9 @@ function scroller(options: {
   let top = options.scrollTop ?? scrollHeight() - geometry.viewport;
   Object.defineProperty(scrollerEl, "scrollTop", {
     get: () => top,
-    set: (value: number) => (top = value),
+    set: (value: number) => {
+      top = value;
+    },
   });
   return {
     slot,

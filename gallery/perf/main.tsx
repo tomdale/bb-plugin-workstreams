@@ -40,14 +40,16 @@ const perf = {
     for (const animation of document.getAnimations())
       if (animation.effect?.getComputedTiming().endTime !== Infinity)
         animation.finish();
-    await new Promise((done) => setTimeout(done, 600));
+    await new Promise<void>((done) => {
+      setTimeout(done, 600);
+    });
     perf.commits.length = 0;
   },
   /** Resolves two animation frames on, once the last change has been drawn. */
   settled: () =>
-    new Promise<void>((done) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => done())),
-    ),
+    new Promise<void>((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }),
 };
 (window as unknown as { __perf: typeof perf }).__perf = perf;
 

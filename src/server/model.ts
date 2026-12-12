@@ -199,7 +199,10 @@ export function summarize(
       return [
         s.title ? `title “${s.title}”` : "no title",
         s.workstream
-          ? `${workstreamOf(s.workstream, (input as StartInput).choice?.workstreams) ?? "no workstream"}`
+          ? (workstreamOf(
+              s.workstream,
+              (input as StartInput).choice?.workstreams,
+            ) ?? "no workstream")
           : null,
         s.trackPullRequests?.length
           ? `${s.trackPullRequests.length} ${s.trackPullRequests.length === 1 ? "PR" : "PRs"} linked`

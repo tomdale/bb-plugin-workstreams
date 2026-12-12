@@ -175,9 +175,9 @@ export function QuestionAnchor() {
       setInPostIdleGrace(false);
       return;
     }
-    if (wasRunning && activeFormId && briefStatus.enabled !== false) {
+    if (wasRunning && activeFormId && briefStatus.enabled) {
       setInPostIdleGrace(true);
-      requestPresentationRefresh(threadId);
+      void requestPresentationRefresh(threadId);
       const timer = setTimeout(
         () => setInPostIdleGrace(false),
         POST_IDLE_GRACE_MS,

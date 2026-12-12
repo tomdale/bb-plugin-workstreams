@@ -94,9 +94,7 @@ describe("NewWork model: the draft's workstream preview", () => {
   });
 
   it("stops retrying a preview that keeps failing", async () => {
-    let calls = 0;
     const { deps, newWork } = setup(async () => {
-      calls++;
       throw new Error("Canceled: the draft changed.");
     });
     newWork.observe("Fix invoice billing layout");

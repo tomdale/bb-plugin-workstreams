@@ -91,7 +91,7 @@ export function useMatchingPullRequest(
 export function usePrReviewEnvironmentId(threadId: string): string | null {
   // The host either always or never supplies the hook within a session.
   const state = hostProvides("experimental_useThread")
-    ? // eslint-disable-next-line react-hooks/rules-of-hooks
+    ? // workstreams-allow-conditional-hook (session-constant host capability)
       experimental_useThread(threadId)
     : null;
   return state?.status === "ready"

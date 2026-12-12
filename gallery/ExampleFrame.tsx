@@ -206,11 +206,13 @@ export function SourceCode({ id, source }: { id?: string; source: string }) {
       <button
         type="button"
         className="gallery-stage-button gallery-source-copy"
-        onClick={async () => {
-          if (await copyText(source, code)) {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          }
+        onClick={() => {
+          void (async () => {
+            if (await copyText(source, code)) {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1600);
+            }
+          })();
         }}
       >
         <Icon name={copied ? "Check" : "Copy"} className="size-3.5" />

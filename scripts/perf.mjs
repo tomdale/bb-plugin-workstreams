@@ -295,9 +295,9 @@ async function measure(page, action) {
   client.on("Tracing.dataCollected", ({ value }) =>
     paints.push(...value.filter((e) => e.name === "Paint" && e.ph === "X")),
   );
-  const traced = new Promise((done) =>
-    client.once("Tracing.tracingComplete", done),
-  );
+  const traced = new Promise((done) => {
+    client.once("Tracing.tracingComplete", done);
+  });
   const counters = async () => {
     const { metrics: read } = await client.send("Performance.getMetrics");
     return Object.fromEntries(read.map(({ name, value }) => [name, value]));

@@ -131,7 +131,7 @@ import { PATH_SEPARATOR } from "../../domain/workstream-path.ts";
 import { splitWorkstreamName } from "../WorkstreamName.tsx";
 import { Hint } from "../Hint.tsx";
 import { usePrefs } from "../prefs.ts";
-import { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
+import type { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { ActiveThreadProvider } from "./activeThread.tsx";
 import { type RowWorkstream } from "./Row.tsx";
 import { SidebarThreadRow } from "./SidebarThreadRow.tsx";
@@ -311,9 +311,13 @@ function ThreadList({
   );
   const effectiveExpanded = showMore && mixedUpNext.more.length > 0;
   if (showMore !== effectiveExpanded) setShowMore(effectiveExpanded);
-  const shownMixedItems = effectiveExpanded
-    ? [...mixedUpNext.items, ...mixedUpNext.more]
-    : mixedUpNext.items;
+  const shownMixedItems = useMemo(
+    () =>
+      effectiveExpanded
+        ? [...mixedUpNext.items, ...mixedUpNext.more]
+        : mixedUpNext.items,
+    [effectiveExpanded, mixedUpNext.items, mixedUpNext.more],
+  );
   const shownNeedsRows = useMemo(
     () =>
       ws.todos.length === 0
@@ -472,29 +476,38 @@ function ThreadList({
   };
   const { contextProps } = useSidebarDnd({
     containerRef: listRef,
-    onDrop,
+    onDrop: (drop) => {
+      void onDrop(drop);
+    },
     acceptsThread: (from, to) => acceptsThreadDrop(from, to, ws.workstreams),
   });
 
   const currentRowActions = useLatest({
+    applySnooze,
+    setCustomSnooze,
     setSnoozes: ws.setSnoozes,
   });
   const handlers = useMemo<RowMenuHandlers>(
     () => ({
-      snooze: (thread, when) => applySnooze({ threads: [thread] }, when),
-      customSnooze: (thread) => setCustomSnooze({ threads: [thread] }),
+      snooze: (thread, when) =>
+        currentRowActions.current.applySnooze({ threads: [thread] }, when),
+      customSnooze: (thread) =>
+        currentRowActions.current.setCustomSnooze({ threads: [thread] }),
       wake: (thread) =>
         wakeThreads(currentRowActions.current.setSnoozes, [thread]),
     }),
-    [],
+    [currentRowActions],
   );
   /** The status slot width these rows share (see `slotWidthOf`). */
   const { shape: spinnerShape } = useSpinner();
-  const slotWidthOf = (rows: readonly ThreadRow[]) =>
-    slotWidthOfRows(rows, ws.work, spinnerShape);
+  const slotWidthOf = useCallback(
+    (rows: readonly ThreadRow[]) =>
+      slotWidthOfRows(rows, ws.work, spinnerShape),
+    [ws.work, spinnerShape],
+  );
   const needsSlot = useMemo(
     () => slotWidthOf(shownNeedsRows),
-    [shownNeedsRows, ws.server.analysis, ws.server.recaps, spinnerShape],
+    [shownNeedsRows, slotWidthOf],
   );
   const groupSlot = useMemo(() => {
     let width = 0;
@@ -513,8 +526,7 @@ function ThreadList({
     populatedGroups,
     dormantGroups,
     other,
-    ws.server.analysis,
-    ws.server.recaps,
+    ws.work,
     spinnerShape,
   ]);
   const rowKey = (row: ThreadRow) => row.thread.id;
@@ -564,7 +576,7 @@ function ThreadList({
   const pinnedRows = projection.pinnedThreads;
   const pinnedSlot = useMemo(
     () => slotWidthOf(pinnedRows),
-    [pinnedRows, ws.server.analysis, ws.server.recaps, spinnerShape],
+    [pinnedRows, slotWidthOf],
   );
   const showPinned = pinnedRows.length > 0;
   const pinnedRowSlots = useSpringList(pinnedRows, rowKey, {
@@ -696,7 +708,7 @@ function ThreadList({
   // sections instead (see `GroupedBand`).
   const recentSlot = useMemo(
     () => slotWidthOf(recentRows),
-    [recentRows, ws.server.analysis, ws.server.recaps, spinnerShape],
+    [recentRows, slotWidthOf],
   );
   const sortedRecentRows = useMemo(
     () =>

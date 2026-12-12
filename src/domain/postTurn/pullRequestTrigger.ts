@@ -30,7 +30,6 @@ const UNTRUSTED_SLACK_TAG =
 
 const FENCED_CODE = /(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1[ \t]*(?=\n|$)/g;
 
-// eslint-disable-next-line no-control-regex
 const DISALLOWED_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
 /** Matches HTML-like tags that `validateDocument`'s `checkPlainLabel` rejects. */

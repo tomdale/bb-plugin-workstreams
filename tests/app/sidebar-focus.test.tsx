@@ -1,10 +1,9 @@
-import { mountWithBands } from "./sidebar-fixture.tsx";
+import { mountWithBands, groupRows, mount } from "./sidebar-fixture.tsx";
 // @vitest-environment jsdom
 import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sidebarThread } from "./fixtures.ts";
 import { hintText } from "./hints.ts";
-import { groupRows, mount } from "./sidebar-fixture.tsx";
 beforeEach(() => {
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });

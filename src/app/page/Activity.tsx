@@ -14,7 +14,6 @@ import {
   type TraceSummary,
 } from "../../domain/trace.ts";
 import type { RpcContract } from "../../server/contract.ts";
-import type { JournalEntry as Entry } from "../../server/journal.ts";
 import { InspectButton } from "../debug/InspectButton.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import {
@@ -285,7 +284,9 @@ export function Activity({
     () => loader.refresh({ external, debug, traceLimit, callKind }),
     [loader, external, debug, traceLimit, callKind],
   );
-  useRealtime("changed", refresh);
+  useRealtime("changed", () => {
+    void refresh();
+  });
   useEffect(() => {
     void load();
     return () => loader.cancel();

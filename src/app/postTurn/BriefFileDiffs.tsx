@@ -282,16 +282,14 @@ export function useBriefFileDiffs(options: {
     return (rawPath, rowCommitShas) => {
       const normalized = normalizeWorkspaceFilePath(rawPath, workspaceRoot);
       if (!normalized) return null;
-      if (rowCommitShas.length > 0) {
-        for (const rowSha of rowCommitShas) {
-          for (const idx of commitIndices) {
-            if (
-              idx.target.type === "commit" &&
-              shaMatches(idx.target.sha, rowSha)
-            ) {
-              const hit = idx.byPath.get(normalized);
-              if (hit) return hit;
-            }
+      for (const rowSha of rowCommitShas) {
+        for (const idx of commitIndices) {
+          if (
+            idx.target.type === "commit" &&
+            shaMatches(idx.target.sha, rowSha)
+          ) {
+            const hit = idx.byPath.get(normalized);
+            if (hit) return hit;
           }
         }
       }

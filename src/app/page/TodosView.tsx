@@ -108,7 +108,10 @@ export function TodosView({
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [snoozeTarget, setSnoozeTarget] = useState<Todo | null>(null);
 
-  const workstreams = ws.server.tree?.workstreams ?? [];
+  const workstreams = useMemo(
+    () => ws.server.tree?.workstreams ?? [],
+    [ws.server.tree?.workstreams],
+  );
   const wsIndex = useMemo(() => workstreamIndex(workstreams), [workstreams]);
   const leafWorkstreams = useMemo(
     () =>

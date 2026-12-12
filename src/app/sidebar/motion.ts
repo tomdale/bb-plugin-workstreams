@@ -1443,7 +1443,6 @@ type FlipItem = {
 
 class FlipSprings implements SpringTask {
   private items: FlipItem[] = [];
-  private active = false;
   private last = 0;
 
   constructor(private readonly scheduler: SpringScheduler) {}
@@ -1454,7 +1453,6 @@ class FlipSprings implements SpringTask {
     this.items = items;
     this.last = now;
     this.draw(now);
-    this.active = true;
     this.scheduler.add(this);
   }
 
@@ -1496,7 +1494,6 @@ class FlipSprings implements SpringTask {
       if (item.fade) item.element.style.opacity = "";
     }
     this.items = [];
-    this.active = false;
     this.scheduler.remove(this);
   }
 

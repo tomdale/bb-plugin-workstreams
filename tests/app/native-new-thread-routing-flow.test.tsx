@@ -241,12 +241,8 @@ it.each([true, false])(
 it.each(["Beta", "No workstream"] as const)(
   "applies the displayed %s choice when native dispatch has no submit metadata",
   async (choice) => {
-    const {
-      slot,
-      workstreamStore: workstreamStore,
-      betaWorkstream,
-      dispatchNative,
-    } = await mount({});
+    const { slot, workstreamStore, betaWorkstream, dispatchNative } =
+      await mount({});
     fireEvent.click(
       await screen.findByRole("button", { name: "Workstream: Automatic" }),
     );
@@ -264,12 +260,8 @@ it.each(["Beta", "No workstream"] as const)(
 );
 
 it("applies an inherited workstream when native dispatch has no submit metadata", async () => {
-  const {
-    slot,
-    workstreamStore: workstreamStore,
-    alphaWorkstream,
-    dispatchNative,
-  } = await mount({}, { inherited: true });
+  const { slot, workstreamStore, alphaWorkstream, dispatchNative } =
+    await mount({}, { inherited: true });
   await screen.findByRole("button", { name: "Workstream: Alpha" });
   const prompt = "Improve parser diagnostics in this workstream";
   await act(() => slot.behavior.setComposerText(prompt));
@@ -281,13 +273,8 @@ it("applies an inherited workstream when native dispatch has no submit metadata"
 });
 
 it("applies an automatic workstream and title when native dispatch has no submit metadata", async () => {
-  const {
-    w,
-    slot,
-    workstreamStore: workstreamStore,
-    alphaWorkstream,
-    dispatchNative,
-  } = await mount({});
+  const { w, slot, workstreamStore, alphaWorkstream, dispatchNative } =
+    await mount({});
   const prompt = "Fix the parser in Alpha so it handles tabs";
   await act(() => slot.behavior.setComposerText(prompt));
   await screen.findByRole("button", { name: "Workstream: Alpha" });
@@ -307,11 +294,7 @@ it("applies an automatic workstream and title when native dispatch has no submit
 });
 
 it("applies a manually proposed workstream without submit metadata", async () => {
-  const {
-    slot,
-    workstreamStore: workstreamStore,
-    dispatchNative,
-  } = await mount({});
+  const { slot, workstreamStore, dispatchNative } = await mount({});
   fireEvent.click(
     await screen.findByRole("button", { name: "Workstream: Automatic" }),
   );
@@ -334,7 +317,7 @@ it("applies a manually proposed workstream without submit metadata", async () =>
 it("does not wait for identity reporting before native dispatch and applies a late report", async () => {
   const {
     slot,
-    workstreamStore: workstreamStore,
+    workstreamStore,
     betaWorkstream,
     dispatchNative,
     releaseReports,

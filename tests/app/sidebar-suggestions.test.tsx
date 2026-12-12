@@ -476,7 +476,7 @@ it("leaves suggestions waiting when closed", async () => {
     ).toBeNull(),
   );
   expect(decide).not.toHaveBeenCalled();
-  void review;
+  expect(review).toBeTruthy();
 });
 
 it("accepts the selected change with A: its row keeps its place, with Undo, and the next is selected", async () => {

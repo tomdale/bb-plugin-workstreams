@@ -87,7 +87,7 @@ export function createActivityLoader(
       if (!trailing) return;
       const next = trailing;
       trailing = null;
-      start(next);
+      void start(next);
     };
     void loading.then(settled, settled);
     return loading;

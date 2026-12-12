@@ -910,7 +910,7 @@ export default async function plugin(bb: BbPluginApi) {
     (threadId) => notify({ slices: ["questions"], threadIds: [threadId] }),
     reviewSessions,
     (threadId, turnId) => {
-      void recaps?.onQuestionOpened(threadId, turnId);
+      recaps?.onQuestionOpened(threadId, turnId);
     },
   );
   void questions.reconcilePending();
@@ -2240,7 +2240,8 @@ export default async function plugin(bb: BbPluginApi) {
     try {
       return await work();
     } catch (error) {
-      if (error instanceof UserError) throw new Error(error.message);
+      if (error instanceof UserError)
+        throw new Error(error.message, { cause: error });
       throw error;
     }
   };
@@ -2455,7 +2456,8 @@ export default async function plugin(bb: BbPluginApi) {
     try {
       return await work();
     } catch (error) {
-      if (error instanceof PullRequestError) throw new Error(error.message);
+      if (error instanceof PullRequestError)
+        throw new Error(error.message, { cause: error });
       throw error;
     }
   };

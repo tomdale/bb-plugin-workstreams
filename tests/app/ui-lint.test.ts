@@ -337,8 +337,12 @@ function lintConditionalHooks(file: string, rawSource: string): LintFinding[] {
   const findings: LintFinding[] = [];
 
   const isSuppressed = (lineNum: number) =>
-    /react-hooks\/rules-of-hooks/.test(lines[lineNum - 1] ?? "") ||
-    /react-hooks\/rules-of-hooks/.test(lines[lineNum - 2] ?? "");
+    /react-hooks\/rules-of-hooks|workstreams-allow-conditional-hook/.test(
+      lines[lineNum - 1] ?? "",
+    ) ||
+    /react-hooks\/rules-of-hooks|workstreams-allow-conditional-hook/.test(
+      lines[lineNum - 2] ?? "",
+    );
 
   const mayReturn = (stmt: ts.Node): boolean => {
     let found = false;

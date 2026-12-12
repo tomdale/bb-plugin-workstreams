@@ -5,7 +5,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Profiler, type ProfilerOnRenderCallback } from "react";
 import {
   PAD_TOP,
-  ANCHORED_EDGE,
   ANCHORED_FEATHER,
   ANCHORED_PAD,
   SUBTITLE_LINE,

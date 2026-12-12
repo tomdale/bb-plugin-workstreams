@@ -95,12 +95,13 @@ function useSpendState() {
       // The thresholds still edit without the status line.
     }
   }, [rpc]);
+  const bumpRequest = useCallback(() => {
+    request.current++;
+  }, []);
   useEffect(() => {
     void load();
-    return () => {
-      request.current++;
-    };
-  }, [load]);
+    return bumpRequest;
+  }, [load, bumpRequest]);
   useRealtime("usage", () => void load());
   const resume = async () => {
     setResuming(true);

@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { afterEach } from "vitest";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { ThreadCommitTab } from "../../src/app/commit/CommitTab.tsx";
 

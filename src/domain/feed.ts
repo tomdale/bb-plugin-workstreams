@@ -13,10 +13,14 @@
  * The page keeps the order it first showed (see `keepOrder`), so items never
  * jump while the user works through them.
  */
-import { arrangeGroups, focusedSections } from "./groups.ts";
-import type { GroupSort, WorkstreamNode, WorkstreamTree } from "./groups.ts";
-import { OTHER_ID, OTHER_NAME, type Row } from "./project.ts";
-import type { Projection } from "./project.ts";
+import {
+  arrangeGroups,
+  focusedSections,
+  type GroupSort,
+  type WorkstreamNode,
+  type WorkstreamTree,
+} from "./groups.ts";
+import { OTHER_ID, OTHER_NAME, type Projection, type Row } from "./project.ts";
 import {
   isRunning,
   selectUpNext,

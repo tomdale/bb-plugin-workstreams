@@ -209,8 +209,9 @@ function crossfade(
 }
 
 const toggle = (el: HTMLElement, name: string, on: boolean, value = "") => {
-  if (on !== el.hasAttribute(name))
-    on ? el.setAttribute(name, value) : el.removeAttribute(name);
+  if (on === el.hasAttribute(name)) return;
+  if (on) el.setAttribute(name, value);
+  else el.removeAttribute(name);
 };
 
 /**

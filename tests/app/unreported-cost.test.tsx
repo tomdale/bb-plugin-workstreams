@@ -64,7 +64,7 @@ function page(traces: TraceSummary[]) {
 const unreported = { input: 100, output: 20, cost: null };
 
 it("says no cost was reported when no shown call reported one", async () => {
-  const slot = await page([
+  const slot = page([
     trace("gateway", { usage: unreported }),
     trace("worker", { usage: null }),
   ]);
@@ -75,7 +75,7 @@ it("says no cost was reported when no shown call reported one", async () => {
 });
 
 it("sums the reported costs and leaves the unreported ones out", async () => {
-  const slot = await page([
+  const slot = page([
     trace("reported"),
     trace("free", { usage: { input: 1, output: 1, cost: 0 } }),
     trace("unreported", { usage: unreported }),
@@ -84,7 +84,7 @@ it("sums the reported costs and leaves the unreported ones out", async () => {
 });
 
 it("shows a call's unreported cost as not reported, beside its tokens", async () => {
-  const slot = await page([trace("unreported", { usage: unreported })]);
+  const slot = page([trace("unreported", { usage: unreported })]);
   const row = (await slot.findByText("unreported")).closest("li")!;
   fireEvent.click(within(row).getByText("Technical details"));
   const cost = within(row).getByText("Reported cost").nextElementSibling!;
@@ -103,7 +103,7 @@ it("shows a call's unreported cost as not reported, beside its tokens", async ()
 });
 
 it("shows a reported zero as zero", async () => {
-  const slot = await page([
+  const slot = page([
     trace("free", { usage: { input: 1, output: 1, cost: 0 } }),
   ]);
   expect(await slot.findByText("1 model traces shown · $0.0000")).toBeTruthy();

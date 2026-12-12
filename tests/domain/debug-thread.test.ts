@@ -54,7 +54,7 @@ describe("debugThreadTitle", () => {
 
   it("collapses newlines and clips a long headline", () => {
     const title = debugThreadTitle(
-      subject({ headline: `${"Payments and billing ".repeat(8)}` }),
+      subject({ headline: "Payments and billing ".repeat(8) }),
     );
     expect(title).toContain("Debug: Payments and billing");
     expect(title).not.toContain("\n");

@@ -328,18 +328,18 @@ class Boundary extends Component<
   { children: ReactNode; onError?: () => void },
   { failed: boolean }
 > {
-  state = { failed: false };
+  override state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
   }
-  componentDidCatch(error: Error) {
+  override componentDidCatch(error: Error) {
     console.warn(
       "[workstreams] Post-turn document failed to render; restoring original response.",
       error,
     );
     this.props.onError?.();
   }
-  render() {
+  override render() {
     return this.state.failed ? null : this.props.children;
   }
 }

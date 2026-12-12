@@ -17,7 +17,7 @@ export async function workstreamDivisionEvidence(
     (assignment) =>
       assignment.workstreamId === workstreamId && !assignment.inheritedFrom,
   );
-  const result: SuggestThread[] = new Array(assignments.length);
+  const result: SuggestThread[] = Array.from({ length: assignments.length });
   let cursor = 0;
   await Promise.all(
     Array.from({ length: Math.min(4, assignments.length) }, async () => {

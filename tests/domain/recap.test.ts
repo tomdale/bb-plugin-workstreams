@@ -674,7 +674,7 @@ it("splits GitHub commit URLs (bare, autolink, and Markdown links) into sha segm
   const prCommitUrl = "https://github.com/acme/web/pull/42/commits/4d5e6f7a";
   expect(
     recapSegments(
-      `Landed ${url}. Also see [${"`e2b460a`"}](${url}), [Fix retry](${prCommitUrl}), <${url}>, and [diff](${url}#diff-1)`,
+      `Landed ${url}. Also see [\`e2b460a\`](${url}), [Fix retry](${prCommitUrl}), <${url}>, and [diff](${url}#diff-1)`,
     ),
   ).toEqual([
     { kind: "markdown", text: "Landed " },

@@ -25,7 +25,7 @@ import {
 } from "../../domain/workstreamColor.ts";
 import { usePrefs } from "../prefs.ts";
 import { useOverviewOpen } from "../page/overview/route.ts";
-import { GroupSnooze, ThreadNode } from "./types.ts";
+import type { GroupSnooze, ThreadNode } from "./types.ts";
 import { needYouLabel } from "../../domain/presentation.ts";
 
 export type GroupProps = {

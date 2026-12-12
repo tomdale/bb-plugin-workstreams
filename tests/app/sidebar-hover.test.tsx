@@ -14,12 +14,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { section as sidebarSection, sidebarThread } from "./fixtures.ts";
 import { hintText } from "./hints.ts";
-import {
-  snoozeSettings,
-  thirtyMinutes,
-  threeHours,
-  weekend,
-} from "./sidebar-fixture.tsx";
+import { snoozeSettings, thirtyMinutes, weekend } from "./sidebar-fixture.tsx";
 beforeEach(() => {
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -200,7 +195,7 @@ describe("row hover buttons", () => {
           (label) =>
             label === "Pin" ||
             label === "Archive" ||
-            /^Snooze/.test(label ?? ""),
+            (label ?? "").startsWith("Snooze"),
         ),
     ).toEqual(["Pin", expect.stringMatching(/^Snooze until/), "Archive"]);
     const age = row.querySelector("[data-timestamp]")!;

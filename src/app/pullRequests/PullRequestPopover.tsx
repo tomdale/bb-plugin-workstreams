@@ -103,7 +103,6 @@ export function PullRequestPopover({
   };
   useEffect(() => {
     if (closeWhen && open) close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeWhen, open]);
 
   const resolvedShape = shape ?? pullRequestShape(pr.status);

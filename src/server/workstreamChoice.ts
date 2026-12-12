@@ -25,7 +25,7 @@ import type {
 import { workstreamPath } from "../domain/workstream-path.ts";
 import type { Database } from "./db.ts";
 import type { Inference } from "./model.ts";
-import { isSubstantiveRequest, choiceRequests } from "./requests.ts";
+import { choiceRequests } from "./requests.ts";
 import { continuationThreadId } from "./requestProvenance.ts";
 import type { WorkstreamStore } from "./workstreams.ts";
 

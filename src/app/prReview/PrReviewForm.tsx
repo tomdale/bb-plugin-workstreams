@@ -424,7 +424,7 @@ export function PrReviewForm({
       const nextBody = pending.commentBody ?? base.comment.body;
       if (nextFeedback === base.feedback && nextBody === base.comment.body)
         continue;
-      if (!changed) nextLocal = { ...nextLocal };
+      if (!changed) nextLocal = Object.assign({}, nextLocal);
       nextLocal[id] = {
         ...base,
         feedback: nextFeedback,
@@ -1071,7 +1071,7 @@ export function PrReviewForm({
           endLine: Math.max(start, line),
         },
       });
-      if (opened !== false) return;
+      if (opened) return;
     }
     const url = githubBlobUrl(
       session.pullRequest,

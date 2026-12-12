@@ -137,11 +137,10 @@ describe("persisted collection categories", () => {
     fit.mockImplementationOnce(async () => ({ t5: home.id }));
     await engine.reconcile();
     expect(classify).toHaveBeenCalledTimes(2);
-    expect(
-      engine
-        .generations()
-        ["workstream-a"]!.categories.find((c) => c.id === home.id)!.threadIds,
-    ).toContain("t5");
+    const gen = engine.generations()["workstream-a"]!;
+    expect(gen.categories.find((c) => c.id === home.id)!.threadIds).toContain(
+      "t5",
+    );
     expect(changed).toHaveBeenCalledTimes(reasons + 1);
     expect(changed.mock.calls.at(-1)?.[1]).toMatch(/fits/);
   });
@@ -158,9 +157,8 @@ describe("persisted collection categories", () => {
   it("checks only threads whose settled work key changed", async () => {
     const { engine, state, classify, fit } = setup();
     await engine.reconcile();
-    const home = engine
-      .generations()
-      ["workstream-a"]!.categories.find((c) => c.threadIds.includes("t0"))!;
+    const gen = engine.generations()["workstream-a"]!;
+    const home = gen.categories.find((c) => c.threadIds.includes("t0"))!;
     fit.mockImplementation(async () => ({ t0: home.id }));
     // Same workKey triggers nothing.
     await engine.reconcile();
@@ -353,11 +351,10 @@ describe("persisted collection categories", () => {
     resolve({ keep: true, reason: "Keep the old snapshot", categories: [] });
     await run;
     expect(classify).toHaveBeenCalledTimes(3);
-    expect(
-      engine
-        .generations()
-        ["workstream-a"]!.categories.map((category) => category.id),
-    ).not.toContain(removedCategoryId);
+    const gen = engine.generations()["workstream-a"]!;
+    expect(gen.categories.map((category) => category.id)).not.toContain(
+      removedCategoryId,
+    );
   });
 
   it("drops categories when the workstream becomes a group or disappears", async () => {

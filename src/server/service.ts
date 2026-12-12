@@ -34,10 +34,6 @@ export class WorkstreamService {
   private lastThreads: InventoryThread[] = [];
   private lastSections: Section[] = [];
   private archivedDuringListing: Set<string> | null = null;
-  private population: {
-    populated: ReadonlySet<string>;
-    retained: ReadonlySet<string>;
-  } | null = null;
 
   constructor(
     private readonly sdk: () => Sdk,

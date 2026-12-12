@@ -202,7 +202,7 @@ export class Drum {
     return {
       ...DEFAULT_CFG,
       ...cfg,
-      tempo: { ...DEFAULT_CFG.tempo, ...(cfg.tempo ?? {}) },
+      tempo: { ...DEFAULT_CFG.tempo, ...cfg.tempo },
     };
   }
   h: number[];
@@ -654,10 +654,8 @@ export class Drum {
     const r = clamp(-1 - c, 0, 1);
     const hn = i + 1 < this.N ? this.hd(i + 1) : h;
     let yTuck = (hn - this.cfg.hidePx) / S0 - h;
-    let tall = false;
     if (yTuck < HIDE_Y / S0) {
       yTuck = HIDE_Y / S0;
-      tall = true;
     }
     const y = yTurn + (yTuck - yTurn) * smooth(r);
     const g = this.g[i]!;
@@ -672,14 +670,13 @@ export class Drum {
    */
   views(): DrumView[] {
     const N = this.N;
-    const raw = new Array(N);
-    for (let i = 0; i < N; i++) raw[i] = this.pose(i);
+    const raw = Array.from({ length: N }, (_, i) => this.pose(i));
     // ring order: front-segment asc, pile asc, parked desc
     const order = [];
     for (let i = 0; i < N; i++) if (raw[i]!.group === 0) order.push(i);
     for (let i = 0; i < N; i++) if (raw[i]!.group === 1) order.push(i);
     for (let i = N - 1; i >= 0; i--) if (raw[i]!.group === 2) order.push(i);
-    const out = new Array(N);
+    const out: DrumView[] = Array.from({ length: N });
     // The bottom each card is heading for: clipped, in draw order, to the lower edge of the card in front of it
     // (the pile looks the size of its front card), where a front card still rising counts at its resting bottom.
     let cover = Infinity;

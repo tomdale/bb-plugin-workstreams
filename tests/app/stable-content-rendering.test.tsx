@@ -26,7 +26,6 @@ vi.mock("@/lib/portal-scope", () => ({
 vi.mock("../../src/app/Hint.tsx", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../../src/app/Hint.tsx")>();
-  const React = await import("react");
   return {
     ...actual,
     Hint: (props: React.ComponentProps<typeof actual.Hint>) => {

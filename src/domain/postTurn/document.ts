@@ -750,9 +750,7 @@ function formatPath(path: readonly PropertyKey[]): string {
  */
 const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i;
 // Control characters other than tab and newline.
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
-// eslint-disable-next-line no-control-regex
 const ANY_CONTROL = /[\u0000-\u001f\u007f]/;
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const HASH_LINES = /#L\d+(?:-L?\d+)?$/;
@@ -1086,7 +1084,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           text(item.title, `${at}.title`, DOCUMENT_LIMITS.title);
           if (depth >= DOCUMENT_LIMITS.sectionDepth)
             add(
-              `${at}`,
+              at,
               `Sections nest at most ${DOCUMENT_LIMITS.sectionDepth} deep.`,
             );
           else visit(item.blocks, `${at}.blocks`, depth + 1);
@@ -2676,6 +2674,7 @@ function briefItemCount(document: BriefDocument): number {
       case "checks":
       case "review":
       case "links":
+      case "images":
         count += mod.items.length;
         break;
       case "comparison":

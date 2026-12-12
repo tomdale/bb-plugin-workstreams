@@ -69,7 +69,10 @@ export function WorkstreamTree({
   query: string;
 }) {
   const tree = ws.server.tree;
-  const workstreams = tree?.workstreams ?? [];
+  const workstreams = useMemo(
+    () => tree?.workstreams ?? [],
+    [tree?.workstreams],
+  );
   const [showEmpty, setShowEmpty] = useState(false);
   // The open flag is separate from the workstream, so a closing dialog keeps its
   // contents while it animates out.
@@ -320,7 +323,12 @@ function EditWorkstreamDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
-        <form onSubmit={submit} className="space-y-3">
+        <form
+          onSubmit={(event) => {
+            void submit(event);
+          }}
+          className="space-y-3"
+        >
           <DialogHeader>
             <DialogTitle>Edit workstream</DialogTitle>
             <DialogDescription>

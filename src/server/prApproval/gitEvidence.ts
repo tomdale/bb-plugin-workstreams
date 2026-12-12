@@ -43,7 +43,10 @@ export const runGit: GitRunner = (cwd, args, signal) =>
     ]);
     const stopped = () =>
       new Error(signal?.aborted ? "The read was canceled." : "git timed out.");
-    if (stop.aborted) return reject(stopped());
+    if (stop.aborted) {
+      reject(stopped());
+      return;
+    }
     const path = process.env.PATH ?? "";
     const extra = ["/opt/homebrew/bin", "/usr/local/bin"].filter(
       (dir) => !path.split(":").includes(dir),
@@ -84,8 +87,14 @@ export const runGit: GitRunner = (cwd, args, signal) =>
     });
     child.once("close", (code) => {
       stop.removeEventListener("abort", kill);
-      if (overflow) return reject(new Error("git output exceeded limit."));
-      if (stop.aborted) return reject(stopped());
+      if (overflow) {
+        reject(new Error("git output exceeded limit."));
+        return;
+      }
+      if (stop.aborted) {
+        reject(stopped());
+        return;
+      }
       resolve({
         code: code ?? 1,
         stdout: Buffer.concat(chunks).toString("utf8"),

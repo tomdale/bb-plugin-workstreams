@@ -39,7 +39,7 @@ async function mount(
 ) {
   let prefs = parsePrefs(options.stored ?? {});
   let state = options.state ?? stateFor();
-  const slot = await renderSlot(
+  const slot = renderSlot(
     { component: UsageSettings },
     {},
     {

@@ -24,14 +24,14 @@ import {
   workstreamColorStyle,
   type WorkstreamColor,
 } from "../../domain/workstreamColor.ts";
-import { GroupSnooze, RenderRow, ThreadNode, ThreadRow } from "./types.ts";
+import type { GroupSnooze, RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { WorkstreamGroup } from "./WorkstreamGroup.tsx";
 
 /** The groups drawn inline under `group`, in order, theirs included. */
 export function inlineGroups(group: ThreadNode): ThreadNode[] {
-  return group.workstreams
-    .filter((sub) => sub.inline)
-    .flatMap((sub) => [sub, ...inlineGroups(sub)]);
+  return group.workstreams.flatMap((sub) =>
+    sub.inline ? [sub, ...inlineGroups(sub)] : [],
+  );
 }
 
 /** A group's own name, for its rows' label: "Walkthrough Plugin" for "bb: Walkthrough Plugin". */
@@ -181,6 +181,8 @@ export function CategorizedTrees({
   );
   const color = useMemo(
     () => workstreamColorStyle(colorOf(group)) as CSSProperties,
+    // colorOf only reads group.id and group.workstreamId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [colorOf, group.id, group.workstreamId],
   );
   return categories.map((category, index) => (

@@ -38,9 +38,9 @@ describe("durable workstream layout", () => {
       counts: { vertex: 100, review: 100 },
     });
     expect(small.listed).toEqual(busy.listed);
-    expect(small.nodes.map(({ total, ...identity }) => identity)).toEqual(
-      busy.nodes.map(({ total, ...identity }) => identity),
-    );
+    expect(
+      small.nodes.map(({ total: _total, ...identity }) => identity),
+    ).toEqual(busy.nodes.map(({ total: _total, ...identity }) => identity));
   });
   it("does not list empty workstreams", () => {
     expect(layoutGroups({ workstreams, counts: {} })).toEqual({

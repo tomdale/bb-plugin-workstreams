@@ -192,7 +192,7 @@ export function activityEntrySubject(
 export function modelCallSubject(trace: TraceSummary): DebugSubject {
   return {
     surface: "Activity",
-    headline: `${trace.label}`,
+    headline: trace.label,
     facts: [
       { label: "Call", value: trace.label },
       { label: "Status", value: trace.status },

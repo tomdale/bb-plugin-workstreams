@@ -134,18 +134,19 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
     return running;
   }, [rpc, threadId]);
 
+  const resetPending = useCallback(() => {
+    generation.current++;
+    active.current = null;
+    trailing.current = false;
+  }, []);
   useEffect(() => {
     setResult(null);
     setError(null);
     setExpanded(false);
     setShowAll(false);
     void load();
-    return () => {
-      generation.current++;
-      active.current = null;
-      trailing.current = false;
-    };
-  }, [load]);
+    return resetPending;
+  }, [load, resetPending]);
 
   useRealtime(
     "changed",

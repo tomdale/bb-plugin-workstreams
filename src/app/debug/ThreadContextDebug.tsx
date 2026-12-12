@@ -14,9 +14,9 @@ import {
   useBbNavigate,
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadInfoProps,
+  type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import type { Recap } from "../../domain/recap.ts";
 import { isSnoozed } from "../../domain/snooze.ts";

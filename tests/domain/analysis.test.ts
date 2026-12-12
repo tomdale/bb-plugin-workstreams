@@ -14,31 +14,16 @@ const descriptionPrompt = (input: DescriptionInput) =>
   turnEndPrompt({ ...input, choice: null });
 /** Its description fields, without the workstream it wasn't asked for. */
 function parseDescription(text: string, input: DescriptionInput) {
-  const { workstream, workstreamError, ...description } = parseTurnEnd(text, {
+  const {
+    workstream: _workstream,
+    workstreamError: _workstreamError,
+    ...description
+  } = parseTurnEnd(text, {
     ...input,
     choice: null,
   });
-  void workstream;
-  void workstreamError;
   return description;
 }
-
-const workstreams = [
-  {
-    id: "lumen",
-    name: "Lumen",
-    description: "Build tool",
-    parentId: null,
-    aliases: [],
-  },
-  {
-    id: "cache",
-    name: "Cache",
-    description: "Build cache",
-    parentId: "lumen",
-    aliases: [],
-  },
-];
 
 const base: DescriptionInput = {
   title: "Fix stale build cache",

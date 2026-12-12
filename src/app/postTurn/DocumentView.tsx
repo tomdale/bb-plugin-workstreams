@@ -118,7 +118,6 @@ import {
   FILE,
   Glyph,
   INLINE_LINK_CLASS,
-  LABEL_CLASS,
   LINK,
   MARK_CLASS,
 } from "../recap/marks.tsx";
@@ -133,8 +132,6 @@ import {
 /** Attribute naming each block's field path, so diagnostics point at it. */
 const PATH = "data-doc-path";
 
-const COPY =
-  "M5.5 5.5v-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2 M3.5 5.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z";
 const INFO =
   "M8 2.75a5.25 5.25 0 1 0 0 10.5 5.25 5.25 0 1 0 0-10.5Z M8 7.25v3.5 M8 5.25v.01";
 const USER =
@@ -3633,8 +3630,10 @@ function previewGitHubBlocks(blocks: readonly GitHubBlock[]): {
   }
   if (out.length < blocks.length) truncated = true;
   // Never leave an orphan heading at the bottom of a collapsed preview.
-  while (truncated && out.length > 1 && out.at(-1)!.type === "heading") {
-    out.pop();
+  if (truncated) {
+    while (out.length > 1 && out.at(-1)!.type === "heading") {
+      out.pop();
+    }
   }
   return { blocks: out, truncated };
 }
@@ -4523,7 +4522,7 @@ export function DocumentView({
     return {
       ...interactions,
       prLookup: {
-        ...(interactions?.prLookup ?? {}),
+        ...interactions?.prLookup,
         scoped: mergedScoped,
       },
     };

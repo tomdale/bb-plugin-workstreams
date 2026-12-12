@@ -45,7 +45,6 @@ const MONTHS = [
   "Dec",
 ] as const;
 
-// eslint-disable-next-line no-control-regex
 const DISALLOWED_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
 const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;

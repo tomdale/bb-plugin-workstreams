@@ -27,15 +27,15 @@ async function setup(answers: {
   world = await fakeWorld({
     complete: async ({ prompt }) =>
       JSON.stringify(
-        await (prompt.includes(SPLIT) || prompt.includes(REPAIR)
+        prompt.includes(SPLIT) || prompt.includes(REPAIR)
           ? (answers.split?.(prompt) ?? {
               reason: "",
               workstreams: [],
               threads: [],
             })
           : prompt.includes(TIDY)
-            ? (answers.tidy?.(prompt) ?? { edits: [] })
-            : { recap: "r", state: "needs-input" }),
+            ? ((await answers.tidy?.(prompt)) ?? { edits: [] })
+            : { recap: "r", state: "needs-input" },
       ),
   });
   const w = world;

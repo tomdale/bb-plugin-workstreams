@@ -286,7 +286,7 @@ describe("workstream tree and thread workstream RPC contract", () => {
     const read = async () =>
       (
         (await world!.harness.behavior.callRpc("tree", null)) as WorkstreamState
-      ).workstreams.find((workstream) => workstream.id === workstream.id)!;
+      ).workstreams.find((entry) => entry.id === workstream.id)!;
     expect((await read()).projectId).toBe("proj_other");
     await update({ description: "Updated" });
     expect((await read()).projectId).toBe("proj_other");

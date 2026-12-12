@@ -14,8 +14,8 @@ export function DebugCommandBridge(): null {
     () => ({ shown: prefs?.advanced.debugUi ?? false, save }),
     [prefs, save],
   );
-  current = bridge;
   useEffect(() => {
+    current = bridge;
     return () => {
       if (current === bridge) current = null;
     };

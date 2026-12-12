@@ -73,9 +73,9 @@ try {
         const before = await metrics();
         await page.waitForTimeout(3000);
         const after = await metrics();
-        const complete = new Promise((resolve) =>
-          client.once("Tracing.tracingComplete", resolve),
-        );
+        const complete = new Promise((resolve) => {
+          client.once("Tracing.tracingComplete", resolve);
+        });
         await client.send("Tracing.end");
         await complete;
         const tracePath = join(directory, `${variant}-${run}.trace.json`);

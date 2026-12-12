@@ -391,7 +391,7 @@ export function BandOptionsMenu({
           <DropdownMenu.CheckboxItem
             checked={options.grouped}
             onCheckedChange={(checked) =>
-              onChange({ grouped: checked === true })
+              onChange({ grouped: Boolean(checked) })
             }
             className={cn(MENU_ITEM_CLASS, "gap-2")}
           >

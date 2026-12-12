@@ -301,10 +301,16 @@ export async function readPrReviewCodeOnHost(
         "Timed out reading the reviewed commits from git. Try again.",
       );
     }
-    const stderr =
+    const rawStderr =
       typeof error === "object" && error !== null && "stderr" in error
-        ? String((error as { stderr?: unknown }).stderr ?? "")
-        : "";
+        ? (error as { stderr?: unknown }).stderr
+        : undefined;
+    const stderr =
+      typeof rawStderr === "string"
+        ? rawStderr
+        : Buffer.isBuffer(rawStderr)
+          ? rawStderr.toString("utf8")
+          : "";
     if (
       /could not fetch .+ from promisor remote|lazy fetching disabled/i.test(
         stderr,

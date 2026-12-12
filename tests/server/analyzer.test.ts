@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeThreadResponse } from "@get-bb/plugin-sdk/testing";
-import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
+import {
+  makeThreadResponse,
+  makePluginAgentConfigurationContext,
+} from "@get-bb/plugin-sdk/testing";
 import { fakeWorld, type FakeCompletion } from "./fake-bb.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { openDatabase } from "../../src/server/db.ts";
@@ -490,7 +492,8 @@ describe("idle analysis", () => {
     for (let i = 0; i < 50 && release.length < 4; i++)
       await new Promise((r) => setTimeout(r, 5));
     expect(peak).toBe(4);
-    while (inFlight > 0 || release.length > 0) {
+    for (;;) {
+      if (release.length === 0 && inFlight === 0) break;
       release.shift()?.();
       await new Promise((r) => setTimeout(r, 5));
     }

@@ -31,30 +31,32 @@ export function queueLabServer(file: URL = LAB_FILE, port = QUEUE_LAB_PORT) {
       return Promise.reject(new Error("The queue motion lab is stopped."));
     if (server?.listening) return Promise.resolve();
     if (starting) return starting;
-    const next = createServer(async (req, res) => {
-      if (
-        req.headers.host !== `127.0.0.1:${boundPort()}` ||
-        req.url !== "/" ||
-        !["GET", "HEAD"].includes(req.method ?? "")
-      ) {
-        res.writeHead(404).end();
-        return;
-      }
-      try {
-        const body = await load();
-        res.writeHead(200, {
-          "content-type": "text/html; charset=utf-8",
-          "cache-control": "no-store",
-          "x-content-type-options": "nosniff",
-          "content-security-policy":
-            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'",
-        });
-        res.end(req.method === "HEAD" ? undefined : body);
-      } catch {
-        res
-          .writeHead(503, { "content-type": "text/plain; charset=utf-8" })
-          .end("The built queue motion lab is unavailable.");
-      }
+    const next = createServer((req, res) => {
+      void (async () => {
+        if (
+          req.headers.host !== `127.0.0.1:${boundPort()}` ||
+          req.url !== "/" ||
+          !["GET", "HEAD"].includes(req.method ?? "")
+        ) {
+          res.writeHead(404).end();
+          return;
+        }
+        try {
+          const body = await load();
+          res.writeHead(200, {
+            "content-type": "text/html; charset=utf-8",
+            "cache-control": "no-store",
+            "x-content-type-options": "nosniff",
+            "content-security-policy":
+              "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'",
+          });
+          res.end(req.method === "HEAD" ? undefined : body);
+        } catch {
+          res
+            .writeHead(503, { "content-type": "text/plain; charset=utf-8" })
+            .end("The built queue motion lab is unavailable.");
+        }
+      })();
     });
     starting = load()
       .then(
@@ -78,7 +80,9 @@ export function queueLabServer(file: URL = LAB_FILE, port = QUEUE_LAB_PORT) {
     const running = server;
     server = null;
     if (running)
-      await new Promise<void>((resolve) => running.close(() => resolve()));
+      await new Promise<void>((resolve) => {
+        running.close(() => resolve());
+      });
   };
   return {
     get origin() {

@@ -18,7 +18,7 @@ import {
   slotContentWidth,
 } from "../../src/app/sidebar/statusSlot.ts";
 import { SPINNER_SHAPES } from "../../src/domain/spinner.ts";
-import { section, sidebarThread } from "./fixtures.ts";
+import { sidebarThread } from "./fixtures.ts";
 import { mount } from "./sidebar-fixture.tsx";
 
 Object.assign(globalThis, { TransformStream, ReadableStream, WritableStream });
@@ -50,7 +50,6 @@ const utilities = `@layer utilities {
   .leading-\\[1\\.2\\] { line-height: 1.2; }
 }`;
 
-const sections = [section("sec_a", "Alpha")];
 const asking = { hasPendingInteraction: true };
 const working = { indicator: "runtime" };
 

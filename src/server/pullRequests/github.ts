@@ -92,7 +92,10 @@ export const runGh = (
     ]);
     const stopped = () =>
       new Error(signal?.aborted ? "The read was canceled." : "gh timed out.");
-    if (stop.aborted) return reject(stopped());
+    if (stop.aborted) {
+      reject(stopped());
+      return;
+    }
     const path = process.env.PATH ?? "";
     const extra = ["/opt/homebrew/bin", "/usr/local/bin"].filter(
       (dir) => !path.split(":").includes(dir),
@@ -139,8 +142,14 @@ export const runGh = (
     });
     child.once("close", (code) => {
       stop.removeEventListener("abort", kill);
-      if (overflow) return reject(new Error("GitHub's answer was too large."));
-      if (stop.aborted) return reject(stopped());
+      if (overflow) {
+        reject(new Error("GitHub's answer was too large."));
+        return;
+      }
+      if (stop.aborted) {
+        reject(stopped());
+        return;
+      }
       resolve({
         code: code ?? 1,
         stdout: Buffer.concat(chunks).toString("utf8"),

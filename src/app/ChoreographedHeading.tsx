@@ -83,7 +83,7 @@ function faceStyle(
 
 const wordsOf = (text: string) => text.split(" ");
 const countLetters = (text: string) =>
-  wordsOf(text).reduce((n, word) => n + [...word].length, 0);
+  wordsOf(text).reduce((n, word) => n + Array.from(word).length, 0);
 
 /** The title as words of letters, so each letter can move on its own. */
 function Letters({
@@ -100,7 +100,7 @@ function Letters({
         <span key={w}>
           {w > 0 ? " " : null}
           <span className="ws-sticky-goal__word">
-            {[...word].map((char) => {
+            {Array.from(word).map((char) => {
               const letter = letters?.[index];
               const key = index++;
               return (

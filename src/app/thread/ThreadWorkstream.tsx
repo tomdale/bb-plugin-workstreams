@@ -185,7 +185,9 @@ function WorkstreamPicker({
       <button
         type="button"
         disabled={busy || automatic}
-        onClick={() => run("automatic", onSelectAutomatic)}
+        onClick={() => {
+          void run("automatic", onSelectAutomatic);
+        }}
         aria-pressed={automatic}
         className={`${rowClass} rounded-md ${automatic ? "bg-accent/60" : ""}`}
       >
@@ -236,9 +238,11 @@ function WorkstreamPicker({
                 key={workstream.id}
                 type="button"
                 disabled={busy || isChosen}
-                onClick={() =>
-                  run(workstream.id, () => onSelectWorkstream(workstream.id))
-                }
+                onClick={() => {
+                  void run(workstream.id, () =>
+                    onSelectWorkstream(workstream.id),
+                  );
+                }}
                 aria-pressed={isChosen}
                 className={`${rowClass} ${isChosen ? "bg-accent/60 font-medium" : ""}`}
               >

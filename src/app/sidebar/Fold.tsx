@@ -84,15 +84,14 @@ export function FoldBody({
   const enclosing = useFoldPhase();
   if (!fold.render) return null;
   const Body = list ? "ul" : "div";
+  const phase = rowsPhase(fold.phase, enclosing);
   return (
     <div className="ws-fold" ref={fold.ref} {...presenceProps(fold.phase)}>
       <Body
         ref={listRef as Ref<HTMLUListElement & HTMLDivElement>}
         className={listClassName}
       >
-        <FoldPhase.Provider value={rowsPhase(fold.phase, enclosing)}>
-          {children}
-        </FoldPhase.Provider>
+        <FoldPhase.Provider value={phase}>{children}</FoldPhase.Provider>
       </Body>
     </div>
   );
@@ -183,6 +182,7 @@ export function SpringCollapse({
   const collapse = useSpringCollapse(open, { animate, gap });
   const enclosing = useFoldPhase();
   if (!collapse.render) return null;
+  const phase = rowsPhase(collapse.phase, enclosing);
   return (
     <div
       {...rest}
@@ -190,7 +190,7 @@ export function SpringCollapse({
       className={cn("ws-collapse min-w-0", className)}
       {...presenceProps(collapse.phase)}
     >
-      <FoldPhase.Provider value={rowsPhase(collapse.phase, enclosing)}>
+      <FoldPhase.Provider value={phase}>
         {typeof children === "function" ? children() : children}
       </FoldPhase.Provider>
     </div>

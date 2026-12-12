@@ -103,7 +103,7 @@ describe("synchronizeSpinnerAnimations", () => {
 describe("WorkingMark", () => {
   it("resynchronizes when a moved mark's animation restarts", async () => {
     const section = { component: WorkingIndicatorSettings };
-    const slot = await renderSlot(
+    const slot = renderSlot(
       section,
       {},
       {
