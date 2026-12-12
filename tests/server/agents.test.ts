@@ -175,6 +175,9 @@ describe("configure", () => {
       "opens or submits a review on by default",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
+      "for APPROVE, watch only re_review_needed",
+    );
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "re-arm after each wake",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(

@@ -155,8 +155,11 @@ requests** enabled (default), agents automatically subscribe to:
 
 - **Opened PRs:** `checks_settled`, `merge_conflicts`, `review_submitted`,
   `new_comments`, and `state_changed`.
-- **Reviewed PRs (non-pending):** `re_review_needed` and `state_changed`,
-  re-arming after each wake until the PR merges or closes.
+- **Reviewed PRs (`COMMENT` / `REQUEST_CHANGES`):** `re_review_needed` and
+  `state_changed`, re-arming after each wake until the PR merges or closes.
+- **Approved PRs (`APPROVE`):** `re_review_needed` only (skipping
+  `state_changed` so merging cancels the watch silently instead of waking the
+  thread).
 
 ### How watches behave in practice
 

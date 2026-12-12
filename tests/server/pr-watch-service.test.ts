@@ -278,6 +278,15 @@ describe("pull request watch lifecycle", () => {
     expect(w.tracker.refresh).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
   });
+  it("silently cancels an APPROVE re_review_needed watch when the PR merges with a new head", async () => {
+    const w = world();
+    const watch = await w.watch(["re_review_needed"]);
+    await w.service.onSnapshot(
+      w.update({ status: "merged", headRefOid: "final-merge-head" }),
+    );
+    expect(w.store.get(watch.id)?.status).toBe("cancelled");
+    expect(send).not.toHaveBeenCalled();
+  });
   it("distinguishes a drained private watch wake from a fresh user message", () => {
     const marker =
       "[Workstreams PR watch watch_ab-cd]\nPR watch: checks_passed";

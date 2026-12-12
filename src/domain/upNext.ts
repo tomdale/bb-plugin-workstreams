@@ -174,6 +174,12 @@ export type UpNextOptions<T extends UpNextThread> = {
    * absent.
    */
   readonly includeWaiting?: boolean;
+  /**
+   * Threads to leave out before ranking, such as review-only threads whose
+   * linked pull requests have already merged or closed, or the thread open on
+   * screen for Stream Deck.
+   */
+  readonly exclude?: (thread: T) => boolean;
 };
 
 /** Blocked or Needs input: the thread waits on the user. */
@@ -309,10 +315,7 @@ const byProtectionFifo = <T extends UpNextThread>(
 
 export function selectUpNext<T extends UpNextThread>(
   projection: Projection<T>,
-  options: UpNextOptions<T> & {
-    /** Threads to leave out before ranking, such as one being archived. */
-    readonly exclude?: (thread: T) => boolean;
-  },
+  options: UpNextOptions<T>,
 ): UpNextSelection<T> {
   const shownCount = Math.min(
     UP_NEXT_MAX,

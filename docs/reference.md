@@ -411,13 +411,15 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    threads most worth your attention. Up Next and **Pinned** share one sticky
    plate at the top of the list, and the list fades into the sidebar background
    as it scrolls beneath them. Every thread that isn't archived, snoozed, or
-   running is a candidate; a running thread joins only while it has a question
-   card or approval pending, and otherwise returns, unread, when its turn ends.
-   A thread with **Blocked** status or a question for you (`AskUserQuestion` or
-   approval pending, or **Needs input** status) _needs your action_; anything
-   else (complete, failed) does not. A blocked or needs-input turn that ended
-   more than `7` days ago ages out and no longer counts; a pending question card
-   or approval never ages out. A thread the agent reported **Waiting** on a
+   running is a candidate, except review-only threads whose linked pull requests
+   have all merged or closed (authored pull requests and casual references stay
+   in Up Next); a running thread joins only while it has a question card or
+   approval pending, and otherwise returns, unread, when its turn ends. A thread
+   with **Blocked** status or a question for you (`AskUserQuestion` or approval
+   pending, or **Needs input** status) _needs your action_; anything else
+   (complete, failed) does not. A blocked or needs-input turn that ended more
+   than `7` days ago ages out and no longer counts; a pending question card or
+   approval never ages out. A thread the agent reported **Waiting** on a
    subagent or timer is never a candidate in the sidebar, Home screen, or next
    Up Next command: it stays in its workstream until it asks for you or
    finishes. The queue page lists those threads after everything else, because
@@ -1450,21 +1452,21 @@ unchanged.
 
 #### Events, defaults, and deadline
 
-| Event                | Triggers when                                                                                                                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks_settled`     | GitHub reports at least one check, none running, and either checks were running on the current head commit or a check started and finished between polls.                                           |
-| `checks_failed`      | GitHub reports new failed check runs (keyed by check name and completion time or URL).                                                                                                              |
-| `checks_passed`      | GitHub reports at least one check and all checks passing after an earlier read on the current head commit showed running or failing checks.                                                         |
-| `merge_conflicts`    | GitHub reports a conflict (`CONFLICTING` or `DIRTY`) after a known non-conflicting merge state; Workstreams ignores `UNKNOWN` and `BEHIND`.                                                         |
-| `conflicts_resolved` | GitHub reports a known non-conflicting merge state after a conflict; Workstreams ignores `UNKNOWN`.                                                                                                 |
-| `new_commits`        | GitHub reports a new head commit SHA or a higher commit count.                                                                                                                                      |
-| `review_submitted`   | A reviewer submits a new review of any verdict, including one that only comments, or an existing review's state, timestamp, or commit changes.                                                      |
-| `review_requested`   | GitHub adds a new requested reviewer.                                                                                                                                                               |
-| `new_comments`       | New pull request comments or review-thread comments appear.                                                                                                                                         |
-| `re_review_needed`   | GitHub reports new commits or a review request for the machine's signed-in user, another human user comments (ignoring bot accounts), or Workstreams detects that the pull request needs re-review. |
-| `ready_to_merge`     | The pull request's status changes to `ready`.                                                                                                                                                       |
-| `state_changed`      | The pull request merges, closes, or switches between draft and ready for review.                                                                                                                    |
-| `any_change`         | Any event above occurs.                                                                                                                                                                             |
+| Event                | Triggers when                                                                                                                                                                                                                                                                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks_settled`     | GitHub reports at least one check, none running, and either checks were running on the current head commit or a check started and finished between polls.                                                                                                                                                                                                  |
+| `checks_failed`      | GitHub reports new failed check runs (keyed by check name and completion time or URL).                                                                                                                                                                                                                                                                     |
+| `checks_passed`      | GitHub reports at least one check and all checks passing after an earlier read on the current head commit showed running or failing checks.                                                                                                                                                                                                                |
+| `merge_conflicts`    | GitHub reports a conflict (`CONFLICTING` or `DIRTY`) after a known non-conflicting merge state; Workstreams ignores `UNKNOWN` and `BEHIND`.                                                                                                                                                                                                                |
+| `conflicts_resolved` | GitHub reports a known non-conflicting merge state after a conflict; Workstreams ignores `UNKNOWN`.                                                                                                                                                                                                                                                        |
+| `new_commits`        | GitHub reports a new head commit SHA or a higher commit count.                                                                                                                                                                                                                                                                                             |
+| `review_submitted`   | A reviewer submits a new review of any verdict, including one that only comments, or an existing review's state, timestamp, or commit changes.                                                                                                                                                                                                             |
+| `review_requested`   | GitHub adds a new requested reviewer.                                                                                                                                                                                                                                                                                                                      |
+| `new_comments`       | New pull request comments or review-thread comments appear.                                                                                                                                                                                                                                                                                                |
+| `re_review_needed`   | While the pull request is open, GitHub reports new commits or a review request for the machine's signed-in user, another human user comments (ignoring bot accounts), or Workstreams detects that the pull request needs re-review. Merged or closed pull requests never match `re_review_needed`, so `APPROVE` watches cancel silently on merge or close. |
+| `ready_to_merge`     | The pull request's status changes to `ready`.                                                                                                                                                                                                                                                                                                              |
+| `state_changed`      | The pull request merges, closes, or switches between draft and ready for review.                                                                                                                                                                                                                                                                           |
+| `any_change`         | Any event above occurs.                                                                                                                                                                                                                                                                                                                                    |
 
 Check events (`checks_settled`, `checks_failed`, and `checks_passed`) inspect
 check run data exclusively; Workstreams ignores derived pull request status and

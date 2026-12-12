@@ -35,6 +35,10 @@ import {
   type Row,
   type Section,
 } from "../domain/project.ts";
+import {
+  endedReviewThreadIds,
+  type TrackedPullRequest,
+} from "../domain/pullRequests.ts";
 import type { Recap } from "../domain/recap.ts";
 import { isSnoozed, type ThreadSnooze } from "../domain/snooze.ts";
 import { needsYou, upNextKind, workView } from "../domain/status.ts";
@@ -78,6 +82,8 @@ export type StreamDeckInputs = {
   readonly workstreams?: Pick<WorkstreamTree, "workstreams" | "layout">;
   /** Workstream id → its workstream color. */
   readonly colors: Readonly<Record<string, WorkstreamColor>>;
+  /** Tracked pull requests, so ended review-only threads stay out of Up Next. */
+  readonly pullRequests?: readonly TrackedPullRequest[];
   /** The thread open in the BB app the user used last, left out of Up Next. */
   readonly viewing?: string | null;
   readonly now: number;
@@ -123,6 +129,14 @@ export function streamDeckSnapshot(
   const priorityOf = (thread: InventoryThread) => priorityDetailOf(thread).raw;
   const deferredPendingOf = (thread: InventoryThread) =>
     priorityDetailOf(thread).deferredReviewCard;
+  const reviewCardThreads = inputs.pendingQuestionKinds
+    ? Object.entries(inputs.pendingQuestionKinds)
+        .filter(([, kind]) => kind === "pull-request-review")
+        .map(([id]) => id)
+    : [];
+  const endedReviews = new Set(
+    endedReviewThreadIds(inputs.pullRequests ?? [], reviewCardThreads),
+  );
   const selection = selectUpNext(projection, {
     kindOf,
     protectionOf,
@@ -138,7 +152,8 @@ export function streamDeckSnapshot(
     unreadFirst: inputs.upNext.unreadFirst,
     fill: inputs.upNext.fill,
     freshWithinMs: UP_NEXT_FRESH_WINDOWS[inputs.upNext.freshWindow],
-    exclude: (thread) => thread.id === inputs.viewing,
+    exclude: (thread) =>
+      thread.id === inputs.viewing || endedReviews.has(thread.id),
   });
   const names = new Map(sections.map((section) => [section.id, section.name]));
   const toThread = ({

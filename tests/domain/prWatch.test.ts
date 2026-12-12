@@ -540,6 +540,17 @@ describe("PR watch transitions", () => {
     expect(
       compare("re_review_needed", before, { reviewRequests: ["someone-else"] }),
     ).toEqual({ matched: false });
+    // Merged or closed PRs never trigger re_review_needed even when a final
+    // commit or comment landed in the same poll window.
+    for (const status of ["merged", "closed"] as const) {
+      expect(
+        compare("re_review_needed", before, {
+          status,
+          headRefOid: "bb22",
+          comments: [reply],
+        }),
+      ).toEqual({ matched: false });
+    }
   });
   it("reports bot comments to new_comments without requesting re-review", () => {
     // REST adds `[bot]` to a bot's login; GraphQL gives the bare login and

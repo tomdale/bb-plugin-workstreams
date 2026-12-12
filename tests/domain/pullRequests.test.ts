@@ -5,7 +5,9 @@ import {
   PULL_REQUEST_RETRY_MAX_MS,
   PULL_REQUEST_TERMINAL_TTL_MS,
   derivePullRequestStatus,
+  endedReviewThreadIds,
   hasMergeConflicts,
+  isEndedReviewThread,
   needsReReview,
   parsePullRequestUrl,
   pullRequestSnapshotSchema,
@@ -602,5 +604,122 @@ describe("pull requests by thread", () => {
       pullRequestsForThread([first, second, third], "t2").map((p) => p.number),
     ).toEqual([1]);
     expect(pullRequestsForThread([first], "nobody")).toEqual([]);
+  });
+
+  it("identifies ended review-only threads without suppressing open, authored, or casual PR links", () => {
+    const reviewerFacts = {
+      author: "teammate",
+      viewerLogin: "tom",
+      reviews: [
+        {
+          id: "rev_1",
+          author: "tom",
+          state: "APPROVED",
+          submittedAt: "2026-02-01T00:00:00Z",
+          commitOid: "abc123",
+        },
+      ],
+    };
+    const requestedFacts = {
+      author: "teammate",
+      viewerLogin: "tom",
+      reviewRequests: ["tom"],
+    };
+    const authoredFacts = { author: "tom", viewerLogin: "tom" };
+    const otherFacts = { author: "teammate", viewerLogin: "tom" };
+
+    const mergedReview = tracked({
+      number: 10,
+      status: "merged",
+      ...reviewerFacts,
+      links: [link("rev-merged", { role: "review" })],
+    });
+    const closedReview = tracked({
+      number: 11,
+      status: "closed",
+      ...requestedFacts,
+      links: [link("rev-closed", { source: "explicit", role: null })],
+    });
+    const openReview = tracked({
+      number: 12,
+      status: "ready",
+      ...requestedFacts,
+      links: [link("rev-open", { role: "review" })],
+    });
+    const mixedEndedAndOpen = tracked({
+      number: 13,
+      status: "merged",
+      ...reviewerFacts,
+      links: [link("rev-mixed", { role: "review" })],
+    });
+    const mixedCompanionOpen = tracked({
+      number: 14,
+      status: "running",
+      ...otherFacts,
+      links: [link("rev-mixed", { role: "related" })],
+    });
+    const mergedAuthoredByRole = tracked({
+      number: 15,
+      status: "merged",
+      ...otherFacts,
+      links: [link("auth-role", { role: "author" })],
+    });
+    const mergedAuthoredByViewer = tracked({
+      number: 16,
+      status: "merged",
+      ...authoredFacts,
+      links: [link("auth-viewer", { role: "review" })],
+    });
+    const casualPromptMention = tracked({
+      number: 17,
+      status: "merged",
+      ...otherFacts,
+      links: [link("casual-mention", { source: "prompt", role: null })],
+    });
+    const pendingReviewCardOnMerged = tracked({
+      number: 18,
+      status: "merged",
+      ...otherFacts,
+      links: [link("card-merged", { source: "explicit", role: null })],
+    });
+
+    expect(isEndedReviewThread([mergedReview], "rev-merged")).toBe(true);
+    expect(isEndedReviewThread([closedReview], "rev-closed")).toBe(true);
+    expect(isEndedReviewThread([openReview], "rev-open")).toBe(false);
+    expect(
+      isEndedReviewThread([mixedEndedAndOpen, mixedCompanionOpen], "rev-mixed"),
+    ).toBe(false);
+    expect(isEndedReviewThread([mergedAuthoredByRole], "auth-role")).toBe(
+      false,
+    );
+    expect(isEndedReviewThread([mergedAuthoredByViewer], "auth-viewer")).toBe(
+      false,
+    );
+    expect(isEndedReviewThread([casualPromptMention], "casual-mention")).toBe(
+      false,
+    );
+    expect(
+      isEndedReviewThread([pendingReviewCardOnMerged], "card-merged", false),
+    ).toBe(false);
+    expect(
+      isEndedReviewThread([pendingReviewCardOnMerged], "card-merged", true),
+    ).toBe(true);
+
+    expect(
+      endedReviewThreadIds(
+        [
+          mergedReview,
+          closedReview,
+          openReview,
+          mixedEndedAndOpen,
+          mixedCompanionOpen,
+          mergedAuthoredByRole,
+          mergedAuthoredByViewer,
+          casualPromptMention,
+          pendingReviewCardOnMerged,
+        ],
+        ["card-merged"],
+      ),
+    ).toEqual(["card-merged", "rev-closed", "rev-merged"]);
   });
 });

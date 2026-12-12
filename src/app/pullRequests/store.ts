@@ -176,6 +176,15 @@ export function usePullRequestSelector<T>(
 }
 
 /**
+ * Reads the current pull requests snapshot on demand without subscribing to
+ * renders (for actions such as the next-Up-Next command).
+ */
+export function usePullRequestsReader(): () => PullRequestsState {
+  const store = useStore();
+  return store.snapshot;
+}
+
+/**
  * Reads the whole list again, after a link made here whose broadcast may
  * arrive later than its answer.
  */

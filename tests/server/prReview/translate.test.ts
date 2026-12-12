@@ -93,6 +93,23 @@ it("tells the agent which GitHub host to post to and reports the summary the joi
     expect(result.instruction).toContain("gh api --hostname ghe.corp");
     expect(result.instruction).toContain("WatchPullRequest");
     expect(result.instruction).toContain("re_review_needed and state_changed");
+    const approved = build(s, {
+      ...response,
+      review: { event: "APPROVE", body: "Looks good" },
+    });
+    expect(approved.instruction).toContain("WatchPullRequest");
+    expect(approved.instruction).toContain("re_review_needed only");
+    expect(approved.instruction).toContain("skip state_changed");
+    expect(approved.instruction).not.toContain(
+      "re_review_needed and state_changed",
+    );
+    const changesRequested = build(s, {
+      ...response,
+      review: { event: "REQUEST_CHANGES", body: "Please fix" },
+    });
+    expect(changesRequested.instruction).toContain(
+      "re_review_needed and state_changed",
+    );
     expect(build(s, response, false).instruction).not.toContain(
       "WatchPullRequest",
     );

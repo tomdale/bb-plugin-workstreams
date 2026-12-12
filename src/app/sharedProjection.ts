@@ -68,6 +68,18 @@ export type SharedProjection = {
 
 type UpNextPrefs = Prefs["upNext"] | undefined;
 
+const sameStringList = (
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined,
+): boolean => {
+  if (a === b) return true;
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al !== bl) return false;
+  for (let i = 0; i < al; i++) if (a![i] !== b![i]) return false;
+  return true;
+};
+
 const sameInputs = (a: ProjectionInputs, b: ProjectionInputs) =>
   a.threads === b.threads &&
   a.sections === b.sections &&
@@ -154,6 +166,7 @@ export class ProjectionStore {
     upNextSignals: ProjectionInputs["upNextSignals"];
     recaps: ProjectionInputs["recaps"];
     pendingQuestionKinds: ProjectionInputs["pendingQuestionKinds"];
+    endedReviewThreads?: readonly string[];
     now: number;
     prefs: UpNextPrefs;
     value: UpNextOptions<PluginSidebarThread>;
@@ -188,10 +201,11 @@ export class ProjectionStore {
       upNextSignals,
       recaps,
       pendingQuestionKinds,
+      endedReviewThreads,
     }: Pick<
       ProjectionInputs,
       "analysis" | "upNextSignals" | "recaps" | "pendingQuestionKinds"
-    >,
+    > & { readonly endedReviewThreads?: readonly string[] },
     now: number,
     prefs: UpNextPrefs,
   ): UpNextOptions<PluginSidebarThread> {
@@ -202,6 +216,7 @@ export class ProjectionStore {
       cached.upNextSignals === upNextSignals &&
       cached.recaps === recaps &&
       cached.pendingQuestionKinds === pendingQuestionKinds &&
+      sameStringList(cached.endedReviewThreads, endedReviewThreads) &&
       cached.now === now &&
       cached.prefs === prefs
     )
@@ -222,6 +237,10 @@ export class ProjectionStore {
         protectWaiting,
         now,
       });
+    const endedReviews =
+      endedReviewThreads && endedReviewThreads.length > 0
+        ? new Set(endedReviewThreads)
+        : null;
     const value: UpNextOptions<PluginSidebarThread> = {
       kindOf,
       ...(protectWaiting
@@ -233,6 +252,12 @@ export class ProjectionStore {
       priorityOf: (thread: PluginSidebarThread) => priorityDetailOf(thread).raw,
       deferredPendingOf: (thread: PluginSidebarThread) =>
         priorityDetailOf(thread).deferredReviewCard,
+      ...(endedReviews
+        ? {
+            exclude: (thread: PluginSidebarThread) =>
+              endedReviews.has(thread.id),
+          }
+        : {}),
       now,
       shown: prefs?.shown ?? UP_NEXT_SHOWN.fallback,
       unreadFirst: prefs?.unreadFirst ?? true,
@@ -244,6 +269,7 @@ export class ProjectionStore {
       upNextSignals,
       recaps,
       pendingQuestionKinds,
+      endedReviewThreads,
       now,
       prefs,
       value,

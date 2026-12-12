@@ -43,14 +43,17 @@ function submitInstruction(
 ) {
   const { hostname } = reviewTarget(s.pullRequest);
   const watchAfterPost = watchByDefault && event !== "PENDING";
+  const watchInstruction = !watchAfterPost
+    ? "Track the PR with bb workstreams pr track <url> --role review."
+    : event === "APPROVE"
+      ? "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed only (skip state_changed so merging does not wake this thread) so it wakes on follow-up commits, author replies, or dismissed approvals (re-arming while open)."
+      : "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed and state_changed so this thread wakes on follow-up commits, author replies, or state changes (re-arming while open).";
   return [
     `Right before posting, run bb workstreams pr review-check ${s.session} --approval ${approval}. It confirms this is the user's current approval, the PR head is still commitId, and the user's pending review is as the card showed it; if it fails, post nothing and do what its output says.`,
     `Run every GitHub call with gh api --hostname ${hostname}.`,
     "Execute only the provided operations: createReview, then addThreads in order, then submit. Replace $createReview.node_id in pullRequestReviewId with the node_id returned by createReview.",
     "A call fails when GitHub returns an error or an addPullRequestReviewThread response with a null thread. If any call fails, stop, leave the pending review in place, and reopen this session with submissionError describing which calls succeeded; the reopened card skips comments already in the pending review.",
-    watchAfterPost
-      ? "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed and state_changed so this thread wakes on follow-up commits, author replies, or state changes (re-arming while open)."
-      : "Track the PR with bb workstreams pr track <url> --role review.",
+    watchInstruction,
   ].join(" ");
 }
 

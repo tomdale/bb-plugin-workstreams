@@ -34,11 +34,30 @@ import type {
   PendingQuestionKind,
   StoredUpNextSignals,
 } from "../domain/upNextSignals.ts";
+import { endedReviewThreadIds } from "../domain/pullRequests.ts";
 import type { Todo } from "../domain/todos.ts";
 import { useServerStateReader, useSharedServerState } from "./serverState.ts";
 import { usePrefsRealtime, usePrefs, usePrefsSelector } from "./prefs.ts";
+import {
+  usePullRequestSelector,
+  usePullRequestsReader,
+} from "./pullRequests/store.ts";
 import { projectionStoreFor } from "./sharedProjection.ts";
 import { readSidebarUpNext } from "./upNext/sidebarOrder.ts";
+
+const EMPTY_IDS: readonly string[] = Object.freeze([]);
+
+function reviewCardThreadIds(
+  pendingQuestionKinds:
+    Readonly<Record<string, PendingQuestionKind>> | undefined,
+): readonly string[] {
+  if (!pendingQuestionKinds) return EMPTY_IDS;
+  const ids = Object.entries(pendingQuestionKinds)
+    .filter(([, kind]) => kind === "pull-request-review")
+    .map(([id]) => id)
+    .sort();
+  return ids.length > 0 ? ids : EMPTY_IDS;
+}
 
 export type ServerState = {
   /**
@@ -165,8 +184,23 @@ export function useWorkstreams() {
     // reads.
     [treeWorkstreams, treeGroups, treeLayout, treeCategories],
   );
+  const reviewCardIds = useMemo(
+    () => reviewCardThreadIds(pendingQuestionKinds),
+    [pendingQuestionKinds],
+  );
+  const reviewCardKey = reviewCardIds.join(",");
+  const endedReviewThreads = usePullRequestSelector(
+    (state) => endedReviewThreadIds(state.items, reviewCardIds),
+    reviewCardKey,
+  );
   const upNextOptions = shared.upNextOptions(
-    { analysis, upNextSignals, recaps, pendingQuestionKinds },
+    {
+      analysis,
+      upNextSignals,
+      recaps,
+      pendingQuestionKinds,
+      endedReviewThreads,
+    },
     now,
     prefs?.upNext,
   );
@@ -226,6 +260,7 @@ export function useUpNextReader(): () => UpNextReading {
   const shared = projectionStoreFor(useSdk());
   const readThreads = useSidebarThreadsReader();
   const readServer = useServerStateReader();
+  const readPullRequests = usePullRequestsReader();
   usePrefsRealtime();
   const upNextPrefs = usePrefsSelector((prefs) => prefs?.upNext);
   return useCallback(() => {
@@ -251,6 +286,10 @@ export function useUpNextReader(): () => UpNextReading {
       order,
       snoozes,
     });
+    const endedReviewThreads = endedReviewThreadIds(
+      readPullRequests().items,
+      reviewCardThreadIds(pendingQuestionKinds),
+    );
     return {
       projection,
       order:
@@ -258,14 +297,20 @@ export function useUpNextReader(): () => UpNextReading {
         upNextOrder(
           projection,
           shared.upNextOptions(
-            { analysis, upNextSignals, recaps, pendingQuestionKinds },
+            {
+              analysis,
+              upNextSignals,
+              recaps,
+              pendingQuestionKinds,
+              endedReviewThreads,
+            },
             now,
             upNextPrefs,
           ),
           { focused: order.focused, workstreams: workstreamsOf(tree) },
         ),
     };
-  }, [shared, readThreads, readServer, upNextPrefs]);
+  }, [shared, readThreads, readServer, readPullRequests, upNextPrefs]);
 }
 
 /** What nests the workstreams, from the workstream tree (see `nestGroups`). */

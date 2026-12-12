@@ -232,4 +232,74 @@ describe("thread-attached pull requests in the sidebar", () => {
     await waitFor(() => expect(badgeOf(harbor, "t1")).toBeNull());
     expect(badgeOf(quay, "q1")).toBeNull();
   });
+
+  it("drops merged review-only PR threads from Up Next while keeping open review and authored PRs", async () => {
+    const items: TrackedPullRequest[] = [
+      trackedPullRequest({
+        id: "pr_rev_merged",
+        number: 201,
+        status: "merged",
+        author: "teammate",
+        viewerLogin: "tom",
+        links: [link("t_rev_merged", { role: "review" })],
+      }),
+      trackedPullRequest({
+        id: "pr_rev_open",
+        number: 202,
+        status: "ready",
+        author: "teammate",
+        viewerLogin: "tom",
+        reviewRequests: ["tom"],
+        links: [link("t_rev_open", { role: "review" })],
+      }),
+      trackedPullRequest({
+        id: "pr_authored_merged",
+        number: 203,
+        status: "merged",
+        author: "tom",
+        viewerLogin: "tom",
+        links: [link("t_authored_merged", { role: "author" })],
+      }),
+    ];
+    const slot = await mountWith(
+      items,
+      {
+        settings: {
+          showRecent: false,
+          showUpNext: true,
+          showPullRequests: true,
+        },
+      },
+      [
+        sidebarThread("t_rev_merged", {
+          sectionId: "sec_harbor",
+          title: "Merged review PR",
+          isUnread: true,
+        }),
+        sidebarThread("t_rev_open", {
+          sectionId: "sec_harbor",
+          title: "Open review PR",
+          isUnread: true,
+        }),
+        sidebarThread("t_authored_merged", {
+          sectionId: "sec_harbor",
+          title: "Merged authored PR",
+          isUnread: true,
+        }),
+      ],
+    );
+
+    const upNext = await region(slot, "Up Next");
+    await waitFor(() => {
+      expect(
+        upNext.querySelector('[data-sidebar-thread-id="t_rev_merged"]'),
+      ).toBeNull();
+    });
+    expect(
+      upNext.querySelector('[data-sidebar-thread-id="t_rev_open"]'),
+    ).not.toBeNull();
+    expect(
+      upNext.querySelector('[data-sidebar-thread-id="t_authored_merged"]'),
+    ).not.toBeNull();
+  });
 });

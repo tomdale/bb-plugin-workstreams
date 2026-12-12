@@ -616,6 +616,74 @@ export const hasMergeConflicts = (
   pr: Pick<TrackedPullRequest, "mergeable" | "mergeStateStatus">,
 ): boolean => pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY";
 
+export const isEndedPullRequestStatus = (status: PullRequestStatus): boolean =>
+  status === "merged" || status === "closed";
+
+/**
+ * Whether `threadId` is a review-only thread whose linked pull requests have
+ * all merged or closed. Authored pull requests and casual prompt/related
+ * mentions on non-review threads never qualify, so Up Next drops finished
+ * review threads without hiding a user's own PRs or follow-up work.
+ */
+export function isEndedReviewThread(
+  linked: readonly TrackedPullRequest[],
+  threadId: string,
+  hasPendingReviewCard = false,
+): boolean {
+  if (linked.length === 0) return false;
+  let hasReviewLink = false;
+  for (const pr of linked) {
+    if (!isEndedPullRequestStatus(pr.status)) return false;
+    const link = pr.links.find((entry) => entry.threadId === threadId);
+    if (!link) return false;
+    const role = viewerRole(pr);
+    if (link.role === "author" || role === "author") return false;
+    if (
+      link.role === "review" ||
+      (link.source === "explicit" &&
+        link.role !== "related" &&
+        (role === "reviewer" || role === "review-requested"))
+    ) {
+      hasReviewLink = true;
+    }
+  }
+  return hasReviewLink || hasPendingReviewCard;
+}
+
+const EMPTY_THREAD_IDS: readonly string[] = Object.freeze([]);
+
+/**
+ * Sorted thread ids whose linked pull requests qualify as ended review threads
+ * (see {@link isEndedReviewThread}). Returning a sorted list lets app
+ * selectors reuse the prior array reference via structural sharing when open
+ * PR checks change without ending any review thread.
+ */
+export function endedReviewThreadIds(
+  items: readonly TrackedPullRequest[],
+  pendingReviewCardThreadIds: readonly string[] = [],
+): readonly string[] {
+  if (items.length === 0) return EMPTY_THREAD_IDS;
+  const reviewCards = new Set(pendingReviewCardThreadIds);
+  const byThreadId = new Map<string, TrackedPullRequest[]>();
+  for (const pr of items) {
+    for (const link of pr.links) {
+      const list = byThreadId.get(link.threadId);
+      if (list) {
+        if (!list.some((existing) => existing.id === pr.id)) list.push(pr);
+      } else {
+        byThreadId.set(link.threadId, [pr]);
+      }
+    }
+  }
+  const ended: string[] = [];
+  for (const [threadId, linked] of byThreadId) {
+    if (isEndedReviewThread(linked, threadId, reviewCards.has(threadId))) {
+      ended.push(threadId);
+    }
+  }
+  return ended.length === 0 ? EMPTY_THREAD_IDS : ended.sort();
+}
+
 // --- Threads ----------------------------------------------------------------
 
 /** The pull requests a thread links, in the order it linked them. */

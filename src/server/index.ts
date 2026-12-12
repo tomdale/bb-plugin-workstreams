@@ -2400,6 +2400,7 @@ export default async function plugin(bb: BbPluginApi) {
     isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
     changed: () => {
       bb.realtime.publish("pull-requests-changed", {});
+      streamDeck?.changed();
       // A link added or removed changes which pull requests a Waiting recap
       // waits on, and so whether watches still cover it.
       recaps.onPrWatchesChanged();
@@ -3616,6 +3617,7 @@ export default async function plugin(bb: BbPluginApi) {
       groups,
       workstreams: { workstreams, layout: organizerInstance.layout() },
       colors: workstreamColors.snapshot(workstreams, groups),
+      pullRequests: tracker.list(),
       now: Date.now(),
     };
   });

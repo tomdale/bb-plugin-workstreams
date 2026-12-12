@@ -359,20 +359,26 @@ export function evaluatePrWatch(
       shortList(snippets) ||
         `Conversation updated (${pr.commentsTotal} comments, ${pr.reviewThreadsTotal} review threads)`,
     );
-  const reasons: string[] = [];
-  if (headChanged) reasons.push(commits);
-  if (newRequests.some((r) => r.toLowerCase() === viewer))
-    reasons.push(`Review requested from ${pr.viewerLogin}`);
-  reasons.push(...otherSnippets);
-  if (
-    known("reviews") &&
-    known("reviewRequests") &&
-    !before.needsReReview &&
-    needsReReview(pr) &&
-    !reasons.length
-  )
-    reasons.push(`Review needed from ${pr.viewerLogin}`);
-  if (reasons.length) add("re_review_needed", shortList(reasons));
+  // A merged or closed PR cannot need re-review; suppressing re_review_needed
+  // on terminal snapshots lets APPROVE watches (which omit state_changed)
+  // cancel silently even when the author pushed a final commit or comment
+  // right before merging.
+  if (!isTerminalStatus(pr.status)) {
+    const reasons: string[] = [];
+    if (headChanged) reasons.push(commits);
+    if (newRequests.some((r) => r.toLowerCase() === viewer))
+      reasons.push(`Review requested from ${pr.viewerLogin}`);
+    reasons.push(...otherSnippets);
+    if (
+      known("reviews") &&
+      known("reviewRequests") &&
+      !before.needsReReview &&
+      needsReReview(pr) &&
+      !reasons.length
+    )
+      reasons.push(`Review needed from ${pr.viewerLogin}`);
+    if (reasons.length) add("re_review_needed", shortList(reasons));
+  }
   if (changedTo("ready")) add("ready_to_merge", "Ready to merge");
   if (
     changedTo("merged") ||
