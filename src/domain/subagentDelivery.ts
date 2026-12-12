@@ -100,9 +100,13 @@ function subagentSectionEnvelope(
   };
 }
 
-export function subagentBatchEnvelope(
-  text: string,
-): SubagentBatchEnvelope | null {
+export type SubagentBatchHeader = {
+  batchId: string;
+  title: string;
+  summary: string;
+};
+
+export function subagentBatchHeader(text: string): SubagentBatchHeader | null {
   const trimmed = text.trim();
   const header = batchHeader.exec(trimmed);
   if (!header) return null;
@@ -113,11 +117,22 @@ export function subagentBatchEnvelope(
     return null;
   }
   if (typeof decodedTitle !== "string") return null;
+  return {
+    batchId: header[2]!,
+    title: decodedTitle,
+    summary: header[3]!.trim(),
+  };
+}
 
-  const batchId = header[2]!;
-  const summary = header[3]!.trim();
+export function subagentBatchEnvelope(
+  text: string,
+): SubagentBatchEnvelope | null {
+  const trimmed = text.trim();
+  const parsedHeader = subagentBatchHeader(trimmed);
+  if (!parsedHeader) return null;
+  const { batchId, title: decodedTitle, summary } = parsedHeader;
   const markerRe = new RegExp(
-    `(?:^|\\n)\\[subagent batch ${batchId} member (\\d+)/(\\d+)\\]\\n`,
+    `(?:^|\\n)\\[subagent batch ${batchId} member (\\d+)/(\\d+)\\]\\n(?=Subagent ")`,
     "g",
   );
   const markers: Array<{

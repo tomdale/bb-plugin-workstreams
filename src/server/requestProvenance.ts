@@ -3,7 +3,7 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   isSubagentDelivery,
-  subagentBatchEnvelope,
+  subagentBatchHeader,
   subagentEnvelope,
 } from "../domain/subagentDelivery.ts";
 
@@ -42,7 +42,8 @@ export async function withoutSubagentDeliveries(
   requests: readonly string[],
 ): Promise<string[]> {
   const singles = requests.map(subagentEnvelope);
-  const batches = requests.map(subagentBatchEnvelope);
+  // Match batch deliveries by header + cryptographic SHA-256 digest without fragile member-body section parsing.
+  const batches = requests.map(subagentBatchHeader);
   if (!singles.some(Boolean) && !batches.some(Boolean)) return [...requests];
   try {
     const { runs, batches: listedBatches = [] } = await sdk.plugins.callRpc({

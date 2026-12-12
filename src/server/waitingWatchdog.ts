@@ -64,7 +64,18 @@ const subagentsBatchStateSchema = z.object({
     .array(
       z.object({
         id: z.string(),
+        title: z.string().optional(),
         state: z.string(),
+        members: z
+          .array(
+            z.object({
+              id: z.string(),
+              threadId: z.string().nullable(),
+              status: z.string(),
+              control: z.string(),
+            }),
+          )
+          .optional(),
       }),
     )
     .optional(),
@@ -311,6 +322,9 @@ export class WaitingWatchdog implements WaitingWatchdogService {
     const sdk = this.deps.sdk();
 
     const batchStateByThread = new Map<string, "open" | "ready">();
+    const inspectedAgents = [...agents];
+    const inspectedThreadIds = new Set(agents.map((agent) => agent.threadId));
+
     if (agents.length > 0) {
       try {
         const listed = await sdk.plugins.callRpc({
@@ -323,18 +337,72 @@ export class WaitingWatchdog implements WaitingWatchdogService {
             AbortSignal.timeout(SUBAGENTS_RPC_TIMEOUT_MS),
           ]),
         });
-        const batchesById = new Map<string, string>(
-          (listed.batches ?? []).map((batch) => [batch.id, batch.state]),
+        const batchesById = new Map(
+          (listed.batches ?? []).map((batch) => [batch.id, batch]),
         );
+        const matchedBatchIds = new Set<string>();
+
+        const isSettledMember = (member: {
+          status: string;
+          control?: string;
+        }) =>
+          member.control === "user" ||
+          member.control === "returned" ||
+          SETTLED_SUBAGENT_STATUSES.has(member.status);
+
+        // Prefer full `batch.members` (which includes detached members omitted from `runs` and newly started queued members).
+        for (const batch of listed.batches ?? []) {
+          if (batch.state !== "open" && batch.state !== "ready") continue;
+          const members = batch.members ?? [];
+          if (
+            members.some(
+              (m) => m.threadId !== null && inspectedThreadIds.has(m.threadId),
+            )
+          ) {
+            matchedBatchIds.add(batch.id);
+          }
+          for (const member of members) {
+            if (!member.threadId) continue;
+            if (isSettledMember(member)) {
+              batchStateByThread.set(member.threadId, batch.state);
+            }
+          }
+        }
+
+        // Backward-compatible fallback for older Subagents builds without `batch.members`.
         for (const run of listed.runs) {
           if (!run.threadId || !run.batchId) continue;
-          const batchState = batchesById.get(run.batchId);
-          if (batchState !== "open" && batchState !== "ready") continue;
-          const settled =
-            run.control === "user" ||
-            run.control === "returned" ||
-            SETTLED_SUBAGENT_STATUSES.has(run.status);
-          if (settled) batchStateByThread.set(run.threadId, batchState);
+          const batch = batchesById.get(run.batchId);
+          if (!batch || (batch.state !== "open" && batch.state !== "ready"))
+            continue;
+          if (inspectedThreadIds.has(run.threadId))
+            matchedBatchIds.add(batch.id);
+          if (isSettledMember(run)) {
+            batchStateByThread.set(run.threadId, batch.state);
+          }
+        }
+
+        // Expand any matched open batch to its currently active members (catching queued members that started after the recap).
+        for (const batchId of matchedBatchIds) {
+          const batch = batchesById.get(batchId);
+          if (!batch || batch.state !== "open") continue;
+          for (const member of batch.members ?? []) {
+            if (
+              !member.threadId ||
+              inspectedThreadIds.has(member.threadId) ||
+              isSettledMember(member) ||
+              member.status === "queued"
+            ) {
+              continue;
+            }
+            inspectedThreadIds.add(member.threadId);
+            inspectedAgents.push({
+              threadId: member.threadId,
+              task: batch.title
+                ? `Batch "${batch.title}" member ${member.id}`
+                : `Batch member ${member.id}`,
+            });
+          }
         }
       } catch {
         // Subagents unavailable or older build without batches; proceed normally.
@@ -342,7 +410,7 @@ export class WaitingWatchdog implements WaitingWatchdogService {
     }
 
     const snapshots = await Promise.all(
-      agents.map(async (agent): Promise<WatchdogAgentSnapshot> => {
+      inspectedAgents.map(async (agent): Promise<WatchdogAgentSnapshot> => {
         const batchState = batchStateByThread.get(agent.threadId);
         const batchFlags = batchState
           ? {

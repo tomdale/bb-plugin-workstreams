@@ -1347,4 +1347,74 @@ describe("a refused status check", () => {
     await vi.advanceTimersByTimeAsync(31_000);
     expect(s.nudges()).toHaveLength(0);
   });
+
+  it("expands open batches to newly started queued members and skips detached members present only in batch.members", async () => {
+    const s = await setup();
+    vi.useFakeTimers();
+    const now = Date.now();
+    // worker1 was detached (omitted from `runs`, present in `batch.members` with control: "user") and is idle;
+    // worker2 started later from the queue (not in initial waitingAgents) and is now waiting on user input!
+    s.w.addThread("worker1", {
+      status: "idle",
+      createdAt: now - 60_000,
+      updatedAt: now - 30_000,
+    });
+    s.w.addThread("worker2", {
+      status: "active",
+      createdAt: now - 20_000,
+      updatedAt: now - 5_000,
+    });
+    stubThreadEvents(s.w, {
+      worker1: [],
+      worker2: [
+        {
+          id: "w2-int",
+          threadId: "worker2",
+          seq: 1,
+          scope: { kind: "turn", turnId: "worker2-t1" },
+          type: "system/interaction/lifecycle",
+          createdAt: now - 5_000,
+          data: { interaction: { status: "pending" } },
+        },
+      ],
+    });
+    s.w.harness.sdk.stub("plugins.callRpc", async () => ({
+      runs: [],
+      batches: [
+        {
+          id: "batch-expanded",
+          title: "Queued batch",
+          state: "open",
+          members: [
+            {
+              id: "m1",
+              threadId: "worker1",
+              status: "running",
+              control: "user",
+            },
+            {
+              id: "m2",
+              threadId: "worker2",
+              status: "running",
+              control: "agent",
+            },
+          ],
+        },
+      ],
+    }));
+
+    // Initial waitingAgents only knew worker1 (worker2 was queued with threadId: null at recap time)
+    await s.report({
+      state: "waiting",
+      headline: "Waiting for queued batch",
+      timeout: 10,
+      waitingAgents: [{ threadId: "worker1", task: "First member" }],
+    });
+    await s.idle();
+    await vi.advanceTimersByTimeAsync(11_000);
+
+    // Watchdog must expand the open batch to worker2 and wake the parent because worker2 needs user input!
+    expect(s.nudges()).toHaveLength(1);
+    expect(JSON.stringify(s.nudges()[0]!.input)).toContain("worker2");
+  });
 });

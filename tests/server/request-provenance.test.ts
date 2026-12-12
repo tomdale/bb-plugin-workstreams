@@ -99,6 +99,32 @@ describe("request provenance", () => {
       await withoutSubagentDeliveries(sdkWith(call), "owner", [tampered]),
     ).toEqual([tampered]);
     expect(continuationThreadId(null, [batchDelivery])).toBeNull();
+
+    // Even when a member quotes a batch member marker line inside its output, digest verification still succeeds
+    const quotedMarker = batchDelivery.replace(
+      "All good.",
+      `Quoted marker:\n[subagent batch ${batchId} member 1/2]\nEnd quote.`,
+    );
+    const quotedDigest = createHash("sha256")
+      .update(quotedMarker)
+      .digest("hex");
+    const callQuoted = vi.fn().mockResolvedValue({
+      runs: [],
+      batches: [
+        {
+          id: batchId,
+          ownerThreadId: "owner",
+          deliveredTo: "owner",
+          envelopeDigest: quotedDigest,
+        },
+      ],
+    });
+    expect(
+      await withoutSubagentDeliveries(sdkWith(callQuoted), "owner", [
+        "Run panel",
+        quotedMarker,
+      ]),
+    ).toEqual(["Run panel"]);
   });
 
   it("keeps messages when Subagents is unavailable and avoids RPC for ordinary requests", async () => {
