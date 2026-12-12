@@ -64,10 +64,12 @@ import {
   type FindingSection,
   type FindingSeverity,
   type FindingsEnhancedResponseModule,
+  type FlowLane,
   type LinkItem,
   type Plan,
   type EnhancedResponsePullRequestState,
   type RichText,
+  type VisualTone,
 } from "../../domain/postTurn/document.ts";
 import {
   extractRawRichTextFileRefs,
@@ -2606,6 +2608,598 @@ function DecisionsModule({
   );
 }
 
+/** Word-wraps a short label into at most `maxLines` lines for SVG flow boxes. */
+function wrapSvgText(
+  text: string,
+  maxChars: number,
+  maxLines = 2,
+): readonly string[] {
+  const clean = text.trim().replace(/\s+/g, " ");
+  if (clean.length <= maxChars || maxLines <= 1) return [clean];
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    if (!current) {
+      current = word;
+      continue;
+    }
+    if (current.length + 1 + word.length <= maxChars) {
+      current = `${current} ${word}`;
+    } else if (lines.length + 1 < maxLines) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = `${current} ${word}`;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+type LaidOutFlowStep = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  lines: readonly string[];
+  emphasize: boolean;
+};
+
+type LaidOutFlowExit = {
+  midY: number;
+  labelY: number;
+  labelLines: readonly string[];
+  detailY: number;
+  detailLines: readonly string[];
+  curvePath: string;
+};
+
+type LaidOutFlowLane = {
+  label: string;
+  labelY: number;
+  tone: VisualTone;
+  steps: readonly LaidOutFlowStep[];
+  arrows: readonly { x1: number; x2: number; y: number }[];
+  exits: readonly LaidOutFlowExit[];
+  exitTextX: number;
+};
+
+const FLOW_SVG_WIDTH = 680;
+
+function layoutFlowSvg(lanes: readonly FlowLane[]): {
+  height: number;
+  lanes: readonly LaidOutFlowLane[];
+} {
+  const PAD_X = 2;
+  const ARROW_GAP = 26;
+  const EXIT_CURVE_W = 36;
+  const EXIT_COL_W = 224;
+  const LANE_GAP = 24;
+  const LABEL_TO_BODY = 20;
+
+  let cursorY = 4;
+  const laidOut: LaidOutFlowLane[] = [];
+
+  for (const lane of lanes) {
+    const tone: VisualTone = lane.tone ?? "neutral";
+    const hasExits = Boolean(lane.exits?.length);
+    const stepAreaW = hasExits
+      ? FLOW_SVG_WIDTH - PAD_X * 2 - EXIT_CURVE_W - EXIT_COL_W
+      : FLOW_SVG_WIDTH - PAD_X * 2;
+    const stepCount = lane.steps.length;
+    const availBoxW = Math.max(
+      120,
+      stepAreaW - Math.max(0, stepCount - 1) * ARROW_GAP,
+    );
+    const maxLineChars = Math.max(
+      12,
+      Math.min(26, Math.floor((availBoxW / stepCount - 10) / 5.9)),
+    );
+    const wrappedSteps = lane.steps.map((step) =>
+      wrapSvgText(step, maxLineChars, 2),
+    );
+    const maxStepLines = wrappedSteps.reduce(
+      (max, lines) => Math.max(max, lines.length),
+      1,
+    );
+    const boxH = maxStepLines > 1 ? 44 : 34;
+
+    const rawWidths = wrappedSteps.map((lines) => {
+      const longest = lines.reduce((m, l) => Math.max(m, l.length), 0);
+      return Math.min(220, Math.max(88, Math.round(longest * 6.7 + 26)));
+    });
+    const rawSum = rawWidths.reduce((s, w) => s + w, 0);
+    const scale = rawSum > availBoxW ? availBoxW / rawSum : 1;
+    const widths = rawWidths.map((w) => Math.floor(w * scale));
+
+    const exitEntries = (lane.exits ?? []).map((exit) => {
+      const labelLines = wrapSvgText(exit.label, 38, 2);
+      const detailLines = exit.detail ? wrapSvgText(exit.detail, 42, 2) : [];
+      const rowH =
+        labelLines.length * 14 +
+        (detailLines.length > 0 ? detailLines.length * 13 + 2 : 0) +
+        6;
+      return { labelLines, detailLines, rowH };
+    });
+    const exitsH =
+      exitEntries.length > 0
+        ? exitEntries.reduce((s, e) => s + e.rowH, 0) +
+          (exitEntries.length - 1) * 4
+        : 0;
+
+    const labelY = cursorY + 12;
+    const bodyTop = cursorY + LABEL_TO_BODY;
+    const bodyH = Math.max(boxH, exitsH);
+    const boxTop = bodyTop + Math.round((bodyH - boxH) / 2);
+    const boxMidY = boxTop + boxH / 2;
+
+    const steps: LaidOutFlowStep[] = [];
+    const arrows: { x1: number; x2: number; y: number }[] = [];
+    let x = PAD_X;
+    for (let i = 0; i < stepCount; i++) {
+      const w = widths[i]!;
+      steps.push({
+        x,
+        y: boxTop,
+        w,
+        h: boxH,
+        lines: wrappedSteps[i]!,
+        emphasize: hasExits && i === stepCount - 1,
+      });
+      if (i > 0) {
+        const prev = steps[i - 1]!;
+        arrows.push({
+          x1: prev.x + prev.w,
+          x2: x - 2,
+          y: boxMidY,
+        });
+      }
+      x += w + ARROW_GAP;
+    }
+
+    const lastStep = steps[steps.length - 1]!;
+    const exitStartX = lastStep.x + lastStep.w;
+    const exitEndX = exitStartX + EXIT_CURVE_W - 2;
+    const exitTextX = exitEndX + 8;
+
+    const exits: LaidOutFlowExit[] = [];
+    let exitCursor = bodyTop + Math.round((bodyH - exitsH) / 2);
+    const exitCount = exitEntries.length;
+    exitEntries.forEach((entry, idx) => {
+      const midY = exitCursor + entry.rowH / 2;
+      const spread =
+        exitCount <= 1
+          ? 0
+          : (idx / (exitCount - 1) - 0.5) * Math.min(18, boxH * 0.48);
+      const startY = Math.round((boxMidY + spread) * 10) / 10;
+      const ctrlOffset = Math.round(EXIT_CURVE_W * 0.5);
+      const curvePath =
+        Math.abs(startY - midY) < 1
+          ? `M ${exitStartX} ${startY} L ${exitEndX} ${midY}`
+          : `M ${exitStartX} ${startY} C ${exitStartX + ctrlOffset} ${startY}, ${exitEndX - ctrlOffset} ${midY}, ${exitEndX} ${midY}`;
+      const labelYPos = exitCursor + 13;
+      const detailYPos = labelYPos + entry.labelLines.length * 14 + 1;
+      exits.push({
+        midY,
+        labelY: labelYPos,
+        labelLines: entry.labelLines,
+        detailY: detailYPos,
+        detailLines: entry.detailLines,
+        curvePath,
+      });
+      exitCursor += entry.rowH + 4;
+    });
+
+    laidOut.push({
+      label: lane.label,
+      labelY,
+      tone,
+      steps,
+      arrows,
+      exits,
+      exitTextX,
+    });
+    cursorY = bodyTop + bodyH + LANE_GAP;
+  }
+
+  return {
+    height: Math.max(60, cursorY - LANE_GAP + 6),
+    lanes: laidOut,
+  };
+}
+
+function FlowModule({
+  mod,
+  path,
+}: {
+  mod: Extract<EnhancedResponseModule, { type: "flow" }>;
+  path: string;
+}) {
+  const rawId = useId();
+  const markerBase = `ws-flow-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const layout = useMemo(() => layoutFlowSvg(mod.lanes), [mod.lanes]);
+  const ariaSummary = useMemo(
+    () =>
+      mod.lanes
+        .map((lane) => {
+          const base = `${lane.label}: ${lane.steps.join(" -> ")}`;
+          if (!lane.exits?.length) return base;
+          return `${base} (exits: ${lane.exits.map((e) => e.label).join(", ")})`;
+        })
+        .join("; "),
+    [mod.lanes],
+  );
+  const usedTones = useMemo(() => {
+    const set = new Set<VisualTone>(["neutral"]);
+    for (const lane of layout.lanes) set.add(lane.tone);
+    return [...set];
+  }, [layout.lanes]);
+
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-flow=""
+      data-enhanced-gutter={mod.title ? "" : undefined}
+      className={`ws-enhanced-flow min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
+    >
+      {mod.title ? (
+        <h4 className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </h4>
+      ) : null}
+      <div className="flex min-w-0 flex-col gap-3">
+        {mod.intro ? (
+          <p
+            {...{ [PATH]: `${path}.intro` }}
+            className="ws-t-body m-0 max-w-(--ws-measure-prose) text-muted-foreground [text-wrap:pretty]"
+          >
+            <Rich text={mod.intro} />
+          </p>
+        ) : null}
+        <div className="ws-enhanced-flow-well rounded-md bg-surface-recessed/50 px-4 py-3.5">
+          <svg
+            className="ws-enhanced-flow-svg block h-auto w-full"
+            viewBox={`0 0 ${FLOW_SVG_WIDTH} ${layout.height}`}
+            role="img"
+            aria-label={ariaSummary}
+          >
+            <defs>
+              {usedTones.map((tone) => (
+                <marker
+                  key={tone}
+                  id={`${markerBase}-${tone}`}
+                  data-ws-vis-tone={tone}
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 1 1 L 8 5 L 1 9 z"
+                    className="ws-enhanced-flow-arrow-head"
+                  />
+                </marker>
+              ))}
+            </defs>
+            {layout.lanes.map((lane, lIdx) => (
+              <g
+                key={lIdx}
+                data-doc-flow-lane={String(lIdx)}
+                data-ws-vis-tone={lane.tone}
+              >
+                <text
+                  x="2"
+                  y={lane.labelY}
+                  fontSize="11.5"
+                  fontWeight="600"
+                  className="ws-enhanced-flow-lane-label"
+                >
+                  {lane.label}
+                </text>
+                {lane.arrows.map((arrow, aIdx) => (
+                  <line
+                    key={aIdx}
+                    x1={arrow.x1}
+                    y1={arrow.y}
+                    x2={arrow.x2}
+                    y2={arrow.y}
+                    strokeWidth="1.35"
+                    className="ws-enhanced-flow-connector"
+                    markerEnd={`url(#${markerBase}-${lane.tone})`}
+                  />
+                ))}
+                {lane.steps.map((step, sIdx) => {
+                  const centerX = step.x + step.w / 2;
+                  const firstLineY =
+                    step.lines.length > 1
+                      ? step.y + step.h / 2 - 4
+                      : step.y + step.h / 2 + 4;
+                  return (
+                    <g key={sIdx}>
+                      <rect
+                        x={step.x}
+                        y={step.y}
+                        width={step.w}
+                        height={step.h}
+                        rx="6"
+                        strokeWidth={step.emphasize ? "1.35" : "1"}
+                        className={
+                          step.emphasize
+                            ? "ws-enhanced-flow-box ws-enhanced-flow-box-emphasis"
+                            : "ws-enhanced-flow-box"
+                        }
+                      />
+                      <text
+                        x={centerX}
+                        y={firstLineY}
+                        textAnchor="middle"
+                        fontSize="11.5"
+                        fontWeight={step.emphasize ? "600" : "500"}
+                        className={
+                          step.emphasize
+                            ? "ws-enhanced-flow-step-text ws-enhanced-flow-step-emphasis"
+                            : "ws-enhanced-flow-step-text"
+                        }
+                      >
+                        {step.lines.map((line, li) => (
+                          <tspan key={li} x={centerX} dy={li === 0 ? 0 : 14}>
+                            {line}
+                          </tspan>
+                        ))}
+                      </text>
+                    </g>
+                  );
+                })}
+                {lane.exits.map((exit, eIdx) => (
+                  <g key={eIdx}>
+                    <path
+                      d={exit.curvePath}
+                      fill="none"
+                      strokeWidth="1.25"
+                      className="ws-enhanced-flow-exit-curve"
+                      markerEnd={`url(#${markerBase}-neutral)`}
+                    />
+                    <text
+                      x={lane.exitTextX}
+                      y={exit.labelY}
+                      fontSize="11.5"
+                      className="ws-enhanced-flow-exit-label"
+                    >
+                      {exit.labelLines.map((line, li) => (
+                        <tspan
+                          key={li}
+                          x={lane.exitTextX}
+                          dy={li === 0 ? 0 : 14}
+                        >
+                          {line}
+                        </tspan>
+                      ))}
+                    </text>
+                    {exit.detailLines.length > 0 ? (
+                      <text
+                        x={lane.exitTextX}
+                        y={exit.detailY}
+                        fontSize="10.5"
+                        className="ws-enhanced-flow-exit-detail"
+                      >
+                        {exit.detailLines.map((line, li) => (
+                          <tspan
+                            key={li}
+                            x={lane.exitTextX}
+                            dy={li === 0 ? 0 : 13}
+                          >
+                            {line}
+                          </tspan>
+                        ))}
+                      </text>
+                    ) : null}
+                  </g>
+                ))}
+              </g>
+            ))}
+          </svg>
+          <div className="ws-enhanced-flow-compact flex-col gap-4">
+            {mod.lanes.map((lane, lIdx) => {
+              const tone: VisualTone = lane.tone ?? "neutral";
+              return (
+                <div
+                  key={lIdx}
+                  data-ws-vis-tone={tone}
+                  className="flex min-w-0 flex-col gap-1.5"
+                >
+                  <div className="ws-enhanced-vis-text ws-t-label font-semibold">
+                    {lane.label}
+                  </div>
+                  <ol className="m-0 flex list-none flex-col gap-1 p-0">
+                    {lane.steps.map((step, sIdx) => (
+                      <li key={sIdx} className="flex flex-col gap-1">
+                        {sIdx > 0 ? (
+                          <span
+                            aria-hidden="true"
+                            className="ws-enhanced-vis-text pl-2.5 text-[11px] leading-none"
+                          >
+                            ↓
+                          </span>
+                        ) : null}
+                        <span className="ws-enhanced-vis-pill ws-t-detail block rounded-md border px-2.5 py-1.5">
+                          {step}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                  {lane.exits?.length ? (
+                    <ul className="m-0 mt-1 flex list-none flex-col gap-1 border-l border-border pl-3">
+                      {lane.exits.map((exit, eIdx) => (
+                        <li key={eIdx} className="ws-t-detail text-foreground">
+                          <span>{exit.label}</span>
+                          {exit.detail ? (
+                            <span className="ws-t-label block text-muted-foreground">
+                              {exit.detail}
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BarsModule({
+  mod,
+  path,
+}: {
+  mod: Extract<EnhancedResponseModule, { type: "bars" }>;
+  path: string;
+}) {
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-bars=""
+      data-enhanced-gutter={mod.title ? "" : undefined}
+      className={`ws-enhanced-bars min-w-0${mod.title ? " ws-enhanced-gutter-section" : ""}`}
+    >
+      {mod.title ? (
+        <h4 className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+          <Rich text={mod.title} />
+        </h4>
+      ) : null}
+      <div className="flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-4">
+        {mod.intro ? (
+          <p
+            {...{ [PATH]: `${path}.intro` }}
+            className="ws-t-body m-0 text-muted-foreground [text-wrap:pretty]"
+          >
+            <Rich text={mod.intro} />
+          </p>
+        ) : null}
+        {mod.items.map((item, i) => {
+          const total = item.segments.reduce((sum, s) => sum + s.count, 0);
+          const isDiscrete =
+            total <= 6 &&
+            item.segments.every(
+              (s) =>
+                Number.isInteger(s.count) &&
+                s.count >= 1 &&
+                s.label.length <= 14,
+            );
+          const ariaLabel = `${item.label}${item.summary ? ` (${item.summary})` : ""}: ${item.segments
+            .map((s) => {
+              const pct = total > 0 ? Math.round((s.count / total) * 100) : 0;
+              return `${s.label} ${s.count} (${pct}%)`;
+            })
+            .join(", ")}`;
+          return (
+            <div
+              key={i}
+              {...{ [PATH]: `${path}.items[${i}]` }}
+              data-doc-bar-item=""
+              data-bar-mode={isDiscrete ? "slots" : "strip"}
+              className="min-w-0"
+            >
+              <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
+                  {item.label}
+                </span>
+                {item.summary ? (
+                  <span className="ws-t-label shrink-0 tabular-nums text-muted-foreground">
+                    {item.summary}
+                  </span>
+                ) : null}
+              </div>
+              {isDiscrete ? (
+                <div
+                  role="img"
+                  aria-label={ariaLabel}
+                  className="grid gap-1"
+                  style={{
+                    gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {item.segments.flatMap((seg, sIdx) => {
+                    const tone: VisualTone = seg.tone ?? "neutral";
+                    return Array.from({ length: seg.count }, (_, cIdx) => (
+                      <div
+                        key={`${sIdx}-${cIdx}`}
+                        data-doc-bar-cell=""
+                        data-ws-vis-tone={tone}
+                        className="ws-enhanced-vis-pill ws-t-label flex h-7 min-w-0 items-center justify-center truncate rounded-md border px-1.5 font-medium"
+                      >
+                        <span className="truncate">{seg.label}</span>
+                      </div>
+                    ));
+                  })}
+                </div>
+              ) : (
+                <>
+                  <div
+                    role="img"
+                    aria-label={ariaLabel}
+                    className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface-recessed"
+                  >
+                    {item.segments.map((seg, sIdx) => {
+                      const tone: VisualTone = seg.tone ?? "neutral";
+                      return (
+                        <div
+                          key={sIdx}
+                          data-doc-bar-segment=""
+                          data-ws-vis-tone={tone}
+                          className="ws-enhanced-bar-fill h-full min-w-1 first:rounded-l-full last:rounded-r-full"
+                          style={{ flexGrow: seg.count, flexBasis: 0 }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {item.segments.map((seg, sIdx) => {
+                      const tone: VisualTone = seg.tone ?? "neutral";
+                      const pct =
+                        total > 0 ? Math.round((seg.count / total) * 100) : 0;
+                      return (
+                        <span
+                          key={sIdx}
+                          data-ws-vis-tone={tone}
+                          className="ws-t-label inline-flex items-center gap-1.5 text-muted-foreground"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="ws-enhanced-bar-fill inline-block size-2 shrink-0 rounded-xs"
+                          />
+                          <span className="text-foreground">{seg.label}</span>
+                          {!seg.label.includes("%") ? (
+                            <span className="tabular-nums">{pct}%</span>
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              {item.caption ? (
+                <p
+                  {...{ [PATH]: `${path}.items[${i}].caption` }}
+                  className="ws-t-label m-0 mt-1.5 text-muted-foreground [text-wrap:pretty]"
+                >
+                  <Rich text={item.caption} />
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const SYNTAX_TOKEN_CLASS: Record<SyntaxTokenKind, string | undefined> = {
   plain: undefined,
   kw: "text-(--ws-syn-kw)",
@@ -4140,6 +4734,10 @@ function EnhancedResponseModules({
             return <DiscussionModule key={i} mod={mod} path={at} />;
           case "decisions":
             return <DecisionsModule key={i} mod={mod} path={at} />;
+          case "flow":
+            return <FlowModule key={i} mod={mod} path={at} />;
+          case "bars":
+            return <BarsModule key={i} mod={mod} path={at} />;
           case "links":
             return <LinksBlock key={i} block={mod} path={at} />;
           case "images":

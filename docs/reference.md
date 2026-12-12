@@ -1130,22 +1130,26 @@ facts; neutral bulleted or numbered `list` modules; structured `findings` with
 `sections`, collapsible area `groups`, embedded proof `blocks` (code excerpts,
 diffs, quotes, paragraphs, lists), multi-file `sources`, verification
 provenance, and footer `appendices`; `comparison` tables with an optional
-recommended row; `checks` folded when passing and expanded on failure with
-reported test totals; numbered `review` or unblock steps; interactive
-`decisions` pickers (1–3 option-based choices on completed turns with no pending
-interactive form that draft the selected follow-up text into BB's composer
-without sending or overwriting unrelated text); `discussion` disclosures
-collapsed by default, holding prose paragraphs, aligned key/value `items`, or
-both; copyable `excerpt` blocks supporting syntax-highlighted code, inline line
-annotations, diffs, and quoted prose with optional source links; `caveat`
-modules (amber warnings for urgent risks and quiet inline notes for minor
-caveats); inline verification `images` strips served from the thread's host for
-files cited in the enhanced response (clicking a thumbnail opens a pane-sized
-preview where clicking the image or **Full size**, the `−`/`+` controls,
-`Ctrl`/`⌘`+wheel or trackpad pinch, and `+`/`-`/`1`/`0` zoom between fit and
-25%–400% with drag-to-pan); and extra `links` strips. When a thread starts from
-a Slack mention or DM, Workstreams extracts the triggering messages from the
-first prompt, orders them chronologically, strips inter-message `---`
+recommended row; declarative `flow` lifecycle diagrams (1–2 lanes with
+sequential steps and optional branching exits, rendered as theme-aware SVGs on
+wide screens and stacked rails on narrow viewports); proportional `bars` strips
+(discrete labeled cells for small integer pools and segmented strips with
+legends for budgets, traces, and rollouts); `checks` folded when passing and
+expanded on failure with reported test totals; numbered `review` or unblock
+steps; interactive `decisions` pickers (1–3 option-based choices on completed
+turns with no pending interactive form that draft the selected follow-up text
+into BB's composer without sending or overwriting unrelated text); `discussion`
+disclosures collapsed by default, holding prose paragraphs, aligned key/value
+`items`, or both; copyable `excerpt` blocks supporting syntax-highlighted code,
+inline line annotations, diffs, and quoted prose with optional source links;
+`caveat` modules (amber warnings for urgent risks and quiet inline notes for
+minor caveats); inline verification `images` strips served from the thread's
+host for files cited in the enhanced response (clicking a thumbnail opens a
+pane-sized preview where clicking the image or **Full size**, the `−`/`+`
+controls, `Ctrl`/`⌘`+wheel or trackpad pinch, and `+`/`-`/`1`/`0` zoom between
+fit and 25%–400% with drag-to-pan); and extra `links` strips. When a thread
+starts from a Slack mention or DM, Workstreams extracts the triggering messages
+from the first prompt, orders them chronologically, strips inter-message `---`
 separators, and prepends a `slack` module to the first enhanced response. Each
 message renders with a rounded-square initials avatar, an `APP` badge for bots,
 `@mention` and `#channel` highlights, inline code, blockquotes, and **Open in

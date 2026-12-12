@@ -384,6 +384,48 @@ function enhancedResponseModuleSpeech(
       });
       break;
     }
+    case "flow": {
+      if (mod.title) pushSentence(out, richSpeech(mod.title));
+      if (mod.intro) pushSentence(out, richSpeech(mod.intro));
+      for (const lane of mod.lanes) {
+        const steps = lane.steps.map(cleanLiteral).join(", then ");
+        pushSentence(out, joinLabelAndBody(cleanLiteral(lane.label), steps));
+        if (lane.exits?.length) {
+          const exits = lane.exits
+            .map((exit) =>
+              exit.detail
+                ? `${cleanLiteral(exit.label)} (${cleanLiteral(exit.detail)})`
+                : cleanLiteral(exit.label),
+            )
+            .join("; ");
+          pushSentence(out, `Exits: ${exits}`);
+        }
+      }
+      break;
+    }
+    case "bars": {
+      if (mod.title) pushSentence(out, richSpeech(mod.title));
+      if (mod.intro) pushSentence(out, richSpeech(mod.intro));
+      for (const item of mod.items) {
+        const head = item.summary
+          ? `${cleanLiteral(item.label)} (${cleanLiteral(item.summary)})`
+          : cleanLiteral(item.label);
+        const total = item.segments.reduce((sum, s) => sum + s.count, 0);
+        const parts = item.segments
+          .map((seg) => {
+            const pct = total > 0 ? Math.round((seg.count / total) * 100) : 0;
+            return `${cleanLiteral(seg.label)} ${pct}%`;
+          })
+          .join(", ");
+        const combined = joinLabelAndBody(head, parts);
+        const caption = item.caption ? richSpeech(item.caption) : "";
+        pushSentence(
+          out,
+          caption ? `${asSentence(combined)} ${caption}` : combined,
+        );
+      }
+      break;
+    }
     case "slack": {
       const channelName =
         mod.channel ??

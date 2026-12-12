@@ -3982,4 +3982,91 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     );
     expect(submitSpy).not.toHaveBeenCalled();
   });
+
+  it("renders FlowModule SVG with lanes/exits and BarsModule in both discrete-slot and proportional-strip modes", () => {
+    const visualDoc = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: { label: "Proposal", headline: "Queue lifecycle and slot caps" },
+      modules: [
+        {
+          type: "flow" as const,
+          title: "Read lifecycle",
+          lanes: [
+            {
+              label: "Normal thread",
+              tone: "neutral" as const,
+              steps: ["Turn finishes", "Open and read", "Cleared"],
+            },
+            {
+              label: "Protected thread",
+              tone: "attention" as const,
+              steps: ["Turn finishes", "Open and read", "Stays on list"],
+              exits: [
+                { label: "Reply" },
+                { label: "Dismiss", detail: "Clears this turn" },
+              ],
+            },
+          ],
+        },
+        {
+          type: "bars" as const,
+          title: "Slot guardrails",
+          items: [
+            {
+              label: "Protected slot floor",
+              summary: "2 of 5 slots",
+              segments: [
+                { label: "Active", count: 3, tone: "neutral" as const },
+                { label: "Reserved", count: 2, tone: "attention" as const },
+              ],
+            },
+            {
+              label: "Tenant backfill",
+              summary: "493 tenants",
+              segments: [
+                {
+                  label: "Migrated (420)",
+                  count: 420,
+                  tone: "complete" as const,
+                },
+                { label: "Running (70)", count: 70, tone: "accent" as const },
+                { label: "Failed (3)", count: 3, tone: "failed" as const },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <DocumentView
+        document={visualDoc}
+        workstream={null}
+        copy={{ label: "Copy", icon: null }}
+      />,
+    );
+
+    const flowEl = container.querySelector("[data-doc-flow]");
+    expect(flowEl?.className).toContain("ws-enhanced-gutter-section");
+    expect(flowEl?.querySelectorAll("[data-doc-flow-lane]")).toHaveLength(2);
+    expect(flowEl?.querySelector("svg")?.getAttribute("aria-label")).toContain(
+      "Protected thread: Turn finishes -> Open and read -> Stays on list",
+    );
+
+    const barItems = container.querySelectorAll("[data-doc-bar-item]");
+    expect(barItems).toHaveLength(2);
+    // First bar has 5 discrete integer slots -> renders 5 labeled cells.
+    expect(barItems[0]?.getAttribute("data-bar-mode")).toBe("slots");
+    expect(barItems[0]?.querySelectorAll("[data-doc-bar-cell]")).toHaveLength(
+      5,
+    );
+    // Second bar has 493 total -> renders continuous proportional strip + legend.
+    expect(barItems[1]?.getAttribute("data-bar-mode")).toBe("strip");
+    expect(
+      barItems[1]?.querySelectorAll("[data-doc-bar-segment]"),
+    ).toHaveLength(3);
+    expect(barItems[1]?.textContent).toContain("Migrated (420)");
+    expect(barItems[1]?.textContent).toContain("85%");
+  });
 });

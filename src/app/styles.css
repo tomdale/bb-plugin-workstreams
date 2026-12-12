@@ -2128,6 +2128,105 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-enhanced-response] .ws-enhanced-decision-option[data-selected] {
   background: var(--ws-accent-surface, var(--ws-enhanced-row-hover));
 }
+/* Semantic visual tones shared by declarative flow SVGs and bars modules. */
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"] {
+  --ws-vis-surface: color-mix(
+    in oklab,
+    var(--foreground) 3%,
+    var(--background)
+  );
+  --ws-vis-border: var(--border);
+  --ws-vis-solid: color-mix(
+    in oklab,
+    var(--muted-foreground) 55%,
+    var(--border)
+  );
+  --ws-vis-text: var(--muted-foreground);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="accent"] {
+  --ws-vis-surface: var(--ws-accent-surface, var(--ws-info-surface));
+  --ws-vis-border: color-mix(
+    in oklab,
+    var(--ws-accent, var(--ws-info)) 38%,
+    var(--border)
+  );
+  --ws-vis-solid: var(--ws-accent, var(--ws-info));
+  --ws-vis-text: var(--ws-accent-muted, var(--ws-info-text));
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="attention"] {
+  --ws-vis-surface: var(--ws-needs-input-surface);
+  --ws-vis-border: color-mix(
+    in oklab,
+    var(--ws-needs-input) 38%,
+    var(--border)
+  );
+  --ws-vis-solid: var(--ws-needs-input);
+  --ws-vis-text: var(--ws-needs-input-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="complete"] {
+  --ws-vis-surface: var(--ws-complete-surface);
+  --ws-vis-border: color-mix(in oklab, var(--ws-complete) 38%, var(--border));
+  --ws-vis-solid: var(--ws-complete);
+  --ws-vis-text: var(--ws-complete-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="failed"] {
+  --ws-vis-surface: var(--ws-failed-surface);
+  --ws-vis-border: color-mix(in oklab, var(--ws-failed) 38%, var(--border));
+  --ws-vis-solid: var(--ws-failed);
+  --ws-vis-text: var(--ws-failed-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-vis-pill {
+  background: var(--ws-vis-surface);
+  border-color: var(--ws-vis-border);
+  color: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"] .ws-enhanced-vis-pill,
+[data-ws-enhanced-response] [data-ws-vis-tone="neutral"].ws-enhanced-vis-pill {
+  color: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-vis-text {
+  color: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-bar-fill {
+  background: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-svg text {
+  font-family: var(--font-sans);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-lane-label {
+  fill: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-arrow-head {
+  fill: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-connector {
+  stroke: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-box {
+  fill: var(--ws-vis-surface);
+  stroke: var(--ws-vis-border);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-box-emphasis {
+  stroke: var(--ws-vis-solid);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-step-text {
+  fill: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-step-emphasis {
+  fill: var(--ws-vis-text);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-curve {
+  stroke: var(--muted-foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-label {
+  fill: var(--foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-exit-detail {
+  fill: var(--muted-foreground);
+}
+[data-ws-enhanced-response] .ws-enhanced-flow-compact {
+  display: none;
+}
 [data-ws-post-turn][data-ws-has-enhanced-response] {
   container-type: inline-size;
 }
@@ -2211,6 +2310,12 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
   [data-ws-enhanced-response] [data-doc-discussion] .ws-kv {
     grid-template-columns: minmax(0, 1fr);
+  }
+  [data-ws-enhanced-response] .ws-enhanced-flow-svg {
+    display: none;
+  }
+  [data-ws-enhanced-response] .ws-enhanced-flow-compact {
+    display: flex;
   }
   .ws-enhanced-gutter-list {
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);

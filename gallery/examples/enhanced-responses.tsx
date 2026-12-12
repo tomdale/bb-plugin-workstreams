@@ -1327,6 +1327,48 @@ function EnhancedResponseExample() {
         </EnhancedResponseStages>
       </Section>
 
+      <Section title="Declarative flow diagrams and segmented bars">
+        <EnhancedResponseStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/domain/postTurn/document.ts",
+            "src/server/inference/presentation/prompt.ts",
+          ]}
+        >
+          {[
+            <Variant
+              key="Lifecycle flow SVG, slot cells, and proportional bars"
+              label="Lifecycle flow SVG, slot cells, and proportional bars"
+            >
+              <EnhancedResponseFrame>
+                <DocumentView
+                  document={flowAndBarsEnhancedResponse}
+                  workstream={{
+                    name: "Queue policy",
+                    color: { hue: 214, level: 0 },
+                  }}
+                  createdAt={GALLERY_NOW - 7 * MINUTE_MS}
+                  copy={COPY}
+                />
+              </EnhancedResponseFrame>
+            </Variant>,
+            <Variant key="Flow and bars, narrow" label="Flow and bars, narrow">
+              <EnhancedResponseFrame narrow>
+                <DocumentView
+                  document={flowAndBarsEnhancedResponse}
+                  workstream={{
+                    name: "Queue policy",
+                    color: { hue: 214, level: 0 },
+                  }}
+                  createdAt={GALLERY_NOW - 7 * MINUTE_MS}
+                  copy={COPY}
+                />
+              </EnhancedResponseFrame>
+            </Variant>,
+          ]}
+        </EnhancedResponseStages>
+      </Section>
+
       <Section title="Findings, lists, and rows">
         <EnhancedResponseStages
           sources={[
@@ -1797,6 +1839,100 @@ const proposalDecisionsEnhancedResponse: EnhancedResponseDocument = {
             " schedules the earliest escalation boundary (",
             { code: "latestAttentionAt + graceMs + 1" },
             ") so surfaces update on time without user interaction.",
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const flowAndBarsEnhancedResponse: EnhancedResponseDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "Proposal",
+    headline:
+      "Protected reviews survive a quick glance while slot caps protect live work",
+  },
+  lead: "Normal threads still clear on read, while waiting reviews stay visible in reserved slots until you act and never take more than three of five visible rows.",
+  modules: [
+    {
+      type: "flow",
+      title: "Read lifecycle",
+      intro:
+        "Opening a thread never posts a review or opens a pull request, so protected threads clear on action instead of read state.",
+      lanes: [
+        {
+          label: "Normal or completed thread",
+          tone: "neutral",
+          steps: ["Turn finishes", "Open and read", "Cleared immediately"],
+        },
+        {
+          label: "Protected thread (waiting review or staged handoff)",
+          tone: "attention",
+          steps: ["Turn finishes", "Open and read", "Stays on your list"],
+          exits: [
+            { label: "Reply or pick a Next action" },
+            { label: "Archive or snooze the thread" },
+            {
+              label: "Row menu: Dismiss from Up Next",
+              detail: "Clears this turn if handled outside BB",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "bars",
+      title: "Slot guardrails",
+      intro:
+        "Two symmetric bounds inside the five visible rows keep waiting reviews above Show more without starving incoming work.",
+      items: [
+        {
+          label: "Protected slot floor",
+          summary: "Up to 2 of 5 slots",
+          caption:
+            "During the wait window, up to two protected threads hold the bottom visible slots.",
+          segments: [
+            { label: "Active", count: 3, tone: "neutral" },
+            { label: "Reserved", count: 2, tone: "attention" },
+          ],
+        },
+        {
+          label: "Overdue review cap",
+          summary: "At most 3 of 5 slots",
+          caption:
+            "Even when four or more reviews go overdue at once, live work always keeps at least two slots.",
+          segments: [
+            { label: "Overdue", count: 3, tone: "attention" },
+            { label: "Live", count: 2, tone: "accent" },
+          ],
+        },
+      ],
+    },
+    {
+      type: "bars",
+      title: "Trace and rollout",
+      items: [
+        {
+          label: "Turn wall-clock breakdown",
+          summary: "42.3s total",
+          caption: "Parallel build subagents accounted for 71% of the turn.",
+          segments: [
+            { label: "Subagents (30.1s)", count: 30.1, tone: "accent" },
+            { label: "Tests (7.4s)", count: 7.4, tone: "attention" },
+            { label: "Model (3.9s)", count: 3.9, tone: "neutral" },
+            { label: "Writing (0.9s)", count: 0.9, tone: "complete" },
+          ],
+        },
+        {
+          label: "Tenant backfill status",
+          summary: "493 tenants",
+          segments: [
+            { label: "Migrated (420)", count: 420, tone: "complete" },
+            { label: "Running (58)", count: 58, tone: "accent" },
+            { label: "Retrying (12)", count: 12, tone: "attention" },
+            { label: "Failed (3)", count: 3, tone: "failed" },
           ],
         },
       ],

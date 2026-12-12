@@ -69,13 +69,15 @@ tinted to the thread's workstream accent:
   to the top of that response below the thread heading.
 - **Composable modules:** Depending on what the turn produced, an enhanced
   response combines structured **prose**, compact key/value **rows**,
-  **comparison** tables (highlighting a recommended row), collapsible passing
-  **checks** (expanded automatically on failure), structured **findings** with
-  embedded diffs and verification provenance, numbered **review** or unblock
-  steps, interactive **decisions** pickers (drafting a chosen follow-up into
-  BB's composer without sending), copyable code **excerpts**, **caveat**
-  warnings, and clickable verification **images** (clicking opens a zoomable
-  lightbox with `25%–400%` zoom and drag-to-pan).
+  **comparison** tables (highlighting a recommended row), declarative **flow**
+  lifecycle diagrams, proportional **bars** strips (for slot caps, budgets,
+  traces, or rollouts), collapsible passing **checks** (expanded automatically
+  on failure), structured **findings** with embedded diffs and verification
+  provenance, numbered **review** or unblock steps, interactive **decisions**
+  pickers (drafting a chosen follow-up into BB's composer without sending),
+  copyable code **excerpts**, **caveat** warnings, and clickable verification
+  **images** (clicking opens a zoomable lightbox with `25%–400%` zoom and
+  drag-to-pan).
 - **Inline git diffs and commits:** Whenever an enhanced response cites a file
   modified in a referenced commit (or in the working tree on the latest
   response), Workstreams attaches a clickable `+N −N` diffstat chip that expands

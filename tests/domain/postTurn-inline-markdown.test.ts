@@ -600,4 +600,107 @@ describe("normalizePresentationOutput", () => {
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("comparison");
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("declarative statement");
   });
+
+  it("normalizes flow and bars modules and exposes them in schema and prompt", () => {
+    const raw = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Proposal",
+        verdictHeadline: "Protected reviews stay visible",
+        lead: "Two bounds balance waiting reviews and incoming work.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "flow",
+            title: "Read lifecycle",
+            intro: "",
+            lanes: [
+              {
+                label: "  Normal thread  ",
+                tone: "",
+                steps: ["Turn finishes", "  Open and read  ", ""],
+                exits: [],
+              },
+              {
+                label: "Protected thread",
+                tone: "attention",
+                steps: ["Turn finishes", "Stays on your list"],
+                exits: [
+                  { label: "Reply", detail: "" },
+                  { label: "Dismiss", detail: "Clears this revision" },
+                ],
+              },
+            ],
+          },
+          {
+            type: "bars",
+            title: "Budget split",
+            intro: "Latency across phases.",
+            items: [
+              {
+                label: "Turn 4",
+                summary: "14.9s total",
+                caption: "Uses `agent_traces` timings.",
+                segments: [
+                  { label: "Subagents", count: 8.5, tone: "accent" },
+                  { label: "Tools", count: 6.4, tone: "" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const normalized = normalizePresentationOutput(raw);
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.document.version !== 2) return;
+    expect(valid.document.modules).toEqual([
+      {
+        type: "flow",
+        title: "Read lifecycle",
+        lanes: [
+          {
+            label: "Normal thread",
+            steps: ["Turn finishes", "Open and read"],
+          },
+          {
+            label: "Protected thread",
+            tone: "attention",
+            steps: ["Turn finishes", "Stays on your list"],
+            exits: [
+              { label: "Reply" },
+              { label: "Dismiss", detail: "Clears this revision" },
+            ],
+          },
+        ],
+      },
+      {
+        type: "bars",
+        title: "Budget split",
+        intro: "Latency across phases.",
+        items: [
+          {
+            label: "Turn 4",
+            summary: "14.9s total",
+            caption: ["Uses ", { code: "agent_traces" }, " timings."],
+            segments: [
+              { label: "Subagents", count: 8.5, tone: "accent" },
+              { label: "Tools", count: 6.4 },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const schemaJson = JSON.stringify(presentationOutputSchema("test"));
+    expect(schemaJson).toContain('"const":"flow"');
+    expect(schemaJson).toContain('"const":"bars"');
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("`flow`");
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("`bars`");
+  });
 });

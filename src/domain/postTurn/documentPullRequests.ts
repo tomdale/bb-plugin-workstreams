@@ -210,6 +210,17 @@ export function extractDocumentPullRequests(
             }
           }
           break;
+        case "flow":
+          addRichText(mod.title);
+          addRichText(mod.intro);
+          break;
+        case "bars":
+          addRichText(mod.title);
+          addRichText(mod.intro);
+          for (const item of mod.items) {
+            addRichText(item.caption);
+          }
+          break;
         case "links":
           addRichText(mod.title);
           for (const item of mod.items) addLink(item);

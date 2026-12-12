@@ -2076,4 +2076,150 @@ describe("checkEnhancedResponseCompleteness", () => {
     });
     expect(empty.map((issue) => issue.path)).toContain("modules[0]");
   });
+
+  it("validates flow and bars modules, enforces bounds, and includes them in documentText", () => {
+    const doc: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Proposal",
+        headline: "Protected reviews stay visible within slot caps",
+      },
+      modules: [
+        {
+          type: "flow",
+          title: "Read lifecycle",
+          intro: "Protected threads clear on action instead of read state.",
+          lanes: [
+            {
+              label: "Normal thread",
+              tone: "neutral",
+              steps: ["Turn finishes", "Open and read", "Cleared immediately"],
+            },
+            {
+              label: "Protected thread",
+              tone: "attention",
+              steps: ["Turn finishes", "Open and read", "Stays on your list"],
+              exits: [
+                { label: "Reply or pick Next" },
+                {
+                  label: "Dismiss from Up Next",
+                  detail: "Clears if handled outside BB",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "bars",
+          title: "Slot guardrails",
+          intro: "Five visible rows balance reviews and incoming work.",
+          items: [
+            {
+              label: "Protected slot floor",
+              summary: "Up to 2 of 5 slots",
+              caption: "Holds up to two waiting reviews above Show more.",
+              segments: [
+                { label: "Active", count: 3, tone: "neutral" },
+                { label: "Reserved", count: 2, tone: "attention" },
+              ],
+            },
+            {
+              label: "Turn wall-clock",
+              summary: "42.3s total",
+              segments: [
+                { label: "Subagents (30.1s)", count: 30.1, tone: "accent" },
+                { label: "Tests (12.2s)", count: 12.2, tone: "complete" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(validateDocument(doc)).toEqual({ ok: true, document: doc });
+    const text = documentText(doc);
+    expect(text).toContain("Read lifecycle");
+    expect(text).toContain(
+      "- Normal thread: Turn finishes -> Open and read -> Cleared immediately",
+    );
+    expect(text).toContain(
+      "  - Dismiss from Up Next (Clears if handled outside BB)",
+    );
+    expect(text).toContain("Slot guardrails");
+    expect(text).toContain(
+      "- Protected slot floor (Up to 2 of 5 slots): Active: 3, Reserved: 2",
+    );
+
+    // Rejects flow with >2 lanes, <2 steps, or >5 steps.
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "flow",
+            lanes: [1, 2, 3].map((n) => ({
+              label: `Lane ${n}`,
+              steps: ["Start", "End"],
+            })),
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "flow",
+            lanes: [{ label: "Single step", steps: ["Only one"] }],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    // Rejects bars with non-positive counts, <2 segments, or >4 bar items.
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "bars",
+            items: [
+              {
+                label: "Invalid",
+                segments: [
+                  { label: "A", count: 0 },
+                  { label: "B", count: 5 },
+                ],
+              },
+            ],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateDocument({
+        version: 2,
+        kind: "brief",
+        modules: [
+          {
+            type: "bars",
+            items: [1, 2, 3, 4, 5].map((n) => ({
+              label: `Bar ${n}`,
+              segments: [
+                { label: "A", count: 1 },
+                { label: "B", count: 1 },
+              ],
+            })),
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+  });
 });

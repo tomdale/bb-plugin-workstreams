@@ -314,4 +314,47 @@ describe("documentSpeechText", () => {
       "Formulas. Slot floor: Up to two reserved slots. Protects waiting reviews.",
     );
   });
+
+  it("serializes flow and bars modules for speech", () => {
+    const doc: EnhancedResponseDocument = {
+      version: ENHANCED_RESPONSE_VERSION,
+      kind: "brief",
+      modules: [
+        {
+          type: "flow",
+          title: "Read lifecycle",
+          lanes: [
+            {
+              label: "Protected thread",
+              tone: "attention",
+              steps: ["Turn finishes", "Open and read", "Stays on list"],
+              exits: [{ label: "Reply" }, { label: "Archive" }],
+            },
+          ],
+        },
+        {
+          type: "bars",
+          title: "Slot caps",
+          items: [
+            {
+              label: "Protected floor",
+              summary: "2 of 5 slots",
+              segments: [
+                { label: "Active", count: 3 },
+                { label: "Reserved", count: 2, tone: "attention" },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const spoken = documentSpeechText(doc);
+    expect(spoken).toContain(
+      "Read lifecycle. Protected thread: Turn finishes, then Open and read, then Stays on list. Exits: Reply; Archive.",
+    );
+    expect(spoken).toContain(
+      "Slot caps. Protected floor (2 of 5 slots): Active 60%, Reserved 40%.",
+    );
+  });
 });

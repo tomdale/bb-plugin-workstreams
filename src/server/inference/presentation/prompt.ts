@@ -13,8 +13,10 @@ import {
   DOCUMENT_LIMITS,
   FINDING_KINDS,
   FINDING_SEVERITIES,
+  VISUAL_TONES,
   imageMimeType,
   plainText,
+  type VisualTone,
   type Block,
   type EnhancedResponseDocument,
   type EnhancedResponseModule,
@@ -102,6 +104,18 @@ export const ENHANCED_RESPONSE_TARGETS = {
   decisionOptionLabel: 80,
   decisionOptionDescription: 220,
   decisionReplyText: 200,
+  flowTitle: 48,
+  flowIntro: 240,
+  flowLaneLabel: 64,
+  flowStepLabel: 36,
+  flowExitLabel: 42,
+  flowExitDetail: 64,
+  barsTitle: 48,
+  barsIntro: 240,
+  barsItemLabel: 48,
+  barsItemSummary: 32,
+  barsItemCaption: 180,
+  barsSegmentLabel: 32,
   imageCaption: 60,
   imageAlt: 160,
 } as const;
@@ -128,11 +142,11 @@ Cold-reentry orientation (header):
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`images\`, \`prose\`, \`rows\`, \`list\`, \`review\`, \`decisions\`, \`links\`.
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`flow\`, \`bars\`, \`images\`, \`prose\`, \`rows\`, \`list\`, \`review\`, \`decisions\`, \`links\`.
 - Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
-Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact or PR walkthrough on PR reviews, supporting \`prose\`/\`list\`/\`rows\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`decisions\`, \`discussion\`, \`links\`):
+Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact or PR walkthrough on PR reviews, supporting \`prose\`/\`comparison\`/\`flow\`/\`bars\`/\`list\`/\`rows\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`decisions\`, \`discussion\`, \`links\`):
 1. Highlight front and center (first in \`modules\`, always expanded; never hide inside \`findings[].detail\` or \`discussion\`):
    - Identify the turn's primary artifact or decision surface (the thing the reader came back to read, inspect, judge, or approve) and put it first, right after any \`slack\` or \`pull_request\` trigger or a single urgent \`caveat\` (\`tone: "warning"\`) that must be weighed before acting.
    - Drafted outbound text awaiting approval (Slack reply/DM, email, PR review comment, Linear/issue update, announcement): ALWAYS emit verbatim in \`excerpt\` (\`format: "quote"\`) at the top with a clear target-naming \`label\` (e.g., "Draft Slack reply to Alex"). Do not wrap paragraphs in outer quotation marks or "Draft:" prefixes so Copy produces clean send-ready text. When the response offers distinct alternatives (e.g., Accept vs. Decline), emit one separate \`excerpt\` (\`format: "quote"\`) per draft so each is individually scannable and copyable.
@@ -206,6 +220,8 @@ Module reference (compose 1–${ENHANCED_RESPONSE_LIMITS.modules} modules matchi
 - \`review\`: numbered review steps on completed turns with review steps (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${ENHANCED_RESPONSE_LIMITS.reviewItems} items, <= ${ENHANCED_RESPONSE_TARGETS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
 - \`discussion\`: collapsed-by-default disclosure holding secondary nuance, edge cases, verification scope, or technical implementation details (thresholds, formulas, stored fields, config keys, debug paths) that back up open \`prose\` or \`comparison\` sections without cluttering the landing surface. Takes optional \`title\` and 1–${ENHANCED_RESPONSE_TARGETS.discussionParagraphs} calm plain-English \`paragraphs\` (<= ${ENHANCED_RESPONSE_TARGETS.discussionParagraph} chars each), 1–${ENHANCED_RESPONSE_LIMITS.discussionItems} structured key/value \`items\` (\`label\` <= ${ENHANCED_RESPONSE_TARGETS.rowLabel}, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.rowText}, optional \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.rowDetail}), or both (pass \`[]\` for whichever is unused). Put primary explanations in open \`prose\`, not \`discussion\`.
 - \`decisions\`: interactive option picker that drafts the user's selected choices into BB's follow-up composer without sending (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.decisionTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.decisionIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.decisionItems} \`items\`, each with a concise \`prompt\` <= ${ENHANCED_RESPONSE_TARGETS.decisionPrompt} chars and 2–${ENHANCED_RESPONSE_LIMITS.decisionOptions} \`options\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.decisionOptionLabel} chars, optional \`description\` <= ${ENHANCED_RESPONSE_TARGETS.decisionOptionDescription} chars, \`recommended: true\` on at most one option per item, and \`replyText\` <= ${ENHANCED_RESPONSE_TARGETS.decisionReplyText} chars written as a clear, self-contained follow-up sentence). Emit \`decisions\` ONLY when \`interactiveForm\` is absent AND \`response\` explicitly closes with 1–3 concrete option-based choices for the user (such as design knobs, trade-off picks, or rollout defaults on a finished proposal). Never duplicate an active \`interactiveForm\` (\`AskUserQuestion\`, PR approval, or PR review), never invent unasked choices, and never turn routine Composer Crown follow-up buttons into \`decisions\`.
+- \`flow\`: declarative 1–${ENHANCED_RESPONSE_LIMITS.flowLanes} lane state, request, or lifecycle diagram rendered as a responsive SVG (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.flowTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.flowIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.flowLanes} \`lanes\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.flowLaneLabel} chars, \`tone\` ""|"neutral"|"accent"|"attention"|"complete"|"failed", 2–${ENHANCED_RESPONSE_LIMITS.flowSteps} short sequential \`steps\` <= ${ENHANCED_RESPONSE_TARGETS.flowStepLabel} chars each, and optional 0–${ENHANCED_RESPONSE_LIMITS.flowExits} branching \`exits\` from the final step with \`label\` <= ${ENHANCED_RESPONSE_TARGETS.flowExitLabel} chars and optional \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.flowExitDetail} chars). Use ONLY when the response contrasts two lifecycle paths (such as normal vs. protected threads, cache hit vs. miss) or traces a clear multi-step state machine with branching exits; use \`list\` (\`ordered: true\`) for simple linear steps.
+- \`bars\`: declarative part-of-a-whole strips rendered as discrete slot cells for small integer pools (<= 6 total) or proportional segmented bars with legend for budgets, traces, rollouts, and quotas (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.barsTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.barsIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.barsItems} \`items\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemLabel} chars, optional right-aligned \`summary\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemSummary} chars, optional \`caption\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemCaption} chars, and 2–${ENHANCED_RESPONSE_LIMITS.barsSegments} \`segments\` with \`label\` <= ${ENHANCED_RESPONSE_TARGETS.barsSegmentLabel} chars, positive \`count\`, and \`tone\` ""|"neutral"|"accent"|"attention"|"complete"|"failed"). Use ONLY for quantities that sum to a real pool, budget, duration, or population (slot caps, token usage, latency phases, rollout counts, spend splits); use \`comparison\` for option matrices, \`rows\` for unrelated numbers, and \`findings.distribution\` for audit severity counts.
 - \`links\`: extra reviewable non-image files, PDFs, HTML previews, PRs, or docs NOT already in \`recap.links\` (1–${ENHANCED_RESPONSE_LIMITS.links} items).
 - \`slack\`: triggering Slack message(s) rendered in Slack's UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`slackTriggerIncluded\` is NOT true and the user started the thread in response to a Slack message (pasted Slack message, mention, or DM): place it first with verbatim message \`text\`, \`author\`, optional \`bot\`, \`timestamp\`, \`url\`, \`reply\` (true on thread replies when the parent message is included), \`channel\`, \`channelKind\` ("channel"|"private_channel"|"dm"|"group_dm"), and \`isThread\`. When \`slackTriggerIncluded: true\`, Workstreams already prepends the exact triggering Slack message(s) automatically, so omit \`slack\` and do not repeat the incoming message in an \`excerpt\` (still use \`excerpt\` with \`format: "quote"\` at the top for a drafted Slack reply). Never emit \`slack\` on follow-up turns.
 - \`pull_request\`: collapsible GitHub pull request card provided as task context, rendered in GitHub's PR UI conventions. Use ONLY on the first turn (\`isFirstTurn: true\`) when \`pullRequestTriggerIncluded\` is NOT true and the user started the thread with a GitHub pull request as task context (for example, a PR review request, CI investigation on a PR, or pasted PR title/description): place it at the front (after \`slack\` if both apply) with \`repository\` (\`owner/repo\`), \`number\`, \`url\`, \`title\`, optional \`state\` ("open"|"draft"|"merged"|"closed"), \`author\`, \`baseBranch\`, \`headBranch\`, \`additions\`/\`deletions\`/\`changedFiles\` (-1 when unknown), \`labels\`, \`createdAt\`, \`body\`, and \`collapsed\` (pass \`false\` to open a primary PR under review or investigation, and \`true\` for a secondary or background reference PR such as an already-merged PR cited for context). When \`pullRequestTriggerIncluded: true\`, Workstreams already prepends the exact GitHub PR card(s) automatically, so omit \`pull_request\` and do not repeat the PR description in an \`excerpt\`. Never emit \`pull_request\` on follow-up turns, and never emit it merely because the thread opened, updated, or attached a PR during its work.
@@ -485,6 +501,77 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
                   description: { type: "string" },
                   recommended: { type: "boolean" },
                   replyText: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "intro", "lanes"],
+    properties: {
+      type: { type: "string", const: "flow" },
+      title: { type: "string" },
+      intro: { type: "string" },
+      lanes: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["label", "tone", "steps", "exits"],
+          properties: {
+            label: { type: "string" },
+            tone: { type: "string", enum: ["", ...VISUAL_TONES] },
+            steps: { type: "array", items: { type: "string" } },
+            exits: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["label", "detail"],
+                properties: {
+                  label: { type: "string" },
+                  detail: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "intro", "items"],
+    properties: {
+      type: { type: "string", const: "bars" },
+      title: { type: "string" },
+      intro: { type: "string" },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["label", "summary", "caption", "segments"],
+          properties: {
+            label: { type: "string" },
+            summary: { type: "string" },
+            caption: { type: "string" },
+            segments: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["label", "count", "tone"],
+                properties: {
+                  label: { type: "string" },
+                  count: { type: "number" },
+                  tone: { type: "string", enum: ["", ...VISUAL_TONES] },
                 },
               },
             },
@@ -1931,6 +2018,129 @@ function normalizeEnhancedResponseModule(
       if (Array.isArray(items) && items.length === 0) return null;
       return {
         type: "decisions",
+        ...(title ? { title: parse(title) } : {}),
+        ...(intro ? { intro: parse(intro) } : {}),
+        items,
+      };
+    }
+    case "flow": {
+      const title = optString(m.title);
+      const intro = optString(m.intro);
+      const parseTone = (value: unknown): VisualTone | undefined =>
+        typeof value === "string" &&
+        (VISUAL_TONES as readonly string[]).includes(value)
+          ? (value as VisualTone)
+          : undefined;
+      const lanes = Array.isArray(m.lanes)
+        ? m.lanes
+            .map((rawLane) => {
+              if (
+                !rawLane ||
+                typeof rawLane !== "object" ||
+                Array.isArray(rawLane)
+              )
+                return rawLane;
+              const lane = rawLane as Record<string, unknown>;
+              const label =
+                typeof lane.label === "string" ? lane.label.trim() : lane.label;
+              const tone = parseTone(lane.tone);
+              const steps = Array.isArray(lane.steps)
+                ? lane.steps
+                    .map((s) => (typeof s === "string" ? s.trim() : s))
+                    .filter((s) => typeof s !== "string" || s !== "")
+                : lane.steps;
+              const exits = Array.isArray(lane.exits)
+                ? lane.exits
+                    .map((rawExit) => {
+                      if (
+                        !rawExit ||
+                        typeof rawExit !== "object" ||
+                        Array.isArray(rawExit)
+                      )
+                        return rawExit;
+                      const e = rawExit as Record<string, unknown>;
+                      const eLabel =
+                        typeof e.label === "string" ? e.label.trim() : e.label;
+                      if (typeof eLabel === "string" && !eLabel) return null;
+                      const detail = optString(e.detail)?.trim();
+                      return {
+                        label: eLabel,
+                        ...(detail ? { detail } : {}),
+                      };
+                    })
+                    .filter((entry) => entry !== null)
+                : [];
+              return {
+                label,
+                ...(tone ? { tone } : {}),
+                steps,
+                ...(exits.length > 0 ? { exits } : {}),
+              };
+            })
+            .filter(Boolean)
+        : m.lanes;
+      if (Array.isArray(lanes) && lanes.length === 0) return null;
+      return {
+        type: "flow",
+        ...(title ? { title: parse(title) } : {}),
+        ...(intro ? { intro: parse(intro) } : {}),
+        lanes,
+      };
+    }
+    case "bars": {
+      const title = optString(m.title);
+      const intro = optString(m.intro);
+      const parseTone = (value: unknown): VisualTone | undefined =>
+        typeof value === "string" &&
+        (VISUAL_TONES as readonly string[]).includes(value)
+          ? (value as VisualTone)
+          : undefined;
+      const items = Array.isArray(m.items)
+        ? m.items
+            .map((rawItem) => {
+              if (
+                !rawItem ||
+                typeof rawItem !== "object" ||
+                Array.isArray(rawItem)
+              )
+                return rawItem;
+              const item = rawItem as Record<string, unknown>;
+              const label =
+                typeof item.label === "string" ? item.label.trim() : item.label;
+              const summary = optString(item.summary)?.trim();
+              const caption = optString(item.caption);
+              const segments = Array.isArray(item.segments)
+                ? item.segments.map((rawSeg) => {
+                    if (
+                      !rawSeg ||
+                      typeof rawSeg !== "object" ||
+                      Array.isArray(rawSeg)
+                    )
+                      return rawSeg;
+                    const seg = rawSeg as Record<string, unknown>;
+                    const tone = parseTone(seg.tone);
+                    return {
+                      label:
+                        typeof seg.label === "string"
+                          ? seg.label.trim()
+                          : seg.label,
+                      count: seg.count,
+                      ...(tone ? { tone } : {}),
+                    };
+                  })
+                : item.segments;
+              return {
+                label,
+                ...(summary ? { summary } : {}),
+                ...(caption ? { caption: parse(caption) } : {}),
+                segments,
+              };
+            })
+            .filter(Boolean)
+        : m.items;
+      if (Array.isArray(items) && items.length === 0) return null;
+      return {
+        type: "bars",
         ...(title ? { title: parse(title) } : {}),
         ...(intro ? { intro: parse(intro) } : {}),
         items,

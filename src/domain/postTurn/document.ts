@@ -145,6 +145,23 @@ export const ENHANCED_RESPONSE_LIMITS = {
   decisionOptionLabel: 140,
   decisionOptionDescription: 500,
   decisionReplyText: 500,
+  flowTitle: 120,
+  flowIntro: 500,
+  flowLanes: 2,
+  flowLaneLabel: 120,
+  flowSteps: 5,
+  flowStepLabel: 80,
+  flowExits: 4,
+  flowExitLabel: 80,
+  flowExitDetail: 140,
+  barsTitle: 120,
+  barsIntro: 500,
+  barsItems: 4,
+  barsItemLabel: 80,
+  barsItemSummary: 60,
+  barsItemCaption: 320,
+  barsSegments: 6,
+  barsSegmentLabel: 60,
   links: 12,
   images: 6,
   imageCaption: 120,
@@ -581,6 +598,44 @@ const slackMessageItem = z.strictObject({
 });
 export type SlackMessageItem = z.infer<typeof slackMessageItem>;
 
+export const VISUAL_TONES = [
+  "neutral",
+  "accent",
+  "attention",
+  "complete",
+  "failed",
+] as const;
+export type VisualTone = (typeof VISUAL_TONES)[number];
+
+const flowExitSchema = z.strictObject({
+  label: z.string().min(1),
+  detail: z.string().min(1).optional(),
+});
+export type FlowExit = z.infer<typeof flowExitSchema>;
+
+const flowLaneSchema = z.strictObject({
+  label: z.string().min(1),
+  tone: z.enum(VISUAL_TONES).optional(),
+  steps: z.array(z.string().min(1)).min(2),
+  exits: z.array(flowExitSchema).min(1).optional(),
+});
+export type FlowLane = z.infer<typeof flowLaneSchema>;
+
+const barSegmentSchema = z.strictObject({
+  label: z.string().min(1),
+  count: z.number().finite().positive(),
+  tone: z.enum(VISUAL_TONES).optional(),
+});
+export type BarSegment = z.infer<typeof barSegmentSchema>;
+
+const barItemSchema = z.strictObject({
+  label: z.string().min(1),
+  summary: z.string().min(1).optional(),
+  caption: richText.optional(),
+  segments: z.array(barSegmentSchema).min(2),
+});
+export type BarItem = z.infer<typeof barItemSchema>;
+
 const decisionOptionSchema = z.strictObject({
   label: z.string().min(1),
   description: richText.optional(),
@@ -664,6 +719,18 @@ const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
     items: z.array(decisionItemSchema).min(1),
   }),
   z.strictObject({
+    type: z.literal("flow"),
+    title: richText.optional(),
+    intro: richText.optional(),
+    lanes: z.array(flowLaneSchema).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("bars"),
+    title: richText.optional(),
+    intro: richText.optional(),
+    items: z.array(barItemSchema).min(1),
+  }),
+  z.strictObject({
     type: z.literal("links"),
     title: richText.optional(),
     items: z.array(linkItem).min(1),
@@ -711,6 +778,14 @@ export type ProseEnhancedResponseModule = Extract<
 export type DecisionsEnhancedResponseModule = Extract<
   EnhancedResponseModule,
   { type: "decisions" }
+>;
+export type FlowEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
+  { type: "flow" }
+>;
+export type BarsEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
+  { type: "bars" }
 >;
 export type SlackEnhancedResponseModule = Extract<
   EnhancedResponseModule,
@@ -1918,6 +1993,119 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             }
           });
           break;
+        case "flow":
+          optional(
+            mod.title,
+            `${at}.title`,
+            ENHANCED_RESPONSE_LIMITS.flowTitle,
+          );
+          optional(
+            mod.intro,
+            `${at}.intro`,
+            ENHANCED_RESPONSE_LIMITS.flowIntro,
+          );
+          bounded(
+            mod.lanes.length,
+            ENHANCED_RESPONSE_LIMITS.flowLanes,
+            `${at}.lanes`,
+            "lanes",
+          );
+          mod.lanes.forEach((lane, j) => {
+            const lanePath = `${at}.lanes[${j}]`;
+            checkPlainLabel(
+              lane.label,
+              `${lanePath}.label`,
+              ENHANCED_RESPONSE_LIMITS.flowLaneLabel,
+            );
+            bounded(
+              lane.steps.length,
+              ENHANCED_RESPONSE_LIMITS.flowSteps,
+              `${lanePath}.steps`,
+              "steps",
+            );
+            lane.steps.forEach((step, k) =>
+              checkPlainLabel(
+                step,
+                `${lanePath}.steps[${k}]`,
+                ENHANCED_RESPONSE_LIMITS.flowStepLabel,
+              ),
+            );
+            if (lane.exits) {
+              bounded(
+                lane.exits.length,
+                ENHANCED_RESPONSE_LIMITS.flowExits,
+                `${lanePath}.exits`,
+                "exits",
+              );
+              lane.exits.forEach((exit, k) => {
+                const exitPath = `${lanePath}.exits[${k}]`;
+                checkPlainLabel(
+                  exit.label,
+                  `${exitPath}.label`,
+                  ENHANCED_RESPONSE_LIMITS.flowExitLabel,
+                );
+                if (exit.detail !== undefined) {
+                  checkPlainLabel(
+                    exit.detail,
+                    `${exitPath}.detail`,
+                    ENHANCED_RESPONSE_LIMITS.flowExitDetail,
+                  );
+                }
+              });
+            }
+          });
+          break;
+        case "bars":
+          optional(
+            mod.title,
+            `${at}.title`,
+            ENHANCED_RESPONSE_LIMITS.barsTitle,
+          );
+          optional(
+            mod.intro,
+            `${at}.intro`,
+            ENHANCED_RESPONSE_LIMITS.barsIntro,
+          );
+          bounded(
+            mod.items.length,
+            ENHANCED_RESPONSE_LIMITS.barsItems,
+            `${at}.items`,
+            "bars",
+          );
+          mod.items.forEach((item, j) => {
+            const barPath = `${at}.items[${j}]`;
+            checkPlainLabel(
+              item.label,
+              `${barPath}.label`,
+              ENHANCED_RESPONSE_LIMITS.barsItemLabel,
+            );
+            if (item.summary !== undefined) {
+              checkPlainLabel(
+                item.summary,
+                `${barPath}.summary`,
+                ENHANCED_RESPONSE_LIMITS.barsItemSummary,
+              );
+            }
+            optional(
+              item.caption,
+              `${barPath}.caption`,
+              ENHANCED_RESPONSE_LIMITS.barsItemCaption,
+            );
+            bounded(
+              item.segments.length,
+              ENHANCED_RESPONSE_LIMITS.barsSegments,
+              `${barPath}.segments`,
+              "segments",
+            );
+            item.segments.forEach((seg, k) => {
+              checkPlainLabel(
+                seg.label,
+                `${barPath}.segments[${k}].label`,
+                ENHANCED_RESPONSE_LIMITS.barsSegmentLabel,
+              );
+            });
+          });
+          break;
         case "links":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
           bounded(
@@ -2761,6 +2949,43 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
         out.push(blocks.join("\n\n"));
         break;
       }
+      case "flow": {
+        const blocks: string[] = [mod.title ? richMarkdown(mod.title) : "Flow"];
+        if (mod.intro) blocks.push(richMarkdown(mod.intro));
+        const laneLines = mod.lanes.map((lane) => {
+          const lines = [`- ${lane.label}: ${lane.steps.join(" -> ")}`];
+          if (lane.exits?.length) {
+            for (const exit of lane.exits) {
+              lines.push(
+                `  - ${exit.label}${exit.detail ? ` (${exit.detail})` : ""}`,
+              );
+            }
+          }
+          return lines.join("\n");
+        });
+        blocks.push(laneLines.join("\n"));
+        out.push(blocks.join("\n\n"));
+        break;
+      }
+      case "bars": {
+        const blocks: string[] = [
+          mod.title ? richMarkdown(mod.title) : "Breakdown",
+        ];
+        if (mod.intro) blocks.push(richMarkdown(mod.intro));
+        const barLines = mod.items.map((item) => {
+          const summary = item.summary ? ` (${item.summary})` : "";
+          const segments = item.segments
+            .map((seg) => `${seg.label}: ${seg.count.toLocaleString("en-US")}`)
+            .join(", ");
+          const head = `- ${item.label}${summary}: ${segments}`;
+          return item.caption
+            ? `${head}\n  ${richMarkdown(item.caption)}`
+            : head;
+        });
+        blocks.push(barLines.join("\n"));
+        out.push(blocks.join("\n\n"));
+        break;
+      }
       case "links": {
         const lines: string[] = [];
         if (mod.title) lines.push(richMarkdown(mod.title), "");
@@ -2956,7 +3181,11 @@ function enhancedResponseItemCount(document: EnhancedResponseDocument): number {
         count += (mod.paragraphs?.length ?? 0) + (mod.items?.length ?? 0);
         break;
       case "decisions":
+      case "bars":
         count += mod.items.length;
+        break;
+      case "flow":
+        count += mod.lanes.length;
         break;
       case "slack":
         count += mod.messages.length;

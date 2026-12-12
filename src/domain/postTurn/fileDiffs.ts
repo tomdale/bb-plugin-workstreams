@@ -337,6 +337,17 @@ function visitModuleShas(
         }
       }
       break;
+    case "flow":
+      visitRichTextShas(mod.title, out, seen);
+      visitRichTextShas(mod.intro, out, seen);
+      break;
+    case "bars":
+      visitRichTextShas(mod.title, out, seen);
+      visitRichTextShas(mod.intro, out, seen);
+      for (const item of mod.items) {
+        visitRichTextShas(item.caption, out, seen);
+      }
+      break;
     case "links":
       for (const item of mod.items) {
         if ("url" in item) {
@@ -742,6 +753,17 @@ function visitModuleCommitRefs(
         for (const opt of item.options) {
           visitRichTextCommitRefs(opt.description, out);
         }
+      }
+      break;
+    case "flow":
+      visitRichTextCommitRefs(mod.title, out);
+      visitRichTextCommitRefs(mod.intro, out);
+      break;
+    case "bars":
+      visitRichTextCommitRefs(mod.title, out);
+      visitRichTextCommitRefs(mod.intro, out);
+      for (const item of mod.items) {
+        visitRichTextCommitRefs(item.caption, out);
       }
       break;
     case "links":
