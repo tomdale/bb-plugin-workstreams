@@ -1,5 +1,5 @@
 /**
- * Lightweight syntax highlighter and diff row builder for Turn Brief excerpts.
+ * Lightweight syntax highlighter and diff row builder for enhanced response excerpts.
  *
  * Keeps `DocumentView` free of BB SDK and heavy highlighter dependencies so
  * code, annotated snippets, and diffs render consistently in BB, the gallery,

@@ -130,7 +130,7 @@ describe("extractPromptPullRequests", () => {
 
   it("ignores PR URLs inside Workstreams debug context, Slack trigger envelopes, and fenced code blocks", () => {
     const prompt = [
-      "Add GitHub PR cards to Turn Briefs.",
+      "Add GitHub PR cards to enhanced responses.",
       "",
       "```sh",
       "gh pr view https://github.com/northstar/cli/pull/101",

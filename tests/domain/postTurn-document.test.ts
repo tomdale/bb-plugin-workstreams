@@ -595,7 +595,7 @@ describe("response contract", () => {
 });
 
 describe("BriefDocument (version 2)", () => {
-  it("validates a composable Turn Brief with all seven module types and formats documentText", () => {
+  it("validates a composable enhanced response with all seven module types and formats documentText", () => {
     const brief: BriefDocument = {
       version: 2,
       kind: "brief",
@@ -1540,7 +1540,7 @@ describe("checkBriefCompleteness", () => {
     ).toBe(false);
   });
 
-  it("validates and serializes optional leadPoints on Turn Briefs", () => {
+  it("validates and serializes optional leadPoints on enhanced responses", () => {
     const brief = {
       version: 2 as const,
       kind: "brief" as const,

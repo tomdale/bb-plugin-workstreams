@@ -109,7 +109,7 @@ function isUnreadDivider(element: Element | null): element is HTMLElement {
 }
 
 function briefVisualTopElement(briefRow: HTMLElement): HTMLElement {
-  // When BB's unread NEW divider sits immediately above a Turn Brief, CSS
+  // When BB's unread NEW divider sits immediately above an enhanced response, CSS
   // suppresses the brief's own top rule so the divider acts as its top edge.
   if (isUnreadDivider(briefRow.previousElementSibling)) {
     return briefRow.previousElementSibling;
@@ -391,7 +391,7 @@ export interface BriefScrollCoordinator {
     composingThreads?: ReadonlySet<string>,
   ): void;
   /**
-   * Aligns the viewport to the top of a newly revealed Turn Brief on the
+   * Aligns the viewport to the top of a newly revealed enhanced response on the
    * latest row (for example, when a brief + inline form finishes composing
    * while the reader is waiting at the bottom of the thread). Does nothing if
    * the reader has scrolled up to earlier messages.

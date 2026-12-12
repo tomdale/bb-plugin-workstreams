@@ -1,5 +1,5 @@
 /**
- * Turns a validated enhanced response document (Turn Brief, Plan, or legacy
+ * Turns a validated enhanced response document (enhanced response, Plan, or legacy
  * BlocksDocument) into natural spoken prose for Read Aloud.
  *
  * Unlike `documentText` (which emits full Markdown for clipboard copy), this

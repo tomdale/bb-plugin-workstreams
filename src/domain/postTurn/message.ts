@@ -75,7 +75,7 @@ export const presentationRecapSchema = z
   .strict();
 export type PresentationRecap = z.infer<typeof presentationRecapSchema>;
 
-/** One earlier Turn Brief in this thread, supplying arc context for cold reentry. */
+/** One earlier enhanced response in this thread, supplying arc context for cold reentry. */
 export const presentationPriorBriefSchema = z
   .object({
     headline: z.string().min(1).max(200),
@@ -151,7 +151,7 @@ export function toPresentationRecap(recap: Recap): PresentationRecap {
 }
 
 /**
- * Summary of an interactive form opened during the same turn so the Turn Brief
+ * Summary of an interactive form opened during the same turn so the enhanced response
  * composer knows a form renders directly beneath the brief and avoids skipping
  * or repeating the form's options verbatim.
  */
@@ -198,7 +198,7 @@ export type PresentationIssueKind = z.infer<typeof presentationIssueKindSchema>;
 
 /**
  * Recorded outcome when a finished assistant message did not produce a stored
- * Turn Brief or Plan (failed, skipped before calling the model, or the model
+ * enhanced response or Plan (failed, skipped before calling the model, or the model
  * chose `none`). Surfaced in debug mode beside the missing brief.
  */
 export const presentationIssueSchema = z.object({

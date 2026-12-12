@@ -562,7 +562,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "aligns every Turn Brief finding mark or semantic label with the first line of its summary",
+    "aligns every enhanced response finding mark or semantic label with the first line of its summary",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page
@@ -640,7 +640,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "keeps Turn Brief disclosure and finding row hovers flush with dividers and quiet in fill",
+    "keeps enhanced response disclosure and finding row hovers flush with dividers and quiet in fill",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       const gutterRow = page
@@ -740,7 +740,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "preserves Turn Brief typographic hierarchy across headline, module headings, body, discussion, and labels",
+    "preserves enhanced response typographic hierarchy across headline, module headings, body, discussion, and labels",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page.locator("[data-doc-comparison] figcaption").first().waitFor();
@@ -824,7 +824,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "renders Turn Brief headers as open top-ruled document mastheads with inline uppercase eyebrows and workstream accent tints",
+    "renders enhanced response headers as open top-ruled document mastheads with inline uppercase eyebrows and workstream accent tints",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page
@@ -925,7 +925,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "suppresses the Turn Brief top rule when BB's unread divider precedes its timeline row",
+    "suppresses the enhanced response top rule when BB's unread divider precedes its timeline row",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       await page
@@ -1087,7 +1087,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "spaces Turn Brief modules via Stack and suppresses dividers after boxed modules",
+    "spaces enhanced response modules via Stack and suppresses dividers after boxed modules",
     async ({ page }) => {
       await page.goto(`${server.url}#turn-brief`);
       const body = page.locator("[data-doc-brief-body]").first();
@@ -1173,7 +1173,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "opens the Turn Brief image lightbox in fit mode and zooms tall captures to full size",
+    "opens the enhanced response image lightbox in fit mode and zooms tall captures to full size",
     async ({ page, expect }) => {
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.goto(`${server.url}#turn-brief`);
@@ -1281,7 +1281,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "aligns Turn Brief structured prose titles in the margin gutter on desktop and stacks them flush-left when narrow",
+    "aligns enhanced response structured prose titles in the margin gutter on desktop and stacks them flush-left when narrow",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${server.url}#turn-brief`);
@@ -1350,7 +1350,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "top-aligns titled list, comparison, and image Turn Brief sections with their bodies and stacks them when narrow",
+    "top-aligns titled list, comparison, and image enhanced response sections with their bodies and stacks them when narrow",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${server.url}#turn-brief`);
@@ -1454,7 +1454,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
   );
 
   browserTest.concurrent(
-    "overhangs Turn Brief margin headings left of the column edge when data-ws-brief-overhang is set",
+    "overhangs enhanced response margin headings left of the column edge when data-ws-brief-overhang is set",
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.goto(`${server.url}#turn-brief`);

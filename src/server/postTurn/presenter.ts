@@ -84,7 +84,7 @@ const CARD_RELOAD_RETRY_PROMPT =
  * (directory switch, a bare interactive card acknowledgement, or retrying a
  * reloaded card), leaving plain text on the timeline so the inline form falls
  * back immediately. Substantive responses (or structured lists/tables/headings
- * explaining options or trade-offs) compose a Turn Brief that hosts the form.
+ * explaining options or trade-offs) compose an enhanced response that hosts the form.
  */
 export function mechanicalHandoffSkipReason(input: {
   text: string;
@@ -156,7 +156,7 @@ export function isSingleCodeFenceResponse(text: string): boolean {
 
 /**
  * True when a short reply has neither interactive elements nor Markdown
- * structure, so a Turn Brief adds nothing over the plain response.
+ * structure, so an enhanced response adds nothing over the plain response.
  */
 export function isTrivialShortResponse(text: string): boolean {
   const trimmed = text.trim();
@@ -183,7 +183,7 @@ export type ComposeRequest = {
   digest?: string | null;
   /** Substantive human requests in this thread up to this turn, oldest first. */
   recentRequests?: readonly string[];
-  /** Earlier Turn Brief headers in this thread, oldest first. */
+  /** Earlier enhanced response headers in this thread, oldest first. */
   priorBriefs?: readonly PresentationPriorBrief[];
   /** Tracked pull requests linked to this thread. */
   pullRequests?: readonly PresentationPullRequest[];

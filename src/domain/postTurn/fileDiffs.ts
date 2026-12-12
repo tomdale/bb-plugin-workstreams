@@ -1,6 +1,6 @@
 /**
  * Pure helpers that discover workspace file references and commit SHAs in a
- * Turn Brief so the live host can hydrate collapsed `bb--git` inline diffs for
+ * enhanced response so the live host can hydrate collapsed `bb--git` inline diffs for
  * referenced file changes without sending diffs through the presentation model.
  */
 import {
@@ -485,14 +485,14 @@ export function shortDiffFileLabels(
   return new Map(unique.map((p) => [p, labelFor(p)]));
 }
 
-/** A commit reference discovered in a Turn Brief, carrying any GitHub URL it came from. */
+/** A commit reference discovered in an enhanced response, carrying any GitHub URL it came from. */
 export type BriefCommitRef = {
   readonly sha: string;
   readonly url?: string;
   readonly repository?: string;
 };
 
-/** Maximum distinct commits hydrated into inline disclosures per Turn Brief. */
+/** Maximum distinct commits hydrated into inline disclosures per enhanced response. */
 export const MAX_BRIEF_COMMIT_DISCLOSURES = 3;
 /** Maximum commit disclosures attached under a single row or list item. */
 export const MAX_ROW_COMMIT_DISCLOSURES = 2;
@@ -728,7 +728,7 @@ function visitModuleCommitRefs(mod: BriefModule, out: BriefCommitRef[]): void {
 
 /**
  * Computes deterministic, deduplicated placement for collapsed git-hydrated
- * commit disclosures across a Turn Brief (v2 `modules` or v1 `blocks`). Each
+ * commit disclosures across an enhanced response (v2 `modules` or v1 `blocks`). Each
  * unique commit appears at most once: on the first `rows` or `list` item that
  * cites it, or in `trailing` if cited only in the header, artifacts, links, or
  * other modules.

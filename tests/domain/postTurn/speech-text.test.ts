@@ -9,7 +9,7 @@ import {
 import { documentSpeechText } from "../../../src/domain/postTurn/speechText.ts";
 
 describe("documentSpeechText", () => {
-  it("turns a Turn Brief into natural spoken prose and skips noise", () => {
+  it("turns an enhanced response into natural spoken prose and skips noise", () => {
     const brief: BriefDocument = {
       version: BRIEF_VERSION,
       kind: "brief",
@@ -21,14 +21,16 @@ describe("documentSpeechText", () => {
         ],
       },
       lead: [
-        "Added a frontend bridge so enhanced replies stay readable in ",
+        "Added a frontend bridge so enhanced responses stay readable in ",
         {
           url: "https://github.com/tomdale/bb-plugin-workstreams/pull/88",
           label: "https://github.com/tomdale/bb-plugin-workstreams/pull/88",
         },
         ".",
       ],
-      leadPoints: ["Works across Turn Briefs, Plans, and legacy documents"],
+      leadPoints: [
+        "Works across enhanced responses, Plans, and legacy documents",
+      ],
       modules: [
         {
           type: "rows",

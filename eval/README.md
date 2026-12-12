@@ -317,7 +317,7 @@ failure rate or reproduce BB's complete provider session.
 The report includes both variants' text, tool arguments, and usage. The runner
 exits nonzero when a production-reminder case fails.
 
-## Turn briefs
+## Enhanced responses
 
 `node eval/briefs.ts` evaluates `PRESENTATION_SYSTEM_PROMPT`, its JSON Schema,
 and the presentation normalizer through `presentOnHost` against synthetic turns
@@ -343,8 +343,9 @@ production quality.
 - `EVAL_REPETITIONS`: 1–10; default `1`
 - `EVAL_OUTPUT`: default `/tmp/brief-eval.json`
 
-The runner writes every generated brief, module order, model call count,
-latency, and reported cost to the report and exits nonzero when any case fails.
+The runner writes every generated enhanced response, module order, model call
+count, latency, and reported cost to the report and exits nonzero when any case
+fails.
 
 ## Up Next signals
 

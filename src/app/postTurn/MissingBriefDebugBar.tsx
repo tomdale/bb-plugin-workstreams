@@ -1,6 +1,6 @@
 /**
  * Compact debug-mode bar drawn below a finished assistant message that has no
- * stored Turn Brief. Shows why composition failed or was skipped, links to the
+ * stored enhanced response. Shows why composition failed or was skipped, links to the
  * recorded presentation trace when one exists, and offers a one-click retry or
  * on-demand generation.
  */
@@ -81,8 +81,8 @@ export function MissingBriefDebugBar({
             setLocalError({
               reason:
                 docTurns === null
-                  ? "Turn Brief was saved, but refreshing the thread failed."
-                  : "Turn Brief was saved, but could not be displayed for this turn.",
+                  ? "Enhanced response was saved, but refreshing the thread failed."
+                  : "Enhanced response was saved, but could not be displayed for this turn.",
               beforeClickIssueAt,
               settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
             });
@@ -96,8 +96,8 @@ export function MissingBriefDebugBar({
             setLocalError({
               reason:
                 docTurns === null
-                  ? "Server reported an existing Turn Brief, but refreshing the thread failed."
-                  : "Server reported an existing Turn Brief, but none could be loaded for this turn.",
+                  ? "Server reported an existing enhanced response, but refreshing the thread failed."
+                  : "Server reported an existing enhanced response, but none could be loaded for this turn.",
               beforeClickIssueAt,
               settledIssueAt: latestIssueRef.current?.updatedAt ?? null,
             });
@@ -117,7 +117,7 @@ export function MissingBriefDebugBar({
           const reason =
             error instanceof Error && error.message
               ? error.message
-              : "Could not generate Turn Brief.";
+              : "Could not generate enhanced response.";
           setLocalError({
             reason,
             beforeClickIssueAt,
@@ -165,7 +165,9 @@ export function MissingBriefDebugBar({
             className="size-3 shrink-0 animate-spin text-muted-foreground"
           />
           <span className="text-muted-foreground">
-            {retrying ? "Retrying Turn Brief:" : "Generating Turn Brief…"}
+            {retrying
+              ? "Retrying enhanced response:"
+              : "Generating enhanced response…"}
           </span>
           {retrying && issue ? (
             <span className="min-w-0 break-words text-destructive-text/90">
@@ -175,8 +177,8 @@ export function MissingBriefDebugBar({
           {retrying && showTrace && issue?.traceId ? (
             <InspectButton
               target={{ traceIds: [issue.traceId] }}
-              title="Turn Brief trace"
-              label="Inspect Turn Brief trace"
+              title="Enhanced response trace"
+              label="Inspect enhanced response trace"
             />
           ) : null}
         </>
@@ -188,7 +190,7 @@ export function MissingBriefDebugBar({
             className="size-3 shrink-0 text-destructive-text/80"
           />
           <span className="font-medium text-destructive-text">
-            Turn Brief failed:
+            Enhanced response failed:
           </span>
           <span className="min-w-0 break-words text-destructive-text/90">
             {failedReason}
@@ -196,8 +198,8 @@ export function MissingBriefDebugBar({
           {showTrace && issue?.traceId ? (
             <InspectButton
               target={{ traceIds: [issue.traceId] }}
-              title="Turn Brief trace"
-              label="Inspect Turn Brief trace"
+              title="Enhanced response trace"
+              label="Inspect enhanced response trace"
             />
           ) : null}
           <button
@@ -217,13 +219,13 @@ export function MissingBriefDebugBar({
             className="size-3 shrink-0 text-muted-foreground/75"
           />
           <span className="min-w-0 break-words text-muted-foreground">
-            No Turn Brief: {issue.reason}
+            No enhanced response: {issue.reason}
           </span>
           {showTrace && issue.traceId ? (
             <InspectButton
               target={{ traceIds: [issue.traceId] }}
-              title="Turn Brief trace"
-              label="Inspect Turn Brief trace"
+              title="Enhanced response trace"
+              label="Inspect enhanced response trace"
             />
           ) : null}
           <button
@@ -232,7 +234,7 @@ export function MissingBriefDebugBar({
             onClick={regenerate}
             className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            Generate brief
+            Generate
           </button>
         </>
       ) : (
@@ -242,14 +244,14 @@ export function MissingBriefDebugBar({
             aria-hidden
             className="size-3 shrink-0 text-muted-foreground/75"
           />
-          <span className="text-muted-foreground">No Turn Brief</span>
+          <span className="text-muted-foreground">No enhanced response</span>
           <button
             type="button"
             data-ws-regenerate-brief=""
             onClick={regenerate}
             className="cursor-pointer rounded px-1.5 py-0.5 font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
-            Generate brief
+            Generate
           </button>
         </>
       )}

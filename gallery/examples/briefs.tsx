@@ -48,7 +48,7 @@ const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
   "captures/desktop-dark.png": gallerySvgImage(
     1600,
     960,
-    "Turn Brief desktop layout",
+    "Enhanced response desktop layout",
     "1600 x 960 capture at 2x density",
     [
       { label: "Header", value: "Top rule aligned with document body" },
@@ -73,7 +73,7 @@ const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
       },
       {
         label: "--ws-accent-muted",
-        value: "Inline uppercase Turn Brief eyebrow tint",
+        value: "Inline uppercase enhanced response eyebrow tint",
       },
       {
         label: "--ws-accent-rule",
@@ -109,7 +109,7 @@ const GALLERY_BRIEF_IMAGES: Readonly<Record<string, string>> = {
       },
       {
         label: "--ws-t-h1",
-        value: "20px Turn Brief headline with balanced wrapping",
+        value: "20px enhanced response headline with balanced wrapping",
       },
       {
         label: "--ws-t-h2",
@@ -163,7 +163,8 @@ const verificationImagesBrief: BriefDocument = {
   kind: "brief",
   verdict: {
     label: "UI shipped",
-    headline: "Turn Brief image gallery opens a zoomable full-size lightbox",
+    headline:
+      "Enhanced response image gallery opens a zoomable full-size lightbox",
   },
   lead: "Click any thumbnail to inspect it fitted to the pane, then click the image or Full size to inspect at 100% with drag-to-pan.",
   modules: [
@@ -174,7 +175,7 @@ const verificationImagesBrief: BriefDocument = {
         {
           file: "captures/desktop-dark.png",
           caption: "Desktop layout",
-          alt: "Desktop Turn Brief layout capture",
+          alt: "Desktop enhanced response layout capture",
         },
         {
           file: "captures/full-page-scroll.png",
@@ -1146,7 +1147,7 @@ function TurnBriefExample() {
       <div className="gallery-section">
         <Stage
           size="lg"
-          label="Turn brief"
+          label="Enhanced response"
           sources={[
             DOCUMENT_VIEW,
             "src/domain/postTurn/document.ts",
@@ -1655,9 +1656,9 @@ const rolloutPlan: PlanDocument = {
 
 export const briefExample: GalleryExample = {
   id: "turn-brief",
-  title: "Turn brief",
+  title: "Enhanced response",
   group: "Components",
   description:
-    "Turn briefs with workstream accents, composable modules, Slack messages, and GitHub pull request cards.",
+    "Enhanced responses with workstream accents, composable modules, Slack messages, and GitHub pull request cards.",
   render: () => <TurnBriefExample />,
 };

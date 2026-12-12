@@ -79,7 +79,7 @@ const outcomeOf = (row: OutcomeRow): PlanOutcome | null => {
 const THREAD_LIMIT = 200;
 
 export class PresentationStore {
-  /** In-memory index of `${threadId}:${turnId}` keys for stored Canvas briefs. */
+  /** In-memory index of `${threadId}:${turnId}` keys for stored enhanced responses. */
   private readonly briefTurns: Set<string>;
 
   constructor(private readonly db: Database) {

@@ -217,12 +217,12 @@ export const WORKSTREAM_ACCENT_ROLES = [
   {
     variable: "--ws-accent-rule",
     label: "Rule",
-    use: "Turn Brief masthead top rule",
+    use: "Enhanced response masthead top rule",
   },
   {
     variable: "--ws-accent-hairline",
     label: "Hairline",
-    use: "Turn Brief header divider",
+    use: "Enhanced response header divider",
   },
   {
     variable: "--ws-accent-surface",

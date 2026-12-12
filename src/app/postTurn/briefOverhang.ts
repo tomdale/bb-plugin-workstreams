@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import { findThreadScroller } from "./briefScroll.ts";
 
 /**
- * Interior Turn Brief gutter width (`--ws-brief-margin` = 8rem) and maximum
+ * Interior enhanced response gutter width (`--ws-brief-margin` = 8rem) and maximum
  * overhanging gutter width on wide screens (14rem = 224px at 16px root font,
  * wide enough for typical 3–4 word section headings to sit on one line).
  */
@@ -15,7 +15,7 @@ const NARROW_MAX_REM = 24;
 
 /**
  * Returns the overhanging `--ws-brief-margin` width in pixels (`8rem..14rem`)
- * when the thread scroller leaves enough space to the left of a wide Turn Brief
+ * when the thread scroller leaves enough space to the left of a wide enhanced response
  * host, or `null` when the brief should keep its interior `8rem` gutter.
  */
 export function briefOverhangMarginPx(host: HTMLElement): number | null {
@@ -44,7 +44,7 @@ export function canBriefOverhang(host: HTMLElement): boolean {
 /**
  * Toggles `data-ws-brief-overhang` and widens `--ws-brief-margin` (up to 14rem)
  * on a `[data-ws-post-turn]` host whenever the thread scroller leaves enough
- * space to the left of the centered message column for the Turn Brief margin
+ * space to the left of the centered message column for the enhanced response margin
  * gutter to overhang outside it.
  *
  * Observing the scroller, its first child (`.@container/page`, whose

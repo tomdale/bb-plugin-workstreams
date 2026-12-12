@@ -1,7 +1,7 @@
 /**
- * Inline interactive form rendered inside a Turn Brief (or at the end of the
- * thread timeline when no Turn Brief was produced), plus the calm composing
- * placeholder shown while the Turn Brief is generating after a turn ends.
+ * Inline interactive form rendered inside an enhanced response (or at the end of the
+ * thread timeline when no enhanced response was produced), plus the calm composing
+ * placeholder shown while the enhanced response is generating after a turn ends.
  *
  * Covers all three Workstreams interactive tools (`AskUserQuestion`,
  * `RequestPullRequestApproval`, and `RequestPullRequestReviewApproval`).
@@ -80,11 +80,11 @@ function formAriaLabel(kind: InlineFormKind): string {
 function composingLabel(kind: InlineFormKind): string {
   switch (kind) {
     case "pull_request_approval":
-      return "Preparing brief and PR approval…";
+      return "Preparing response and PR approval…";
     case "pull_request_review":
-      return "Preparing brief and PR review…";
+      return "Preparing response and PR review…";
     case "question":
-      return "Preparing brief and questions…";
+      return "Preparing response and questions…";
   }
 }
 
@@ -118,7 +118,7 @@ export interface BriefComposingPlaceholderProps {
 }
 
 /**
- * Quiet inline bar shown at the end of a finished turn while its Turn Brief
+ * Quiet inline bar shown at the end of a finished turn while its enhanced response
  * composes, with an immediate "Show now" escape hatch.
  */
 export function BriefComposingPlaceholder({
@@ -277,7 +277,7 @@ export interface BriefInlineFormProps {
   prReviewSession?: PrReviewSession | null;
   /** Thread workstream, used to tint the inline card from the workstream accent ladder. */
   workstream?: DocumentWorkstream | null;
-  /** `"brief"` renders flush inside a Turn Brief; `"standalone"` renders inline in the timeline. */
+  /** `"brief"` renders flush inside an enhanced response; `"standalone"` renders inline in the timeline. */
   variant: "brief" | "standalone";
   /** Docked fallback when no thread timeline column exists. */
   docked?: boolean;

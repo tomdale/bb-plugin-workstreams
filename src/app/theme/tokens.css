@@ -248,7 +248,7 @@
   --ws-gh-code-bg: color-mix(in oklab, var(--foreground) 5%, transparent);
   --ws-gh-check-done: #1a7f37;
 
-  /* Turn Brief interactive disclosure row hover tint: lighter than
+  /* Enhanced response interactive disclosure row hover tint: lighter than
      --state-hover (calibrated for compact buttons) for wide editorial rows
      and disclosure summaries between hairline dividers. */
   --ws-brief-row-hover: color-mix(
@@ -257,7 +257,7 @@
     transparent
   );
 
-  /* Turn Brief typography scale — 13/20 reading body harmonized with BB's
+  /* Enhanced response typography scale — 13/20 reading body harmonized with BB's
      timeline prose (13px) and headings (18 / 15 / 13px) subordinate to the
      thread's sticky goal title, anchored to RecapCard's unchanged
      11 / 12 / 13 / 17px baseline. */
@@ -357,7 +357,7 @@
   --ws-brief-axis: calc(var(--ws-brief-margin) + var(--ws-brief-gap));
   --ws-hit-control: 1.75rem;
 
-  /* Softened Turn Brief semantic finding label tones (light theme). */
+  /* Softened enhanced response semantic finding label tones (light theme). */
   --ws-brief-tone-failed: oklch(
     from var(--ws-failed-text) calc(l - 0.01) calc(c * 0.62) h
   );
@@ -486,7 +486,7 @@
 
   --ws-brief-row-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
 
-  /* Softened Turn Brief semantic finding label tones (dark theme). */
+  /* Softened enhanced response semantic finding label tones (dark theme). */
   --ws-brief-tone-failed: oklch(
     from var(--ws-failed-text) calc(l - 0.02) calc(c * 0.6) h
   );

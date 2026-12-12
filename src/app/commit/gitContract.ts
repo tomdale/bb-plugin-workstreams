@@ -1,6 +1,6 @@
 /**
  * Subset of `bb--git`'s RPC contract used by the Commit side-panel tab and
- * Turn Brief inline file diffs to read changed files, initial patches, and
+ * enhanced response inline file diffs to read changed files, initial patches, and
  * on-demand unified diffs.
  */
 import { defineRpcContract } from "@get-bb/plugin-sdk";

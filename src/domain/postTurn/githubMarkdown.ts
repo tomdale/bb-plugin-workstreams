@@ -1,6 +1,6 @@
 /**
  * Safe, pure parser and body cleaner for GitHub pull request descriptions
- * shown in Turn Brief `pull_request` modules.
+ * shown in enhanced response `pull_request` modules.
  *
  * Every parsed node is plain data; callers render text literally as React
  * nodes or Markdown, so untrusted PR descriptions can never inject markup or

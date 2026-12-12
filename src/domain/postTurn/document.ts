@@ -65,7 +65,7 @@ export const DOCUMENT_LIMITS = {
 } as const;
 
 /**
- * Hard bounds for a Turn Brief (`version: 2`, `kind: "brief"`).
+ * Hard bounds for an enhanced response (`version: 2`, `kind: "brief"`).
  *
  * Text caps stay generously above the prompt's editorial targets so routine
  * LLM character-count overshoot, verbatim quote drafts, and dense collapsed
@@ -2697,7 +2697,7 @@ function briefItemCount(document: BriefDocument): number {
 }
 
 /**
- * Guardrail against premature stopping: rejects a Turn Brief that collapses a
+ * Guardrail against premature stopping: rejects an enhanced response that collapses a
  * long, multi-section prose response into a single tiny module or drops nearly
  * all of a long prose response, so the presentation driver retries or falls
  * back to showing the original Markdown instead of hiding it behind a stub.

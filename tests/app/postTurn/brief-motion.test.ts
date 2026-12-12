@@ -78,7 +78,7 @@ function fixture({
   });
   return { host, anchor, wrapper, absorbed, motion };
 }
-describe("Turn Brief motion", () => {
+describe("Enhanced response motion", () => {
   it("bounds the difference between occupied heights to the visible band", () => {
     expect(planHandoff(4000, 9000, 500, false).shape).toBe("still");
     expect(planHandoff(4000, 80, 500, false)).toEqual({

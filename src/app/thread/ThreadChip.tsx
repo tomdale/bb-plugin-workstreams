@@ -1,5 +1,5 @@
 /**
- * Interactive thread reference chip shared across Turn Briefs, Recap cards,
+ * Interactive thread reference chip shared across enhanced responses, Recap cards,
  * Activity entries, and model call details. Matches `.ws-brief-pr-chip`'s
  * borderless 5px chip geometry, subtle status-color wash, and two-band hover
  * popover (`ThreadPopover`).
@@ -136,7 +136,7 @@ export const ThreadChip = memo(function ThreadChip({
   threadId: string;
   fallback?: string;
   href?: string;
-  /** Cap width for inline prose (Turn Briefs, RecapCard) so long titles stay scannable. */
+  /** Cap width for inline prose (enhanced responses, RecapCard) so long titles stay scannable. */
   inline?: boolean;
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";

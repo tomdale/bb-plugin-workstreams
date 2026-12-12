@@ -1,7 +1,7 @@
 /**
  * Deterministic extraction of GitHub pull request(s) provided as task context
- * in a thread's first user prompt, so Turn Briefs show a GitHub-styled PR card
- * verbatim at the top of the first Turn Brief without relying on the
+ * in a thread's first user prompt, so enhanced responses show a GitHub-styled PR card
+ * verbatim at the top of the first enhanced response without relying on the
  * presentation model or conflating task-context PRs with live attached PRs.
  */
 import { extractGitHubUrls, type GitHubItemContext } from "../githubContext.ts";

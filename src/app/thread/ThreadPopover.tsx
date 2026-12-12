@@ -1,5 +1,5 @@
 /**
- * Shared hover / focus popover for thread reference chips across Turn Briefs,
+ * Shared hover / focus popover for thread reference chips across enhanced responses,
  * Recap cards, Activity, and model call details — mirroring
  * `PullRequestPopover`'s two-band hovercard layout.
  *

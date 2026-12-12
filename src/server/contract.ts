@@ -422,7 +422,7 @@ const stateFields = {
   pullRequestWatches: z.array(prWatchSummarySchema).optional(),
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps: z.array(z.string()),
-  /** Ids of the recaps above whose turn has a stored Canvas brief. */
+  /** Ids of the recaps above whose turn has a stored enhanced response. */
   briefRecaps: z.array(z.string()),
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions: z.array(z.string()),
@@ -624,7 +624,7 @@ export const rpcContract = defineRpcContract({
       recap: recapSchema.nullable(),
       dismissed: z.boolean(),
       waitingCancelled: z.boolean(),
-      /** True when a Canvas brief is stored for this recap's turn and briefs are enabled. */
+      /** True when an enhanced response is stored for this recap's turn and briefs are enabled. */
       hasBrief: z.boolean().optional(),
       /** The thread's workstream, for threads outside the `state` snapshot. */
       assignment: workstreamAssignmentSchema,
@@ -730,7 +730,7 @@ export const rpcContract = defineRpcContract({
     input: z.object({ threadId: z.string().min(1).max(200) }),
     output: z.object({
       enabled: z.boolean(),
-      /** False for child or hidden threads where Turn Briefs do not run. */
+      /** False for child or hidden threads where enhanced responses do not run. */
       eligible: z.boolean().optional(),
       items: z.array(
         z.object({
@@ -745,7 +745,7 @@ export const rpcContract = defineRpcContract({
           createdAt: z.number().optional(),
         }),
       ),
-      /** Turn IDs currently queued or actively composing a Turn Brief. */
+      /** Turn IDs currently queued or actively composing an enhanced response. */
       pendingTurns: z.array(z.string()).optional(),
       /** True while the server is checking a just-finished turn for composition. */
       checking: z.boolean().optional(),
@@ -754,7 +754,7 @@ export const rpcContract = defineRpcContract({
     }),
   },
   /**
-   * Composes a Turn Brief on demand for a finished turn that has none yet
+   * Composes an enhanced response on demand for a finished turn that has none yet
    * (used by the debug UI to retry failed or skipped briefs).
    */
   presentation_generate: {

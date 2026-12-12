@@ -52,7 +52,7 @@ const BRIEF = {
     {
       type: "list",
       title: "Options",
-      items: ["Unlock composer and embed forms inside Turn Briefs."],
+      items: ["Unlock composer and embed forms inside enhanced responses."],
     },
   ],
 };
@@ -82,8 +82,8 @@ const prApprovalPayload: PrApprovalPayload = {
       repository: "tomdale/bb-plugin-workstreams",
       head: "tomdale/inline-brief-forms",
       base: "main",
-      title: "Render interactive forms inline inside Turn Briefs",
-      body: "## Summary\n\nRenders forms inline in Turn Briefs.",
+      title: "Render interactive forms inline inside enhanced responses",
+      body: "## Summary\n\nRenders forms inline in enhanced responses.",
       draft: false,
     },
   ],
@@ -126,8 +126,8 @@ function findRow(id: string): HTMLElement {
   return row;
 }
 
-describe("inline forms inside Turn Briefs", () => {
-  it("renders AskUserQuestion inline inside its Turn Brief, hides absorbed pre-tool prose, and submits as a message", async () => {
+describe("inline forms inside enhanced responses", () => {
+  it("renders AskUserQuestion inline inside its enhanced response, hides absorbed pre-tool prose, and submits as a message", async () => {
     const preId = assistantMessageId({
       threadId: THREAD,
       turnId: "t1",
@@ -200,7 +200,7 @@ describe("inline forms inside Turn Briefs", () => {
     expect(formRegion.className).toContain("border");
     expect(formRegion.hasAttribute("data-ws-accented")).toBe(true);
     expect(formRegion.style.getPropertyValue("--ws-hue")).toBe("209");
-    // Rendered inside the Turn Brief's timeline row, with no duplicate standalone form.
+    // Rendered inside the enhanced response's timeline row, with no duplicate standalone form.
     expect(finalRow.contains(formRegion)).toBe(true);
     expect(
       document.querySelectorAll('[data-ws-inline-form="question"]'),
@@ -226,7 +226,7 @@ describe("inline forms inside Turn Briefs", () => {
     });
   });
 
-  it("renders RequestPullRequestApproval inline inside its Turn Brief", async () => {
+  it("renders RequestPullRequestApproval inline inside its enhanced response", async () => {
     const finalId = assistantMessageId({
       threadId: THREAD,
       turnId: "t1",
@@ -284,7 +284,7 @@ describe("inline forms inside Turn Briefs", () => {
     expect(prRow.contains(prRegion)).toBe(true);
   });
 
-  it("renders RequestPullRequestReviewApproval inline inside its Turn Brief", async () => {
+  it("renders RequestPullRequestReviewApproval inline inside its enhanced response", async () => {
     const finalId = assistantMessageId({
       threadId: THREAD,
       turnId: "t1",
@@ -444,7 +444,9 @@ describe("inline forms inside Turn Briefs", () => {
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(placeholder.textContent).toContain("Preparing brief and questions…");
+    expect(placeholder.textContent).toContain(
+      "Preparing response and questions…",
+    );
     expect(column.contains(placeholder)).toBe(true);
     expect(document.querySelector("[data-ws-inline-form]")).toBeNull();
 
@@ -462,7 +464,7 @@ describe("inline forms inside Turn Briefs", () => {
     expect(column.contains(form)).toBe(true);
   });
 
-  it("falls back immediately to the inline timeline form when Turn Briefs are disabled or skipped", async () => {
+  it("falls back immediately to the inline timeline form when enhanced responses are disabled or skipped", async () => {
     const finalId = assistantMessageId({
       threadId: THREAD,
       turnId: "t1",

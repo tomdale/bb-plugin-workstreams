@@ -22,7 +22,7 @@ export type FinalMessage = AssistantMessageRef & {
   messageId: string;
   text: string;
   /**
-   * Text passed to Turn Brief composition when the turn also wrote context
+   * Text passed to enhanced response composition when the turn also wrote context
    * immediately before an interactive card tool call and ended with a short
    * waiting note after it. Absent when `text` itself is the full context.
    */
@@ -303,7 +303,7 @@ export async function findFinalMessage(
     };
   // When an agent wrote findings/options immediately before calling an
   // interactive card tool and ended with a closing message after it, absorb
-  // that preceding message into the composition text so the Turn Brief gets
+  // that preceding message into the composition text so the enhanced response gets
   // the full explanation and hides the duplicate pre-tool prose.
   let composeText: string | undefined;
   let absorbedMessageIds: string[] | undefined;

@@ -3047,7 +3047,7 @@ export default async function plugin(bb: BbPluginApi) {
           return {
             outcome: {
               kind: "skipped" as const,
-              reason: "Turn Briefs are turned off in settings.",
+              reason: "Enhanced responses are off.",
             },
           };
         }

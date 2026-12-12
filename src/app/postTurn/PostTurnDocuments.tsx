@@ -656,7 +656,7 @@ function DocumentPanel({
     );
   }, [threadId, turnId, brief, row]);
 
-  // When a Turn Brief hosting an inline form arrives while the user is waiting
+  // When an enhanced response hosting an inline form arrives while the user is waiting
   // at the bottom of the thread, align the viewport to the top of the brief so
   // the headline and body stay in view above the form.
   const alignedFormIdRef = useRef<string | null>(null);

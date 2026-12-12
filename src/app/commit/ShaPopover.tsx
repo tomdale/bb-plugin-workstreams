@@ -1,5 +1,5 @@
 /**
- * Shared hover / focus popover for inline commit SHA chips across Turn Briefs,
+ * Shared hover / focus popover for inline commit SHA chips across enhanced responses,
  * Recap cards, and Queue cards, mirroring `PullRequestPopover` and
  * `ThreadPopover`'s two-band hovercard layout.
  *

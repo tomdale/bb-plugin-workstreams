@@ -1,7 +1,7 @@
 /**
  * Per-RPC on-demand cache of git commit metadata read through the
  * `commitMetadata` RPC (local git checkout first, with optional host `gh`
- * fallback for GitHub commit URLs). Shared by `ShaPopover` and Turn Brief
+ * fallback for GitHub commit URLs). Shared by `ShaPopover` and enhanced response
  * commit disclosures so hydrated commits are fetched once per RPC instance and
  * independent test mounts never share state.
  */

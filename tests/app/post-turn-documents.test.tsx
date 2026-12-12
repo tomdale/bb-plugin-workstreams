@@ -743,7 +743,7 @@ describe("plan documents", () => {
     );
   });
 
-  it("styles the plan masthead, step sequence, and sections with Turn Brief typography and workstream accent", async () => {
+  it("styles the plan masthead, step sequence, and sections with enhanced response typography and workstream accent", async () => {
     const { target } = mountPlan({ color: { hue: 47, level: 0 } });
     await waitFor(() => expect(plan(target)).not.toBeNull());
     const view = plan(target)!;
@@ -899,7 +899,7 @@ describe("plan documents", () => {
   });
 });
 
-describe("Turn Brief (version 2) and in-place Original toggle", () => {
+describe("Enhanced response (version 2) and in-place Original toggle", () => {
   it("replaces the original message column in-place and toggles cleanly between Original and Brief", async () => {
     const target = row(T1);
     const column = target.querySelector<HTMLElement>("[data-message-column]")!;
@@ -1126,7 +1126,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
 
     const briefEl = target.querySelector("[data-ws-brief]")!;
-    // Turn Brief renders canvas-native with a top-ruled document header
+    // Enhanced response renders canvas-native with a top-ruled document header
     // (optional plain dynamic label, headline, lead) and no card chrome or
     // fixed status badge.
     expect(briefEl.className).not.toContain("ws-brief-card");
@@ -1630,7 +1630,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     expect(contentPane.querySelector("[data-doc-image-lightbox]")).toBeNull();
   });
 
-  it("applies the Turn Brief typography roles without 700 bold or subtle-foreground text", async () => {
+  it("applies the enhanced response typography roles without 700 bold or subtle-foreground text", async () => {
     const target = row(T1);
     const brief = {
       version: 2,
@@ -1933,7 +1933,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       kind: "brief",
       verdict: {
         state: "complete",
-        headline: "Updated Turn Brief heading hierarchy and accents",
+        headline: "Updated enhanced response heading hierarchy and accents",
       },
       lead: "The subtitle renders at full foreground contrast instead of dimmed muted text.",
       leadPoints: ["Bullet points stay full contrast with accented markers."],
@@ -2546,7 +2546,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     });
   });
 
-  it("renders shorthand PR mentions as PR chips for untracked PRs using document artifacts and sibling turn briefs", async () => {
+  it("renders shorthand PR mentions as PR chips for untracked PRs using document artifacts and sibling enhanced responses", async () => {
     const target1 = row(T1);
     const target2 = row(T2);
     const firstBrief = {
@@ -2711,7 +2711,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
       version: 2,
       kind: "brief",
       verdict: { headline: "Audit completed with unified disclosure chevrons" },
-      lead: "Every collapsible module in a Turn Brief uses DisclosureChevron.",
+      lead: "Every collapsible module in an enhanced response uses DisclosureChevron.",
       modules: [
         {
           type: "pull_request",
@@ -3486,7 +3486,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     );
   });
 
-  it("renders relative timestamps in Turn Briefs (with and without eyebrow), Plans, and block documents", async () => {
+  it("renders relative timestamps in enhanced responses (with and without eyebrow), Plans, and block documents", async () => {
     const now = Date.parse("2026-12-11T19:33:00.000Z");
     const generatedAt = now - 31 * 60_000;
     const oldAt = now - 35 * 24 * 60 * 60_000;
@@ -3608,7 +3608,7 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
     ).toBe(formatDocumentAge(oldAt, now));
   });
 
-  it("passes createdAt from the presentations RPC into mounted Turn Briefs", async () => {
+  it("passes createdAt from the presentations RPC into mounted enhanced responses", async () => {
     const target = row(T1);
     const createdAt = Date.now() - 15 * 60_000;
     const brief = {

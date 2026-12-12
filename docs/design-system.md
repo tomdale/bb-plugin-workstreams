@@ -135,10 +135,11 @@ headline states the answer; supporting explanation follows at normal message
 weight; labels and metadata are smaller and quieter. Keep labels sentence case
 and concise. Card titles in the sidebar (Up Next, Pinned) are title case;
 sidebar section headings (RECENTS, WORKSTREAMS, DORMANT, ARCHIVED, SNOOZED) and
-the Turn Brief inline eyebrow (`.ws-t-eyebrow`, 11px semibold tracked uppercase
-in `--ws-accent-muted` inline with the 2px `--ws-accent-rule` top masthead rule)
-are uppercase. Use monospace for code, paths when they need code treatment, and
-compact identifiers such as commit hashes—not for ordinary metadata.
+the enhanced response inline eyebrow (`.ws-t-eyebrow`, 11px semibold tracked
+uppercase in `--ws-accent-muted` inline with the 2px `--ws-accent-rule` top
+masthead rule) are uppercase. Use monospace for code, paths when they need code
+treatment, and compact identifiers such as commit hashes—not for ordinary
+metadata.
 
 ## Surfaces and signature idioms
 

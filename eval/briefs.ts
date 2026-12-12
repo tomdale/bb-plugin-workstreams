@@ -16,7 +16,7 @@ import { presentOnHost } from "../src/server/inference/presentation/host.ts";
 import { briefCases, type BriefCase } from "./brief-cases.ts";
 
 /**
- * Paid evaluation of Turn Brief composition (`PRESENTATION_SYSTEM_PROMPT`,
+ * Paid evaluation of enhanced response composition (`PRESENTATION_SYSTEM_PROMPT`,
  * schema, and normalizer) against synthetic archetypes covering primary
  * artifact placement, copyable draft formatting, progressive disclosure,
  * checks hygiene, and no-op suppression. Never applies results to the plugin.

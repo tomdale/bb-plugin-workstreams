@@ -132,7 +132,7 @@ export interface PrReviewFormProps {
   trackedPullRequest?: TrackedPullRequest | null;
   /** Open the expanded review modal on mount instead of starting collapsed. */
   defaultExpanded?: boolean;
-  /** Inline sits inside the timeline or Turn Brief; docked sits in fallback shells or Queue. */
+  /** Inline sits inside the timeline or enhanced response; docked sits in fallback shells or Queue. */
   layout?: PrReviewFormLayout;
   /** Called after navigating to another step so clipped hosts can adjust if needed. */
   onStepChange?: () => void;

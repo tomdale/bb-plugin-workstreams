@@ -1,6 +1,6 @@
 /**
  * Coordinates inline interactive forms between `PostTurnDocuments` (which
- * embeds a pending form inside its turn's Turn Brief) and `QuestionAnchor`
+ * embeds a pending form inside its turn's enhanced response) and `QuestionAnchor`
  * (which shows the composing placeholder while a brief is generating and
  * falls back to a standalone inline form when no brief is produced).
  */
@@ -25,9 +25,9 @@ const UNLOADED_STATUS: ThreadPresentationStatus = {
 
 const listeners = new Set<() => void>();
 const statuses = new Map<string, ThreadPresentationStatus>();
-/** Ref-counted mounted Turn Briefs keyed by `${threadId}:${turnId}` (supports split panes). */
+/** Ref-counted mounted enhanced responses keyed by `${threadId}:${turnId}` (supports split panes). */
 const mountedBriefTurns = new Map<string, number>();
-/** Ref-counted mounted Turn Briefs that are currently the latest row of `threadId`. */
+/** Ref-counted mounted enhanced responses that are currently the latest row of `threadId`. */
 const mountedLatestBriefByThread = new Map<string, number>();
 /** Pending question IDs where the user clicked "Show now" on the composing placeholder. */
 const shownNowIds = new Set<string>();
@@ -114,7 +114,7 @@ export function clearAllPresentationStatuses(): void {
 }
 
 /**
- * Registers a live Turn Brief currently mounted in the timeline DOM for
+ * Registers a live enhanced response currently mounted in the timeline DOM for
  * `(threadId, turnId)`. Reference-counted so split views unmounting one pane
  * keep the other pane's brief registered.
  */
@@ -204,7 +204,7 @@ export function useThreadPresentationStatus(
 }
 
 /**
- * True when a live Turn Brief matching `(threadId, turnId)` is currently
+ * True when a live enhanced response matching `(threadId, turnId)` is currently
  * mounted in the timeline DOM and able to host the inline form.
  */
 export function useIsBriefHostingForm(

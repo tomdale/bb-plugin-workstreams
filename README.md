@@ -979,7 +979,7 @@ it is on:
   usual contract.
 - When a turn in a visible top-level thread finishes, Workstreams reads the
   thread's events to find that turn's final assistant message by its turn and
-  item ids, then composes a Turn Brief for it on the analysis machine.
+  item ids, then composes an enhanced response for it on the analysis machine.
   Workstreams skips composition for interrupted or failed turns, waiting-check
   turns that stay waiting or return a short reply, empty turns, reply blocks,
   single fenced code blocks, short waiting replies under 800 characters, short
@@ -990,49 +990,51 @@ it is on:
   over 24,000 characters. When an agent writes context immediately before
   calling `AskUserQuestion`, `RequestPullRequestApproval`, or
   `RequestPullRequestReviewApproval` and ends with a short closing line,
-  Workstreams includes that pre-tool context in the Turn Brief and hides the
-  duplicate prose until you click **Show agent response**. When a BB system
+  Workstreams includes that pre-tool context in the enhanced response and hides
+  the duplicate prose until you click **Show agent response**. When a BB system
   continuation or another plugin's agent-only turn finishes with a substantive
-  reply, Workstreams composes a Turn Brief using the latest visible user request
-  and preserves opening Slack or pull request trigger cards if the first turn
-  got no brief.
-- Workstreams replaces the assistant message column in place with a Turn Brief.
-  A top-ruled document header sits directly on BB's thread background, aligned
-  with every section below. When the brief includes a short result label (such
-  as **Ready for review**, **Draft ready**, or **Root cause**, omitted when the
-  headline stands alone), the header places it in tracked uppercase inline with
-  the 2px top rule; otherwise the 2px rule spans the column above the headline.
-  The right end of that top row (and the header of plans and block documents)
-  shows how long ago the response finished as live relative time (switching to a
-  calendar date after four weeks), with the exact local date and time in a
-  tooltip on hover. A full-contrast summary follows the headline, with a
-  hairline divider before any body sections. When the thread belongs to a
-  workstream, the header and modules draw from that workstream's calculated
-  OKLCH accent tint ladder (`--ws-accent` for the headline and section headings,
-  `--ws-accent-muted` for the eyebrow, `--ws-accent-rule` for the top rule,
-  `--ws-accent-hairline` for the bottom divider, and `--ws-accent-surface` for
-  recommended table rows). When BB's unread **New** divider sits immediately
-  above the brief's timeline row, Workstreams hides the brief's own top rule so
-  the two lines do not stack. When you switch to a thread whose latest turn ends
-  with a Turn Brief, Workstreams scrolls the thread viewport to the top of that
-  brief (or to the unread **New** divider immediately above it) below any
-  visible thread heading, unless you scroll first or open an explicit message
-  link (`#msg=`). When the turn opened an interactive form (`AskUserQuestion`,
-  `RequestPullRequestApproval`, or `RequestPullRequestReviewApproval`),
-  Workstreams renders the form inline at the bottom of that Turn Brief (and
-  reveals it together with the brief as soon as composition finishes). A **Show
-  agent response** toggle below the brief expands BB's original Markdown
-  underneath it without hiding the brief. When BB's Read aloud plugin (`tts`) is
-  active, Turn Briefs show a **Read aloud** button beside **Show agent
-  response** (and Plans and documents show it beside **Copy**); clicking it
-  speaks a spoken-prose version of the enhanced reply and mounts Read aloud's
-  inline player directly beneath it. Turn Briefs replace the assistant message
-  column automatically as soon as composition finishes.
-- When a brief arrives while you’re reading the response, the response fades out
-  before the brief appears. Opening a thread with a stored brief shows it
-  immediately. With reduced motion, the text fades in place.
-- When the current turn has a live Turn Brief on screen (and is not in the
-  **Waiting** state), the recap card switches to a slim composer crown fused
+  reply, Workstreams composes an enhanced response using the latest visible user
+  request and preserves opening Slack or pull request trigger cards if the first
+  turn had none.
+- Workstreams replaces the assistant message column in place with an enhanced
+  response. A top-ruled document header sits directly on BB's thread background,
+  aligned with every section below. When the enhanced response includes a short
+  result label (such as **Ready for review**, **Draft ready**, or **Root
+  cause**, omitted when the headline stands alone), the header places it in
+  tracked uppercase inline with the 2px top rule; otherwise the 2px rule spans
+  the column above the headline. The right end of that top row (and the header
+  of plans and block documents) shows how long ago the response finished as live
+  relative time (switching to a calendar date after four weeks), with the exact
+  local date and time in a tooltip on hover. A full-contrast summary follows the
+  headline, with a hairline divider before any body sections. When the thread
+  belongs to a workstream, the header and modules draw from that workstream's
+  calculated OKLCH accent tint ladder (`--ws-accent` for the headline and
+  section headings, `--ws-accent-muted` for the eyebrow, `--ws-accent-rule` for
+  the top rule, `--ws-accent-hairline` for the bottom divider, and
+  `--ws-accent-surface` for recommended table rows). When BB's unread **New**
+  divider sits immediately above the enhanced response's timeline row,
+  Workstreams hides its top rule so the two lines do not stack. When you switch
+  to a thread whose latest turn ends with an enhanced response, Workstreams
+  scrolls the thread viewport to the top of that response (or to the unread
+  **New** divider immediately above it) below any visible thread heading, unless
+  you scroll first or open an explicit message link (`#msg=`). When the turn
+  opened an interactive form (`AskUserQuestion`, `RequestPullRequestApproval`,
+  or `RequestPullRequestReviewApproval`), Workstreams renders the form inline at
+  the bottom of the enhanced response (and reveals both together as soon as
+  composition finishes). A **Show agent response** toggle at the bottom expands
+  BB's original Markdown underneath while keeping the enhanced response visible.
+  When BB's Read aloud plugin (`tts`) is active, enhanced responses show a
+  **Read aloud** button beside **Show agent response** (and Plans and documents
+  show it beside **Copy**); clicking it speaks a spoken-prose version of the
+  enhanced response and mounts Read aloud's inline player directly beneath it.
+  Enhanced responses replace the assistant message column automatically as soon
+  as composition finishes.
+- When an enhanced response arrives while you’re reading the original reply, the
+  original fades out before the enhanced response appears. Opening a thread with
+  a stored enhanced response shows it immediately. With reduced motion, the text
+  fades in place.
+- When the current turn has a live enhanced response on screen (and is not in
+  the **Waiting** state), the recap card switches to a slim composer crown fused
   onto the top of BB's composer box with a single internal hairline and zero
   gap. The crown holds **Next actions** buttons (click to send, `Shift+Click` to
   edit in the composer), **Archive**, and dismiss (`×`), hiding altogether when
@@ -1041,9 +1043,9 @@ it is on:
   without collapsing Next actions. A soft upward gradient fade appears behind
   the floating links only while scrolled content sits beneath the dock and
   vanishes when scrolled flush to the bottom. Once the crown is dismissed or a
-  newer turn starts, artifact links appear at the bottom of the Turn Brief for
-  scrollback history. Workstreams shows the full recap card on turns without a
-  brief and on **Waiting** turns.
+  newer turn starts, artifact links appear at the bottom of the enhanced
+  response for scrollback history. Workstreams shows the full recap card on
+  turns without an enhanced response and on **Waiting** turns.
 - Interactive elements match the recap card: `@thread:<id>` mentions (including
   code-wrapped ones) render as status-tinted thread chips with the shared hover
   popover (also used in Activity entries and waiting-agent rows), lowercase
@@ -1056,37 +1058,38 @@ it is on:
   a full-width header bar, showing `+N −N` diffstat counts for diff excerpts and
   revealing Copy once open). If a `prose`, `rows`, or `list` item mentions a
   file modified in a cited commit, or in the working tree on the thread's latest
-  brief, Workstreams adds a clickable `+N −N` diffstat chip right after the file
-  link. When you click that chip, Workstreams reads the file's unified patch
-  from `bb--git` and draws it inline below the item with syntax highlighting.
-  Likewise, when a brief cites a commit resolvable in local Git or through the
-  host's `gh` CLI for a GitHub commit URL, Workstreams attaches a collapsed
-  commit toggle showing the short SHA, subject, file count, and diffstat;
-  expanding it reveals the commit details, Copy SHA, Commit tab and GitHub
-  links, and changed files whose unified patches expand inline with syntax
-  highlighting. GitHub pull request references use
+  enhanced response, Workstreams adds a clickable `+N −N` diffstat chip right
+  after the file link. When you click that chip, Workstreams reads the file's
+  unified patch from `bb--git` and draws it inline below the item with syntax
+  highlighting. Likewise, when an enhanced response cites a commit resolvable in
+  local Git or through the host's `gh` CLI for a GitHub commit URL, Workstreams
+  attaches a collapsed commit toggle showing the short SHA, subject, file count,
+  and diffstat; expanding it reveals the commit details, Copy SHA, Commit tab
+  and GitHub links, and changed files whose unified patches expand inline with
+  syntax highlighting. GitHub pull request references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
-  output and render as status-tinted pull request chips throughout the brief
-  (`#number` in the thread's primary repository and `repo#number` across
-  repositories). Tracked chips show status-colored icons and the shared hover
-  popover, and clicking any chip opens the pull request on GitHub in the
+  output and render as status-tinted pull request chips throughout the enhanced
+  response (`#number` in the thread's primary repository and `repo#number`
+  across repositories). Tracked chips show status-colored icons and the shared
+  hover popover, and clicking any chip opens the pull request on GitHub in the
   browser. BB's stored messages, the CLI, exports, notifications, forks, and the
   agent's own context keep the original.
 - Composition runs one structured-output completion on the analysis machine
   (plus at most one retry when validation rejects the output), with a 120-second
   deadline and no headless browser. The model receives the thread's title,
-  thread goal, thread digest, recent substantive user requests, earlier Turn
-  Brief headers, linked pull requests, workstream, checkout root when known,
+  thread goal, thread digest, recent substantive user requests, earlier enhanced
+  response headers, linked pull requests, workstream, checkout root when known,
   user prompt, the turn's recap card (when reported for the same turn), and the
-  response, and answers with a composable Turn Brief (`version: 2`,
+  response, and answers with a composable enhanced response (`version: 2`,
   `kind: "brief"`), a plan, or `none`. The normalizer preserves `recap.links` as
   artifact links, strips duplicates from `links` modules, and keeps
-  `recap.review` or `recap.unblock` steps on the brief when omitted by the
-  model. Inline text fields accept only `` `code` `` and `[label](target)`
-  Markdown, which Workstreams parses into typed code, file, and URL spans before
-  running `validateDocument` on both the analysis machine and the server. The
-  renderer draws every string as React text, and the validator checks every
-  link's URL scheme and file path before Workstreams stores the document.
+  `recap.review` or `recap.unblock` steps on the enhanced response when omitted
+  by the model. Inline text fields accept only `` `code` `` and
+  `[label](target)` Markdown, which Workstreams parses into typed code, file,
+  and URL spans before running `validateDocument` on both the analysis machine
+  and the server. The renderer draws every string as React text, and the
+  validator checks every link's URL scheme and file path before Workstreams
+  stores the document.
 - Workstreams runs up to two compositions at a time and queues additional
   finished turns in FIFO order. Before calling the model, Workstreams writes
   each queued message to `ws_post_turn_pending` and removes it once Workstreams
@@ -1115,14 +1118,14 @@ it is on:
   another thread sends the thread a message, its **Approve** and replies are
   gone. Waiting checks leave it open.
 
-A Turn Brief (`version: 2`, `kind: "brief"`) includes an optional verdict (state
-and declarative headline), an optional plain-English context sentence with
-optional orientation bullet points (`leadPoints`), optional `artifacts` links,
-and 1–8 composable modules: `slack` triggering messages; `pull_request`
-task-context cards; open structured `prose` sections with optional margin
-headings, paragraphs, and inline bulleted or numbered lists for proposals,
-explanations, and Q&A answers; labelled `rows` for compact key/value facts;
-neutral bulleted or numbered `list` modules; structured `findings` with
+An enhanced response (`version: 2`, `kind: "brief"`) includes an optional
+verdict (state and declarative headline), an optional plain-English context
+sentence with optional orientation bullet points (`leadPoints`), optional
+`artifacts` links, and 1–8 composable modules: `slack` triggering messages;
+`pull_request` task-context cards; open structured `prose` sections with
+optional margin headings, paragraphs, and inline bulleted or numbered lists for
+proposals, explanations, and Q&A answers; labelled `rows` for compact key/value
+facts; neutral bulleted or numbered `list` modules; structured `findings` with
 `sections`, collapsible area `groups`, embedded proof `blocks` (code excerpts,
 diffs, quotes, paragraphs, lists), multi-file `sources`, verification
 provenance, and footer `appendices`; `comparison` tables with an optional
@@ -1132,34 +1135,35 @@ paragraphs collapsed by default behind a disclosure; copyable `excerpt` blocks
 supporting syntax-highlighted code, inline line annotations, diffs, and quoted
 prose with optional source links; `caveat` modules (amber warnings for urgent
 risks and quiet inline notes for minor caveats); inline verification `images`
-strips served from the thread's host for files cited in the brief (clicking a
-thumbnail opens a pane-sized preview where clicking the image or **Full size**,
-the `−`/`+` controls, `Ctrl`/`⌘`+wheel or trackpad pinch, and `+`/`-`/`1`/`0`
-zoom between fit and 25%–400% with drag-to-pan); and extra `links` strips. When
-a thread starts from a Slack mention or DM, Workstreams extracts the triggering
-messages from the first prompt, orders them chronologically, strips
-inter-message `---` separators, and prepends a `slack` module to the first Turn
-Brief. Each message renders with a rounded-square initials avatar, an `APP`
-badge for bots, `@mention` and `#channel` highlights, inline code, blockquotes,
-and **Open in Slack** links. Threads that include the parent message show a
-reply-count divider before the replies and keep the first reply separate from
-the parent, while consecutive same-day messages from the same sender group
-beneath one header. When a thread's first prompt supplies one or more GitHub
-pull requests as task context, Workstreams resolves their metadata through `gh`
-(falling back to tracked snapshots or structured prompt details) and prepends up
-to three `pull_request` cards to the first Turn Brief (after any `slack`
-trigger). Each card collapses and expands from its header bar, where a collapsed
-card shows the repository, `#number`, state pill, title, and **Open on GitHub**
-link; setting `collapsed: true` starts the card collapsed by default. Expanded
-cards also show diffstat, author and branch flow, labels, and a collapsible
-Markdown description. Unlike attached pull requests in the composer strip and
-sidebar, these cards capture only the pull requests given as opening task
-context and do not appear on follow-up turns. On pull request reviews, Turn
-Briefs orient and walk through what the pull request changes before listing
-review findings. The renderer also supports existing `version: 1` block
-documents and approval `plan` documents. The validator rejects unknown fields,
-unsafe URL schemes, directory paths, HTML in text, oversized fields, and Turn
-Briefs over 28,000 characters or 8 modules, pointing to the field at fault. The
+strips served from the thread's host for files cited in the enhanced response
+(clicking a thumbnail opens a pane-sized preview where clicking the image or
+**Full size**, the `−`/`+` controls, `Ctrl`/`⌘`+wheel or trackpad pinch, and
+`+`/`-`/`1`/`0` zoom between fit and 25%–400% with drag-to-pan); and extra
+`links` strips. When a thread starts from a Slack mention or DM, Workstreams
+extracts the triggering messages from the first prompt, orders them
+chronologically, strips inter-message `---` separators, and prepends a `slack`
+module to the first enhanced response. Each message renders with a
+rounded-square initials avatar, an `APP` badge for bots, `@mention` and
+`#channel` highlights, inline code, blockquotes, and **Open in Slack** links.
+Threads that include the parent message show a reply-count divider before the
+replies and keep the first reply separate from the parent, while consecutive
+same-day messages from the same sender group beneath one header. When a thread's
+first prompt supplies one or more GitHub pull requests as task context,
+Workstreams resolves their metadata through `gh` (falling back to tracked
+snapshots or structured prompt details) and prepends up to three `pull_request`
+cards to the first enhanced response (after any `slack` trigger). Each card
+collapses and expands from its header bar, where a collapsed card shows the
+repository, `#number`, state pill, title, and **Open on GitHub** link; setting
+`collapsed: true` starts the card collapsed by default. Expanded cards also show
+diffstat, author and branch flow, labels, and a collapsible Markdown
+description. Unlike attached pull requests in the composer strip and sidebar,
+these cards capture only the pull requests given as opening task context and do
+not appear on follow-up turns. On pull request reviews, enhanced responses
+orient and walk through what the pull request changes before listing review
+findings. The renderer also supports existing `version: 1` block documents and
+approval `plan` documents. The validator rejects unknown fields, unsafe URL
+schemes, directory paths, HTML in text, oversized fields, and enhanced responses
+over 28,000 characters or 8 modules, pointing to the field at fault. The
 composing model must be an AI Gateway model (a Pi `vercel-ai-gateway/…` pick)
 that supports structured JSON Schema outputs.
 
@@ -1168,12 +1172,12 @@ that supports structured JSON Schema outputs.
 When an agent needs a structured decision (and the active provider does not
 supply its own native question tool), `AskUserQuestion` opens a durable form
 without locking BB's composer. Nothing pops up mid-turn; after the turn ends,
-Workstreams shows a **Preparing brief and questions…** bar with a **Show now**
-button while the Turn Brief composes, then renders the form inline at the bottom
-of that Turn Brief (or inline at the end of the timeline when Enhanced responses
-are off, skipped, or fail). Submitting sends your answer as the next message in
-the thread, and typing your own reply directly in the composer supersedes the
-form:
+Workstreams shows a **Preparing response and questions…** bar with a **Show
+now** button while the enhanced response composes, then renders the form inline
+at the bottom of the response (or inline at the end of the timeline when
+Enhanced responses are off, skipped, or fail). Submitting sends your answer as
+the next message in the thread, and typing your own reply directly in the
+composer supersedes the form:
 
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (concise labels, optional short descriptions, number-key
@@ -1227,7 +1231,7 @@ Workstreams registers this tool for every non-worker, non-side-chat thread
 across all providers, including providers that supply their own question tool.
 
 The tool renders a dedicated pull request review form inline at the bottom of
-the Turn Brief (or inline at the end of the timeline when no Turn Brief is
+the enhanced response (or inline at the end of the timeline when none is
 produced, and inside the Workstreams page queue) using the same unlocked
 composer, composing-placeholder, recovery, and supersession lifecycle as
 `AskUserQuestion`:
@@ -1290,10 +1294,11 @@ opening a fresh review card when an existing approval covers the latest commits
 with no new issues. Workstreams registers both tools for every non-worker,
 non-side-chat thread across all providers.
 
-After the turn finishes, Workstreams shows a **Preparing brief and PR review…**
-bar with a **Show now** button while the Turn Brief composes, then renders a
-collapsed review summary card at the bottom of the Turn Brief (or at the end of
-the timeline when no Turn Brief is produced), leaving BB's composer unlocked:
+After the turn finishes, Workstreams shows a **Preparing response and PR
+review…** bar with a **Show now** button while the enhanced response composes,
+then renders a collapsed review summary card at the bottom of the response (or
+at the end of the timeline when none is produced), leaving BB's composer
+unlocked:
 
 - The collapsed card shows the pull request link, live status (when tracked in
   Workstreams), reviewed commit SHA (or moved-head notice), pull request title,
@@ -2211,13 +2216,13 @@ What the UI shows:
 - **Composer routing diagnostics:** Expand the **Debug** disclosure in the
   new-thread composer to inspect the live preview's confidence, inputs, token
   usage, reasoning, and copyable JSON diagnostics.
-- **Missing Turn Brief status and retry:** When **Enhanced responses** is on, a
-  finished top-level assistant message that has no stored Turn Brief shows a
-  compact debug bar underneath it with the failure or skip reason (such as a
-  worker exit, validation error, or short-reply skip), a trace-inspect button
-  when a presentation trace was recorded, and a **Retry** or **Generate brief**
-  button that composes a brief on demand. While an automatic retry is pending,
-  the bar shows the failing error beside the spinner.
+- **Missing enhanced response status and retry:** When **Enhanced responses** is
+  on, a finished top-level assistant message that has no stored enhanced
+  response shows a compact debug bar underneath it with the failure or skip
+  reason (such as a worker exit, validation error, or short-reply skip), a
+  trace-inspect button when a presentation trace was recorded, and a **Retry**
+  or **Generate** button that composes one on demand. While an automatic retry
+  is pending, the bar shows the failing error beside the spinner.
 - **GitHub and pull request diagnostics:** With **Debug UI** on, the Workstreams
   page adds a **GitHub** tab (`/plugins/workstreams/home/github` or `/prs`)
   covering:

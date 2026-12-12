@@ -1,5 +1,5 @@
 /**
- * Hydrates collapsed inline commit disclosures inside Turn Briefs from local
+ * Hydrates collapsed inline commit disclosures inside enhanced responses from local
  * git (`commitMetadata` + lazy `bb--git` patches) or GitHub (`gh` CLI
  * fallback), matching `BriefFileDiffs`'s quiet disclosure toggle and
  * syntax-highlighted `UnifiedPatchView` without sending commit metadata or

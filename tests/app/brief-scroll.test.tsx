@@ -1121,7 +1121,7 @@ describe("briefScroll on thread switch", () => {
     expect(pane.isAttached()).toBe(true);
     expect(pane.getScrollTop()).toBe(2400);
 
-    // Later, a Turn Brief with a waiting inline form swaps in while attached at bottom.
+    // Later, an enhanced response with a waiting inline form swaps in while attached at bottom.
     const anchor = document.createElement("div");
     anchor.setAttribute("data-ws-post-turn-anchor", "");
     const brief = document.createElement("section");

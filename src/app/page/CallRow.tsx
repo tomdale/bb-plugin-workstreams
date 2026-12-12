@@ -63,7 +63,7 @@ const EVENT: Record<TraceKind, { label: string; description: string }> = {
   presentation: {
     label: "Enhanced response",
     description:
-      "After a turn ended, the presentation model composed a Turn Brief or approval Plan from the assistant's response and recap.",
+      "After a turn ended, the presentation model composed an enhanced response or approval Plan from the assistant's response and recap.",
   },
 };
 const STATES: Record<string, { label: string; description: string }> = {

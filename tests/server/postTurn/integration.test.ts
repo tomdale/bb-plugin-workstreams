@@ -277,7 +277,7 @@ describe("Enhanced responses through the plugin", () => {
     });
   });
 
-  it("resumes pending Turn Briefs persisted across a plugin reload during reconcile", async () => {
+  it("resumes pending enhanced responses persisted across a plugin reload during reconcile", async () => {
     const w = await setup(() => composed);
     await w.harness.behavior.callRpc("setPresentationPrefs", {
       patch: { enabled: true },

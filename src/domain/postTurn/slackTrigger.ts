@@ -1,6 +1,6 @@
 /**
  * Deterministic extraction of triggering Slack message(s) from a thread's
- * first user prompt, so Turn Briefs show the exact incoming Slack message(s)
+ * first user prompt, so enhanced responses show the exact incoming Slack message(s)
  * verbatim without relying on the presentation model or losing messages to
  * prompt truncation.
  */

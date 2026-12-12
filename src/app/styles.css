@@ -971,7 +971,7 @@ body:has([data-ws-suggestions])
   }
 }
 
-/* Inline pull request chip inside Turn Briefs and enhanced documents:
+/* Inline pull request chip inside enhanced responses and enhanced documents:
    borderless 5px chip with a faint wash of the PR's status color (`ws-pr-toned`). */
 .ws-brief-pr-chip {
   display: inline-flex;
@@ -1076,7 +1076,7 @@ a.ws-brief-pr-chip:focus-visible {
   --ws-thread-tone: var(--ws-waiting-text);
 }
 
-/* Thread reference chip shared across Turn Briefs, Recap cards, Activity, and
+/* Thread reference chip shared across enhanced responses, Recap cards, Activity, and
    model call details: borderless 5px chip with a faint wash of the thread's
    status color (`ws-thread-toned`), matching `.ws-brief-pr-chip`. */
 .ws-thread-chip {
@@ -1151,7 +1151,7 @@ button.ws-thread-chip:focus-visible {
   }
 }
 
-/* Inline commit SHA chip shared across Turn Briefs, Recap cards, and Queue
+/* Inline commit SHA chip shared across enhanced responses, Recap cards, and Queue
    cards: borderless 5px chip with a subtle wash and monospace 7-char hash,
    matching `.ws-brief-pr-chip` and `.ws-thread-chip`. */
 .ws-sha-chip {
@@ -1234,7 +1234,7 @@ button.ws-sha-chip:focus-visible {
 }
 
 /* Inline diffstat toggle placed directly after a changed file mention inside a
-   Turn Brief row or list item, sharing the `.ws-sha-chip` surface. */
+   enhanced response row or list item, sharing the `.ws-sha-chip` surface. */
 .ws-diff-stat-chip {
   display: inline-flex;
   align-items: baseline;
@@ -1862,7 +1862,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
-/* Workstream identity accent inside a Turn Brief: aliases --ws-accent from
+/* Workstream identity accent inside an enhanced response: aliases --ws-accent from
    src/app/theme/tokens.css when assigned, leaving elements to fall back to
    neutral colors when the thread has no workstream. */
 [data-ws-brief][data-ws-accented],
@@ -1884,7 +1884,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   );
 }
 
-/* Opening masthead for Turn Briefs: sits on the interior margin-gutter spine
+/* Opening masthead for enhanced responses: sits on the interior margin-gutter spine
    (--ws-brief-axis = 9rem / 144px) so the top rule, eyebrow, headline, lead,
    bottom divider, boxed modules, and body values share one vertical axis while
    module headings and labels hang right-aligned in the 8rem left margin. */
@@ -1957,7 +1957,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-ws-brief] .ws-brief-spine {
   margin-left: var(--ws-brief-axis);
 }
-/* Titled Turn Brief modules whose body has no per-row margin labels (Prose,
+/* Titled enhanced response modules whose body has no per-row margin labels (Prose,
    List, Links, Comparison, Images): hang the right-aligned section title in
    the 8rem left margin aligned with the top of its body, collapsing to a
    stacked flush-left heading below 24rem. */
@@ -2046,7 +2046,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
-/* Turn Brief KeyValueList override: hang 15px medium muted labels in the 8rem
+/* Enhanced response KeyValueList override: hang 15px medium muted labels in the 8rem
    left margin and draw row dividers from the spine onward. */
 [data-ws-brief] .ws-kv {
   grid-template-columns: var(--ws-brief-margin) minmax(0, 1fr);
@@ -2091,7 +2091,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   margin-left: var(--ws-brief-axis);
 }
 /* When the thread scroller leaves room to the left of the centered message
-   column, hang the Turn Brief margin gutter (8rem–14rem depending on left
+   column, hang the enhanced response margin gutter (8rem–14rem depending on left
    space) outside the column so the masthead, body, rules, inline forms, and
    toggle row align flush with BB's prose column. */
 [data-ws-post-turn][data-ws-has-brief][data-ws-brief-overhang] {
@@ -2165,7 +2165,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     padding-left: var(--ws-space-4);
   }
 }
-/* When BB's unread NEW divider sits immediately above a Turn Brief's timeline
+/* When BB's unread NEW divider sits immediately above an enhanced response's timeline
    row, suppress the brief's own top rule and tighten its top spacing so two
    horizontal rules never stack back-to-back. */
 :is(
@@ -2530,7 +2530,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
 }
 
-/* Turn Brief & Plan typography roles (Geist static 400/500/600 & Inter wght-only).
+/* Enhanced response & Plan typography roles (Geist static 400/500/600 & Inter wght-only).
    RecapCard keeps its own unchanged 11 / 12 / 13 / 17px baseline.
    Layered under components so Tailwind weight and line-height utilities (such as
    font-semibold on group headings) override role defaults cleanly. */
@@ -2592,7 +2592,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     line-height: var(--ws-t-eyebrow-lh);
     letter-spacing: var(--ws-t-eyebrow-track);
     font-weight: var(--ws-w-semibold);
-    text-transform: uppercase; /* slop-ok: 1 Tom approved the inline uppercase Turn Brief eyebrow */
+    text-transform: uppercase; /* slop-ok: 1 Tom approved the inline uppercase enhanced response eyebrow */
   }
   .ws-t-code-dense {
     font-family: var(--font-mono);
@@ -2607,7 +2607,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Triggering Slack message(s) rendered in Turn Briefs using Slack UI
+  /* Triggering Slack message(s) rendered in enhanced responses using Slack UI
      conventions: aubergine-tinted header bar, 4-color Slack mark, crisp
      message canvas, 36px rounded-square avatars, APP badge, tinted @mentions,
      Slack-rose inline code chips, and vertical quote bar. */
@@ -2677,7 +2677,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     color: var(--muted-foreground);
   }
 
-  /* Collapsible task-context GitHub pull request rendered in Turn Briefs using
+  /* Collapsible task-context GitHub pull request rendered in enhanced responses using
      GitHub PR UI conventions: toggleable header strip with chevron, GitHub
      mark, repo and #number, collapsed state/title summary, Open on GitHub link,
      PR title, diffstat, state pill, branch ref chips, labels, and collapsible

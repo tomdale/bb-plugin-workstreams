@@ -344,7 +344,7 @@ export class QuestionStore {
    * Opens a durable interactive form for the turn without starting BB's native
    * `requestInput` waiter. Keeping the interaction outside BB's native waiter
    * leaves the composer unlocked (so a direct user reply supersedes the form
-   * cleanly), avoids mid-turn popups before the Turn Brief composes, and
+   * cleanly), avoids mid-turn popups before the enhanced response composes, and
    * survives plugin reloads without aborting tool calls.
    */
   async openInteraction(request: OpenInteractionRequest): Promise<{
@@ -360,7 +360,7 @@ export class QuestionStore {
 
   /**
    * Summarizes the interactive form opened during `turnId`, if any, for the
-   * post-turn Turn Brief composer.
+   * post-turn enhanced response composer.
    */
   forTurn(
     threadId: string,

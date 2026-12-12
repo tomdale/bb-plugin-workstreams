@@ -3,14 +3,14 @@ import { QUESTION_CARD_CLASS } from "./question-presentation.tsx";
  * Coordinates interactive question, PR approval, and PR review forms for a
  * thread.
  *
- * When a turn has a Turn Brief, `PostTurnDocuments` embeds the form inline
+ * When a turn has an enhanced response, `PostTurnDocuments` embeds the form inline
  * inside the brief itself (`BriefInlineForm`). `QuestionAnchor` handles the
  * remaining states cleanly:
  * - Suppresses mid-turn popups while the thread is still running.
- * - Shows a quiet inline composing placeholder ("Preparing brief… · Show now")
- *   at the end of the timeline while the Turn Brief generates.
+ * - Shows a quiet inline composing placeholder ("Preparing response… · Show now")
+ *   at the end of the timeline while the enhanced response generates.
  * - Falls back to rendering the inline form at the end of the timeline when
- *   Turn Briefs are off, skipped, or failed (or when the user clicks Show now).
+ *   enhanced responses are off, skipped, or failed (or when the user clicks Show now).
  * - Renders a floating restore pill when the user explicitly dismissed a form.
  * - Keeps `QuestionInteraction` for any pre-reload native BB interaction.
  */
@@ -106,7 +106,7 @@ export function useAnchor(threadId: string): HTMLElement | null {
 
 /**
  * Composer banner anchor for interactive forms. Yields to `PostTurnDocuments`
- * whenever the form's Turn Brief is mounted in the timeline, renders the calm
+ * whenever the form's enhanced response is mounted in the timeline, renders the calm
  * composing placeholder while the brief generates, and falls back to rendering
  * the inline form at the end of the timeline when no brief is produced.
  */

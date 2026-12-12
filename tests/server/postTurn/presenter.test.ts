@@ -914,7 +914,7 @@ describe("PostTurnPresenter", () => {
 
     // Waiting-watchdog wakeups that stay waiting or return a short status check
     // are still skipped, while a wakeup turn that finishes with a settled recap
-    // composes a Turn Brief.
+    // composes an enhanced response.
     w.log.request(
       "[Workstreams waiting a6f9a103-bfe9-43b2-95eb-a1b632926a7d]\nCheck the background task.",
     );
@@ -971,7 +971,7 @@ describe("PostTurnPresenter", () => {
       turnId: "t2",
       at: 2,
       state: "complete",
-      headline: "Aligned Turn Brief labels",
+      headline: "Aligned enhanced response labels",
       latest: ["Right-aligned first-column labels"],
       review: [],
       unblock: [],
@@ -979,9 +979,12 @@ describe("PostTurnPresenter", () => {
       next: [],
     };
     const w = await setup({ recap: () => currentRecap });
-    w.log.request("Right-align the first column labels in Turn Briefs.", {
-      originPluginId: "workstreams",
-    });
+    w.log.request(
+      "Right-align the first column labels in enhanced responses.",
+      {
+        originPluginId: "workstreams",
+      },
+    );
     w.log.turn(
       "t1",
       'Inspecting the gallery.\n\n::browser-preview{session="s1"}',
@@ -991,7 +994,7 @@ describe("PostTurnPresenter", () => {
       { visibility: "agent-only", originPluginId: "workstreams" },
     );
     const substantiveReply =
-      "Turn Brief first-column labels are now right-aligned in BB.\n\n### What changed\n\n" +
+      "Enhanced response first-column labels are now right-aligned in BB.\n\n### What changed\n\n" +
       '- `src/app/layout/KeyValueList.tsx`: Added `labelAlign` prop emitting `data-label-align="end"`.\n'.repeat(
         10,
       );
@@ -1002,8 +1005,11 @@ describe("PostTurnPresenter", () => {
     });
     expect(w.compose).toHaveBeenCalledWith(
       expect.objectContaining({
-        userPrompt: "Right-align the first column labels in Turn Briefs.",
-        recentRequests: ["Right-align the first column labels in Turn Briefs."],
+        userPrompt:
+          "Right-align the first column labels in enhanced responses.",
+        recentRequests: [
+          "Right-align the first column labels in enhanced responses.",
+        ],
         isFirstTurn: true,
       }),
     );

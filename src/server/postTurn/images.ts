@@ -1,6 +1,6 @@
 /**
  * Same-origin HTTP route serving local and host-backed raster images referenced
- * by a stored Turn Brief's `images` module.
+ * by a stored enhanced response's `images` module.
  *
  * Security invariant: this route is NOT a general file reader. Every request
  * must name a stored `messageId` and a `file` path that appears verbatim inside
@@ -45,7 +45,7 @@ export interface BriefImageDeps {
   }) => Promise<BriefImageReadResult>;
 }
 
-/** True when a stored document is a Turn Brief whose `images` modules cite `file`. */
+/** True when a stored document is an enhanced response whose `images` modules cite `file`. */
 export function briefReferencesImage(
   document: EnhancedDocument,
   file: string,

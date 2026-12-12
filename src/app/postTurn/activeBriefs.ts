@@ -1,7 +1,7 @@
 /**
- * Tracks which `(threadId, turnId)` pairs have a live Canvas brief in the
+ * Tracks which `(threadId, turnId)` pairs have a live enhanced response in the
  * timeline so `RecapCard` switches cleanly to the slim Composer Crown when a
- * Canvas brief owns the turn, and stays as a full `RecapCard` when a turn has
+ * enhanced response owns the turn, and stays as a full `RecapCard` when a turn has
  * no brief.
  */
 import { useSyncExternalStore } from "react";
@@ -57,7 +57,7 @@ function keyOf(threadId: string, turnId: string): string {
   return `${threadId}:${turnId}`;
 }
 
-/** Records the stored Canvas brief turns loaded for one thread. */
+/** Records the stored enhanced response turns loaded for one thread. */
 export function setThreadBriefTurns(
   threadId: string,
   turnIds: Iterable<string>,
@@ -101,7 +101,7 @@ function snapshot(): number {
 }
 
 /**
- * True when `(threadId, turnId)` has a live Canvas brief on screen (or known
+ * True when `(threadId, turnId)` has a live enhanced response on screen (or known
  * from the server snapshot before the thread's presentations RPC finishes).
  */
 export function useTurnHasLiveBrief(

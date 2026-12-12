@@ -167,7 +167,7 @@ const MARKDOWN_CLASS =
 /**
  * One recap line through BB's markdown, so inline code, emphasis, and links
  * survive. Commit hashes and `@thread:<id>` mentions render here between
- * inline Markdown runs so they match Turn Briefs' commit links and thread
+ * inline Markdown runs so they match enhanced responses' commit links and thread
  * chips. The overrides keep BB's paragraph and code styles inside the recap's
  * type scale.
  */
@@ -1675,7 +1675,7 @@ function FloatingLinks({
 
 /**
  * Slim integrated action dock fused onto BB's composer when the active turn
- * has a Turn Brief in the timeline: Next action buttons, Archive, and dismiss.
+ * has an enhanced response in the timeline: Next action buttons, Archive, and dismiss.
  * The state word lives in the brief's inline header and relevant links float
  * directly above this bar.
  */

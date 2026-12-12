@@ -61,7 +61,7 @@ export type ServerState = {
   pullRequestWatches?: PrWatchSummary[];
   /** Ids of the recaps above whose docked card is dismissed. */
   dismissedRecaps?: string[];
-  /** Ids of the recaps above whose turn has a stored Canvas brief. */
+  /** Ids of the recaps above whose turn has a stored enhanced response. */
   briefRecaps?: string[];
   /** Thread ids with an open durable question or PR approval card. */
   pendingQuestions?: string[];

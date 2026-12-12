@@ -1,5 +1,5 @@
 /**
- * Hydrates collapsed inline file diffs inside Turn Brief `rows` and `list`
+ * Hydrates collapsed inline file diffs inside enhanced response `rows` and `list`
  * items from `bb--git` without passing raw diffs through the presentation
  * model. Cited commit SHAs are queried across every brief; uncommitted working
  * tree changes are queried only for the thread's latest brief when referenced
@@ -169,7 +169,7 @@ function shaMatches(a: string, b: string): boolean {
 }
 
 /**
- * Queries `bb--git` for changed files referenced by a Turn Brief and returns a
+ * Queries `bb--git` for changed files referenced by an enhanced response and returns a
  * resolver for matching per-row file references, or null when no diffs apply.
  */
 export function useBriefFileDiffs(options: {
@@ -557,7 +557,7 @@ function InlineFileDiffPanel({
 
 /**
  * Provides Option A inline `+N −N` stat chips beside file mentions inside one
- * Turn Brief `rows` or `list` item, and draws any expanded patch panels
+ * enhanced response `rows` or `list` item, and draws any expanded patch panels
  * directly beneath that item.
  */
 export function BriefRowDiffScope({

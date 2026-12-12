@@ -124,7 +124,7 @@ function TestBriefHarness({
   );
 }
 
-describe("Turn Brief collapsed inline file diffs", () => {
+describe("Enhanced response collapsed inline file diffs", () => {
   it("renders collapsed diff toggles for changed files and expands from initialPatches on click", async () => {
     const openCommit = vi.fn(() => true);
     const diffRpc = vi.fn();
