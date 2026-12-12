@@ -374,7 +374,8 @@ function splitBareUrls(text: string): (string | { url: string })[] {
 
 function ThreadChip({ threadId }: { threadId: string }) {
   const interactions = useContext(DocumentInteractionsContext);
-  const mention = interactions?.thread ?? useContext(ThreadMention);
+  const fallbackMention = useContext(ThreadMention);
+  const mention = interactions?.thread ?? fallbackMention;
   if (!mention) {
     return (
       <span

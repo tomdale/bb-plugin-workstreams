@@ -427,10 +427,11 @@ function DebugBody({
       ? colorForWorkstream(workstream.parentId, tree, workstream.parentId)
       : undefined;
 
+  const inspectEnabled = useDebugMode("inspect");
+  const discussEnabled = useDebugMode("discuss");
   const showInspect =
-    Boolean(analysis?.traceId || upNextSignals?.traceId) &&
-    useDebugMode("inspect");
-  const showDiscuss = Boolean(analysis) && useDebugMode("discuss");
+    Boolean(analysis?.traceId || upNextSignals?.traceId) && inspectEnabled;
+  const showDiscuss = Boolean(analysis) && discussEnabled;
   const now = Date.now();
   const effectiveThread = liveThread
     ? hasPendingQuestion

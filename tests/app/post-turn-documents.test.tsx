@@ -11,7 +11,9 @@ import {
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { FixedClock } from "../../src/app/clock.ts";
 import {
+  DocumentInteractionsContext,
   DocumentView,
+  ThreadMention,
   formatDocumentAge,
   formatDocumentExactTime,
 } from "../../src/app/postTurn/DocumentView.tsx";
@@ -3625,5 +3627,69 @@ describe("Turn Brief (version 2) and in-place Original toggle", () => {
         target.querySelector("time[data-doc-timestamp]")?.textContent,
       ).toBe("15 minutes ago"),
     );
+  });
+
+  it("keeps hook order stable when ThreadChip switches between interactions.thread and ThreadMention", () => {
+    const brief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: { label: "Done", headline: "Tracked @thread:thr_demo" },
+      lead: "Follow-up in @thread:thr_demo.",
+      modules: [
+        {
+          type: "list" as const,
+          title: "Summary",
+          items: ["See @thread:thr_demo."],
+        },
+      ],
+    };
+    const renderMention = (id: string) => (
+      <span data-testid="interaction-mention">{`interaction:${id}`}</span>
+    );
+    const renderFallback = (id: string) => (
+      <span data-testid="fallback-mention">{`fallback:${id}`}</span>
+    );
+
+    const docProps = {
+      document: brief,
+      workstream: null,
+      copy: { label: "Copy", icon: null },
+    };
+
+    const { container, rerender } = render(
+      <ThreadMention.Provider value={renderFallback}>
+        <DocumentInteractionsContext.Provider value={{ thread: renderMention }}>
+          <DocumentView {...docProps} />
+        </DocumentInteractionsContext.Provider>
+      </ThreadMention.Provider>,
+    );
+    expect(
+      container.querySelector("[data-testid='interaction-mention']")
+        ?.textContent,
+    ).toBe("interaction:thr_demo");
+
+    // Switching interactions.thread off and back on must not throw a hook-order error.
+    rerender(
+      <ThreadMention.Provider value={renderFallback}>
+        <DocumentInteractionsContext.Provider value={{}}>
+          <DocumentView {...docProps} />
+        </DocumentInteractionsContext.Provider>
+      </ThreadMention.Provider>,
+    );
+    expect(
+      container.querySelector("[data-testid='fallback-mention']")?.textContent,
+    ).toBe("fallback:thr_demo");
+
+    rerender(
+      <ThreadMention.Provider value={renderFallback}>
+        <DocumentInteractionsContext.Provider value={{ thread: renderMention }}>
+          <DocumentView {...docProps} />
+        </DocumentInteractionsContext.Provider>
+      </ThreadMention.Provider>,
+    );
+    expect(
+      container.querySelector("[data-testid='interaction-mention']")
+        ?.textContent,
+    ).toBe("interaction:thr_demo");
   });
 });

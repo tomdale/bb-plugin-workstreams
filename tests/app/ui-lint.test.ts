@@ -24,9 +24,13 @@
  *     literal `›` characters used as disclosure arrows inside `<summary>`, and
  *     no `transition-transform` paired with `rotate-90` (Tailwind v4 compiles
  *     `rotate-90` to CSS `rotate`, not `transform`).
+ * 12. No conditional, looped, or post-return React hook calls in `src/app/`,
+ *     unless explicitly annotated with `react-hooks/rules-of-hooks` for
+ *     lifetime-constant host/mount branches.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(__dirname, "../..");
@@ -301,6 +305,141 @@ function lintDisclosureChevrons(
   return findings;
 }
 
+function hookNameOf(node: ts.Node): string | null {
+  if (!ts.isCallExpression(node)) return null;
+  let name: string | null = null;
+  if (ts.isIdentifier(node.expression)) {
+    name = node.expression.text;
+  } else if (
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "React"
+  ) {
+    name = node.expression.name.text;
+  }
+  return name && /^(?:experimental_)?use[A-Z]/.test(name) ? name : null;
+}
+
+/**
+ * Flags React hook calls inside branches, loops, short-circuit right-hand
+ * operands (`&&`, `||`, `??`), catch clauses, or after an early `return` in
+ * the same function body.
+ */
+function lintConditionalHooks(file: string, rawSource: string): LintFinding[] {
+  const lines = rawSource.split("\n");
+  const sf = ts.createSourceFile(
+    file,
+    rawSource,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const findings: LintFinding[] = [];
+
+  const isSuppressed = (lineNum: number) =>
+    /react-hooks\/rules-of-hooks/.test(lines[lineNum - 1] ?? "") ||
+    /react-hooks\/rules-of-hooks/.test(lines[lineNum - 2] ?? "");
+
+  const mayReturn = (stmt: ts.Node): boolean => {
+    let found = false;
+    const walkStmt = (node: ts.Node) => {
+      if (found) return;
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+      if (ts.isReturnStatement(node)) {
+        found = true;
+        return;
+      }
+      ts.forEachChild(node, walkStmt);
+    };
+    walkStmt(stmt);
+    return found;
+  };
+
+  const visitBlock = (
+    statements: ts.NodeArray<ts.Statement>,
+    inBranch: boolean,
+    afterReturn: boolean,
+  ) => {
+    let sawReturn = afterReturn;
+    for (const stmt of statements) {
+      visit(stmt, inBranch, sawReturn);
+      if (mayReturn(stmt)) sawReturn = true;
+    }
+  };
+
+  const visit = (node: ts.Node, inBranch: boolean, afterReturn: boolean) => {
+    if (ts.isFunctionLike(node)) {
+      const body =
+        "body" in node ? (node.body as ts.ConciseBody | undefined) : undefined;
+      if (body) {
+        if (ts.isBlock(body)) visitBlock(body.statements, false, false);
+        else visit(body, false, false);
+      }
+      return;
+    }
+
+    const hook = hookNameOf(node);
+    if (hook && (inBranch || afterReturn)) {
+      const lineNum =
+        sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      if (!isSuppressed(lineNum)) {
+        findings.push({
+          file,
+          line: lineNum,
+          rule: inBranch
+            ? "conditional or looped React hook call (call hooks unconditionally at top level)"
+            : "React hook called after an early return (call hooks before returning)",
+          snippet: node.getText(sf).slice(0, 60),
+        });
+      }
+    }
+
+    if (ts.isIfStatement(node)) {
+      visit(node.expression, inBranch, afterReturn);
+      visit(node.thenStatement, true, afterReturn);
+      if (node.elseStatement) visit(node.elseStatement, true, afterReturn);
+      return;
+    }
+    if (ts.isConditionalExpression(node)) {
+      visit(node.condition, inBranch, afterReturn);
+      visit(node.whenTrue, true, afterReturn);
+      visit(node.whenFalse, true, afterReturn);
+      return;
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+    ) {
+      visit(node.left, inBranch, afterReturn);
+      visit(node.right, true, afterReturn);
+      return;
+    }
+    if (
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      ts.isSwitchStatement(node) ||
+      ts.isCatchClause(node)
+    ) {
+      ts.forEachChild(node, (child) => visit(child, true, afterReturn));
+      return;
+    }
+    if (ts.isBlock(node)) {
+      visitBlock(node.statements, inBranch, afterReturn);
+      return;
+    }
+
+    ts.forEachChild(node, (child) => visit(child, inBranch, afterReturn));
+  };
+
+  visit(sf, false, false);
+  return findings;
+}
+
 function formatFinding(f: LintFinding): string {
   return `${f.file}:${f.line} ${f.rule}: ${f.snippet}`;
 }
@@ -342,6 +481,19 @@ describe("BB UI and DOM safety lint", () => {
     for (const full of walk(APP_ROOT, /\.tsx$/)) {
       findings.push(
         ...lintDisclosureChevrons(
+          relative(ROOT, full),
+          readFileSync(full, "utf8"),
+        ),
+      );
+    }
+    expect(findings.map(formatFinding)).toEqual([]);
+  });
+
+  it("forbids conditional, looped, or post-return React hook calls across src/app", () => {
+    const findings: LintFinding[] = [];
+    for (const full of walk(APP_ROOT, /\.tsx?$/)) {
+      findings.push(
+        ...lintConditionalHooks(
           relative(ROOT, full),
           readFileSync(full, "utf8"),
         ),
@@ -407,6 +559,28 @@ describe("BB UI and DOM safety lint", () => {
       "2:raw text `›` disclosure arrow in <summary> (use DisclosureChevron)",
       "3:transition-transform paired with rotate-90 (use transition-[color,rotate] / DisclosureChevron)",
     ]);
+
+    const hooks = lintConditionalHooks(
+      "src/app/Example.tsx",
+      [
+        "function Bad({ a, b, list }: { a: boolean; b?: string; list: string[] }) {",
+        "  const x = a && useDebugMode('inspect');",
+        "  const y = b ?? useContext(Ctx);",
+        "  const z = a ? useMemo(() => 1, []) : 0;",
+        "  for (const item of list) useState(item);",
+        "  if (!a) return null;",
+        "  useEffect(() => {}, []);",
+        "  return <div>{x}{y}{z}</div>;",
+        "}",
+      ].join("\n"),
+    );
+    expect(hooks.map((f) => `${f.line}:${f.snippet}`)).toEqual([
+      "2:useDebugMode('inspect')",
+      "3:useContext(Ctx)",
+      "4:useMemo(() => 1, [])",
+      "5:useState(item)",
+      "7:useEffect(() => {}, [])",
+    ]);
   });
 
   it("allows compliant controls, arrow-function props, iframes, and PopoverAnchor", () => {
@@ -426,6 +600,22 @@ describe("BB UI and DOM safety lint", () => {
       lintGlobalSafety(
         "src/app/Example.tsx",
         'const x = confirmDialog(); console.warn("ok");',
+      ),
+    ).toEqual([]);
+    expect(
+      lintConditionalHooks(
+        "src/app/Example.tsx",
+        [
+          "function Good({ ok }: { ok: boolean }) {",
+          "  const store = useContext(Ctx);",
+          "  if (!store) throw new Error('missing');",
+          "  const flag = useDebugMode('inspect');",
+          "  if (ok)",
+          "    // eslint-disable-next-line react-hooks/rules-of-hooks",
+          "    experimental_useThread('t1');",
+          "  return ok && flag ? <div /> : null;",
+          "}",
+        ].join("\n"),
       ),
     ).toEqual([]);
   });

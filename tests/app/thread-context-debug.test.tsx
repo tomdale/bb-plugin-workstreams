@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import type { ExperimentalInfoSectionProps } from "@get-bb/plugin-sdk/app";
+import type {
+  ExperimentalInfoSectionProps,
+  ExperimentalThreadContextCardProps,
+} from "@get-bb/plugin-sdk/app";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import {
   act,
@@ -14,6 +17,7 @@ import {
   ThreadContextDebugSection,
   ThreadInfoDebugSection,
 } from "../../src/app/debug/ThreadContextDebug.tsx";
+import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { mergePrefs, parsePrefs, type Prefs } from "../../src/domain/prefs.ts";
 import { entry, trace } from "./activity-fixtures.ts";
 
@@ -680,4 +684,72 @@ it("shows Up Next priority score diagnostics and expandable 8-signal breakdown",
   expect(
     within(section).getByRole("button", { name: "Signals trace" }),
   ).toBeTruthy();
+});
+
+it("does not crash when upNextSignals arrives before analysis on an open thread", async () => {
+  const now = Date.now();
+  const signals = {
+    t1: {
+      probs: {
+        reviewingOthersWork: 1,
+        replyOwedToPerson: 0.2,
+        undeliveredHandoff: 0,
+        activelyBroken: 0,
+        quickActionRemaining: 0.96,
+        midTaskUnblock: 0,
+        alreadyCompleted: 0,
+        exploratoryOrIterative: 0,
+      },
+      revision: now - 5_000,
+      at: now - 4_000,
+      model: "openai/gpt-6-luna-decisions",
+      traceId: "tr_sig_first",
+    },
+  };
+  let currentState: Record<string, unknown> = {
+    analysis: {},
+    upNextSignals: signals,
+    tree: stateWith("t1").tree,
+  };
+
+  function Harness(props: ExperimentalThreadContextCardProps) {
+    return (
+      <>
+        <ServerStateRealtime />
+        <ThreadContextDebugSection {...props} />
+      </>
+    );
+  }
+
+  const slot = renderSlot(
+    { component: Harness },
+    { threadId: "t1", projectId: "proj_1", environment: null },
+    {
+      settings: {},
+      rpc: {
+        prefs: () => ({ prefs: debugPrefs(true) }),
+        state: () => currentState,
+        threadActivity: () => ({ entries: [], traces: [] }),
+      } as never,
+    },
+  );
+
+  // First render after signals arrive: Signals trace is shown while analysis is still absent.
+  await waitFor(() => {
+    expect(slot.getByRole("button", { name: "Signals trace" })).toBeTruthy();
+  });
+  expect(slot.queryByRole("button", { name: "Debug thread" })).toBeNull();
+
+  // Turn-end analysis arrives next; hooks must stay in the same order without throwing.
+  currentState = {
+    ...stateWith("t1", { traceId: "tr_turn_end" }),
+    upNextSignals: signals,
+  };
+  await slot.behavior.emitRealtime("changed", {});
+
+  await waitFor(() => {
+    expect(slot.getByRole("button", { name: "Inspect trace" })).toBeTruthy();
+    expect(slot.getByRole("button", { name: "Debug thread" })).toBeTruthy();
+  });
+  expect(slot.getByRole("button", { name: "Signals trace" })).toBeTruthy();
 });

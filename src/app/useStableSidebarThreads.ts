@@ -299,7 +299,10 @@ export function useSidebarThreadsSelector<T>(
     return { store, wide, source };
   });
   const store = selection.store;
+  // `selection.wide` is fixed on mount by `useState`, so hook order is stable
+  // for this component instance's lifetime.
   if (selection.wide)
+    // eslint-disable-next-line react-hooks/rules-of-hooks
     useSidebarThreadsSource(store, selection.source!, options);
   const selectorRef = useRef(selector);
   selectorRef.current = selector;
