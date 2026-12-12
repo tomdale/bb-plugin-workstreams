@@ -2049,24 +2049,28 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
-/* Enhanced response KeyValueList override: hang 15px medium muted labels in the 8rem
-   left margin and draw row dividers from the spine onward. */
-[data-ws-enhanced-response] .ws-kv {
+/* Enhanced response top-level Rows KeyValueList override: hang 15px medium
+   muted labels in the 8rem left margin and draw row dividers from the spine
+   onward. Scoped to [data-doc-rows] so collapsed [data-doc-discussion] specs
+   keep an aligned two-column layout inside the disclosure body. */
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv {
   grid-template-columns: var(--ws-enhanced-margin) minmax(0, 1fr);
   column-gap: var(--ws-enhanced-gap);
 }
-[data-ws-enhanced-response] .ws-kv-row {
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv-row {
   position: relative;
   align-items: baseline;
   padding-block: var(--ws-space-2-5);
 }
 [data-ws-enhanced-response]
+  [data-doc-rows]
   .ws-kv[data-divided="true"]
   .ws-kv-row
   + .ws-kv-row {
   border-top: 0;
 }
 [data-ws-enhanced-response]
+  [data-doc-rows]
   .ws-kv[data-divided="true"]
   .ws-kv-row
   + .ws-kv-row::before {
@@ -2078,8 +2082,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   height: 1px;
   background: color-mix(in oklab, var(--border) 60%, transparent);
 }
-[data-ws-enhanced-response] .ws-kv-label,
-[data-ws-enhanced-response] .ws-kv[data-label-align="end"] .ws-kv-label {
+[data-ws-enhanced-response] [data-doc-rows] .ws-kv-label,
+[data-ws-enhanced-response]
+  [data-doc-rows]
+  .ws-kv[data-label-align="end"]
+  .ws-kv-label {
   max-width: none;
   padding-inline-start: 0;
   font-size: var(--ws-t-h2-size);
@@ -2092,6 +2099,34 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   text-wrap: balance;
   overflow-wrap: normal;
   word-break: normal;
+}
+/* Structured key/value specs inside a collapsed discussion disclosure. */
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv {
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv-row {
+  align-items: baseline;
+  padding-block: var(--ws-space-2);
+}
+[data-ws-enhanced-response]
+  [data-doc-discussion]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top-color: color-mix(in oklab, var(--border) 60%, transparent);
+}
+[data-ws-enhanced-response] [data-doc-discussion] .ws-kv-label {
+  font-weight: var(--ws-w-medium);
+  white-space: normal;
+  text-wrap: balance;
+}
+/* Interactive decision options inside an enhanced response. */
+[data-ws-enhanced-response] .ws-enhanced-decision-option:hover {
+  background: var(--ws-enhanced-row-hover);
+}
+[data-ws-enhanced-response] .ws-enhanced-decision-option[data-selected] {
+  background: var(--ws-accent-surface, var(--ws-enhanced-row-hover));
 }
 [data-ws-post-turn][data-ws-has-enhanced-response] {
   container-type: inline-size;
@@ -2155,20 +2190,27 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   .ws-enhanced-review-head {
     margin-bottom: 0;
   }
-  [data-ws-enhanced-response] .ws-kv {
+  [data-ws-enhanced-response] [data-doc-rows] .ws-kv {
     grid-template-columns: minmax(0, 1fr);
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   }
   [data-ws-enhanced-response]
+    [data-doc-rows]
     .ws-kv[data-divided="true"]
     .ws-kv-row
     + .ws-kv-row::before {
     left: 0;
   }
-  [data-ws-enhanced-response] .ws-kv-label,
-  [data-ws-enhanced-response] .ws-kv[data-label-align="end"] .ws-kv-label {
+  [data-ws-enhanced-response] [data-doc-rows] .ws-kv-label,
+  [data-ws-enhanced-response]
+    [data-doc-rows]
+    .ws-kv[data-label-align="end"]
+    .ws-kv-label {
     text-align: start;
     text-wrap: pretty;
+  }
+  [data-ws-enhanced-response] [data-doc-discussion] .ws-kv {
+    grid-template-columns: minmax(0, 1fr);
   }
   .ws-enhanced-gutter-list {
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);

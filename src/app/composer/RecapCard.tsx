@@ -83,6 +83,7 @@ import { CommitScopeProvider, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import {
   THREAD_COMMIT_TAB,
   openCommitTab,
+  useRegisterThreadComposer,
   useRegisterThreadPanel,
 } from "../commit/panel.ts";
 import { usePortalScopeProps } from "@/lib/portal-scope";
@@ -2046,6 +2047,8 @@ export function RecapCard() {
       Boolean(markerRef.current?.closest("[data-inline-message-editor-frame]")),
     );
   }, []);
+
+  useRegisterThreadComposer(threadId, composer, !inlineEditor);
 
   useEffect(() => {
     if (!threadId || inlineEditor) return;

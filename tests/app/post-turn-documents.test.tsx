@@ -8,7 +8,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import {
+  installTestPluginRuntime,
+  renderSlot,
+} from "@get-bb/plugin-sdk/testing/app";
+import type {
+  ComposerDraftReplacement,
+  ComposerDraftSnapshot,
+  PluginComposerApi,
+} from "@get-bb/plugin-sdk/app";
 import { FixedClock } from "../../src/app/clock.ts";
 import {
   DocumentInteractionsContext,
@@ -18,7 +26,12 @@ import {
   formatDocumentExactTime,
 } from "../../src/app/postTurn/DocumentView.tsx";
 import { PostTurnDocuments } from "../../src/app/postTurn/PostTurnDocuments.tsx";
-import { useRegisterThreadPanel } from "../../src/app/commit/panel.ts";
+import {
+  applyDecisionDraft,
+  draftThreadComposerReply,
+  useRegisterThreadComposer,
+  useRegisterThreadPanel,
+} from "../../src/app/commit/panel.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
 import { documentText } from "../../src/domain/postTurn/document.ts";
 import {
@@ -3756,5 +3769,217 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       container.querySelector("[data-testid='interaction-mention']")
         ?.textContent,
     ).toBe("interaction:thr_demo");
+  });
+
+  it("applyDecisionDraft writes, replaces in place while rebasing mentions, and never overwrites unrelated user text", () => {
+    const empty: ComposerDraftSnapshot = {
+      text: "",
+      mentions: [],
+      attachments: [],
+    };
+    expect(applyDecisionDraft(empty, "Use 15m wait.", null)).toEqual({
+      text: "Use 15m wait.",
+      mentions: [],
+    });
+
+    // Appends without overwriting unrelated text or mentions.
+    const existingMention = {
+      kind: "thread" as const,
+      threadId: "thr_ref",
+      from: 4,
+      to: 12,
+      label: "@thr_ref",
+    };
+    const withUserText: ComposerDraftSnapshot = {
+      text: "See @thr_ref too.",
+      mentions: [existingMention],
+      attachments: [],
+    };
+    const appended = applyDecisionDraft(withUserText, "Use 15m wait.", null);
+    expect(appended).toEqual({
+      text: "See @thr_ref too.\n\nUse 15m wait.",
+      mentions: [existingMention],
+    });
+
+    // Replaces previous drafted text in place and rebases any mention after it.
+    const trailingMention = {
+      kind: "thread" as const,
+      threadId: "thr_after",
+      from: 24,
+      to: 34,
+      label: "@thr_after",
+    };
+    const withTrailing: ComposerDraftSnapshot = {
+      text: "Note.\n\nUse 15m wait.\n\ncc @thr_after",
+      mentions: [trailingMention],
+      attachments: [],
+    };
+    const replaced = applyDecisionDraft(
+      withTrailing,
+      "Always jump straight to #1.",
+      "Use 15m wait.",
+    );
+    const delta = "Always jump straight to #1.".length - "Use 15m wait.".length;
+    expect(replaced).toEqual({
+      text: "Note.\n\nAlways jump straight to #1.\n\ncc @thr_after",
+      mentions: [
+        {
+          ...trailingMention,
+          from: trailingMention.from + delta,
+          to: trailingMention.to + delta,
+        },
+      ],
+    });
+  });
+
+  it("renders DecisionsModule with neutral RadioGroup, drafts via thread composer bridge, and renders discussion.items", () => {
+    installTestPluginRuntime();
+    let draft: ComposerDraftSnapshot = {
+      text: "Keep mobile layout in mind.",
+      mentions: [],
+      attachments: [],
+    };
+    const submitSpy = vi.fn();
+    const fakeComposer = {
+      replace: vi.fn(
+        (
+          next:
+            | ComposerDraftReplacement
+            | ((current: ComposerDraftSnapshot) => ComposerDraftReplacement),
+        ) => {
+          const updated = typeof next === "function" ? next(draft) : next;
+          draft = {
+            text: updated.text,
+            mentions: updated.mentions,
+            attachments: updated.attachments ?? draft.attachments,
+          };
+        },
+      ),
+      submit: submitSpy,
+    } as unknown as PluginComposerApi;
+
+    function BridgeRegistrar({
+      threadId,
+      enabled = true,
+    }: {
+      threadId: string;
+      enabled?: boolean;
+    }) {
+      useRegisterThreadComposer(threadId, fakeComposer, enabled);
+      return null;
+    }
+
+    const proposalBrief = {
+      version: 2 as const,
+      kind: "brief" as const,
+      verdict: { label: "Proposal", headline: "Protect waiting reviews" },
+      modules: [
+        {
+          type: "decisions" as const,
+          title: "Confirm before coding",
+          intro: "Choose your defaults below.",
+          items: [
+            {
+              prompt: "Wait window",
+              options: [
+                {
+                  label: "Wait 15 min",
+                  description: "Keeps urgent work uninterrupted.",
+                  recommended: true,
+                  replyText: "Use the 15-minute wait window.",
+                },
+                {
+                  label: "Immediate #1",
+                  replyText: "Place waiting reviews at #1 immediately.",
+                },
+              ],
+            },
+            {
+              prompt: "Recency rule",
+              options: [
+                {
+                  label: "Overdue wins",
+                  recommended: true,
+                  replyText: "Let overdue reviews beat recency.",
+                },
+                {
+                  label: "Recency wins",
+                  replyText: "Let recency always win.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "discussion" as const,
+          title: "Thresholds and fields",
+          items: [
+            {
+              label: "Slot floor",
+              text: ["Uses ", { code: "Math.min(2, Math.floor(shown / 2))" }],
+              detail: "Keeps up to two rows visible.",
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <>
+        <BridgeRegistrar threadId="thr_dec" />
+        <DocumentInteractionsContext.Provider
+          value={{
+            draftReply: (next, prev) =>
+              draftThreadComposerReply("thr_dec", next, prev),
+          }}
+        >
+          <DocumentView
+            document={proposalBrief}
+            workstream={null}
+            copy={{ label: "Copy", icon: null }}
+          />
+        </DocumentInteractionsContext.Provider>
+      </>,
+    );
+
+    // Mount must not mutate the user's composer draft.
+    expect(draft.text).toBe("Keep mobile layout in mind.");
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    // Discussion disclosure renders structured KeyValueList items.
+    const discussion = container.querySelector("[data-doc-discussion]");
+    expect(discussion).not.toBeNull();
+    expect(discussion?.querySelector("[data-ws-kv]")).not.toBeNull();
+    expect(discussion?.textContent).toContain("Slot floor");
+    expect(discussion?.textContent).toContain("Keeps up to two rows visible.");
+
+    // DecisionsModule sits inside ws-enhanced-gutter-section with RadioGroup radios.
+    const decisionsEl = container.querySelector("[data-doc-decisions]");
+    expect(decisionsEl?.className).toContain("ws-enhanced-gutter-section");
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(4);
+
+    // Selecting item 1 option 1 appends without overwriting user text and never submits.
+    fireEvent.click(radios[0]!);
+    expect(draft.text).toBe(
+      "Keep mobile layout in mind.\n\nUse the 15-minute wait window.",
+    );
+    expect(submitSpy).not.toHaveBeenCalled();
+    expect(
+      container.querySelector("[data-doc-decisions-status]")?.textContent,
+    ).toBe("Added to reply draft");
+
+    // Selecting item 2 option 2 updates the drafted block in place.
+    fireEvent.click(radios[3]!);
+    expect(draft.text).toBe(
+      "Keep mobile layout in mind.\n\nUse the 15-minute wait window.\nLet recency always win.",
+    );
+
+    // Switching item 1 to option 2 replaces only the drafted block, keeping prefix intact.
+    fireEvent.click(radios[1]!);
+    expect(draft.text).toBe(
+      "Keep mobile layout in mind.\n\nPlace waiting reviews at #1 immediately.\nLet recency always win.",
+    );
+    expect(submitSpy).not.toHaveBeenCalled();
   });
 });

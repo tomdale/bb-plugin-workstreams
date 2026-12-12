@@ -111,6 +111,7 @@ import { CHIP_CLASS } from "../recap/marks.tsx";
 import { CommitScopeProvider, Sha, type CommitOpener } from "../recap/Sha.tsx";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import {
+  draftThreadComposerReply,
   openThreadCommitTab,
   openThreadFilePreview,
   openThreadUrl,
@@ -857,6 +858,10 @@ function DocumentPanel({
       copyCode: (code: string) => <CodeCopyButton code={code} />,
       imageSrc: (file: string) =>
         enhancedResponseImageUrl(item.messageId, file),
+      draftReply: threadId
+        ? (nextDraft: string, previousDraft: string | null) =>
+            draftThreadComposerReply(threadId, nextDraft, previousDraft)
+        : undefined,
     }),
     [
       canHydrateCommits,

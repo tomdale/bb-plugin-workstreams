@@ -320,7 +320,22 @@ function visitModuleShas(
       break;
     case "discussion":
       visitRichTextShas(mod.title, out, seen);
-      for (const p of mod.paragraphs) visitRichTextShas(p, out, seen);
+      for (const p of mod.paragraphs ?? []) visitRichTextShas(p, out, seen);
+      for (const row of mod.items ?? []) {
+        visitRichTextShas(row.label, out, seen);
+        visitRichTextShas(row.text, out, seen);
+        visitRichTextShas(row.detail, out, seen);
+      }
+      break;
+    case "decisions":
+      visitRichTextShas(mod.title, out, seen);
+      visitRichTextShas(mod.intro, out, seen);
+      for (const item of mod.items) {
+        visitRichTextShas(item.prompt, out, seen);
+        for (const opt of item.options) {
+          visitRichTextShas(opt.description, out, seen);
+        }
+      }
       break;
     case "links":
       for (const item of mod.items) {
@@ -712,7 +727,22 @@ function visitModuleCommitRefs(
       break;
     case "discussion":
       visitRichTextCommitRefs(mod.title, out);
-      for (const p of mod.paragraphs) visitRichTextCommitRefs(p, out);
+      for (const p of mod.paragraphs ?? []) visitRichTextCommitRefs(p, out);
+      for (const row of mod.items ?? []) {
+        visitRichTextCommitRefs(row.label, out);
+        visitRichTextCommitRefs(row.text, out);
+        visitRichTextCommitRefs(row.detail, out);
+      }
+      break;
+    case "decisions":
+      visitRichTextCommitRefs(mod.title, out);
+      visitRichTextCommitRefs(mod.intro, out);
+      for (const item of mod.items) {
+        visitRichTextCommitRefs(item.prompt, out);
+        for (const opt of item.options) {
+          visitRichTextCommitRefs(opt.description, out);
+        }
+      }
       break;
     case "links":
       for (const item of mod.items) {

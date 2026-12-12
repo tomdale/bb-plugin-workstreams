@@ -16,8 +16,11 @@ import {
   experimental_useAppPanel,
   useBbNavigate,
   type BbNavigate,
+  type ComposerDraftReplacement,
+  type ComposerDraftSnapshot,
   type ExperimentalFilePreviewOptions,
   type ExperimentalPanelController,
+  type PluginComposerApi,
 } from "@get-bb/plugin-sdk/app";
 
 export const THREAD_COMMIT_TAB = {
@@ -34,6 +37,7 @@ export const HOME_COMMIT_TAB = {
 
 const threadPanels = new Map<string, Set<ExperimentalPanelController>>();
 const threadNavigates = new Map<string, Set<BbNavigate>>();
+const threadComposers = new Map<string, Set<PluginComposerApi>>();
 
 /**
  * Registers the current thread surface's side-panel controller and navigator
@@ -128,6 +132,104 @@ export function openThreadFilePreview(
   for (const navigate of registered) {
     if (navigate.experimental_openFilePreview(options)) {
       return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Registers the thread's primary follow-up composer for `experimental_appOverlay`
+ * callers (such as `DecisionsModule` inside an enhanced response). Inline
+ * message editors pass `enabled = false` so they never hijack the thread draft.
+ */
+export function useRegisterThreadComposer(
+  threadId: string | null,
+  composer: PluginComposerApi,
+  enabled = true,
+): void {
+  useEffect(() => {
+    if (!threadId || !enabled) return;
+    let composers = threadComposers.get(threadId);
+    if (!composers) {
+      composers = new Set();
+      threadComposers.set(threadId, composers);
+    }
+    composers.add(composer);
+    return () => {
+      composers.delete(composer);
+      if (composers.size === 0) threadComposers.delete(threadId);
+    };
+  }, [threadId, composer, enabled]);
+}
+
+/**
+ * Pure draft transform for `DecisionsModule`: replaces `previousDraft` in place
+ * when still present in the composer (rebasing any mentions after it), writes
+ * directly into an empty composer, or appends on a new paragraph without
+ * overwriting unrelated text the user already typed. Omitting `attachments`
+ * preserves uploaded attachments.
+ */
+export function applyDecisionDraft(
+  current: ComposerDraftSnapshot,
+  nextDraft: string,
+  previousDraft: string | null,
+): ComposerDraftReplacement {
+  if (!nextDraft.trim()) return current;
+  if (previousDraft) {
+    const idx = current.text.lastIndexOf(previousDraft);
+    if (idx >= 0) {
+      const end = idx + previousDraft.length;
+      const overlapsMention = current.mentions.some(
+        (m) => m.from < end && m.to > idx,
+      );
+      if (!overlapsMention) {
+        const delta = nextDraft.length - previousDraft.length;
+        return {
+          text: `${current.text.slice(0, idx)}${nextDraft}${current.text.slice(end)}`,
+          mentions: current.mentions.map((m) =>
+            m.from >= end
+              ? { ...m, from: m.from + delta, to: m.to + delta }
+              : m,
+          ),
+        };
+      }
+    }
+  }
+  if (current.text.trim() === "" && current.mentions.length === 0) {
+    return { text: nextDraft, mentions: current.mentions };
+  }
+  const sep = current.text.endsWith("\n\n")
+    ? ""
+    : current.text.endsWith("\n")
+      ? "\n"
+      : "\n\n";
+  return {
+    text: `${current.text}${sep}${nextDraft}`,
+    mentions: current.mentions,
+  };
+}
+
+/**
+ * Drafts a reply into the thread's registered follow-up composer without
+ * sending or overwriting unrelated user text. Returns true when a registered
+ * composer accepted the update.
+ */
+export function draftThreadComposerReply(
+  threadId: string | null,
+  nextDraft: string,
+  previousDraft: string | null,
+): boolean {
+  if (!threadId || !nextDraft.trim()) return false;
+  const registered = threadComposers.get(threadId);
+  if (!registered) return false;
+  for (const composer of registered) {
+    try {
+      composer.replace((current) =>
+        applyDecisionDraft(current, nextDraft, previousDraft),
+      );
+      return true;
+    } catch {
+      // Skip unavailable or unmounted composer handles and try any remaining one.
     }
   }
   return false;

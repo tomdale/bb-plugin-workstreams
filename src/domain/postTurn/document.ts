@@ -136,6 +136,15 @@ export const ENHANCED_RESPONSE_LIMITS = {
   reviewItemText: 600,
   discussionParagraphs: 8,
   discussionParagraph: 1_800,
+  discussionItems: 12,
+  decisionTitle: 120,
+  decisionIntro: 500,
+  decisionItems: 3,
+  decisionOptions: 3,
+  decisionPrompt: 240,
+  decisionOptionLabel: 140,
+  decisionOptionDescription: 500,
+  decisionReplyText: 500,
   links: 12,
   images: 6,
   imageCaption: 120,
@@ -572,6 +581,20 @@ const slackMessageItem = z.strictObject({
 });
 export type SlackMessageItem = z.infer<typeof slackMessageItem>;
 
+const decisionOptionSchema = z.strictObject({
+  label: z.string().min(1),
+  description: richText.optional(),
+  recommended: z.boolean().optional(),
+  replyText: z.string().min(1),
+});
+export type DecisionOption = z.infer<typeof decisionOptionSchema>;
+
+const decisionItemSchema = z.strictObject({
+  prompt: richText,
+  options: z.array(decisionOptionSchema).min(2),
+});
+export type DecisionItem = z.infer<typeof decisionItemSchema>;
+
 const proseBlockSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("paragraph"),
@@ -631,7 +654,14 @@ const enhancedResponseModuleSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("discussion"),
     title: richText.optional(),
-    paragraphs: z.array(richText).min(1),
+    paragraphs: z.array(richText).min(1).optional(),
+    items: z.array(rowItem).min(1).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("decisions"),
+    title: richText.optional(),
+    intro: richText.optional(),
+    items: z.array(decisionItemSchema).min(1),
   }),
   z.strictObject({
     type: z.literal("links"),
@@ -677,6 +707,10 @@ export type EnhancedResponseModule = z.infer<
 export type ProseEnhancedResponseModule = Extract<
   EnhancedResponseModule,
   { type: "prose" }
+>;
+export type DecisionsEnhancedResponseModule = Extract<
+  EnhancedResponseModule,
+  { type: "decisions" }
 >;
 export type SlackEnhancedResponseModule = Extract<
   EnhancedResponseModule,
@@ -1785,19 +1819,104 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           break;
         case "discussion":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
+          if (!mod.paragraphs && !mod.items) {
+            add(at, "Discussion requires paragraphs or items.");
+          }
+          if (mod.paragraphs) {
+            bounded(
+              mod.paragraphs.length,
+              ENHANCED_RESPONSE_LIMITS.discussionParagraphs,
+              `${at}.paragraphs`,
+              "paragraphs",
+            );
+            mod.paragraphs.forEach((paragraph, j) =>
+              text(
+                paragraph,
+                `${at}.paragraphs[${j}]`,
+                ENHANCED_RESPONSE_LIMITS.discussionParagraph,
+              ),
+            );
+          }
+          if (mod.items) {
+            bounded(
+              mod.items.length,
+              ENHANCED_RESPONSE_LIMITS.discussionItems,
+              `${at}.items`,
+              "rows",
+            );
+            mod.items.forEach((row, j) => {
+              const where = `${at}.items[${j}]`;
+              text(
+                row.label,
+                `${where}.label`,
+                ENHANCED_RESPONSE_LIMITS.rowLabel,
+              );
+              text(row.text, `${where}.text`, ENHANCED_RESPONSE_LIMITS.rowText);
+              optional(
+                row.detail,
+                `${where}.detail`,
+                ENHANCED_RESPONSE_LIMITS.rowDetail,
+              );
+            });
+          }
+          break;
+        case "decisions":
+          optional(
+            mod.title,
+            `${at}.title`,
+            ENHANCED_RESPONSE_LIMITS.decisionTitle,
+          );
+          optional(
+            mod.intro,
+            `${at}.intro`,
+            ENHANCED_RESPONSE_LIMITS.decisionIntro,
+          );
           bounded(
-            mod.paragraphs.length,
-            ENHANCED_RESPONSE_LIMITS.discussionParagraphs,
-            `${at}.paragraphs`,
-            "paragraphs",
+            mod.items.length,
+            ENHANCED_RESPONSE_LIMITS.decisionItems,
+            `${at}.items`,
+            "decisions",
           );
-          mod.paragraphs.forEach((paragraph, j) =>
+          mod.items.forEach((item, j) => {
+            const itemPath = `${at}.items[${j}]`;
             text(
-              paragraph,
-              `${at}.paragraphs[${j}]`,
-              ENHANCED_RESPONSE_LIMITS.discussionParagraph,
-            ),
-          );
+              item.prompt,
+              `${itemPath}.prompt`,
+              ENHANCED_RESPONSE_LIMITS.decisionPrompt,
+            );
+            bounded(
+              item.options.length,
+              ENHANCED_RESPONSE_LIMITS.decisionOptions,
+              `${itemPath}.options`,
+              "options",
+            );
+            let recommended = 0;
+            item.options.forEach((opt, k) => {
+              const optPath = `${itemPath}.options[${k}]`;
+              if (opt.recommended) recommended++;
+              checkPlainLabel(
+                opt.label,
+                `${optPath}.label`,
+                ENHANCED_RESPONSE_LIMITS.decisionOptionLabel,
+              );
+              optional(
+                opt.description,
+                `${optPath}.description`,
+                ENHANCED_RESPONSE_LIMITS.decisionOptionDescription,
+              );
+              text(
+                opt.replyText,
+                `${optPath}.replyText`,
+                ENHANCED_RESPONSE_LIMITS.decisionReplyText,
+              );
+            });
+            if (recommended > 1) {
+              add(
+                `${itemPath}.options`,
+                "Mark at most one option as recommended.",
+              );
+            }
+          });
           break;
         case "links":
           optional(mod.title, `${at}.title`, DOCUMENT_LIMITS.title);
@@ -2598,12 +2717,48 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
         break;
       }
       case "discussion": {
-        const lines = [
+        const blocks: string[] = [
           mod.title ? richMarkdown(mod.title) : "Discussion",
-          "",
-          ...mod.paragraphs.map((p) => richMarkdown(p)),
         ];
-        out.push(lines.join("\n\n"));
+        if (mod.paragraphs?.length) {
+          blocks.push(...mod.paragraphs.map((p) => richMarkdown(p)));
+        }
+        if (mod.items?.length) {
+          blocks.push(
+            mod.items
+              .map(
+                (row) =>
+                  `- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
+                    row.detail ? `\n  ${richMarkdown(row.detail)}` : ""
+                  }`,
+              )
+              .join("\n"),
+          );
+        }
+        out.push(blocks.join("\n\n"));
+        break;
+      }
+      case "decisions": {
+        const blocks: string[] = [
+          mod.title ? richMarkdown(mod.title) : "Decisions",
+        ];
+        if (mod.intro) blocks.push(richMarkdown(mod.intro));
+        const itemLines = mod.items.map((item, idx) => {
+          const heading =
+            mod.items.length > 1
+              ? `${idx + 1}. ${richMarkdown(item.prompt)}`
+              : richMarkdown(item.prompt);
+          const optLines = item.options.map((opt) => {
+            const rec = opt.recommended ? " (recommended)" : "";
+            const desc = opt.description
+              ? `: ${richMarkdown(opt.description)}`
+              : "";
+            return `   - ${opt.label}${rec}${desc}`;
+          });
+          return [heading, ...optLines].join("\n");
+        });
+        blocks.push(itemLines.join("\n\n"));
+        out.push(blocks.join("\n\n"));
         break;
       }
       case "links": {
@@ -2798,7 +2953,10 @@ function enhancedResponseItemCount(document: EnhancedResponseDocument): number {
         count += mod.rows.length;
         break;
       case "discussion":
-        count += mod.paragraphs.length;
+        count += (mod.paragraphs?.length ?? 0) + (mod.items?.length ?? 0);
+        break;
+      case "decisions":
+        count += mod.items.length;
         break;
       case "slack":
         count += mod.messages.length;

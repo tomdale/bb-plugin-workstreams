@@ -1852,4 +1852,228 @@ describe("checkEnhancedResponseCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates decisions modules, enforces bounds, and includes them in documentText and completeness checks", () => {
+    const brief: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Proposal",
+        headline: "Protected slots keep waiting reviews visible",
+      },
+      modules: [
+        {
+          type: "decisions",
+          title: "Confirm before coding",
+          intro: "Pick your preferences to draft a follow-up reply.",
+          items: [
+            {
+              prompt: "Wait window for colleague reviews",
+              options: [
+                {
+                  label: "Wait 15 min with two reserved slots",
+                  description:
+                    "Lets you finish an urgent thread before reviews jump to #1.",
+                  recommended: true,
+                  replyText:
+                    "Use the 15-minute wait window with two reserved slots.",
+                },
+                {
+                  label: "Always jump straight to #1",
+                  replyText: "Always place waiting colleague reviews at #1.",
+                },
+              ],
+            },
+            {
+              prompt: "Interaction with recency window",
+              options: [
+                {
+                  label: "Overdue reviews beat recency",
+                  recommended: true,
+                  replyText: "Let overdue reviews beat the recency window.",
+                },
+                {
+                  label: "Recency always wins",
+                  replyText: "Let the recency window always win.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("Confirm before coding");
+    expect(text).toContain("1. Wait window for colleague reviews");
+    expect(text).toContain(
+      "- Wait 15 min with two reserved slots (recommended):",
+    );
+    expect(text).toContain("2. Interaction with recency window");
+
+    // Rejects >1 recommended option in the same decision item.
+    const twoRec = issuesOf({
+      ...brief,
+      modules: [
+        {
+          type: "decisions",
+          items: [
+            {
+              prompt: "Pick one",
+              options: [
+                { label: "A", recommended: true, replyText: "Use A." },
+                { label: "B", recommended: true, replyText: "Use B." },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(twoRec.map((issue) => issue.path)).toContain(
+      "modules[0].items[0].options",
+    );
+
+    // Rejects <2 options or >3 options or >3 decision items.
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "decisions",
+            items: [
+              {
+                prompt: "Only one option",
+                options: [{ label: "A", replyText: "Use A." }],
+              },
+            ],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "decisions",
+            items: [
+              {
+                prompt: "Too many options",
+                options: [
+                  { label: "A", replyText: "Use A." },
+                  { label: "B", replyText: "Use B." },
+                  { label: "C", replyText: "Use C." },
+                  { label: "D", replyText: "Use D." },
+                ],
+              },
+            ],
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateDocument({
+        ...brief,
+        modules: [
+          {
+            type: "decisions",
+            items: [1, 2, 3, 4].map((n) => ({
+              prompt: `Decision ${n}`,
+              options: [
+                { label: "Yes", replyText: `Yes ${n}.` },
+                { label: "No", replyText: `No ${n}.` },
+              ],
+            })),
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    // Rejects empty replyText and HTML tags in option label.
+    const badReply = issuesOf({
+      ...brief,
+      modules: [
+        {
+          type: "decisions",
+          items: [
+            {
+              prompt: "Pick",
+              options: [
+                { label: "<b>Bold</b>", replyText: "   " },
+                { label: "Plain", replyText: "Use plain." },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(badReply.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining([
+        "modules[0].items[0].options[0].label",
+        "modules[0].items[0].options[0].replyText",
+      ]),
+    );
+  });
+
+  it("validates discussion modules with items only, paragraphs only, or both, and rejects empty discussion", () => {
+    const itemsOnly: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "discussion",
+          title: "Thresholds and stored fields",
+          items: [
+            {
+              label: "Slot floor",
+              text: ["Uses ", { code: "Math.min(2, Math.floor(shown / 2))" }],
+              detail: "Holds up to two waiting rows above Show more.",
+            },
+          ],
+        },
+      ],
+    };
+    expect(validateDocument(itemsOnly)).toEqual({
+      ok: true,
+      document: itemsOnly,
+    });
+    const itemsText = documentText(itemsOnly);
+    expect(itemsText).toContain("Thresholds and stored fields");
+    expect(itemsText).toContain(
+      "- Slot floor: Uses `Math.min(2, Math.floor(shown / 2))`",
+    );
+    expect(itemsText).toContain(
+      "Holds up to two waiting rows above Show more.",
+    );
+
+    const combined: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "discussion",
+          paragraphs: ["Normal threads continue clearing on read."],
+          items: [{ label: "Expiry", text: "7 days" }],
+        },
+      ],
+    };
+    expect(validateDocument(combined)).toEqual({
+      ok: true,
+      document: combined,
+    });
+    const combinedText = documentText(combined);
+    expect(combinedText).toContain("Normal threads continue clearing on read.");
+    expect(combinedText).toContain("- Expiry: 7 days");
+
+    // Rejects discussion with neither paragraphs nor items.
+    const empty = issuesOf({
+      version: 2,
+      kind: "brief",
+      modules: [{ type: "discussion", title: "Empty" }],
+    });
+    expect(empty.map((issue) => issue.path)).toContain("modules[0]");
+  });
 });

@@ -24,6 +24,10 @@ import {
   type ReactNode,
 } from "react";
 import { Button } from "../../../components/ui/button.tsx";
+import {
+  RadioGroup,
+  RadioGroupItem,
+} from "../../../components/ui/radio-group.tsx";
 import { useClock } from "../clock.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
@@ -213,6 +217,7 @@ export type DocumentInteractions = {
   url?: (props: DocumentUrlLinkProps) => ReactNode;
   copyCode?: (code: string) => ReactNode;
   imageSrc?: (file: string) => string | null;
+  draftReply?: (nextDraft: string, previousDraft: string | null) => boolean;
 };
 
 export const DocumentInteractionsContext =
@@ -2406,18 +2411,195 @@ function DiscussionModule({
           {mod.title ? <Rich text={mod.title} /> : "Discussion"}
         </span>
       </summary>
-      <div className="ws-t-body mt-2.5 flex max-w-[58ch] flex-col gap-3 text-foreground">
-        {mod.paragraphs.map((paragraph, i) => (
-          <p
-            key={i}
-            {...{ [PATH]: `${path}.paragraphs[${i}]` }}
-            className="m-0 [text-wrap:pretty]"
-          >
-            <Rich text={paragraph} />
-          </p>
-        ))}
+      <div className="ws-t-body mt-2.5 flex flex-col gap-3 text-foreground">
+        {mod.paragraphs?.length ? (
+          <div className="flex max-w-[58ch] flex-col gap-3">
+            {mod.paragraphs.map((paragraph, i) => (
+              <p
+                key={i}
+                {...{ [PATH]: `${path}.paragraphs[${i}]` }}
+                className="m-0 [text-wrap:pretty]"
+              >
+                <Rich text={paragraph} />
+              </p>
+            ))}
+          </div>
+        ) : null}
+        {mod.items?.length ? (
+          <div className="max-w-[66ch]">
+            <KeyValueList labelWidth="wide" className="ws-t-detail">
+              {mod.items.map((item, i) => (
+                <KeyValueRow
+                  key={i}
+                  {...{ [PATH]: `${path}.items[${i}]` }}
+                  label={<Rich text={item.label} />}
+                >
+                  <div className="[text-wrap:pretty]">
+                    <Rich text={item.text} />
+                  </div>
+                  {item.detail ? (
+                    <div className="mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                      <Rich text={item.detail} />
+                    </div>
+                  ) : null}
+                </KeyValueRow>
+              ))}
+            </KeyValueList>
+          </div>
+        ) : null}
       </div>
     </details>
+  );
+}
+
+/** Neutral radio button styling matching BB's controls instead of accent blue. */
+const DECISION_RADIO_CLASS =
+  "mt-0.5 shrink-0 border-muted-foreground/60 shadow-none data-[state=checked]:border-foreground [&_svg]:fill-foreground [&_svg]:text-foreground";
+
+function DecisionsModule({
+  mod,
+  path,
+}: {
+  mod: Extract<EnhancedResponseModule, { type: "decisions" }>;
+  path: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const groupId = useId();
+  const [selected, setSelected] = useState<Readonly<Record<number, number>>>(
+    {},
+  );
+  const [drafted, setDrafted] = useState(false);
+  const lastDraftRef = useRef<string | null>(null);
+
+  const handleSelect = (itemIndex: number, optionIndex: number) => {
+    const nextSelected = { ...selected, [itemIndex]: optionIndex };
+    setSelected(nextSelected);
+    if (!interactions?.draftReply) return;
+    const parts: string[] = [];
+    mod.items.forEach((item, idx) => {
+      const chosen = nextSelected[idx];
+      if (chosen !== undefined) {
+        const opt = item.options[chosen];
+        if (opt?.replyText.trim()) parts.push(opt.replyText.trim());
+      }
+    });
+    const nextDraft = parts.join("\n");
+    if (!nextDraft) return;
+    if (interactions.draftReply(nextDraft, lastDraftRef.current)) {
+      lastDraftRef.current = nextDraft;
+      setDrafted(true);
+    }
+  };
+
+  return (
+    <div
+      {...{ [PATH]: path }}
+      data-doc-decisions=""
+      data-enhanced-gutter=""
+      className="ws-enhanced-decisions ws-enhanced-gutter-section min-w-0"
+    >
+      <h4 className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        {mod.title ? <Rich text={mod.title} /> : "Decisions"}
+      </h4>
+      <div className="flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-4">
+        {mod.intro ? (
+          <p
+            {...{ [PATH]: `${path}.intro` }}
+            className="ws-t-body m-0 text-muted-foreground [text-wrap:pretty]"
+          >
+            <Rich text={mod.intro} />
+          </p>
+        ) : null}
+        {mod.items.map((item, itemIndex) => {
+          const promptId = `${groupId}-q-${itemIndex}`;
+          const chosen = selected[itemIndex];
+          const primaryPrompt =
+            mod.items.length > 1
+              ? stripLeadingNumber(item.prompt)
+              : item.prompt;
+          return (
+            <div
+              key={itemIndex}
+              {...{ [PATH]: `${path}.items[${itemIndex}]` }}
+              className="min-w-0"
+            >
+              <p
+                id={promptId}
+                className="ws-t-body m-0 font-medium text-foreground [text-wrap:pretty]"
+              >
+                {mod.items.length > 1 ? (
+                  <span className="mr-1.5 tabular-nums text-muted-foreground">
+                    {itemIndex + 1}.
+                  </span>
+                ) : null}
+                <Rich text={primaryPrompt} />
+              </p>
+              <RadioGroup
+                aria-labelledby={promptId}
+                value={chosen !== undefined ? String(chosen) : ""}
+                onValueChange={(value) => {
+                  const idx = Number.parseInt(value, 10);
+                  if (Number.isInteger(idx) && idx >= 0) {
+                    handleSelect(itemIndex, idx);
+                  }
+                }}
+                className="mt-2 gap-1"
+              >
+                {item.options.map((option, optIndex) => {
+                  const optId = `${promptId}-opt-${optIndex}`;
+                  const isSelected = chosen === optIndex;
+                  return (
+                    <label
+                      key={optIndex}
+                      htmlFor={optId}
+                      {...{
+                        [PATH]: `${path}.items[${itemIndex}].options[${optIndex}]`,
+                      }}
+                      data-doc-decision-option=""
+                      data-selected={isSelected ? "" : undefined}
+                      className="ws-enhanced-decision-option -mx-2.5 flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 transition-colors"
+                    >
+                      <RadioGroupItem
+                        id={optId}
+                        value={String(optIndex)}
+                        className={DECISION_RADIO_CLASS}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
+                            {option.label}
+                          </span>
+                          {option.recommended ? (
+                            <span className="ws-t-label shrink-0 text-(--ws-accent-muted,var(--muted-foreground))">
+                              Recommended
+                            </span>
+                          ) : null}
+                        </span>
+                        {option.description ? (
+                          <span className="ws-t-detail mt-0.5 block text-muted-foreground [text-wrap:pretty]">
+                            <Rich text={option.description} />
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </RadioGroup>
+            </div>
+          );
+        })}
+        {drafted ? (
+          <p
+            role="status"
+            aria-live="polite"
+            data-doc-decisions-status=""
+            className="ws-t-label m-0 text-muted-foreground"
+          >
+            Added to reply draft
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -3946,6 +4128,8 @@ function EnhancedResponseModules({
             return <ReviewModule key={i} mod={mod} path={at} />;
           case "discussion":
             return <DiscussionModule key={i} mod={mod} path={at} />;
+          case "decisions":
+            return <DecisionsModule key={i} mod={mod} path={at} />;
           case "links":
             return <LinksBlock key={i} block={mod} path={at} />;
           case "images":

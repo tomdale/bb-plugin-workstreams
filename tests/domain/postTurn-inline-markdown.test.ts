@@ -5,6 +5,7 @@ import {
   parseInlineMarkdown,
 } from "../../src/domain/postTurn/inlineMarkdown.ts";
 import {
+  PRESENTATION_SYSTEM_PROMPT,
   normalizePresentationOutput,
   presentationOutputSchema,
 } from "../../src/server/inference/presentation/prompt.ts";
@@ -481,5 +482,122 @@ describe("normalizePresentationOutput", () => {
       canonicalSpan,
       " needs a formatting fix.",
     ]);
+  });
+
+  it("normalizes decisions and discussion.items, and strips decisions when interactiveForm is active", () => {
+    const raw = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Proposal",
+        verdictHeadline: "Protected slots keep waiting reviews visible",
+        lead: "Two knobs settle the policy before code changes.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "decisions",
+            title: "Confirm before coding",
+            intro: "",
+            items: [
+              {
+                prompt: "1. Wait window for colleague reviews",
+                options: [
+                  {
+                    label: "  Wait 15 min  ",
+                    description: "Uses `graceMs` before promotion.",
+                    recommended: true,
+                    replyText: "Use the 15-minute\n  wait window.",
+                  },
+                  {
+                    label: "Always #1",
+                    description: "",
+                    recommended: false,
+                    replyText: "Always place waiting reviews at #1.",
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: "discussion",
+            title: "Thresholds and formulas",
+            paragraphs: [],
+            items: [
+              {
+                label: "Slot floor",
+                text: "`Math.min(2, Math.floor(shown / 2))`",
+                detail: "",
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const normalized = normalizePresentationOutput(raw);
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.document.version !== 2) return;
+    expect(valid.document.modules).toEqual([
+      {
+        type: "decisions",
+        title: "Confirm before coding",
+        items: [
+          {
+            prompt: "Wait window for colleague reviews",
+            options: [
+              {
+                label: "Wait 15 min",
+                description: [
+                  "Uses ",
+                  { code: "graceMs" },
+                  " before promotion.",
+                ],
+                recommended: true,
+                replyText: "Use the 15-minute wait window.",
+              },
+              {
+                label: "Always #1",
+                replyText: "Always place waiting reviews at #1.",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: "discussion",
+        title: "Thresholds and formulas",
+        items: [
+          {
+            label: "Slot floor",
+            text: [{ code: "Math.min(2, Math.floor(shown / 2))" }],
+          },
+        ],
+      },
+    ]);
+
+    // When an interactiveForm is active, decisions modules are stripped.
+    const stripped = normalizePresentationOutput(raw, null, undefined, {
+      stripDecisions: true,
+    });
+    expect(stripped.kind).toBe("document");
+    if (stripped.kind !== "document") return;
+    const validStripped = validateDocument(stripped.candidate);
+    expect(validStripped.ok).toBe(true);
+    if (!validStripped.ok || validStripped.document.version !== 2) return;
+    expect(validStripped.document.modules.map((m) => m.type)).toEqual([
+      "discussion",
+    ]);
+
+    // Schema exposes decisions and discussion.items; prompt includes plain-English & proposal guidance.
+    const schemaJson = JSON.stringify(presentationOutputSchema("test"));
+    expect(schemaJson).toContain('"const":"decisions"');
+    expect(schemaJson).toContain('"replyText"');
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("`decisions`");
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("`discussion.items`");
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("comparison");
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("declarative statement");
   });
 });

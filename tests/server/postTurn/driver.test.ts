@@ -1844,4 +1844,94 @@ describe("runPresentation", () => {
       },
     ]);
   });
+
+  it("strips decisions modules when interactiveForm is active and preserves them when absent", async () => {
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Proposal",
+        verdictHeadline: "Protected slots keep waiting reviews visible",
+        lead: "Two choices settle the ranking policy.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "prose",
+            title: "Opening a review once hides it",
+            blocks: [
+              {
+                type: "paragraph",
+                text: "Waiting reviews stay visible in two reserved slots.",
+                ordered: false,
+                items: [],
+              },
+            ],
+          },
+          {
+            type: "decisions",
+            title: "Confirm before coding",
+            intro: "",
+            items: [
+              {
+                prompt: "Wait timer",
+                options: [
+                  {
+                    label: "Wait 15 min",
+                    description: "",
+                    recommended: true,
+                    replyText: "Use the 15-minute wait window.",
+                  },
+                  {
+                    label: "Immediate #1",
+                    description: "",
+                    recommended: false,
+                    replyText: "Always place waiting reviews at #1.",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const withForm = await runPresentation({
+      input: {
+        ...input,
+        interactiveForm: {
+          kind: "question",
+          summary: "Which wait window should colleague reviews use?",
+        },
+      },
+      model: scripted([{ text: JSON.stringify(envelope) }]).model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(withForm.kind).toBe("document");
+    if (
+      withForm.kind !== "document" ||
+      !isEnhancedResponseDocument(withForm.document)
+    ) {
+      throw new Error("expected brief document");
+    }
+    expect(withForm.document.modules.map((m) => m.type)).toEqual(["prose"]);
+
+    const withoutForm = await runPresentation({
+      input,
+      model: scripted([{ text: JSON.stringify(envelope) }]).model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(withoutForm.kind).toBe("document");
+    if (
+      withoutForm.kind !== "document" ||
+      !isEnhancedResponseDocument(withoutForm.document)
+    ) {
+      throw new Error("expected brief document");
+    }
+    expect(withoutForm.document.modules.map((m) => m.type)).toEqual([
+      "prose",
+      "decisions",
+    ]);
+  });
 });

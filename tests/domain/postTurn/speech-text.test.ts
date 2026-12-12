@@ -263,4 +263,55 @@ describe("documentSpeechText", () => {
       "Summary. Updated the handler. app.tsx, Change: Added bridge.",
     );
   });
+
+  it("serializes decisions and structured discussion items for speech", () => {
+    const doc: EnhancedResponseDocument = {
+      version: ENHANCED_RESPONSE_VERSION,
+      kind: "brief",
+      modules: [
+        {
+          type: "decisions",
+          title: "Open decisions",
+          intro: "Pick your preference.",
+          items: [
+            {
+              prompt: "Wait timer",
+              options: [
+                {
+                  label: "15 minutes",
+                  description: "Lets you clear urgent work first.",
+                  recommended: true,
+                  replyText: "Use 15 minutes.",
+                },
+                {
+                  label: "Immediate",
+                  replyText: "Promote immediately.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "discussion",
+          title: "Formulas",
+          items: [
+            {
+              label: "Slot floor",
+              text: "Up to two reserved slots",
+              detail: "Protects waiting reviews.",
+            },
+          ],
+        },
+      ],
+    };
+
+    const spoken = documentSpeechText(doc);
+    expect(spoken).toContain("Open decisions. Pick your preference.");
+    expect(spoken).toContain(
+      "Wait timer. 15 minutes (recommended): Lets you clear urgent work first. Immediate.",
+    );
+    expect(spoken).toContain(
+      "Formulas. Slot floor: Up to two reserved slots. Protects waiting reviews.",
+    );
+  });
 });

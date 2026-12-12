@@ -350,9 +350,38 @@ function enhancedResponseModuleSpeech(
     }
     case "discussion": {
       if (mod.title) pushSentence(out, richSpeech(mod.title));
-      for (const paragraph of mod.paragraphs) {
+      for (const paragraph of mod.paragraphs ?? []) {
         pushSentence(out, richSpeech(paragraph));
       }
+      for (const row of mod.items ?? []) {
+        const label = richSpeech(row.label);
+        const text = richSpeech(row.text);
+        const detail = row.detail ? richSpeech(row.detail) : "";
+        const combined = joinLabelAndBody(label, text);
+        pushSentence(
+          out,
+          detail ? `${asSentence(combined)} ${detail}` : combined,
+        );
+      }
+      break;
+    }
+    case "decisions": {
+      pushSentence(out, mod.title ? richSpeech(mod.title) : "Decisions");
+      if (mod.intro) pushSentence(out, richSpeech(mod.intro));
+      mod.items.forEach((item, index) => {
+        const prompt = richSpeech(item.prompt);
+        pushSentence(
+          out,
+          mod.items.length > 1 ? `${index + 1}. ${prompt}` : prompt,
+        );
+        for (const opt of item.options) {
+          const label = opt.recommended
+            ? `${cleanLiteral(opt.label)} (recommended)`
+            : cleanLiteral(opt.label);
+          const desc = opt.description ? richSpeech(opt.description) : "";
+          pushSentence(out, desc ? joinLabelAndBody(label, desc) : label);
+        }
+      });
       break;
     }
     case "slack": {

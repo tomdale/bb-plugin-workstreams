@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { FixedClock } from "../../src/app/clock";
+import { applyDecisionDraft } from "../../src/app/commit/panel";
 import {
   DocumentInteractionsContext,
   DocumentView,
@@ -1138,6 +1139,53 @@ function EnhancedResponseStages({
   );
 }
 
+function ProposalWithDecisionsPreview({
+  narrow = false,
+}: {
+  narrow?: boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  const interactions = useMemo<DocumentInteractions>(
+    () => ({
+      draftReply: (nextDraft, previousDraft) => {
+        setDraft(
+          (current) =>
+            applyDecisionDraft(
+              { text: current, mentions: [], attachments: [] },
+              nextDraft,
+              previousDraft,
+            ).text,
+        );
+        return true;
+      },
+    }),
+    [],
+  );
+  return (
+    <EnhancedResponseFrame narrow={narrow}>
+      <DocumentInteractionsContext.Provider value={interactions}>
+        <DocumentView
+          document={proposalDecisionsEnhancedResponse}
+          workstream={{
+            name: "Queue policy",
+            color: { hue: 214, level: 0 },
+          }}
+          createdAt={GALLERY_NOW - 12 * MINUTE_MS}
+          copy={COPY}
+        />
+      </DocumentInteractionsContext.Provider>
+      <div className="mt-4 rounded-md border border-border/70 bg-surface-recessed/40 px-3 py-2">
+        <div className="ws-t-label text-muted-foreground">
+          Simulated follow-up composer draft
+        </div>
+        <pre className="ws-t-detail m-0 mt-1 whitespace-pre-wrap font-sans text-foreground">
+          {draft || "Select an option above to draft a reply."}
+        </pre>
+      </div>
+    </EnhancedResponseFrame>
+  );
+}
+
 function EnhancedResponseExample() {
   const [accent, setAccent] = useState<Accent>("amber");
   const [verdict, setVerdict] = useState(true);
@@ -1249,6 +1297,31 @@ function EnhancedResponseExample() {
                   copy={COPY}
                 />
               </EnhancedResponseFrame>
+            </Variant>,
+          ]}
+        </EnhancedResponseStages>
+      </Section>
+
+      <Section title="Design proposal with decisions and specs">
+        <EnhancedResponseStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/app/commit/panel.ts",
+            "src/server/inference/presentation/prompt.ts",
+          ]}
+        >
+          {[
+            <Variant
+              key="Design proposal with interactive decisions and folded specs"
+              label="Design proposal with interactive decisions and folded specs"
+            >
+              <ProposalWithDecisionsPreview />
+            </Variant>,
+            <Variant
+              key="Design proposal, narrow"
+              label="Design proposal, narrow"
+            >
+              <ProposalWithDecisionsPreview narrow />
             </Variant>,
           ]}
         </EnhancedResponseStages>
@@ -1581,6 +1654,152 @@ const structuredProseEnhancedResponse: EnhancedResponseDocument = {
       tone: "info",
       title: "Not yet applied",
       text: "No GitHub pull requests have been edited or closed.",
+    },
+  ],
+};
+
+const proposalDecisionsEnhancedResponse: EnhancedResponseDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "Proposal",
+    headline:
+      "Waiting reviews can stay visible without interrupting urgent work",
+  },
+  lead: "Opening a waiting review marks it read and lets new arrivals bury it within minutes. Holding waiting handoffs in reserved slots and promoting them after a short wait keeps them visible while protecting incoming work.",
+  modules: [
+    {
+      type: "prose",
+      title: "Opening a review once hides it",
+      blocks: [
+        {
+          type: "paragraph",
+          text: "When you inspect a colleague's pull request and jump back to an incident, the queue marks the review read. Under newest-first ordering, five incoming threads push it behind Show more before you return.",
+        },
+        {
+          type: "paragraph",
+          text: "Each tier below pairs a wait window with a protected slot floor so waiting handoffs stay on screen without jumping ahead of urgent work on arrival.",
+        },
+      ],
+    },
+    {
+      type: "comparison",
+      title: "Priority tiers",
+      columns: ["Tier", "What it protects", "Moves to #1 after"],
+      rows: [
+        {
+          cells: [
+            "Colleague waiting",
+            "Unposted reviews and unsent teammate replies",
+            "15 min",
+          ],
+          recommended: true,
+        },
+        {
+          cells: [
+            "Staged handoff",
+            "Finished pull requests ready to open or merge",
+            "30 min",
+          ],
+        },
+        {
+          cells: [
+            "Normal",
+            "Completed work, lookups, and exploratory threads",
+            "Never",
+          ],
+        },
+      ],
+      note: "Protected tiers expire after seven days so abandoned threads clear automatically.",
+    },
+    {
+      type: "decisions",
+      title: "Confirm before coding",
+      intro:
+        "Pick your preferences below to draft the follow-up reply without sending.",
+      items: [
+        {
+          prompt:
+            "Wait window or immediate top placement for colleague reviews",
+          options: [
+            {
+              label: "Wait 15 min with two reserved slots",
+              description:
+                "Lets you finish an urgent interruption first while keeping waiting reviews above Show more.",
+              recommended: true,
+              replyText:
+                "Use the 15-minute wait window with two reserved slots.",
+            },
+            {
+              label: "Always jump straight to #1, oldest first",
+              description:
+                "Simpler rule with no timers; waiting colleague reviews move to the top immediately.",
+              replyText:
+                "Place waiting colleague reviews straight at #1, oldest first, with no wait timer.",
+            },
+          ],
+        },
+        {
+          prompt: "How overdue reviews interact with the recency window",
+          options: [
+            {
+              label: "Overdue reviews beat the recency window",
+              description:
+                "A two-hour-old waiting review stays above normal recent threads.",
+              recommended: true,
+              replyText:
+                "Let overdue colleague reviews beat the recency window.",
+            },
+            {
+              label: "Recency window always wins",
+              description:
+                "Fresh threads inside the recency window stay ahead of overdue tiers.",
+              replyText:
+                "Let the recency window always win over overdue tiers.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: "discussion",
+      title: "Thresholds, slot formulas, and stored fields",
+      paragraphs: [
+        "Normal threads still clear on read. Protected threads stay on the list until you reply, archive, snooze, or dismiss that revision.",
+      ],
+      items: [
+        {
+          label: "Slot formulas",
+          text: [
+            "Protected floor uses ",
+            { code: "Math.min(2, Math.floor(shownCount / 2))" },
+            "; overdue cap uses ",
+            { code: "Math.min(3, Math.ceil(shownCount / 2))" },
+            ".",
+          ],
+          detail:
+            "Leaves at least two of five visible slots open for live work.",
+        },
+        {
+          label: "Stored record",
+          text: [
+            "Keyed to ",
+            { code: "revision: latestAttentionAt" },
+            " with raw classifier scores, timestamp, model, and optional ",
+            { code: "dismissedRevision" },
+            ".",
+          ],
+        },
+        {
+          label: "Auto-promotion",
+          text: [
+            { code: "nextDeadline" },
+            " schedules the earliest escalation boundary (",
+            { code: "latestAttentionAt + graceMs + 1" },
+            ") so surfaces update on time without user interaction.",
+          ],
+        },
+      ],
     },
   ],
 };

@@ -360,6 +360,7 @@ export async function runPresentation(options: {
         parsed.value,
         options.input.recap ?? null,
         knownPullRequests,
+        { stripDecisions: Boolean(options.input.interactiveForm) },
       );
       if (normalized.kind === "none")
         return {

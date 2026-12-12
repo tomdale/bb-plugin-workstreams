@@ -193,7 +193,22 @@ export function extractDocumentPullRequests(
           break;
         case "discussion":
           addRichText(mod.title);
-          for (const paragraph of mod.paragraphs) addRichText(paragraph);
+          for (const paragraph of mod.paragraphs ?? []) addRichText(paragraph);
+          for (const row of mod.items ?? []) {
+            addRichText(row.label);
+            addRichText(row.text);
+            addRichText(row.detail);
+          }
+          break;
+        case "decisions":
+          addRichText(mod.title);
+          addRichText(mod.intro);
+          for (const item of mod.items) {
+            addRichText(item.prompt);
+            for (const opt of item.options) {
+              addRichText(opt.description);
+            }
+          }
           break;
         case "links":
           addRichText(mod.title);
