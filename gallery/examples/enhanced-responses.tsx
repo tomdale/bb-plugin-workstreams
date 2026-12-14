@@ -908,6 +908,38 @@ const groupedAuditEnhancedResponse: EnhancedResponseDocument = {
                 "Record which operations succeeded and plan only the rest.",
               detail:
                 "If creating the review succeeds but a later operation fails, retrying finds the pending review left behind and adds every approved comment again.",
+              blocks: [
+                {
+                  type: "list",
+                  title: "Failure trace",
+                  ordered: true,
+                  items: [
+                    "First attempt opens a pending review and posts inline comments.",
+                    {
+                      text: "Final submit call times out or returns 502.",
+                      detail:
+                        "Session store keeps no record of which operations landed.",
+                    },
+                    "Retry rebuilds the full plan against the same pending review ID.",
+                  ],
+                },
+                {
+                  type: "rows",
+                  title: "Affected operations",
+                  items: [
+                    {
+                      label: "Line comments",
+                      text: "Duplicated on retry",
+                      detail: "Posted via addPullRequestReviewThread again.",
+                    },
+                    {
+                      label: "Review summary",
+                      text: "Overwritten",
+                      detail: "Replaced by the retry submit call.",
+                    },
+                  ],
+                },
+              ],
               action:
                 "Persist which submission operations succeeded on an optional retry record and refuse to plan when retry state is missing.",
               sources: [
