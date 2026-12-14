@@ -891,7 +891,7 @@ function DocumentPanel({
       : undefined;
   const [copied, setCopied] = useState(false);
   const enhancedResponseHostRef = useRef<HTMLDivElement>(null);
-  useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced && !docked);
+  useEnhancedResponseOverhang(enhancedResponseHostRef, enhanced);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1_500);

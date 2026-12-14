@@ -2050,8 +2050,8 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(leadPoints.className).toContain("--ws-enhanced-ws");
 
     // Module headings hang in the margin with the muted workstream accent,
-    // while rows keep right-aligned labels and review uses a hanging margin
-    // heading above spine-aligned steps.
+    // while rows keep right-aligned labels and review aligns its margin
+    // heading beside its numbered steps.
     expect(
       enhancedResponseEl.querySelector("[data-doc-rows] .ws-t-h2")?.className,
     ).toContain("--ws-accent-muted");
@@ -2095,12 +2095,15 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
         "[data-doc-comparison] tr[data-recommended] td",
       )?.className,
     ).toContain("first:rounded-bl-md");
+    const reviewEl = enhancedResponseEl.querySelector("[data-doc-review]");
+    expect(reviewEl?.className).toContain("ws-enhanced-gutter-section");
+    expect(reviewEl?.querySelector(".ws-enhanced-head")).toBeNull();
     expect(
-      enhancedResponseEl.querySelector("[data-doc-review] .ws-t-h2")?.className,
+      reviewEl?.querySelector(".ws-enhanced-gutter-title")?.className,
     ).toContain("--ws-accent-muted");
-    expect(
-      enhancedResponseEl.querySelector("[data-doc-review] ol")?.className,
-    ).toContain("ws-enhanced-steps");
+    expect(reviewEl?.querySelector("ol")?.className).toContain(
+      "ws-enhanced-steps",
+    );
     expect(
       enhancedResponseEl.querySelector("[data-doc-discussion] summary")
         ?.className,
@@ -3512,6 +3515,10 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
           title: "Captures",
           items: [{ file: "shots/a.png", caption: "Before" }],
         },
+        {
+          type: "review" as const,
+          items: ["Inspect the aligned review steps."],
+        },
       ],
     };
 
@@ -3561,6 +3568,135 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(
       images?.querySelector(".ws-enhanced-gutter-title")?.textContent,
     ).toBe("Captures");
+
+    const review = target.querySelector<HTMLElement>("[data-doc-review]");
+    expect(review?.classList.contains("ws-enhanced-gutter-section")).toBe(true);
+    expect(review?.querySelector(".ws-enhanced-head")).toBeNull();
+    expect(
+      review?.querySelector(".ws-enhanced-gutter-title")?.textContent,
+    ).toBe("Review");
+    expect(
+      review?.querySelector("ol")?.classList.contains("ws-enhanced-steps"),
+    ).toBe(true);
+  });
+
+  it("applies overhanging margin alignment to the latest docked enhanced response", async () => {
+    const scroller = document.createElement("div");
+    scroller.className = "thread-scrollbar";
+    document.body.append(scroller);
+    const target = row(T1, scroller);
+
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue({
+      x: 320,
+      y: 0,
+      left: 320,
+      top: 0,
+      right: 1920,
+      bottom: 1000,
+      width: 1600,
+      height: 1000,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute("data-ws-post-turn")) {
+          return {
+            x: 756,
+            y: 0,
+            left: 756,
+            top: 0,
+            right: 1484,
+            bottom: 200,
+            width: 728,
+            height: 200,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return {
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          toJSON: () => ({}),
+        } as DOMRect;
+      });
+
+    try {
+      const presentations = vi.fn(
+        async ({ threadId }: { threadId: string }) => ({
+          enabled: true,
+          items:
+            threadId === "thr_a"
+              ? [
+                  {
+                    messageId: T1,
+                    workstream: { name: "Snooze", color: null },
+                    document: {
+                      version: 2,
+                      kind: "brief",
+                      verdict: { headline: "Latest docked reply" },
+                      modules: [
+                        {
+                          type: "review",
+                          items: ["Confirm alignment on the latest turn."],
+                        },
+                      ],
+                      artifacts: [
+                        {
+                          label: "RFC",
+                          url: "https://example.com/rfc",
+                        },
+                      ],
+                    },
+                  },
+                ]
+              : [],
+        }),
+      );
+      const state = vi.fn(async () => ({
+        recaps: {
+          thr_a: {
+            id: "recap_t1",
+            turnId: "t1",
+            state: "complete",
+            headline: "Latest docked reply",
+          },
+        },
+        dismissedRecaps: [],
+        workstreams: [],
+        assignments: {},
+        goals: {},
+        pendingSuggestions: 0,
+      }));
+      renderSlot(
+        { component: PostTurnDocuments },
+        {},
+        { rpc: { presentations, state } as never },
+      );
+
+      await waitFor(() => {
+        expect(state).toHaveBeenCalled();
+        const host = target.querySelector<HTMLElement>(
+          "[data-ws-post-turn][data-ws-has-enhanced-response]",
+        );
+        expect(host).not.toBeNull();
+        // Artifacts stay hidden while the turn's recap card is docked,
+        // confirming docked === true, while overhang still aligns the reply.
+        expect(target.querySelector("[data-doc-artifacts]")).toBeNull();
+        expect(host?.hasAttribute("data-ws-enhanced-overhang")).toBe(true);
+        expect(host?.style.getPropertyValue("--ws-enhanced-margin")).toBe(
+          "224px",
+        );
+      });
+    } finally {
+      rectSpy.mockRestore();
+    }
   });
 
   it("renders relative timestamps in enhanced responses (with and without eyebrow), Plans, and block documents", async () => {

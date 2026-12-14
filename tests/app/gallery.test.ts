@@ -1405,6 +1405,12 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
                 "[data-ws-enhanced-response] [data-doc-images][data-enhanced-gutter]",
               bodySel: ".grid",
             },
+            {
+              name: "review",
+              rootSel:
+                "[data-ws-enhanced-response] [data-doc-review][data-enhanced-gutter]",
+              bodySel: "ol.ws-enhanced-steps",
+            },
           ];
           return specs.map(({ name, rootSel, bodySel }) => {
             const root = document.querySelector<HTMLElement>(rootSel);

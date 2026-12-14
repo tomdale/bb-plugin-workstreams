@@ -1965,9 +1965,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   margin-left: var(--ws-enhanced-axis);
 }
 /* Titled enhanced response modules whose body has no per-row margin labels (Prose,
-   List, Links, Comparison, Images): hang the right-aligned section title in
-   the 8rem left margin aligned with the top of its body, collapsing to a
-   stacked flush-left heading below 24rem. */
+   List, Review, Links, Comparison, Images, Decisions, Flow, Bars): hang the
+   right-aligned section title in the left margin aligned with the top of its
+   body, collapsing to a stacked flush-left heading below 24rem. */
 .ws-enhanced-gutter-title {
   margin-bottom: var(--ws-space-2);
 }
@@ -1988,9 +1988,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   text-align: end;
   overflow-wrap: normal;
   word-break: normal;
-}
-.ws-enhanced-review-head {
-  margin-bottom: var(--ws-space-2-5);
 }
 .ws-enhanced-row-lead {
   font-size: var(--ws-t-lead-row-size);
@@ -2030,32 +2027,7 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   height: 1px;
   background: color-mix(in oklab, var(--border) 60%, transparent);
 }
-/* Review steps: numerals hang left of the text edge so step prose lands on the
-   margin-gutter spine. */
-.ws-enhanced-steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: ws-enhanced-step;
-  max-width: var(--ws-measure-prose);
-  color: var(--foreground);
-}
-.ws-enhanced-steps > li {
-  position: relative;
-  counter-increment: ws-enhanced-step;
-}
-.ws-enhanced-steps > li + li {
-  margin-top: var(--ws-space-1-5);
-}
-.ws-enhanced-steps > li::before {
-  content: counter(ws-enhanced-step) ".";
-  position: absolute;
-  top: 0;
-  right: calc(100% + var(--ws-space-1-5));
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-}
+
 /* Enhanced response top-level Rows KeyValueList override: hang 15px medium
    muted labels in the 8rem left margin and draw row dividers from the spine
    onward. Scoped to [data-doc-rows] so collapsed [data-doc-discussion] specs
@@ -2320,9 +2292,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     margin-bottom: var(--ws-space-1-5);
     text-align: start;
   }
-  .ws-enhanced-review-head {
-    margin-bottom: 0;
-  }
   [data-ws-enhanced-response] [data-doc-rows] .ws-kv {
     grid-template-columns: minmax(0, 1fr);
     border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
@@ -2357,9 +2326,6 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   }
   .ws-enhanced-gutter-list > li + li::before {
     left: 0;
-  }
-  .ws-enhanced-steps {
-    padding-left: var(--ws-space-4);
   }
 }
 /* When BB's unread NEW divider sits immediately above an enhanced response's timeline

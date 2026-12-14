@@ -2555,27 +2555,22 @@ function ReviewModule({
       {...{ [PATH]: path }}
       data-doc-review=""
       data-enhanced-gutter=""
-      className="ws-t-body min-w-0"
+      className="ws-t-body ws-enhanced-gutter-section min-w-0"
     >
-      <div className="ws-enhanced-head ws-enhanced-review-head">
-        <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
-          {mod.title ? <Rich text={mod.title} /> : "Review"}
-        </p>
-        <span className="ws-enhanced-head-rule" aria-hidden="true" />
-      </div>
-      <div className="ws-enhanced-spine">
-        <ol className="ws-enhanced-steps">
-          {mod.items.map((step, i) => (
-            <li
-              key={i}
-              {...{ [PATH]: `${path}.items[${i}]` }}
-              className="[text-wrap:pretty]"
-            >
-              <Rich text={stripLeadingNumber(step)} />
-            </li>
-          ))}
-        </ol>
-      </div>
+      <p className="ws-enhanced-gutter-title ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
+        {mod.title ? <Rich text={mod.title} /> : "Review"}
+      </p>
+      <ol className="ws-enhanced-steps m-0 min-w-0 max-w-(--ws-measure-prose) list-decimal space-y-1.5 pl-4 text-foreground marker:tabular-nums marker:text-muted-foreground">
+        {mod.items.map((step, i) => (
+          <li
+            key={i}
+            {...{ [PATH]: `${path}.items[${i}]` }}
+            className="[text-wrap:pretty]"
+          >
+            <Rich text={stripLeadingNumber(step)} />
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
