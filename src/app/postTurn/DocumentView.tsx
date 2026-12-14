@@ -573,9 +573,11 @@ function wrapWithRowDiff(
 function Rows({
   block,
   path,
+  leadingHeadRule = false,
 }: {
   block: Extract<Block, { type: "rows" }>;
   path: string;
+  leadingHeadRule?: boolean;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   return (
@@ -590,7 +592,11 @@ function Rows({
           <p className="ws-t-h2 m-0 text-(--ws-accent-muted,var(--muted-foreground)) [text-wrap:balance]">
             <Rich text={block.title} />
           </p>
-          <span className="ws-enhanced-head-rule" aria-hidden="true" />
+          <span
+            data-leading-rule={leadingHeadRule ? "" : undefined}
+            className="ws-enhanced-head-rule"
+            aria-hidden="true"
+          />
         </div>
       ) : null}
       <KeyValueList labelAlign="end" className="ws-t-detail">
@@ -2069,10 +2075,14 @@ function FindingSectionView({
   section,
   path,
   first,
+  hideHeadRule = false,
+  leadingHeadRule = false,
 }: {
   section: FindingSection;
   path: string;
   first: boolean;
+  hideHeadRule?: boolean;
+  leadingHeadRule?: boolean;
 }) {
   const [expandAll, setExpandAll] = useState<boolean | null>(null);
   const titleText = section.title ? plainText(section.title) : "";
@@ -2118,13 +2128,19 @@ function FindingSectionView({
             <span />
           )}
           <div className="flex min-w-0 items-center gap-3">
-            <span className="ws-enhanced-head-rule flex-1" aria-hidden="true" />
+            {hideHeadRule ? null : (
+              <span
+                data-leading-rule={leadingHeadRule ? "" : undefined}
+                className="ws-enhanced-head-rule flex-1"
+                aria-hidden="true"
+              />
+            )}
             {groups.length > 1 ? (
               <button
                 type="button"
                 data-doc-findings-toggle-all=""
                 onClick={() => setExpandAll((prev) => !(prev === true))}
-                className="ws-t-control mb-1 shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="ws-t-control mb-1 ml-auto shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 {expandAll === true ? "Collapse all" : "Expand all"}
               </button>
@@ -2284,15 +2300,55 @@ function FindingAppendicesBar({
   );
 }
 
+/**
+ * A proportional severity hairline only shows a split when at least two
+ * severity buckets are non-zero; a single-bucket bar (especially 100% low in
+ * `bg-border`) draws a solid 3px horizontal line.
+ */
+function hasSeverityDistribution(
+  dist: FindingsEnhancedResponseModule["distribution"],
+): dist is NonNullable<FindingsEnhancedResponseModule["distribution"]> {
+  if (!dist) return false;
+  const nonZeroBuckets =
+    Number(dist.high > 0) + Number(dist.medium > 0) + Number(dist.low > 0);
+  return nonZeroBuckets >= 2;
+}
+
+type LeadingBodyRule = "distribution" | "head" | null;
+
+function leadingBodyRule(
+  modules: readonly EnhancedResponseModule[],
+): LeadingBodyRule {
+  const first = modules[0];
+  if (!first) return null;
+  if (first.type === "rows") {
+    return first.title ? "head" : null;
+  }
+  if (first.type === "findings") {
+    if (hasSeverityDistribution(first.distribution)) return "distribution";
+    const firstSection = first.sections[0];
+    if (
+      firstSection &&
+      (firstSection.title || (firstSection.groups?.length ?? 0) > 1)
+    ) {
+      return "head";
+    }
+  }
+  return null;
+}
+
 function FindingsModule({
   mod,
   path,
+  leadingHeadRule = false,
 }: {
   mod: FindingsEnhancedResponseModule;
   path: string;
+  leadingHeadRule?: boolean;
 }) {
   const dist = mod.distribution;
-  const distTotal = dist ? dist.high + dist.medium + dist.low : 0;
+  const showDistribution = hasSeverityDistribution(dist);
+  const distTotal = showDistribution ? dist.high + dist.medium + dist.low : 0;
 
   return (
     <div
@@ -2301,7 +2357,7 @@ function FindingsModule({
       data-enhanced-gutter=""
       className="min-w-0"
     >
-      {dist && distTotal > 0 ? (
+      {showDistribution ? (
         <div
           data-doc-finding-distribution=""
           aria-label={`${dist.high} High, ${dist.medium} Medium, ${dist.low} Low`}
@@ -2333,6 +2389,8 @@ function FindingsModule({
           section={section}
           path={`${path}.sections[${i}]`}
           first={i === 0}
+          hideHeadRule={i === 0 && showDistribution}
+          leadingHeadRule={i === 0 && !showDistribution && leadingHeadRule}
         />
       ))}
       {mod.appendices?.length ? (
@@ -4896,22 +4954,39 @@ function PullRequestModule({
 
 function EnhancedResponseModules({
   modules,
+  leadingRule = null,
 }: {
   modules: readonly EnhancedResponseModule[];
+  leadingRule?: LeadingBodyRule;
 }) {
   return (
     <>
       {modules.map((mod, i) => {
         const at = `modules[${i}]`;
+        const leadingHeadRule = i === 0 && leadingRule === "head";
         switch (mod.type) {
           case "prose":
             return <ProseModule key={i} mod={mod} path={at} />;
           case "rows":
-            return <Rows key={i} block={mod} path={at} />;
+            return (
+              <Rows
+                key={i}
+                block={mod}
+                path={at}
+                leadingHeadRule={leadingHeadRule}
+              />
+            );
           case "list":
             return <ListModule key={i} mod={mod} path={at} />;
           case "findings":
-            return <FindingsModule key={i} mod={mod} path={at} />;
+            return (
+              <FindingsModule
+                key={i}
+                mod={mod}
+                path={at}
+                leadingHeadRule={leadingHeadRule}
+              />
+            );
           case "checks":
             return <EnhancedResponseChecksModule key={i} mod={mod} path={at} />;
           case "comparison":
@@ -5089,6 +5164,7 @@ function EnhancedResponseView({
   const showArtifacts = Boolean(showVerdict && document.artifacts?.length);
   const trailingCommits = interactions?.commitDisclosure?.("trailing") ?? null;
   const hasBody = document.modules.length > 0 || showArtifacts;
+  const bodyLeadingRule = hasBody ? leadingBodyRule(document.modules) : null;
   const hasTimestamp = isValidTimestamp(createdAt);
   const hasTopRule = Boolean(label || hasTimestamp);
   const hasTopRow = Boolean(hasTopRule || original);
@@ -5103,6 +5179,7 @@ function EnhancedResponseView({
       <header
         data-doc-enhanced-header=""
         data-has-body={hasBody ? "" : undefined}
+        data-body-opens-with-rule={bodyLeadingRule ?? undefined}
         data-has-eyebrow={hasTopRule ? "" : undefined}
         className={`ws-enhanced-header ${hasTopRule ? "pt-0" : "pt-3.5"} ${hasBody ? "pb-4" : "pb-0.5"}`}
       >
@@ -5170,7 +5247,10 @@ function EnhancedResponseView({
           data-doc-enhanced-body=""
           className="ws-enhanced-body pt-4"
         >
-          <EnhancedResponseModules modules={document.modules} />
+          <EnhancedResponseModules
+            modules={document.modules}
+            leadingRule={bodyLeadingRule}
+          />
           {trailingCommits}
           {showArtifacts && document.artifacts ? (
             <EnhancedResponseArtifactLinks artifacts={document.artifacts} />

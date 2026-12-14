@@ -868,6 +868,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
         );
         const uRowValue =
           unlabeled.querySelector<HTMLElement>("[data-doc-rows] dd");
+        const uLeadingRule = unlabeled.querySelector<HTMLElement>(
+          "[data-doc-rows] .ws-enhanced-head-rule[data-leading-rule]",
+        );
         const lHeader = labeled.querySelector<HTMLElement>(
           "[data-doc-enhanced-header]",
         );
@@ -885,6 +888,7 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           !uHeadline ||
           !uBodyHeading ||
           !uRowValue ||
+          !uLeadingRule ||
           !lHeader ||
           !lEyebrow ||
           !lHeadline ||
@@ -901,6 +905,9 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           unlabeledRightBorder: parseFloat(ucs.borderRightWidth),
           unlabeledBottomBorder: parseFloat(ucs.borderBottomWidth),
           unlabeledLeftBorder: parseFloat(ucs.borderLeftWidth),
+          unlabeledLeadingRuleHeight:
+            uLeadingRule.getBoundingClientRect().height,
+          unlabeledLeadingRuleWidth: uLeadingRule.getBoundingClientRect().width,
           borderRadius: ucs.borderRadius,
           enhancedResponseLeft: unlabeled.getBoundingClientRect().left,
           headlineLeft: uHeadline.getBoundingClientRect().left,
@@ -919,7 +926,10 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       expect(metrics!.backgroundColor).toBe("rgba(0, 0, 0, 0)");
       expect(metrics!.unlabeledTopBorder).toBe(2);
       expect(metrics!.unlabeledRightBorder).toBe(0);
-      expect(metrics!.unlabeledBottomBorder).toBe(1);
+      // Titled leading rows supply the single divider via .ws-enhanced-head-rule.
+      expect(metrics!.unlabeledBottomBorder).toBe(0);
+      expect(metrics!.unlabeledLeadingRuleHeight).toBe(1);
+      expect(metrics!.unlabeledLeadingRuleWidth).toBeGreaterThan(20);
       expect(metrics!.unlabeledLeftBorder).toBe(0);
       expect(metrics!.borderRadius).toBe("0px");
       // Margin gutter: masthead and row values share the 144px spine while the
@@ -1027,14 +1037,16 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
       });
       expect(result).not.toBeNull();
       expect(result!.unlabeled.withDivider.borderTopWidth).toBe(0);
-      expect(result!.unlabeled.withDivider.borderBottomWidth).toBe(1);
+      expect(result!.unlabeled.withDivider.borderBottomWidth).toBe(0);
       expect(result!.unlabeled.withDivider.marginTop).toBe(0);
       expect(result!.unlabeled.withoutDivider.borderTopWidth).toBe(2);
-      expect(result!.unlabeled.withoutDivider.borderBottomWidth).toBe(1);
+      expect(result!.unlabeled.withoutDivider.borderBottomWidth).toBe(0);
       expect(result!.unlabeled.withoutDivider.marginTop).toBe(16);
       expect(result!.labeled.withDivider.topRuleDisplay).toBe("none");
+      expect(result!.labeled.withDivider.borderBottomWidth).toBe(1);
       expect(result!.labeled.withDivider.marginTop).toBe(0);
       expect(result!.labeled.withoutDivider.topRuleDisplay).toBe("block");
+      expect(result!.labeled.withoutDivider.borderBottomWidth).toBe(1);
       expect(result!.labeled.withoutDivider.marginTop).toBe(16);
     },
     60_000,
@@ -1613,6 +1625,102 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
           2,
         );
       }
+    },
+    60_000,
+  );
+
+  browserTest.concurrent(
+    "avoids stacking horizontal rules below enhanced response headers and finding distribution bars",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#enhanced-response`);
+      await page.locator("[data-doc-finding-distribution]").first().waitFor();
+
+      const desktop = await page.evaluate(() => {
+        const audit = document.querySelector<HTMLElement>(
+          "[data-ws-enhanced-response]:has([data-doc-finding-distribution])",
+        );
+        const rowsDoc = document.querySelector<HTMLElement>(
+          "[data-ws-enhanced-response][data-ws-accented]:has([data-doc-rows])",
+        );
+        if (!audit || !rowsDoc) return null;
+        const auditHeader = audit.querySelector<HTMLElement>(
+          "[data-doc-enhanced-header]",
+        )!;
+        const distBar = audit.querySelector<HTMLElement>(
+          "[data-doc-finding-distribution]",
+        )!;
+        const sections = audit.querySelectorAll<HTMLElement>(
+          "[data-doc-finding-section]",
+        );
+        const sec0Rule = sections[0]?.querySelector(".ws-enhanced-head-rule");
+        const sec1Rule = sections[1]?.querySelector<HTMLElement>(
+          ".ws-enhanced-head-rule",
+        );
+
+        const rowsHeader = rowsDoc.querySelector<HTMLElement>(
+          "[data-doc-enhanced-header]",
+        )!;
+        const rowsRule = rowsDoc.querySelector<HTMLElement>(
+          "[data-doc-rows] .ws-enhanced-head-rule[data-leading-rule]",
+        );
+
+        // Measure narrow container fallback (<= 24rem) where .ws-enhanced-head-rule hides.
+        const narrowHost = document.createElement("div");
+        narrowHost.style.width = "320px";
+        const narrowRows = rowsDoc.cloneNode(true) as HTMLElement;
+        const narrowAudit = audit.cloneNode(true) as HTMLElement;
+        narrowHost.append(narrowRows, narrowAudit);
+        document.body.appendChild(narrowHost);
+        const narrowRowsHeader = narrowRows.querySelector<HTMLElement>(
+          "[data-doc-enhanced-header]",
+        )!;
+        const narrowRowsRule = narrowRows.querySelector<HTMLElement>(
+          "[data-doc-rows] .ws-enhanced-head-rule",
+        )!;
+        const narrowAuditHeader = narrowAudit.querySelector<HTMLElement>(
+          "[data-doc-enhanced-header]",
+        )!;
+        const narrow = {
+          rowsHeaderBottom: parseFloat(
+            getComputedStyle(narrowRowsHeader).borderBottomWidth,
+          ),
+          rowsRuleDisplay: getComputedStyle(narrowRowsRule).display,
+          auditHeaderBottom: parseFloat(
+            getComputedStyle(narrowAuditHeader).borderBottomWidth,
+          ),
+        };
+        narrowHost.remove();
+
+        return {
+          auditHeaderBottom: parseFloat(
+            getComputedStyle(auditHeader).borderBottomWidth,
+          ),
+          distHeight: distBar.getBoundingClientRect().height,
+          sec0HasRule: Boolean(sec0Rule),
+          sec1RuleHeight: sec1Rule
+            ? sec1Rule.getBoundingClientRect().height
+            : 0,
+          rowsHeaderBottom: parseFloat(
+            getComputedStyle(rowsHeader).borderBottomWidth,
+          ),
+          rowsRuleHeight: rowsRule
+            ? rowsRule.getBoundingClientRect().height
+            : 0,
+          narrow,
+        };
+      });
+
+      expect(desktop).not.toBeNull();
+      expect(desktop!.auditHeaderBottom).toBe(0);
+      expect(desktop!.distHeight).toBe(3);
+      expect(desktop!.sec0HasRule).toBe(false);
+      expect(desktop!.sec1RuleHeight).toBe(1);
+      expect(desktop!.rowsHeaderBottom).toBe(0);
+      expect(desktop!.rowsRuleHeight).toBe(1);
+      expect(desktop!.narrow.rowsRuleDisplay).toBe("none");
+      expect(desktop!.narrow.rowsHeaderBottom).toBe(1);
+      expect(desktop!.narrow.auditHeaderBottom).toBe(0);
     },
     60_000,
   );

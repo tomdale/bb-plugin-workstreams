@@ -2400,6 +2400,9 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     ).not.toBeNull();
     const sections = findingsMod.querySelectorAll("[data-doc-finding-section]");
     expect(sections).toHaveLength(4);
+    // Section 0 sits directly below the distribution bar, so its head rule is omitted.
+    expect(sections[0]!.querySelector(".ws-enhanced-head-rule")).toBeNull();
+    expect(sections[1]!.querySelector(".ws-enhanced-head-rule")).not.toBeNull();
     const mixedLabels = Array.from(
       sections[0]!.querySelectorAll("[data-doc-finding-label]"),
     ).map((el) => el.textContent);
@@ -2441,6 +2444,145 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
       findingsMod.querySelector("[data-doc-finding-appendix-panel]")
         ?.textContent,
     ).toContain("Unused helper exported.");
+  });
+
+  it("omits single-severity finding distribution bars and collapses stacked header/section horizontal rules", async () => {
+    const T3 = assistantMessageId({
+      threadId: "thr_a",
+      turnId: "t3",
+      itemId: "m3",
+    });
+    const row1 = row(T1);
+    const row2 = row(T2);
+    const row3 = row(T3);
+    const singleLowFindings: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Audit review",
+        headline: "Webhook relay skips a live channel check",
+      },
+      lead: "No data leak was found; a small defense-in-depth cleanup is recommended.",
+      modules: [
+        {
+          type: "findings",
+          distribution: { high: 0, medium: 0, low: 1 },
+          sections: [
+            {
+              title: "Low severity",
+              severity: "low",
+              items: [
+                {
+                  id: "F2",
+                  kind: "question",
+                  severity: "low",
+                  label: "Decision",
+                  summary: "Two relay paths skip the live channel check.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "rows",
+          title: "Earlier items",
+          items: [{ label: "Item 1", text: "Covered by ISSUE-42." }],
+        },
+      ],
+    };
+
+    const multiSeverity: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Audit summary" },
+      lead: "One high and three low items.",
+      modules: [
+        {
+          type: "findings",
+          distribution: { high: 1, medium: 0, low: 3 },
+          sections: [
+            {
+              title: "High severity",
+              severity: "high",
+              items: [{ kind: "bug", summary: "Missing auth check." }],
+            },
+            {
+              title: "Low severity",
+              severity: "low",
+              items: [{ kind: "note", summary: "Stale helper." }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const untitledRows: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Status" },
+      lead: "Summary facts.",
+      modules: [
+        {
+          type: "rows",
+          items: [{ label: "Owner", text: "Alice" }],
+        },
+      ],
+    };
+
+    mount(() => [
+      { messageId: T1, document: singleLowFindings },
+      { messageId: T2, document: multiSeverity },
+      { messageId: T3, document: untitledRows },
+    ]);
+    await waitFor(() => {
+      expect(row1.querySelector("[data-doc-findings]")).not.toBeNull();
+      expect(row2.querySelector("[data-doc-findings]")).not.toBeNull();
+      expect(row3.querySelector("[data-doc-rows]")).not.toBeNull();
+    });
+
+    // Single-bucket distribution ({0, 0, 1}) is omitted so it never draws a thick gray rule.
+    expect(row1.querySelector("[data-doc-finding-distribution]")).toBeNull();
+    // Section 0's heading rule serves as the single divider below the header.
+    expect(
+      row1
+        .querySelector("[data-doc-enhanced-header]")
+        ?.getAttribute("data-body-opens-with-rule"),
+    ).toBe("head");
+    expect(
+      row1.querySelector(
+        "[data-doc-finding-section] .ws-enhanced-head-rule[data-leading-rule]",
+      ),
+    ).not.toBeNull();
+    // Subsequent rows module keeps a normal (non-leading) section rule.
+    const rowsRule = row1.querySelector(
+      "[data-doc-rows] .ws-enhanced-head-rule",
+    );
+    expect(rowsRule).not.toBeNull();
+    expect(rowsRule?.hasAttribute("data-leading-rule")).toBe(false);
+
+    // Multi-severity distribution replaces the header bottom rule and suppresses section 0's head rule.
+    expect(
+      row2.querySelector("[data-doc-finding-distribution]"),
+    ).not.toBeNull();
+    expect(
+      row2
+        .querySelector("[data-doc-enhanced-header]")
+        ?.getAttribute("data-body-opens-with-rule"),
+    ).toBe("distribution");
+    const multiSections = row2.querySelectorAll("[data-doc-finding-section]");
+    expect(
+      multiSections[0]?.querySelector(".ws-enhanced-head-rule"),
+    ).toBeNull();
+    expect(
+      multiSections[1]?.querySelector(".ws-enhanced-head-rule"),
+    ).not.toBeNull();
+
+    // Leading untitled rows keep the header bottom divider.
+    expect(
+      row3
+        .querySelector("[data-doc-enhanced-header]")
+        ?.hasAttribute("data-body-opens-with-rule"),
+    ).toBe(false);
   });
 
   it("renders PR references as consistent clickable PR chips across briefs with hover popovers and GitHub links", async () => {
