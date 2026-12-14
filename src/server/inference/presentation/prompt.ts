@@ -86,7 +86,8 @@ export const ENHANCED_RESPONSE_TARGETS = {
   findingLabel: 24,
   findingSummary: 200,
   findingGlance: 280,
-  findingDetail: 700,
+  findingDetail: 300,
+  findingBlockTitle: 48,
   findingAction: 280,
   findingGroupSummary: 220,
   checkDetail: 240,
@@ -164,7 +165,7 @@ Prioritize modules in this order so the reader sees what matters first and can d
    - Reserve \`findings\` specifically for review, audit, or diagnostic items that genuinely carry collapsed proof (\`detail\`, \`blocks\`, \`action\`, \`sources\`, or \`verification\`) or distinct semantic verdicts (defects, risks, open questions, root causes, resolved fixes). Put all findings for the turn into ONE self-contained \`findings\` module using \`sections\` (for example, a \`severity: "high"\` section with \`items\` followed by a \`severity: "medium"\` section with collapsible area \`groups\` and quiet \`appendices\` for Low/Disproved/Method). Never pack dozens of audit findings into semicolon-stuffed \`list\` paragraphs when \`findings\` \`groups\` fit, and never use \`findings\` as a generic wrapper for routine shipped changes, watcher polls, or simple facts.
    - Place \`review\` after supporting modules and passing \`checks\`, and BEFORE \`discussion\` and \`links\`, for concrete review or unblock steps.
 3. Progressively disclose depth and verification (collapsed by default):
-   - When using \`findings\`, move exact symbols, line numbers, code mechanics, metrics, and clickable file/URL references into \`findings[].detail\` and \`findings[].sources\` rather than crowding the surface.
+   - When using \`findings\`, keep the collapsed row crisp and structure the expanded sheet so it scans as cleanly as the surface: put a concise 1–2 sentence core mechanism in \`findings[].detail\`, split distinct supporting topics, lists, traces, or related tickets into titled \`findings[].blocks\` (\`list\`, \`rows\`, \`paragraph\`, or \`excerpt\`), and move clickable file/URL references into \`findings[].sources\` (while keeping inline links intact inside \`detail\`, \`blocks\`, and \`action\`).
    - Place passing \`checks\` AFTER primary artifacts and core modules (before \`review\` and \`discussion\`). Emit \`checks\` ONLY when the turn itself ran local verification (\`scope: "local"\`) OR the user is actively deciding whether to review, approve, or merge a PR with live CI results (\`scope: "CI"\`). Never emit \`checks\` for historical checks on an already-approved or already-merged PR cited only as background, or for "files read / manual inspection".
    - Move secondary nuance, edge cases, adjacent implementation caveats for later, audit scope/methodology ("what was checked read-only vs. not checked"), and worked examples into \`discussion\` (collapsed by default, placed after \`review\`) instead of creating low-signal \`note\` findings on the surface.
 4. Omit filler and repetition:
@@ -211,8 +212,12 @@ Module reference (compose 1–${ENHANCED_RESPONSE_LIMITS.modules} modules matchi
     - \`label\`: optional crisp 1–2 word label (<= ${ENHANCED_RESPONSE_TARGETS.findingLabel} chars, e.g., "Blocker", "Trade-off", "Decision", "Test gap") when findings have mixed kinds. Keep every item sharing a custom \`label\` in one color group, and pass "" on uniform suggestion lists so the UI omits repeated labels automatically.
     - \`summary\`: concise consequence-first claim (<= ${ENHANCED_RESPONSE_TARGETS.findingSummary} chars), plain English, zero code spans and zero file paths.
     - \`glance\`: 1-line plain-English fix gist or impact stacked under \`summary\` (<= ${ENHANCED_RESPONSE_TARGETS.findingGlance} chars; hidden once the row expands).
-    - \`detail\`: plain-English explanation shown inside the expanded sheet ("What happens", "Options", or "What's missing"; <= ${ENHANCED_RESPONSE_TARGETS.findingDetail} chars; technical identifiers belong here; move longer structured proof into \`blocks\`).
-    - \`blocks\`: up to ${ENHANCED_RESPONSE_LIMITS.findingBlocks} composable proof blocks inside the expanded sheet (\`type: "excerpt"\` for syntax-highlighted code or before/after diff with optional inline \`annotations\`, \`type: "paragraph"\`, or \`type: "list"\`).
+    - \`detail\`: concise 1–2 sentence core explanation shown inside the expanded sheet ("What happens", "Options", or "What's missing"; <= ${ENHANCED_RESPONSE_TARGETS.findingDetail} chars; technical identifiers and inline links belong here). Keep \`detail\` focused on the primary mechanism or finding; never pack multiple topics, lists of affected paths/surfaces, step-by-step traces, or related tickets into one long paragraph.
+    - \`blocks\`: up to ${ENHANCED_RESPONSE_LIMITS.findingBlocks} composable structured blocks inside the expanded sheet so expanded findings stay scannable rather than turning into a wall of text (pass \`[]\` when a single short 1–2 sentence \`detail\` paragraph already covers the whole finding cleanly):
+      - \`type: "list"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Where sandboxes remain", "Affected paths", "Trace"), \`ordered\` (true for step-by-step causal traces, false for bullets), and \`items\` (\`text\` + optional muted \`detail\`). Use whenever the finding enumerates 2+ affected surfaces, conditions, steps, or points.
+      - \`type: "rows"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Nearest tickets", "Coverage", "Scope") and compact key/value \`items\` (\`label\` + \`text\` + optional muted \`detail\`). Ideal for comparing related tickets, owners, configs, or surface-by-surface behavior inside a finding.
+      - \`type: "paragraph"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Why tests missed it", "Trade-off") and short \`text\` (<= ${ENHANCED_RESPONSE_TARGETS.findingDetail} chars) for a second distinct prose point.
+      - \`type: "excerpt"\`: syntax-highlighted code or before/after diff with optional inline \`annotations\`.
     - \`action\`: concrete remedy, question, or test shown inside the expanded sheet ("Proposed fix", "Question", or "Proposed test"; <= ${ENHANCED_RESPONSE_TARGETS.findingAction} chars).
     - \`sources\`: clickable file+line/endLine or URL links shown ONLY inside the expanded sheet (up to ${ENHANCED_RESPONSE_LIMITS.findingSources}; never duplicate file paths on collapsed rows).
     - \`verificationFlag\` / \`verificationNote\` / \`verificationSummary\` / \`verificationProof\`: exception-only trust signals (e.g. flag "Static proof", "Disputed", or "Rated High by finder", plus optional provenance summary and collapsed proof). Leave empty when nothing deviates from standard confirmation.
@@ -836,78 +841,121 @@ const PLAN_SCHEMA = {
   },
 } as const;
 
-const FINDING_BLOCK_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "type",
-    "format",
-    "label",
-    "language",
-    "startLine",
-    "code",
-    "before",
-    "after",
-    "paragraphs",
-    "annotations",
-    "sourceFile",
-    "sourceLine",
-    "sourceEndLine",
-    "sourceUrl",
-    "sourceLabel",
-    "collapsed",
-    "text",
-    "ordered",
-    "items",
-  ],
-  properties: {
-    type: { type: "string", enum: ["excerpt", "paragraph", "list"] },
-    format: { type: "string", enum: ["", "code", "diff", "quote"] },
-    label: { type: "string" },
-    language: { type: "string" },
-    startLine: { type: "integer" },
-    code: { type: "string" },
-    before: { type: "string" },
-    after: { type: "string" },
-    paragraphs: { type: "array", items: { type: "string" } },
-    annotations: {
-      type: "array",
+const FINDING_BLOCK_VARIANTS = [
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "ordered", "items"],
+    properties: {
+      type: { type: "string", const: "list" },
+      title: { type: "string" },
+      ordered: { type: "boolean" },
       items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["line", "endLine", "tone", "text"],
-        properties: {
-          line: { type: "integer" },
-          endLine: { type: "integer" },
-          tone: {
-            type: "string",
-            enum: ["info", "warning", "bug", "win"],
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["text", "detail"],
+          properties: {
+            text: { type: "string" },
+            detail: { type: "string" },
           },
-          text: { type: "string" },
-        },
-      },
-    },
-    sourceFile: { type: "string" },
-    sourceLine: { type: "integer" },
-    sourceEndLine: { type: "integer" },
-    sourceUrl: { type: "string" },
-    sourceLabel: { type: "string" },
-    collapsed: { type: "boolean" },
-    text: { type: "string" },
-    ordered: { type: "boolean" },
-    items: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["text", "detail"],
-        properties: {
-          text: { type: "string" },
-          detail: { type: "string" },
         },
       },
     },
   },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "items"],
+    properties: {
+      type: { type: "string", const: "rows" },
+      title: { type: "string" },
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["label", "text", "detail"],
+          properties: {
+            label: { type: "string" },
+            text: { type: "string" },
+            detail: { type: "string" },
+          },
+        },
+      },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: ["type", "title", "text"],
+    properties: {
+      type: { type: "string", const: "paragraph" },
+      title: { type: "string" },
+      text: { type: "string" },
+    },
+  },
+  {
+    type: "object",
+    additionalProperties: false,
+    required: [
+      "type",
+      "format",
+      "label",
+      "language",
+      "startLine",
+      "code",
+      "before",
+      "after",
+      "paragraphs",
+      "annotations",
+      "sourceFile",
+      "sourceLine",
+      "sourceEndLine",
+      "sourceUrl",
+      "sourceLabel",
+      "collapsed",
+    ],
+    properties: {
+      type: { type: "string", const: "excerpt" },
+      format: { type: "string", enum: ["code", "diff", "quote"] },
+      label: { type: "string" },
+      language: { type: "string" },
+      startLine: { type: "integer" },
+      code: { type: "string" },
+      before: { type: "string" },
+      after: { type: "string" },
+      paragraphs: { type: "array", items: { type: "string" } },
+      annotations: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["line", "endLine", "tone", "text"],
+          properties: {
+            line: { type: "integer" },
+            endLine: { type: "integer" },
+            tone: {
+              type: "string",
+              enum: ["info", "warning", "bug", "win"],
+            },
+            text: { type: "string" },
+          },
+        },
+      },
+      sourceFile: { type: "string" },
+      sourceLine: { type: "integer" },
+      sourceEndLine: { type: "integer" },
+      sourceUrl: { type: "string" },
+      sourceLabel: { type: "string" },
+      collapsed: { type: "boolean" },
+    },
+  },
+] as const;
+
+const FINDING_BLOCK_SCHEMA = {
+  anyOf: [...FINDING_BLOCK_VARIANTS],
 } as const;
 
 const FINDING_ITEM_SCHEMA = {
@@ -1642,9 +1690,62 @@ function normalizeEnhancedResponseModule(
         if (b.type === "excerpt") return normalizeExcerptRaw(b, parse);
         if (b.type === "paragraph") {
           const text = optString(b.text);
-          return text ? { type: "paragraph", text: parse(text) } : null;
+          const title = optString(b.title);
+          return text
+            ? {
+                type: "paragraph",
+                ...(title ? { title: parse(title) } : {}),
+                text: parse(text),
+              }
+            : null;
+        }
+        if (b.type === "rows") {
+          const title = optString(b.title);
+          const items = Array.isArray(b.items)
+            ? b.items
+                .filter((entry) => {
+                  if (
+                    !entry ||
+                    typeof entry !== "object" ||
+                    Array.isArray(entry)
+                  )
+                    return true;
+                  const row = entry as Record<string, unknown>;
+                  const hasLabel =
+                    typeof row.label !== "string" || row.label.trim() !== "";
+                  const hasText =
+                    typeof row.text !== "string" || row.text.trim() !== "";
+                  return hasLabel && hasText;
+                })
+                .map((entry): RowItem | unknown => {
+                  if (
+                    !entry ||
+                    typeof entry !== "object" ||
+                    Array.isArray(entry)
+                  )
+                    return entry;
+                  const row = entry as Record<string, unknown>;
+                  const detail = optString(row.detail);
+                  return {
+                    label:
+                      typeof row.label === "string"
+                        ? parse(row.label)
+                        : row.label,
+                    text:
+                      typeof row.text === "string" ? parse(row.text) : row.text,
+                    ...(detail ? { detail: parse(detail) } : {}),
+                  };
+                })
+            : b.items;
+          if (Array.isArray(items) && items.length === 0) return null;
+          return {
+            type: "rows",
+            ...(title ? { title: parse(title) } : {}),
+            items,
+          };
         }
         if (b.type === "list") {
+          const title = optString(b.title);
           const ordered = b.ordered === true;
           const items = Array.isArray(b.items)
             ? b.items
@@ -1689,6 +1790,7 @@ function normalizeEnhancedResponseModule(
           if (Array.isArray(items) && items.length === 0) return null;
           return {
             type: "list",
+            ...(title ? { title: parse(title) } : {}),
             ...(ordered ? { ordered: true } : {}),
             items,
           };

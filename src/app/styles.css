@@ -2128,6 +2128,33 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   white-space: normal;
   text-wrap: balance;
 }
+/* Structured key/value rows inside an expanded finding detail sheet. */
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv {
+  grid-template-columns: minmax(5.5rem, 8.5rem) minmax(0, 1fr);
+  column-gap: var(--ws-space-3);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row {
+  align-items: baseline;
+  padding-block: var(--ws-space-1-5);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row:first-child {
+  padding-top: 0;
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-row:last-child {
+  padding-bottom: 0;
+}
+[data-ws-enhanced-response]
+  [data-doc-finding-sheet]
+  .ws-kv[data-divided="true"]
+  .ws-kv-row
+  + .ws-kv-row {
+  border-top-color: color-mix(in oklab, var(--border) 50%, transparent);
+}
+[data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv-label {
+  font-weight: var(--ws-w-medium);
+  white-space: normal;
+  text-wrap: balance;
+}
 /* Interactive decision options inside an enhanced response. */
 [data-ws-enhanced-response] .ws-enhanced-decision-option:hover {
   background: var(--ws-enhanced-row-hover);
@@ -2315,7 +2342,8 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
     text-align: start;
     text-wrap: pretty;
   }
-  [data-ws-enhanced-response] [data-doc-discussion] .ws-kv {
+  [data-ws-enhanced-response] [data-doc-discussion] .ws-kv,
+  [data-ws-enhanced-response] [data-doc-finding-sheet] .ws-kv {
     grid-template-columns: minmax(0, 1fr);
   }
   [data-ws-enhanced-response] .ws-enhanced-flow-svg {

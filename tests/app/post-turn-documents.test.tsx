@@ -32,6 +32,7 @@ import {
   useRegisterThreadComposer,
   useRegisterThreadPanel,
 } from "../../src/app/commit/panel.ts";
+import type { EnhancedResponseDocument } from "../../src/domain/postTurn/document.ts";
 import { assistantMessageId } from "../../src/domain/postTurn/message.ts";
 import { documentText } from "../../src/domain/postTurn/document.ts";
 import {
@@ -4068,5 +4069,139 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     ).toHaveLength(3);
     expect(barItems[1]?.textContent).toContain("Migrated (420)");
     expect(barItems[1]?.textContent).toContain("85%");
+  });
+
+  it("renders multi-paragraph finding detail and structured titled list, rows, and continuation blocks", () => {
+    const doc: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Disposition review",
+        headline: "Persistent sandboxes have no retention TTL",
+      },
+      modules: [
+        {
+          type: "findings",
+          sections: [
+            {
+              title: "Retention gaps",
+              items: [
+                {
+                  id: "H8",
+                  kind: "risk",
+                  summary: "Persistent sandboxes outlive their sessions.",
+                  detail: [
+                    "First paragraph with ",
+                    { code: "persistent: true" },
+                    ".\n\nSecond paragraph with ",
+                    { url: "https://example.com/t-101", label: "T-101" },
+                    ".",
+                  ],
+                  blocks: [
+                    {
+                      type: "list",
+                      items: [
+                        {
+                          text: "CLI sessions",
+                          detail: "No delete endpoint.",
+                        },
+                        "Slack threads",
+                      ],
+                    },
+                    {
+                      type: "rows",
+                      title: "Related tickets",
+                      items: [
+                        {
+                          label: "T-101",
+                          text: [
+                            {
+                              url: "https://example.com/t-101",
+                              label: "Retention cascades",
+                            },
+                          ],
+                          detail: "In Progress, misses sandboxes.",
+                        },
+                      ],
+                    },
+                    {
+                      type: "list",
+                      title: "Steps",
+                      ordered: true,
+                      items: ["1. Create sandbox", "2. Prune team"],
+                    },
+                  ],
+                  action: "Fold cleanup into T-101.",
+                },
+                {
+                  id: "M2",
+                  kind: "bug",
+                  summary: "List-only finding without detail paragraph.",
+                  blocks: [
+                    {
+                      type: "list",
+                      items: ["Drops secondary rows."],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const { container } = render(
+      <DocumentView
+        document={doc}
+        workstream={null}
+        copy={{ label: "Copy", icon: null }}
+      />,
+    );
+
+    const sheets = container.querySelectorAll("[data-doc-finding-sheet]");
+    expect(sheets).toHaveLength(2);
+
+    // Multi-paragraph detail splits on blank lines while preserving inline spans.
+    const firstSheet = sheets[0]!;
+    const detailParagraphs = firstSheet.querySelectorAll(
+      ":scope > div > div > div.space-y-2 > p",
+    );
+    expect(detailParagraphs).toHaveLength(2);
+    expect(detailParagraphs[0]?.textContent).toContain("persistent: true");
+    expect(detailParagraphs[1]?.textContent).toContain("Second paragraph");
+    expect(detailParagraphs[1]?.textContent).toContain("T-101");
+
+    // Untitled list following detail renders as a continuation without a top divider.
+    const continuationList = firstSheet.querySelector(
+      '[data-doc-path="modules[0].sections[0].items[0].blocks[0]"]',
+    );
+    expect(continuationList?.className).not.toContain("border-t");
+    expect(
+      continuationList?.querySelector("span.font-medium")?.textContent,
+    ).toBe("CLI sessions");
+
+    // Titled rows block renders its heading and KeyValueList rows.
+    const rowsBlock = firstSheet.querySelector("[data-doc-finding-rows]");
+    expect(rowsBlock?.querySelector("h4")?.textContent).toBe("Related tickets");
+    expect(rowsBlock?.querySelector("dt")?.textContent).toBe("T-101");
+    expect(rowsBlock?.querySelector("dd")?.textContent).toContain(
+      "Retention cascades",
+    );
+    expect(rowsBlock?.querySelector("dd")?.textContent).toContain(
+      "In Progress, misses sandboxes.",
+    );
+
+    // Titled ordered list strips duplicated numbers.
+    const orderedBlock = firstSheet.querySelector(
+      '[data-doc-path="modules[0].sections[0].items[0].blocks[2]"]',
+    );
+    expect(orderedBlock?.querySelector("h4")?.textContent).toBe("Steps");
+    expect(orderedBlock?.textContent).toContain("Create sandbox");
+    expect(orderedBlock?.textContent).not.toContain("1. Create sandbox");
+
+    // Finding with blocks and no detail falls back to the kind's detail heading.
+    const secondSheet = sheets[1]!;
+    expect(secondSheet.querySelector("h4")?.textContent).toBe("What happens");
   });
 });

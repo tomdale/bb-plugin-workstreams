@@ -139,8 +139,17 @@ export function extractDocumentPullRequests(
                 for (const ann of block.annotations ?? [])
                   addRichText(ann.text);
               } else if (block.type === "paragraph") {
+                addRichText(block.title);
                 addRichText(block.text);
+              } else if (block.type === "rows") {
+                addRichText(block.title);
+                for (const row of block.items) {
+                  addRichText(row.label);
+                  addRichText(row.text);
+                  addRichText(row.detail);
+                }
               } else {
+                addRichText(block.title);
                 for (const li of block.items) {
                   const parts = listItemParts(li);
                   addRichText(parts.text);

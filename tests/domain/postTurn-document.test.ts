@@ -2222,4 +2222,115 @@ describe("checkEnhancedResponseCompleteness", () => {
       }).ok,
     ).toBe(false);
   });
+
+  it("validates titled paragraph, list, and rows blocks inside findings and includes them in documentText", () => {
+    const brief: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Disposition review",
+        headline: "Persistent sandboxes lack a disk-retention TTL",
+      },
+      modules: [
+        {
+          type: "findings",
+          sections: [
+            {
+              title: "Retention gaps",
+              items: [
+                {
+                  id: "H8",
+                  kind: "risk",
+                  summary: "Persistent sandboxes outlive undeleted sessions.",
+                  detail: "Sandbox creation sets an idle timeout only.",
+                  blocks: [
+                    {
+                      type: "list",
+                      title: "Where sandboxes remain",
+                      items: [
+                        { text: "CLI sessions", detail: "No delete endpoint." },
+                        "Deleted teams",
+                      ],
+                    },
+                    {
+                      type: "rows",
+                      title: "Related tickets",
+                      items: [
+                        {
+                          label: "T-101",
+                          text: "Retention cascades",
+                          detail: "In Progress, omits persistent sandboxes.",
+                        },
+                        {
+                          label: "T-102",
+                          text: "Platform disk expiry",
+                        },
+                      ],
+                    },
+                    {
+                      type: "paragraph",
+                      title: "Why tests missed it",
+                      text: "Integration fixtures tear down sandboxes in afterEach.",
+                    },
+                  ],
+                  action: "Add persistent sandbox cleanup to T-101.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(validateDocument(brief)).toEqual({ ok: true, document: brief });
+    const text = documentText(brief);
+    expect(text).toContain("Where sandboxes remain:");
+    expect(text).toContain("- CLI sessions — No delete endpoint.");
+    expect(text).toContain("Related tickets:");
+    expect(text).toContain(
+      "- T-101: Retention cascades — In Progress, omits persistent sandboxes.",
+    );
+    expect(text).toContain("Why tests missed it:");
+
+    const tooLong = issuesOf({
+      ...brief,
+      modules: [
+        {
+          type: "findings",
+          sections: [
+            {
+              items: [
+                {
+                  kind: "risk",
+                  summary: "Overflow check.",
+                  blocks: [
+                    {
+                      type: "rows",
+                      title: "x".repeat(
+                        ENHANCED_RESPONSE_LIMITS.findingBlockTitle + 1,
+                      ),
+                      items: [
+                        {
+                          label: "l".repeat(
+                            ENHANCED_RESPONSE_LIMITS.rowLabel + 1,
+                          ),
+                          text: "Value",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(tooLong.map((issue) => issue.path)).toEqual(
+      expect.arrayContaining([
+        "modules[0].sections[0].items[0].blocks[0].title",
+        "modules[0].sections[0].items[0].blocks[0].items[0].label",
+      ]),
+    );
+  });
 });

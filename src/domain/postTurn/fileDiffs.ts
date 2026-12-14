@@ -269,12 +269,21 @@ function visitModuleShas(
         visitRichTextShas(item.verification?.proof, out, seen);
         for (const block of item.blocks ?? []) {
           if (block.type === "paragraph") {
+            visitRichTextShas(block.title, out, seen);
             visitRichTextShas(block.text, out, seen);
           } else if (block.type === "list") {
+            visitRichTextShas(block.title, out, seen);
             for (const li of block.items) {
               const parts = listItemParts(li);
               visitRichTextShas(parts.text, out, seen);
               visitRichTextShas(parts.detail, out, seen);
+            }
+          } else if (block.type === "rows") {
+            visitRichTextShas(block.title, out, seen);
+            for (const row of block.items) {
+              visitRichTextShas(row.label, out, seen);
+              visitRichTextShas(row.text, out, seen);
+              visitRichTextShas(row.detail, out, seen);
             }
           } else {
             visitRichTextShas(block.label, out, seen);
@@ -687,12 +696,21 @@ function visitModuleCommitRefs(
         visitRichTextCommitRefs(item.verification?.proof, out);
         for (const block of item.blocks ?? []) {
           if (block.type === "paragraph") {
+            visitRichTextCommitRefs(block.title, out);
             visitRichTextCommitRefs(block.text, out);
           } else if (block.type === "list") {
+            visitRichTextCommitRefs(block.title, out);
             for (const li of block.items) {
               const parts = listItemParts(li);
               visitRichTextCommitRefs(parts.text, out);
               visitRichTextCommitRefs(parts.detail, out);
+            }
+          } else if (block.type === "rows") {
+            visitRichTextCommitRefs(block.title, out);
+            for (const row of block.items) {
+              visitRichTextCommitRefs(row.label, out);
+              visitRichTextCommitRefs(row.text, out);
+              visitRichTextCommitRefs(row.detail, out);
             }
           } else {
             visitRichTextCommitRefs(block.label, out);

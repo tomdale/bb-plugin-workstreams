@@ -703,4 +703,143 @@ describe("normalizePresentationOutput", () => {
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("`flow`");
     expect(PRESENTATION_SYSTEM_PROMPT).toContain("`bars`");
   });
+
+  it("normalizes titled list, rows, and paragraph finding blocks and exposes anyOf variants in schema", () => {
+    const raw = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "Audit finding",
+        verdictHeadline: "Persistent sandboxes have no retention TTL",
+        lead: "Sandboxes persist past session or team deletion.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "findings",
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
+              {
+                title: "Retention gaps",
+                severity: "",
+                ordered: false,
+                groups: [],
+                items: [
+                  {
+                    id: "H8",
+                    kind: "risk",
+                    severity: "",
+                    label: "Retention gap",
+                    summary: "Persistent sandboxes outlive their sessions.",
+                    glance: "Fold cleanup into T-101.",
+                    detail: "Calls `createSandbox` with `persistent: true`.",
+                    blocks: [
+                      {
+                        type: "list",
+                        title: "Trace",
+                        ordered: true,
+                        items: [
+                          { text: "1. Session opens", detail: "" },
+                          {
+                            text: "2. Team deleted",
+                            detail: "Leaves disk behind.",
+                          },
+                          { text: "   ", detail: "" },
+                        ],
+                      },
+                      {
+                        type: "rows",
+                        title: "Related tickets",
+                        items: [
+                          {
+                            label: "T-101",
+                            text: "[Retention cascades](https://example.com/t-101)",
+                            detail: "In Progress, misses sandboxes.",
+                          },
+                          {
+                            label: "",
+                            text: "Dropped blank label",
+                            detail: "",
+                          },
+                        ],
+                      },
+                      {
+                        type: "paragraph",
+                        title: "Test gap",
+                        text: "Fixture cleans up in `afterEach`.",
+                      },
+                    ],
+                    action: "Add sandbox cleanup to T-101.",
+                    sources: [],
+                    verificationFlag: "",
+                    verificationNote: "",
+                    verificationSummary: "",
+                    verificationProof: "",
+                  },
+                ],
+              },
+            ],
+            appendices: [],
+          },
+        ],
+      },
+    };
+
+    const normalized = normalizePresentationOutput(raw);
+    expect(normalized.kind).toBe("document");
+    if (normalized.kind !== "document") return;
+    const valid = validateDocument(normalized.candidate);
+    expect(valid.ok).toBe(true);
+    if (!valid.ok || valid.document.version !== 2) return;
+    const findingsMod = valid.document.modules[0];
+    expect(findingsMod?.type).toBe("findings");
+    if (!findingsMod || findingsMod.type !== "findings") return;
+    const item = findingsMod.sections[0]?.items?.[0];
+    expect(item?.blocks).toEqual([
+      {
+        type: "list",
+        title: "Trace",
+        ordered: true,
+        items: [
+          "Session opens",
+          { text: "Team deleted", detail: "Leaves disk behind." },
+        ],
+      },
+      {
+        type: "rows",
+        title: "Related tickets",
+        items: [
+          {
+            label: "T-101",
+            text: [
+              {
+                url: "https://example.com/t-101",
+                label: "Retention cascades",
+              },
+            ],
+            detail: "In Progress, misses sandboxes.",
+          },
+        ],
+      },
+      {
+        type: "paragraph",
+        title: "Test gap",
+        text: ["Fixture cleans up in ", { code: "afterEach" }, "."],
+      },
+    ]);
+
+    const schema = presentationOutputSchema("test") as {
+      $defs: {
+        findingBlock: {
+          anyOf?: Array<{ properties?: { type?: { const?: string } } }>;
+        };
+      };
+    };
+    const variantTypes = schema.$defs.findingBlock.anyOf?.map(
+      (variant) => variant.properties?.type?.const,
+    );
+    expect(variantTypes).toEqual(["list", "rows", "paragraph", "excerpt"]);
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain('type: "rows"');
+  });
 });

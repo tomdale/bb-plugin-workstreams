@@ -107,7 +107,8 @@ export const ENHANCED_RESPONSE_LIMITS = {
   findingDetail: 2_000,
   findingAction: 700,
   findingSources: 6,
-  findingBlocks: 4,
+  findingBlocks: 5,
+  findingBlockTitle: 120,
   findingFlag: 64,
   findingFlagNote: 700,
   findingVerificationSummary: 320,
@@ -467,12 +468,19 @@ const findingBlockSchema = z.discriminatedUnion("type", [
   excerptModuleSchema,
   z.strictObject({
     type: z.literal("paragraph"),
+    title: richText.optional(),
     text: richText,
   }),
   z.strictObject({
     type: z.literal("list"),
+    title: richText.optional(),
     ordered: z.boolean().optional(),
     items: z.array(listItem).min(1),
+  }),
+  z.strictObject({
+    type: z.literal("rows"),
+    title: richText.optional(),
+    items: z.array(rowItem).min(1),
   }),
 ]);
 export type FindingBlock = z.infer<typeof findingBlockSchema>;
@@ -1422,6 +1430,11 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               checkExcerpt(entry, blockPath);
               break;
             case "paragraph":
+              optional(
+                entry.title,
+                `${blockPath}.title`,
+                ENHANCED_RESPONSE_LIMITS.findingBlockTitle,
+              );
               text(
                 entry.text,
                 `${blockPath}.text`,
@@ -1429,6 +1442,11 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               );
               break;
             case "list":
+              optional(
+                entry.title,
+                `${blockPath}.title`,
+                ENHANCED_RESPONSE_LIMITS.findingBlockTitle,
+              );
               bounded(
                 entry.items.length,
                 ENHANCED_RESPONSE_LIMITS.listItems,
@@ -1447,6 +1465,37 @@ export function validateDocument(candidate: unknown): DocumentValidation {
                   parts.detail,
                   `${liPath}.detail`,
                   ENHANCED_RESPONSE_LIMITS.listItemDetail,
+                );
+              });
+              break;
+            case "rows":
+              optional(
+                entry.title,
+                `${blockPath}.title`,
+                ENHANCED_RESPONSE_LIMITS.findingBlockTitle,
+              );
+              bounded(
+                entry.items.length,
+                ENHANCED_RESPONSE_LIMITS.rowItems,
+                `${blockPath}.items`,
+                "rows",
+              );
+              entry.items.forEach((row, m) => {
+                const rowPath = `${blockPath}.items[${m}]`;
+                text(
+                  row.label,
+                  `${rowPath}.label`,
+                  ENHANCED_RESPONSE_LIMITS.rowLabel,
+                );
+                text(
+                  row.text,
+                  `${rowPath}.text`,
+                  ENHANCED_RESPONSE_LIMITS.rowText,
+                );
+                optional(
+                  row.detail,
+                  `${rowPath}.detail`,
+                  ENHANCED_RESPONSE_LIMITS.rowDetail,
                 );
               });
               break;
@@ -2705,8 +2754,19 @@ function formatFindingItemMarkdown(
             .join("\n"),
         );
       } else if (entry.type === "paragraph") {
+        if (entry.title) lines.push(`${indent}${richMarkdown(entry.title)}:`);
         lines.push(`${indent}${richMarkdown(entry.text)}`);
+      } else if (entry.type === "rows") {
+        if (entry.title) lines.push(`${indent}${richMarkdown(entry.title)}:`);
+        for (const row of entry.items) {
+          lines.push(
+            `${indent}- ${richMarkdown(row.label)}: ${richMarkdown(row.text)}${
+              row.detail ? ` — ${richMarkdown(row.detail)}` : ""
+            }`,
+          );
+        }
       } else {
+        if (entry.title) lines.push(`${indent}${richMarkdown(entry.title)}:`);
         entry.items.forEach((li, liIdx) => {
           const parts = listItemParts(li);
           const liPrefix = entry.ordered ? `${liIdx + 1}. ` : "- ";

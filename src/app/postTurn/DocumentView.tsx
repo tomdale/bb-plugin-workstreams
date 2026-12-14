@@ -69,6 +69,7 @@ import {
   type Plan,
   type EnhancedResponsePullRequestState,
   type RichText,
+  type TextSpan,
   type VisualTone,
 } from "../../domain/postTurn/document.ts";
 import {
@@ -1457,34 +1458,184 @@ function resolveFindingRail(
   return ordered ? "num" : "none";
 }
 
+const PARAGRAPH_BREAK_RE = /\n[ \t]*\n+/;
+
+function trimParagraphSpans(spans: TextSpan[]): RichText | null {
+  const out = [...spans];
+  while (out.length > 0 && typeof out[0] === "string") {
+    const trimmed = out[0].replace(/^[\s\n]+/, "");
+    if (trimmed) {
+      out[0] = trimmed;
+      break;
+    }
+    out.shift();
+  }
+  while (out.length > 0 && typeof out[out.length - 1] === "string") {
+    const trimmed = (out[out.length - 1] as string).replace(/[\s\n]+$/, "");
+    if (trimmed) {
+      out[out.length - 1] = trimmed;
+      break;
+    }
+    out.pop();
+  }
+  if (out.length === 0) return null;
+  if (out.length === 1 && typeof out[0] === "string") return out[0];
+  return out;
+}
+
+/** Splits a `RichText` value on blank lines while keeping inline spans intact. */
+function splitRichTextParagraphs(value: RichText): RichText[] {
+  if (typeof value === "string") {
+    if (!PARAGRAPH_BREAK_RE.test(value)) return [value];
+    const parts = value
+      .split(PARAGRAPH_BREAK_RE)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts : [value];
+  }
+  const hasBreak = value.some(
+    (span) => typeof span === "string" && PARAGRAPH_BREAK_RE.test(span),
+  );
+  if (!hasBreak) return [value];
+  const paragraphs: RichText[] = [];
+  let current: TextSpan[] = [];
+  const flush = () => {
+    const trimmed = trimParagraphSpans(current);
+    if (trimmed !== null) paragraphs.push(trimmed);
+    current = [];
+  };
+  for (const span of value) {
+    if (typeof span !== "string") {
+      current.push(span);
+      continue;
+    }
+    const parts = span.split(PARAGRAPH_BREAK_RE);
+    const first = parts[0];
+    if (first) current.push(first);
+    for (let i = 1; i < parts.length; i += 1) {
+      flush();
+      const part = parts[i];
+      if (part) current.push(part);
+    }
+  }
+  flush();
+  return paragraphs.length > 0 ? paragraphs : [value];
+}
+
+function RichParagraphs({
+  text,
+  className,
+}: {
+  text: RichText;
+  className: string;
+}) {
+  const paragraphs = splitRichTextParagraphs(text);
+  if (paragraphs.length === 1) {
+    const only = paragraphs[0] ?? text;
+    return (
+      <p className={className}>
+        <Rich text={only} />
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {paragraphs.map((paragraph, idx) => (
+        <p key={idx} className={className}>
+          <Rich text={paragraph} />
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function isUntitledContinuationBlock(block: FindingBlock | undefined): boolean {
+  return Boolean(
+    block &&
+    (block.type === "list" || block.type === "paragraph") &&
+    !block.title,
+  );
+}
+
 function FindingDetailBlock({
   block,
   path,
+  continued = false,
+  fallbackTitle,
 }: {
   block: FindingBlock;
   path: string;
+  continued?: boolean;
+  fallbackTitle?: string;
 }) {
   if (block.type === "excerpt") {
     return <ExcerptModule mod={block} path={path} embedded />;
   }
+  const heading = block.title ? (
+    <Rich text={block.title} />
+  ) : fallbackTitle ? (
+    fallbackTitle
+  ) : null;
+  const containerClass = continued
+    ? "px-4 pb-3 pt-0"
+    : "border-t border-border/60 px-4 py-3 first:border-t-0";
+
   if (block.type === "paragraph") {
+    return (
+      <div {...{ [PATH]: path }} className={containerClass}>
+        {heading ? (
+          <h4 className="ws-t-label m-0 mb-1 font-semibold text-muted-foreground">
+            {heading}
+          </h4>
+        ) : null}
+        <RichParagraphs
+          text={block.text}
+          className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]"
+        />
+      </div>
+    );
+  }
+  if (block.type === "rows") {
     return (
       <div
         {...{ [PATH]: path }}
-        className="border-t border-border/60 px-4 py-3 first:border-t-0"
+        data-doc-finding-rows=""
+        className={containerClass}
       >
-        <p className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]">
-          <Rich text={block.text} />
-        </p>
+        {heading ? (
+          <h4 className="ws-t-label m-0 mb-1.5 font-semibold text-muted-foreground">
+            {heading}
+          </h4>
+        ) : null}
+        <KeyValueList labelWidth="wide" className="ws-t-detail">
+          {block.items.map((row, idx) => (
+            <KeyValueRow
+              key={idx}
+              {...{ [PATH]: `${path}.items[${idx}]` }}
+              label={<Rich text={row.label} />}
+            >
+              <div className="text-foreground [text-wrap:pretty]">
+                <Rich text={row.text} />
+              </div>
+              {row.detail ? (
+                <div className="mt-0.5 text-muted-foreground [text-wrap:pretty]">
+                  <Rich text={row.detail} />
+                </div>
+              ) : null}
+            </KeyValueRow>
+          ))}
+        </KeyValueList>
       </div>
     );
   }
   const List = block.ordered ? "ol" : "ul";
   return (
-    <div
-      {...{ [PATH]: path }}
-      className="border-t border-border/60 px-4 py-3 first:border-t-0"
-    >
+    <div {...{ [PATH]: path }} className={containerClass}>
+      {heading ? (
+        <h4 className="ws-t-label m-0 mb-1.5 font-semibold text-muted-foreground">
+          {heading}
+        </h4>
+      ) : null}
       <List
         className={`ws-t-detail m-0 max-w-[58ch] space-y-1.5 pl-4 text-foreground marker:text-muted-foreground ${
           block.ordered ? "list-decimal marker:tabular-nums" : "list-disc"
@@ -1492,9 +1643,18 @@ function FindingDetailBlock({
       >
         {block.items.map((entry, idx) => {
           const parts = listItemParts(entry);
+          const primary = block.ordered
+            ? stripLeadingNumber(parts.text)
+            : parts.text;
           return (
             <li key={idx} className="[text-wrap:pretty]">
-              <Rich text={parts.text} />
+              {parts.detail ? (
+                <span className="font-medium text-foreground">
+                  <Rich text={primary} />
+                </span>
+              ) : (
+                <Rich text={primary} />
+              )}
               {parts.detail ? (
                 <div className="mt-0.5 text-muted-foreground">
                   <Rich text={parts.detail} />
@@ -1520,6 +1680,8 @@ function FindingDetailSheet({
   const v = item.verification;
   const [detailHeading, actionHeading] = findingPairLabels(item.kind);
   const hasFooter = Boolean(sources.length > 0 || v?.summary || v?.proof);
+  const detailFollowedByUntitled =
+    Boolean(item.detail) && isUntitledContinuationBlock(blocks[0]);
 
   return (
     <div
@@ -1534,30 +1696,47 @@ function FindingDetailSheet({
         </div>
       ) : null}
       {item.detail ? (
-        <div className="px-4 py-3">
+        <div
+          className={detailFollowedByUntitled ? "px-4 pb-2 pt-3" : "px-4 py-3"}
+        >
           <h4 className="ws-t-label m-0 mb-1 font-semibold text-muted-foreground">
             {detailHeading}
           </h4>
-          <p className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]">
-            <Rich text={item.detail} />
-          </p>
+          <RichParagraphs
+            text={item.detail}
+            className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]"
+          />
         </div>
       ) : null}
-      {blocks.map((block, bIdx) => (
-        <FindingDetailBlock
-          key={bIdx}
-          block={block}
-          path={`${path}.blocks[${bIdx}]`}
-        />
-      ))}
+      {blocks.map((block, bIdx) => {
+        const prevIsBand =
+          bIdx === 0
+            ? Boolean(item.detail)
+            : blocks[bIdx - 1]?.type !== "excerpt";
+        const continued = prevIsBand && isUntitledContinuationBlock(block);
+        const fallbackTitle =
+          bIdx === 0 && !item.detail && block.type !== "excerpt"
+            ? detailHeading
+            : undefined;
+        return (
+          <FindingDetailBlock
+            key={bIdx}
+            block={block}
+            path={`${path}.blocks[${bIdx}]`}
+            continued={continued}
+            fallbackTitle={fallbackTitle}
+          />
+        );
+      })}
       {item.action ? (
         <div className="border-t border-border/60 bg-background/50 px-4 py-3 first:border-t-0">
           <h4 className="ws-t-label m-0 mb-1 font-semibold text-muted-foreground">
             {actionHeading}
           </h4>
-          <p className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]">
-            <Rich text={item.action} />
-          </p>
+          <RichParagraphs
+            text={item.action}
+            className="ws-t-detail m-0 max-w-[58ch] text-foreground [text-wrap:pretty]"
+          />
         </div>
       ) : null}
       {hasFooter ? (
@@ -1586,9 +1765,12 @@ function FindingDetailSheet({
                       : "Verification and provenance"}
                   </span>
                 </summary>
-                <p className="ws-t-detail m-0 mt-2 max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={v.proof} />
-                </p>
+                <div className="mt-2">
+                  <RichParagraphs
+                    text={v.proof}
+                    className="ws-t-detail m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+                  />
+                </div>
               </details>
             ) : (
               <p className="ws-t-label m-0 text-muted-foreground">
