@@ -485,8 +485,10 @@ export async function captureWindowRegion(
   xhtmlRoot.appendChild(clonedBody);
 
   const serializedHtml = new XMLSerializer().serializeToString(xhtmlRoot);
+  // Keep the SVG at the full viewport size so @media queries inside
+  // <foreignObject> match the live window instead of collapsing to cropW.
   const svgMarkup = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${cropW}" height="${cropH}" viewBox="${cropX} ${cropY} ${cropW} ${cropH}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${viewportWidth}" height="${viewportHeight}" viewBox="0 0 ${viewportWidth} ${viewportHeight}">`,
     `<foreignObject x="0" y="0" width="${viewportWidth}" height="${viewportHeight}">`,
     serializedHtml,
     `</foreignObject>`,
@@ -505,7 +507,7 @@ export async function captureWindowRegion(
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.scale(scale, scale);
-  ctx.drawImage(image, 0, 0, cropW, cropH);
+  ctx.drawImage(image, -cropX, -cropY, viewportWidth, viewportHeight);
 
   const blob = await canvasToPngBlob(canvas);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
