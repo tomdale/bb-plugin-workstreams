@@ -127,6 +127,7 @@ function firstNonWhitespaceTextNode(root: HTMLElement): Text | null {
 function hasOutsideProse(row: HTMLElement, host: HTMLElement): boolean {
   for (const block of row.querySelectorAll<HTMLElement>(PROSE_BLOCK_SELECTOR)) {
     if (block.closest("[data-timeline-row-id]") !== row) continue;
+    if (block.closest("[data-ws-delivered-anchor]")) continue;
     if (block === host || host.contains(block) || block.contains(host))
       continue;
     if (block.textContent && /\S/.test(block.textContent)) return true;

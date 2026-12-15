@@ -1042,3 +1042,88 @@ it("hydrates compact delivered card messages (including clipped previews) via qu
     overlay.lifecycle.unmount();
   }
 });
+
+it("keeps an expanded delivered receipt open when its content renders prose blocks", async () => {
+  const withArtifact: QuestionHistory = {
+    id: "card-art-open",
+    at: 1700000000000,
+    status: "answered",
+    payload: {
+      questions: [
+        {
+          id: "q0",
+          prompt: "Approve this artifact?",
+          shortLabel: "Artifact",
+          multiSelect: false,
+          artifacts: [
+            {
+              title: "Draft",
+              format: "markdown",
+              content: "# Heading\n\nParagraph inside the expanded receipt.",
+            },
+          ],
+          options: [{ value: "q0o0", label: "Approve" }],
+          allowFreeText: true,
+        },
+      ],
+    },
+    result: {
+      questions: [
+        {
+          question: "Approve this artifact?",
+          header: "Artifact",
+          artifacts: [
+            {
+              title: "Draft",
+              format: "markdown",
+              content: "# Heading\n\nParagraph inside the expanded receipt.",
+            },
+          ],
+          options: [{ label: "Approve" }],
+          multiSelect: false,
+        },
+      ],
+      answers: { "Approve this artifact?": "Approve" },
+    },
+  };
+  const rpcCall = vi.fn(async () => withArtifact);
+  const message = render(
+    <div data-timeline-row-id="thr_1:user-seed:99">
+      <div>
+        <p>Answered AskUserQuestion (card card-art-open)</p>
+        <ul>
+          <li>Artifact: Approve</li>
+        </ul>
+      </div>
+    </div>,
+  );
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { rpc: { question_record: rpcCall } },
+  );
+  try {
+    await waitFor(() =>
+      expect(
+        message.container.querySelector("[data-ws-question-history]"),
+      ).not.toBeNull(),
+    );
+    const toggle = message.container.querySelector<HTMLButtonElement>(
+      "[data-ws-question-history] button",
+    )!;
+    fireEvent.click(toggle);
+    // Flush MutationObserver + queueMicrotask scan to confirm the expanded
+    // receipt's own prose elements do not tear down and remount the card.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(
+      message.container
+        .querySelector("[data-ws-question-history] button")
+        ?.getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(message.getByText("Draft")).toBeTruthy();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
