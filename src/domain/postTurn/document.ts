@@ -3390,7 +3390,7 @@ export function checkEnhancedResponseCompleteness(
 
   const prose = response.replace(FENCED_CODE_BLOCK, "").trim();
   const proseChars = prose.length;
-  if (proseChars < 4_000) return null;
+  if (proseChars < 2_000) return null;
 
   const headingCount = prose.match(SECTION_HEADING)?.length ?? 0;
   const moduleCount = document.modules.length;
@@ -3400,7 +3400,9 @@ export function checkEnhancedResponseCompleteness(
   if (
     headingCount >= 3 &&
     moduleCount === 1 &&
-    (itemCount <= 3 || renderedChars < Math.min(1_800, proseChars * 0.3))
+    (proseChars >= 4_000
+      ? itemCount <= 3 || renderedChars < Math.min(1_800, proseChars * 0.3)
+      : itemCount <= 2 && renderedChars < proseChars * 0.2)
   ) {
     return `The brief collapsed a ${proseChars}-character, ${headingCount}-section response into 1 module (${itemCount} ${itemCount === 1 ? "item" : "items"}, ${renderedChars} text characters). Cover every major section, table, and open question from the response.`;
   }

@@ -1090,10 +1090,13 @@ While it is on:
   response headers, linked pull requests, workstream, checkout root when known,
   user prompt, the turn's recap card (when reported for the same turn), and the
   response, and answers with a composable enhanced response (`version: 2`,
-  `kind: "brief"`), a plan, or `none`. The normalizer preserves `recap.links` as
-  artifact links, strips duplicates from `links` modules, and keeps
-  `recap.review` or `recap.unblock` steps on the enhanced response when omitted
-  by the model. Inline text fields accept only `` `code` `` and
+  `kind: "brief"`), a plan, or `none`. The composer asks the model to keep
+  handoffs, optional actions, and key verification results visible. It treats a
+  test that fails as expected on deliberately reverted code as evidence for the
+  fix. Workstreams removes repeated artifact links from the footer when the same
+  destination appears in the lead, an open list, or a gallery. It restores
+  missing `recap.review` or `recap.unblock` steps and puts review steps before
+  collapsed discussion. Inline text fields accept only `` `code` `` and
   `[label](target)` Markdown, which Workstreams parses into typed code, file,
   and URL spans before running `validateDocument` on both the analysis machine
   and the server. The renderer draws every string as React text, and the

@@ -1279,6 +1279,28 @@ describe("checkEnhancedResponseCompleteness", () => {
     expect(issue).toMatch(/collapsed a \d+-character, 4-section response/);
   });
 
+  it("requests a retry when a medium report becomes a single introductory paragraph", () => {
+    const response = ["Timeline", "Causes", "Remedies", "Limits"]
+      .map((title) => `### ${title}\n${"Details. ".repeat(90)}`)
+      .join("\n\n");
+    const brief: EnhancedResponseDocument = {
+      version: 2,
+      kind: "brief",
+      modules: [
+        {
+          type: "prose",
+          blocks: [{ type: "paragraph", text: "The cache expired." }],
+        },
+      ],
+    };
+    expect(checkEnhancedResponseCompleteness(response, brief)).toMatch(
+      /4-section/,
+    );
+    expect(
+      checkEnhancedResponseCompleteness(response.replaceAll("### ", ""), brief),
+    ).toBeNull();
+  });
+
   it("allows a multi-module brief covering the same long multi-section response", () => {
     const fullEnhancedResponse: EnhancedResponseDocument = {
       ...collapsedEnhancedResponse,

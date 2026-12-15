@@ -959,13 +959,76 @@ describe("runPresentation", () => {
     ]);
   });
 
+  it("keeps review steps ahead of discussion and retains only destinations hidden in the discussion", async () => {
+    const visible = "https://example.org/spec";
+    const hidden = "https://example.org/notes";
+    const { model } = scripted([
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictHeadline: "Check the indexing proposal",
+            lead: "The proposed index covers both fields.",
+            modules: [
+              {
+                type: "excerpt",
+                format: "quote",
+                label: "Proposal",
+                paragraphs: ["Index both fields."],
+                sourceUrl: visible,
+                sourceLabel: "Spec",
+              },
+              {
+                type: "discussion",
+                paragraphs: [`Read the [notes](${hidden}).`],
+              },
+              { type: "review", items: ["Check the query plan."] },
+            ],
+          },
+        }),
+      },
+    ]);
+    const outcome = await runPresentation({
+      input: {
+        ...input,
+        recap: {
+          state: "complete",
+          headline: "Check the proposal",
+          latest: [],
+          review: [],
+          unblock: [],
+          next: [],
+          links: [
+            { title: "Spec", location: visible },
+            { title: "Notes", location: hidden },
+          ],
+        },
+      },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome).toMatchObject({
+      kind: "document",
+      document: {
+        modules: [
+          { type: "excerpt" },
+          { type: "review" },
+          { type: "discussion" },
+        ],
+        artifacts: [{ label: "Notes", url: hidden }],
+      },
+    });
+  });
+
   it("normalizes images modules and strips duplicate screenshot targets from links", async () => {
     const enhancedResponseEnvelope = {
       kind: "brief",
       plan: null,
       brief: {
         verdictHeadline: "UI verification screenshots captured",
-        lead: "",
+        lead: "See [the chart](https://example.org/chart).",
         modules: [
           {
             type: "images",
@@ -1010,7 +1073,23 @@ describe("runPresentation", () => {
       { text: JSON.stringify(enhancedResponseEnvelope) },
     ]);
     const outcome = await runPresentation({
-      input,
+      input: {
+        ...input,
+        recap: {
+          state: "complete",
+          headline: "Checked both themes",
+          latest: [],
+          review: [],
+          unblock: [],
+          next: [],
+          links: [
+            { title: "Dark view", location: "/tmp/dark.png" },
+            { title: "Chart", location: "https://example.org/chart" },
+            { title: "Note", location: "https://example.org/chart#note" },
+            { title: "Same note", location: "https://example.org/chart#note" },
+          ],
+        },
+      },
       model,
       outputSchema,
       signal: new AbortController().signal,
@@ -1022,6 +1101,9 @@ describe("runPresentation", () => {
     ) {
       throw new Error("expected brief document");
     }
+    expect(outcome.document.artifacts).toEqual([
+      { label: "Note", url: "https://example.org/chart#note" },
+    ]);
     expect(outcome.document.modules).toEqual([
       {
         type: "images",

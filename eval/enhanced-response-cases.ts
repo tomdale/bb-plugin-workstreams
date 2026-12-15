@@ -50,6 +50,10 @@ export type EnhancedResponseExpectation = {
   forbidCaveatTones?: readonly ("warning" | "info")[];
   /** Groups of substrings where at least one substring per group must appear in the brief text. */
   mustContainAny?: readonly (readonly string[])[];
+  visibleTerms?: readonly string[];
+  maxModules?: number;
+  forbidFailedChecks?: boolean;
+  forbidArtifactLocations?: readonly string[];
   /** When `checks` is present, it must appear after index 0 (not before primary content). */
   checksAfterPrimary?: boolean;
   /** `findings[].summary` must not echo unsent/draft/no-op status already in the header. */
@@ -68,6 +72,118 @@ export type EnhancedResponseCase = {
 };
 
 export const enhancedResponseCases: readonly EnhancedResponseCase[] = [
+  {
+    id: "review-handoff",
+    description:
+      "Keep the next actor and optional work attached to their targets",
+    input: {
+      title: "Reviewing the atlas export",
+      workstream: null,
+      userPrompt: "Did you post the updated review?",
+      response:
+        "Posted the revised review on the atlas export. The notification failed in the archived room, so I posted in #maps instead. The watch is active. Waiting for Ren to update the legend. I can also draft the tile cache migration or ask Jo about the vector format if you want.",
+      recap: {
+        state: "complete",
+        headline: "Posted the revised review",
+        latest: [],
+        links: [],
+        review: [],
+        unblock: [],
+        next: ["Draft migration", "Ask Jo"],
+      },
+    },
+    expect: {
+      kind: "brief",
+      visibleTerms: ["#maps", "Ren", "legend", "tile cache", "Jo", "vector"],
+    },
+  },
+  {
+    id: "release-evidence",
+    description:
+      "Distinguish the released build from the last observed production state",
+    input: {
+      title: "Updating the calendar importer",
+      workstream: null,
+      response:
+        "Pushed commit `ca51abc` to main and reloaded the importer. The parser now accepts folded lines in calendar invitations. Verified all 27 fixtures and replayed 6 invitations locally. Production was still on `b07db12` before the push. I did not check production afterward.",
+    },
+    expect: {
+      kind: "brief",
+      visibleTerms: ["ca51abc", "reload", "27", "production", "b07db12"],
+    },
+  },
+  {
+    id: "negative-control",
+    description: "A deliberate failure on old code is evidence for the fix",
+    input: {
+      title: "Correcting the time axis",
+      workstream: null,
+      response:
+        "Fixed midnight labels on the time axis by converting timestamps before rounding. The current build passed all 68 tests. Revert check: I temporarily removed the fix and the two new tests failed as expected, proving they catch the bug. I restored the fix and both passed. No failures remain.",
+    },
+    expect: {
+      kind: "brief",
+      forbidFailedChecks: true,
+      mustContainAny: [
+        [
+          "revert",
+          "without the fix",
+          "old code",
+          "removed the fix",
+          "failed as expected",
+          "temporarily removed",
+          "fail as expected",
+          "removing the fix",
+        ],
+        ["68"],
+      ],
+    },
+  },
+  {
+    id: "compact-status",
+    description: "Keep a brief monitoring update proportional to its source",
+    input: {
+      title: "Watching the library migration",
+      workstream: null,
+      digest:
+        "The library migration replaces three format readers, changes catalog indexing and introduces a background job for rescanning covers.",
+      response:
+        "No manual restart needed. The migration resumed automatically at checkpoint 47. There are 16 records left, and the next poll runs at 16:30 UTC. The earlier alert was for the old worker.",
+    },
+    expect: {
+      kind: "brief",
+      maxModules: 2,
+      visibleTerms: ["47", "16:30", "restart"],
+    },
+  },
+  {
+    id: "gallery-artifact",
+    description: "Show each screenshot once and keep the separate report",
+    input: {
+      title: "Inspecting a chart",
+      workstream: null,
+      response:
+        "Verified the chart legend at two widths. [Desktop](/tmp/wide.png) shows labels beside the plot. [Phone](/tmp/narrow.png) shows labels under the plot. Both keep every series visible. The [report](/tmp/legend.pdf) contains the measurements.",
+      recap: {
+        state: "complete",
+        headline: "Verified chart legends",
+        latest: [],
+        review: [],
+        unblock: [],
+        next: [],
+        links: [
+          { title: "Desktop", location: "/tmp/wide.png" },
+          { title: "Phone", location: "/tmp/narrow.png" },
+          { title: "Report", location: "/tmp/legend.pdf" },
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: { type: "images", maxIndex: 0 },
+      forbidArtifactLocations: ["/tmp/wide.png", "/tmp/narrow.png"],
+    },
+  },
   {
     id: "draft-slack-reply",
     description:

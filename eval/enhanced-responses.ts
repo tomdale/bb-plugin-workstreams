@@ -120,6 +120,10 @@ function moduleVisibleText(mod: EnhancedResponseModule): string {
       ].join(" ");
     case "pull_request":
       return `${mod.repository}#${mod.number} ${mod.title} ${mod.body ?? ""}`;
+    case "caveat":
+      return richTextWithTargets(mod.text);
+    case "review":
+      return mod.items.map(richTextWithTargets).join(" ");
     case "images":
       return mod.items.map((item) => item.caption).join(" ");
     default:
@@ -155,6 +159,36 @@ function checkEnhancedResponse(
   const nonSlack = doc.modules.filter(
     (m) => m.type !== "slack" && m.type !== "pull_request",
   );
+
+  if (exp.visibleTerms) {
+    const visible = [doc.verdict?.headline, doc.lead, ...(doc.leadPoints ?? [])]
+      .flatMap((text) => (text ? [plainText(text)] : []))
+      .concat(nonSlack.map(moduleVisibleText))
+      .join(" ")
+      .toLowerCase();
+    for (const term of exp.visibleTerms) {
+      if (!visible.includes(term.toLowerCase()))
+        problems.push(`Missing from open content: ${term}`);
+    }
+  }
+  if (exp.maxModules && nonSlack.length > exp.maxModules)
+    problems.push(`Expected at most ${exp.maxModules} modules`);
+  if (
+    exp.forbidFailedChecks &&
+    nonSlack.some(
+      (mod) =>
+        mod.type === "checks" &&
+        mod.items.some(
+          (item) => item.result === "failed" || item.totals?.failed,
+        ),
+    )
+  )
+    problems.push("Expected failure counted against current checks");
+  for (const artifact of doc.artifacts ?? []) {
+    const location = "file" in artifact ? artifact.file : artifact.url;
+    if (exp.forbidArtifactLocations?.includes(location))
+      problems.push(`Duplicate artifact: ${location}`);
+  }
 
   if (exp.primaryModule) {
     const spec = exp.primaryModule;

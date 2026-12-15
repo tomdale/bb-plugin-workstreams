@@ -35,6 +35,7 @@ import type { ChatMessage } from "../gateway.ts";
 import { untilAborted } from "./abort.ts";
 import {
   normalizePresentationOutput,
+  omitDuplicateArtifacts,
   PRESENTATION_SYSTEM_PROMPT,
   presentationRequest,
 } from "./prompt.ts";
@@ -408,9 +409,10 @@ export async function runPresentation(options: {
         return unusable(attempt.issue);
       }
 
+      const document = omitDuplicateArtifacts(valid.document);
       const completenessIssue = checkEnhancedResponseCompleteness(
         options.input.response,
-        valid.document,
+        document,
       );
       if (completenessIssue !== null) {
         attempt.issue = completenessIssue;
@@ -427,7 +429,7 @@ export async function runPresentation(options: {
         return unusable(completenessIssue);
       }
 
-      return { kind: "document", document: valid.document, ...stats() };
+      return { kind: "document", document, ...stats() };
     }
     return unusable(
       `The model used all ${limits.modelCalls} calls without a valid document.`,
