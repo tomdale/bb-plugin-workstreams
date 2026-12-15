@@ -160,14 +160,9 @@ it("holds the open row when focus arrives and releases it when focus is selected
     thread("open", { hasPendingInteraction: true, latestAttentionAt: 100 }),
     thread("focus", { sectionId: "focused", latestAttentionAt: 50 }),
   ];
-  const options = { focused: new Set(["focused"]) };
-  const before = view(threads, "open", initialUpNextState, options);
+  const before = view(threads, "open", initialUpNextState);
   expect(before.focused).toBe(false);
-  threads[1] = {
-    ...threads[1]!,
-    hasPendingInteraction: true,
-    latestAttentionAt: 200,
-  };
+  const options = { focused: new Set(["focused"]) };
   const focused = view(threads, "open", before.state, options);
   expect(focused.focused).toBe(true);
   expect(ids(focused.rows)).toEqual(["open", "focus"]);

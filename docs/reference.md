@@ -53,7 +53,7 @@ See [ISSUES.md](../ISSUES.md) for current limitations and audit dispositions.
 | **Agent recap**  | A structured end-of-turn report submitted by the agent with the `WorkstreamsRecap` tool.                                                                                                  |
 | **Next actions** | A recap's follow-ups: up to three **actions**, each a message you can send to the thread.                                                                                                 |
 | **Up Next**      | The short ranked list of threads most worth your attention, shared by the sidebar, the phone Home screen, and the **next Up Next thread** command.                                        |
-| **Focus**        | Moves a workstream to the top tier of the sidebar. A focused workstream's threads lead Up Next while one of them needs you.                                                               |
+| **Focus**        | Moves a workstream to the top tier of the sidebar and narrows Up Next to focused workstreams' threads while they have visible threads.                                                    |
 | **Suggestion**   | A proposed change to your workstreams and groups that changes nothing until you accept it. Review lists those that move threads apart from those that only change workstreams and groups. |
 | **Organize**     | The page where you manage workstreams and groups, review suggestions, and preview automatic moves.                                                                                        |
 | **Preview**      | A set of moves you review and then apply as a whole. A migration you apply saves a **backup** of the data it replaced.                                                                    |
@@ -482,9 +482,11 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    Next** hides the switch and disables advancing after sending. Child threads
    do not appear as separate Up Next entries; find them under their parent in
    your workstream.
-   - **Focus:** While a focused workstream has a thread that needs your answer
-     or review, Up Next applies these rules to focused workstreams' threads only
-     and marks its header with the focus icon.
+   - **Focus:** While any focused workstream has visible threads, Up Next
+     applies these rules to focused workstreams' threads only and marks its
+     header with the focus icon. If every focused thread is running, waiting, or
+     hidden by **Show read threads**, Up Next lists no threads until a focused
+     thread becomes ready or you stop focusing.
 
 2. **Pinned:** The threads you pinned in BB, in a quiet card directly under Up
    Next and inside the same sticky plate. Rows keep BB's pin order: pins you

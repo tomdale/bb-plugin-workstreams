@@ -40,9 +40,9 @@ export type HomePlan<T extends WorkstreamThread> = {
   /** Pinned threads, in BB's pin order, under Up Next (see `Projection`). */
   readonly pinnedThreads: readonly Row<T>[];
   /**
-   * Focus, which holds whether or not Up Next shows: while a focused
-   * workstream has a thread blocked on the user, Up Next lists only focused
-   * workstreams' threads.
+   * Focus, which holds whether or not Up Next shows: while any focused
+   * workstream has visible threads, Up Next lists only focused workstreams'
+   * threads.
    */
   readonly focus: {
     readonly active: boolean;

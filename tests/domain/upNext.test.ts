@@ -424,7 +424,7 @@ describe("selectUpNext", () => {
     ]);
   });
 
-  it("narrows to focused workstreams while one has a thread blocked on you", () => {
+  it("narrows to focused workstreams whenever any focused workstream has visible threads", () => {
     const projection = projectWorkstreams(
       [
         t("br1", 1, { sectionId: "sec_b" }),
@@ -446,10 +446,69 @@ describe("selectUpNext", () => {
     expect(ids(focused.rows)).toEqual(["br1", "or1"]);
   });
 
-  it("doesn't narrow while focused workstreams have nothing blocked on you", () => {
+  it("narrows to focused workstreams even when none of their threads are blocked on you", () => {
     const projection = projectWorkstreams(
       [
         t("ou1", 9, { sectionId: "sec_b" }),
+        t("or1", 5, { sectionId: "sec_b" }),
+        t("qr1", 1, { sectionId: "sec_a" }),
+        t("bu1", 8, { sectionId: "sec_a" }),
+      ],
+      sections,
+      { now },
+    );
+    const selection = selectUpNext(projection, {
+      kindOf,
+      now: clock,
+      focused: new Set(["sec_b"]),
+    });
+    expect(selection.focused).toBe(true);
+    expect(ids(selection.rows)).toEqual(["ou1", "or1"]);
+  });
+
+  it("stays empty rather than falling back when focused threads are all running, waiting, or excluded by fill: false", () => {
+    const runningProjection = projectWorkstreams(
+      [
+        t("ou1", 9, { sectionId: "sec_b", status: "active" }),
+        t("wu1", 8, { sectionId: "sec_b" }),
+        t("qu1", 7, { sectionId: "sec_a" }),
+      ],
+      sections,
+      { now },
+    );
+    const runningSelection = selectUpNext(runningProjection, {
+      kindOf,
+      now: clock,
+      focused: new Set(["sec_b"]),
+    });
+    expect(runningSelection.focused).toBe(true);
+    expect(ids(runningSelection.rows)).toEqual([]);
+    expect(ids(runningSelection.more)).toEqual([]);
+
+    const readOnlyProjection = projectWorkstreams(
+      [
+        t("or1", 9, { sectionId: "sec_b" }),
+        t("qu1", 7, { sectionId: "sec_a" }),
+      ],
+      sections,
+      { now },
+    );
+    const readOnlySelection = selectUpNext(readOnlyProjection, {
+      kindOf,
+      now: clock,
+      focused: new Set(["sec_b"]),
+      fill: false,
+    });
+    expect(readOnlySelection.focused).toBe(true);
+    expect(ids(readOnlySelection.rows)).toEqual([]);
+    expect(ids(readOnlySelection.more)).toEqual([]);
+  });
+
+  it("stops narrowing when focused workstreams have no visible threads", () => {
+    const projection = projectWorkstreams(
+      [
+        t("qu1", 9, { sectionId: "sec_b", isArchived: true }),
+        t("ou1", 7, { sectionId: "sec_a" }),
         t("qr1", 1, { sectionId: "sec_a" }),
       ],
       sections,
@@ -462,6 +521,32 @@ describe("selectUpNext", () => {
     });
     expect(selection.focused).toBe(false);
     expect(ids(selection.rows)).toEqual(["ou1", "qr1"]);
+  });
+
+  it("does not let an unfocused escalated thread distort ranking inside focused workstreams", () => {
+    const projection = projectWorkstreams(
+      [
+        t("bu1", now - 2 * 60_000, { sectionId: "sec_b" }),
+        t("qr1", now - 60_000, {
+          sectionId: "sec_b",
+          hasPendingInteraction: true,
+        }),
+        t("or1", now - 60 * 60_000, { sectionId: "sec_a" }),
+      ],
+      sections,
+      { now },
+    );
+    const selection = selectUpNext(projection, {
+      kindOf,
+      protectionOf: (thread) =>
+        thread.id === "or1" ? "colleague-waiting" : "normal",
+      now,
+      focused: new Set(["sec_b"]),
+    });
+    expect(selection.focused).toBe(true);
+    // Without an escalated thread in the focused pool, unread blocked beats
+    // read pending needs-input under unreadFirst.
+    expect(ids(selection.rows)).toEqual(["bu1", "qr1"]);
   });
 
   describe("Show more", () => {
@@ -576,13 +661,13 @@ describe("selectUpNext", () => {
       ]);
     });
 
-    it("doesn't focus on a workstream whose only blocked thread is stale", () => {
+    it("keeps narrowing to a focused workstream even when its only blocked thread is stale", () => {
       const selection = select(
         [t("br1", stale, { sectionId: "sec_b" }), t("qu1", now - 1)],
         new Set(["sec_b"]),
       );
-      expect(selection.focused).toBe(false);
-      expect(ids(selection.rows)).toEqual(["qu1", "br1"]);
+      expect(selection.focused).toBe(true);
+      expect(ids(selection.rows)).toEqual(["br1"]);
     });
 
     it("ages a thread once more than the window has passed since its turn", () => {

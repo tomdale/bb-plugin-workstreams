@@ -76,9 +76,11 @@ When you want to block out distractions and finish one area of work, click the
 2. Every other workstream, **Other**, and **Dormant** collapse behind a single
    **Show other workstreams** toggle that still summarizes how many hidden
    threads need you and how many exist in total.
-3. **Up Next** narrows automatically to threads from your focused workstreams
-   while any of them needs your answer or review, displaying the Focus icon in
-   the Up Next header. When experimental **Todos** is enabled, critical and
+3. **Up Next** narrows to threads from your focused workstreams while any of
+   them has visible threads, displaying the Focus icon in the Up Next header. If
+   every focused thread is running, waiting, or excluded by **Show read
+   threads**, Up Next lists no threads until a focused thread becomes ready or
+   you turn Focus off. When experimental **Todos** is enabled, critical and
    overdue todos still break through so urgent deadlines are never hidden by
    Focus.
 

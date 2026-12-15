@@ -79,7 +79,7 @@ describe("focused workstreams", () => {
     slot.lifecycle.unmount();
   });
 
-  it("shows only focused workstreams' threads in Up Next while one is blocked on you", async () => {
+  it("shows only focused workstreams' threads in Up Next whenever a focused workstream has visible threads", async () => {
     const recaps = {
       recap: {
         id: "read-recap",
@@ -152,10 +152,10 @@ describe("focused workstreams", () => {
     expect(total?.textContent).toBe("1");
     expect(total?.className).not.toContain("ws-needs-input-pill");
 
-    // With nothing in a focused workstream blocked on you, Up Next shows
-    // every workstream.
+    // Even with nothing in a focused workstream blocked on you, Up Next still
+    // narrows to the focused workstream.
     slot.lifecycle.unmount();
-    const unfocused = await mountWithBands(
+    const quietFocused = await mountWithBands(
       [
         asking("a1", "sec_a", 300),
         asking("b1", "sec_b", 200),
@@ -173,25 +173,78 @@ describe("focused workstreams", () => {
       },
     );
     await waitFor(() =>
-      expect(groupRows(unfocused, "Up Next")).toEqual([
+      expect(groupRows(quietFocused, "Up Next")).toEqual(["Zeta quiet"]),
+    );
+    expect(
+      within(quietFocused.getByRole("region", { name: "Up Next" })).getByRole(
+        "img",
+        { name: "Showing focused workstreams" },
+      ),
+    ).toBeTruthy();
+    expect(
+      quietFocused.getByRole("button", {
+        name: "Show other workstreams, 2 need you, 3 threads",
+      }),
+    ).toBeTruthy();
+    quietFocused.lifecycle.unmount();
+
+    // When every visible thread in the focused workstream is running, Up Next
+    // stays hidden instead of pulling in unfocused workstreams.
+    const runningFocused = await mountWithBands(
+      [
+        asking("a1", "sec_a", 300),
+        sidebarThread("z_run", {
+          sectionId: "sec_z",
+          title: "Zeta running",
+          status: "active",
+          latestAttentionAt: 400,
+        }),
+      ],
+      {
+        activeThreadId: null,
+        order: { workstreams: [], threads: {}, focused: ["sec_z"] },
+      },
+    );
+    await waitFor(() =>
+      expect(
+        runningFocused.getByRole("button", {
+          name: "Show other workstreams, 1 needs you, 1 thread",
+        }),
+      ).toBeTruthy(),
+    );
+    expect(
+      runningFocused.queryByRole("region", { name: "Up Next" }),
+    ).toBeNull();
+    runningFocused.lifecycle.unmount();
+
+    // When the focused workstream has no visible threads left, focus stops
+    // narrowing and Up Next shows every workstream.
+    const emptyFocused = await mountWithBands(
+      [
+        asking("a1", "sec_a", 300),
+        asking("b1", "sec_b", 200),
+        sidebarThread("recap", { title: "Read recap", latestAttentionAt: 50 }),
+      ],
+      {
+        activeThreadId: null,
+        order: { workstreams: [], threads: {}, focused: ["sec_z"] },
+        recaps,
+      },
+    );
+    await waitFor(() =>
+      expect(groupRows(emptyFocused, "Up Next")).toEqual([
         "Ask a1, Needs input",
         "Ask b1, Needs input",
-        "Zeta quiet",
         "Read recap",
       ]),
     );
     expect(
-      within(unfocused.getByRole("region", { name: "Up Next" })).queryByRole(
+      within(emptyFocused.getByRole("region", { name: "Up Next" })).queryByRole(
         "img",
         { name: "Showing focused workstreams" },
       ),
     ).toBeNull();
-    expect(
-      unfocused.getByRole("button", {
-        name: "Show other workstreams, 2 need you, 3 threads",
-      }),
-    ).toBeTruthy();
-    unfocused.lifecycle.unmount();
+    emptyFocused.lifecycle.unmount();
   });
 
   it("wires count preferences to the collapsed toggle and hides counts when expanded", async () => {

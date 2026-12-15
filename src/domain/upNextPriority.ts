@@ -18,6 +18,7 @@ import { isSnoozed, type ThreadSnooze } from "./snooze.ts";
 import { upNextKind, workView, type UpNextKind } from "./status.ts";
 import {
   agedKind,
+  isRunning,
   selectUpNext,
   UP_NEXT_STALE_AFTER_MS,
   type UpNextOptions,
@@ -816,8 +817,17 @@ export function buildUpNextPriorityRows<
         counterfactual,
       });
 
+      const workstreamId =
+        input.projection.rowOf.get(thread.id)?.workstreamId ?? null;
+      const outsideFocus =
+        selection.focused &&
+        (workstreamId === null || !(input.focused?.has(workstreamId) ?? false));
       const category =
-        !place && selection.focused && !snoozed && kind !== "waiting"
+        !place &&
+        outsideFocus &&
+        !snoozed &&
+        !isRunning(thread) &&
+        kind !== "waiting"
           ? "Excluded · Outside focus"
           : describeUpNextCategory({
               status: thread.status,
@@ -841,8 +851,7 @@ export function buildUpNextPriorityRows<
             });
       return {
         thread,
-        workstreamId:
-          input.projection.rowOf.get(thread.id)?.workstreamId ?? null,
+        workstreamId,
         placement,
         rank,
         kind,

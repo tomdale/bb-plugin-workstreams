@@ -625,6 +625,51 @@ describe("buildUpNextPriorityRows", () => {
       "t_look",
     ]);
   });
+
+  it("labels unfocused idle threads as outside focus while keeping focused running threads as running", () => {
+    const now = base + 5 * MIN;
+    const threads = [
+      thread("t_focus_idle", {
+        sectionId: "sec_focus",
+        latestAttentionAt: base,
+      }),
+      thread("t_focus_run", {
+        sectionId: "sec_focus",
+        status: "active",
+        latestAttentionAt: base + MIN,
+      }),
+      thread("t_other_idle", {
+        sectionId: "sec_other",
+        hasPendingInteraction: true,
+        latestAttentionAt: base + 2 * MIN,
+      }),
+    ];
+    const projection = projectWorkstreams(
+      threads,
+      [
+        { id: "sec_focus", name: "Focused" },
+        { id: "sec_other", name: "Other" },
+      ],
+      { now },
+    );
+    const result = buildUpNextPriorityRows({
+      threads,
+      projection,
+      upNextOptions: { kindOf: () => "other", now, shown: 5 },
+      focused: new Set(["sec_focus"]),
+      analysis: {},
+      recaps: {},
+      snoozes: {},
+      protectWaiting: true,
+      unreadFirst: true,
+      freshWithinMs: 0,
+    });
+    expect(result.focused).toBe(true);
+    const byId = new Map(result.rows.map((row) => [row.thread.id, row]));
+    expect(byId.get("t_focus_idle")?.placement).toBe("up-next");
+    expect(byId.get("t_focus_run")?.category).toBe("Excluded · Running");
+    expect(byId.get("t_other_idle")?.category).toBe("Excluded · Outside focus");
+  });
 });
 
 describe("explainUpNextEscalation", () => {

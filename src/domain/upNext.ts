@@ -12,9 +12,8 @@
  * one needing input is awaiting the user; anything else (complete, failed) is
  * not. A blocked or needs-input turn that ended more than
  * {@link UP_NEXT_STALE_AFTER_MS} ago has gone stale and ranks as `other` (see
- * `agedKind`). While a focused workstream has a thread awaiting the user, only
- * focused workstreams' threads are candidates; the threads awaiting the user
- * elsewhere wait outside Up Next.
+ * `agedKind`). While any focused workstream has visible threads, only focused
+ * workstreams' threads are candidates; threads elsewhere wait outside Up Next.
  *
  * Candidates rank by tier, then by latest attention (BB's turn-end time,
  * the one unread compares against), newest first. Blocked threads outrank
@@ -328,6 +327,11 @@ export function selectUpNext<T extends UpNextThread>(
   const protectionOf = options.protectionOf ?? (() => "normal");
   const priorityOf = options.priorityOf;
   const deferredPendingOf = options.deferredPendingOf;
+  const focused =
+    (options.focused?.size ?? 0) > 0 &&
+    [...projection.groups, ...projection.dormant].some(
+      (group) => group.rows.length > 0 && options.focused!.has(group.id),
+    );
   const rawEntries = [
     ...projection.groups,
     projection.other,
@@ -336,6 +340,9 @@ export function selectUpNext<T extends UpNextThread>(
     .flatMap((group) => group.rows)
     .filter(
       (row) =>
+        (!focused ||
+          (row.workstreamId !== null &&
+            (options.focused?.has(row.workstreamId) ?? false))) &&
         !row.thread.parentThreadId &&
         !isRunning(row.thread) &&
         !options.exclude?.(row.thread),
@@ -386,9 +393,6 @@ export function selectUpNext<T extends UpNextThread>(
           freshWithinMs > 0 &&
           options.now - row.thread.latestAttentionAt <= freshWithinMs,
         tier: effectiveTier,
-        focused:
-          row.workstreamId !== null &&
-          (options.focused?.has(row.workstreamId) ?? false),
       };
     })
     .filter((entry) => entry !== null);
@@ -405,7 +409,7 @@ export function selectUpNext<T extends UpNextThread>(
     b: (typeof rawEntries)[number],
   ) =>
     a.priority !== null && b.priority !== null ? b.priority - a.priority : 0;
-  const ranked = [...rawEntries].sort((a, b) => {
+  const pool = [...rawEntries].sort((a, b) => {
     const freshDiff = Number(b.fresh) - Number(a.fresh);
     if (freshDiff !== 0) return freshDiff;
     const groupDiff = rankGroup(a) - rankGroup(b);
@@ -429,8 +433,6 @@ export function selectUpNext<T extends UpNextThread>(
     return byAttention(a.row, b.row);
   });
 
-  const focused = ranked.some((entry) => entry.focused && entry.onYou);
-  const pool = focused ? ranked.filter((entry) => entry.focused) : ranked;
   // Filter before taking rows: freshness can rank read filler ahead of older
   // actionable threads, even when the user has turned filler off.
   const baseCandidates = fill
