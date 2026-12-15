@@ -472,20 +472,20 @@ export function CommentEditor({
 
   const viewOptions: SegmentOption<CommentView>[] = [
     {
+      value: "markdown",
+      label: "Write",
+      hint: (
+        <>
+          Edit the Markdown<Keys>E</Keys>
+        </>
+      ),
+    },
+    {
       value: "preview",
       label: "Preview",
       hint: (
         <>
           Preview<Keys>P</Keys>
-        </>
-      ),
-    },
-    {
-      value: "markdown",
-      label: "Markdown",
-      hint: (
-        <>
-          Edit the Markdown<Keys>E</Keys>
         </>
       ),
     },
@@ -653,7 +653,25 @@ export function CommentEditor({
               fileLabel="Revised comment"
             />
           ) : (
-            <CommentPreview comment={comment} code={code} />
+            // Clicking the preview surface switches directly to Write mode unless clicking a link or selecting text.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+            <div
+              onClick={(event) => {
+                if (disabled) return;
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest("a, button")
+                ) {
+                  return;
+                }
+                if (window.getSelection()?.toString()) return;
+                onViewChange("markdown");
+                requestAnimationFrame(() => textareaRef.current?.focus());
+              }}
+              className={cn(!disabled && "cursor-text")}
+            >
+              <CommentPreview comment={comment} code={code} />
+            </div>
           )}
         </div>
       </section>

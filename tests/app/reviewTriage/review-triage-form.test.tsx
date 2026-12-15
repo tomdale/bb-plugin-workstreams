@@ -140,15 +140,20 @@ describe("ReviewTriageForm", () => {
     fireEvent.click(view.getByRole("button", { name: "Review 2 comments" }));
     const dialog = within(view.getByRole("dialog"));
 
-    // Item 1: incoming comment, assessment, and resolve checkbox visible.
-    expect(dialog.getByText("Comment from sam")).toBeTruthy();
+    // Item 1: incoming comment byline, assessment, and neutral resolve checkbox visible in docked tray.
+    expect(dialog.getByText(/commented on line 2/i)).toBeTruthy();
+    expect(dialog.getByText("Agent's assessment")).toBeTruthy();
     const resolveCheckbox = dialog.getByRole("checkbox", {
-      name: /Resolve review thread after posting/i,
+      name: /Resolve thread after posting/i,
     });
     expect(resolveCheckbox.getAttribute("aria-checked")).toBe("true");
 
-    // Edit the draft reply.
-    fireEvent.click(dialog.getByRole("radio", { name: "Markdown" }));
+    // Clicking the draft reply preview switches directly into Write mode inside the docked tray.
+    const tray = view
+      .getByRole("dialog")
+      .querySelector("[data-ws-triage-tray]");
+    expect(tray?.querySelector("[data-ws-triage-reply-editor]")).toBeTruthy();
+    fireEvent.click(dialog.getByText(/Renamed to/i));
     const textarea = dialog.getByRole("textbox", {
       name: "Draft reply",
     }) as HTMLTextAreaElement;

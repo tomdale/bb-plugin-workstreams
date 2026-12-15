@@ -262,24 +262,51 @@ export function recommendedPhrase(
   return "skip";
 }
 
+export function triageCommitUrl(
+  pr: ReviewTriagePullRequest | undefined,
+  sha: string,
+): string | null {
+  if (!pr) return null;
+  const origin = safeExternalUrl(triagePrUrl(pr));
+  if (!origin) return null;
+  try {
+    const parsed = new URL(origin);
+    return `${parsed.origin}/${pr.repository}/commit/${sha}`;
+  } catch {
+    return null;
+  }
+}
+
 export function triageSubtitleParts(
   item: ReviewTriageStoredItem,
   session: ReviewTriageSession,
 ): {
   severity: string;
-  lead: string;
+  blockingUnfixed: boolean;
   fixedSha: string | null;
+  fixedUrl: string | null;
+  statusNote: string | null;
   recommended: string;
 } {
-  const severity = SEVERITY_LABEL[item.severity];
-  const lead = item.source?.author
-    ? `comment from ${item.source.author}.`
-    : "issue.";
-  const fixedSha = item.assessment.fixedInCommit
-    ? item.assessment.fixedInCommit.slice(0, 7)
+  const severity = `${SEVERITY_LABEL[item.severity]}.`;
+  const fixedFull = item.assessment.fixedInCommit ?? null;
+  const fixedSha = fixedFull ? fixedFull.slice(0, 7) : null;
+  const fixedUrl = fixedFull
+    ? triageCommitUrl(session.pullRequest, fixedFull)
     : null;
+  const statusParts: string[] = [];
+  if (item.source?.resolved) statusParts.push("Already resolved on GitHub.");
+  if (item.source?.outdated) statusParts.push("Outdated.");
+  const statusNote = statusParts.length > 0 ? statusParts.join(" ") : null;
   const recommended = `Recommended: ${recommendedPhrase(item, session)}.`;
-  return { severity, lead, fixedSha, recommended };
+  return {
+    severity,
+    blockingUnfixed: item.severity === "blocking" && !fixedFull,
+    fixedSha,
+    fixedUrl,
+    statusNote,
+    recommended,
+  };
 }
 
 export function recommendationBreakdown(session: ReviewTriageSession): string {

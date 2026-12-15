@@ -76,18 +76,20 @@ const prReplySession: ReviewTriageSession = {
       },
       location: {
         path: "src/cache/keys.ts",
-        line: 14,
+        line: 13,
         side: "RIGHT",
         symbol: "buildCacheKey",
       },
       assessment: {
         summary:
-          "Removed the 12-character truncation so normalized flag names remain unique per tenant.",
+          "Removed the 12-character truncation so normalized flag names stay unique per tenant.",
+        rationale:
+          "`hashCacheKey` already caps keys longer than 200 characters, so the truncation protected nothing.",
         fixedInCommit: "9a8b7c6d",
       },
       recommendedAction: "reply",
       reply: {
-        body: "Good catch. Removed `.slice(0, 12)` in `9a8b7c6d` and added a collision regression test.",
+        body: "Good catch. Removed `.slice(0, 12)` in `9a8b7c6` and added a collision regression test.",
         resolveThread: true,
       },
       addedAt: 1,

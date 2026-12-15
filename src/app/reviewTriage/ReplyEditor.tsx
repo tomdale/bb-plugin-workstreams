@@ -1,8 +1,8 @@
 /**
- * Editable GitHub thread reply with Preview, Markdown, and Your edits views
- * plus an accessible Resolve thread toggle when a GraphQL thread ID is known.
- * Keystrokes stay in local state so editing never re-renders the code diff or
- * sibling sections on every character.
+ * Editable GitHub thread reply with Write, Preview (click-to-edit), and Your
+ * edits views plus an accessible neutral Resolve thread checkbox when a
+ * GraphQL thread ID is known. Keystrokes stay in local state so editing never
+ * re-renders the code diff or sibling sections on every character.
  */
 import { useState, type RefObject } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -39,6 +39,8 @@ export interface ReplyEditorProps {
   onReplyBodyChange: (body: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   disabled: boolean;
+  /** Compact height when mounted inside the docked bottom response tray. */
+  docked?: boolean;
 }
 
 export function ReplyEditor({
@@ -52,6 +54,7 @@ export function ReplyEditor({
   onReplyBodyChange,
   textareaRef,
   disabled,
+  docked = false,
 }: ReplyEditorProps) {
   const allowResolve = canResolveItem(session, item);
   const original = normalizedReply(item.reply, allowResolve);
@@ -83,6 +86,12 @@ export function ReplyEditor({
     if (view === "edits") onViewChange("preview");
   };
 
+  const enterWrite = () => {
+    if (disabled) return;
+    onViewChange("markdown");
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   return (
     <div data-ws-triage-reply-editor="">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -98,10 +107,15 @@ export function ReplyEditor({
           label="Reply view"
           value={activeView}
           disabled={disabled}
-          onChange={onViewChange}
+          onChange={(next) => {
+            onViewChange(next);
+            if (next === "markdown") {
+              requestAnimationFrame(() => textareaRef.current?.focus());
+            }
+          }}
           options={[
+            { value: "markdown", label: "Write" },
             { value: "preview", label: "Preview" },
-            { value: "markdown", label: "Markdown" },
             ...(bodyEdited
               ? [{ value: "edits" as const, label: "Your edits" }]
               : []),
@@ -109,25 +123,36 @@ export function ReplyEditor({
         />
       </div>
 
-      <div className="mt-1.5 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
+      <div className="mt-2 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
         {activeView === "markdown" ? (
           <DraftTextarea
             ref={textareaRef}
             aria-labelledby={headingId}
-            rows={4}
+            rows={docked ? 3 : 4}
             value={text}
             disabled={disabled}
             maxLength={MAX_TRIAGE_REPLY_BODY_LENGTH}
             placeholder="Write the reply to post on GitHub"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.blur();
+                onViewChange("preview");
+              }
+            }}
             onChange={(event) => {
               const next = event.target.value;
               setText(next);
               onReplyBodyChange(next);
             }}
-            className="block max-h-64 min-h-24 w-full resize-y bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
+            className={cn(
+              "block w-full resize-y bg-transparent px-3 py-2 text-[13px] leading-[1.5] text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base",
+              docked ? "max-h-40 min-h-16" : "max-h-64 min-h-24",
+            )}
           />
         ) : activeView === "edits" ? (
-          <div className="px-3 py-2.5">
+          <div className="max-h-40 overflow-y-auto px-3 py-2">
             <PrDiffView
               beforeTitle=""
               afterTitle=""
@@ -137,7 +162,26 @@ export function ReplyEditor({
             />
           </div>
         ) : (
-          <div className="min-h-14 px-3 py-2.5 text-[13px] leading-[1.5]">
+          // Clicking the preview surface switches directly to Write mode unless clicking a link or selecting text.
+          // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+          <div
+            onClick={(event) => {
+              if (disabled) return;
+              if (
+                event.target instanceof Element &&
+                event.target.closest("a, button")
+              ) {
+                return;
+              }
+              if (window.getSelection()?.toString()) return;
+              enterWrite();
+            }}
+            className={cn(
+              "overflow-y-auto px-3 py-2 text-[13px] leading-[1.5]",
+              docked ? "max-h-28 min-h-10" : "min-h-14",
+              !disabled && "cursor-text",
+            )}
+          >
             {text.trim().length > 0 ? (
               <ThreadMentionMarkdown content={text} className={DETAILS_CLASS} />
             ) : (
@@ -147,7 +191,7 @@ export function ReplyEditor({
         )}
 
         {allowResolve ? (
-          <div className="flex items-center justify-between gap-2 border-t border-border/70 bg-surface-recessed px-3 py-2">
+          <div className="flex items-center justify-between gap-2 border-t border-border/70 bg-surface-recessed px-3 py-1.5">
             <button
               type="button"
               role="checkbox"
@@ -166,7 +210,7 @@ export function ReplyEditor({
                 className={cn(
                   "flex size-3.5 shrink-0 items-center justify-center rounded border transition-colors duration-100",
                   draft.reply.resolveThread
-                    ? "border-(--ws-needs-input-strong) bg-(--ws-needs-input-strong) text-(--ws-needs-input-on-strong)"
+                    ? "border-foreground bg-foreground text-background"
                     : "border-foreground/50 bg-background",
                 )}
               >
@@ -174,7 +218,7 @@ export function ReplyEditor({
                   <Icon name="Check" className="size-2.5" aria-hidden />
                 ) : null}
               </span>
-              <span>Resolve review thread after posting</span>
+              <span>Resolve thread after posting</span>
             </button>
           </div>
         ) : null}

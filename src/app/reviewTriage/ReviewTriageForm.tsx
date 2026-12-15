@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 import { UrlLink, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
@@ -24,20 +25,28 @@ import { usePrefersReducedMotion } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import type { PrReviewCode } from "../../server/prReview/contracts.ts";
-import type {
-  ReviewTriageAction,
-  ReviewTriageItemDecision,
-  ReviewTriageReplyDraft,
-  ReviewTriageResponse,
-  ReviewTriageSession,
-  ReviewTriageStoredItem,
+import {
+  MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH,
+  type ReviewTriageAction,
+  type ReviewTriageItemDecision,
+  type ReviewTriageReplyDraft,
+  type ReviewTriageResponse,
+  type ReviewTriageSession,
+  type ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
+import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import type { CodeView } from "../prReview/FindingCode.tsx";
-import { FOOTER_BUTTON_CLASS, Keys } from "../prReview/ui.tsx";
+import { stripInlineMarkdown } from "../prReview/pr-review-state.ts";
+import {
+  FOOTER_BUTTON_CLASS,
+  Keys,
+  SectionHeading,
+  Segmented,
+} from "../prReview/ui.tsx";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
-import type { ReplyView } from "./ReplyEditor.tsx";
+import { ReplyEditor, type ReplyView } from "./ReplyEditor.tsx";
 import { TriageConfirmStep } from "./TriageConfirmStep.tsx";
 import { TriageItemStep } from "./TriageItemStep.tsx";
 import { TriageList, TriageRail } from "./TriageRail.tsx";
@@ -53,6 +62,7 @@ import {
   decisionSummary,
   draftsFor,
   effectiveDraft,
+  firstLine,
   firstUndecidedId,
   isWithdrawn,
   openTriageLabel,
@@ -178,6 +188,134 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 const REPEATABLE_KEYS = new Set(["j", "k"]);
+
+function DockedNoteComposer({
+  feedback,
+  feedbackVersion,
+  scope,
+  undecidedCount,
+  replyPreview,
+  noteRef,
+  disabled,
+  onFeedback,
+  onScope,
+  onSave,
+  onSend,
+  onClose,
+}: {
+  feedback: string;
+  feedbackVersion: number;
+  scope: TriageFeedbackScope;
+  undecidedCount: number;
+  replyPreview: string | null;
+  noteRef: RefObject<HTMLTextAreaElement | null>;
+  disabled: boolean;
+  onFeedback: (value: string) => void;
+  onScope: (scope: TriageFeedbackScope) => void;
+  onSave: () => void;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(feedback);
+  const [syncedVersion, setSyncedVersion] = useState(feedbackVersion);
+  if (feedbackVersion !== syncedVersion) {
+    setSyncedVersion(feedbackVersion);
+    if (text !== feedback) setText(feedback);
+  }
+  const empty = text.trim().length === 0;
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
+    if (
+      event.key === "Enter" &&
+      (event.metaKey || event.ctrlKey) &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!empty) onSave();
+    }
+  };
+  return (
+    <div data-ws-triage-note="" className="space-y-2">
+      {replyPreview ? (
+        <p className="m-0 truncate text-xs text-muted-foreground">
+          Draft reply: <span className="text-foreground">{replyPreview}</span>
+        </p>
+      ) : null}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <SectionHeading>Note to the agent</SectionHeading>
+        {undecidedCount > 1 ? (
+          <Segmented<TriageFeedbackScope>
+            label="Note applies to"
+            value={scope}
+            disabled={disabled}
+            onChange={onScope}
+            options={[
+              { value: "item", label: "This item" },
+              { value: "undecided", label: "All undecided" },
+            ]}
+          />
+        ) : null}
+      </div>
+      <div className="overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30">
+        <DraftTextarea
+          ref={noteRef}
+          aria-label="Note to the agent"
+          rows={2}
+          value={text}
+          disabled={disabled}
+          maxLength={MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH}
+          placeholder="Ask a question or say what to change"
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+            onFeedback(next);
+          }}
+          onKeyDown={onKeyDown}
+          className="block max-h-36 min-h-14 w-full resize-y bg-transparent px-3 py-2 text-[13px] leading-[1.5] text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
+        />
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={disabled}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-7 bg-background/60 px-2.5 text-xs"
+            disabled={disabled || empty}
+            onClick={onSave}
+            aria-keyshortcuts="Meta+Enter"
+          >
+            Save note
+            <Keys>⌘↩</Keys>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-7 px-2.5 text-xs"
+            disabled={disabled || empty}
+            onClick={onSend}
+          >
+            Send now
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ReviewTriageForm({
   session,
@@ -828,6 +966,7 @@ export function ReviewTriageForm({
   const currentWithdrawn = Boolean(
     current && currentDraft && isWithdrawn(current, currentDraft),
   );
+  const currentAlreadyFixed = Boolean(current?.assessment.fixedInCommit);
   const currentWillResolve = Boolean(
     current &&
     currentDraft &&
@@ -838,187 +977,289 @@ export function ReviewTriageForm({
     ? "Reply & resolve"
     : "Post reply";
 
-  const renderModalFooter = () => (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-surface-recessed px-5 py-2.5">
-      <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className={cn("px-2", FOOTER_BUTTON_CLASS)}
-          disabled={busy || (step.kind === "item" && currentIndex <= 0)}
-          onClick={() => move(-1)}
-        >
-          Prev
-          <Keys>K</Keys>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className={cn("px-2", FOOTER_BUTTON_CLASS)}
-          disabled={busy || step.kind === "confirm"}
-          onClick={() => move(1)}
-        >
-          Next
-          <Keys>J</Keys>
-        </Button>
-      </div>
+  const showDockedNote = Boolean(
+    step.kind === "item" &&
+    current &&
+    currentDraft &&
+    !currentWithdrawn &&
+    noteOpen[current.id],
+  );
+  const showDockedReply = Boolean(
+    step.kind === "item" &&
+    current &&
+    currentDraft &&
+    !currentWithdrawn &&
+    !showDockedNote &&
+    allowReply,
+  );
+  const currentReplyPreview =
+    allowReply && currentDraft?.reply.body.trim()
+      ? stripInlineMarkdown(firstLine(currentDraft.reply.body))
+      : null;
 
-      {footerError ? (
-        <p
-          role="alert"
-          className="line-clamp-2 min-w-0 flex-1 text-xs text-(--ws-failed-text)"
-        >
-          {footerError}
-        </p>
-      ) : null}
-
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-        {hold ? (
-          <>
-            {holdStatus}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
-              onClick={cancelHold}
-            >
-              Undo
-              <Keys>Esc</Keys>
-            </Button>
-          </>
-        ) : step.kind === "confirm" ? (
-          <>
-            {busy ? holdStatus : null}
-            <Button
-              type="button"
-              size="sm"
-              className={FOOTER_BUTTON_CLASS}
-              disabled={busy || !submittable}
-              onClick={startConfirm}
-            >
-              {confirmLabel(counts)}
-              <Keys className="text-current opacity-70">⌘↩</Keys>
-            </Button>
-          </>
-        ) : current && currentDraft ? (
-          <>
-            <Button
-              type="button"
-              size="sm"
-              variant={currentDraft.decision === "skip" ? "secondary" : "ghost"}
-              className={FOOTER_BUTTON_CLASS}
+  const renderDockedTray = () => (
+    <div
+      data-ws-triage-tray=""
+      className="shrink-0 border-t border-border bg-surface-recessed px-6 py-3"
+    >
+      <div className="mx-auto w-full max-w-6xl space-y-3">
+        {showDockedNote && current && currentDraft ? (
+          <DockedNoteComposer
+            key={`${current.id}:${current.revision}`}
+            feedback={currentDraft.feedback}
+            feedbackVersion={noteVersion}
+            scope={currentDraft.feedbackScope}
+            undecidedCount={counts.undecided}
+            replyPreview={currentReplyPreview}
+            noteRef={noteRef}
+            disabled={busy}
+            onFeedback={(feedback) => {
+              patchDraft(current, { feedback }, false);
+            }}
+            onScope={(feedbackScope: TriageFeedbackScope) => {
+              patchDraft(current, { feedbackScope }, true);
+            }}
+            onSave={() => saveNote(false)}
+            onSend={() => saveNote(true)}
+            onClose={closeNote}
+          />
+        ) : showDockedReply && current && currentDraft ? (
+          <section aria-labelledby={`ws-triage-reply-${current.id}`}>
+            <ReplyEditor
+              headingId={`ws-triage-reply-${current.id}`}
+              session={session}
+              item={current}
+              draft={currentDraft}
+              view={replyView}
+              onViewChange={setReplyView}
+              onReplyChange={(reply: ReviewTriageReplyDraft) => {
+                patchDraft(current, { reply }, true);
+              }}
+              onReplyBodyChange={(body: string) => {
+                const base =
+                  draftsRef.current[current.id] ??
+                  effectiveDraft(session, current);
+                patchDraft(current, { reply: { ...base.reply, body } }, false);
+              }}
+              textareaRef={replyRef}
               disabled={busy}
-              onClick={() => decide("skip", { advance: true })}
+              docked
+            />
+          </section>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn("-ml-2 px-2", FOOTER_BUTTON_CLASS)}
+              disabled={busy || (step.kind === "item" && currentIndex <= 0)}
+              onClick={() => move(-1)}
             >
-              Skip
-              <Keys>S</Keys>
+              Prev
+              <Keys>K</Keys>
             </Button>
-            {!currentWithdrawn ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className={cn("px-2", FOOTER_BUTTON_CLASS)}
+              disabled={busy || step.kind === "confirm"}
+              onClick={() => move(1)}
+            >
+              Next
+              <Keys>J</Keys>
+            </Button>
+          </div>
+
+          {footerError ? (
+            <p
+              role="alert"
+              className="line-clamp-2 min-w-0 flex-1 text-xs text-(--ws-failed-text)"
+            >
+              {footerError}
+            </p>
+          ) : null}
+
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {hold ? (
+              <>
+                {holdStatus}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+                  onClick={cancelHold}
+                >
+                  Undo
+                  <Keys>Esc</Keys>
+                </Button>
+              </>
+            ) : step.kind === "confirm" ? (
+              <>
+                {busy ? holdStatus : null}
+                <Button
+                  type="button"
+                  size="sm"
+                  className={FOOTER_BUTTON_CLASS}
+                  disabled={busy || !submittable}
+                  onClick={startConfirm}
+                >
+                  {confirmLabel(counts)}
+                  <Keys className="text-current opacity-70">⌘↩</Keys>
+                </Button>
+              </>
+            ) : current && currentDraft ? (
               <>
                 <Button
                   type="button"
                   size="sm"
                   variant={
-                    currentDraft.decision === "discuss" || noteOpen[current.id]
-                      ? "secondary"
-                      : "outline"
+                    currentDraft.decision === "skip" ? "secondary" : "ghost"
                   }
-                  className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+                  className={FOOTER_BUTTON_CLASS}
                   disabled={busy}
-                  onClick={openNote}
+                  onClick={() => decide("skip", { advance: true })}
                 >
-                  Discuss
-                  <Keys>D</Keys>
+                  Skip
+                  <Keys>S</Keys>
                 </Button>
-                {(() => {
-                  const deferPrimary =
-                    currentDraft.decision === "defer" ||
-                    (current.recommendedAction === "defer" &&
-                      currentDraft.decision === "undecided");
-                  const fixPrimary =
-                    currentDraft.decision === "fix" ||
-                    (current.recommendedAction === "fix" &&
-                      currentDraft.decision === "undecided");
-                  const replyPrimary =
-                    currentDraft.decision === "reply" ||
-                    (current.recommendedAction === "reply" &&
-                      currentDraft.decision === "undecided");
-                  return (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={deferPrimary ? "default" : "outline"}
-                        className={cn(
-                          !deferPrimary && "bg-background/60",
-                          FOOTER_BUTTON_CLASS,
-                        )}
-                        disabled={busy}
-                        onClick={() => decide("defer", { advance: true })}
-                      >
-                        Defer
-                        <Keys
-                          className={
-                            deferPrimary ? "text-current opacity-70" : undefined
-                          }
-                        >
-                          L
-                        </Keys>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={fixPrimary ? "default" : "outline"}
-                        className={cn(
-                          !fixPrimary && "bg-background/60",
-                          FOOTER_BUTTON_CLASS,
-                        )}
-                        disabled={busy}
-                        onClick={() => decide("fix", { advance: true })}
-                      >
-                        Fix
-                        <Keys
-                          className={
-                            fixPrimary ? "text-current opacity-70" : undefined
-                          }
-                        >
-                          F
-                        </Keys>
-                      </Button>
-                      {allowReply ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant={replyPrimary ? "default" : "outline"}
-                          className={cn(
-                            !replyPrimary && "bg-background/60",
-                            FOOTER_BUTTON_CLASS,
-                          )}
-                          disabled={busy}
-                          onClick={() => decide("reply", { advance: true })}
-                        >
-                          {currentReplyLabel}
-                          <Keys
-                            className={
-                              replyPrimary
-                                ? "text-current opacity-70"
-                                : undefined
-                            }
+                {!currentWithdrawn ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={
+                        currentDraft.decision === "discuss" ||
+                        noteOpen[current.id]
+                          ? "secondary"
+                          : "outline"
+                      }
+                      className={cn("bg-background/60", FOOTER_BUTTON_CLASS)}
+                      disabled={busy}
+                      onClick={openNote}
+                    >
+                      Discuss
+                      <Keys>D</Keys>
+                    </Button>
+                    {(() => {
+                      const deferPrimary =
+                        currentDraft.decision === "defer" ||
+                        (current.recommendedAction === "defer" &&
+                          currentDraft.decision === "undecided");
+                      const fixPrimary =
+                        currentDraft.decision === "fix" ||
+                        (current.recommendedAction === "fix" &&
+                          currentDraft.decision === "undecided");
+                      const replyPrimary =
+                        currentDraft.decision === "reply" ||
+                        (current.recommendedAction === "reply" &&
+                          currentDraft.decision === "undecided");
+                      const deferHint =
+                        current.recommendedAction === "defer" && deferPrimary
+                          ? "A"
+                          : "L";
+                      const fixHint =
+                        current.recommendedAction === "fix" && fixPrimary
+                          ? "A"
+                          : "F";
+                      const replyHint =
+                        current.recommendedAction === "reply" && replyPrimary
+                          ? "A"
+                          : "R";
+                      return (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={deferPrimary ? "default" : "outline"}
+                            className={cn(
+                              !deferPrimary && "bg-background/60",
+                              FOOTER_BUTTON_CLASS,
+                            )}
+                            disabled={busy}
+                            onClick={() => decide("defer", { advance: true })}
                           >
-                            R
-                          </Keys>
-                        </Button>
-                      ) : null}
-                    </>
-                  );
-                })()}
+                            Defer
+                            <Keys
+                              className={
+                                deferPrimary
+                                  ? "text-current opacity-70"
+                                  : undefined
+                              }
+                            >
+                              {deferHint}
+                            </Keys>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={
+                              fixPrimary
+                                ? "default"
+                                : currentAlreadyFixed
+                                  ? "ghost"
+                                  : "outline"
+                            }
+                            className={cn(
+                              !fixPrimary &&
+                                !currentAlreadyFixed &&
+                                "bg-background/60",
+                              !fixPrimary &&
+                                currentAlreadyFixed &&
+                                "text-muted-foreground",
+                              FOOTER_BUTTON_CLASS,
+                            )}
+                            disabled={busy}
+                            onClick={() => decide("fix", { advance: true })}
+                          >
+                            Fix
+                            <Keys
+                              className={
+                                fixPrimary
+                                  ? "text-current opacity-70"
+                                  : undefined
+                              }
+                            >
+                              {fixHint}
+                            </Keys>
+                          </Button>
+                          {allowReply ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={replyPrimary ? "default" : "outline"}
+                              className={cn(
+                                !replyPrimary && "bg-background/60",
+                                FOOTER_BUTTON_CLASS,
+                              )}
+                              disabled={busy}
+                              onClick={() => decide("reply", { advance: true })}
+                            >
+                              {currentReplyLabel}
+                              <Keys
+                                className={
+                                  replyPrimary
+                                    ? "text-current opacity-70"
+                                    : undefined
+                                }
+                              >
+                                {replyHint}
+                              </Keys>
+                            </Button>
+                          ) : null}
+                        </>
+                      );
+                    })()}
+                  </>
+                ) : null}
               </>
             ) : null}
-          </>
-        ) : null}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -1044,37 +1285,9 @@ export function ReviewTriageForm({
         }
         codeView={codeView}
         onCodeView={setCodeView}
-        replyView={replyView}
-        onReplyView={setReplyView}
-        onReplyChange={(reply: ReviewTriageReplyDraft) => {
-          patchDraft(current, { reply }, true);
-        }}
-        onReplyBodyChange={(body: string) => {
-          const base =
-            draftsRef.current[current.id] ?? effectiveDraft(session, current);
-          patchDraft(current, { reply: { ...base.reply, body } }, false);
-        }}
         onRestore={() => {
           patchDraft(current, { restored: true, decision: "undecided" }, true);
         }}
-        note={{
-          open: Boolean(noteOpen[current.id]),
-          feedback: currentDraft.feedback,
-          feedbackVersion: noteVersion,
-          scope: currentDraft.feedbackScope,
-          undecidedCount: counts.undecided,
-          noteRef,
-          onFeedback: (feedback) => {
-            patchDraft(current, { feedback }, false);
-          },
-          onScope: (feedbackScope: TriageFeedbackScope) => {
-            patchDraft(current, { feedbackScope }, true);
-          },
-          onSave: () => saveNote(false),
-          onSend: () => saveNote(true),
-          onClose: closeNote,
-        }}
-        replyRef={replyRef}
         environmentId={environmentId}
         disabled={busy}
         tall
@@ -1162,25 +1375,27 @@ export function ReviewTriageForm({
             onSelect={select}
           />
         </div>
-        <div
-          role="presentation"
-          ref={scrollRef}
-          className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
-          onKeyDown={(event) => {
-            if (
-              event.target !== event.currentTarget &&
-              isTypingTarget(event.target) &&
-              event.key === "Escape"
-            ) {
-              event.stopPropagation();
-            }
-          }}
-        >
-          <div className="mx-auto w-full max-w-6xl">{stepContent}</div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            role="presentation"
+            ref={scrollRef}
+            className="@container/question min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-6 py-5"
+            onKeyDown={(event) => {
+              if (
+                event.target !== event.currentTarget &&
+                isTypingTarget(event.target) &&
+                event.key === "Escape"
+              ) {
+                event.stopPropagation();
+              }
+            }}
+          >
+            <div className="mx-auto w-full max-w-6xl">{stepContent}</div>
+          </div>
+
+          {renderDockedTray()}
         </div>
       </div>
-
-      {renderModalFooter()}
     </div>
   ) : null;
 

@@ -42,7 +42,7 @@ export interface LineRange {
 }
 
 export const PLAIN_CODE_CLASS =
-  "m-0 min-w-max py-1.5 font-mono text-[12px] leading-[1.55] text-foreground [font-variant-ligatures:none]";
+  "m-0 w-full py-1.5 font-mono text-[12px] leading-[1.55] text-foreground [font-variant-ligatures:none]";
 
 type PatchLine =
   | { kind: "hunk"; text: string }
@@ -430,7 +430,7 @@ function PlainDiff({
             return (
               <span
                 key={index}
-                className="block px-3 py-0.5 text-muted-foreground"
+                className="block max-w-full truncate px-3 py-0.5 text-muted-foreground"
               >
                 {line.text}
               </span>
@@ -443,18 +443,31 @@ function PlainDiff({
               key={index}
               data-ws-highlighted={highlighted ? "" : undefined}
               className={cn(
-                "flex",
+                "flex min-w-max",
                 line.kind === "add" &&
-                  "bg-[color-mix(in_oklab,var(--ws-complete)_12%,transparent)]",
+                  "bg-[color-mix(in_oklab,var(--ws-complete)_14%,transparent)]",
                 line.kind === "remove" &&
-                  "bg-[color-mix(in_oklab,var(--ws-failed)_12%,transparent)]",
+                  "bg-[color-mix(in_oklab,var(--ws-failed)_14%,transparent)]",
                 highlighted &&
-                  "bg-[color-mix(in_oklab,var(--ws-needs-input)_22%,transparent)]",
+                  line.kind === "context" &&
+                  "bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
               )}
             >
               <span
                 aria-hidden="true"
-                className="w-10 shrink-0 select-none pr-2 text-right tabular-nums text-muted-foreground"
+                className={cn(
+                  "w-0.5 shrink-0",
+                  highlighted ? "bg-ring" : "bg-transparent",
+                )}
+              />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "w-10 shrink-0 select-none pr-2 text-right tabular-nums",
+                  highlighted
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground",
+                )}
               >
                 {line.kind === "remove" ? line.oldLine : line.newLine}
               </span>
@@ -500,14 +513,26 @@ function PlainFile({
               data-ws-highlighted={highlighted ? "" : undefined}
               data-line={line}
               className={cn(
-                "flex",
+                "flex min-w-max",
                 highlighted &&
-                  "bg-[color-mix(in_oklab,var(--ws-needs-input)_22%,transparent)]",
+                  "bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]",
               )}
             >
               <span
                 aria-hidden="true"
-                className="w-10 shrink-0 select-none pr-3 text-right tabular-nums text-muted-foreground"
+                className={cn(
+                  "w-0.5 shrink-0",
+                  highlighted ? "bg-ring" : "bg-transparent",
+                )}
+              />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "w-10 shrink-0 select-none pr-3 text-right tabular-nums",
+                  highlighted
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground",
+                )}
               >
                 {line}
               </span>
@@ -600,6 +625,10 @@ export interface FindingCodeProps {
   inline?: boolean;
   /** Loads the code again after a failed load. */
   onRetry?: () => void;
+  /** Optional file link or identifier rendered at the start of the top bar. */
+  headerLeading?: ReactNode;
+  /** Optional trailing links (such as View on GitHub) beside Diff | File. */
+  headerActions?: ReactNode;
 }
 
 export const FindingCode = memo(function FindingCode({
@@ -614,6 +643,8 @@ export const FindingCode = memo(function FindingCode({
   tall,
   inline = false,
   onRetry,
+  headerLeading,
+  headerActions,
 }: FindingCodeProps) {
   const peeking = peek !== null;
   const peekCode = peek ? (peek.path === path ? code : peek.code) : null;
@@ -756,44 +787,53 @@ export const FindingCode = memo(function FindingCode({
       className="min-w-0 overflow-hidden rounded-md border border-border bg-background"
     >
       <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed py-1.5 pl-3 pr-1.5 text-xs">
-        <span className="min-w-0 truncate text-muted-foreground">
+        <span className="flex min-w-0 flex-1 items-baseline gap-x-2 truncate text-muted-foreground">
           {peek ? (
             <>
               {peek.path !== path ? (
-                <code className="font-mono text-[11.5px] text-foreground">
+                <code className="font-mono text-[0.923em] text-foreground">
                   {peek.path}
                 </code>
-              ) : null}
-              {peek.path !== path ? " " : null}
-              {lineRangeLabel(peek.line)}
+              ) : (
+                headerLeading
+              )}
+              <span className="shrink-0">{lineRangeLabel(peek.line)}</span>
             </>
-          ) : range ? (
-            lineRangeLabel(range.end, range.start)
           ) : (
-            "Whole file"
+            <>
+              {headerLeading ? (
+                <span className="min-w-0 truncate">{headerLeading}</span>
+              ) : null}
+              <span className="shrink-0">
+                {range ? lineRangeLabel(range.end, range.start) : "Whole file"}
+              </span>
+            </>
           )}
         </span>
-        <Segmented<CodeView>
-          label="Code view"
-          value={activeView}
-          onChange={onViewChange}
-          options={[
-            {
-              value: "diff",
-              label: "Diff",
-              disabled: !hasPatch,
-            },
-            {
-              value: "file",
-              label: "File",
-              hint: (
-                <>
-                  Whole file at the reviewed head<Keys>O opens it</Keys>
-                </>
-              ),
-            },
-          ]}
-        />
+        <span className="flex shrink-0 items-center gap-2.5">
+          {headerActions}
+          <Segmented<CodeView>
+            label="Code view"
+            value={activeView}
+            onChange={onViewChange}
+            options={[
+              {
+                value: "diff",
+                label: "Diff",
+                disabled: !hasPatch,
+              },
+              {
+                value: "file",
+                label: "File",
+                hint: (
+                  <>
+                    Whole file at the reviewed head<Keys>O opens it</Keys>
+                  </>
+                ),
+              },
+            ]}
+          />
+        </span>
       </div>
       {body}
     </section>

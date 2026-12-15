@@ -32,11 +32,11 @@ export const MARKDOWN_CLASS =
 // OPTION_TEXT_INDENT), bold stays below the question's weight, and headings sit
 // tight to their paragraphs.
 export const DETAILS_CLASS =
-  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_li]:!text-inherit [&_ul]:!text-inherit [&_ol]:!text-inherit [&_strong]:!text-inherit [&_:is(h1,h2,h3,h4,h5,h6)]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
+  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_li]:!text-inherit [&_ul]:!text-inherit [&_ol]:!text-inherit [&_strong]:!text-inherit [&_:is(h1,h2,h3,h4,h5,h6)]:!text-inherit [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_p]:!mb-1.5 [&_ul]:!mb-1.5 [&_ol]:!mb-1.5 [&_li]:!mb-0.5 [&_ul]:!pl-6 [&_ol]:!pl-6 [&_li_ul]:!pl-5 [&_li_ol]:!pl-5 [&_strong]:!font-semibold [&_:is(h1,h2,h3,h4,h5,h6)]:!mt-2 [&_:is(h1,h2,h3,h4,h5,h6)]:!mb-1 [&_:last-child]:!mb-0 [&_code]:!rounded [&_code]:!px-0.5 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground [&_code]:![font-variant-ligatures:none]";
 // Inline Markdown inside split details blocks preserves link color, bold
 // weight, and foreground inline code while collapsing paragraph margins.
 const DETAILS_INLINE_CLASS =
-  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_p]:!m-0 [&_strong]:!text-inherit [&_strong]:!font-semibold [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_code]:!rounded [&_code]:!px-1 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground";
+  "!text-inherit !text-[length:inherit] !leading-[inherit] [&_p]:!text-inherit [&_p]:!m-0 [&_strong]:!text-inherit [&_strong]:!font-semibold [&_*]:!text-[length:inherit] [&_*]:!leading-[inherit] [&_code]:!rounded [&_code]:!px-0.5 [&_code]:!py-px [&_code]:!text-[0.923em] [&_code]:!text-foreground [&_code]:![font-variant-ligatures:none]";
 // Agents put paths and URLs in option text; wrap them rather than overflow.
 export const LABEL_CLASS =
   "text-[13.5px] leading-[1.38] max-md:pointer-coarse:text-base [overflow-wrap:anywhere]";

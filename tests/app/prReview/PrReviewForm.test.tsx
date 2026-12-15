@@ -884,7 +884,7 @@ describe("PrReviewForm submission hold", () => {
       { component: PrReviewForm },
       props({ defaultExpanded: false }),
     );
-    fireEvent.click(view.getByRole("radio", { name: "Markdown" }));
+    fireEvent.click(view.getByRole("radio", { name: "Write" }));
     fireEvent.keyDown(view.getByLabelText("Comment markdown"), {
       key: "Escape",
     });

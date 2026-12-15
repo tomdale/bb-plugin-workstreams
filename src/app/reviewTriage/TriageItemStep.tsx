@@ -1,32 +1,27 @@
 /**
- * One triage item in rank order: title and recommendation, sticky code/diff
- * viewer on the left (when a file location is present), and the original
- * comment, assessment, editable reply (for PR items), and Discuss note drawer
- * on the right.
+ * Informational reading pane for one triage item (A2 layout):
+ * 1. Item title and single concise status line (severity, 7-char commit link,
+ *    resolved/outdated state, and recommendation).
+ * 2. Reviewer's comment prompt band at readable prose measure (with 5-line
+ *    clamp for long comments and collapsible earlier replies).
+ * 3. Two-column evidence split: sticky diff/file viewer on the left (with
+ *    file path, line range, View on GitHub, and Diff | File unified in its
+ *    top bar) and Agent's assessment plus any prior Discuss Q&A on the right.
+ *
+ * Interactive response controls (Draft reply, Resolve thread, Discuss note,
+ * and decision buttons) live in the docked response tray below this pane.
  */
-import {
-  memo,
-  useMemo,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import {
   UrlLink,
   experimental_FileLink as FileLink,
 } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { DraftTextarea } from "../DraftTextarea.tsx";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
 import { FindingCode, type CodeView } from "../prReview/FindingCode.tsx";
-import {
-  Keys,
-  SectionHeading,
-  Segmented,
-  hostProvides,
-} from "../prReview/ui.tsx";
+import { SectionHeading, TextButton, hostProvides } from "../prReview/ui.tsx";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import {
@@ -34,25 +29,30 @@ import {
   ThreadMentionText,
 } from "../thread/ThreadMentionMarkdown.tsx";
 import type { PrReviewCode } from "../../server/prReview/contracts.ts";
-import {
-  MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH,
-  type ReviewTriageReplyDraft,
-  type ReviewTriageSession,
-  type ReviewTriageStoredItem,
+import type {
+  ReviewTriageSession,
+  ReviewTriageStoredItem,
 } from "../../server/reviewTriage/contracts.ts";
-import { ReplyEditor, type ReplyView } from "./ReplyEditor.tsx";
 import {
-  canReplyToItem,
   isWithdrawn,
   lineRangeLabel,
   triageGithubBlobUrl,
   triageSubtitleParts,
-  type TriageFeedbackScope,
   type TriageItemDraft,
 } from "./review-triage-state.ts";
 
 const PROSE_CLASS =
-  "text-[13px] leading-[1.5] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
+  "text-[13px] leading-[1.55] text-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]";
+
+const LONG_COMMENT_CHARS = 340;
+const LONG_COMMENT_LINES = 5;
+
+function isLongComment(body: string): boolean {
+  return (
+    body.length > LONG_COMMENT_CHARS ||
+    body.split("\n").length > LONG_COMMENT_LINES
+  );
+}
 
 function InlineMarkdown({ content }: { content: string }) {
   return <ThreadMentionMarkdown content={content} className={DETAILS_CLASS} />;
@@ -63,7 +63,7 @@ function Definition({ term, children }: { term: string; children: ReactNode }) {
     <KeyValueRow
       label={term}
       className="py-1"
-      labelClassName="text-[12.5px] font-medium"
+      labelClassName="text-xs font-medium"
       valueClassName="text-[13px] leading-[1.5] [overflow-wrap:anywhere]"
     >
       {children}
@@ -71,218 +71,148 @@ function Definition({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-export interface TriageNoteDrawerProps {
-  open: boolean;
-  feedback: string;
-  feedbackVersion: number;
-  scope: TriageFeedbackScope;
-  undecidedCount: number;
-  noteRef: RefObject<HTMLTextAreaElement | null>;
-  onFeedback: (value: string) => void;
-  onScope: (scope: TriageFeedbackScope) => void;
-  onSave: () => void;
-  onSend: () => void;
-  onClose: () => void;
-}
-
-function NoteDrawer({
-  feedback,
-  feedbackVersion,
-  scope,
-  undecidedCount,
-  noteRef,
-  disabled,
-  onFeedback,
-  onScope,
-  onSave,
-  onSend,
-  onClose,
-}: TriageNoteDrawerProps & { disabled: boolean }) {
-  const [text, setText] = useState(feedback);
-  const [syncedVersion, setSyncedVersion] = useState(feedbackVersion);
-  if (feedbackVersion !== syncedVersion) {
-    setSyncedVersion(feedbackVersion);
-    if (text !== feedback) setText(feedback);
-  }
-  const empty = text.trim().length === 0;
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (
-      event.key === "Enter" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!empty) onSave();
-    }
-  };
-  return (
-    <div
-      data-ws-triage-note=""
-      className="mt-3 overflow-hidden rounded-md border border-border bg-background focus-within:border-ring/50 focus-within:ring-1 focus-within:ring-ring/30"
-    >
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-surface-recessed px-3 py-1.5 text-xs">
-        <span className="font-medium text-muted-foreground">
-          Note to the agent
-        </span>
-        {undecidedCount > 1 ? (
-          <Segmented<TriageFeedbackScope>
-            label="Note applies to"
-            value={scope}
-            disabled={disabled}
-            onChange={onScope}
-            options={[
-              { value: "item", label: "This item" },
-              { value: "undecided", label: "All undecided" },
-            ]}
-          />
-        ) : null}
-      </div>
-      <DraftTextarea
-        ref={noteRef}
-        aria-label="Note to the agent"
-        rows={2}
-        value={text}
-        disabled={disabled}
-        maxLength={MAX_TRIAGE_DISCUSS_FEEDBACK_LENGTH}
-        placeholder="Ask a question or say what to change"
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          onFeedback(next);
-        }}
-        onKeyDown={onKeyDown}
-        className="block max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2.5 text-[13.5px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground max-md:pointer-coarse:text-base"
-      />
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-surface-recessed px-2 py-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 px-2 text-xs"
-          disabled={disabled}
-          onClick={onClose}
-        >
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="h-7 bg-background/60 px-2.5 text-xs"
-          disabled={disabled || empty}
-          onClick={onSave}
-          aria-keyshortcuts="Meta+Enter"
-        >
-          Save note
-          <Keys>⌘↩</Keys>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 px-2.5 text-xs"
-          disabled={disabled || empty}
-          onClick={onSend}
-        >
-          Send now
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-const ItemNarrative = memo(function ItemNarrative({
+const ReviewerPromptBand = memo(function ReviewerPromptBand({
   item,
 }: {
   item: ReviewTriageStoredItem;
 }) {
-  const { source, assessment } = item;
-  const sourceUrl = source?.url ? safeExternalUrl(source.url) : null;
-  const statusNotes: string[] = [];
-  if (source?.outdated) statusNotes.push("Outdated");
-  if (source?.resolved) statusNotes.push("Already resolved");
+  const { source, location } = item;
+  const [expandedBody, setExpandedBody] = useState(false);
+  const [expandedReplies, setExpandedReplies] = useState(false);
+  if (!source) return null;
+
+  const sourceUrl = source.url ? safeExternalUrl(source.url) : null;
+  const lineText = location?.line
+    ? lineRangeLabel(location.line, location.startLine).toLowerCase()
+    : null;
+  const clampable = isLongComment(source.body);
+  const replies = source.replies ?? [];
+  const earlierReplies = replies.length > 1 ? replies.slice(0, -1) : [];
+  const latestReply = replies.length > 0 ? replies[replies.length - 1] : null;
 
   return (
-    <>
-      {source ? (
-        <section aria-labelledby={`ws-triage-source-${item.id}`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <SectionHeading id={`ws-triage-source-${item.id}`}>
-              Comment from {source.author}
-            </SectionHeading>
-            <div className="flex items-baseline gap-2.5 text-xs">
-              {statusNotes.length > 0 ? (
-                <span className="text-muted-foreground">
-                  {statusNotes.join(", ")}
-                </span>
-              ) : null}
-              {sourceUrl ? (
-                <UrlLink
-                  href={sourceUrl}
-                  className="font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                >
-                  View thread
-                </UrlLink>
-              ) : null}
-            </div>
-          </div>
-          <div className={cn("mt-1", PROSE_CLASS)}>
-            <InlineMarkdown content={source.body} />
-          </div>
-          {source.replies && source.replies.length > 0 ? (
-            <ul className="m-0 mt-2 list-none space-y-2 pl-3">
-              {source.replies.map((reply, index) => (
+    <section
+      aria-labelledby={`ws-triage-source-${item.id}`}
+      className="mt-5 max-w-[var(--ws-measure-prose)]"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4
+          id={`ws-triage-source-${item.id}`}
+          className="m-0 text-xs font-normal text-muted-foreground"
+        >
+          <span className="font-semibold text-foreground">{source.author}</span>{" "}
+          commented{lineText ? ` on ${lineText}` : ""}
+        </h4>
+        {sourceUrl ? (
+          <UrlLink
+            href={sourceUrl}
+            className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+          >
+            View thread
+          </UrlLink>
+        ) : null}
+      </div>
+
+      <div
+        className={cn(
+          "mt-2",
+          PROSE_CLASS,
+          clampable && !expandedBody && "line-clamp-5",
+        )}
+      >
+        <InlineMarkdown content={source.body} />
+      </div>
+      {clampable ? (
+        <TextButton
+          onClick={() => setExpandedBody((open) => !open)}
+          className="-ml-1 mt-1"
+        >
+          {expandedBody ? "Show less" : "Show more"}
+        </TextButton>
+      ) : null}
+
+      {earlierReplies.length > 0 ? (
+        <div className="mt-2.5">
+          <button
+            type="button"
+            aria-expanded={expandedReplies}
+            onClick={() => setExpandedReplies((open) => !open)}
+            className="flex cursor-pointer items-center gap-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <DisclosureChevron open={expandedReplies} className="size-3.5" />
+            <span>
+              {earlierReplies.length === 1
+                ? "1 earlier reply"
+                : `${earlierReplies.length} earlier replies`}
+            </span>
+          </button>
+          {expandedReplies ? (
+            <ul className="m-0 mt-2 list-none space-y-2.5 pl-4">
+              {earlierReplies.map((reply, index) => (
                 <li key={index} className={PROSE_CLASS}>
-                  <span className="block text-xs font-medium text-muted-foreground">
-                    {reply.author}
+                  <span className="block text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">
+                      {reply.author}
+                    </span>{" "}
+                    replied
                   </span>
-                  <div className="mt-0.5">
+                  <div className="mt-1">
                     <InlineMarkdown content={reply.body} />
                   </div>
                 </li>
               ))}
             </ul>
           ) : null}
-        </section>
+        </div>
       ) : null}
 
+      {latestReply ? (
+        <div className={cn("mt-2.5 pl-3", PROSE_CLASS)}>
+          <span className="block text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              {latestReply.author}
+            </span>{" "}
+            replied
+          </span>
+          <div className="mt-1">
+            <InlineMarkdown content={latestReply.body} />
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+});
+
+const AssessmentColumn = memo(function AssessmentColumn({
+  item,
+}: {
+  item: ReviewTriageStoredItem;
+}) {
+  const { assessment } = item;
+  return (
+    <div className="min-w-0 space-y-6">
       <section aria-labelledby={`ws-triage-assessment-${item.id}`}>
         <SectionHeading id={`ws-triage-assessment-${item.id}`}>
-          Assessment
+          Agent's assessment
         </SectionHeading>
-        <div className={cn("mt-1", PROSE_CLASS)}>
+        <div className={cn("mt-2", PROSE_CLASS)}>
           <InlineMarkdown content={assessment.summary} />
         </div>
         {assessment.rationale ? (
-          <div className={cn("mt-1.5 text-muted-foreground", PROSE_CLASS)}>
+          <div className={cn("mt-2 text-muted-foreground", PROSE_CLASS)}>
             <InlineMarkdown content={assessment.rationale} />
           </div>
         ) : null}
-        {assessment.effort ||
-        assessment.proposedFix ||
-        assessment.fixedInCommit ? (
-          <KeyValueList divided={false} className="mt-2">
-            {assessment.fixedInCommit ? (
-              <Definition term="Fixed in">
-                <code className="font-mono text-[12px] text-foreground">
-                  {assessment.fixedInCommit.slice(0, 10)}
-                </code>
+        {assessment.proposedFix || assessment.effort ? (
+          <KeyValueList divided={false} className="mt-3">
+            {assessment.proposedFix ? (
+              <Definition term="Proposed fix">
+                <InlineMarkdown content={assessment.proposedFix} />
               </Definition>
             ) : null}
             {assessment.effort ? (
               <Definition term="Effort">
                 <ThreadMentionText text={assessment.effort} />
-              </Definition>
-            ) : null}
-            {assessment.proposedFix ? (
-              <Definition term="Proposed fix">
-                <InlineMarkdown content={assessment.proposedFix} />
               </Definition>
             ) : null}
           </KeyValueList>
@@ -293,31 +223,31 @@ const ItemNarrative = memo(function ItemNarrative({
         <section
           aria-label="Discussion"
           data-ws-triage-discussion=""
-          className="space-y-2"
+          className="space-y-4"
         >
           {item.lastUserNote ? (
             <div>
               <SectionHeading>Your note</SectionHeading>
-              <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
+              <p className="m-0 mt-2 whitespace-pre-wrap text-[13px] leading-[1.55] text-muted-foreground [overflow-wrap:anywhere]">
                 <ThreadMentionText text={item.lastUserNote} />
               </p>
             </div>
           ) : null}
           <div>
             <SectionHeading>Agent's reply</SectionHeading>
-            <div className={cn("mt-0.5", PROSE_CLASS)}>
+            <div className={cn("mt-2", PROSE_CLASS)}>
               <InlineMarkdown content={item.discussionReply} />
             </div>
           </div>
           {item.previousReplyBody !== undefined &&
           item.previousReplyBody !== item.reply?.body ? (
-            <p className="m-0 text-[12.5px] text-(--ws-needs-input-text)">
+            <p className="m-0 text-xs text-(--ws-needs-input-text)">
               Revised the draft reply.
             </p>
           ) : null}
         </section>
       ) : null}
-    </>
+    </div>
   );
 });
 
@@ -330,13 +260,7 @@ export interface TriageItemStepProps {
   onRetryCode?: () => void;
   codeView: CodeView;
   onCodeView: (view: CodeView) => void;
-  replyView: ReplyView;
-  onReplyView: (view: ReplyView) => void;
-  onReplyChange: (reply: ReviewTriageReplyDraft) => void;
-  onReplyBodyChange: (body: string) => void;
   onRestore: () => void;
-  note: TriageNoteDrawerProps;
-  replyRef: RefObject<HTMLTextAreaElement | null>;
   environmentId: string | null;
   disabled: boolean;
   tall: boolean;
@@ -352,13 +276,7 @@ export function TriageItemStep({
   onRetryCode,
   codeView,
   onCodeView,
-  replyView,
-  onReplyView,
-  onReplyChange,
-  onReplyBodyChange,
   onRestore,
-  note,
-  replyRef,
   environmentId,
   disabled,
   tall,
@@ -367,7 +285,6 @@ export function TriageItemStep({
   const { location } = item;
   const subtitle = triageSubtitleParts(item, session);
   const withdrawn = isWithdrawn(item, draft);
-  const showReply = canReplyToItem(session) && !withdrawn;
   const highlight = useMemo(() => {
     if (!location?.line) return null;
     const start = location.startLine ?? location.line;
@@ -406,52 +323,16 @@ export function TriageItemStep({
               }
             : undefined
         }
-        className="min-w-0 font-mono text-[12px] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground [overflow-wrap:anywhere]"
+        className="min-w-0 font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
       >
         {location.path}
       </FileLink>
     ) : (
-      <code className="min-w-0 font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">
+      <code className="min-w-0 font-mono text-[0.923em] text-foreground">
         {location.path}
       </code>
     )
   ) : null;
-
-  const rightColumn = (
-    <div className="min-w-0 space-y-4">
-      <ItemNarrative item={item} />
-
-      {showReply ? (
-        <section aria-labelledby={`ws-triage-reply-${item.id}`}>
-          <ReplyEditor
-            headingId={`ws-triage-reply-${item.id}`}
-            session={session}
-            item={item}
-            draft={draft}
-            view={replyView}
-            onViewChange={onReplyView}
-            onReplyChange={onReplyChange}
-            onReplyBodyChange={onReplyBodyChange}
-            textareaRef={replyRef}
-            disabled={disabled}
-          />
-          {note.open ? (
-            <NoteDrawer
-              key={`${item.id}:${item.revision}`}
-              {...note}
-              disabled={disabled}
-            />
-          ) : null}
-        </section>
-      ) : !withdrawn && note.open ? (
-        <NoteDrawer
-          key={`${item.id}:${item.revision}`}
-          {...note}
-          disabled={disabled}
-        />
-      ) : null}
-    </div>
-  );
 
   return (
     <article
@@ -465,35 +346,45 @@ export function TriageItemStep({
       >
         <ThreadMentionText text={item.title} />
       </h3>
-      <p className="m-0 mt-0.5 text-[12.5px] text-muted-foreground">
+      {/* slop-ok: 2 Subtitle leads with severity so the item pane stands alone when the rail collapses */}
+      <p className="m-0 mt-1 text-xs text-muted-foreground">
         <span
           className={cn(
             "font-medium",
-            item.severity === "blocking"
+            subtitle.blockingUnfixed
               ? "text-(--ws-failed-text)"
               : "text-foreground",
           )}
         >
           {subtitle.severity}
-        </span>{" "}
-        {subtitle.lead}
+        </span>
         {subtitle.fixedSha ? (
           <>
             {" "}
             Fixed in{" "}
-            <code className="font-mono text-[11.5px] text-foreground">
-              {subtitle.fixedSha}
-            </code>
+            {subtitle.fixedUrl ? (
+              <UrlLink
+                href={subtitle.fixedUrl}
+                className="font-mono text-[0.923em] text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground"
+              >
+                {subtitle.fixedSha}
+              </UrlLink>
+            ) : (
+              <code className="font-mono text-[0.923em] text-foreground">
+                {subtitle.fixedSha}
+              </code>
+            )}
             .
           </>
-        ) : null}{" "}
+        ) : null}
+        {subtitle.statusNote ? <> {subtitle.statusNote}</> : null}{" "}
         {subtitle.recommended}
       </p>
 
       {withdrawn ? (
         <div
           role="status"
-          className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
+          className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
         >
           <span className="text-muted-foreground">
             The agent withdrew this item
@@ -518,8 +409,10 @@ export function TriageItemStep({
         </div>
       ) : null}
 
+      <ReviewerPromptBand key={`${item.id}:${item.revision}`} item={item} />
+
       {location ? (
-        <Split ratio="60-40" stackAt="wide" gap="module" className="mt-4">
+        <Split ratio="60-40" stackAt="wide" gap="module" className="mt-5">
           <div
             className={cn(
               "min-w-0 @min-[44rem]/finding:sticky @min-[44rem]/finding:self-start",
@@ -528,32 +421,6 @@ export function TriageItemStep({
                 : "@min-[44rem]/finding:top-0",
             )}
           >
-            <div className="mb-1.5 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
-                {fileLink}
-                {location.line !== undefined ? (
-                  <span>
-                    {lineRangeLabel(location.line, location.startLine)}
-                  </span>
-                ) : null}
-                {location.symbol ? (
-                  <span>
-                    in{" "}
-                    <code className="font-mono text-[11.5px] text-foreground">
-                      {location.symbol}
-                    </code>
-                  </span>
-                ) : null}
-              </span>
-              {githubUrl ? (
-                <UrlLink
-                  href={githubUrl}
-                  className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
-                >
-                  View on GitHub
-                </UrlLink>
-              ) : null}
-            </div>
             <FindingCode
               path={location.path}
               side={location.side}
@@ -566,14 +433,25 @@ export function TriageItemStep({
               tall={tall}
               inline={inline}
               onRetry={onRetryCode}
+              headerLeading={fileLink}
+              headerActions={
+                githubUrl ? (
+                  <UrlLink
+                    href={githubUrl}
+                    className="shrink-0 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground"
+                  >
+                    View on GitHub
+                  </UrlLink>
+                ) : null
+              }
             />
           </div>
 
-          {rightColumn}
+          <AssessmentColumn item={item} />
         </Split>
       ) : (
-        <div className="mt-4 max-w-[var(--ws-measure-prose)]">
-          {rightColumn}
+        <div className="mt-6 max-w-[var(--ws-measure-prose)]">
+          <AssessmentColumn item={item} />
         </div>
       )}
     </article>
