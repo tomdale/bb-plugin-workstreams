@@ -1,6 +1,15 @@
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import { CountPill } from "../primitives/CountPill.tsx";
-import { useRef, type CSSProperties, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -194,14 +203,136 @@ export function Section({
  */
 export const BOX_STYLES = {
   attention: {
-    section: "ws-needs mx-2 mt-0 px-1 pt-1.5 pb-1", // slop-ok: 2 the Up Next band, an established product surface
+    section: "ws-needs mx-2 mt-0 flex flex-col px-1 pt-1.5 pb-1", // slop-ok: 2 the Up Next band, an established product surface
     heading: "ws-needs-heading py-0.5 text-[12px] font-semibold",
   },
   pinned: {
-    section: "ws-pinned mx-2 mt-0 px-1 pt-1.5 pb-1", // slop-ok: 2 the Pinned band, the Up Next card's quieter neighbor
+    section: "ws-pinned mx-2 mt-0 flex flex-col px-1 pt-1.5 pb-1", // slop-ok: 2 the Pinned band, the Up Next card's quieter neighbor
     heading: "py-0.5 text-[12px] font-semibold text-muted-foreground",
   },
 } as const;
+
+/**
+ * Tracks whether a bounded boxed band's list currently has rows scrolled
+ * above or below its visible frame so edge fades and footer dividers appear
+ * only when the band actually overflows.
+ */
+function useBandScrollFade(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLUListElement | null>,
+) {
+  const [edges, setEdges] = useState({ top: false, bottom: false });
+  const update = useCallback(() => {
+    const node = scrollRef.current;
+    if (!node) return;
+    const top = node.scrollTop > 1;
+    const bottom = node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+    setEdges((current) =>
+      current.top === top && current.bottom === bottom
+        ? current
+        : { top, bottom },
+    );
+  }, [scrollRef]);
+  useEffect(update, [scrollRef, update]);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    if (contentRef.current) observer.observe(contentRef.current);
+    return () => observer.disconnect();
+  }, [scrollRef, contentRef, update]);
+  return { ...edges, onScroll: update };
+}
+
+function BoxBand({
+  title,
+  box,
+  badge,
+  markless,
+  menu,
+  footer,
+  cardRef,
+  scrollRef,
+  flipKey,
+  style,
+  children,
+}: {
+  title: string;
+  box: "attention" | "pinned";
+  badge?: ReactNode;
+  markless?: boolean;
+  menu?: ReactNode;
+  footer?: ReactNode;
+  cardRef?: Ref<HTMLElement>;
+  scrollRef?: RefObject<HTMLDivElement | null>;
+  flipKey?: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const styles = BOX_STYLES[box];
+  const ownScrollRef = useRef<HTMLDivElement | null>(null);
+  const activeScrollRef = scrollRef ?? ownScrollRef;
+  const contentRef = useRef<HTMLUListElement | null>(null);
+  const scrollFade = useBandScrollFade(activeScrollRef, contentRef);
+  return (
+    <section
+      ref={cardRef}
+      aria-label={title}
+      data-flip-key={flipKey}
+      style={style}
+      className={styles.section}
+    >
+      <div className="flex shrink-0 items-center gap-1">
+        <h2
+          className={cn(
+            "ws-band-heading flex min-w-0 flex-1 items-center gap-1 pr-1.5 transition-[padding-left] duration-[180ms] ease-out motion-reduce:transition-none",
+            styles.heading,
+            markless ? "pl-3.5" : "pl-1.5",
+          )}
+        >
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+            {title}
+            {badge}
+          </span>
+        </h2>
+        {menu}
+      </div>
+      <div className="relative mt-0.5 flex min-h-0 flex-1 flex-col">
+        <div
+          ref={activeScrollRef}
+          onScroll={scrollFade.onScroll}
+          className="ws-band-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
+          <ul ref={contentRef}>{children}</ul>
+        </div>
+        {scrollFade.top ? (
+          <div
+            aria-hidden="true"
+            data-ws-band-fade="top"
+            className="ws-band-fade ws-band-fade-top"
+          />
+        ) : null}
+        {scrollFade.bottom ? (
+          <div
+            aria-hidden="true"
+            data-ws-band-fade="bottom"
+            className="ws-band-fade ws-band-fade-bottom"
+          />
+        ) : null}
+      </div>
+      {footer ? (
+        <div
+          data-ws-band-footer=""
+          data-overflowing={scrollFade.bottom || undefined}
+          className="ws-band-footer shrink-0"
+        >
+          {footer}
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
 export function Band({
   title,
@@ -212,6 +343,9 @@ export function Band({
   collapsed,
   toggle,
   menu,
+  footer,
+  cardRef,
+  scrollRef,
   flipKey,
   style,
   children,
@@ -230,37 +364,33 @@ export function Band({
   collapsed?: boolean;
   toggle?: () => void;
   menu?: ReactNode;
+  /** Pinned below a boxed band's scrolling list (e.g. Show more / Show less). */
+  footer?: ReactNode;
+  /** Ref on a boxed band's `<section>` for measuring its rendered height. */
+  cardRef?: Ref<HTMLElement>;
+  /** Ref on a boxed band's internal scroll container. */
+  scrollRef?: RefObject<HTMLDivElement | null>;
   /** Glides the band when a focus change moves it (see `useFlip`). */
   flipKey?: string;
   style?: CSSProperties;
   children: ReactNode;
 }) {
   if (box) {
-    const styles = BOX_STYLES[box];
     return (
-      <section
-        aria-label={title}
-        data-flip-key={flipKey}
+      <BoxBand
+        title={title}
+        box={box}
+        badge={badge}
+        markless={markless}
+        menu={menu}
+        footer={footer}
+        cardRef={cardRef}
+        scrollRef={scrollRef}
+        flipKey={flipKey}
         style={style}
-        className={styles.section}
       >
-        <div className="flex items-center gap-1">
-          <h2
-            className={cn(
-              "ws-band-heading flex min-w-0 flex-1 items-center gap-1 pr-1.5 transition-[padding-left] duration-[180ms] ease-out motion-reduce:transition-none",
-              styles.heading,
-              markless ? "pl-3.5" : "pl-1.5",
-            )}
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-              {title}
-              {badge}
-            </span>
-          </h2>
-          {menu}
-        </div>
-        <ul className="mt-0.5">{children}</ul>
-      </section>
+        {children}
+      </BoxBand>
     );
   }
   const open = !collapsed;

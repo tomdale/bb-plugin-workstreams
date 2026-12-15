@@ -491,5 +491,192 @@ describe.skipIf(browserUnavailable)(
         expect(result.visibleHitIsMetadata).toBe(true);
       },
     );
+
+    browserTest(
+      "caps an expanded Up Next card with internal scrolling, pinned Show less, and visible workstreams below",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setContent(`<style>${styles}
+          * { box-sizing: border-box; }
+          body { margin: 0; }
+          ul { margin: 0; padding: 0; list-style: none; }
+          .scroller { width: 280px; height: 400px; overflow-y: auto; --sidebar: #0a0a0a; --background: #0a0a0a; --foreground: #fafafa; --ws-needs-input-band: #e2b659; background: #0a0a0a; color: white; }
+          .ws-list { display: flex; flex-direction: column; padding: 4px 8px 12px; --ws-list-pad-top: 4px; --ws-up-next-max-height: 246px; }
+          .ws-needs { display: flex; flex-direction: column; margin: 0 8px; padding: 6px 4px 4px; }
+          .head { flex-shrink: 0; height: 22px; }
+          .body-wrap { position: relative; display: flex; min-height: 0; flex: 1; flex-direction: column; }
+          .ws-band-scroll { min-height: 0; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+          .up-next-row { height: 48px; }
+          .ws-band-footer { flex-shrink: 0; }
+          .show-less { display: block; width: 100%; height: 22px; border: 0; background: transparent; color: #e2b659; text-align: left; }
+          .heading { height: 18px; margin: 8px 0 4px; }
+          .workstream-row { height: 28px; flex: 0 0 28px; }
+        </style>
+        <div class="scroller"><div class="ws-list">
+          <div class="ws-collapse ws-up-next-sticky">
+            <div>
+              <section class="ws-needs">
+                <div class="head">Up Next</div>
+                <div class="body-wrap">
+                  <div class="ws-band-scroll">
+                    <ul>
+                      ${Array.from({ length: 14 }, (_, i) => `<li class="up-next-row" data-up-next="${i}">Up Next ${i}</li>`).join("")}
+                    </ul>
+                  </div>
+                </div>
+                <div class="ws-band-footer" data-overflowing="">
+                  <div class="ws-band-footer-inner">
+                    <button type="button" class="show-less">Show less</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+          <h2 class="heading">Workstreams</h2>
+          ${Array.from({ length: 16 }, (_, i) => `<div class="workstream-row" data-ws-row="${i}">Workstream ${i}</div>`).join("")}
+        </div></div>`);
+
+        const initial = await page.evaluate(() => {
+          const scroller = document.querySelector(".scroller")!;
+          const card = document.querySelector(".ws-needs")!;
+          const bandScroll = document.querySelector(".ws-band-scroll")!;
+          const showLess = document.querySelector(".show-less")!;
+          const wsRow0 = document.querySelector('[data-ws-row="0"]')!;
+          const scrollerRect = scroller.getBoundingClientRect();
+          const cardRect = card.getBoundingClientRect();
+          const showLessRect = showLess.getBoundingClientRect();
+          const wsRow0Rect = wsRow0.getBoundingClientRect();
+          const showLessHit = document.elementFromPoint(
+            showLessRect.left + 20,
+            showLessRect.top + showLessRect.height / 2,
+          );
+          const wsRow0Hit = document.elementFromPoint(
+            wsRow0Rect.left + 20,
+            wsRow0Rect.top + wsRow0Rect.height / 2,
+          );
+          return {
+            cardHeight: cardRect.height,
+            bandScrollable: bandScroll.scrollHeight > bandScroll.clientHeight,
+            showLessInView:
+              showLessRect.top >= scrollerRect.top &&
+              showLessRect.bottom <= scrollerRect.bottom,
+            showLessClickable: showLessHit === showLess,
+            wsRow0InView:
+              wsRow0Rect.top >= cardRect.bottom &&
+              wsRow0Rect.bottom <= scrollerRect.bottom,
+            wsRow0Clickable: wsRow0Hit === wsRow0,
+          };
+        });
+        expect(initial).toEqual({
+          cardHeight: 246,
+          bandScrollable: true,
+          showLessInView: true,
+          showLessClickable: true,
+          wsRow0InView: true,
+          wsRow0Clickable: true,
+        });
+
+        // Scrolling inside Up Next reaches the last Up Next row while keeping
+        // the header and Show less pinned inside the card.
+        const afterInnerScroll = await page.evaluate(() => {
+          const bandScroll = document.querySelector(".ws-band-scroll")!;
+          bandScroll.scrollTop = bandScroll.scrollHeight;
+          const headRect = document
+            .querySelector(".head")!
+            .getBoundingClientRect();
+          const showLessRect = document
+            .querySelector(".show-less")!
+            .getBoundingClientRect();
+          const lastRowRect = document
+            .querySelector('[data-up-next="13"]')!
+            .getBoundingClientRect();
+          const bandRect = bandScroll.getBoundingClientRect();
+          return {
+            headTop: headRect.top,
+            showLessBottom: showLessRect.bottom,
+            lastRowVisibleInBand:
+              lastRowRect.top >= bandRect.top &&
+              lastRowRect.bottom <= bandRect.bottom + 1,
+          };
+        });
+        expect(afterInnerScroll.lastRowVisibleInBand).toBe(true);
+        expect(afterInnerScroll.showLessBottom).toBeLessThanOrEqual(250);
+
+        // Scrolling the outer sidebar reveals lower workstreams while Up Next
+        // stays pinned above them.
+        const afterOuterScroll = await page.evaluate(() => {
+          const scroller = document.querySelector(".scroller")!;
+          scroller.scrollTop = scroller.scrollHeight;
+          const cardRect = document
+            .querySelector(".ws-needs")!
+            .getBoundingClientRect();
+          const lastWs = document.querySelector('[data-ws-row="15"]')!;
+          const lastWsRect = lastWs.getBoundingClientRect();
+          const scrollerRect = scroller.getBoundingClientRect();
+          const lastWsHit = document.elementFromPoint(
+            lastWsRect.left + 20,
+            lastWsRect.top + lastWsRect.height / 2,
+          );
+          return {
+            cardTop: cardRect.top,
+            lastWsInView:
+              lastWsRect.top >= cardRect.bottom &&
+              lastWsRect.bottom <= scrollerRect.bottom,
+            lastWsClickable: lastWsHit === lastWs,
+          };
+        });
+        expect(afterOuterScroll).toEqual({
+          cardTop: 4,
+          lastWsInView: true,
+          lastWsClickable: true,
+        });
+      },
+    );
+
+    browserTest(
+      "unsticks the Up Next plate when data-sticky-plate-disabled is set on a very short viewport",
+      async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.setContent(`<style>${styles}
+          * { box-sizing: border-box; }
+          body { margin: 0; }
+          .scroller { width: 260px; height: 180px; overflow-y: auto; --sidebar: #0a0a0a; --background: #0a0a0a; background: #0a0a0a; color: white; }
+          .ws-list { display: flex; flex-direction: column; padding: 4px 8px 12px; --ws-list-pad-top: 4px; }
+          .ws-needs { height: 220px; margin: 0 8px; }
+          .row { height: 24px; flex: 0 0 24px; }
+        </style>
+        <div class="scroller"><div class="ws-list" data-sticky-plate-disabled="">
+          <div class="ws-collapse ws-up-next-sticky"><div><section class="ws-needs">Up Next</section></div></div>
+          ${Array.from({ length: 8 }, (_, i) => `<div class="row" data-row="${i}">Thread ${i}</div>`).join("")}
+        </div></div>`);
+
+        const result = await page.evaluate(() => {
+          const sticky = document.querySelector(".ws-up-next-sticky")!;
+          const scroller = document.querySelector(".scroller")!;
+          scroller.scrollTop = 200;
+          const cardTop = document
+            .querySelector(".ws-needs")!
+            .getBoundingClientRect().top;
+          const row0 = document.querySelector('[data-row="0"]')!;
+          const row0Rect = row0.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            row0Rect.left + 20,
+            row0Rect.top + row0Rect.height / 2,
+          );
+          return {
+            position: getComputedStyle(sticky).position,
+            fadeDisplay: getComputedStyle(sticky, "::after").display,
+            scrolledCardAboveView: cardTop < 0,
+            row0Clickable: hit === row0,
+          };
+        });
+        expect(result).toEqual({
+          position: "static",
+          fadeDisplay: "none",
+          scrolledCardAboveView: true,
+          row0Clickable: true,
+        });
+      },
+    );
   },
 );

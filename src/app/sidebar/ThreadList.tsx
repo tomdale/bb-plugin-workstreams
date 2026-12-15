@@ -83,6 +83,7 @@ import {
   useRevealActiveThread,
   workstreamPathForThread,
 } from "./revealActive.ts";
+import { useStickyPlateBudget } from "./stickyPlate.ts";
 import { useGroupCollapse, type ExpandTarget } from "./useGroupCollapse.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import { workstreamGap } from "./workstreamGap.ts";
@@ -587,7 +588,7 @@ function ThreadList({
   const showMoreControl = showMore || moreCount > 0;
   const upNextItems = useMemo<UpNextItem[]>(() => {
     if (!ws.showForYou) return [];
-    const base: UpNextItem[] = !mixedUpNext
+    return !mixedUpNext
       ? shownNeedsRows.map((row) => ({ kind: "row" as const, row }))
       : shownMixedItems.map((item) =>
           item.kind === "thread"
@@ -599,39 +600,35 @@ function ThreadList({
                 priority: item.priority,
               },
         );
-    return [
-      ...base,
-      ...(showMoreControl ? [{ kind: "more" as const, count: moreCount }] : []),
-    ];
-  }, [
-    ws.showForYou,
-    mixedUpNext,
-    shownNeedsRows,
-    shownMixedItems,
-    showMoreControl,
-    moreCount,
-  ]);
-  // Up Next's rows and Show more, as drawn: a change in which rows show
-  // waits out its burst, then every slot moves at once (see `useSpringList`).
+  }, [ws.showForYou, mixedUpNext, shownNeedsRows, shownMixedItems]);
+  // Up Next's rows as drawn: a change in which rows show waits out its burst,
+  // then every slot moves at once (see `useSpringList`). Show more / Show less
+  // lives in the card's pinned footer so it stays reachable when Up Next
+  // overflows its viewport budget.
   const upNextPointer = usePointerHold();
+  const upNextScrollRef = useRef<HTMLDivElement | null>(null);
+  const pinnedCardRef = useRef<HTMLElement | null>(null);
   const upNextSlots = useSpringList(upNextItems, upNextItemKey, {
     trimmed: trimmedNeeds,
-    edge: UP_NEXT_MORE_KEY,
     immediate: String(showMore),
-    arranged: (item) => item.kind === "more",
     settleKey: activeThreadId,
     holdUntil: upNextPointer.holdUntil,
   });
-  const showBand = upNextSlots.some(
-    (slot) =>
-      (slot.item.kind === "row" || slot.item.kind === "todo") && !slot.leaving,
-  );
+  const showBand = upNextSlots.some((slot) => !slot.leaving);
   const pinnedRows = projection.pinnedThreads;
   const pinnedSlot = useMemo(
     () => slotWidthOf(pinnedRows),
     [pinnedRows, slotWidthOf],
   );
   const showPinned = pinnedRows.length > 0;
+  useStickyPlateBudget({
+    listRef,
+    scrollElement: experimental_scrollElement,
+    pinnedRef: pinnedCardRef,
+    ready: ws.status !== "loading" && ws.status !== "error",
+    showUpNext: showBand,
+    showPinned,
+  });
   const pinnedRowSlots = useSpringList(pinnedRows, rowKey, {
     burstMs: 0,
     enterDelayMs: 0,
@@ -1235,6 +1232,7 @@ function ThreadList({
                     <Band
                       title={UP_NEXT}
                       box="attention"
+                      scrollRef={upNextScrollRef}
                       markless={
                         needsSlot === 0 &&
                         !upNextSlots.some((slot) => slot.item.kind === "todo")
@@ -1262,6 +1260,34 @@ function ThreadList({
                           </Hint>
                         ) : null
                       }
+                      footer={
+                        <SpringCollapse open={showMoreControl}>
+                          {() => (
+                            <div className="ws-band-footer-inner">
+                              <button
+                                type="button"
+                                aria-expanded={showMore}
+                                onClick={() => {
+                                  setShowMore((more) => {
+                                    if (more && upNextScrollRef.current) {
+                                      upNextScrollRef.current.scrollTop = 0;
+                                    }
+                                    return !more;
+                                  });
+                                }}
+                                className={bandControlClass(
+                                  "ws-needs-input-text",
+                                )}
+                                style={bandControlStyle}
+                              >
+                                {showMore
+                                  ? "Show less"
+                                  : `Show ${Math.max(1, moreCount)} more`}
+                              </button>
+                            </div>
+                          )}
+                        </SpringCollapse>
+                      }
                     >
                       {upNextSlots.map((slot) => (
                         <li
@@ -1278,7 +1304,7 @@ function ThreadList({
                                 "up-next",
                                 needsSlot,
                               )
-                            ) : slot.item.kind === "todo" ? (
+                            ) : (
                               <SidebarTodoRow
                                 todo={slot.item.todo}
                                 priority={slot.item.priority}
@@ -1294,22 +1320,6 @@ function ThreadList({
                                 onNavigate={onNavigate}
                                 onCustomSnooze={setCustomTodoSnooze}
                               />
-                            ) : (
-                              <li>
-                                <button
-                                  type="button"
-                                  aria-expanded={showMore}
-                                  onClick={() => setShowMore((more) => !more)}
-                                  className={bandControlClass(
-                                    "ws-needs-input-text",
-                                  )}
-                                  style={bandControlStyle}
-                                >
-                                  {showMore
-                                    ? "Show less"
-                                    : `Show ${Math.max(1, slot.item.count)} more`}
-                                </button>
-                              </li>
                             )}
                           </ul>
                         </li>
@@ -1324,6 +1334,7 @@ function ThreadList({
                     <Band
                       title={PINNED}
                       box="pinned"
+                      cardRef={pinnedCardRef}
                       markless={pinnedSlot === 0}
                       badge={
                         <span className="inline-flex items-center">
@@ -1478,7 +1489,7 @@ function useGroupItems(groups: readonly ThreadNode[]): string[] {
 /** The band of threads most worth the user's attention (see `selectUpNext`). */
 const UP_NEXT = "Up Next";
 
-/** One of Up Next's slots: a thread row, a todo row, or Show more below them. */
+/** One of Up Next's slots: a thread row or a todo row. */
 type UpNextItem =
   | { readonly kind: "row"; readonly row: ThreadRow }
   | {
@@ -1486,19 +1497,9 @@ type UpNextItem =
       readonly key: string;
       readonly todo: Todo;
       readonly priority: TodoUpNextPriority;
-    }
-  | {
-      readonly kind: "more";
-      /** The rows Show more holds, counted with the rows shown above it. */
-      readonly count: number;
     };
-const UP_NEXT_MORE_KEY = ":more";
 const upNextItemKey = (item: UpNextItem) =>
-  item.kind === "row"
-    ? item.row.thread.id
-    : item.kind === "todo"
-      ? item.key
-      : UP_NEXT_MORE_KEY;
+  item.kind === "row" ? item.row.thread.id : item.key;
 const PINNED = "Pinned";
 /** The fold keys of the Recents and Workstreams sections, open by default. */
 const RECENT_FOLD = "__recent";

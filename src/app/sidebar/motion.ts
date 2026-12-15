@@ -157,6 +157,8 @@ export type SpringTask = {
 export class SpringScheduler {
   private readonly tasks = new Set<SpringTask>();
   private frame: number | null = null;
+  /** The `requestAnimationFrame` function that owns `this.frame`. */
+  private scheduledWith: typeof requestAnimationFrame | null = null;
 
   /** Registers `task` and ensures the shared frame loop is running. */
   add(task: SpringTask) {
@@ -170,6 +172,7 @@ export class SpringScheduler {
     if (this.tasks.size === 0 && this.frame !== null) {
       cancelAnimationFrame(this.frame);
       this.frame = null;
+      this.scheduledWith = null;
     }
   }
 
@@ -179,12 +182,18 @@ export class SpringScheduler {
   }
 
   private schedule() {
-    if (this.frame !== null || this.tasks.size === 0) return;
+    if (this.tasks.size === 0) return;
+    if (this.frame !== null && this.scheduledWith === requestAnimationFrame)
+      return;
+    this.scheduledWith = requestAnimationFrame;
     this.frame = requestAnimationFrame(this.tick);
   }
 
   private readonly tick = (time: number) => {
+    // Ignore stale callbacks from a prior clock (e.g. after swapping to fake rAF).
+    if (this.scheduledWith !== requestAnimationFrame) return;
     this.frame = null;
+    this.scheduledWith = null;
     // Snapshot so a task settling and adding/removing tasks is safe.
     for (const task of [...this.tasks]) {
       if (!this.tasks.has(task)) continue;

@@ -177,7 +177,9 @@ export function revealThreadRow(
   const frame = scroller.getBoundingClientRect();
   const top = frame.top + scroller.clientTop;
   const bottom = top + scroller.clientHeight;
-  const plate = list.querySelector<HTMLElement>(".ws-up-next-sticky");
+  const plate = list.hasAttribute("data-sticky-plate-disabled")
+    ? null
+    : list.querySelector<HTMLElement>(".ws-up-next-sticky");
   // The plate's `::after` fades the rows up to `--ws-up-next-heading-gap`
   // below its box (see `.ws-up-next-sticky` in styles.css), so they count as
   // under it too.
@@ -215,7 +217,7 @@ function isOverlayRow(row: HTMLElement): boolean {
   return location !== undefined && LOCATION_TRAITS[location].overlay;
 }
 
-function resolveScroller(
+export function resolveScroller(
   list: HTMLElement,
   scrollElement?: HTMLElement | null,
 ): HTMLElement | null {

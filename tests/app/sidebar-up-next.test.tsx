@@ -358,3 +358,143 @@ it("shows the open card prompt on Up Next rows waiting for input", async () => {
   ).toBeNull();
   slot.lifecycle.unmount();
 });
+
+it("keeps Show less pinned outside the scrollable Up Next list and resets scroll on collapse", async () => {
+  const at = Date.now();
+  const base = at - 60_000;
+  const ids = Array.from({ length: 12 }, (_, i) => `t${i}`);
+  const slot = await mountWithBands(
+    ids.map((id, index) =>
+      sidebarThread(id, {
+        title: `Task ${id}`,
+        latestAttentionAt: base + index,
+      }),
+    ),
+    {
+      analysis: Object.fromEntries(
+        ids.map((id, index) => [
+          id,
+          {
+            recap: "Asked.",
+            state: "needs-input",
+            ask: "Decide?",
+            subject: null,
+            drift: null,
+            driftSectionId: null,
+            revision: base + index,
+            at,
+            model: "m",
+          },
+        ]),
+      ),
+    },
+  );
+  const band = await slot.findByRole("region", { name: "Up Next" });
+  const scroller = band.querySelector<HTMLDivElement>(".ws-band-scroll");
+  const footer = band.querySelector<HTMLDivElement>("[data-ws-band-footer]");
+  expect(scroller).not.toBeNull();
+  expect(footer).not.toBeNull();
+
+  const more = within(footer!).getByRole("button", { name: "Show 7 more" });
+  expect(scroller!.contains(more)).toBe(false);
+
+  fireEvent.click(more);
+  const less = within(footer!).getByRole("button", { name: "Show less" });
+  expect(scroller!.contains(less)).toBe(false);
+
+  scroller!.scrollTop = 240;
+  fireEvent.click(less);
+  expect(scroller!.scrollTop).toBe(0);
+  expect(
+    within(footer!).getByRole("button", { name: "Show 7 more" }),
+  ).toBeTruthy();
+  slot.lifecycle.unmount();
+});
+
+it("bounds Up Next height from the enclosing scrollport and unsticks on very short viewports", async () => {
+  const prevOverflow = document.body.style.overflowY;
+  const prevDescriptor = Object.getOwnPropertyDescriptor(
+    document.body,
+    "clientHeight",
+  );
+  const setViewport = (height: number) => {
+    Object.defineProperty(document.body, "clientHeight", {
+      configurable: true,
+      value: height,
+    });
+  };
+  document.body.style.overflowY = "auto";
+  setViewport(500);
+  try {
+    const at = Date.now();
+    const slot = await mountWithBands(
+      [
+        sidebarThread("one", {
+          title: "First task",
+          latestAttentionAt: at,
+        }),
+      ],
+      {
+        analysis: {
+          one: {
+            recap: "Asked.",
+            state: "needs-input",
+            ask: "Decide?",
+            subject: null,
+            drift: null,
+            driftSectionId: null,
+            revision: at,
+            at,
+            model: "m",
+          },
+        },
+      },
+    );
+    await slot.findByRole("region", { name: "Up Next" });
+    const list = document.querySelector<HTMLElement>(".ws-list")!;
+    expect(list.style.getPropertyValue("--ws-up-next-max-height")).toBe(
+      "311px",
+    );
+    expect(list.hasAttribute("data-sticky-plate-disabled")).toBe(false);
+    slot.lifecycle.unmount();
+
+    setViewport(180);
+    const shortSlot = await mountWithBands(
+      [
+        sidebarThread("one", {
+          title: "First task",
+          latestAttentionAt: at,
+        }),
+      ],
+      {
+        analysis: {
+          one: {
+            recap: "Asked.",
+            state: "needs-input",
+            ask: "Decide?",
+            subject: null,
+            drift: null,
+            driftSectionId: null,
+            revision: at,
+            at,
+            model: "m",
+          },
+        },
+      },
+    );
+    await shortSlot.findByRole("region", { name: "Up Next" });
+    const shortList = document.querySelector<HTMLElement>(".ws-list")!;
+    expect(shortList.style.getPropertyValue("--ws-up-next-max-height")).toBe(
+      "",
+    );
+    expect(shortList.hasAttribute("data-sticky-plate-disabled")).toBe(true);
+    shortSlot.lifecycle.unmount();
+  } finally {
+    document.body.style.overflowY = prevOverflow;
+    if (prevDescriptor) {
+      Object.defineProperty(document.body, "clientHeight", prevDescriptor);
+    } else {
+      Reflect.deleteProperty(document.body, "clientHeight");
+    }
+  }
+});

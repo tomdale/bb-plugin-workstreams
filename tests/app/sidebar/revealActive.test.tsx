@@ -162,6 +162,19 @@ describe("revealThreadRow", () => {
     expect(layout.scrollTop()).toBe(0);
   });
 
+  it("ignores the plate when sticky mode is disabled on a short viewport", () => {
+    const plate = document.createElement("div");
+    plate.className = "ws-up-next-sticky";
+    list.setAttribute("data-sticky-plate-disabled", "");
+    list.append(plate);
+    layout.place(plate, 0, 120, true);
+    layout.place(row("a", list), 330);
+    list.parentElement!.scrollTop = 300;
+    revealThreadRow(list, "a");
+    // Row sits at 30px from top, already in view because the plate is not sticky.
+    expect(layout.scrollTop()).toBe(300);
+  });
+
   it("uses the host scroll element without calling getComputedStyle up the ancestors", () => {
     const scroller = list.parentElement!;
     layout.place(row("a", list), 400);

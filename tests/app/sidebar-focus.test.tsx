@@ -350,7 +350,7 @@ describe("focused workstreams", () => {
       const slotOf = (id: string) =>
         band
           .querySelector(`[data-sidebar-thread-id="${id}"]`)!
-          .closest<HTMLElement>("section > ul > li")!;
+          .closest<HTMLElement>(".ws-band-scroll > ul > li")!;
       const leaving = slotOf("a1");
       expect(leaving.getAttribute("aria-hidden")).toBe("true");
       expect(leaving.style.overflow).toBe("hidden");
