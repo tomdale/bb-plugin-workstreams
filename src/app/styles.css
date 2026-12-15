@@ -54,8 +54,11 @@
   inset: 1px 0;
 }
 /* A band sets --ws-row-hover and --ws-row-active to tint its rows' fills
-   against its own background. */
-.ws-row:not(.ws-row-active):hover::before {
+   against its own background. In the Sidebar settings preview, one row shows
+   its hover state while the pointer is outside the preview so `Timestamp: On
+   hover` visibly differs from `Never` immediately. */
+.ws-row:not(.ws-row-active):hover::before,
+.ws-sidebar-preview:not(:hover) .ws-row[data-preview-hover]::before {
   background-color: var(
     --ws-row-hover,
     color-mix(in oklab, var(--sidebar-accent) 60%, transparent)
@@ -81,7 +84,10 @@
 }
 .ws-row:hover [data-timestamp="hover"],
 .ws-row:has(:focus-visible) [data-timestamp="hover"],
-.ws-row:has([data-state="open"]) [data-timestamp="hover"] {
+.ws-row:has([data-state="open"]) [data-timestamp="hover"],
+.ws-sidebar-preview:not(:hover)
+  .ws-row[data-preview-hover]
+  [data-timestamp="hover"] {
   display: flex;
 }
 
@@ -103,6 +109,9 @@
 }
 @media not (pointer: coarse) {
   .ws-row:is(:hover, :has(:focus-visible), :has([data-state="open"]))
+    .ws-row-title-hover-mask,
+  .ws-sidebar-preview:not(:hover)
+    .ws-row[data-preview-hover]
     .ws-row-title-hover-mask {
     /* slop-ok: 1 user requested hover metadata overlay with gradual edge fade */
     -webkit-mask-image: linear-gradient(
@@ -847,6 +856,13 @@ body:has([data-ws-suggestions])
   100% {
     transform: translateX(calc(50% / 3));
   }
+}
+.ws-sidebar-preview .ws-needs {
+  border-radius: 6px;
+  animation: none;
+}
+.ws-sidebar-preview .ws-needs::after {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .ws-needs,

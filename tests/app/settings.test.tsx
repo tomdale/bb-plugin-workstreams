@@ -323,6 +323,213 @@ it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async 
   );
 });
 
+it("updates the inert sidebar preview live for every section toggle and Recents limit", async () => {
+  const slot = await mount("sidebar");
+  const preview = (await slot.findByRole("region", {
+    name: "Preview",
+  })) as HTMLElement;
+
+  // Inert: preview renders no navigation links.
+  expect(preview.querySelectorAll("a[href]")).toHaveLength(0);
+
+  // All 4 optional sections appear at defaults; Recents starts at 5 rows.
+  expect(
+    preview.querySelector('[data-preview-section="up-next"]'),
+  ).not.toBeNull();
+  const recentSection = () =>
+    preview.querySelector('[data-preview-section="recent"]');
+  expect(
+    recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+  ).toHaveLength(5);
+  expect(
+    preview.querySelector('[data-preview-section="archived"]'),
+  ).not.toBeNull();
+  expect(
+    preview.querySelector('[data-preview-section="snoozed"]'),
+  ).not.toBeNull();
+
+  // Stepping Recents count immediately changes the number of Recents rows.
+  fireEvent.click(
+    slot.getByRole("button", { name: "Increase recent threads shown" }),
+  );
+  await waitFor(() =>
+    expect(
+      recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+    ).toHaveLength(6),
+  );
+  fireEvent.click(
+    slot.getByRole("button", { name: "Decrease recent threads shown" }),
+  );
+  fireEvent.click(
+    slot.getByRole("button", { name: "Decrease recent threads shown" }),
+  );
+  await waitFor(() =>
+    expect(
+      recentSection()?.querySelectorAll('[data-row-location="recent"]'),
+    ).toHaveLength(4),
+  );
+
+  // Toggling each section immediately hides it from the preview.
+  for (const [label, key] of [
+    ["Up Next", "up-next"],
+    ["Recents", "recent"],
+    ["Archived", "archived"],
+    ["Snoozed", "snoozed"],
+  ] as const) {
+    fireEvent.click(slot.getByRole("switch", { name: label }));
+    await waitFor(() =>
+      expect(
+        preview.querySelector(`[data-preview-section="${key}"]`),
+      ).toBeNull(),
+    );
+  }
+});
+
+it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Threads that need you", async () => {
+  const slot = await mount("sidebar");
+  const preview = (await slot.findByRole("region", {
+    name: "Preview",
+  })) as HTMLElement;
+  const details = slot.getByRole("region", { name: "Row details" });
+
+  // Compact rows: Up Next stays multi-line; Recents and Workstreams stay 1-line.
+  expect(
+    preview.querySelectorAll('[data-row-location="up-next"][data-multiline]'),
+  ).toHaveLength(2);
+  expect(
+    preview.querySelectorAll('[data-row-location="group"][data-multiline]'),
+  ).toHaveLength(0);
+  expect(
+    preview.querySelectorAll('[data-row-location="recent"][data-multiline]'),
+  ).toHaveLength(0);
+
+  // Switching to Full turns Recents and Workstream rows multi-line while keeping Archived 1-line.
+  fireEvent.click(
+    within(within(details).getByRole("radiogroup", { name: "Rows" })).getByRole(
+      "radio",
+      { name: "Full" },
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      preview.querySelectorAll('[data-row-location="group"][data-multiline]'),
+    ).toHaveLength(3),
+  );
+  expect(
+    preview.querySelectorAll('[data-row-location="recent"][data-multiline]'),
+  ).toHaveLength(5);
+
+  // Expand Archived locally and confirm its rows remain 1-line even in Full mode.
+  const callsBeforeLocalToggle = slot.inspection.rpcCalls.length;
+  fireEvent.click(within(preview).getByRole("button", { name: /^Archived/ }));
+  expect(
+    preview.querySelectorAll('[data-row-location="archived"]'),
+  ).toHaveLength(2);
+  expect(
+    preview.querySelectorAll('[data-row-location="archived"][data-multiline]'),
+  ).toHaveLength(0);
+  expect(slot.inspection.rpcCalls).toHaveLength(callsBeforeLocalToggle);
+
+  // Timestamps: Always -> On hover -> Never.
+  const timestampGroup = within(details).getByRole("radiogroup", {
+    name: "Timestamp",
+  });
+  expect(
+    preview.querySelectorAll('[data-timestamp="show"]').length,
+  ).toBeGreaterThan(0);
+  expect(preview.querySelector("[data-preview-hover]")).toBeNull();
+
+  fireEvent.click(
+    within(timestampGroup).getByRole("radio", { name: "On hover" }),
+  );
+  await waitFor(() =>
+    expect(
+      preview.querySelectorAll('[data-timestamp="hover"]').length,
+    ).toBeGreaterThan(0),
+  );
+  expect(preview.querySelectorAll('[data-timestamp="show"]')).toHaveLength(0);
+  expect(preview.querySelectorAll("[data-preview-hover]")).toHaveLength(1);
+
+  fireEvent.click(within(timestampGroup).getByRole("radio", { name: "Never" }));
+  await waitFor(() =>
+    expect(preview.querySelectorAll("[data-timestamp]")).toHaveLength(0),
+  );
+  expect(preview.querySelector("[data-preview-hover]")).toBeNull();
+
+  // Thread count & Threads that need you: Billing starts expanded, Search starts collapsed.
+  const billing = () =>
+    preview.querySelector('[data-preview-workstream="billing"]')!;
+  const search = () =>
+    preview.querySelector('[data-preview-workstream="search"]')!;
+
+  // Default ("When collapsed"): Search shows both counts, Billing shows neither.
+  expect(billing().querySelector("[data-preview-total]")).toBeNull();
+  expect(billing().querySelector("[data-preview-needs-you]")).toBeNull();
+  expect(search().querySelector("[data-preview-total]")?.textContent).toBe("4");
+  expect(search().querySelector("[data-preview-needs-you]")?.textContent).toBe(
+    "2",
+  );
+
+  // Local collapse toggle updates When collapsed counts without any RPC write.
+  const callsBeforeFold = slot.inspection.rpcCalls.length;
+  fireEvent.click(
+    within(preview).getByRole("button", { name: "Collapse Billing" }),
+  );
+  expect(billing().querySelector("[data-preview-total]")?.textContent).toBe(
+    "3",
+  );
+  expect(billing().querySelector("[data-preview-needs-you]")?.textContent).toBe(
+    "1",
+  );
+  fireEvent.click(
+    within(preview).getByRole("button", { name: "Expand Billing" }),
+  );
+  expect(billing().querySelector("[data-preview-total]")).toBeNull();
+  expect(slot.inspection.rpcCalls).toHaveLength(callsBeforeFold);
+
+  // Thread count: Always shows on expanded Billing too; Never hides both.
+  const threadCountGroup = within(details).getByRole("radiogroup", {
+    name: "Thread count",
+  });
+  fireEvent.click(
+    within(threadCountGroup).getByRole("radio", { name: "Always" }),
+  );
+  await waitFor(() =>
+    expect(billing().querySelector("[data-preview-total]")?.textContent).toBe(
+      "3",
+    ),
+  );
+  expect(search().querySelector("[data-preview-total]")?.textContent).toBe("4");
+
+  fireEvent.click(
+    within(threadCountGroup).getByRole("radio", { name: "Never" }),
+  );
+  await waitFor(() =>
+    expect(preview.querySelectorAll("[data-preview-total]")).toHaveLength(0),
+  );
+
+  // Threads that need you: Always shows on expanded Billing too; Never hides both.
+  const needsYouGroup = within(details).getByRole("radiogroup", {
+    name: "Threads that need you",
+  });
+  fireEvent.click(within(needsYouGroup).getByRole("radio", { name: "Always" }));
+  await waitFor(() =>
+    expect(
+      billing().querySelector("[data-preview-needs-you]")?.textContent,
+    ).toBe("1"),
+  );
+  expect(search().querySelector("[data-preview-needs-you]")?.textContent).toBe(
+    "2",
+  );
+
+  fireEvent.click(within(needsYouGroup).getByRole("radio", { name: "Never" }));
+  await waitFor(() =>
+    expect(preview.querySelectorAll("[data-preview-needs-you]")).toHaveLength(
+      0,
+    ),
+  );
+});
+
 it("saves Up Next settings and uses a non-searchable SelectField for Prioritize recent threads", async () => {
   const slot = await mount("up-next");
   const shown = await slot.findByLabelText("threads shown", {
