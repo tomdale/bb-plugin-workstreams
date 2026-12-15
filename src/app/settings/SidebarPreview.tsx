@@ -90,7 +90,7 @@ const BILLING_THREADS: readonly PreviewThread[] = [
     mark: NEEDS_INPUT_MARK,
     isUnread: true,
     age: "2m",
-    subtitle: "Cap exponential backoff at 15 minutes?",
+    subtitle: "Cap retry backoff at 15m?",
   },
   {
     id: "invoice-pdf-worker",
@@ -620,7 +620,7 @@ export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
   return (
     <div
       data-sidebar-preview=""
-      className="ws-sidebar-preview max-h-160 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-3 text-sidebar-foreground select-none"
+      className="ws-sidebar-preview max-h-168 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-3 text-sidebar-foreground select-none"
       style={
         {
           "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
