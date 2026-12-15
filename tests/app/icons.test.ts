@@ -78,6 +78,7 @@ const VERIFIED_BB_ICONS = new Set([
   "MoreHorizontal",
   "Pin",
   "Plus",
+  "Search",
   "Spinner",
   "UserRound",
   "X",

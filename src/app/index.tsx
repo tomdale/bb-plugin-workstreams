@@ -37,6 +37,8 @@ import {
 import { registerSnoozeThreadAction } from "./snooze/threadAction.ts";
 import { registerWorkstreamsThreadActions } from "./thread/threadActions.ts";
 import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
+import { ThreadSearchOverlay } from "./search/ThreadSearchDialog.tsx";
+import { toggleThreadSearch } from "./search/searchStore.ts";
 import { AdvanceAfterLeaving } from "./upNext/AdvanceAfterLeaving.tsx";
 import { AdvanceOnSend } from "./upNext/AdvanceOnSend.tsx";
 import {
@@ -209,6 +211,10 @@ export default definePluginApp((app) => {
     id: "trace-inspector",
     component: TraceInspectorOverlay,
   });
+  app.slots.experimental_appOverlay({
+    id: "thread-search",
+    component: ThreadSearchOverlay,
+  });
   app.composer.customize({
     id: "recap",
     scopes: ["thread"],
@@ -270,6 +276,14 @@ export default definePluginApp((app) => {
       threadId !== null && headerSnoozers.get(threadId)?.snoozed === false,
     run: ({ threadId }) => {
       if (threadId !== null) headerSnoozers.get(threadId)?.snooze();
+    },
+  });
+  app.commands.register({
+    id: "search-threads",
+    title: "Workstreams: search threads",
+    defaultShortcut: { key: "k", mod: true, alt: true },
+    run: () => {
+      toggleThreadSearch();
     },
   });
   app.commands.register({

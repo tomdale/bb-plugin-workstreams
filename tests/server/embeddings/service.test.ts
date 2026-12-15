@@ -838,4 +838,191 @@ describe("ThreadEmbeddingService", () => {
     expect(debugChild.matches).toEqual([]);
     db.close();
   });
+
+  it("hybridSearch blends semantic and lexical matches, caches query vectors, expands group filters, and degrades on spend cap", async () => {
+    const db = memoryDb();
+    const ws = new WorkstreamStore(db);
+    const group = ws.create("Platform");
+    const child = ws.create("Search", "", group.id);
+    const other = ws.create("Billing");
+
+    seedAnalysis(db, "thr_sem", {
+      at: 2_000,
+      title: "Monthly budget guard",
+      goal: "Pause provider calls when daily limits hit",
+      workstreamId: child.id,
+    });
+    seedAnalysis(db, "thr_lex_arch", {
+      at: 1_500,
+      title: "Spend cap RFC",
+      goal: "Original design for spend caps",
+      workstreamId: other.id,
+    });
+    seedAnalysis(db, "thr_unrelated", {
+      at: 1_000,
+      title: "Icon rendering tweaks",
+      goal: "Switch sidebar chevrons",
+      workstreamId: other.id,
+    });
+
+    const sdk = makeFakeSdk({
+      threads: {
+        thr_sem: {
+          id: "thr_sem",
+          title: "Monthly budget guard",
+          status: "idle",
+          projectId: "proj_1",
+          updatedAt: 2_000,
+          archivedAt: null,
+        },
+        thr_lex_arch: {
+          id: "thr_lex_arch",
+          title: "Spend cap RFC",
+          status: "idle",
+          projectId: "proj_1",
+          updatedAt: 1_500,
+          archivedAt: 1_600,
+        },
+        thr_unrelated: {
+          id: "thr_unrelated",
+          title: "Icon rendering tweaks",
+          status: "idle",
+          projectId: "proj_1",
+          updatedAt: 1_000,
+          archivedAt: null,
+        },
+        thr_unanalyzed: {
+          id: "thr_unanalyzed",
+          title: "Spend cap quick fix",
+          status: "idle",
+          projectId: "proj_1",
+          updatedAt: 2_500,
+          archivedAt: null,
+        },
+      },
+    });
+
+    const activeThreads: InventoryThread[] = [
+      {
+        id: "thr_sem",
+        title: "Monthly budget guard",
+        ownTitle: "Monthly budget guard",
+        projectId: "proj_1",
+        status: "idle",
+        sourceThreadId: null,
+        parentThreadId: null,
+        sectionId: null,
+        isHidden: false,
+        isArchived: false,
+        isPinned: false,
+        isUnread: false,
+        pinSortKey: null,
+        hasPendingInteraction: false,
+        latestAttentionAt: 2_000,
+        createdAt: 2_000,
+        environmentId: null,
+        runtimeStatus: "idle",
+        queuedWork: "none",
+        busy: false,
+      },
+      {
+        id: "thr_unanalyzed",
+        title: "Spend cap quick fix",
+        ownTitle: "Spend cap quick fix",
+        projectId: "proj_1",
+        status: "idle",
+        sourceThreadId: null,
+        parentThreadId: null,
+        sectionId: null,
+        isHidden: false,
+        isArchived: false,
+        isPinned: false,
+        isUnread: false,
+        pinSortKey: null,
+        hasPendingInteraction: false,
+        latestAttentionAt: 2_500,
+        createdAt: 2_500,
+        environmentId: null,
+        runtimeStatus: "idle",
+        queuedWork: "none",
+        busy: false,
+      },
+    ];
+
+    const embedSpy = vi.fn(
+      async ({ inputs }: { inputs: readonly string[] }) => ({
+        vectors: inputs.map((text) => {
+          if (/budget|spend cap/i.test(text)) return [1, 0, 0, 0];
+          return [0, 1, 0, 0];
+        }),
+        usage: { input: 10, output: 0, cost: 0.0001 },
+      }),
+    );
+
+    const usage = makeUsageGate();
+    const service = new ThreadEmbeddingService({
+      sdk: () => sdk,
+      db,
+      model: "openai/text-embedding-3-large",
+      dimensions: 4,
+      embed: embedSpy,
+      usage: usage.gate,
+      activeThreads: () => activeThreads,
+      log: vi.fn(),
+      now: () => 5_000,
+    });
+    activeService = service;
+
+    // Before backfill (0 embeddings): skips provider call, returns keyword matches + not-indexed notice.
+    const beforeIndex = await service.hybridSearch("spend cap");
+    expect(embedSpy).not.toHaveBeenCalled();
+    expect(beforeIndex.mode).toBe("keyword");
+    expect(beforeIndex.notice?.kind).toBe("not-indexed");
+    expect(beforeIndex.active.map((h) => h.threadId)).toEqual([
+      "thr_unanalyzed",
+    ]);
+    expect(beforeIndex.archived.map((h) => h.threadId)).toEqual([
+      "thr_lex_arch",
+    ]);
+
+    await service.backfillNow();
+    embedSpy.mockClear();
+
+    // After backfill: semantic hit (thr_sem) + unanalyzed lexical hit (thr_unanalyzed) + archived hit (thr_lex_arch).
+    const hybrid = await service.hybridSearch("spend cap");
+    expect(embedSpy).toHaveBeenCalledTimes(1);
+    expect(hybrid.mode).toBe("hybrid");
+    expect(hybrid.notice).toBeNull();
+    expect(hybrid.active.map((h) => h.threadId)).toEqual([
+      "thr_unanalyzed",
+      "thr_sem",
+    ]);
+    expect(hybrid.active.find((h) => h.threadId === "thr_sem")?.matchKind).toBe(
+      "semantic",
+    );
+    expect(hybrid.archived.map((h) => h.threadId)).toEqual(["thr_lex_arch"]);
+
+    // Repeated query with group workstream filter reuses cached query vector (zero extra embed calls)
+    // and includes descendant workstream child under group.
+    const filtered = await service.hybridSearch("spend cap", {
+      workstreamId: group.id,
+    });
+    expect(embedSpy).toHaveBeenCalledTimes(1);
+    expect(filtered.active.map((h) => h.threadId)).toEqual(["thr_sem"]);
+    expect(filtered.archived).toEqual([]);
+
+    // SpendCapError degrades cleanly to keyword-only results instead of throwing.
+    usage.gate.admit = vi.fn(() => {
+      throw new SpendCapError("Workstreams is paused: daily cap reached.", {
+        level: "capped",
+        limits: [],
+      });
+    });
+    const capped = await service.hybridSearch("spend cap rfc");
+    expect(capped.mode).toBe("keyword");
+    expect(capped.notice?.kind).toBe("spend-cap");
+    expect(capped.archived.map((h) => h.threadId)).toEqual(["thr_lex_arch"]);
+
+    db.close();
+  });
 });

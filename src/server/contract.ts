@@ -4,6 +4,10 @@ import {
   similarThreadItemSchema,
   similarThreadsDebugSchema,
 } from "../domain/similarThreads.ts";
+import {
+  threadSearchResponseSchema,
+  threadSearchScopeSchema,
+} from "../domain/threadSearch.ts";
 import type { LayoutNode } from "../domain/layout.ts";
 import type {
   ChangeDelta,
@@ -864,6 +868,20 @@ export const rpcContract = defineRpcContract({
   similarThreadsDebug: {
     input: z.object({ threadId: z.string().min(1).max(200) }),
     output: similarThreadsDebugSchema,
+  },
+  /**
+   * Hybrid keyword + semantic search over active and archived threads for the
+   * Workstreams search dialog. Degrades cleanly to keyword-only matches on
+   * spend-cap pauses or empty embedding indexes.
+   */
+  searchThreads: {
+    input: z.object({
+      query: z.string().min(1).max(500),
+      scope: threadSearchScopeSchema.optional(),
+      workstreamId: z.string().min(1).max(200).nullable().optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+    }),
+    output: threadSearchResponseSchema,
   },
   workstreamMigrationPreview: {
     input: workstreamMigrationInput.nullable(),

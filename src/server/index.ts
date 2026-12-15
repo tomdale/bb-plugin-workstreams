@@ -3163,6 +3163,12 @@ export default async function plugin(bb: BbPluginApi) {
       }
       return await embeddings.debugSnapshot(threadId, { snoozedIds });
     },
+    searchThreads: async ({ query, scope, workstreamId, limit }) =>
+      embeddings.hybridSearch(query, {
+        ...(scope !== undefined ? { scope } : {}),
+        ...(workstreamId !== undefined ? { workstreamId } : {}),
+        ...(limit !== undefined ? { limit } : {}),
+      }),
     reorder: async (change) => {
       const order = saveOrder(db, change);
       notify(ORDER);

@@ -47,6 +47,15 @@ import {
   type ThreadSearchMatch,
   type ThreadSearchResult,
 } from "../../domain/threadEmbeddings.ts";
+import {
+  expandWorkstreamFilter,
+  scoreLexicalMatch,
+  type ThreadSearchHit,
+  type ThreadSearchMatchKind,
+  type ThreadSearchMode,
+  type ThreadSearchNotice,
+  type ThreadSearchResponse,
+} from "../../domain/threadSearch.ts";
 import type { UsageStatus } from "../../domain/usage.ts";
 import type { Database } from "../db.ts";
 import type { EmbeddingsResult } from "../inference/gateway.ts";
@@ -63,6 +72,7 @@ export const EMBEDDING_BACKFILL_DELAY_MS = 2_000;
 const SIGNAL_HYDRATE_SHORTLIST = 24;
 const SIGNAL_HYDRATE_CONCURRENCY = 4;
 const HYDRATE_OVERSAMPLE = 3;
+const QUERY_VECTOR_CACHE_SIZE = 32;
 
 export type EmbedCall = (request: {
   model: string;
@@ -233,6 +243,7 @@ export class ThreadEmbeddingService {
   private readonly dirty = new Set<string>();
   private readonly deferred = new Set<string>();
   private readonly forgotten = new Set<string>();
+  private readonly queryVectorCache = new Map<string, Float32Array>();
   private dirtyTimer: ReturnType<typeof setTimeout> | null = null;
   private backfillTimer: ReturnType<typeof setTimeout> | null = null;
   private backfillRunning: Promise<number> | null = null;
@@ -929,6 +940,36 @@ export class ThreadEmbeddingService {
   }
 
   /**
+   * Returns a normalized embedding vector for `trimmed`, reusing a small
+   * in-memory LRU cache so filter toggles or repeated queries do not pay for
+   * another remote embedding call.
+   */
+  private async embedQuery(
+    trimmed: string,
+    signal?: AbortSignal,
+  ): Promise<Float32Array> {
+    const key = trimmed.toLowerCase();
+    const cached = this.queryVectorCache.get(key);
+    if (cached) {
+      // Refresh LRU recency.
+      this.queryVectorCache.delete(key);
+      this.queryVectorCache.set(key, cached);
+      return cached;
+    }
+    const [raw] = await this.embedInputs([trimmed], null, signal);
+    if (!raw) {
+      throw new Error("Embedding service returned no vector for search query.");
+    }
+    const normalized = normalizeVector(raw);
+    this.queryVectorCache.set(key, normalized);
+    if (this.queryVectorCache.size > QUERY_VECTOR_CACHE_SIZE) {
+      const oldest = this.queryVectorCache.keys().next().value;
+      if (oldest !== undefined) this.queryVectorCache.delete(oldest);
+    }
+    return normalized;
+  }
+
+  /**
    * Searches analyzed threads for a freeform text query using an uncentered
    * query vector against centered stored document vectors plus a lexical
    * token-overlap tie-breaker.
@@ -952,14 +993,7 @@ export class ThreadEmbeddingService {
       this.deps.activeThreads().map((thread) => [thread.id, thread]),
     );
 
-    const [queryVector] = await this.embedInputs(
-      [trimmed],
-      null,
-      options.signal,
-    );
-    if (!queryVector) {
-      throw new Error("Embedding service returned no vector for search query.");
-    }
+    const queryVector = await this.embedQuery(trimmed, options.signal);
 
     const candidates: ThreadCandidateSignals[] = allRows.map((row) => ({
       threadId: row.threadId,
@@ -972,7 +1006,7 @@ export class ThreadEmbeddingService {
 
     const ranked = rankSearchThreads({
       query: trimmed,
-      queryVector: normalizeVector(queryVector),
+      queryVector,
       centeredVectors: this.store.centeredVectors(),
       candidates,
       minScore,
@@ -996,6 +1030,282 @@ export class ThreadEmbeddingService {
       active: hydrated.active,
       archived: hydrated.archived,
     };
+  }
+
+  /**
+   * Hybrid search for the Workstreams UI dialog: combines semantic embedding
+   * retrieval with SQLite lexical matching over active and archived threads,
+   * degrading cleanly to keyword-only matches on spend-cap pauses, empty
+   * indexes, or transient embedding failures.
+   */
+  async hybridSearch(
+    query: string,
+    options: TextSearchOptions = {},
+  ): Promise<ThreadSearchResponse> {
+    const trimmed = query.trim();
+    const limit = clampLimit(options.limit);
+    const scope = options.scope ?? "all";
+    const archivedDays = options.archivedDays ?? 0;
+    const minScore = options.minScore ?? DEFAULT_SEARCH_MIN_SCORE;
+
+    const allRows = this.loadAnalysisRows();
+    const index = this.indexSummary(allRows);
+    if (!trimmed) {
+      return {
+        query: "",
+        mode: "keyword",
+        notice: null,
+        index,
+        active: [],
+        archived: [],
+      };
+    }
+
+    const rowById = new Map(allRows.map((row) => [row.threadId, row]));
+    const activeThreads = this.deps
+      .activeThreads()
+      .filter((thread) => !thread.isHidden);
+    const activeById = new Map(
+      activeThreads.map((thread) => [thread.id, thread]),
+    );
+    const sectionWorkstreams = this.loadSectionWorkstreams();
+    const workstreamFilter = this.expandWorkstreamIds(
+      options.workstreamId ?? null,
+    );
+
+    const resolveWorkstreamId = (threadId: string): string | null => {
+      const fromRow = rowById.get(threadId)?.workstreamId;
+      if (fromRow) return fromRow;
+      const sectionId = activeById.get(threadId)?.sectionId;
+      return sectionId ? (sectionWorkstreams.get(sectionId)?.id ?? null) : null;
+    };
+
+    const resolveWorkstreamName = (threadId: string): string | null => {
+      const fromRow = rowById.get(threadId)?.workstreamName;
+      if (fromRow) return fromRow;
+      const sectionId = activeById.get(threadId)?.sectionId;
+      return sectionId
+        ? (sectionWorkstreams.get(sectionId)?.name ?? null)
+        : null;
+    };
+
+    // Lexical pass across all analyzed threads plus any unanalyzed active ones.
+    const lexicalById = new Map<
+      string,
+      { score: number; exactTitlePrefix: boolean }
+    >();
+    for (const row of allRows) {
+      const liveTitle = activeById.get(row.threadId)?.title?.trim();
+      const lex = scoreLexicalMatch(trimmed, {
+        title: liveTitle || row.title,
+        goal: row.analysis.goal ?? null,
+        digest: row.analysis.digest ?? null,
+        recap: row.analysis.recap ?? null,
+        workstream: row.workstreamName,
+        pullRequests: toMatchPullRequests(row.pullRequests),
+      });
+      if (lex.score > 0) {
+        lexicalById.set(row.threadId, {
+          score: lex.score,
+          exactTitlePrefix: lex.exactTitlePrefix,
+        });
+      }
+    }
+    for (const thread of activeThreads) {
+      if (rowById.has(thread.id)) continue;
+      const wsName = thread.sectionId
+        ? (sectionWorkstreams.get(thread.sectionId)?.name ?? null)
+        : null;
+      const lex = scoreLexicalMatch(trimmed, {
+        title: thread.title ?? "",
+        workstream: wsName,
+      });
+      if (lex.score > 0) {
+        lexicalById.set(thread.id, {
+          score: lex.score,
+          exactTitlePrefix: lex.exactTitlePrefix,
+        });
+      }
+    }
+
+    // Semantic pass via embeddings, with graceful degradation to keyword-only.
+    let mode: ThreadSearchMode = "hybrid";
+    let notice: ThreadSearchNotice | null = null;
+    const semanticById = new Map<
+      string,
+      {
+        score: number;
+        semanticScore: number;
+        signals: ThreadSearchMatch["signals"];
+      }
+    >();
+
+    if (index.embedded === 0) {
+      mode = "keyword";
+      if (index.totalAnalyzed > 0) {
+        notice = {
+          kind: "not-indexed",
+          message: "Showing keyword matches while thread indexing catches up.",
+        };
+      }
+    } else {
+      try {
+        const queryVector = await this.embedQuery(trimmed, options.signal);
+        const candidates: ThreadCandidateSignals[] = allRows.map((row) => ({
+          threadId: row.threadId,
+          workstreamId: row.workstreamId,
+          parentThreadId:
+            activeById.get(row.threadId)?.parentThreadId ?? row.seenParentId,
+          pullRequestUrls: row.pullRequests.map((pr) => pr.url),
+          searchableText: row.docText ?? row.title,
+        }));
+        const semanticRanked = rankSearchThreads({
+          query: trimmed,
+          queryVector,
+          centeredVectors: this.store.centeredVectors(),
+          candidates,
+          minScore,
+        });
+        for (const item of semanticRanked) {
+          semanticById.set(item.threadId, {
+            score: item.score,
+            semanticScore: item.semanticScore,
+            signals: item.signals,
+          });
+        }
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        mode = "keyword";
+        if (error instanceof SpendCapError) {
+          notice = { kind: "spend-cap", message: error.message };
+        } else {
+          notice = {
+            kind: "error",
+            message:
+              "Semantic search is unavailable right now; showing keyword matches.",
+          };
+        }
+      }
+    }
+
+    const candidateIds = new Set<string>([
+      ...lexicalById.keys(),
+      ...semanticById.keys(),
+    ]);
+    const matchKindById = new Map<string, ThreadSearchMatchKind>();
+    const combined: {
+      threadId: string;
+      score: number;
+      semanticScore: number;
+      signals: ThreadSearchMatch["signals"][number][];
+      hasHardLink: boolean;
+      exactTitlePrefix: boolean;
+    }[] = [];
+
+    for (const threadId of candidateIds) {
+      const lex = lexicalById.get(threadId);
+      const sem = semanticById.get(threadId);
+      const matchKind: ThreadSearchMatchKind =
+        lex && sem ? "both" : sem ? "semantic" : "keyword";
+      matchKindById.set(threadId, matchKind);
+
+      const signals = new Set<ThreadSearchMatch["signals"][number]>(
+        sem?.signals ?? [],
+      );
+      if (lex) signals.add("lexical");
+
+      const semanticScore = sem?.semanticScore ?? 0;
+      const score =
+        lex && sem
+          ? Math.max(
+              lex.score + semanticScore * 0.4,
+              sem.score + lex.score * 0.25,
+            )
+          : lex
+            ? lex.score
+            : sem!.score;
+
+      combined.push({
+        threadId,
+        score: Math.round(score * 10_000) / 10_000,
+        semanticScore,
+        signals: [...signals],
+        hasHardLink: false,
+        exactTitlePrefix: lex?.exactTitlePrefix ?? false,
+      });
+    }
+
+    combined.sort(
+      (a, b) =>
+        Number(b.exactTitlePrefix) - Number(a.exactTitlePrefix) ||
+        b.score - a.score ||
+        b.semanticScore - a.semanticScore ||
+        a.threadId.localeCompare(b.threadId),
+    );
+
+    const hydrated = await this.hydrateAndFilter({
+      ranked: combined,
+      rowById,
+      activeById,
+      limit,
+      scope,
+      archivedDays,
+      projectId: options.projectId ?? null,
+      workstreamId: null,
+      workstreamIds: workstreamFilter,
+      resolveWorkstreamId,
+      signal: options.signal,
+    });
+
+    const toHit = (match: ThreadSearchMatch): ThreadSearchHit => ({
+      ...match,
+      signals: [...match.signals],
+      pullRequests: [...match.pullRequests],
+      workstreamId: resolveWorkstreamId(match.threadId),
+      workstream: match.workstream ?? resolveWorkstreamName(match.threadId),
+      matchKind: matchKindById.get(match.threadId) ?? "keyword",
+    });
+
+    return {
+      query: trimmed,
+      mode,
+      notice,
+      index,
+      active: hydrated.active.map(toHit),
+      archived: hydrated.archived.map(toHit),
+    };
+  }
+
+  private expandWorkstreamIds(workstreamId: string | null): Set<string> | null {
+    if (!workstreamId) return null;
+    try {
+      const rows = this.deps.db
+        .prepare("SELECT id, parent_id FROM ws_workstream")
+        .all() as { id: string; parent_id: string | null }[];
+      return expandWorkstreamFilter(
+        workstreamId,
+        rows.map((r) => ({ id: r.id, parentId: r.parent_id })),
+      );
+    } catch {
+      return new Set([workstreamId]);
+    }
+  }
+
+  private loadSectionWorkstreams(): Map<string, { id: string; name: string }> {
+    try {
+      const rows = this.deps.db
+        .prepare(
+          `SELECT s.section_id, w.id, w.name
+           FROM ws_workstream_section s
+           JOIN ws_workstream w ON w.id = s.workstream_id`,
+        )
+        .all() as { section_id: string; id: string; name: string }[];
+      return new Map(
+        rows.map((r) => [r.section_id, { id: r.id, name: r.name }]),
+      );
+    } catch {
+      return new Map();
+    }
   }
 
   private async embedAdHocThread(
@@ -1487,6 +1797,8 @@ export class ThreadEmbeddingService {
     readonly archivedDays: number;
     readonly projectId: string | null;
     readonly workstreamId: string | null;
+    readonly workstreamIds?: ReadonlySet<string> | null;
+    readonly resolveWorkstreamId?: (threadId: string) => string | null;
     readonly signal?: AbortSignal;
   }): Promise<{ active: ThreadSearchMatch[]; archived: ThreadSearchMatch[] }> {
     const {
@@ -1498,14 +1810,22 @@ export class ThreadEmbeddingService {
       archivedDays,
       projectId,
       workstreamId,
+      workstreamIds = null,
+      resolveWorkstreamId,
       signal,
     } = options;
 
     // Pre-filter by workstream before hydrating BB threads so the batch stays tiny.
-    const prefiltered = workstreamId
-      ? ranked.filter(
-          (item) => rowById.get(item.threadId)?.workstreamId === workstreamId,
-        )
+    const wsIds =
+      workstreamIds ?? (workstreamId ? new Set([workstreamId]) : null);
+    const prefiltered = wsIds
+      ? ranked.filter((item) => {
+          const wsId =
+            resolveWorkstreamId?.(item.threadId) ??
+            rowById.get(item.threadId)?.workstreamId ??
+            null;
+          return wsId !== null && wsIds.has(wsId);
+        })
       : ranked;
 
     // Sample active and non-active candidates into separate buckets so a large

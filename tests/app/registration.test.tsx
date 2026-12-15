@@ -50,6 +50,8 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/debug/DebugCommand.tsx");
   const { TraceInspectorOverlay } =
     await import("../../src/app/debug/TraceInspectorOverlay.tsx");
+  const { ThreadSearchOverlay } =
+    await import("../../src/app/search/ThreadSearchDialog.tsx");
   expect(
     app.threadLists.find((entry) => entry.id === "sidebar")?.component,
   ).toBe(WorkstreamsThreadList);
@@ -124,6 +126,7 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     ["color-tokens", ColorTokenStyle],
     ["debug-command", DebugCommandBridge],
     ["trace-inspector", TraceInspectorOverlay],
+    ["thread-search", ThreadSearchOverlay],
     ["stream-deck", StreamDeckBridge],
     ["advance-on-send", AdvanceOnSend],
   ] as const) {
@@ -281,6 +284,19 @@ it("registers the debug UI command under its long-standing id", async () => {
     id: "toggle-advance-on-send",
     title: "Workstreams: toggle Advance after sending",
     isAvailable: expect.any(Function),
+    run: expect.any(Function),
+  });
+  expect(app.commands).toContainEqual({
+    id: "search-threads",
+    title: "Workstreams: search threads",
+    defaultShortcut: {
+      alt: true,
+      control: false,
+      key: "k",
+      meta: false,
+      mod: true,
+      shift: false,
+    },
     run: expect.any(Function),
   });
 });

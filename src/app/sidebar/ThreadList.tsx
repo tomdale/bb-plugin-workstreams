@@ -132,6 +132,10 @@ import { PATH_SEPARATOR } from "../../domain/workstream-path.ts";
 import { splitWorkstreamName } from "../WorkstreamName.tsx";
 import { Hint } from "../Hint.tsx";
 import { usePrefs } from "../prefs.ts";
+import {
+  openThreadSearch,
+  searchShortcutLabel,
+} from "../search/searchStore.ts";
 import type { RenderRow, ThreadNode, ThreadRow } from "./types.ts";
 import { ActiveThreadProvider } from "./activeThread.tsx";
 import { type RowWorkstream } from "./Row.tsx";
@@ -1219,6 +1223,22 @@ function ThreadList({
             Choosing a workstream in the destination group…
           </p>
         ) : null}
+        <button
+          type="button"
+          data-ws-search-trigger=""
+          aria-label="Search threads"
+          onClick={() => openThreadSearch({ onNavigate })}
+          className="mx-2 mb-2 flex h-7 cursor-pointer items-center gap-2 rounded-md border border-sidebar-border/70 bg-sidebar-accent/35 px-2 text-left text-xs text-muted-foreground transition-[background-color,border-color,color] duration-150 hover:border-sidebar-border hover:bg-sidebar-accent/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring"
+        >
+          <Icon name="Search" aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Search threads…</span>
+          <kbd
+            aria-hidden="true"
+            className="shrink-0 font-sans text-[11px] text-muted-foreground/80 max-md:pointer-coarse:hidden"
+          >
+            {searchShortcutLabel()}
+          </kbd>
+        </button>
         <SpringCollapse
           open={showBand || showPinned}
           data-flip-key="up-next"
