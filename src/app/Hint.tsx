@@ -59,13 +59,12 @@ export const Hint = forwardRef<
 ) {
   const portalScope = usePortalScopeProps();
   const [open, setOpen] = useState(false);
-  const menuOpen =
-    suppressed || (rest as { "data-state"?: string })["data-state"] === "open";
+  const menuOpen = (rest as { "data-state"?: string })["data-state"] === "open";
   // A menu's open and close both silence the tooltip: it forgets a hover
   // from before the menu opened, and ignores the focus the menu hands back
   // on close, until the pointer leaves or focus moves on.
   const [quiet, setQuiet] = useState(false);
-  const show = open && !menuOpen && !quiet;
+  const show = open && !menuOpen && !quiet && !suppressed;
   const [prevMenuOpen, setPrevMenuOpen] = useState(menuOpen);
   if (prevMenuOpen !== menuOpen) {
     setPrevMenuOpen(menuOpen);
@@ -73,6 +72,9 @@ export const Hint = forwardRef<
       setOpen(false);
       setQuiet(true);
     }
+  }
+  if (suppressed && open) {
+    setOpen(false);
   }
   return (
     <TooltipPrimitive.Provider

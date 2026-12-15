@@ -691,6 +691,16 @@ describe("the thread context card pull requests section", () => {
       expect(tooltips[0]!.textContent).toContain("tidewater/harbor");
       expect(tooltips[0]!.textContent).toContain("Watching pull request");
     });
+
+    // Moving back onto the watch icon closes the PR popover and reopens the watch tooltip.
+    fireEvent.pointerEnter(indicator, { pointerType: "mouse" });
+    fireEvent.pointerMove(indicator, { pointerType: "mouse" });
+    await waitFor(() => {
+      const tooltips = screen.getAllByRole("tooltip");
+      expect(tooltips).toHaveLength(1);
+      expect(tooltips[0]!.textContent).toContain("Watching pull request");
+      expect(tooltips[0]!.textContent).not.toContain("tidewater/harbor");
+    });
   });
 
   it("shows spend-cap and read-error watch status on the indicator and in the focused PR popover", async () => {
