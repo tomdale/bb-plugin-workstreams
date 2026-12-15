@@ -33,6 +33,15 @@ if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 10)
   throw new Error("EVAL_REPETITIONS must be between 1 and 10");
 const outputPath =
   process.env.EVAL_OUTPUT ?? "/tmp/enhanced-response-eval.json";
+const caseFilter = process.env.EVAL_CASE?.trim() || null;
+const selectedCases = caseFilter
+  ? enhancedResponseCases.filter((c) => c.id === caseFilter)
+  : enhancedResponseCases;
+if (selectedCases.length === 0) {
+  throw new Error(
+    `No enhanced response eval case matched EVAL_CASE=${caseFilter}`,
+  );
+}
 
 const STATUS_ECHO_RE =
   /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
@@ -225,6 +234,43 @@ function checkEnhancedResponse(
           }
         }
       }
+      if (spec.requireOpen) {
+        const hasOpen = matches.some(
+          ({ mod }) => mod.type === "excerpt" && mod.collapsed !== true,
+        );
+        if (!hasOpen) {
+          problems.push(
+            `Primary ${typeLabel}${spec.format ? `(${spec.format})` : ""} module was collapsed; expected an open excerpt (long code auto-peeks)`,
+          );
+        }
+      }
+      if (spec.minLines !== undefined) {
+        const maxLines = Math.max(
+          0,
+          ...matches.map(({ mod }) =>
+            mod.type === "excerpt"
+              ? excerptCopyText(mod).split("\n").length
+              : 0,
+          ),
+        );
+        if (maxLines < spec.minLines) {
+          problems.push(
+            `Primary ${typeLabel} module hydrated only ${maxLines} lines, expected >= ${spec.minLines}`,
+          );
+        }
+      }
+    }
+  }
+
+  if (exp.requireCodeRefs?.length) {
+    const rawAccepted = outcome.attempts.at(-1)?.response ?? "";
+    for (const refId of exp.requireCodeRefs) {
+      const pattern = new RegExp(`"codeRef"\\s*:\\s*"${refId}"`);
+      if (!pattern.test(rawAccepted)) {
+        problems.push(
+          `Accepted wire JSON did not reference codeRef "${refId}"`,
+        );
+      }
     }
   }
 
@@ -409,7 +455,7 @@ const runs: Array<{
 
 for (let rep = 1; rep <= repetitions; rep++) {
   const repResults = await Promise.all(
-    enhancedResponseCases.map(async (testCase) => {
+    selectedCases.map(async (testCase) => {
       const t0 = Date.now();
       const outcome = await presentOnHost({
         model,

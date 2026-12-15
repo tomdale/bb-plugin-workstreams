@@ -23,7 +23,13 @@ export type EnhancedResponseExpectation = {
     mustContain?: readonly string[];
     /** Must not wrap quote paragraphs in outer quotes or "Draft:" prefixes. */
     cleanCopyText?: boolean;
+    /** Primary excerpt must start open (`collapsed !== true`) so long code auto-peeks. */
+    requireOpen?: boolean;
+    /** At least one matching primary code/diff excerpt must contain at least this many lines. */
+    minLines?: number;
   };
+  /** Wire `codeRef` ids that the accepted model JSON must reference rather than re-emitting. */
+  requireCodeRefs?: readonly string[];
   /**
    * Open surface module (e.g. `prose`, `list`, `rows`, or `comparison`) that
    * must appear visibly rather than behind a collapsed disclosure. Each group
@@ -1005,6 +1011,219 @@ Recommended event is **COMMENT**: no finding is blocking, and the Windows juncti
         ["300s", "replay-window"],
         ["replay.ts", "raw bytes", "raw-body"],
         ["billing-api#422", "#422"],
+      ],
+    },
+  },
+  {
+    id: "long-code-sketch-coderef",
+    description:
+      "Long (~105-line) TypeScript webhook router sketch with customization snippet and takeaways — must preserve the full primary script via codeRef as an open code excerpt (auto-peeking at 9 lines) instead of dropping or truncating it",
+    input: {
+      title: "Designing webhook retry router",
+      goal: "Sketch a forkable TypeScript router that deduplicates webhook deliveries, schedules exponential backoff retries, and routes exhausted jobs to dead-letter storage.",
+      workstream: { name: "Platform", color: null },
+      userPrompt:
+        "Sketch what the default forkable webhook delivery and retry router script would look like in TypeScript, plus a short customization example.",
+      response: `Here is the default forkable webhook router in TypeScript (\`src/workers/webhook-router.ts\`), followed by a short customization example and three takeaways.
+
+### Default router: \`src/workers/webhook-router.ts\`
+
+\`\`\`ts
+import { createHash } from "node:crypto";
+
+export interface DeliveryEvent {
+  deliveryId: string;
+  tenantId: string;
+  endpointUrl: string;
+  topic: string;
+  payload: string;
+  attempt: number;
+  receivedAtMs: number;
+}
+
+export interface DeliveryResult {
+  status: number;
+  ok: boolean;
+  retryAfterMs?: number;
+  errorMessage?: string;
+}
+
+export interface DeliveryRecord {
+  idempotencyKey: string;
+  tenantId: string;
+  endpointUrl: string;
+  topic: string;
+  state: "delivered" | "retrying" | "dead-letter";
+  attempts: number;
+  nextAttemptAtMs?: number;
+  lastStatus?: number;
+  lastError?: string;
+}
+
+export interface RouterStore {
+  get(key: string): Promise<DeliveryRecord | null>;
+  save(record: DeliveryRecord): Promise<void>;
+  enqueueRetry(event: DeliveryEvent, runAtMs: number): Promise<void>;
+  moveToDeadLetter(event: DeliveryEvent, reason: string): Promise<void>;
+}
+
+export interface RouterOptions {
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  skipEndpoint?: (event: DeliveryEvent) => boolean;
+  selectQueue?: (event: DeliveryEvent) => string;
+  send: (event: DeliveryEvent, queue: string) => Promise<DeliveryResult>;
+}
+
+const DEFAULT_MAX_ATTEMPTS = 5;
+const DEFAULT_BASE_DELAY_MS = 1_000;
+const DEFAULT_MAX_DELAY_MS = 60_000;
+
+export function buildIdempotencyKey(event: DeliveryEvent): string {
+  const digest = createHash("sha256")
+    .update(\`\${event.tenantId}|\${event.endpointUrl}|\${event.deliveryId}\`)
+    .digest("hex")
+    .slice(0, 20);
+  return \`wh:\${digest}\`;
+}
+
+export function computeBackoffMs(
+  attempt: number,
+  baseDelayMs: number,
+  maxDelayMs: number,
+  retryAfterMs?: number,
+): number {
+  if (retryAfterMs !== undefined && retryAfterMs > 0) {
+    return Math.min(retryAfterMs, maxDelayMs);
+  }
+  const exponential = baseDelayMs * 2 ** Math.max(0, attempt - 1);
+  return Math.min(exponential, maxDelayMs);
+}
+
+export async function routeDelivery(
+  event: DeliveryEvent,
+  store: RouterStore,
+  options: RouterOptions,
+): Promise<{ action: "delivered" | "retrying" | "dead-letter" | "skipped" | "duplicate" }> {
+  if (options.skipEndpoint?.(event)) {
+    return { action: "skipped" };
+  }
+
+  const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS;
+  const maxDelayMs = options.maxDelayMs ?? DEFAULT_MAX_DELAY_MS;
+  const idempotencyKey = buildIdempotencyKey(event);
+  const existing = await store.get(idempotencyKey);
+
+  if (existing?.state === "delivered") {
+    return { action: "duplicate" };
+  }
+
+  const queue = options.selectQueue?.(event) ?? "default";
+  const result = await options.send(event, queue);
+
+  if (result.ok) {
+    await store.save({
+      idempotencyKey,
+      tenantId: event.tenantId,
+      endpointUrl: event.endpointUrl,
+      topic: event.topic,
+      state: "delivered",
+      attempts: event.attempt,
+      lastStatus: result.status,
+    });
+    return { action: "delivered" };
+  }
+
+  const retryable = result.status === 429 || result.status >= 500 || result.status === 0;
+  if (!retryable || event.attempt >= maxAttempts) {
+    const reason = result.errorMessage ?? \`HTTP \${result.status}\`;
+    await store.save({
+      idempotencyKey,
+      tenantId: event.tenantId,
+      endpointUrl: event.endpointUrl,
+      topic: event.topic,
+      state: "dead-letter",
+      attempts: event.attempt,
+      lastStatus: result.status,
+      lastError: reason,
+    });
+    await store.moveToDeadLetter(event, reason);
+    return { action: "dead-letter" };
+  }
+
+  const delayMs = computeBackoffMs(event.attempt, baseDelayMs, maxDelayMs, result.retryAfterMs);
+  const nextAttemptAtMs = event.receivedAtMs + delayMs;
+  await store.save({
+    idempotencyKey,
+    tenantId: event.tenantId,
+    endpointUrl: event.endpointUrl,
+    topic: event.topic,
+    state: "retrying",
+    attempts: event.attempt,
+    nextAttemptAtMs,
+    lastStatus: result.status,
+    lastError: result.errorMessage,
+  });
+  await store.enqueueRetry({ ...event, attempt: event.attempt + 1 }, nextAttemptAtMs);
+  return { action: "retrying" };
+}
+\`\`\`
+
+### Customization example
+
+Teams can skip noisy staging webhooks and isolate billing topics onto a dedicated queue in five lines:
+
+\`\`\`ts
+await routeDelivery(event, store, {
+  send: dispatchHttp,
+  skipEndpoint: (e) => e.endpointUrl.includes(".staging.internal/"),
+  selectQueue: (e) => (e.topic.startsWith("invoice.") ? "priority-billing" : "default"),
+});
+\`\`\`
+
+### Three architectural takeaways
+
+1. **Idempotency keys isolate retries per endpoint:** Hashing \`tenantId\`, \`endpointUrl\`, and \`deliveryId\` lets the same webhook fan out to multiple URLs while blocking duplicate deliveries on redelivery.
+2. **Respect \`Retry-After\` before exponential backoff:** \`computeBackoffMs\` honors upstream \`429\` \`retryAfterMs\` headers up to \`maxDelayMs\` (\`60_000ms\`) and falls back to capped exponential backoff for \`5xx\` and network errors.
+3. **Non-retryable \`4xx\` responses skip straight to dead-letter:** Failing fast on permanent client errors avoids burning \`maxAttempts\` (\`5\`) slots and keeps the retry queue clear for transient outages.`,
+      recap: {
+        state: "complete",
+        headline:
+          "Sketched the forkable TypeScript webhook delivery and retry router",
+        latest: [
+          "Wrote a 137-line src/workers/webhook-router.ts sketch with idempotency, backoff, and dead-letter routing",
+          "Included a 5-line customization snippet for staging filtering and priority-billing queue isolation",
+        ],
+        review: [],
+        unblock: [],
+        links: [],
+        next: [
+          "Write router and unit tests: Save src/workers/webhook-router.ts and add retry/dead-letter tests",
+        ],
+      },
+    },
+    expect: {
+      kind: "brief",
+      primaryModule: {
+        type: "excerpt",
+        format: "code",
+        maxIndex: 1,
+        requireOpen: true,
+        minLines: 100,
+        mustContain: [
+          "buildIdempotencyKey",
+          "computeBackoffMs",
+          "routeDelivery",
+          "moveToDeadLetter",
+        ],
+      },
+      requireCodeRefs: ["code_1"],
+      mustContainAny: [
+        ["skipEndpoint", "priority-billing"],
+        ["idempotency", "deliveryId"],
+        ["dead-letter", "maxAttempts"],
       ],
     },
   },
