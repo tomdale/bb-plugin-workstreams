@@ -3,24 +3,9 @@ import { UrlLink, useRpc } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { parsePullRequestUrl } from "../../domain/pullRequests.ts";
 import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
+import { formatPrWatchEvents } from "../pullRequests/model.ts";
 import { StatusDot } from "../primitives/StatusDot.tsx";
 import { useSharedServerStateSelector } from "../serverState.ts";
-
-const EVENT_LABEL = {
-  checks_settled: "completed checks",
-  checks_failed: "failed checks",
-  checks_passed: "passing checks",
-  merge_conflicts: "merge conflicts",
-  conflicts_resolved: "resolved conflicts",
-  new_commits: "new commits",
-  review_submitted: "new reviews",
-  review_requested: "review requests",
-  new_comments: "new comments",
-  re_review_needed: "re-review needed",
-  ready_to_merge: "merge readiness",
-  state_changed: "PR state changes",
-  any_change: "any PR change",
-} satisfies Record<PrWatchSummary["events"][number], string>;
 
 const ACTION = "h-7 px-2 text-xs max-md:pointer-coarse:h-9";
 
@@ -77,8 +62,7 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
           <span>{watch.prId}</span>
         )}
         <p className="text-muted-foreground">
-          Watching for{" "}
-          {watch.events.map((event) => EVENT_LABEL[event]).join(", ")}
+          Watching for {formatPrWatchEvents(watch.events)}
         </p>
         {watch.note && <p>{watch.note}</p>}
         {watch.waitingForSpendCap && (

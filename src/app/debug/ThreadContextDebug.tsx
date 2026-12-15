@@ -11,11 +11,13 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import {
   experimental_InfoSection as InfoSection,
+  UrlLink,
   useBbNavigate,
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadInfoProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
+import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import type { Recap } from "../../domain/recap.ts";
@@ -35,7 +37,12 @@ import {
   type PendingQuestionKind,
   type StoredUpNextSignals,
 } from "../../domain/upNextSignals.ts";
-import { relativeAge, workStateLabel } from "../../domain/presentation.ts";
+import {
+  relativeAge,
+  relativeAgeLabel,
+  workStateLabel,
+} from "../../domain/presentation.ts";
+import { formatRelativeSchedule } from "../../domain/pullRequestDebug.ts";
 import {
   colorForWorkstream,
   workstreamColorStyle,
@@ -44,8 +51,31 @@ import type {
   WorkstreamAssignment,
   WorkstreamState,
 } from "../../domain/workstreams.ts";
-import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
+import {
+  parsePullRequestUrl,
+  viewerRole,
+  type TrackedPullRequest,
+} from "../../domain/pullRequests.ts";
 import type { PrWatchSummary } from "../../server/contract.ts";
+import { Hint } from "../Hint.tsx";
+import {
+  checkSummary,
+  formatPrWatchEvents,
+  hasLeftSidebar,
+  isSettled,
+  LINK_ROLE_LABEL,
+  LINK_SOURCE_PHRASE,
+  popoverReason,
+  PULL_REQUEST_DETAIL_LABEL,
+  pullRequestShape,
+  pullRequestTone,
+  reReviewReason,
+  reviewDecisionLabel,
+  safeExternalUrl,
+  statusHeading,
+  statusReason,
+  VIEWER_ROLE_LABEL,
+} from "../pullRequests/model.ts";
 import {
   linkedPullRequests,
   usePullRequestSelector,
@@ -56,6 +86,7 @@ import {
   useThreadRecordSelector,
 } from "../serverState.ts";
 import { useSidebarThread } from "../useStableSidebarThreads.ts";
+import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
 import { useDebugMode } from "./debug.ts";
 import { analysisSubject } from "./subjects.ts";
@@ -282,6 +313,339 @@ function UpNextPriorityDiagnostics({
   );
 }
 
+function capitalizeFirst(text: string): string {
+  return text ? text[0]!.toUpperCase() + text.slice(1) : text;
+}
+
+function Timestamp({
+  at,
+  text,
+  className,
+}: {
+  at: number;
+  text: string;
+  className?: string;
+}) {
+  return (
+    <Hint label={new Date(at).toLocaleString()}>
+      <time
+        dateTime={new Date(at).toISOString()}
+        className={cn("tabular-nums", className)}
+      >
+        {text}
+      </time>
+    </Hint>
+  );
+}
+
+function WatchDetail({
+  watch,
+  now,
+  parentError,
+}: {
+  watch: PrWatchSummary;
+  now: number;
+  parentError: string | null;
+}) {
+  const state =
+    watch.status === "active"
+      ? watch.waitingForSpendCap
+        ? {
+            label: "Wake deferred by spend cap",
+            className: "font-medium text-(--ws-needs-input-text)",
+          }
+        : {
+            label: "Active",
+            className: "font-medium text-(--ws-waiting-text)",
+          }
+      : watch.status === "triggered"
+        ? {
+            label: "Triggered",
+            className: "font-medium text-(--ws-complete-text)",
+          }
+        : watch.status === "failed"
+          ? {
+              label: "Failed",
+              className: "font-medium text-(--ws-failed-text)",
+            }
+          : watch.status === "cancelled"
+            ? { label: "Cancelled", className: "text-muted-foreground" }
+            : { label: "Expired", className: "text-muted-foreground" };
+
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2">
+        <span className={state.className}>{state.label}</span>
+        {watch.status === "active" && watch.expiresAt !== null ? (
+          <Timestamp
+            at={watch.expiresAt}
+            text={`Expires ${formatRelativeSchedule(watch.expiresAt, now)}`}
+            className="shrink-0 text-[11px] leading-4 text-muted-foreground"
+          />
+        ) : watch.triggeredAt !== null ? (
+          <Timestamp
+            at={watch.triggeredAt}
+            text={relativeAgeLabel(watch.triggeredAt, now)}
+            className="shrink-0 text-[11px] leading-4 text-muted-foreground"
+          />
+        ) : null}
+      </div>
+      <span className="ws-debug-sub">
+        Wakes on {formatPrWatchEvents(watch.events)}
+      </span>
+      {watch.pausesStatusCheck ? (
+        <span className="ws-debug-sub">Pauses Waiting recap timer</span>
+      ) : null}
+      {watch.triggerSummary ? (
+        <span className="ws-debug-sub text-foreground">
+          {watch.triggerSummary}
+        </span>
+      ) : null}
+      {watch.note ? (
+        <span className="ws-debug-sub">On wake: {watch.note}</span>
+      ) : null}
+      {watch.readError && watch.readError !== parentError ? (
+        <span className="ws-debug-sub text-(--ws-failed-text)">
+          Read failed: {watch.readError}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function PullRequestEntry({
+  pr,
+  threadId,
+  watches,
+  now,
+  separated,
+}: {
+  pr: TrackedPullRequest;
+  threadId: string;
+  watches: readonly PrWatchSummary[];
+  now: number;
+  separated: boolean;
+}) {
+  const link = pr.links.find((entry) => entry.threadId === threadId);
+  const shape = pullRequestShape(pr.status);
+  const tone = pullRequestTone(pr);
+  const heading = statusHeading(pr, now);
+  const settled = isSettled(pr);
+  const safeUrl = safeExternalUrl(pr.url);
+  const reviewLabel = !settled ? reviewDecisionLabel(pr.reviewDecision) : null;
+  const showReviewLabel =
+    reviewLabel !== null && reviewLabel.toLowerCase() !== heading.toLowerCase();
+  const checksDetail =
+    !settled && pr.checks.length > 0 ? checkSummary(pr.checks) : null;
+  const extraReason = !settled
+    ? checksDetail
+      ? popoverReason(pr, heading)
+      : statusReason(pr, heading)
+    : null;
+  const reReview = !settled ? reReviewReason(pr) : null;
+  const sidebarNotice =
+    settled && pr.expiresAt !== null
+      ? hasLeftSidebar(pr, now)
+        ? "Left sidebar"
+        : `Leaves sidebar ${formatRelativeSchedule(pr.expiresAt, now)}`
+      : null;
+  const viewer = viewerRole(pr);
+
+  return (
+    <li
+      data-ws-context-debug-pr={pr.id}
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5",
+        separated && "border-t border-border/50 pt-2.5",
+      )}
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span
+          className="ws-pr-toned inline-flex shrink-0 items-center"
+          data-tone={tone}
+        >
+          <Icon
+            name={PULL_REQUEST_ICON[shape]}
+            aria-hidden
+            className="size-3.5 text-[color:var(--ws-pr-tone)]"
+          />
+        </span>
+        {safeUrl ? (
+          <UrlLink
+            href={safeUrl}
+            className="min-w-0 truncate text-xs font-medium leading-4 text-foreground hover:underline"
+          >
+            {pr.repository}#{pr.number}
+          </UrlLink>
+        ) : (
+          <span className="min-w-0 truncate text-xs font-medium leading-4 text-foreground">
+            {pr.repository}#{pr.number}
+          </span>
+        )}
+      </div>
+
+      <dl className="ws-debug-facts">
+        <dt className="ws-debug-label">Status</dt>
+        <dd className="ws-debug-value">
+          <span
+            className="ws-pr-toned font-medium text-[color:var(--ws-pr-tone)]"
+            data-tone={tone}
+          >
+            {heading}
+          </span>
+          {checksDetail ? (
+            <span className="ws-debug-sub">{checksDetail}</span>
+          ) : null}
+          {extraReason ? (
+            <span className="ws-debug-sub">{extraReason}</span>
+          ) : null}
+          {showReviewLabel ? (
+            <span className="ws-debug-sub">{reviewLabel}</span>
+          ) : null}
+          {reReview ? <span className="ws-debug-sub">{reReview}</span> : null}
+          {sidebarNotice ? (
+            <span className="ws-debug-sub">{sidebarNotice}</span>
+          ) : null}
+        </dd>
+
+        <dt className="ws-debug-label">Synced</dt>
+        <dd className="ws-debug-value">
+          {pr.error ? (
+            <>
+              <span className="font-medium text-(--ws-failed-text)">
+                Read failed
+              </span>
+              <span className="ws-debug-sub">{pr.error}</span>
+              {pr.lastSuccessAt > 0 ? (
+                <span className="ws-debug-sub">
+                  Last synced{" "}
+                  <Timestamp
+                    at={pr.lastSuccessAt}
+                    text={relativeAgeLabel(pr.lastSuccessAt, now)}
+                  />
+                </span>
+              ) : null}
+            </>
+          ) : pr.lastSuccessAt > 0 ? (
+            <Timestamp
+              at={pr.lastSuccessAt}
+              text={capitalizeFirst(relativeAgeLabel(pr.lastSuccessAt, now))}
+            />
+          ) : (
+            <span className="text-muted-foreground">Not yet synced</span>
+          )}
+          {pr.unavailable.length > 0 ? (
+            <span className="ws-debug-sub">
+              Unavailable:{" "}
+              {pr.unavailable
+                .map((detail) => PULL_REQUEST_DETAIL_LABEL[detail])
+                .join(", ")}
+            </span>
+          ) : null}
+        </dd>
+
+        {link ? (
+          <>
+            <dt className="ws-debug-label">Linked</dt>
+            <dd className="ws-debug-value">
+              {LINK_SOURCE_PHRASE[link.source]}
+            </dd>
+
+            <dt className="ws-debug-label">Role</dt>
+            <dd className="ws-debug-value">
+              {link.role ? (
+                LINK_ROLE_LABEL[link.role]
+              ) : (
+                <>
+                  <span className="text-muted-foreground">Not set</span>
+                  {viewer !== "other" ? (
+                    <span className="ws-debug-sub">
+                      GitHub role: {VIEWER_ROLE_LABEL[viewer]}
+                    </span>
+                  ) : null}
+                </>
+              )}
+            </dd>
+          </>
+        ) : null}
+
+        {watches.length > 0 || !settled ? (
+          <>
+            <dt className="ws-debug-label">
+              {watches.length > 1 ? "Watches" : "Watch"}
+            </dt>
+            <dd className="ws-debug-value">
+              {watches.length === 0 ? (
+                <span className="text-muted-foreground">None</span>
+              ) : (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  {watches.map((watch) => (
+                    <WatchDetail
+                      key={watch.id}
+                      watch={watch}
+                      now={now}
+                      parentError={pr.error}
+                    />
+                  ))}
+                </div>
+              )}
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </li>
+  );
+}
+
+function OrphanWatchEntry({
+  watch,
+  now,
+  separated,
+}: {
+  watch: PrWatchSummary;
+  now: number;
+  separated: boolean;
+}) {
+  const parsed = parsePullRequestUrl(watch.url);
+  const targetLabel = parsed.ok
+    ? `${parsed.target.repository}#${parsed.target.number}`
+    : watch.prId;
+  const safeUrl = parsed.ok ? safeExternalUrl(parsed.target.url) : null;
+
+  return (
+    <li
+      data-ws-context-debug-watch={watch.id}
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5",
+        separated && "border-t border-border/50 pt-2.5",
+      )}
+    >
+      {safeUrl ? (
+        <UrlLink
+          href={safeUrl}
+          className="min-w-0 truncate text-xs font-medium leading-4 text-foreground hover:underline"
+        >
+          {targetLabel}
+        </UrlLink>
+      ) : (
+        <span className="min-w-0 truncate text-xs font-medium leading-4 text-foreground">
+          {targetLabel}
+        </span>
+      )}
+      <dl className="ws-debug-facts">
+        <dt className="ws-debug-label">Linked</dt>
+        <dd className="ws-debug-value text-muted-foreground">
+          Not linked to this thread
+        </dd>
+        <dt className="ws-debug-label">Watch</dt>
+        <dd className="ws-debug-value">
+          <WatchDetail watch={watch} now={now} parentError={null} />
+        </dd>
+      </dl>
+    </li>
+  );
+}
+
 function PullRequestDiagnostics({
   threadId,
   pullRequests,
@@ -294,9 +658,27 @@ function PullRequestDiagnostics({
   const navigate = useBbNavigate();
   if (pullRequests.length === 0 && watches.length === 0) return null;
   const now = Date.now();
+
+  const watchesByPrId = new Map<string, PrWatchSummary[]>();
+  const orphanWatches: PrWatchSummary[] = [];
+  const prIds = new Set(pullRequests.map((pr) => pr.id));
+  const prByUrl = new Map(pullRequests.map((pr) => [pr.url, pr.id]));
+  for (const watch of watches) {
+    const targetId = prIds.has(watch.prId)
+      ? watch.prId
+      : prByUrl.get(watch.url);
+    if (targetId) {
+      const list = watchesByPrId.get(targetId);
+      if (list) list.push(watch);
+      else watchesByPrId.set(targetId, [watch]);
+    } else {
+      orphanWatches.push(watch);
+    }
+  }
+
   return (
     <div
-      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
+      className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5"
       data-ws-context-debug-entry="Pull requests"
     >
       <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -311,62 +693,26 @@ function PullRequestDiagnostics({
           Open GitHub debug
         </button>
       </div>
-      {pullRequests.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[11px] leading-4">
-          {pullRequests.map((pr) => {
-            const link = pr.links.find((l) => l.threadId === threadId);
-            return (
-              <li
-                key={pr.id}
-                className="flex min-w-0 items-baseline justify-between gap-2"
-              >
-                <span className="min-w-0 truncate text-foreground">
-                  {pr.repository}#{pr.number}
-                  {link ? (
-                    <span className="ml-1.5 text-muted-foreground">
-                      {link.source}
-                      {link.role ? `, ${link.role}` : ""}
-                    </span>
-                  ) : null}
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 tabular-nums",
-                    pr.error
-                      ? "text-(--ws-failed-text)"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  {pr.error
-                    ? "read error"
-                    : `${pr.status}, ${relativeAge(pr.lastSuccessAt, now)}`}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
-      {watches.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] leading-4 text-muted-foreground">
-          {watches.map((watch) => (
-            <li
-              key={watch.id}
-              className="flex min-w-0 items-baseline justify-between gap-2"
-            >
-              <span className="min-w-0 truncate">
-                Watch: {watch.events.join(", ")}
-              </span>
-              <span className="shrink-0">
-                {watch.waitingForSpendCap
-                  ? "deferred"
-                  : watch.pausesStatusCheck
-                    ? "pauses timer"
-                    : "active"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+        {pullRequests.map((pr, index) => (
+          <PullRequestEntry
+            key={pr.id}
+            pr={pr}
+            threadId={threadId}
+            watches={watchesByPrId.get(pr.id) ?? []}
+            now={now}
+            separated={index > 0}
+          />
+        ))}
+        {orphanWatches.map((watch, index) => (
+          <OrphanWatchEntry
+            key={watch.id}
+            watch={watch}
+            now={now}
+            separated={pullRequests.length > 0 || index > 0}
+          />
+        ))}
+      </ul>
     </div>
   );
 }

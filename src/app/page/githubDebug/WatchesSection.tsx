@@ -17,6 +17,10 @@ import { relativeAge } from "../../../domain/presentation.ts";
 import { DisclosureChevron } from "../../Disclosure.tsx";
 import { KeyValueList, KeyValueRow } from "../../layout/KeyValueList.tsx";
 import {
+  formatPrWatchEvents,
+  PR_WATCH_EVENT_LABEL,
+} from "../../pullRequests/model.ts";
+import {
   DebugToneBadge,
   ExternalPrLink,
   JsonDisclosure,
@@ -64,7 +68,11 @@ export function WatchesSection({
           w.threadId.toLowerCase().includes(needle) ||
           (w.repository ?? "").toLowerCase().includes(needle) ||
           (w.number !== null && `#${w.number}`.includes(needle)) ||
-          w.events.some((event) => event.toLowerCase().includes(needle)) ||
+          w.events.some(
+            (event) =>
+              event.toLowerCase().includes(needle) ||
+              PR_WATCH_EVENT_LABEL[event].toLowerCase().includes(needle),
+          ) ||
           (w.note ?? "").toLowerCase().includes(needle)
         );
       }),
@@ -199,7 +207,9 @@ function WatchRow({
             />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
-            <span className="break-words">{watch.events.join(", ")}</span>
+            <span className="break-words">
+              Wakes on {formatPrWatchEvents(watch.events)}
+            </span>
             {watch.pausesStatusCheck ? (
               <span className="text-foreground">Pauses Waiting countdown</span>
             ) : null}

@@ -431,9 +431,17 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
     "[data-ws-context-debug-entry='Pull requests']",
   ) as HTMLElement;
   expect(block.textContent).toContain("acme/web#42");
-  expect(block.textContent).toContain("explicit, author");
-  expect(block.textContent).toContain("Watch: checks_settled");
-  expect(block.textContent).toContain("pauses timer");
+  expect(block.textContent).toContain("Checks failing");
+  expect(block.textContent).toContain("1 failing");
+  expect(block.textContent).toContain("Review required");
+  expect(block.textContent).toContain("Just now");
+  expect(block.textContent).toContain("Tracked explicitly");
+  expect(block.textContent).toContain("Author");
+  expect(block.textContent).toContain("Active");
+  expect(block.textContent).toContain("Expires in 1h");
+  expect(block.textContent).toContain("Wakes on completed checks");
+  expect(block.textContent).toContain("Pauses Waiting recap timer");
+  expect(block.textContent).not.toContain("checks_settled");
 
   fireEvent.click(
     within(block).getByRole("button", { name: "Open GitHub debug" }),
@@ -445,6 +453,170 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
       options: { subPath: "github" },
     }),
   );
+
+  slot.lifecycle.unmount();
+});
+
+it("explains read errors, missing watches, unset roles, deferred watches, and orphan watches in per-thread PR diagnostics", async () => {
+  const now = Date.now();
+  const erroredPr = trackedPullRequestSchema.parse({
+    id: "pr_err",
+    url: "https://github.com/acme/web/pull/99",
+    hostname: "github.com",
+    repository: "acme/web",
+    number: 99,
+    title: "Fix retry logic",
+    body: "",
+    hostId: "host_mac",
+    status: "running",
+    reason: "2 checks running",
+    checks: [],
+    headRefName: "fix-retry",
+    baseRefName: "main",
+    headRefOid: "111122223333",
+    additions: 10,
+    deletions: 4,
+    changedFiles: 2,
+    lastSuccessAt: now - 5 * 60_000,
+    error: "HTTP 403 rate limit exceeded",
+    expiresAt: null,
+    closedAt: null,
+    mergedAt: null,
+    author: "teammate",
+    viewerLogin: "tomdale",
+    reviewRequests: ["tomdale"],
+    unavailable: ["reviewThreads", "comments"],
+    links: [
+      {
+        threadId: "thr_1",
+        source: "prompt",
+        role: null,
+        position: 0,
+        createdAt: now - 10 * 60_000,
+      },
+    ],
+  });
+
+  const mergedPr = trackedPullRequestSchema.parse({
+    id: "pr_merged",
+    url: "https://github.com/acme/web/pull/88",
+    hostname: "github.com",
+    repository: "acme/web",
+    number: 88,
+    title: "Shipped cleanup",
+    body: "",
+    hostId: "host_mac",
+    status: "merged",
+    reason: "Merged",
+    checks: [],
+    headRefName: "cleanup",
+    baseRefName: "main",
+    headRefOid: "444455556666",
+    additions: 5,
+    deletions: 20,
+    changedFiles: 1,
+    lastSuccessAt: now - 2 * 60_000,
+    error: null,
+    expiresAt: now + 30 * 60_000,
+    closedAt: null,
+    mergedAt: new Date(now - 30 * 60_000).toISOString(),
+    links: [
+      {
+        threadId: "thr_1",
+        source: "approval",
+        role: "review",
+        position: 1,
+        createdAt: now - 40 * 60_000,
+      },
+    ],
+  });
+
+  const slot = renderSlot(
+    { component: ThreadInfoDebugSection },
+    { threadId: "thr_1", projectId: "proj_1", environment: null },
+    {
+      sidebarThreads: {
+        status: "ready",
+        threads: [sidebarThread("thr_1", { title: "Reviewing retries" })],
+        sections: [section("sec_1", "Workstreams")],
+      },
+      rpc: {
+        prefs: () => ({
+          prefs: {
+            advanced: { hostId: "", debugUi: true, debugThreadInfo: true },
+          },
+        }),
+        state: () => ({
+          ...emptyState(),
+          pullRequestWatches: [
+            {
+              id: "watch_orphan",
+              threadId: "thr_1",
+              prId: "pr_other",
+              url: "https://github.com/acme/other/pull/7",
+              events: ["re_review_needed", "state_changed"],
+              note: "Verify follow-up commits",
+              status: "active",
+              expiresAt: now + 2 * 3_600_000,
+              createdAt: now - 60_000,
+              triggeredAt: null,
+              triggerSummary: null,
+              waitingForSpendCap: true,
+              readError: null,
+              pausesStatusCheck: false,
+            },
+          ],
+        }),
+        pullRequests: () => ({ items: [erroredPr, mergedPr] }),
+        threadActivity: () => ({ entries: [], traces: [] }),
+      },
+    },
+  );
+
+  await waitFor(() => {
+    expect(
+      slot.baseElement.querySelector(
+        "[data-ws-context-debug-entry='Pull requests']",
+      ),
+    ).not.toBeNull();
+  });
+
+  const erroredItem = slot.baseElement.querySelector(
+    "[data-ws-context-debug-pr='pr_err']",
+  ) as HTMLElement;
+  expect(erroredItem.textContent).toContain("Checks running");
+  expect(erroredItem.textContent).toContain("2 checks running");
+  expect(erroredItem.textContent).toContain("Your review was requested");
+  expect(erroredItem.textContent).toContain("Read failed");
+  expect(erroredItem.textContent).toContain("HTTP 403 rate limit exceeded");
+  expect(erroredItem.textContent).toContain("Last synced 5 minutes ago");
+  expect(erroredItem.textContent).toContain(
+    "Unavailable: review threads, comments",
+  );
+  expect(erroredItem.textContent).toContain("Mentioned in prompt");
+  expect(erroredItem.textContent).toContain("Not set");
+  expect(erroredItem.textContent).toContain("GitHub role: review requested");
+  expect(erroredItem.textContent).toContain("None");
+
+  const mergedItem = slot.baseElement.querySelector(
+    "[data-ws-context-debug-pr='pr_merged']",
+  ) as HTMLElement;
+  expect(mergedItem.textContent).toContain("Merged 30 minutes ago");
+  expect(mergedItem.textContent).toContain("Leaves sidebar in 30m");
+  expect(mergedItem.textContent).toContain("From approval card");
+  expect(mergedItem.textContent).toContain("Review");
+  expect(mergedItem.textContent).not.toContain("Watch");
+
+  const orphanItem = slot.baseElement.querySelector(
+    "[data-ws-context-debug-watch='watch_orphan']",
+  ) as HTMLElement;
+  expect(orphanItem.textContent).toContain("acme/other#7");
+  expect(orphanItem.textContent).toContain("Not linked to this thread");
+  expect(orphanItem.textContent).toContain("Wake deferred by spend cap");
+  expect(orphanItem.textContent).toContain(
+    "Wakes on re-review needed, PR state changes",
+  );
+  expect(orphanItem.textContent).toContain("On wake: Verify follow-up commits");
 
   slot.lifecycle.unmount();
 });

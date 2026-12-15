@@ -4,11 +4,16 @@
  * status words, check breakdowns, and which links are safe to open. Pure, so a
  * test reads every word without mounting anything.
  */
+import type { PrWatchEvent } from "../../domain/prWatch.ts";
 import {
   hasMergeConflicts,
   needsReReview,
   type PullRequestCheck,
+  type PullRequestDetail,
+  type PullRequestLinkRole,
+  type PullRequestLinkSource,
   type PullRequestStatus,
+  type PullRequestViewerRole,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { relativeAgeLabel } from "../../domain/presentation.ts";
@@ -47,6 +52,65 @@ export const STATUS_HEADING: Readonly<Record<PullRequestStatus, string>> = {
   draft: "Draft",
   merged: "Merged",
   closed: "Closed",
+};
+
+/** Plain-English event labels for WatchPullRequest subscriptions. */
+export const PR_WATCH_EVENT_LABEL: Readonly<Record<PrWatchEvent, string>> = {
+  checks_settled: "completed checks",
+  checks_failed: "failed checks",
+  checks_passed: "passing checks",
+  merge_conflicts: "merge conflicts",
+  conflicts_resolved: "resolved conflicts",
+  new_commits: "new commits",
+  review_submitted: "new reviews",
+  review_requested: "review requests",
+  new_comments: "new comments",
+  re_review_needed: "re-review needed",
+  ready_to_merge: "merge readiness",
+  state_changed: "PR state changes",
+  any_change: "any PR change",
+};
+
+export function formatPrWatchEvents(events: readonly PrWatchEvent[]): string {
+  return events.map((event) => PR_WATCH_EVENT_LABEL[event]).join(", ");
+}
+
+/** Plain-English description of how a thread became linked to a pull request. */
+export const LINK_SOURCE_PHRASE: Readonly<
+  Record<PullRequestLinkSource, string>
+> = {
+  explicit: "Tracked explicitly",
+  prompt: "Mentioned in prompt",
+  approval: "From approval card",
+};
+
+/** Plain-English label for a thread's recorded role on a pull request. */
+export const LINK_ROLE_LABEL: Readonly<Record<PullRequestLinkRole, string>> = {
+  author: "Author",
+  review: "Review",
+  related: "Related",
+};
+
+/** Plain-English label for the viewer's GitHub-derived role on a pull request. */
+export const VIEWER_ROLE_LABEL: Readonly<
+  Record<Exclude<PullRequestViewerRole, "other">, string>
+> = {
+  author: "author",
+  "review-requested": "review requested",
+  reviewer: "reviewer",
+};
+
+/** Plain-English label for a GitHub detail field a read could not obtain. */
+export const PULL_REQUEST_DETAIL_LABEL: Readonly<
+  Record<PullRequestDetail, string>
+> = {
+  author: "author",
+  autoMerge: "auto-merge",
+  reviews: "reviews",
+  recentReviews: "recent reviews",
+  reviewRequests: "review requests",
+  reviewThreads: "review threads",
+  comments: "comments",
 };
 
 /** A settled pull request: it merged or closed and will leave the sidebar. */
