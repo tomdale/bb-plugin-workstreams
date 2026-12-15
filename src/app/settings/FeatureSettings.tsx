@@ -3,7 +3,6 @@ import { experimental_useSidebarThreads, useRpc } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import type { RpcContract } from "../../server/contract.ts";
 import {
-  RECENT_LIMIT,
   UP_NEXT_SHOWN,
   type Prefs,
   type PrefsPatch,
@@ -17,7 +16,7 @@ import { SnoozeIcon } from "../snooze/icons.tsx";
 import { PullRequestWakeEvents } from "../snooze/SnoozeSettings.tsx";
 import { ColorSettings } from "./ColorSettings.tsx";
 import { ModelField } from "./ModelField.tsx";
-import { SidebarPreview } from "./SidebarPreview.tsx";
+import { SidebarPreview, type SidebarSpotlight } from "./SidebarPreview.tsx";
 import { SpinnerSettings } from "./SpinnerSettings.tsx";
 import {
   ChoiceDropdown,
@@ -156,140 +155,111 @@ export const COUNT_VISIBILITY_OPTIONS = [
 
 export function SidebarSettings() {
   const { prefs, update, error } = useFeaturePrefs();
+  const [spotlight, setSpotlight] = useState<SidebarSpotlight>(null);
   if (!prefs) return <Loading />;
-  const toggleRow = (
-    label: string,
-    checked: boolean,
-    onChange: (checked: boolean) => void,
-    accessory?: ReactNode,
-  ) => (
-    <CompactSettingRow
-      label={label}
-      accessory={accessory}
-      control={
-        <SettingSwitch
-          size="sm"
-          label={label}
-          checked={checked}
-          onChange={onChange}
-        />
-      }
-    />
-  );
+  const updateSidebar = (patch: Partial<Prefs["sidebar"]>) =>
+    update({ sidebar: patch });
   const choiceRow = <V extends string>(
     label: string,
+    target: Exclude<SidebarSpotlight, null>,
     value: V,
     options: readonly { value: V; label: string }[],
     onChange: (value: V) => void,
   ) => (
-    <CompactSettingRow
-      label={label}
-      stackNarrow
-      control={
-        <SegmentedControl
-          label={label}
-          value={value}
-          options={options}
-          onChange={onChange}
-        />
+    <div
+      className="-mx-2 space-y-1.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent/40 focus-within:bg-accent/40"
+      onMouseEnter={() => setSpotlight(target)}
+      onMouseLeave={() =>
+        setSpotlight((current) => (current === target ? null : current))
       }
-    />
+      onFocus={() => setSpotlight(target)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setSpotlight((current) => (current === target ? null : current));
+        }
+      }}
+    >
+      <p className="text-sm font-medium text-foreground">{label}</p>
+      <SegmentedControl
+        fullWidth
+        label={label}
+        value={value}
+        options={options}
+        onChange={onChange}
+      />
+    </div>
   );
   return (
     <div className="space-y-4">
       <SettingsSaveError error={error} />
-      <div className="flex flex-col gap-4 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start">
-        <div className="min-w-0 flex-1 space-y-4">
+      <div className="flex flex-col gap-5 @min-[44rem]/settings:flex-row @min-[44rem]/settings:items-start">
+        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:w-72">
           <SettingsGroup title="Sections">
-            <SectionRows compact>
-              {toggleRow("Up Next", prefs.sidebar.showUpNext, (showUpNext) =>
-                update({ sidebar: { showUpNext } }),
-              )}
-              {toggleRow(
-                "Recents",
-                prefs.sidebar.showRecent,
-                (showRecent) => update({ sidebar: { showRecent } }),
-                prefs.sidebar.showRecent ? (
-                  <Stepper
-                    size="sm"
-                    label="recent threads shown"
-                    value={prefs.sidebar.recentLimit}
-                    min={RECENT_LIMIT.min}
-                    max={RECENT_LIMIT.max}
-                    onChange={(recentLimit) =>
-                      update({ sidebar: { recentLimit } })
-                    }
-                  />
-                ) : null,
-              )}
-              {toggleRow("Snoozed", prefs.sidebar.showSnoozed, (showSnoozed) =>
-                update({ sidebar: { showSnoozed } }),
-              )}
-              {toggleRow(
-                "Archived",
-                prefs.sidebar.showArchived,
-                (showArchived) => update({ sidebar: { showArchived } }),
-              )}
-            </SectionRows>
+            <SidebarPreview
+              sidebar={prefs.sidebar}
+              onChange={updateSidebar}
+              spotlight={spotlight}
+            />
           </SettingsGroup>
+        </div>
+        <div className="min-w-0 flex-1 space-y-4">
           <SettingsGroup title="Row details">
             <SectionRows compact>
               {choiceRow(
                 "Rows",
+                "rows",
                 prefs.sidebar.rows,
                 [
                   { value: "compact", label: "Compact" },
                   { value: "full", label: "Full" },
                 ],
-                (rows) => update({ sidebar: { rows } }),
+                (rows) => updateSidebar({ rows }),
               )}
               {choiceRow(
                 "Timestamp",
+                "timestamps",
                 prefs.sidebar.timestamps,
                 [
                   { value: "show", label: "Always" },
                   { value: "hover", label: "On hover" },
                   { value: "hide", label: "Never" },
                 ],
-                (timestamps) => update({ sidebar: { timestamps } }),
+                (timestamps) => updateSidebar({ timestamps }),
               )}
               {choiceRow(
                 "Thread count",
+                "threadCount",
                 prefs.sidebar.threadCount,
                 COUNT_VISIBILITY_OPTIONS,
-                (threadCount) => update({ sidebar: { threadCount } }),
+                (threadCount) => updateSidebar({ threadCount }),
               )}
               {choiceRow(
                 "Threads that need you",
+                "needsYouCount",
                 prefs.sidebar.needsYouCount,
                 COUNT_VISIBILITY_OPTIONS,
-                (needsYouCount) => update({ sidebar: { needsYouCount } }),
+                (needsYouCount) => updateSidebar({ needsYouCount }),
               )}
             </SectionRows>
           </SettingsGroup>
-        </div>
-        <div className="w-full max-w-72 shrink-0 @max-[24rem]/settings:max-w-none @min-[44rem]/settings:w-64">
-          <SettingsGroup title="Preview">
-            <SidebarPreview sidebar={prefs.sidebar} />
+          <SettingsGroup title="Home screen">
+            <SectionRows>
+              <SettingRow
+                label="Up Next and workstreams on phones"
+                description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
+                control={
+                  <SettingSwitch
+                    size="sm"
+                    label="Up Next and workstreams on phones"
+                    checked={prefs.sidebar.phoneHome}
+                    onChange={(phoneHome) => updateSidebar({ phoneHome })}
+                  />
+                }
+              />
+            </SectionRows>
           </SettingsGroup>
         </div>
       </div>
-      <SettingsGroup title="Home screen">
-        <SectionRows>
-          <SettingRow
-            label="Up Next and workstreams on phones"
-            description="Replaces BB's Recent list on a phone's Home screen with Up Next over your threads by workstream."
-            control={
-              <SettingSwitch
-                size="sm"
-                label="Up Next and workstreams on phones"
-                checked={prefs.sidebar.phoneHome}
-                onChange={(phoneHome) => update({ sidebar: { phoneHome } })}
-              />
-            }
-          />
-        </SectionRows>
-      </SettingsGroup>
     </div>
   );
 }

@@ -1,19 +1,20 @@
 /**
- * Live sidebar preview inside Settings → Workstreams → Sidebar.
+ * Interactive sidebar preview inside Settings → Workstreams → Sidebar.
  *
- * Renders an inert example sidebar using the same geometry, typography, status
- * marks, and header count rules as the real Workstreams sidebar so every
- * Sections and Row details control shows its effect immediately without
- * navigating or mutating real threads.
+ * Integrates section visibility switches (Up Next, Recents + count stepper,
+ * Archived, Snoozed) directly into the sidebar's own section headers while
+ * keeping thread rows inert (no navigation or thread mutations). Hovering or
+ * focusing a Row details control beside the preview spotlights the matching
+ * rows, timestamps, or header counts inside the sidebar.
  */
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import {
   dotMark,
   needYouLabel,
   type SlotMark,
 } from "../../domain/presentation.ts";
-import type { Prefs } from "../../domain/prefs.ts";
+import { RECENT_LIMIT, type Prefs } from "../../domain/prefs.ts";
 import {
   workstreamColorStyle,
   type WorkstreamColor,
@@ -27,6 +28,10 @@ import { StatusMark } from "../sidebar/StatusMark.tsx";
 import { FULL_SLOT_PX } from "../sidebar/statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "../sidebar/tokens.ts";
 import { WorkstreamName } from "../WorkstreamName.tsx";
+import { SettingSwitch, Stepper } from "./ui.tsx";
+
+export type SidebarSpotlight =
+  "rows" | "timestamps" | "threadCount" | "needsYouCount" | null;
 
 type PreviewWorkstreamIdentity = {
   readonly id: string;
@@ -321,37 +326,53 @@ const SNOOZED_THREADS: readonly PreviewThread[] = [
 function PreviewSectionHeading({
   title,
   open,
+  enabled = true,
   count,
-  onToggle,
+  onToggleFold,
+  controls,
 }: {
   title: string;
   open: boolean;
+  /** When false, the section is toggled off in settings and renders as a dimmed header slot. */
+  enabled?: boolean;
   count?: number;
-  onToggle: () => void;
+  onToggleFold: () => void;
+  /** Integrated section controls (stepper and/or visibility switch) at the trailing edge. */
+  controls?: ReactNode;
 }) {
   const { sectionHeading } = SIDEBAR_GEOMETRY;
   return (
     <div
-      className="flex items-center gap-3"
+      className="flex min-h-6 items-center gap-2 pr-1"
       style={{
-        height: sectionHeading.height,
-        marginTop: sectionHeading.topMargin,
-        marginBottom: sectionHeading.bottomMargin,
+        marginTop: 4,
+        marginBottom: enabled && open ? 4 : 2,
         paddingLeft: sectionHeading.leftInset,
       }}
     >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="ws-text-section flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
-      >
-        <span>{title}</span>
-        <FoldChevron open={open} />
-        {!open && count !== undefined ? (
-          <span className="ml-auto pr-2 font-normal tabular-nums">{count}</span>
-        ) : null}
-      </button>
+      {enabled ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggleFold}
+          className="ws-text-section flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span className="truncate">{title}</span>
+          <FoldChevron open={open} />
+          {!open && count !== undefined ? (
+            <span className="ml-auto pr-1 font-normal tabular-nums text-muted-foreground/80">
+              {count}
+            </span>
+          ) : null}
+        </button>
+      ) : (
+        <span className="ws-text-section min-w-0 flex-1 truncate text-muted-foreground/45">
+          {title}
+        </span>
+      )}
+      {controls ? (
+        <div className="flex shrink-0 items-center gap-2">{controls}</div>
+      ) : null}
     </div>
   );
 }
@@ -376,6 +397,7 @@ function PreviewRow({
   const isUpNext = placement === "up-next";
   const isSnoozed = placement === "snoozed";
   const isOverlay = placement === "up-next" || placement === "recent";
+  const affectedByDensity = traits.subtitle === "full";
   const showSubtitle =
     traits.subtitle === "always" ||
     (traits.subtitle === "full" && rows === "full");
@@ -474,6 +496,7 @@ function PreviewRow({
         className="ws-row group/row relative flex cursor-default flex-col gap-y-0.5 gap-x-1.5 rounded-md py-1.5 pr-2 text-[13px]"
         style={rowStyle}
         data-row-location={placement}
+        data-density-row={affectedByDensity ? "" : undefined}
         data-multiline=""
         data-preview-hover={previewHover ? "" : undefined}
       >
@@ -533,6 +556,7 @@ function PreviewRow({
       )}
       style={rowStyle}
       data-row-location={placement}
+      data-density-row={affectedByDensity ? "" : undefined}
       data-preview-hover={previewHover ? "" : undefined}
     >
       {statusSlotEl}
@@ -576,12 +600,21 @@ function PreviewRow({
 }
 
 /**
- * Inert preview of the Workstreams sidebar driven directly by the current
- * `prefs.sidebar` values. Workstream and section headers fold locally so
- * count visibility and collapsed bands can be inspected interactively without
- * mutating real BB state.
+ * Interactive preview of the Workstreams sidebar. Each optional section
+ * (`Up Next`, `Recents`, `Archived`, `Snoozed`) carries its live settings
+ * switch right in its header so turning a section off collapses it into a
+ * quiet ghosted slot in place. Thread rows stay inert, while section and
+ * workstream headers fold locally.
  */
-export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
+export function SidebarPreview({
+  sidebar,
+  onChange,
+  spotlight = null,
+}: {
+  sidebar: Prefs["sidebar"];
+  onChange: (patch: Partial<Prefs["sidebar"]>) => void;
+  spotlight?: SidebarSpotlight;
+}) {
   const [recentOpen, setRecentOpen] = useState(true);
   const [workstreamsOpen, setWorkstreamsOpen] = useState(true);
   const [openWorkstreams, setOpenWorkstreams] = useState<
@@ -615,12 +648,14 @@ export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
                 ? `archived:${ARCHIVED_THREADS[0]!.id}`
                 : null;
 
-  const hasAboveWorkstreams = sidebar.showUpNext || sidebar.showRecent;
-
   return (
     <div
       data-sidebar-preview=""
-      className="ws-sidebar-preview max-h-168 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-3 text-sidebar-foreground select-none"
+      data-spotlight={spotlight ?? undefined}
+      data-timestamps={sidebar.timestamps}
+      data-thread-count={sidebar.threadCount}
+      data-needs-you-count={sidebar.needsYouCount}
+      className="ws-sidebar-preview max-h-176 overflow-y-auto overscroll-contain rounded-lg border border-border bg-sidebar px-2 pt-2 pb-2.5 text-sidebar-foreground select-none"
       style={
         {
           "--ws-group-slot-width": `${FULL_SLOT_PX}px`,
@@ -629,69 +664,116 @@ export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
         } as CSSProperties
       }
     >
-      {sidebar.showUpNext ? (
-        <div
-          data-preview-section="up-next"
-          className="ws-needs flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
-        >
-          <div className="ws-band-heading ws-needs-heading flex items-center gap-1.5 py-0.5 pr-1.5 pl-1.5 text-[12px] font-semibold">
-            Up Next
-          </div>
-          <ul className="mt-0.5">
-            {UP_NEXT_THREADS.map((item) => (
-              <li key={item.id} className="list-none">
-                <PreviewRow
-                  item={item}
-                  placement="up-next"
-                  rows={sidebar.rows}
-                  timestamps={sidebar.timestamps}
-                  slotWidth={FULL_SLOT_PX}
-                  previewHover={hoverTargetKey === `up-next:${item.id}`}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {sidebar.showRecent ? (
-        <div
-          data-preview-section="recent"
-          className={cn(sidebar.showUpNext && "mt-3")}
-        >
-          <PreviewSectionHeading
-            title="Recents"
-            open={recentOpen}
-            count={visibleRecent.length}
-            onToggle={() => setRecentOpen((open) => !open)}
-          />
-          {recentOpen ? (
-            <ul>
-              {visibleRecent.map((item) => (
+      {/* Up Next: amber band when on, quiet header row when off. */}
+      <div
+        data-preview-section="up-next"
+        data-enabled={sidebar.showUpNext ? "true" : "false"}
+        className={cn(
+          sidebar.showUpNext
+            ? "ws-needs flex flex-col px-1 pt-1.5 pb-1" // slop-ok: 2 the Up Next band, an established product surface
+            : "flex min-h-6 items-center justify-between gap-2 py-1 pr-1 pl-2.5",
+        )}
+      >
+        {sidebar.showUpNext ? (
+          <>
+            <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-1.5">
+              <span className="ws-band-heading ws-needs-heading text-[12px] font-semibold">
+                Up Next
+              </span>
+              <SettingSwitch
+                size="sm"
+                label="Up Next"
+                checked={sidebar.showUpNext}
+                onChange={(showUpNext) => onChange({ showUpNext })}
+              />
+            </div>
+            <ul className="mt-0.5">
+              {UP_NEXT_THREADS.map((item) => (
                 <li key={item.id} className="list-none">
                   <PreviewRow
                     item={item}
-                    placement="recent"
+                    placement="up-next"
                     rows={sidebar.rows}
                     timestamps={sidebar.timestamps}
                     slotWidth={FULL_SLOT_PX}
-                    previewHover={hoverTargetKey === `recent:${item.id}`}
+                    previewHover={hoverTargetKey === `up-next:${item.id}`}
                   />
                 </li>
               ))}
             </ul>
-          ) : null}
-        </div>
-      ) : null}
+          </>
+        ) : (
+          <>
+            <span className="text-[12px] font-medium text-muted-foreground/55">
+              Up Next
+            </span>
+            <SettingSwitch
+              size="sm"
+              label="Up Next"
+              checked={sidebar.showUpNext}
+              onChange={(showUpNext) => onChange({ showUpNext })}
+            />
+          </>
+        )}
+      </div>
 
+      {/* Recents: integrated stepper + switch right in the section header. */}
       <div
-        data-preview-section="workstreams"
-        className={cn(hasAboveWorkstreams && "mt-3")}
+        data-preview-section="recent"
+        data-enabled={sidebar.showRecent ? "true" : "false"}
+        className="mt-2.5"
       >
+        <PreviewSectionHeading
+          title="Recents"
+          open={recentOpen}
+          enabled={sidebar.showRecent}
+          count={visibleRecent.length}
+          onToggleFold={() => setRecentOpen((open) => !open)}
+          controls={
+            <>
+              {sidebar.showRecent ? (
+                <Stepper
+                  size="xs"
+                  label="recent threads shown"
+                  value={sidebar.recentLimit}
+                  min={RECENT_LIMIT.min}
+                  max={RECENT_LIMIT.max}
+                  onChange={(recentLimit) => onChange({ recentLimit })}
+                />
+              ) : null}
+              <SettingSwitch
+                size="sm"
+                label="Recents"
+                checked={sidebar.showRecent}
+                onChange={(showRecent) => onChange({ showRecent })}
+              />
+            </>
+          }
+        />
+        {sidebar.showRecent && recentOpen ? (
+          <ul>
+            {visibleRecent.map((item) => (
+              <li key={item.id} className="list-none">
+                <PreviewRow
+                  item={item}
+                  placement="recent"
+                  rows={sidebar.rows}
+                  timestamps={sidebar.timestamps}
+                  slotWidth={FULL_SLOT_PX}
+                  previewHover={hoverTargetKey === `recent:${item.id}`}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+
+      {/* Workstreams: always shown; one expanded + one collapsed to demonstrate counts. */}
+      <div data-preview-section="workstreams" className="mt-2.5">
         <PreviewSectionHeading
           title="Workstreams"
           open={workstreamsOpen}
-          onToggle={() => setWorkstreamsOpen((open) => !open)}
+          onToggleFold={() => setWorkstreamsOpen((open) => !open)}
         />
         {workstreamsOpen ? (
           <div className="flex flex-col">
@@ -724,6 +806,7 @@ export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
                 >
                   <button
                     type="button"
+                    data-preview-ws-header=""
                     aria-expanded={open}
                     aria-label={`${open ? "Collapse" : "Expand"} ${group.name}`}
                     onClick={() => toggleWorkstream(group.id)}
@@ -788,61 +871,82 @@ export function SidebarPreview({ sidebar }: { sidebar: Prefs["sidebar"] }) {
         ) : null}
       </div>
 
-      {sidebar.showArchived ? (
-        <div data-preview-section="archived" className="mt-3">
-          <PreviewSectionHeading
-            title="Archived"
-            open={archivedOpen}
-            count={ARCHIVED_THREADS.length}
-            onToggle={() => setArchivedOpen((open) => !open)}
-          />
-          {archivedOpen ? (
-            <ul>
-              {ARCHIVED_THREADS.map((item) => (
-                <li key={item.id} className="list-none">
-                  <PreviewRow
-                    item={item}
-                    placement="archived"
-                    rows={sidebar.rows}
-                    timestamps={sidebar.timestamps}
-                    slotWidth={0}
-                    previewHover={hoverTargetKey === `archived:${item.id}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {/* Archived: toggleable in place, locally expandable when on. */}
+      <div
+        data-preview-section="archived"
+        data-enabled={sidebar.showArchived ? "true" : "false"}
+        className="mt-2.5"
+      >
+        <PreviewSectionHeading
+          title="Archived"
+          open={archivedOpen}
+          enabled={sidebar.showArchived}
+          count={ARCHIVED_THREADS.length}
+          onToggleFold={() => setArchivedOpen((open) => !open)}
+          controls={
+            <SettingSwitch
+              size="sm"
+              label="Archived"
+              checked={sidebar.showArchived}
+              onChange={(showArchived) => onChange({ showArchived })}
+            />
+          }
+        />
+        {sidebar.showArchived && archivedOpen ? (
+          <ul>
+            {ARCHIVED_THREADS.map((item) => (
+              <li key={item.id} className="list-none">
+                <PreviewRow
+                  item={item}
+                  placement="archived"
+                  rows={sidebar.rows}
+                  timestamps={sidebar.timestamps}
+                  slotWidth={0}
+                  previewHover={hoverTargetKey === `archived:${item.id}`}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
-      {sidebar.showSnoozed ? (
-        <div
-          data-preview-section="snoozed"
-          className={cn(!sidebar.showArchived && "mt-3")}
-        >
-          <PreviewSectionHeading
-            title="Snoozed"
-            open={snoozedOpen}
-            count={SNOOZED_THREADS.length}
-            onToggle={() => setSnoozedOpen((open) => !open)}
-          />
-          {snoozedOpen ? (
-            <ul>
-              {SNOOZED_THREADS.map((item) => (
-                <li key={item.id} className="list-none">
-                  <PreviewRow
-                    item={item}
-                    placement="snoozed"
-                    rows={sidebar.rows}
-                    timestamps={sidebar.timestamps}
-                    slotWidth={FULL_SLOT_PX}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+      {/* Snoozed: toggleable in place, locally expandable when on. */}
+      <div
+        data-preview-section="snoozed"
+        data-enabled={sidebar.showSnoozed ? "true" : "false"}
+        className="mt-1"
+      >
+        <PreviewSectionHeading
+          title="Snoozed"
+          open={snoozedOpen}
+          enabled={sidebar.showSnoozed}
+          count={SNOOZED_THREADS.length}
+          onToggleFold={() => setSnoozedOpen((open) => !open)}
+          controls={
+            <SettingSwitch
+              size="sm"
+              label="Snoozed"
+              checked={sidebar.showSnoozed}
+              onChange={(showSnoozed) => onChange({ showSnoozed })}
+            />
+          }
+        />
+        {sidebar.showSnoozed && snoozedOpen ? (
+          <ul>
+            {SNOOZED_THREADS.map((item) => (
+              <li key={item.id} className="list-none">
+                <PreviewRow
+                  item={item}
+                  placement="snoozed"
+                  rows={sidebar.rows}
+                  timestamps={sidebar.timestamps}
+                  slotWidth={FULL_SLOT_PX}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }

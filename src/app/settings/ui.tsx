@@ -123,8 +123,21 @@ export function Stepper({
   max: number;
   onChange(value: number): void;
   disabled?: boolean;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
 }) {
+  const heightClass = size === "xs" ? "h-5" : size === "sm" ? "h-7" : "h-8";
+  const buttonWidth =
+    size === "xs"
+      ? "w-5 text-[11px] leading-none"
+      : size === "sm"
+        ? "w-6"
+        : "w-7";
+  const outputWidth =
+    size === "xs"
+      ? "min-w-5 text-[11px]"
+      : size === "sm"
+        ? "min-w-6 text-xs"
+        : "min-w-7 text-xs";
   return (
     <div
       role="spinbutton"
@@ -144,7 +157,7 @@ export function Stepper({
       }}
       className={cn(
         "inline-flex items-center rounded-md border border-border bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        size === "sm" ? "h-7" : "h-8",
+        heightClass,
       )}
     >
       <button
@@ -154,7 +167,7 @@ export function Stepper({
         onClick={() => onChange(Math.max(min, value - 1))}
         className={cn(
           "h-full rounded-l-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40",
-          size === "sm" ? "w-6" : "w-7",
+          buttonWidth,
         )}
       >
         −
@@ -163,10 +176,7 @@ export function Stepper({
         aria-label={label}
         aria-live="polite"
         aria-atomic="true"
-        className={cn(
-          "text-center text-xs tabular-nums",
-          size === "sm" ? "min-w-6" : "min-w-7",
-        )}
+        className={cn("text-center tabular-nums", outputWidth)}
       >
         {value}
       </output>
@@ -177,7 +187,7 @@ export function Stepper({
         onClick={() => onChange(Math.min(max, value + 1))}
         className={cn(
           "h-full rounded-r-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-40",
-          size === "sm" ? "w-6" : "w-7",
+          buttonWidth,
         )}
       >
         +
@@ -602,18 +612,24 @@ export function SegmentedControl<V extends string>({
   value,
   options,
   onChange,
+  fullWidth = false,
 }: {
   label: string;
   value: V;
   options: readonly { value: V; label: string }[];
   onChange(value: V): void;
+  /** Stretch to fill its container with equal-width segments. */
+  fullWidth?: boolean;
 }) {
   const name = useId();
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex h-7 items-center rounded-md border border-border bg-background p-0.5"
+      className={cn(
+        "h-7 items-center rounded-md border border-border bg-background p-0.5",
+        fullWidth ? "flex w-full" : "inline-flex",
+      )}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -621,7 +637,8 @@ export function SegmentedControl<V extends string>({
           <label
             key={option.value}
             className={cn(
-              "relative flex h-full min-w-16 cursor-pointer items-center justify-center rounded px-2 text-xs transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
+              "relative flex h-full cursor-pointer items-center justify-center rounded px-2 text-xs whitespace-nowrap transition-colors has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring",
+              fullWidth ? "min-w-0 flex-1" : "min-w-16",
               selected
                 ? "bg-accent font-medium text-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground",
