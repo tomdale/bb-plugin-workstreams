@@ -78,8 +78,9 @@ When you want to block out distractions and finish one area of work, click the
    threads need you and how many exist in total.
 3. **Up Next** narrows automatically to threads from your focused workstreams
    while any of them needs your answer or review, displaying the Focus icon in
-   the Up Next header. Critical and overdue **Todos** still break through so
-   urgent deadlines are never hidden by Focus.
+   the Up Next header. When experimental **Todos** is enabled, critical and
+   overdue todos still break through so urgent deadlines are never hidden by
+   Focus.
 
 Click the Focus icon again whenever you are ready to return to your full
 workspace.

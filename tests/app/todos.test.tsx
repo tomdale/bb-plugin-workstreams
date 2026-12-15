@@ -3,12 +3,19 @@ import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkstreamsPage } from "../../src/app/page/Page.tsx";
+import { HomeSection } from "../../src/app/home/HomeSection.tsx";
 import { WorkstreamsThreadList } from "../../src/app/sidebar/ThreadList.tsx";
 import { ServerStateRealtime } from "../../src/app/serverState.ts";
+import { parsePrefs } from "../../src/domain/prefs.ts";
 import type { Todo } from "../../src/domain/todos.ts";
 import { emptyState, sidebarThread } from "./fixtures.ts";
 
 afterEach(cleanup);
+
+const todosOnPrefs = () => ({
+  prefs: parsePrefs({ todos: { enabled: true } }),
+});
+const todosOffPrefs = () => ({ prefs: parsePrefs({}) });
 
 function makeTodo(overrides: Partial<Todo> = {}): Todo {
   const now = Date.now();
@@ -32,6 +39,130 @@ function makeTodo(overrides: Partial<Todo> = {}): Todo {
 }
 
 describe("todos UI integration", () => {
+  it("hides todo rows, quick-add, the Todos tab, and phone Home todos when disabled by default", async () => {
+    const todo = makeTodo();
+    const sidebarSlot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ServerStateRealtime />
+            <WorkstreamsThreadList
+              activeThreadId={null}
+              activeProjectId={null}
+              isCompactViewport={false}
+              experimental_scrollElement={document.body}
+              onNavigate={() => {}}
+            />
+          </>
+        ),
+      },
+      {},
+      {
+        sidebarThreads: {
+          threads: [sidebarThread("t1", { title: "Existing thread" })],
+        },
+        rpc: {
+          state: () => ({ ...emptyState(), todos: [todo] }),
+          prefs: todosOffPrefs,
+        },
+      },
+    );
+
+    expect(
+      (await sidebarSlot.findAllByText("Existing thread")).length,
+    ).toBeGreaterThan(0);
+    expect(sidebarSlot.queryByText("Review API design principles")).toBeNull();
+    expect(sidebarSlot.queryByLabelText("Add todo")).toBeNull();
+    sidebarSlot.lifecycle.unmount();
+
+    const pageSlot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ServerStateRealtime />
+            <WorkstreamsPage subPath="todos" />
+          </>
+        ),
+      },
+      {},
+      {
+        sidebarThreads: {
+          threads: [sidebarThread("t1", { title: "Existing thread" })],
+        },
+        rpc: {
+          state: () => ({ ...emptyState(), todos: [todo] }),
+          prefs: todosOffPrefs,
+          usageStatus: () => ({ level: "ok", flags: 0 }),
+        },
+      },
+    );
+
+    expect(await pageSlot.findByRole("tab", { name: "Queue" })).toBeTruthy();
+    expect(pageSlot.queryByRole("tab", { name: /Todos/i })).toBeNull();
+    expect(pageSlot.queryByLabelText("New todo title")).toBeNull();
+    pageSlot.lifecycle.unmount();
+
+    const prioritySlot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ServerStateRealtime />
+            <WorkstreamsPage subPath="priority" />
+          </>
+        ),
+      },
+      {},
+      {
+        sidebarThreads: {
+          threads: [sidebarThread("t1", { title: "Existing thread" })],
+        },
+        rpc: {
+          state: () => ({ ...emptyState(), todos: [todo] }),
+          prefs: todosOffPrefs,
+          usageStatus: () => ({ level: "ok", flags: 0 }),
+        },
+      },
+    );
+
+    expect(await prioritySlot.findByText("Up Next priority")).toBeTruthy();
+    expect(
+      prioritySlot.queryByText("Active todos feeding into Up Next"),
+    ).toBeNull();
+    prioritySlot.lifecycle.unmount();
+
+    const homeSlot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ServerStateRealtime />
+            <HomeSection projectId={null} />
+          </>
+        ),
+      },
+      {},
+      {
+        sidebarThreads: {
+          threads: [
+            sidebarThread("t1", {
+              title: "Existing thread",
+              isUnread: true,
+              latestAttentionAt: Date.now(),
+            }),
+          ],
+        },
+        rpc: {
+          state: () => ({ ...emptyState(), todos: [todo] }),
+          prefs: todosOffPrefs,
+        },
+      },
+    );
+
+    await waitFor(() =>
+      expect(homeSlot.queryByText("Review API design principles")).toBeNull(),
+    );
+    homeSlot.lifecycle.unmount();
+  });
+
   it("renders critical todos inside the sidebar Up Next card with context-aware click and check-off", async () => {
     const todo = makeTodo();
     const todoComplete = vi.fn(async () => ({
@@ -59,7 +190,7 @@ describe("todos UI integration", () => {
         },
         rpc: {
           state: () => ({ ...emptyState(), todos: [todo] }),
-          prefs: () => ({}),
+          prefs: todosOnPrefs,
           todo_complete: todoComplete,
         },
       },
@@ -67,6 +198,7 @@ describe("todos UI integration", () => {
 
     const todoTitle = await slot.findByText("Review API design principles");
     expect(todoTitle).toBeTruthy();
+    expect(slot.getByLabelText("Add todo")).toBeTruthy();
 
     // Context-aware click on a URL-only todo opens its external URL.
     fireEvent.click(todoTitle);
@@ -107,7 +239,7 @@ describe("todos UI integration", () => {
         },
         rpc: {
           state: () => ({ ...emptyState(), todos: [todo] }),
-          prefs: () => ({}),
+          prefs: todosOnPrefs,
           usageStatus: () => ({ level: "ok", flags: 0 }),
           todo_create: todoCreate,
         },

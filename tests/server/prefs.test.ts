@@ -97,6 +97,17 @@ describe("Workstreams prefs", () => {
       expect(loadPrefs(db).pullRequests.watchByDefault).toBe(false);
       savePrefs(db, { pullRequests: { watchByDefault: true } });
       expect(loadPrefs(db).pullRequests.watchByDefault).toBe(true);
+      expect(parsePrefs({}).todos).toEqual({ enabled: false });
+      expect(parsePrefs({ todos: { enabled: "yes" } }).todos).toEqual({
+        enabled: false,
+      });
+      expect(
+        prefsPatchSchema.safeParse({ todos: { enabled: "yes" } }).success,
+      ).toBe(false);
+      savePrefs(db, { todos: { enabled: true } });
+      expect(loadPrefs(db).todos.enabled).toBe(true);
+      savePrefs(db, { todos: { enabled: false } });
+      expect(loadPrefs(db).todos.enabled).toBe(false);
     } finally {
       await world.harness.lifecycle.dispose();
     }

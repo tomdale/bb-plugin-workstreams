@@ -118,9 +118,12 @@ export function WorkstreamsPage({
   }
   const debugUi = useDebugUi();
   const debugActivity = useDebugMode("activity");
+  const effectiveView: View =
+    view.kind === "todos" && !ws.todosEnabled ? { kind: "queue" } : view;
   const { projection } = ws;
   // The sidebar marks the workstream whose Overview is open.
-  const overviewId = view.kind === "overview" ? view.id : null;
+  const overviewId =
+    effectiveView.kind === "overview" ? effectiveView.id : null;
   useEffect(() => {
     setOpenOverview(overviewId);
     return () => setOpenOverview(null);
@@ -129,8 +132,10 @@ export function WorkstreamsPage({
     (id: string) => projection.rowOf.get(id)?.workstreamId ?? null,
     [projection],
   );
-  const activeTab = activeTabOf(view, debugActivity);
-  const openTodoCount = ws.todos.filter((t) => isTodoActive(t, ws.now)).length;
+  const activeTab = activeTabOf(effectiveView, debugActivity);
+  const openTodoCount = ws.todosEnabled
+    ? ws.todos.filter((t) => isTodoActive(t, ws.now)).length
+    : 0;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -139,28 +144,29 @@ export function WorkstreamsPage({
         rpc={ws.rpc}
         debugUi={debugUi}
         debugActivity={debugActivity}
+        todosEnabled={ws.todosEnabled}
         openTodoCount={openTodoCount}
         onSelect={setView}
       />
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {view.kind === "queue" ? (
+        {effectiveView.kind === "queue" ? (
           <Queue ws={ws} onOrganize={() => setView({ kind: "organize" })} />
-        ) : view.kind === "overview" ? (
+        ) : effectiveView.kind === "overview" ? (
           <Overview
             ws={ws}
-            id={view.id}
+            id={effectiveView.id}
             onBack={() => setView({ kind: "queue" })}
           />
-        ) : view.kind === "gallery" ? (
+        ) : effectiveView.kind === "gallery" ? (
           <GalleryView />
-        ) : view.kind === "priority" ? (
+        ) : effectiveView.kind === "priority" ? (
           <PageFrame width="wide">
             <h1 className="text-[15px] font-semibold tracking-tight">
               {VIEW_TITLES.priority}
             </h1>
             <PriorityView ws={ws} />
           </PageFrame>
-        ) : view.kind === "github" ? (
+        ) : effectiveView.kind === "github" ? (
           <PageFrame width="wide">
             <h1 className="text-[15px] font-semibold tracking-tight">
               {VIEW_TITLES.github}
@@ -170,22 +176,24 @@ export function WorkstreamsPage({
         ) : (
           <PageFrame width="reading">
             <h1 className="text-[15px] font-semibold tracking-tight">
-              {view.kind === "activity" && view.modelCalls && debugActivity
+              {effectiveView.kind === "activity" &&
+              effectiveView.modelCalls &&
+              debugActivity
                 ? "Traces"
-                : VIEW_TITLES[view.kind]}
+                : VIEW_TITLES[effectiveView.kind]}
             </h1>
-            {view.kind === "todos" ? (
-              <TodosView ws={ws} focusId={view.focus} />
-            ) : view.kind === "organize" ? (
+            {effectiveView.kind === "todos" ? (
+              <TodosView ws={ws} focusId={effectiveView.focus} />
+            ) : effectiveView.kind === "organize" ? (
               <OrganizeTab ws={ws} query="" />
-            ) : view.kind === "usage" ? (
+            ) : effectiveView.kind === "usage" ? (
               <Usage rpc={ws.rpc} />
             ) : (
               <Activity
-                key={view.modelCalls ? "traces" : "activity"}
+                key={effectiveView.modelCalls ? "traces" : "activity"}
                 rpc={ws.rpc}
-                focus={view.focus}
-                modelCalls={view.modelCalls}
+                focus={effectiveView.focus}
+                modelCalls={effectiveView.modelCalls}
                 sections={ws.sections}
                 workstreamOf={workstreamOf}
               />
@@ -227,6 +235,7 @@ function PageTabs({
   rpc,
   debugUi,
   debugActivity,
+  todosEnabled,
   openTodoCount,
   onSelect,
 }: {
@@ -234,6 +243,7 @@ function PageTabs({
   rpc: ReturnType<typeof useRpc<RpcContract>>;
   debugUi: boolean;
   debugActivity: boolean;
+  todosEnabled: boolean;
   openTodoCount: number;
   onSelect: (view: View) => void;
 }) {
@@ -241,7 +251,15 @@ function PageTabs({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const primaryTabs: TabSpec[] = [
     { id: "queue", label: "Queue", view: { kind: "queue" } },
-    { id: "todos", label: "Todos", view: { kind: "todos", focus: null } },
+    ...(todosEnabled
+      ? [
+          {
+            id: "todos" as const,
+            label: "Todos",
+            view: { kind: "todos" as const, focus: null },
+          },
+        ]
+      : []),
     {
       id: "activity",
       label: "Activity",

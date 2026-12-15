@@ -151,7 +151,12 @@ specific items from slipping away.
 
 ![Adding a protected todo to Up Next and snoozing a thread on update](../media/todos-and-snooze.webp)
 
-### When to use Todos
+### When to use Todos (experimental)
+
+**Todos** is an experimental feature, off by default. Enable it under **Settings
+→ Workstreams → Advanced → Experimental** to show the **Todos** tab and Up Next
+quick-add button, rank todos in Up Next, and give new agent sessions the
+`WorkstreamsTodo` tool and `bb workstreams todo` CLI.
 
 Use a **Todo** (`WorkstreamsTodo`) for a concrete obligation that should stay in
 Up Next even when dozens of agent turns finish, such as reviewing a design doc,

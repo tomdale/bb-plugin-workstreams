@@ -153,6 +153,7 @@ import {
   loadPresentationPrefs,
   savePresentationPrefs,
 } from "./postTurn/prefs.ts";
+import { TODOS_DISABLED_MESSAGE } from "../domain/todos.ts";
 import { TodoError, TodoStore } from "./todos/store.ts";
 
 export { rpcContract } from "./contract.ts";
@@ -2389,7 +2390,9 @@ export default async function plugin(bb: BbPluginApi) {
       };
     },
     suggestions: () => ({ pendingSuggestions: suggestions.pendingCount() }),
-    todos: () => ({ todos: todoStore.allForState() }),
+    todos: () => ({
+      todos: currentPrefs().todos.enabled ? todoStore.allForState() : [],
+    }),
   } satisfies Record<StateSlice, () => object>;
 
   pullRequests = new PullRequestTracker({
@@ -2584,13 +2587,21 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const logWatchError = (error: unknown) =>
     bb.log.warn(`Pull request watch failed: ${String(error)}`);
+  const todosEnabled = () => currentPrefs().todos.enabled;
+  const assertTodosEnabled = () => {
+    if (!todosEnabled()) throw new UserError(TODOS_DISABLED_MESSAGE);
+  };
   registerAgentInstructions(
     bb,
     recaps,
     presenter,
     watches,
     () => loadPrefs(db).pullRequests.watchByDefault,
-    { store: todoStore, workstreams: workstreamStore },
+    {
+      store: todoStore,
+      workstreams: workstreamStore,
+      enabled: todosEnabled,
+    },
   );
   tracker.start(reconciled);
   void reconciled.then(() => watches.start()).catch(logWatchError);
@@ -3692,6 +3703,7 @@ export default async function plugin(bb: BbPluginApi) {
     usageResume: async () => ({ state: spendGuard.resume() }),
     todo_create: (input) =>
       userFacing(async () => {
+        assertTodosEnabled();
         try {
           return { todo: todoStore.create({ ...input, source: "user" }) };
         } catch (error) {
@@ -3701,6 +3713,7 @@ export default async function plugin(bb: BbPluginApi) {
       }),
     todo_update: ({ id, ...patch }) =>
       userFacing(async () => {
+        assertTodosEnabled();
         try {
           return { todo: todoStore.update(id, patch) };
         } catch (error) {
@@ -3710,6 +3723,7 @@ export default async function plugin(bb: BbPluginApi) {
       }),
     todo_complete: ({ id }) =>
       userFacing(async () => {
+        assertTodosEnabled();
         try {
           return { todo: todoStore.complete(id) };
         } catch (error) {
@@ -3719,6 +3733,7 @@ export default async function plugin(bb: BbPluginApi) {
       }),
     todo_reopen: ({ id }) =>
       userFacing(async () => {
+        assertTodosEnabled();
         try {
           return { todo: todoStore.reopen(id) };
         } catch (error) {
@@ -3728,6 +3743,7 @@ export default async function plugin(bb: BbPluginApi) {
       }),
     todo_snooze: ({ id, until }) =>
       userFacing(async () => {
+        assertTodosEnabled();
         const now = Date.now();
         if (until !== null && until <= now)
           throw new UserError("Pick a time in the future.");
@@ -3741,7 +3757,10 @@ export default async function plugin(bb: BbPluginApi) {
         }
       }),
     todo_delete: ({ id }) =>
-      userFacing(async () => ({ deleted: todoStore.remove(id) })),
+      userFacing(async () => {
+        assertTodosEnabled();
+        return { deleted: todoStore.remove(id) };
+      }),
   });
 
   streamDeck = registerStreamDeck(bb, async () => {
@@ -3835,6 +3854,10 @@ export default async function plugin(bb: BbPluginApi) {
     suggestions,
     presenter,
     usage: usageReportDeps,
-    todos: { store: todoStore, workstreams: workstreamStore },
+    todos: {
+      store: todoStore,
+      workstreams: workstreamStore,
+      enabled: todosEnabled,
+    },
   });
 }

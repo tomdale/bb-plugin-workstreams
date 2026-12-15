@@ -76,13 +76,13 @@ These core rules govern how Workstreams behaves:
 Workstreams surfaces its workflows across BB so you can use whichever view fits
 the moment:
 
-| Surface                                            | Best used for                                                                                                                                                                                  |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sidebar (`Workstreams` thread list)**            | Scanning **Up Next**, **Pinned**, **Recents**, and your color-coded workstreams while staying inside your active thread.                                                                       |
-| **Thread view (header, cards & context)**          | Reading the sticky goal header, acting on **Recap**, **Question**, and **PR** cards, inspecting enhanced responses, and checking linked pull requests.                                         |
-| **Workstreams page (`/plugins/workstreams/home`)** | Keyboard-driven triage in **Queue**, workstream-wide tables in **Overview**, todo management in **Todos**, restructuring in **Organize**, cost monitoring in **Usage**, and **Activity** undo. |
-| **Phone Home & Stream Deck**                       | Checking **Up Next** away from your desk or jumping to the next urgent thread with a physical button or dial.                                                                                  |
-| **CLI (`bb workstreams`)**                         | Scripting moves, tracking or watching pull requests, adding todos, inspecting traces, or checking usage from a terminal or agent session.                                                      |
+| Surface                                            | Best used for                                                                                                                                                                                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Sidebar (`Workstreams` thread list)**            | Scanning **Up Next**, **Pinned**, **Recents**, and your color-coded workstreams while staying inside your active thread.                                                                                                   |
+| **Thread view (header, cards & context)**          | Reading the sticky goal header, acting on **Recap**, **Question**, and **PR** cards, inspecting enhanced responses, and checking linked pull requests.                                                                     |
+| **Workstreams page (`/plugins/workstreams/home`)** | Keyboard-driven triage in **Queue**, workstream-wide tables in **Overview**, experimental todo management in **Todos** (when enabled), restructuring in **Organize**, cost monitoring in **Usage**, and **Activity** undo. |
+| **Phone Home & Stream Deck**                       | Checking **Up Next** away from your desk or jumping to the next urgent thread with a physical button or dial.                                                                                                              |
+| **CLI (`bb workstreams`)**                         | Scripting moves, tracking or watching pull requests, managing todos (when enabled), inspecting traces, or checking usage from a terminal or agent session.                                                                 |
 
 ## First-day setup checklist
 

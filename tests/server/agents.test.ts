@@ -155,10 +155,9 @@ describe("configure", () => {
       "RequestPullRequestReviewApproval",
       REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
-      "WorkstreamsTodo",
     ]);
     expect(delivered(task)).toContain(RECAP_INSTRUCTIONS);
-    expect(delivered(task)).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+    expect(delivered(task)).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_ADD_FINDING_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_APPROVAL_INSTRUCTIONS);
@@ -238,7 +237,6 @@ describe("configure", () => {
       "RequestPullRequestReviewApproval",
       REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
-      "WorkstreamsTodo",
     ]);
     expect(delivered(normal)).toContain(RECAP_INSTRUCTIONS);
   });
@@ -320,6 +318,41 @@ describe("configure", () => {
     );
   });
 
+  it("gives non-side-chat threads WorkstreamsTodo only while experimental todos is on", async () => {
+    const w = await setup();
+    const before = await resolve(w, { id: "task" });
+    expect(before.tools.map((tool) => tool.name)).not.toContain(
+      "WorkstreamsTodo",
+    );
+    expect(delivered(before)).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+
+    await w.harness.behavior.callRpc("setPrefs", {
+      patch: { todos: { enabled: true } },
+    });
+    const enabled = await resolve(w, { id: "task" });
+    expect(enabled.tools.map((tool) => tool.name)).toContain("WorkstreamsTodo");
+    expect(delivered(enabled)).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+
+    const side = await resolve(
+      w,
+      { id: "task" },
+      { origin: { kind: "fork", pluginId: "side-chat" } },
+    );
+    expect(side.tools.map((tool) => tool.name)).not.toContain(
+      "WorkstreamsTodo",
+    );
+    expect(delivered(side)).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+
+    await w.harness.behavior.callRpc("setPrefs", {
+      patch: { todos: { enabled: false } },
+    });
+    const disabled = await resolve(w, { id: "task" });
+    expect(disabled.tools.map((tool) => tool.name)).not.toContain(
+      "WorkstreamsTodo",
+    );
+    expect(delivered(disabled)).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+  });
+
   it("gives top-level threads the plain response contract while Enhanced responses is on", async () => {
     const w = await setup();
     const before = await resolve(w, { id: "task" });
@@ -337,7 +370,6 @@ describe("configure", () => {
       "RequestPullRequestReviewApproval",
       REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
-      "WorkstreamsTodo",
     ]);
     // Recap and question guidance are unchanged.
     expect(delivered(root)).toContain(RECAP_INSTRUCTIONS);
@@ -364,6 +396,7 @@ describe("configure", () => {
 
   it.each([
     ["a task thread", {}],
+    ["a task thread with Todos", { todos: true }],
     ["a provider with its own question tool", { nativeQuestions: true }],
     ["a side chat", { sideChat: true }],
     ["a task thread with Enhanced responses", { presenting: true }],
@@ -377,6 +410,7 @@ describe("configure", () => {
         sideChat?: boolean;
         presenting?: boolean;
         noRecap?: boolean;
+        todos?: boolean;
       },
     ) => {
       const w = await setup();
@@ -387,6 +421,10 @@ describe("configure", () => {
       if (options.presenting)
         await w.harness.behavior.callRpc("setPresentationPrefs", {
           patch: { enabled: true },
+        });
+      if (options.todos)
+        await w.harness.behavior.callRpc("setPrefs", {
+          patch: { todos: { enabled: true } },
         });
       const { agentConfigurationProvider, agentTools } =
         w.harness.inspection.registrations;
@@ -422,14 +460,18 @@ describe("configure", () => {
       expect(text).toContain(QUESTION_INSTRUCTIONS);
       expect(selected.includes(PR_APPROVAL_TOOL_NAME)).toBe(!options.sideChat);
       expect(selected.includes("WatchPullRequest")).toBe(!options.sideChat);
-      expect(selected.includes("WorkstreamsTodo")).toBe(!options.sideChat);
+      const expectTodos = !options.sideChat && Boolean(options.todos);
+      expect(selected.includes("WorkstreamsTodo")).toBe(expectTodos);
       if (!options.sideChat) {
         expect(text).toContain(PR_APPROVAL_INSTRUCTIONS);
         expect(text).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
-        expect(text).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
       } else {
         expect(text).not.toContain(PR_APPROVAL_INSTRUCTIONS);
         expect(text).not.toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
+      }
+      if (expectTodos) {
+        expect(text).toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
+      } else {
         expect(text).not.toContain(WORKSTREAMS_TODO_INSTRUCTIONS);
       }
 

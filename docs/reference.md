@@ -1607,11 +1607,17 @@ Workstreams stores watches in SQLite across plugin restarts: on startup, it
 cancels watches whose thread link is gone, evaluates stored snapshots and
 deferred wakes, and prunes ended watches older than `30` days.
 
-### Todos (`WorkstreamsTodo`)
+### Todos (`WorkstreamsTodo`, experimental)
 
-Todos are personal or agent-captured action items that feed directly into Up
-Next alongside threads in the sidebar, phone Home, and the **Priority** debug
-view.
+Todos is an experimental feature, off by default. Turn on **Todos** under
+**Settings → Workstreams → Advanced → Experimental** to show the todo UI,
+include todos in Up Next, and enable the `WorkstreamsTodo` tool (for new
+sessions) and `bb workstreams todo` CLI. Turning the setting off hides todo UI
+and disables the tool and CLI without deleting stored todos.
+
+When enabled, todos are personal or agent-captured action items that feed
+directly into Up Next alongside threads in the sidebar, phone Home, and the
+**Priority** debug view.
 
 - Each todo has a priority (`critical`, `normal`, or `low`), plus optional
   notes, an HTTP(S) URL, a workstream, a linked BB thread, and a due date. Up
@@ -2004,19 +2010,20 @@ resets, when you choose **Resume** in **Settings → Workstreams → Usage** or 
 the Usage page, or when you raise the threshold; Workstreams then catches up on
 what it deferred, except enhanced responses for messages that arrived meanwhile.
 
-| Section      | Setting                          | Default         | Details                                                                                                                                                 |
-| ------------ | -------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Advanced** | **Worker project**               | `First project` | Where Workstreams' own background threads run when a model call runs as a BB thread. **First project** uses the first project BB lists.                 |
-| **Advanced** | **Record model traces**          | `On`            | Saves each model call's prompt, reasoning, and response as a redacted model trace (`7` days / `1,000` records), whether or not the debug UI is showing. |
-| **Advanced** | **Debug UI**                     | `Off`           | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                  |
-| **Advanced** | **Inspect trace buttons**        | `On`            | The trace buttons and thread menu item that open the recorded model traces behind a decision.                                                           |
-| **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread with that result and its recorded model traces.                                     |
-| **Advanced** | **Feedback composer**            | `On`            | The bug **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.         |
-| **Advanced** | **Model traces in Activity**     | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                            |
-| **Advanced** | **Composer routing diagnostics** | `On`            | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                |
-| **Advanced** | **Thread Info and context card** | `On`            | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                            |
-| **Advanced** | **Debug threads project**        | `Automatic`     | Where debug and feedback threads start. **Automatic** picks `bb-plugin-workstreams` when BB knows it, else the worker project.                          |
-| **Advanced** | **Debug threads workstream**     | `Automatic`     | Which workstream a feedback thread starts in. **Automatic** picks the workstream linked to the debug project.                                           |
+| Section      | Setting                          | Default         | Details                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Advanced** | **Worker project**               | `First project` | Under **Runtime**: where Workstreams' own background threads run when a model call runs as a BB thread. **First project** uses the first project BB lists.                                                                                                                                                                   |
+| **Advanced** | **Todos**                        | `Off`           | Under **Experimental**: shows the **Todos** tab and Up Next quick-add, ranks todos alongside threads in Up Next, and enables the `WorkstreamsTodo` agent tool (for new sessions) and `bb workstreams todo` CLI. Off hides todo UI, leaves todos out of Up Next, and disables the tool and CLI without deleting stored todos. |
+| **Advanced** | **Record model traces**          | `On`            | Under **Debug**: Workstreams saves each model call's prompt, reasoning, and response as a redacted model trace (`7` days / `1,000` records), whether or not the debug UI is showing.                                                                                                                                         |
+| **Advanced** | **Debug UI**                     | `Off`           | Shows the surface switches below. The **toggle debug UI** command flips it without touching recording.                                                                                                                                                                                                                       |
+| **Advanced** | **Inspect trace buttons**        | `On`            | The trace buttons and thread menu item that open the recorded model traces behind a decision.                                                                                                                                                                                                                                |
+| **Advanced** | **Debug thread buttons**         | `On`            | The beaker button beside an AI-generated result: it starts a thread with that result and its recorded model traces.                                                                                                                                                                                                          |
+| **Advanced** | **Feedback composer**            | `On`            | The bug **Feedback** header button in any thread and `⌘⌥B` / `Ctrl+Alt+B` shortcut that open a feedback composer with optional window clipping.                                                                                                                                                                              |
+| **Advanced** | **Model traces in Activity**     | `On`            | Model traces listed in Activity, with kind and failure filters, reported cost, and **Delete model traces…**.                                                                                                                                                                                                                 |
+| **Advanced** | **Composer routing diagnostics** | `On`            | The **Debug** disclosure under the new-thread composer: confidence, inputs, and the server's notes on each routing step.                                                                                                                                                                                                     |
+| **Advanced** | **Thread Info and context card** | `On`            | The **Workstreams debug** section listing the metadata Workstreams accumulated for a thread.                                                                                                                                                                                                                                 |
+| **Advanced** | **Debug threads project**        | `Automatic`     | Where debug and feedback threads start. **Automatic** picks `bb-plugin-workstreams` when BB knows it, else the worker project.                                                                                                                                                                                               |
+| **Advanced** | **Debug threads workstream**     | `Automatic`     | Which workstream a feedback thread starts in. **Automatic** picks the workstream linked to the debug project.                                                                                                                                                                                                                |
 
 ### Gateway vs. provider worker models
 
@@ -2160,7 +2167,10 @@ bb workstreams thread automatic <thread-id> [--json]
 child thread updates its top-level parent's workstream. `thread automatic`
 accepts only open threads whose top-level parent is open.
 
-### Todos
+### Todos (experimental)
+
+Requires **Todos** to be enabled under **Settings → Workstreams → Advanced →
+Experimental** (off by default).
 
 ```sh
 # List open todos ranked by Up Next priority (--all adds completed and dismissed items)

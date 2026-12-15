@@ -10,6 +10,7 @@ import {
   TODO_PRIORITIES,
   TODO_TITLE_MAX,
   TODO_URL_MAX,
+  TODOS_DISABLED_MESSAGE,
   computeTodoUpNextPriority,
   isTodoSnoozed,
   parseDueInput,
@@ -160,6 +161,7 @@ export function registerWorkstreamsTodoTool(
   deps: {
     readonly store: TodoStore;
     readonly workstreams: WorkstreamStore;
+    readonly enabled?: () => boolean;
     readonly now?: () => number;
   },
 ): void {
@@ -171,6 +173,9 @@ export function registerWorkstreamsTodoTool(
     instructions: WORKSTREAMS_TODO_INSTRUCTIONS,
     parameters: workstreamsTodoParameters,
     execute: async (input, ctx) => {
+      if (deps.enabled && !deps.enabled()) {
+        throw new Error(TODOS_DISABLED_MESSAGE);
+      }
       const now = nowOf();
       if (input.action === "list") {
         const status = input.status ?? "open";

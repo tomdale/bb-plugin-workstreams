@@ -46,6 +46,7 @@ import { projectionStoreFor } from "./sharedProjection.ts";
 import { readSidebarUpNext } from "./upNext/sidebarOrder.ts";
 
 const EMPTY_IDS: readonly string[] = Object.freeze([]);
+const EMPTY_TODOS: readonly Todo[] = Object.freeze([]);
 
 function reviewCardThreadIds(
   pendingQuestionKinds:
@@ -153,6 +154,8 @@ export function useWorkstreams() {
     todos,
   } = server;
   const protectWaiting = prefs?.upNext.protectWaiting ?? true;
+  const todosEnabled = prefs?.todos.enabled ?? false;
+  const effectiveTodos = todosEnabled ? (todos ?? EMPTY_TODOS) : EMPTY_TODOS;
   const { projection, now } = shared.read({
     threads,
     sections,
@@ -163,7 +166,7 @@ export function useWorkstreams() {
     pendingQuestions,
     order,
     snoozes,
-    todos,
+    todos: effectiveTodos,
   });
   /** What nests the workstreams (see `nestGroups`). */
   const treeWorkstreams = tree?.workstreams;
@@ -212,7 +215,8 @@ export function useWorkstreams() {
     sections,
     projects,
     server,
-    todos: todos ?? [],
+    todos: effectiveTodos,
+    todosEnabled,
     work: (thread: PluginSidebarThread) =>
       workView(thread, analysis[thread.id], recaps[thread.id]),
     upNextOptions,

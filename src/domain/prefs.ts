@@ -240,6 +240,13 @@ const GROUPS = {
      */
     watchByDefault: [z.boolean(), true],
   },
+  todos: {
+    /**
+     * Experimental. Enables Workstreams todos across Up Next, the Todos tab,
+     * the WorkstreamsTodo agent tool, and the CLI.
+     */
+    enabled: [z.boolean(), false],
+  },
   analysis: {
     /**
      * Names new threads and chooses their workstreams: a thread's first

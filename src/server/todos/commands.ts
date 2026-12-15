@@ -8,6 +8,7 @@ import {
 } from "@get-bb/plugin-sdk";
 import {
   TODO_PRIORITIES,
+  TODOS_DISABLED_MESSAGE,
   computeTodoUpNextPriority,
   formatDueLabel,
   isTodoSnoozed,
@@ -22,6 +23,7 @@ import { TodoError, type TodoStore } from "./store.ts";
 export type TodoCommandDeps = {
   readonly store: TodoStore;
   readonly workstreams: WorkstreamStore;
+  readonly enabled?: () => boolean;
   readonly now?: () => number;
 };
 
@@ -97,6 +99,11 @@ export function todoCommands(
   deps: TodoCommandDeps,
 ): Record<string, PluginCliCommand> {
   const nowOf = () => (deps.now ? deps.now() : Date.now());
+  const assertEnabled = () => {
+    if (deps.enabled && !deps.enabled()) {
+      throw new PluginCliError(TODOS_DISABLED_MESSAGE, { exitCode: 1 });
+    }
+  };
   const wsNameOf = (id: string | null) =>
     id
       ? (deps.workstreams.list().find((w) => w.id === id)?.name ?? null)
@@ -105,7 +112,7 @@ export function todoCommands(
   return {
     "todo list": cliCommand({
       summary:
-        "List Workstreams todos (open by default, ranked by Up Next priority)",
+        "List Workstreams todos (experimental; open by default, ranked by Up Next priority)",
       options: {
         all: {
           type: "boolean",
@@ -122,6 +129,7 @@ export function todoCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ options }) {
+        assertEnabled();
         const now = nowOf();
         const workstreamId = options.workstream
           ? resolveWorkstream(deps.workstreams, options.workstream).id
@@ -179,7 +187,7 @@ export function todoCommands(
     }),
 
     "todo add": cliCommand({
-      summary: "Add a todo that feeds into Up Next",
+      summary: "Add a todo that feeds into Up Next (experimental)",
       positionals: [
         {
           name: "title",
@@ -209,6 +217,7 @@ export function todoCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const now = nowOf();
         const priority = parsePriority(options.priority) ?? "normal";
         const workstreamId = options.workstream
@@ -243,12 +252,13 @@ export function todoCommands(
     }),
 
     "todo show": cliCommand({
-      summary: "Show full details of one todo",
+      summary: "Show full details of one todo (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const now = nowOf();
         const todo = wrapError(() => deps.store.require(positionals.id));
         const wsName = wsNameOf(todo.workstreamId);
@@ -294,7 +304,7 @@ export function todoCommands(
     }),
 
     "todo update": cliCommand({
-      summary: "Update a todo's fields",
+      summary: "Update a todo's fields (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         title: { type: "string", description: "New title" },
@@ -316,6 +326,7 @@ export function todoCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const now = nowOf();
         const priority = parsePriority(options.priority);
         const workstreamId =
@@ -373,12 +384,13 @@ export function todoCommands(
     }),
 
     "todo done": cliCommand({
-      summary: "Mark a todo done",
+      summary: "Mark a todo done (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const todo = wrapError(() => deps.store.complete(positionals.id));
         if (options.json) {
           return { exitCode: 0, stdout: JSON.stringify({ todo }, null, 2) };
@@ -388,12 +400,13 @@ export function todoCommands(
     }),
 
     "todo reopen": cliCommand({
-      summary: "Reopen a completed or dismissed todo",
+      summary: "Reopen a completed or dismissed todo (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const todo = wrapError(() => deps.store.reopen(positionals.id));
         if (options.json) {
           return { exitCode: 0, stdout: JSON.stringify({ todo }, null, 2) };
@@ -403,7 +416,8 @@ export function todoCommands(
     }),
 
     "todo snooze": cliCommand({
-      summary: "Snooze a todo until a time, or wake it with --wake",
+      summary:
+        "Snooze a todo until a time, or wake it with --wake (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         minutes: {
@@ -421,6 +435,7 @@ export function todoCommands(
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const now = nowOf();
         let until: number | null;
         if (options.wake) {
@@ -469,12 +484,13 @@ export function todoCommands(
     }),
 
     "todo rm": cliCommand({
-      summary: "Delete a todo permanently",
+      summary: "Delete a todo permanently (experimental)",
       positionals: [{ name: "id", description: "Todo ID", required: true }],
       options: {
         json: { type: "boolean", description: "Print JSON" },
       },
       async run({ positionals, options }) {
+        assertEnabled();
         const deleted = deps.store.remove(positionals.id);
         if (!deleted) {
           throw new PluginCliError(`Todo not found: ${positionals.id}`, {

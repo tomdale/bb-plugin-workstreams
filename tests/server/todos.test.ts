@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { fakeWorld } from "./fake-bb.ts";
+import { TODOS_DISABLED_MESSAGE } from "../../src/domain/todos.ts";
 import { WORKSTREAMS_TODO_TOOL_NAME } from "../../src/server/todos/tool.ts";
 
 type World = Awaited<ReturnType<typeof fakeWorld>>;
@@ -10,10 +12,82 @@ afterEach(async () => {
   world = null;
 });
 
+async function enableTodos(w: World, enabled = true) {
+  await w.harness.behavior.callRpc("setPrefs", {
+    patch: { todos: { enabled } },
+  });
+}
+
 describe("todos RPC, state slice, agent tool, and CLI", () => {
+  it("disables todo RPCs, state slice, agent tool, and CLI by default until enabled", async () => {
+    world = await fakeWorld();
+    const w = world;
+
+    await expect(
+      w.harness.behavior.callRpc("todo_create", { title: "Should fail" }),
+    ).rejects.toThrow(TODOS_DISABLED_MESSAGE);
+
+    const configured = await w.harness.behavior.resolveAgentConfiguration(
+      makePluginAgentConfigurationContext({
+        thread: { id: "t1", parentThreadId: null },
+      }),
+    );
+    expect(configured.tools.map((entry) => entry.name)).not.toContain(
+      WORKSTREAMS_TODO_TOOL_NAME,
+    );
+
+    const tool = w.harness.inspection.registrations.agentTools.find(
+      (entry) => entry.name === WORKSTREAMS_TODO_TOOL_NAME,
+    );
+    expect(tool).toBeDefined();
+    await expect(
+      tool!.execute({ action: "list" }, {
+        threadId: "t1",
+        projectId: "proj_1",
+      } as never),
+    ).rejects.toThrow(TODOS_DISABLED_MESSAGE);
+
+    const cliList = await w.harness.behavior.runCli(["todo", "list"]);
+    expect(cliList.exitCode).toBe(1);
+    expect(cliList.stderr).toContain(TODOS_DISABLED_MESSAGE);
+
+    // Enable, add a todo, disable again, and confirm stored data stays hidden
+    // while off and returns when re-enabled.
+    await enableTodos(w, true);
+    const created = (await w.harness.behavior.callRpc("todo_create", {
+      title: "Preserved across toggle",
+    })) as { todo: { id: string } };
+    expect(
+      (
+        (await w.harness.behavior.callRpc("stateSlices", {
+          slices: ["todos"],
+        })) as { todos: Array<{ id: string }> }
+      ).todos.map((t) => t.id),
+    ).toContain(created.todo.id);
+
+    await enableTodos(w, false);
+    expect(
+      (
+        (await w.harness.behavior.callRpc("stateSlices", {
+          slices: ["todos"],
+        })) as { todos: Array<{ id: string }> }
+      ).todos,
+    ).toEqual([]);
+
+    await enableTodos(w, true);
+    expect(
+      (
+        (await w.harness.behavior.callRpc("stateSlices", {
+          slices: ["todos"],
+        })) as { todos: Array<{ id: string }> }
+      ).todos.map((t) => t.id),
+    ).toContain(created.todo.id);
+  });
+
   it("persists CRUD lifecycle through RPC and publishes the todos state slice", async () => {
     world = await fakeWorld();
     const w = world;
+    await enableTodos(w);
 
     const created = (await w.harness.behavior.callRpc("todo_create", {
       title: "Review API design principles",
@@ -67,6 +141,7 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
   it("exposes WorkstreamsTodo agent tool for adding, listing, completing, and deleting todos", async () => {
     world = await fakeWorld();
     const w = world;
+    await enableTodos(w);
     const alpha = w.addSection("Platform");
     w.addThread("t1", { sectionId: alpha.id, title: "Platform discussion" });
     await w.harness.behavior.callRpc("refresh", null);
@@ -120,6 +195,7 @@ describe("todos RPC, state slice, agent tool, and CLI", () => {
   it("supports bb workstreams todo CLI subcommands", async () => {
     world = await fakeWorld();
     const w = world;
+    await enableTodos(w);
 
     const addRes = await w.harness.behavior.runCli([
       "todo",

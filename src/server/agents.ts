@@ -37,7 +37,11 @@ export function registerAgentInstructions(
   },
   watches: PrWatchService,
   watchPrByDefault: () => boolean = () => true,
-  todos?: { store: TodoStore; workstreams: WorkstreamStore },
+  todos?: {
+    store: TodoStore;
+    workstreams: WorkstreamStore;
+    enabled?: () => boolean;
+  },
 ): void {
   registerWatchPullRequest(bb, watches);
   if (todos) registerWorkstreamsTodoTool(bb, todos);
@@ -49,6 +53,8 @@ export function registerAgentInstructions(
     const mode = recaps.configure(context.thread.id, !sideChat);
     const presenting = !sideChat && presentation.appliesTo(context.thread);
     const watchByDefault = !sideChat && watchPrByDefault();
+    const todosEnabled =
+      !sideChat && Boolean(todos && (todos.enabled?.() ?? true));
     const questions = questionConfig(
       context.provider.capabilities.supportsNativeUserQuestion,
     );
@@ -62,7 +68,7 @@ export function registerAgentInstructions(
               PR_REVIEW_APPROVAL_TOOL_NAME,
               REVIEW_TRIAGE_TOOL_NAME,
               WATCH_PULL_REQUEST,
-              ...(todos ? [WORKSTREAMS_TODO_TOOL_NAME] : []),
+              ...(todosEnabled ? [WORKSTREAMS_TODO_TOOL_NAME] : []),
             ]
           : []),
         ...mode.tools,

@@ -295,38 +295,42 @@ function ThreadList({
     }
     return out;
   }, [focused, ws.server.tree?.groups]);
+  const hasTodos = ws.todosEnabled && ws.todos.length > 0;
   const mixedUpNext = useMemo(
     () =>
-      selectUpNextWithTodos(upNext.selection, ws.todos, {
-        now: ws.now,
-        shown: ws.upNextOptions.shown,
-        fill: ws.upNextOptions.fill,
-        focusedWorkstreamIds,
-        threadPriorityOf: (thread) => {
-          const kind = agedKind(
-            thread,
-            ws.upNextOptions.kindOf(thread),
-            ws.now,
-          );
-          const p = computeUpNextPriority({
-            thread,
-            kind,
-            signals: ws.server.upNextSignals?.[thread.id],
-            recap: ws.server.recaps[thread.id],
-            pendingKind: ws.server.pendingQuestionKinds?.[thread.id],
-            protectWaiting: prefs?.upNext.protectWaiting ?? true,
+      !hasTodos
+        ? null
+        : selectUpNextWithTodos(upNext.selection, ws.todos, {
             now: ws.now,
-          });
-          return {
-            raw: p.raw,
-            escalated: p.escalated,
-            urgentPending:
-              thread.hasPendingInteraction && !p.deferredReviewCard,
-            onYou: waitsOnUser(kind) || p.protection !== "normal",
-          };
-        },
-      }),
+            shown: ws.upNextOptions.shown,
+            fill: ws.upNextOptions.fill,
+            focusedWorkstreamIds,
+            threadPriorityOf: (thread) => {
+              const kind = agedKind(
+                thread,
+                ws.upNextOptions.kindOf(thread),
+                ws.now,
+              );
+              const p = computeUpNextPriority({
+                thread,
+                kind,
+                signals: ws.server.upNextSignals?.[thread.id],
+                recap: ws.server.recaps[thread.id],
+                pendingKind: ws.server.pendingQuestionKinds?.[thread.id],
+                protectWaiting: prefs?.upNext.protectWaiting ?? true,
+                now: ws.now,
+              });
+              return {
+                raw: p.raw,
+                escalated: p.escalated,
+                urgentPending:
+                  thread.hasPendingInteraction && !p.deferredReviewCard,
+                onYou: waitsOnUser(kind) || p.protection !== "normal",
+              };
+            },
+          }),
     [
+      hasTodos,
       upNext.selection,
       ws.todos,
       ws.now,
@@ -338,18 +342,22 @@ function ThreadList({
       prefs?.upNext.protectWaiting,
     ],
   );
-  const effectiveExpanded = showMore && mixedUpNext.more.length > 0;
+  const effectiveExpanded = mixedUpNext
+    ? showMore && mixedUpNext.more.length > 0
+    : upNext.expanded;
   if (showMore !== effectiveExpanded) setShowMore(effectiveExpanded);
   const shownMixedItems = useMemo(
     () =>
-      effectiveExpanded
-        ? [...mixedUpNext.items, ...mixedUpNext.more]
-        : mixedUpNext.items,
-    [effectiveExpanded, mixedUpNext.items, mixedUpNext.more],
+      !mixedUpNext
+        ? []
+        : effectiveExpanded
+          ? [...mixedUpNext.items, ...mixedUpNext.more]
+          : mixedUpNext.items,
+    [effectiveExpanded, mixedUpNext],
   );
   const shownNeedsRows = useMemo(
     () =>
-      ws.todos.length === 0
+      !mixedUpNext
         ? upNext.rows
         : shownMixedItems
             .filter(
@@ -362,16 +370,14 @@ function ThreadList({
               } => item.kind === "thread",
             )
             .map((item) => item.row),
-    [ws.todos.length, upNext.rows, shownMixedItems],
+    [mixedUpNext, upNext.rows, shownMixedItems],
   );
-  const moreCount =
-    ws.todos.length === 0
-      ? upNext.moreCount
-      : effectiveExpanded
-        ? 0
-        : mixedUpNext.more.length;
-  const trimmedNeeds =
-    ws.todos.length === 0 ? upNext.trimmed : mixedUpNext.trimmedKeys;
+  const moreCount = !mixedUpNext
+    ? upNext.moreCount
+    : effectiveExpanded
+      ? 0
+      : mixedUpNext.more.length;
+  const trimmedNeeds = !mixedUpNext ? upNext.trimmed : mixedUpNext.trimmedKeys;
   useLayoutEffect(() => {
     publishSidebarUpNext(upNext.state.shown);
   });
@@ -581,26 +587,25 @@ function ThreadList({
   const showMoreControl = showMore || moreCount > 0;
   const upNextItems = useMemo<UpNextItem[]>(() => {
     if (!ws.showForYou) return [];
-    const base: UpNextItem[] =
-      ws.todos.length === 0
-        ? shownNeedsRows.map((row) => ({ kind: "row" as const, row }))
-        : shownMixedItems.map((item) =>
-            item.kind === "thread"
-              ? { kind: "row" as const, row: item.row }
-              : {
-                  kind: "todo" as const,
-                  key: item.key,
-                  todo: item.todo,
-                  priority: item.priority,
-                },
-          );
+    const base: UpNextItem[] = !mixedUpNext
+      ? shownNeedsRows.map((row) => ({ kind: "row" as const, row }))
+      : shownMixedItems.map((item) =>
+          item.kind === "thread"
+            ? { kind: "row" as const, row: item.row }
+            : {
+                kind: "todo" as const,
+                key: item.key,
+                todo: item.todo,
+                priority: item.priority,
+              },
+        );
     return [
       ...base,
       ...(showMoreControl ? [{ kind: "more" as const, count: moreCount }] : []),
     ];
   }, [
     ws.showForYou,
-    ws.todos.length,
+    mixedUpNext,
     shownNeedsRows,
     shownMixedItems,
     showMoreControl,
@@ -1235,10 +1240,14 @@ function ThreadList({
                         !upNextSlots.some((slot) => slot.item.kind === "todo")
                       }
                       menu={
-                        <div className="flex items-center gap-0.5">
-                          <QuickAddTodo workstreams={treeWorkstreams ?? []} />
+                        ws.todosEnabled ? (
+                          <div className="flex items-center gap-0.5">
+                            <QuickAddTodo workstreams={treeWorkstreams ?? []} />
+                            <UpNextAdvanceSwitch />
+                          </div>
+                        ) : (
                           <UpNextAdvanceSwitch />
-                        </div>
+                        )
                       }
                       badge={
                         focus.active ? (
@@ -1442,7 +1451,7 @@ function ThreadList({
           }}
         />
         <CustomSnoozeDialog
-          open={customTodoSnooze !== null}
+          open={ws.todosEnabled && customTodoSnooze !== null}
           onClose={() => setCustomTodoSnooze(null)}
           onSubmit={(when) => {
             if (!customTodoSnooze) return;

@@ -829,117 +829,148 @@ export function AdvancedSettings() {
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <SettingsSaveError error={error} />
-      {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
-          frames its own settings the same way */}
-      <SectionRows>
-        <SettingRow
-          label="Worker project"
-          description="Where Workstreams' own background threads run when a model call runs as a BB thread. First project uses the first project BB lists."
-          control={
-            <SettingsPicker
-              label="Worker project"
-              value={prefs.advanced.workerProjectId}
-              options={workerProjectOptions}
-              placeholder={
-                projectStatus === "loading"
-                  ? "Loading projects…"
-                  : "Choose a project"
-              }
-              onChange={(workerProjectId) =>
-                update({ advanced: { workerProjectId } })
-              }
-              disabled={projectStatus !== "ready"}
-              className="w-56"
-            />
-          }
-        />
-        <SettingRow
-          label="Record model traces"
-          description="Saves each model call's prompt, reasoning, and response, redacting common secrets, for 7 days."
-          control={
-            <SettingSwitch
-              label="Record model traces"
-              checked={prefs.advanced.debugRecord}
-              onChange={(debugRecord) => update({ advanced: { debugRecord } })}
-            />
-          }
-        />
-        <SettingRow
-          label="Debug UI"
-          control={
-            <SettingSwitch
-              label="Debug UI"
-              checked={prefs.advanced.debugUi}
-              onChange={(debugUi) => update({ advanced: { debugUi } })}
-            />
-          }
-        />
-        {prefs.advanced.debugUi ? (
-          <div className="space-y-5 pl-4">
-            {surfaces.map((surface) => (
+      <SettingsGroup title="Runtime">
+        {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
+            frames its own settings the same way */}
+        <SectionRows>
+          <SettingRow
+            label="Worker project"
+            description="Where Workstreams' own background threads run when a model call runs as a BB thread. First project uses the first project BB lists."
+            control={
+              <SettingsPicker
+                label="Worker project"
+                value={prefs.advanced.workerProjectId}
+                options={workerProjectOptions}
+                placeholder={
+                  projectStatus === "loading"
+                    ? "Loading projects…"
+                    : "Choose a project"
+                }
+                onChange={(workerProjectId) =>
+                  update({ advanced: { workerProjectId } })
+                }
+                disabled={projectStatus !== "ready"}
+                className="w-56"
+              />
+            }
+          />
+        </SectionRows>
+      </SettingsGroup>
+      <SettingsGroup title="Experimental">
+        {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
+            frames its own settings the same way */}
+        <SectionRows>
+          <SettingRow
+            label="Todos"
+            description={
+              prefs.todos.enabled
+                ? "Experimental. Shows the Todos tab and Up Next quick-add, ranks todos in Up Next, and enables the WorkstreamsTodo tool and CLI. New sessions pick up changes."
+                : "Experimental. Off: hides todo UI, leaves todos out of Up Next, and disables the WorkstreamsTodo tool and CLI."
+            }
+            control={
+              <SettingSwitch
+                label="Todos"
+                checked={prefs.todos.enabled}
+                onChange={(enabled) => update({ todos: { enabled } })}
+              />
+            }
+          />
+        </SectionRows>
+      </SettingsGroup>
+      <SettingsGroup title="Debug">
+        {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
+            frames its own settings the same way */}
+        <SectionRows>
+          <SettingRow
+            label="Record model traces"
+            description="Saves each model call's prompt, reasoning, and response, redacting common secrets, for 7 days."
+            control={
+              <SettingSwitch
+                label="Record model traces"
+                checked={prefs.advanced.debugRecord}
+                onChange={(debugRecord) =>
+                  update({ advanced: { debugRecord } })
+                }
+              />
+            }
+          />
+          <SettingRow
+            label="Debug UI"
+            control={
+              <SettingSwitch
+                label="Debug UI"
+                checked={prefs.advanced.debugUi}
+                onChange={(debugUi) => update({ advanced: { debugUi } })}
+              />
+            }
+          />
+          {prefs.advanced.debugUi ? (
+            <div className="space-y-5 pl-4">
+              {surfaces.map((surface) => (
+                <SettingRow
+                  key={surface.key}
+                  label={surface.label}
+                  control={
+                    <SettingSwitch
+                      label={surface.label}
+                      checked={prefs.advanced[surface.key]}
+                      onChange={(checked) =>
+                        update({
+                          advanced: { [surface.key]: checked },
+                        })
+                      }
+                    />
+                  }
+                />
+              ))}
               <SettingRow
-                key={surface.key}
-                label={surface.label}
+                label="Debug threads project"
+                description="Where a debug or feedback thread starts, so its agent can read Workstreams' code. Automatic picks bb-plugin-workstreams when present, else the worker project."
                 control={
-                  <SettingSwitch
-                    label={surface.label}
-                    checked={prefs.advanced[surface.key]}
-                    onChange={(checked) =>
-                      update({
-                        advanced: { [surface.key]: checked },
-                      })
+                  <SettingsPicker
+                    label="Debug threads project"
+                    value={prefs.advanced.debugProjectId}
+                    options={debugProjectOptions}
+                    placeholder={
+                      projectStatus === "loading"
+                        ? "Loading projects…"
+                        : "Choose a project"
                     }
+                    onChange={(debugProjectId) =>
+                      update({ advanced: { debugProjectId } })
+                    }
+                    disabled={projectStatus !== "ready"}
+                    className="w-56"
                   />
                 }
               />
-            ))}
-            <SettingRow
-              label="Debug threads project"
-              description="Where a debug or feedback thread starts, so its agent can read Workstreams' code. Automatic picks bb-plugin-workstreams when present, else the worker project."
-              control={
-                <SettingsPicker
-                  label="Debug threads project"
-                  value={prefs.advanced.debugProjectId}
-                  options={debugProjectOptions}
-                  placeholder={
-                    projectStatus === "loading"
-                      ? "Loading projects…"
-                      : "Choose a project"
-                  }
-                  onChange={(debugProjectId) =>
-                    update({ advanced: { debugProjectId } })
-                  }
-                  disabled={projectStatus !== "ready"}
-                  className="w-56"
-                />
-              }
-            />
-            <SettingRow
-              label="Debug threads workstream"
-              description="Which workstream a feedback thread is placed in. Automatic picks the workstream linked to the debug project."
-              control={
-                <SettingsPicker
-                  label="Debug threads workstream"
-                  value={prefs.advanced.debugWorkstreamId}
-                  options={debugWorkstreamOptions}
-                  placeholder={
-                    workstreams === null
-                      ? "Loading workstreams…"
-                      : "Choose a workstream"
-                  }
-                  onChange={(debugWorkstreamId) =>
-                    update({ advanced: { debugWorkstreamId } })
-                  }
-                  disabled={workstreams === null}
-                  className="w-56"
-                />
-              }
-            />
-          </div>
-        ) : null}
-      </SectionRows>
+              <SettingRow
+                label="Debug threads workstream"
+                description="Which workstream a feedback thread is placed in. Automatic picks the workstream linked to the debug project."
+                control={
+                  <SettingsPicker
+                    label="Debug threads workstream"
+                    value={prefs.advanced.debugWorkstreamId}
+                    options={debugWorkstreamOptions}
+                    placeholder={
+                      workstreams === null
+                        ? "Loading workstreams…"
+                        : "Choose a workstream"
+                    }
+                    onChange={(debugWorkstreamId) =>
+                      update({ advanced: { debugWorkstreamId } })
+                    }
+                    disabled={workstreams === null}
+                    className="w-56"
+                  />
+                }
+              />
+            </div>
+          ) : null}
+        </SectionRows>
+      </SettingsGroup>
     </div>
   );
 }

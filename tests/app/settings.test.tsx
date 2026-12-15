@@ -899,6 +899,33 @@ it("records on its own, and shows the debug UI only while its switch is on", asy
   ).toBe("true");
 });
 
+it("keeps experimental Todos off by default in Advanced and saves toggles", async () => {
+  const slot = await mount("advanced");
+  const experimental = await slot.findByRole("region", {
+    name: "Experimental",
+  });
+  const toggle = within(experimental).getByRole("switch", { name: "Todos" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  expect(
+    within(experimental).getByText(
+      "Experimental. Off: hides todo UI, leaves todos out of Up Next, and disables the WorkstreamsTodo tool and CLI.",
+    ),
+  ).toBeTruthy();
+
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+  expect(
+    slot.inspection.rpcCalls
+      .filter((call) => call.method === "setPrefs")
+      .map((call) => call.input),
+  ).toEqual([{ patch: { todos: { enabled: true } } }]);
+  expect(
+    within(experimental).getByText(
+      "Experimental. Shows the Todos tab and Up Next quick-add, ranks todos in Up Next, and enables the WorkstreamsTodo tool and CLI. New sessions pick up changes.",
+    ),
+  ).toBeTruthy();
+});
+
 it("lists every color token with what it draws with now", async () => {
   const slot = await mount("colors");
   for (const name of [

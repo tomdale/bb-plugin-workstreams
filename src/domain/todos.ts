@@ -26,6 +26,10 @@ export const TODO_TITLE_MAX = 240;
 export const TODO_NOTES_MAX = 4000;
 export const TODO_URL_MAX = 2048;
 
+/** Message shown when todo RPCs, tools, or CLI commands run while Todos is off. */
+export const TODOS_DISABLED_MESSAGE =
+  "Todos are off (experimental). Turn on Todos under Settings → Workstreams → Advanced.";
+
 /** A due date within this window counts as due soon and receives protection. */
 export const TODO_DUE_SOON_MS = DAY_MS;
 

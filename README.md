@@ -49,26 +49,26 @@ Once installed:
 
 Workstreams uses these terms consistently across the UI, CLI, and documentation:
 
-| Term             | Meaning                                                                                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Thread**       | A BB thread; the unit of work shown across the UI. Workstreams organizes visible, non-archived threads that have no visible active parent.                                        |
-| **Child thread** | A thread another thread started for separable work. A child thread follows its parent's workstream and nests underneath it.                                                       |
-| **Workstream**   | A lasting body of work that holds threads (such as `Checkout` or `Billing › Payments`). It appears in the sidebar as a native BB section while it holds open threads.             |
-| **Group**        | A top-level container for workstreams that never nests. Its name appears dimmed before its workstreams' names, and workstreams do not have to belong to a group.                  |
-| **Category**     | An automatic, temporary cluster of threads inside a busy workstream. Categories appear at `6` visible threads, adapt as threads change, and clear at `3` or fewer.                |
-| **Other**        | The sidebar block for threads in the **No workstream** state.                                                                                                                     |
-| **Source**       | Where a thread's workstream came from, in priority order: `manual > inherited > automatic`. Automatic analysis never overwrites manual choices.                                   |
-| **Title**        | A thread's display name: an `-ing` verb and its subject ("Fixing webhook retry loop") that omits what its workstream and parent already say (`2–5` words, under `34` characters). |
-| **Goal**         | One sentence below the thread title describing the desired outcome, kept current across turns independent of the latest recap headline.                                           |
-| **Status**       | One per thread, in precedence order: **Working**, **Failed**, **Blocked**, **Needs input**, **Waiting**, **Complete**.                                                            |
-| **Agent recap**  | A structured end-of-turn report that an agent submits through `WorkstreamsRecap`, displayed as a card above the composer.                                                         |
-| **Next actions** | Up to three follow-up messages on a recap card; click one to send it or `Shift+Click` to edit it in the composer.                                                                 |
-| **Up Next**      | The ranked list of threads and protected todos most worth your attention, shared across the sidebar, phone Home, the **next Up Next thread** command, and Stream Deck.            |
-| **Focus**        | Moves one or more workstreams to the top tier of the sidebar and narrows Up Next to those workstreams while they have threads waiting on you.                                     |
-| **Suggestion**   | A proposed change to your workstreams, groups, or thread placements. Suggestions change nothing until you accept them.                                                            |
-| **Organize**     | The Workstreams page tab where you edit workstreams and groups, review suggestions, manage project associations, and preview automatic moves.                                     |
-| **Preview**      | A set of proposed moves or migration changes that you review and apply as a whole. Applied migrations save a backup of the previous state.                                        |
-| **Activity**     | The log of automatic and outside changes Workstreams recorded; you can click **Undo** when current BB state matches the logged change.                                            |
+| Term             | Meaning                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Thread**       | A BB thread; the unit of work shown across the UI. Workstreams organizes visible, non-archived threads that have no visible active parent.                                                                   |
+| **Child thread** | A thread another thread started for separable work. A child thread follows its parent's workstream and nests underneath it.                                                                                  |
+| **Workstream**   | A lasting body of work that holds threads (such as `Checkout` or `Billing › Payments`). It appears in the sidebar as a native BB section while it holds open threads.                                        |
+| **Group**        | A top-level container for workstreams that never nests. Its name appears dimmed before its workstreams' names, and workstreams do not have to belong to a group.                                             |
+| **Category**     | An automatic, temporary cluster of threads inside a busy workstream. Categories appear at `6` visible threads, adapt as threads change, and clear at `3` or fewer.                                           |
+| **Other**        | The sidebar block for threads in the **No workstream** state.                                                                                                                                                |
+| **Source**       | Where a thread's workstream came from, in priority order: `manual > inherited > automatic`. Automatic analysis never overwrites manual choices.                                                              |
+| **Title**        | A thread's display name: an `-ing` verb and its subject ("Fixing webhook retry loop") that omits what its workstream and parent already say (`2–5` words, under `34` characters).                            |
+| **Goal**         | One sentence below the thread title describing the desired outcome, kept current across turns independent of the latest recap headline.                                                                      |
+| **Status**       | One per thread, in precedence order: **Working**, **Failed**, **Blocked**, **Needs input**, **Waiting**, **Complete**.                                                                                       |
+| **Agent recap**  | A structured end-of-turn report that an agent submits through `WorkstreamsRecap`, displayed as a card above the composer.                                                                                    |
+| **Next actions** | Up to three follow-up messages on a recap card; click one to send it or `Shift+Click` to edit it in the composer.                                                                                            |
+| **Up Next**      | The ranked list of threads (and, when experimental **Todos** is on, protected todos) most worth your attention, shared across the sidebar, phone Home, the **next Up Next thread** command, and Stream Deck. |
+| **Focus**        | Moves one or more workstreams to the top tier of the sidebar and narrows Up Next to those workstreams while they have threads waiting on you.                                                                |
+| **Suggestion**   | A proposed change to your workstreams, groups, or thread placements. Suggestions change nothing until you accept them.                                                                                       |
+| **Organize**     | The Workstreams page tab where you edit workstreams and groups, review suggestions, manage project associations, and preview automatic moves.                                                                |
+| **Preview**      | A set of proposed moves or migration changes that you review and apply as a whole. Applied migrations save a backup of the previous state.                                                                   |
+| **Activity**     | The log of automatic and outside changes Workstreams recorded; you can click **Undo** when current BB state matches the logged change.                                                                       |
 
 ## User Manual
 
@@ -82,7 +82,7 @@ routine with multiple parallel agents:
   child threads, and live titles and goals.
 - **[Chapter 2: Working Your Queue](docs/guide/working-your-queue.md)**:
   Triaging Up Next, acting on recap cards, Auto-advance, keyboard-first triage
-  in the Workstreams page, protected Todos, Snooze presets and wake events,
+  in the Workstreams page, experimental Todos, Snooze presets and wake events,
   phone Home, and Stream Deck.
 - **[Chapter 3: Answering Questions, Enhanced Responses & Waiting Agents](docs/guide/collaborating-with-agents.md)**:
   Multi-tab `AskUserQuestion` cards with artifacts, Enhanced responses
