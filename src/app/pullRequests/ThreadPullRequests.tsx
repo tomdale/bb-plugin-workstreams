@@ -258,10 +258,12 @@ function PrWatchHintBody({ watch }: { watch: PrWatchSummary }) {
 
 function PrWatchIndicator({
   watch,
+  suppressed,
   onPointerEnter,
   onPointerLeave,
 }: {
   watch: PrWatchSummary;
+  suppressed: boolean;
   onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
   onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
 }) {
@@ -270,6 +272,8 @@ function PrWatchIndicator({
     <Hint
       side="top"
       delay={160}
+      disableHoverableContent
+      suppressed={suppressed}
       label={<PrWatchHintBody watch={watch} />}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
@@ -351,6 +355,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
                   {watch ? (
                     <PrWatchIndicator
                       watch={watch}
+                      suppressed={trigger.open}
                       onPointerEnter={() => trigger.close()}
                       onPointerLeave={(event) => {
                         const next = event.relatedTarget;

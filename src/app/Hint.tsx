@@ -35,6 +35,10 @@ export const Hint = forwardRef<
      * are read in one sweep, such as a chart's bars, pass a short one.
      */
     delay?: number;
+    /** Close immediately on pointer leave instead of keeping a hover bridge to the tooltip. */
+    disableHoverableContent?: boolean;
+    /** Keep the hint closed while a competing overlay (such as a row popover) is open. */
+    suppressed?: boolean;
     children: ReactElement;
   }
 >(function Hint(
@@ -43,6 +47,8 @@ export const Hint = forwardRef<
     side = "top",
     arrow = false,
     delay = 500,
+    disableHoverableContent = false,
+    suppressed = false,
     children,
     onFocus,
     onBlur,
@@ -53,7 +59,8 @@ export const Hint = forwardRef<
 ) {
   const portalScope = usePortalScopeProps();
   const [open, setOpen] = useState(false);
-  const menuOpen = (rest as { "data-state"?: string })["data-state"] === "open";
+  const menuOpen =
+    suppressed || (rest as { "data-state"?: string })["data-state"] === "open";
   // A menu's open and close both silence the tooltip: it forgets a hover
   // from before the menu opened, and ignores the focus the menu hands back
   // on close, until the pointer leaves or focus moves on.
@@ -68,7 +75,11 @@ export const Hint = forwardRef<
     }
   }
   return (
-    <TooltipPrimitive.Provider delayDuration={delay} skipDelayDuration={200}>
+    <TooltipPrimitive.Provider
+      delayDuration={delay}
+      skipDelayDuration={200}
+      disableHoverableContent={disableHoverableContent}
+    >
       <TooltipPrimitive.Root open={show} onOpenChange={setOpen}>
         <TooltipPrimitive.Trigger
           asChild

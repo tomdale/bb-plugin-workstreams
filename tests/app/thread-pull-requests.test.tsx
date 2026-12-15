@@ -673,14 +673,10 @@ describe("the thread context card pull requests section", () => {
     expect(screen.getAllByRole("tooltip")).toHaveLength(1);
 
     fireEvent.pointerLeave(indicator, { pointerType: "mouse" });
-    fireEvent.pointerMove(document.body, {
-      pointerType: "mouse",
-      clientX: 400,
-      clientY: 400,
-    });
     await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 
-    // Moving from the watch icon back onto the PR title hands off to the PR popover.
+    // Moving from the watch icon back onto the PR title closes the watch tooltip
+    // and hands off cleanly to the PR popover with only one tooltip visible.
     fireEvent.pointerEnter(rowWrapper, { pointerType: "mouse" });
     fireEvent.pointerEnter(indicator, { pointerType: "mouse" });
     fireEvent.pointerMove(indicator, { pointerType: "mouse" });
@@ -689,15 +685,11 @@ describe("the thread context card pull requests section", () => {
       pointerType: "mouse",
       relatedTarget: rowWrapper,
     });
-    fireEvent.pointerMove(rowWrapper, {
-      pointerType: "mouse",
-      clientX: 400,
-      clientY: 400,
-    });
     await waitFor(() => {
-      const popover = screen.getByRole("tooltip");
-      expect(popover.textContent).toContain("tidewater/harbor");
-      expect(popover.textContent).toContain("Watching pull request");
+      const tooltips = screen.getAllByRole("tooltip");
+      expect(tooltips).toHaveLength(1);
+      expect(tooltips[0]!.textContent).toContain("tidewater/harbor");
+      expect(tooltips[0]!.textContent).toContain("Watching pull request");
     });
   });
 
