@@ -1190,6 +1190,53 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(column.style.display).toBe("");
   });
 
+  it("keeps CI totals on their PRs without counting PRs as checks or checks as tests", async () => {
+    const target = row(T1);
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "CI",
+        headline: "The second pull request needs attention",
+      },
+      lead: "Both builds finished.",
+      modules: [
+        {
+          type: "checks",
+          scope: "CI",
+          items: [
+            {
+              name: "Parser",
+              result: "passed",
+              totals: { passed: 107, failed: 0 },
+              detail: "107/107 checks passed.",
+            },
+            {
+              name: "Formatter",
+              result: "failed",
+              totals: { passed: 111, failed: 2 },
+              detail: "111/113 checks passed.",
+            },
+          ],
+        },
+      ],
+    };
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-checks]")).not.toBeNull(),
+    );
+    const checks =
+      target.querySelector<HTMLDetailsElement>("[data-doc-checks]")!;
+    expect(checks.open).toBe(true);
+    expect(checks.querySelector("summary")?.textContent).toBe(
+      "CI reported failures",
+    );
+    expect(checks.textContent).not.toMatch(/2 CI checks|2 tests failed/);
+    const rows = checks.querySelectorAll("li");
+    expect(rows[0]?.textContent).toContain("107/107 checks passed");
+    expect(rows[1]?.textContent).toContain("111/113 checks passed");
+  });
+
   it("renders a borderless Canvas brief with V1 stacked findings, before/after, single-encoding checks, and Discussion collapsed by default", async () => {
     const target = row(T1);
     const canvasEnhancedResponse = {

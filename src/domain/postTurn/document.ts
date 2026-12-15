@@ -297,7 +297,7 @@ const checkItem = z.strictObject({
   name: richText,
   result: z.enum(CHECK_RESULTS),
   detail: richText.optional(),
-  /** Counts a test run reported; only the counts it reported. */
+  /** Counts reported for this row. CI can report checks or individual tests. */
   totals: z
     .strictObject({
       passed: count.optional(),
@@ -2457,6 +2457,15 @@ export function checksSummary(
   qualifier?: string | null,
 ): string {
   const counts = checkCounts(items);
+  // A CI row can represent a whole PR, a job, or a test run.
+  if (qualifier?.toUpperCase() === "CI") {
+    if (counts.failed) return "CI reported failures";
+    if (counts.blocked) return "CI is blocked";
+    if (counts.untested) return "CI verification incomplete";
+    if (counts.skipped || items.some((item) => item.totals?.skipped))
+      return "CI reported skips";
+    return "CI passed";
+  }
   const total = items.length;
   const noun = `${qualifier ? `${qualifier} ` : ""}${total === 1 ? "check" : "checks"}`;
   if (counts.passed === total) {
@@ -2484,8 +2493,12 @@ export function scopeQualifier(scope: RichText | undefined): string | null {
   return words.length <= 2 ? words.join(" ") : null;
 }
 
-/** Counts that a folded checks block must still show: skipped and failed tests. */
-export function foldedTotals(items: readonly CheckItem[]): string | null {
+/** Only local test counts have a known unit across rows. */
+export function foldedTotals(
+  items: readonly CheckItem[],
+  qualifier?: string | null,
+): string | null {
+  if (qualifier?.toUpperCase() === "CI") return null;
   const totals = testTotals(items);
   const parts: string[] = [];
   if (totals.failed)

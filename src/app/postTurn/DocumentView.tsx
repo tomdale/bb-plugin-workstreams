@@ -811,7 +811,7 @@ function Checks({
   const summary = block.title
     ? plainText(block.title)
     : checksSummary(block.items, qualifier);
-  const folded = foldedTotals(block.items);
+  const folded = foldedTotals(block.items, qualifier);
   return (
     <details
       {...{ [PATH]: path }}
@@ -2387,7 +2387,7 @@ function EnhancedResponseChecksModule({
   const summary = mod.title
     ? plainText(mod.title)
     : checksSummary(mod.items, qualifier);
-  const folded = foldedTotals(mod.items);
+  const folded = foldedTotals(mod.items, qualifier);
   return (
     <details
       {...{ [PATH]: path }}

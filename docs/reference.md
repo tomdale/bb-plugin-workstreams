@@ -1143,10 +1143,10 @@ sequential steps and optional branching exits, rendered as theme-aware SVGs on
 wide screens and stacked rails on narrow viewports); proportional `bars` strips
 (discrete labeled cells for small integer pools and segmented strips with
 legends for budgets, traces, and rollouts); `checks` folded when passing and
-expanded on failure with reported test totals; numbered `review` or unblock
-steps; interactive `decisions` pickers (1–3 option-based choices on completed
-turns with no pending interactive form that draft the selected follow-up text
-into BB's composer without sending or overwriting unrelated text); `discussion`
+expanded on failure with per-row CI counts; numbered `review` or unblock steps;
+interactive `decisions` pickers (1–3 option-based choices on completed turns
+with no pending interactive form that draft the selected follow-up text into
+BB's composer without sending or overwriting unrelated text); `discussion`
 disclosures collapsed by default, holding prose paragraphs, aligned key/value
 `items`, or both; copyable `excerpt` blocks supporting syntax-highlighted code,
 inline line annotations, diffs, and quoted prose with optional source links;

@@ -359,6 +359,21 @@ describe("checks summaries", () => {
     ).toBe("3 tests failed, 2 tests skipped");
   });
 
+  it("reports CI status without guessing the unit of a row or its totals", () => {
+    const items = [
+      { name: "Build", result: "passed", totals: { passed: 42, skipped: 1 } },
+    ] as const;
+    expect(checksSummary(items, "CI")).toBe("CI reported skips");
+    expect(foldedTotals(items, "CI")).toBeNull();
+    expect(foldedTotals(items, "local")).toBe("1 test skipped");
+    expect(checksSummary([{ name: "Build", result: "passed" }], "CI")).toBe(
+      "CI passed",
+    );
+    expect(checksSummary([{ name: "Build", result: "blocked" }], "CI")).toBe(
+      "CI is blocked",
+    );
+  });
+
   it("names a single passed check in its folded summary when short", () => {
     expect(checksSummary([{ name: "Unit tests", result: "passed" }])).toBe(
       "Unit tests passed",
