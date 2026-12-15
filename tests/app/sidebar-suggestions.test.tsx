@@ -4,12 +4,15 @@ import {
   act,
   cleanup,
   fireEvent,
+  render,
   waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SuggestionsStateWire } from "../../src/server/contract.ts";
+import { SuggestionMiniatures } from "../../src/app/sidebar/SuggestionMiniatures.tsx";
+import type { Miniature } from "../../src/app/sidebar/suggestionMiniatures.ts";
 import { suggestionCountLabel } from "../../src/app/sidebar/SuggestionsChip.tsx";
 
 type Suggestion = SuggestionsStateWire["suggestions"][number];
@@ -19,6 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -1057,3 +1061,267 @@ async function openWith(suggestions: Suggestion[]) {
   await waitFor(() => expect(review.queryByText("Loading…")).toBeNull());
   return { slot, dialog, review };
 }
+
+function scaledRect(
+  scale: number,
+  originX: number,
+  originY: number,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): DOMRect {
+  const x = originX + left * scale;
+  const y = originY + top * scale;
+  const w = width * scale;
+  const h = height * scale;
+  return {
+    x,
+    y,
+    left: x,
+    top: y,
+    right: x + w,
+    bottom: y + h,
+    width: w,
+    height: h,
+    toJSON: () => ({}),
+  };
+}
+
+it("normalizes ribbon, connector, and card coordinates when the dialog is CSS-scaled", () => {
+  const scale = 0.95;
+  const ox = 100;
+  const oy = 200;
+  const color = { hue: 260, level: 0 as const };
+  const model: Miniature = {
+    archived: 0,
+    flows: [
+      {
+        index: 0,
+        color,
+        to: { prefix: "Atlas", name: "Editorial" },
+        threads: [{ id: "t1", title: "Parent task" }],
+      },
+    ],
+    links: [{ from: "old-name", to: "new-name", color }],
+    now: [
+      {
+        key: "old-name",
+        prefix: null,
+        name: "Old Name",
+        hot: true,
+        color,
+        ticks: [],
+        subs: [],
+      },
+      {
+        key: "alpha",
+        prefix: null,
+        name: "Alpha",
+        hot: true,
+        color,
+        ticks: [{ flow: 0, threads: 1, hidden: false, width: 90 }],
+        subs: [],
+      },
+    ],
+    after: [
+      {
+        key: "editorial",
+        prefix: "Atlas",
+        name: "Editorial",
+        hot: true,
+        color,
+        ticks: [{ flow: 0, threads: 1, hidden: false, width: 90 }],
+        subs: [],
+      },
+      {
+        key: "new-name",
+        prefix: null,
+        name: "New Name",
+        hot: true,
+        color,
+        ticks: [],
+        subs: [],
+      },
+    ],
+  };
+
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid")) return 440;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid")) return 300;
+      if (this.classList.contains("ws-mini-titles")) return 50;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (
+        this.classList.contains("ws-mini-wrap") ||
+        this.classList.contains("ws-mini-scroll")
+      )
+        return 400;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid"))
+        return scaledRect(scale, ox, oy, 0, 0, 440, 300);
+      if (this.dataset.side === "now")
+        return scaledRect(scale, ox, oy, 0, 0, 188, 300);
+      if (this.dataset.side === "after")
+        return scaledRect(scale, ox, oy, 252, 0, 188, 300);
+      if (this.dataset.flow === "0") {
+        const side = this.closest<HTMLElement>("[data-side]")?.dataset.side;
+        return side === "now"
+          ? scaledRect(scale, ox, oy, 8, 170, 90, 2)
+          : scaledRect(scale, ox, oy, 260, 68, 90, 2);
+      }
+      if (this.dataset.miniKey === "old-name")
+        return scaledRect(scale, ox, oy, 0, 20, 120, 14);
+      if (this.dataset.miniKey === "new-name")
+        return scaledRect(scale, ox, oy, 252, 80, 120, 14);
+      return scaledRect(scale, ox, oy, 0, 0, 0, 0);
+    },
+  );
+
+  const view = render(
+    <SuggestionMiniatures model={model} summary="Move 1 thread." />,
+  );
+  const numbers = (d: string | null) =>
+    [...(d ?? "").matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]));
+  const ribbon =
+    view.container.querySelector<SVGPathElement>(".ws-mini-ribbon")!;
+  const ribbonCoords = numbers(ribbon.getAttribute("d"));
+  const expectedRibbon = [
+    0, 169.5, 188, 220, 169.5, 220, 67.5, 252, 67.5, 440, 70.5, 252, 220, 70.5,
+    220, 172.5, 188, 172.5, 0,
+  ];
+  expect(ribbonCoords).toHaveLength(expectedRibbon.length);
+  ribbonCoords.forEach((n, i) => expect(n).toBeCloseTo(expectedRibbon[i]!, 4));
+
+  const link = view.container.querySelector<SVGPathElement>(".ws-mini-link")!;
+  const linkCoords = numbers(link.getAttribute("d"));
+  const expectedLink = [128, 27, 188, 217, 27, 217, 87, 246, 87];
+  expect(linkCoords).toHaveLength(expectedLink.length);
+  linkCoords.forEach((n, i) => expect(n).toBeCloseTo(expectedLink[i]!, 4));
+
+  const card = view.getByRole("region", { name: "Moving threads" });
+  expect(Number.parseFloat(card.style.top)).toBeCloseTo(44, 4);
+});
+
+it("normalizes crop scroll centering and edge-hiding thresholds when CSS-scaled", () => {
+  const scale = 0.95;
+  const ox = 100;
+  const oy = 200;
+  const color = { hue: 200, level: 0 as const };
+  const group = (key: string, hot = false) => ({
+    key,
+    prefix: null,
+    name: key,
+    hot,
+    color: hot ? color : null,
+    ticks: [{ flow: null, threads: 1, hidden: false, width: 80 }],
+    subs: [],
+  });
+  const model: Miniature = {
+    archived: 0,
+    flows: [],
+    links: [],
+    now: [
+      group("top-cut"),
+      group("mid-hot", true),
+      group("near-bottom-visible"),
+      group("bottom-cut"),
+    ],
+    after: [
+      group("top-cut"),
+      group("mid-hot", true),
+      group("near-bottom-visible"),
+      group("bottom-cut"),
+    ],
+  };
+
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid")) return 440;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (this.classList.contains("ws-mini-grid")) return 500;
+      return 0;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      if (
+        this.classList.contains("ws-mini-wrap") ||
+        this.classList.contains("ws-mini-scroll")
+      )
+        return 200;
+      return 0;
+    },
+  );
+  // Layout coordinates relative to the grid's top edge. When `scroller.scrollTop`
+  // is applied, each element's viewport rect shifts up by `scrollTop * scale`.
+  const groupTops: Record<string, [number, number]> = {
+    "top-cut": [0, 20],
+    "mid-hot": [240, 20],
+    // After centering to scrollTop = 150, bottom in viewport is 332.5 - 150 = 182.5,
+    // leaving 17.5px (>= NOTE_PX=17) unscaled, vs 16.625px (< 17) when 0.95-scaled.
+    "near-bottom-visible": [312.5, 20],
+    "bottom-cut": [335, 20],
+  };
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      const scroller = this.closest<HTMLElement>(".ws-mini-scroll");
+      const st = scroller?.scrollTop ?? 0;
+      if (this.classList.contains("ws-mini-scroll"))
+        return scaledRect(scale, ox, oy, 0, 0, 440, 200);
+      if (this.classList.contains("ws-mini-grid"))
+        return scaledRect(scale, ox, oy, 0, -st, 440, 500);
+      if (this.dataset.side === "now")
+        return scaledRect(scale, ox, oy, 0, -st, 188, 500);
+      if (this.dataset.side === "after")
+        return scaledRect(scale, ox, oy, 252, -st, 188, 500);
+      if (this.classList.contains("ws-mini-group")) {
+        const key =
+          this.querySelector<HTMLElement>("[data-mini-key]")?.dataset.miniKey ??
+          "";
+        const [top, h] = groupTops[key] ?? [0, 0];
+        return scaledRect(scale, ox, oy, 0, top - st, 188, h);
+      }
+      if (this.dataset.miniKey === "mid-hot")
+        return scaledRect(scale, ox, oy, 0, 240 - st, 188, 20);
+      return scaledRect(scale, ox, oy, 0, 0, 0, 0);
+    },
+  );
+
+  const view = render(
+    <SuggestionMiniatures model={model} summary="No moves." />,
+  );
+  const scroller =
+    view.container.querySelector<HTMLElement>(".ws-mini-scroll")!;
+  // Hot row spans 240..260 (center 250); centering in 200px viewport sets scrollTop = 150.
+  expect(scroller.scrollTop).toBe(150);
+  const nowGroups = [
+    ...view.container.querySelectorAll<HTMLElement>(
+      '[data-side="now"] > .ws-mini-group',
+    ),
+  ];
+  expect(nowGroups[0]!.style.visibility).toBe("hidden");
+  expect(nowGroups[1]!.style.visibility).toBe("");
+  expect(nowGroups[2]!.style.visibility).toBe("");
+  expect(nowGroups[3]!.style.visibility).toBe("hidden");
+  // Only `bottom-cut` (2 rows: name + tick) is counted below, not `near-bottom-visible`.
+  expect(view.getAllByText("2 rows below")).toHaveLength(2);
+  expect(view.getAllByText("2 rows above")).toHaveLength(2);
+});

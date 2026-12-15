@@ -76,6 +76,22 @@ const padSpan = (from: number, to: number): readonly [number, number] => {
   return [from - extra, to + extra];
 };
 
+/**
+ * Ratio of post-transform viewport pixels (`getBoundingClientRect`) to local
+ * CSS pixels (`offsetWidth`/`offsetHeight`). Dialog enter animations such as
+ * `zoom-in-95` temporarily scale the modal, so rect deltas are divided by this
+ * ratio before writing SVG paths or comparing with unscaled layout metrics.
+ */
+function transformScale(el: HTMLElement, rect: DOMRect) {
+  return {
+    x: el.offsetWidth > 0 && rect.width > 0 ? rect.width / el.offsetWidth : 1,
+    y:
+      el.offsetHeight > 0 && rect.height > 0
+        ? rect.height / el.offsetHeight
+        : 1,
+  };
+}
+
 /** Everything the layout decides, measured from the drawn ticks and labels. */
 function measure(
   scroller: HTMLElement,
@@ -86,20 +102,21 @@ function measure(
   const column = (side: string) =>
     grid.querySelector<HTMLElement>(`[data-side="${side}"]`)!;
   const g = grid.getBoundingClientRect();
+  const scale = transformScale(grid, g);
   const nowBox = column("now").getBoundingClientRect();
   const afterBox = column("after").getBoundingClientRect();
-  const x0 = nowBox.left - g.left;
-  const x1 = nowBox.right - g.left;
-  const x2 = afterBox.left - g.left;
-  const x3 = afterBox.right - g.left;
+  const x0 = (nowBox.left - g.left) / scale.x;
+  const x1 = (nowBox.right - g.left) / scale.x;
+  const x2 = (afterBox.left - g.left) / scale.x;
+  const x3 = (afterBox.right - g.left) / scale.x;
   const span = (side: string, flow: number) => {
     const rects = [
       ...column(side).querySelectorAll<HTMLElement>(`[data-flow="${flow}"]`),
     ].map((tick) => tick.getBoundingClientRect());
     return rects.length
       ? ([
-          Math.min(...rects.map((r) => r.top)) - g.top - 0.5,
-          Math.max(...rects.map((r) => r.bottom)) - g.top + 0.5,
+          (Math.min(...rects.map((r) => r.top)) - g.top) / scale.y - 0.5,
+          (Math.max(...rects.map((r) => r.bottom)) - g.top) / scale.y + 0.5,
         ] as const)
       : null;
   };
@@ -121,8 +138,11 @@ function measure(
       }
     }
     return {
-      y: (r.top + r.bottom) / 2 - g.top,
-      x: side === "now" ? Math.min(x1 + 4, textRight - g.left + 8) : x2 - 6,
+      y: ((r.top + r.bottom) / 2 - g.top) / scale.y,
+      x:
+        side === "now"
+          ? Math.min(x1 + 4, (textRight - g.left) / scale.x + 8)
+          : x2 - 6,
     };
   };
   const ribbons: Ribbon[] = [];
@@ -173,14 +193,15 @@ function crop(scroller: HTMLElement, initial: boolean) {
     group.style.visibility = "";
   const height = scroller.clientHeight;
   if (grid.offsetHeight <= height + 1) return NO_NOTES;
+  const g = grid.getBoundingClientRect();
+  const scaleY = transformScale(grid, g).y;
   if (initial) {
-    const g = grid.getBoundingClientRect();
     const hot = [
       ...grid.querySelectorAll<HTMLElement>("[data-hot-row], [data-flow]"),
     ].map((row) => row.getBoundingClientRect());
     if (hot.length) {
-      const top = Math.min(...hot.map((r) => r.top)) - g.top;
-      const bottom = Math.max(...hot.map((r) => r.bottom)) - g.top;
+      const top = (Math.min(...hot.map((r) => r.top)) - g.top) / scaleY;
+      const bottom = (Math.max(...hot.map((r) => r.bottom)) - g.top) / scaleY;
       scroller.scrollTop =
         bottom - top > height - 80 ? top - 40 : (top + bottom) / 2 - height / 2;
     }
@@ -193,8 +214,8 @@ function crop(scroller: HTMLElement, initial: boolean) {
     const column = grid.querySelector<HTMLElement>(`[data-side="${side}"]`)!;
     for (const group of column.children as Iterable<HTMLElement>) {
       const r = group.getBoundingClientRect();
-      const above = scrolled && r.top < box.top + NOTE_PX;
-      const below = more && r.bottom > box.bottom - NOTE_PX;
+      const above = scrolled && (r.top - box.top) / scaleY < NOTE_PX;
+      const below = more && (box.bottom - r.bottom) / scaleY < NOTE_PX;
       if (!above && !below) continue;
       group.style.visibility = "hidden";
       const rows = group.querySelectorAll("[data-row]").length;
@@ -306,6 +327,8 @@ export function SuggestionMiniatures({
       first = false;
       setGeometry(next);
       setScrollTop(pane.scrollTop);
+      setWrapHeight(box.clientHeight);
+      setCardHeight(card.current?.offsetHeight ?? 0);
     };
     run();
     const onScroll = () => {
