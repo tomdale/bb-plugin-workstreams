@@ -215,4 +215,38 @@ describe("wakeEvent", () => {
       ),
     ).toBe("child-stalled");
   });
+
+  it("skips the snoozing turn outcome while setDuringTurn or turnSince holds", () => {
+    const completed = thread({ latestAttentionAt: AT + 50, work: "complete" });
+    expect(
+      wakeEvent(
+        {
+          ...facts,
+          snooze: { ...snooze, setDuringTurn: true },
+          thread: completed,
+        },
+        DEFAULT_WAKE_EVENTS,
+      ),
+    ).toBe(null);
+    expect(
+      wakeEvent(
+        {
+          ...facts,
+          snooze: { ...snooze, turnSince: AT + 50 },
+          thread: completed,
+        },
+        DEFAULT_WAKE_EVENTS,
+      ),
+    ).toBe(null);
+    expect(
+      wakeEvent(
+        {
+          ...facts,
+          snooze: { ...snooze, turnSince: AT + 50 },
+          thread: thread({ latestAttentionAt: AT + 51, work: "complete" }),
+        },
+        DEFAULT_WAKE_EVENTS,
+      ),
+    ).toBe("complete");
+  });
 });

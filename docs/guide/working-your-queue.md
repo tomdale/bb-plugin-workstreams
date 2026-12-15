@@ -203,6 +203,8 @@ condition fires.
 - **Snooze a whole workstream:** Click the alarm-clock button on a workstream's
   sidebar header (or in its Overview menu) to snooze every thread in that
   workstream at once, with a single **Undo** to wake them all.
+- **Run the CLI:** Use `bb workstreams thread snooze` and
+  `bb workstreams thread unsnooze` from a terminal, script, or agent shell.
 
 ### Time-only snoozes vs. event-waking snoozes
 

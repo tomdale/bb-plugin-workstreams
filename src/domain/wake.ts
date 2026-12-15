@@ -84,6 +84,9 @@ export const STALL_GRACE_MS = 5 * 60_000;
 /** BB's statuses for a turn underway, from queued to winding down. */
 const RUNNING = new Set(["pending", "starting", "active", "stopping"]);
 
+/** Whether a BB thread status represents an in-flight turn. */
+export const isRunningStatus = (status: string): boolean => RUNNING.has(status);
+
 /** The facts about one thread that wake rules read. */
 export type WakeThread = {
   readonly id: string;
@@ -224,8 +227,9 @@ export function wakeEvent(
 ): WakeEvent | null {
   const { snooze, thread: root, children, now } = facts;
   const since = snooze.at;
+  const turnSince = Math.max(since, snooze.turnSince ?? -Infinity);
   const raised = new Set<WakeEvent>();
-  const outcome = turnOutcome(root, since);
+  const outcome = snooze.setDuringTurn ? null : turnOutcome(root, turnSince);
   if (outcome) raised.add(outcome);
   if (began(facts.askingSince, since)) raised.add("needs-input");
   if (began(facts.childAskingSince, since)) raised.add("child-needs-input");

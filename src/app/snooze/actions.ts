@@ -61,7 +61,11 @@ export function snoozeThreads<T extends SnoozeTarget>(
   for (const thread of threads) {
     const snooze = previous?.(thread);
     const restore: SnoozeWhen | "wake" = snooze
-      ? { until: snooze.until, events: snooze.events === true }
+      ? {
+          until: snooze.until,
+          events: snooze.events === true,
+          ...(snooze.reason ? { reason: snooze.reason } : {}),
+        }
       : "wake";
     const key = JSON.stringify(restore);
     const entry = earlier.get(key) ?? { restore, group: [] };

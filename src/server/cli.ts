@@ -25,7 +25,13 @@ import {
 import { changeLines } from "../domain/suggestion-change.ts";
 import { isCurrent } from "../domain/analysis.ts";
 import { needsYou, workView } from "../domain/status.ts";
-import { isSnoozed, type ThreadSnooze } from "../domain/snooze.ts";
+import {
+  describeWake,
+  isSnoozed,
+  resolveSnoozeTarget,
+} from "../domain/snooze.ts";
+import { wakesOnEvents } from "../domain/wake.ts";
+import { formatSnoozeRecord, type SnoozeController } from "./snooze.ts";
 import type { Analyzer, StoredAnalysis } from "./analyzer.ts";
 import type { Organizer } from "./organizer.ts";
 import {
@@ -449,7 +455,7 @@ export function registerCli(
     arrangement,
     workstreamStore,
     currentPrefs,
-    snoozes,
+    snoozeControl,
     pendingQuestions,
     notify,
     chooseAutomatically,
@@ -475,8 +481,8 @@ export function registerCli(
     workstreamStore: WorkstreamStore;
     workstreamMigration?: WorkstreamMigration;
     currentPrefs?: () => Prefs;
-    /** Every thread's snooze, so snoozed threads leave groups and counts. */
-    snoozes?: () => Readonly<Record<string, ThreadSnooze>>;
+    /** Thread snooze read/write operations for `show`, `list`, and `thread` commands. */
+    snoozeControl: SnoozeController;
     /** Thread ids with an open durable question or PR approval card. */
     pendingQuestions?: () => readonly string[];
     notify?: () => void;
@@ -584,7 +590,7 @@ export function registerCli(
         needsYou: (thread) => needsYou(thread, work.get(thread.id)!),
         order: arrangement.load(),
         snoozedUntil: (thread) => {
-          const snooze = snoozes?.()[thread.id];
+          const snooze = snoozeControl.all()[thread.id];
           return isSnoozed(snooze, now) ? snooze!.until : undefined;
         },
       }),
@@ -1617,7 +1623,16 @@ export function registerCli(
             const sectionName = effectiveSectionId
               ? (service.sectionName(effectiveSectionId) ?? effectiveSectionId)
               : "Other";
-            const listedIn = thread.archived ? null : sectionName;
+            const now = Date.now();
+            const effectiveSnooze = thread.archived
+              ? null
+              : await snoozeControl.effective(thread.id, now);
+            const activeSnooze = effectiveSnooze?.snooze ?? null;
+            const listedIn = thread.archived
+              ? null
+              : activeSnooze
+                ? "Snoozed"
+                : sectionName;
             if (options.json) {
               return {
                 exitCode: 0,
@@ -1628,6 +1643,12 @@ export function registerCli(
                     archived: thread.archived,
                     sectionId: thread.sectionId,
                     listedIn,
+                    snooze: activeSnooze
+                      ? formatSnoozeRecord(activeSnooze, now)
+                      : null,
+                    ...(effectiveSnooze?.inheritedFrom
+                      ? { snoozeInheritedFrom: effectiveSnooze.inheritedFrom }
+                      : {}),
                     assignment,
                   },
                   null,
@@ -1638,10 +1659,203 @@ export function registerCli(
             const lines = [
               `Thread:          ${clip(thread.title)} (@thread:${thread.id})`,
               `Listed in:       ${listedIn ?? "not in sidebar (archived)"}`,
+              ...(activeSnooze
+                ? [
+                    `Snoozed:         ${describeWake(activeSnooze.until, now, wakesOnEvents(activeSnooze))}${effectiveSnooze?.inheritedFrom ? ` (via @thread:${effectiveSnooze.inheritedFrom})` : ""}${activeSnooze.reason ? ` (${activeSnooze.reason})` : ""}`,
+                  ]
+                : []),
               `Workstream:      ${assignment.label ?? "none"}`,
               ...workstreamSourceLines(assignment),
             ];
             return { exitCode: 0, stdout: lines.join("\n") };
+          },
+        }),
+        "thread snooze": cliCommand({
+          summary:
+            "Snooze a thread until a time, duration, preset, or the next wake event",
+          positionals: [
+            {
+              name: "thread",
+              description: "Thread ID (defaults to the current thread)",
+              required: false,
+            },
+          ],
+          options: {
+            until: {
+              type: "string",
+              description:
+                "Wake at an ISO date (YYYY-MM-DD, 9 AM local) or ISO datetime",
+            },
+            for: {
+              type: "string",
+              description:
+                "Wake after a relative duration (e.g. 30m, 2h, 3d, 1w, 1h30m)",
+            },
+            preset: {
+              type: "string",
+              description:
+                'Snooze preset label (e.g. default, "Tomorrow morning", "Next week", "1 hour", "On update") or ID',
+            },
+            "on-update": {
+              type: "boolean",
+              description:
+                "Snooze until the next enabled wake event with no wake time",
+            },
+            "wake-on-events": {
+              type: "boolean",
+              description: "Also wake early on enabled wake events",
+            },
+            "no-wake-on-events": {
+              type: "boolean",
+              description: "Ignore wake events until the wake time",
+            },
+            reason: {
+              type: "string",
+              description: "Optional short note explaining why it was snoozed",
+            },
+            json: { type: "boolean", description: "Print JSON" },
+          },
+          constraints: [
+            {
+              kind: "at-most-one",
+              options: ["until", "for", "preset", "on-update"],
+            },
+            {
+              kind: "at-most-one",
+              options: ["wake-on-events", "no-wake-on-events"],
+            },
+          ],
+          async run({ positionals, options }, ctx) {
+            const rawThread = positionals.thread ?? ctx.threadId;
+            if (!rawThread) {
+              throw new PluginCliError("No thread specified.", {
+                code: "no_thread",
+                hint: "Pass <thread> or run this command inside a BB thread.",
+              });
+            }
+            await service.reconcile();
+            const thread = await resolveThread(bb, service, rawThread);
+            if (thread.archived) {
+              throw new PluginCliError("Only active threads can be snoozed.", {
+                code: "thread_archived",
+                hint: "Unarchive the thread before snoozing it.",
+              });
+            }
+            const wakeOnEvents = options["wake-on-events"]
+              ? true
+              : options["no-wake-on-events"]
+                ? false
+                : undefined;
+            const now = Date.now();
+            const resolved = resolveSnoozeTarget(
+              {
+                until: options.until,
+                duration: options.for,
+                preset: options.preset,
+                onUpdate: options["on-update"],
+                wakeOnEvents,
+              },
+              snoozeControl.prefs(),
+              now,
+            );
+            if (!resolved.ok) {
+              throw new PluginCliError(resolved.message, {
+                code: "invalid_snooze",
+              });
+            }
+            const stored = await snoozeControl
+              .snooze({
+                threadIds: [thread.id],
+                until: resolved.until,
+                events: resolved.events,
+                reason: options.reason,
+                selfThreadId:
+                  ctx.threadId && ctx.threadId === thread.id
+                    ? ctx.threadId
+                    : undefined,
+              })
+              .catch((error: unknown) => {
+                throw new PluginCliError(
+                  error instanceof Error ? error.message : String(error),
+                  { code: "snooze_failed" },
+                );
+              });
+            const entry = stored[thread.id]!;
+            const formatted = formatSnoozeRecord(entry, now);
+            if (options.json) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(
+                  {
+                    threadId: thread.id,
+                    snoozed: true,
+                    preset: resolved.preset?.id ?? null,
+                    snooze: formatted,
+                  },
+                  null,
+                  2,
+                ),
+              };
+            }
+            return {
+              exitCode: 0,
+              stdout: `Snoozed @thread:${thread.id} ${formatted.wake}${formatted.reason ? ` (${formatted.reason})` : ""}.`,
+            };
+          },
+        }),
+        "thread unsnooze": cliCommand({
+          summary: "Wake a snoozed thread now",
+          positionals: [
+            {
+              name: "thread",
+              description: "Thread ID (defaults to the current thread)",
+              required: false,
+            },
+          ],
+          options: {
+            json: { type: "boolean", description: "Print JSON" },
+          },
+          async run({ positionals, options }, ctx) {
+            const rawThread = positionals.thread ?? ctx.threadId;
+            if (!rawThread) {
+              throw new PluginCliError("No thread specified.", {
+                code: "no_thread",
+                hint: "Pass <thread> or run this command inside a BB thread.",
+              });
+            }
+            await service.reconcile();
+            const thread = await resolveThread(bb, service, rawThread);
+            const woke = await snoozeControl.unsnooze([thread.id]);
+            if (woke.length === 0) {
+              const effective = await snoozeControl.effective(thread.id);
+              if (effective?.inheritedFrom) {
+                throw new PluginCliError(
+                  `@thread:${thread.id} is snoozed via parent @thread:${effective.inheritedFrom}; unsnooze @thread:${effective.inheritedFrom} instead.`,
+                  { code: "inherited_snooze" },
+                );
+              }
+            }
+            if (options.json) {
+              return {
+                exitCode: 0,
+                stdout: JSON.stringify(
+                  {
+                    threadId: thread.id,
+                    woke: woke.length > 0,
+                    snoozed: false,
+                  },
+                  null,
+                  2,
+                ),
+              };
+            }
+            return {
+              exitCode: 0,
+              stdout:
+                woke.length > 0
+                  ? `Woke @thread:${thread.id}.`
+                  : `@thread:${thread.id} is not snoozed.`,
+            };
           },
         }),
         "thread move": cliCommand({

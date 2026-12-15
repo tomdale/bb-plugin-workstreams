@@ -40,7 +40,11 @@ import {
   presentationIssueSchema,
 } from "../domain/postTurn/message.ts";
 import { fullNextActionSchema, recapSchema } from "../domain/recap.ts";
-import { snoozePrefsPatchSchema, snoozePrefsSchema } from "../domain/snooze.ts";
+import {
+  MAX_SNOOZE_REASON,
+  snoozePrefsPatchSchema,
+  snoozePrefsSchema,
+} from "../domain/snooze.ts";
 import {
   HEX_COLOR,
   SPINNER_COLORS,
@@ -355,6 +359,7 @@ const snoozeIds = z.array(z.string().min(1)).min(1).max(500);
 const snoozeSchema = z.object({
   until: z.number().nullable(),
   events: z.boolean().optional(),
+  reason: z.string().optional(),
   attentionAt: z.number(),
   at: z.number(),
   pr: z.string().nullable().optional(),
@@ -993,6 +998,8 @@ export const rpcContract = defineRpcContract({
       until: z.number().int().positive().nullable(),
       /** A timed snooze also ends at the first enabled wake event. */
       events: z.boolean().optional(),
+      /** Optional note explaining why the thread was snoozed. */
+      reason: z.string().max(MAX_SNOOZE_REASON).optional(),
     }),
     output: z.object({ snoozes: z.record(z.string(), snoozeSchema) }),
   },

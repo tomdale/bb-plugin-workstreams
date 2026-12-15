@@ -94,9 +94,10 @@ import { PR_APPROVAL_RENDERER_ID } from "./prApproval/contracts.ts";
 import { loadRecapPrefs, saveRecapPrefs } from "./recapPrefs.ts";
 import {
   ThreadSnoozes,
+  createSnoozeController,
   loadSnoozePrefs,
+  publicSnoozes,
   saveSnoozePrefs,
-  type StoredSnoozes,
 } from "./snooze.ts";
 import { isSnoozed, MAX_SNOOZE_MS } from "../domain/snooze.ts";
 import { wakesOnEvents, type WakeEvent } from "../domain/wake.ts";
@@ -249,6 +250,17 @@ export default async function plugin(bb: BbPluginApi) {
   };
   /** Whether any snooze waits on wake events, so turn ends are worth a look. */
   const awaitingEvents = () => Object.values(snoozes.all()).some(wakesOnEvents);
+  const snoozeControl = createSnoozeController({
+    db,
+    snoozes,
+    getThread: (threadId) => bb.sdk.threads.get({ threadId }).catch(() => null),
+    notify: () => notify(SNOOZES),
+    checkWakeEvents: () => {
+      void checkWakeEvents();
+    },
+    markUnread,
+    now: Date.now,
+  });
 
   // Set once the organizer exists; earlier triggers have nothing to start.
   let organizer: Organizer | null = null;
@@ -2260,6 +2272,7 @@ export default async function plugin(bb: BbPluginApi) {
       includeSelf: true,
       silent: thread.visibility === "hidden",
     });
+    waker?.onIdle(thread);
     if (awaitingEvents()) reconcileSoon();
     if (thread.visibility === "hidden") return;
     analyzer.onIdle(thread, lastAssistantText);
@@ -2370,7 +2383,7 @@ export default async function plugin(bb: BbPluginApi) {
     }),
     order: () => ({ order: loadOrder(db) }),
     snoozes: () => ({
-      snoozes: snoozes.all(),
+      snoozes: publicSnoozes(snoozes.all()),
       snoozePrefs: loadSnoozePrefs(db),
     }),
     tree: () => {
@@ -3091,43 +3104,15 @@ export default async function plugin(bb: BbPluginApi) {
         notify(SNOOZES);
         return { prefs };
       }),
-    snooze: ({ threadIds, until, events }) =>
-      userFacing(async () => {
-        const now = Date.now();
-        if (until !== null && until <= now)
-          throw new UserError("Pick a time in the future.");
-        if (until !== null && until > now + MAX_SNOOZE_MS)
-          throw new UserError("Pick a time in the next year.");
-        // A batch comes from a sidebar row, which can list a thread that was
-        // archived or deleted a moment ago; that one is left out.
-        const threads = await Promise.all(
-          [...new Set(threadIds)].map((threadId) =>
-            bb.sdk.threads.get({ threadId }).catch(() => null),
-          ),
-        );
-        const stored: StoredSnoozes = {};
-        for (const thread of threads)
-          if (thread && thread.archivedAt === null)
-            stored[thread.id] = {
-              until,
-              ...(until !== null && events ? { events: true } : {}),
-              attentionAt: thread.latestAttentionAt ?? thread.updatedAt,
-              at: now,
-            };
-        if (!Object.keys(stored).length)
-          throw new UserError("Only active threads can be snoozed.");
-        snoozes.set(stored);
-        notify(SNOOZES);
-        // Records each new snooze's pull request state right away, so a
-        // change soon after counts.
-        void checkWakeEvents();
-        return { snoozes: stored };
-      }),
-    unsnooze: async ({ threadIds }) => {
-      const woke = snoozes.clearAll(threadIds);
-      if (woke.length) notify(SNOOZES);
-      return { woke };
-    },
+    snooze: ({ threadIds, until, events, reason }) =>
+      userFacing(async () => ({
+        snoozes: publicSnoozes(
+          await snoozeControl.snooze({ threadIds, until, events, reason }),
+        ),
+      })),
+    unsnooze: async ({ threadIds }) => ({
+      woke: await snoozeControl.unsnooze(threadIds),
+    }),
     dismissUpNextProtection: async ({ threadId, revision }) => ({
       ok: upNextSignals.dismiss(threadId, revision),
     }),
@@ -3646,7 +3631,9 @@ export default async function plugin(bb: BbPluginApi) {
             ? {
                 until: snoozeRow.until,
                 label: snoozeRow.until === null ? "Indefinitely" : "Until time",
-                reason: snoozeRow.pr ? `PR ${snoozeRow.pr}` : null,
+                reason:
+                  snoozeRow.reason ??
+                  (snoozeRow.pr ? `PR ${snoozeRow.pr}` : null),
               }
             : null,
           pendingInteractions,
@@ -3847,7 +3834,7 @@ export default async function plugin(bb: BbPluginApi) {
     traces,
     workstreamStore,
     currentPrefs,
-    snoozes: () => snoozes.all(),
+    snoozeControl,
     pendingQuestions: () => questions.pendingThreadIds(),
     notify,
     chooseAutomatically,

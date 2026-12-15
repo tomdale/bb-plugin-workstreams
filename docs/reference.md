@@ -1875,10 +1875,12 @@ summary, and next steps.
 
 ## Snooze presets and wake behavior
 
-Threads can be snoozed from the sidebar hover button, the sidebar right-click
-menu, the thread header, or the command palette, and a whole workstream's
-threads at once from its sidebar header. Every snooze menu lists your presets in
-order, then **Custom…**; clicking a snooze button uses the default preset.
+You can snooze or wake threads from the sidebar hover button, the sidebar
+right-click menu, the thread header, the command palette, or the
+`bb workstreams thread snooze` and `unsnooze` CLI commands. Clicking the
+alarm-clock button on a workstream's sidebar header snoozes every thread in that
+workstream together. Every snooze menu lists your presets in order, then
+**Custom…**; clicking a snooze button uses the default preset.
 
 You keep between `1` and `6` presets in **Settings → Workstreams → Snooze**.
 Each preset has an optional label (an empty label names it by its **Wake**
@@ -1949,6 +1951,34 @@ send, or machine wait already there when you snooze never wakes it.
 - Snoozing the thread you have open opens the next thread in **Up Next** (the
   row after it, wrapping to the top) once the snooze lands, so the next thing to
   look at comes with it. Snoozing another thread leaves you where you are.
+
+### Snoozing from the CLI
+
+`bb workstreams thread snooze` and `bb workstreams thread unsnooze` manage
+snoozes from a terminal, script, or agent shell. Both commands accept any active
+thread (defaulting to the current thread when run inside BB) and snooze its
+subtree in the sidebar. `thread show` also reports a snooze inherited from an
+active snoozed parent, and `thread unsnooze` points to that parent when a child
+inherits a snooze.
+
+| Option                | Meaning                                                                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--until <date\|iso>` | ISO date (`YYYY-MM-DD`, waking at `9:00 AM` local time) or ISO datetime up to `366` days out. Defaults wake-on-events to off.                                          |
+| `--for <duration>`    | Relative span (`30m`, `2h`, `3d`, `1w`, `1h30m`, or words like `2 hours`) up to `366` days out. Defaults wake-on-events to on.                                         |
+| `--preset <label>`    | Configured preset label (`"Tomorrow morning"`, `"Next week"`, `"1 hour"`, `"On update"`), `"default"`, or preset ID. Uses the preset's rule and wake-on-events choice. |
+| `--on-update`         | Snooze with no wake time (`until: null`) until the next enabled wake event (**On update**).                                                                            |
+| `--wake-on-events`    | Override a timed snooze to also wake early on enabled wake events.                                                                                                     |
+| `--no-wake-on-events` | Ignore wake events until the wake time. Workstreams rejects this flag with `--on-update` or an **On update** preset.                                                   |
+| `--reason <text>`     | Optional short note (up to `200` characters). `thread show`, `--json` output, and debug feedback display it, while sidebar rows omit it.                               |
+
+Pass at most one of `--until`, `--for`, `--preset`, or `--on-update`; omitting
+all four applies the default preset.
+
+When a running thread snoozes itself through the CLI with wake-on-events
+enabled, Workstreams ignores that same turn's outcome (`complete`, `blocked`, or
+`needs-input`) so finishing the turn does not immediately wake the thread. Turn
+failures (`thread.failed`) and pending question cards still wake it, and any
+subsequent turn outcome wakes it normally.
 
 ---
 
@@ -2157,10 +2187,10 @@ become aliases of their destination. Explicit project defaults require separate
 review. A backup is exportable data, not an Undo that reinstates an invalid set
 of workstreams.
 
-### A thread's workstream
+### A thread's workstream and snooze
 
 ```sh
-# Inspect a thread's workstream, where it came from, and where the sidebar lists it, including a parent it follows
+# Inspect a thread's workstream, snooze state, provenance, and where the sidebar lists it
 bb workstreams thread show <thread-id> [--json]
 
 # Move a thread to a workstream yourself, or to No workstream with "none" (manual source; automatic changes leave it there)
@@ -2168,11 +2198,21 @@ bb workstreams thread move <thread-id> <workstream-name-or-id|none> [--json]
 
 # Let Workstreams choose the thread's workstream from its requests again, now and from then on
 bb workstreams thread automatic <thread-id> [--json]
+
+# Snooze an active thread (defaults to the current thread and your default snooze preset)
+bb workstreams thread snooze [<thread-id>] [--until <YYYY-MM-DD|iso> | --for <duration> | --preset <label-or-id> | --on-update] [--wake-on-events | --no-wake-on-events] [--reason "<text>"] [--json]
+
+# Wake a snoozed thread now (defaults to the current thread)
+bb workstreams thread unsnooze [<thread-id>] [--json]
 ```
 
 `thread show` and `thread move` also accept archived threads; moving an archived
 child thread updates its top-level parent's workstream. `thread automatic`
-accepts only open threads whose top-level parent is open.
+accepts only open threads whose top-level parent is open. `thread snooze`
+accepts active threads, interprets a bare `YYYY-MM-DD` date as `9:00 AM` local
+time, and accepts relative durations such as `30m`, `2h`, `3d`, `1w`, or `1h30m`
+up to `366` days out (see **Snoozing from the CLI** above for wake-on-events
+defaults).
 
 ### Todos (experimental)
 

@@ -107,12 +107,31 @@ export class SnoozeWaker {
 
   /** A thread's turn failed (BB's `thread.failed`). */
   onFailed(threadId: string): void {
-    this.failedAt.set(threadId, this.deps.now());
+    const now = this.deps.now();
+    this.failedAt.set(threadId, now);
+    const snooze = this.deps.snoozes.get(threadId);
+    if (snooze?.setDuringTurn) {
+      this.deps.snoozes.absorbCurrentTurn(threadId, snooze.at, now);
+    }
   }
 
   /** A thread started a turn, so any earlier failure is behind it. */
   onActive(threadId: string): void {
     this.failedAt.delete(threadId);
+  }
+
+  /**
+   * A thread's turn just ended: if that same turn set a wake-on-events snooze
+   * on itself, clear its turn suppression before the next wake check runs.
+   */
+  onIdle(thread: { id: string; latestAttentionAt?: number | null }): void {
+    const snooze = this.deps.snoozes.get(thread.id);
+    if (!snooze?.setDuringTurn) return;
+    this.deps.snoozes.absorbCurrentTurn(
+      thread.id,
+      snooze.at,
+      Math.max(snooze.at, thread.latestAttentionAt ?? this.deps.now()),
+    );
   }
 
   /**
@@ -262,10 +281,24 @@ export class SnoozeWaker {
     const woken = new Map<WakeEvent, SetSnooze[]>();
     for (const {
       id,
-      snooze,
+      snooze: rawSnooze,
       thread: snoozedThread,
       children: childThreads,
     } of eligible) {
+      const terminalForSnoozingTurn =
+        (snoozedThread.status === "idle" &&
+          snoozedThread.latestAttentionAt > rawSnooze.attentionAt) ||
+        (snoozedThread.status === "error" &&
+          (snoozedThread.latestAttentionAt > rawSnooze.attentionAt ||
+            (this.failedAt.get(id) ?? -Infinity) > rawSnooze.at));
+      const snooze =
+        rawSnooze.setDuringTurn && terminalForSnoozingTurn
+          ? (this.deps.snoozes.absorbCurrentTurn(
+              id,
+              rawSnooze.at,
+              Math.max(rawSnooze.at, snoozedThread.latestAttentionAt),
+            ) ?? rawSnooze)
+          : rawSnooze;
       const threadFacts = wakeThread(snoozedThread);
       const childFacts = childThreads.map(wakeThread);
       if (isStalled(threadFacts, childFacts, snooze.at)) {

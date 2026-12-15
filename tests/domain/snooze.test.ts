@@ -1,18 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SNOOZE_PREFS,
+  MAX_SNOOZE_MS,
   MAX_SNOOZE_PRESETS,
+  MAX_SNOOZE_REASON,
   applySnoozePrefsPatch,
   describeWake,
+  findSnoozePreset,
   isSnoozed,
+  parseSnoozeDuration,
   parseSnoozePrefs,
+  parseSnoozeUntil,
   presetWhen,
   presetLabel,
+  resolveSnoozeTarget,
   ruleLabel,
   shortWake,
   snoozeChoices,
   snoozePrefsPatchSchema,
   snoozeRuleSchema,
+  validateSnoozeReason,
   wakeTime,
   type SnoozeDay,
   type SnoozeRule,
@@ -310,5 +317,176 @@ describe("preferences", () => {
   it("labels rows compactly", () => {
     expect(shortWake(null, wednesday)).toBe("On update");
     expect(shortWake(at(2026, 10, 1, 9), wednesday)).toBe("Tomorrow");
+  });
+});
+
+describe("CLI and tool snooze parsing", () => {
+  it("parses relative durations including compound units and weeks", () => {
+    expect(parseSnoozeDuration("30m", wednesday)).toBe(at(2026, 9, 30, 14, 45));
+    expect(parseSnoozeDuration("2h", wednesday)).toBe(at(2026, 9, 30, 16, 15));
+    expect(parseSnoozeDuration("1h30m", wednesday)).toBe(
+      at(2026, 9, 30, 15, 45),
+    );
+    expect(parseSnoozeDuration("2 days", wednesday)).toBe(
+      at(2026, 10, 2, 14, 15),
+    );
+    expect(parseSnoozeDuration("1w", wednesday)).toBe(at(2026, 10, 7, 14, 15));
+    expect(parseSnoozeDuration("1 week, 2 hours", wednesday)).toBe(
+      at(2026, 10, 7, 16, 15),
+    );
+    expect(parseSnoozeDuration("", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("0m", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("-2h", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("1h 2h", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("soon", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("2constructor", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("1toString", wednesday)).toBeNull();
+    expect(parseSnoozeDuration("1valueOf", wednesday)).toBeNull();
+  });
+
+  it("parses ISO dates at 9 AM local time and rejects invalid calendar dates and DST gaps", () => {
+    expect(parseSnoozeUntil("2026-10-05")).toBe(at(2026, 10, 5, 9, 0));
+    expect(parseSnoozeUntil("2026-10-05T13:30")).toBe(at(2026, 10, 5, 13, 30));
+    expect(parseSnoozeUntil("2026-10-05 13:30:15")).toBe(
+      new Date(2026, 9, 5, 13, 30, 15).getTime(),
+    );
+    expect(parseSnoozeUntil("2026-10-05T16:00:00Z")).toBe(
+      Date.parse("2026-10-05T16:00:00Z"),
+    );
+    expect(parseSnoozeUntil("2026-02-30")).toBeNull();
+    expect(parseSnoozeUntil("2026-02-30T09:00:00Z")).toBeNull();
+    expect(parseSnoozeUntil("2026-10-05T25:00")).toBeNull();
+    expect(parseSnoozeUntil("next monday")).toBeNull();
+    // If the host timezone observes DST, a nonexistent spring-forward wall time is rejected.
+    const springGap = new Date(2027, 2, 14, 2, 30, 0, 0);
+    if (springGap.getHours() !== 2) {
+      expect(parseSnoozeUntil("2027-03-14T02:30")).toBeNull();
+    }
+  });
+
+  it("matches presets by default, id, or display label", () => {
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "default")?.id).toBe(
+      "tomorrow",
+    );
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "next-week")?.id).toBe(
+      "next-week",
+    );
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "Next week")?.id).toBe(
+      "next-week",
+    );
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "1 hour")?.id).toBe("1h");
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "On update")?.id).toBe(
+      "activity",
+    );
+    expect(findSnoozePreset(DEFAULT_SNOOZE_PREFS, "someday")).toBeNull();
+  });
+
+  it("resolves snooze targets with correct wake-on-events defaults and bounds", () => {
+    expect(resolveSnoozeTarget({}, DEFAULT_SNOOZE_PREFS, wednesday)).toEqual({
+      ok: true,
+      until: at(2026, 10, 1, 9, 0),
+      events: false,
+      preset: DEFAULT_SNOOZE_PREFS.presets[1],
+    });
+    expect(
+      resolveSnoozeTarget({ duration: "2h" }, DEFAULT_SNOOZE_PREFS, wednesday),
+    ).toEqual({
+      ok: true,
+      until: at(2026, 9, 30, 16, 15),
+      events: true,
+    });
+    expect(
+      resolveSnoozeTarget(
+        { duration: "2h", wakeOnEvents: false },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toEqual({
+      ok: true,
+      until: at(2026, 9, 30, 16, 15),
+      events: false,
+    });
+    expect(
+      resolveSnoozeTarget(
+        { until: "2026-10-05" },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toEqual({
+      ok: true,
+      until: at(2026, 10, 5, 9, 0),
+      events: false,
+    });
+    expect(
+      resolveSnoozeTarget(
+        { until: "2026-10-05", wakeOnEvents: true },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toEqual({
+      ok: true,
+      until: at(2026, 10, 5, 9, 0),
+      events: true,
+    });
+    expect(
+      resolveSnoozeTarget({ onUpdate: true }, DEFAULT_SNOOZE_PREFS, wednesday),
+    ).toEqual({
+      ok: true,
+      until: null,
+      events: true,
+    });
+    expect(
+      resolveSnoozeTarget(
+        { onUpdate: true, wakeOnEvents: false },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      resolveSnoozeTarget(
+        { preset: "activity", wakeOnEvents: false },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      resolveSnoozeTarget(
+        { duration: "2h", until: "2026-10-05" },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      resolveSnoozeTarget(
+        { until: "2026-09-29" },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toEqual({ ok: false, message: "Pick a time in the future." });
+    expect(
+      resolveSnoozeTarget(
+        { duration: `${Math.ceil(MAX_SNOOZE_MS / 86_400_000) + 1}d` },
+        DEFAULT_SNOOZE_PREFS,
+        wednesday,
+      ),
+    ).toEqual({ ok: false, message: "Pick a time in the next year." });
+  });
+
+  it("validates and trims optional snooze reasons", () => {
+    expect(validateSnoozeReason(undefined)).toEqual({
+      ok: true,
+      reason: undefined,
+    });
+    expect(validateSnoozeReason("   ")).toEqual({
+      ok: true,
+      reason: undefined,
+    });
+    expect(validateSnoozeReason("  Reviewer OOO  ")).toEqual({
+      ok: true,
+      reason: "Reviewer OOO",
+    });
+    expect(
+      validateSnoozeReason("x".repeat(MAX_SNOOZE_REASON + 1)),
+    ).toMatchObject({ ok: false });
   });
 });

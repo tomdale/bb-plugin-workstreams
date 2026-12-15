@@ -30,6 +30,8 @@ export type ThreadSnooze = {
    * `until: null`; absent means time only.
    */
   readonly events?: boolean;
+  /** Optional short note explaining why the thread was snoozed. */
+  readonly reason?: string;
   /** The thread's `latestAttentionAt` when it was snoozed. */
   readonly attentionAt: number;
   readonly at: number;
@@ -38,6 +40,16 @@ export type ThreadSnooze = {
    * change wakes it; null without a pull request, absent until first seen.
    */
   readonly pr?: string | null;
+  /**
+   * Set when a running thread snoozed itself with wake-on-events enabled, so
+   * finishing that same turn does not immediately wake the thread.
+   */
+  readonly setDuringTurn?: boolean;
+  /**
+   * Earliest `latestAttentionAt` after which a thread turn outcome can wake
+   * this snooze, set once `setDuringTurn` absorbs the snoozing turn.
+   */
+  readonly turnSince?: number;
 };
 
 /** When a snooze chosen from a menu or dialog ends. */
@@ -46,6 +58,8 @@ export type SnoozeWhen = {
   readonly until: number | null;
   /** Also wake at the first enabled wake event (always, when `until` is null). */
   readonly events: boolean;
+  /** Optional short note preserved when restoring an earlier snooze via Undo. */
+  readonly reason?: string;
 };
 
 const MINUTE_MS = 60 * 1000;
@@ -54,6 +68,9 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** The furthest out a snooze can wake; the server rejects anything later. */
 export const MAX_SNOOZE_MS = 366 * DAY_MS;
+
+/** Maximum length of an optional snooze reason note. */
+export const MAX_SNOOZE_REASON = 200;
 
 export const SNOOZE_UNITS = ["minutes", "hours", "days"] as const;
 export type SnoozeUnit = (typeof SNOOZE_UNITS)[number];
@@ -535,4 +552,326 @@ export function shortWake(until: number | null, now: number): string {
     month: "short",
     day: "numeric",
   });
+}
+
+const DURATION_UNITS = new Map<string, "minutes" | "hours" | "days" | "weeks">([
+  ["m", "minutes"],
+  ["min", "minutes"],
+  ["mins", "minutes"],
+  ["minute", "minutes"],
+  ["minutes", "minutes"],
+  ["h", "hours"],
+  ["hr", "hours"],
+  ["hrs", "hours"],
+  ["hour", "hours"],
+  ["hours", "hours"],
+  ["d", "days"],
+  ["day", "days"],
+  ["days", "days"],
+  ["w", "weeks"],
+  ["wk", "weeks"],
+  ["wks", "weeks"],
+  ["week", "weeks"],
+  ["weeks", "weeks"],
+]);
+
+/**
+ * Parses a relative snooze duration such as `"30m"`, `"2h"`, `"3d"`, `"1w"`,
+ * `"1h30m"`, or `"2 hours"` into a local wake timestamp. Day and week
+ * components advance calendar days (matching `wakeTime` across DST); hour and
+ * minute components add elapsed time. Returns null on invalid input.
+ */
+export function parseSnoozeDuration(raw: string, now: number): number | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  const partRe = /(\d+)\s*([a-z]+)/g;
+  let cursor = 0;
+  let days = 0;
+  let elapsedMs = 0;
+  const seen = new Set<string>();
+  for (const match of trimmed.matchAll(partRe)) {
+    const gap = trimmed.slice(cursor, match.index);
+    if (gap && !/^[\s,]+$/.test(gap)) return null;
+    const amount = Number(match[1]);
+    const unit = DURATION_UNITS.get(match[2]!);
+    if (!unit || !Number.isSafeInteger(amount) || amount <= 0) return null;
+    if (seen.has(unit)) return null;
+    seen.add(unit);
+    if (unit === "weeks") days += amount * 7;
+    else if (unit === "days") days += amount;
+    else if (unit === "hours") elapsedMs += amount * HOUR_MS;
+    else elapsedMs += amount * MINUTE_MS;
+    cursor = match.index + match[0].length;
+  }
+  if (seen.size === 0 || cursor !== trimmed.length) return null;
+  const date = new Date(now);
+  if (days > 0) date.setDate(date.getDate() + days);
+  const target = date.getTime() + elapsedMs;
+  return Number.isFinite(target) && target > now ? target : null;
+}
+
+function validCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+): Date | null {
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  )
+    return null;
+  const date = new Date(year, month - 1, day, hour, minute, second, 0);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day ||
+    date.getHours() !== hour ||
+    date.getMinutes() !== minute ||
+    date.getSeconds() !== second
+  )
+    return null;
+  return date;
+}
+
+function validUtcCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/**
+ * Parses an ISO 8601 date (`YYYY-MM-DD`, waking at 9:00 AM local time) or
+ * ISO datetime (local without offset, or with `Z` / `±HH:MM` offset) into
+ * epoch ms. Returns null when the input is malformed or not a real date.
+ */
+export function parseSnoozeUntil(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (dateOnly) {
+    const date = validCalendarDate(
+      Number(dateOnly[1]),
+      Number(dateOnly[2]),
+      Number(dateOnly[3]),
+      9,
+      0,
+      0,
+    );
+    return date ? date.getTime() : null;
+  }
+  const localDateTime =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (localDateTime) {
+    const date = validCalendarDate(
+      Number(localDateTime[1]),
+      Number(localDateTime[2]),
+      Number(localDateTime[3]),
+      Number(localDateTime[4]),
+      Number(localDateTime[5]),
+      localDateTime[6] ? Number(localDateTime[6]) : 0,
+    );
+    return date ? date.getTime() : null;
+  }
+  const zonedIso =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})$/i.exec(
+      trimmed,
+    );
+  if (!zonedIso) return null;
+  if (
+    !validUtcCalendarDate(
+      Number(zonedIso[1]),
+      Number(zonedIso[2]),
+      Number(zonedIso[3]),
+    )
+  )
+    return null;
+  const hour = Number(zonedIso[4]);
+  const minute = Number(zonedIso[5]);
+  const second = zonedIso[6] ? Number(zonedIso[6]) : 0;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const normalized = trimmed.includes(" ")
+    ? trimmed.replace(" ", "T")
+    : trimmed;
+  const parsed = Date.parse(normalized);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+const presetSlug = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-");
+
+/**
+ * Finds a configured snooze preset by `"default"`, ID, or display label
+ * (case-insensitive, allowing spaces or hyphens interchangeably).
+ */
+export function findSnoozePreset(
+  prefs: SnoozePrefs,
+  query: string,
+): SnoozePreset | null {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return null;
+  if (needle === "default") return defaultPreset(prefs);
+  const slug = presetSlug(needle);
+  return (
+    prefs.presets.find((preset) => preset.id.toLowerCase() === needle) ??
+    prefs.presets.find(
+      (preset) => presetLabel(preset).toLowerCase() === needle,
+    ) ??
+    prefs.presets.find(
+      (preset) =>
+        presetSlug(preset.id) === slug ||
+        presetSlug(presetLabel(preset)) === slug,
+    ) ??
+    null
+  );
+}
+
+export type SnoozeTargetInput = {
+  readonly until?: string;
+  readonly duration?: string;
+  readonly preset?: string;
+  readonly onUpdate?: boolean;
+  readonly wakeOnEvents?: boolean;
+};
+
+export type ResolvedSnoozeTarget =
+  | {
+      readonly ok: true;
+      readonly until: number | null;
+      readonly events: boolean;
+      readonly preset?: SnoozePreset;
+    }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Resolves a CLI snooze request into a validated wake time and
+ * wake-on-events choice. When no timing field is supplied, uses the user's
+ * default snooze preset.
+ */
+export function resolveSnoozeTarget(
+  input: SnoozeTargetInput,
+  prefs: SnoozePrefs,
+  now: number,
+): ResolvedSnoozeTarget {
+  const chosen = [
+    input.until !== undefined ? "until" : null,
+    input.duration !== undefined ? "duration" : null,
+    input.preset !== undefined ? "preset" : null,
+    input.onUpdate === true ? "onUpdate" : null,
+  ].filter((kind): kind is string => kind !== null);
+
+  if (chosen.length > 1) {
+    return {
+      ok: false,
+      message: "Choose at most one of until, duration, preset, or onUpdate.",
+    };
+  }
+
+  let until: number | null;
+  let defaultEvents: boolean;
+  let matchedPreset: SnoozePreset | undefined;
+
+  if (input.onUpdate === true) {
+    until = null;
+    defaultEvents = true;
+  } else if (input.duration !== undefined) {
+    const parsed = parseSnoozeDuration(input.duration, now);
+    if (parsed === null) {
+      return {
+        ok: false,
+        message: `Could not parse duration "${input.duration}". Use values like 30m, 2h, 3d, 1w, or 1h30m.`,
+      };
+    }
+    until = parsed;
+    defaultEvents = defaultWakeOnEvents("duration");
+  } else if (input.until !== undefined) {
+    const parsed = parseSnoozeUntil(input.until);
+    if (parsed === null) {
+      return {
+        ok: false,
+        message: `Could not parse until "${input.until}". Use an ISO date (YYYY-MM-DD) or ISO datetime (YYYY-MM-DDTHH:MM:SSZ).`,
+      };
+    }
+    until = parsed;
+    defaultEvents = defaultWakeOnEvents("date");
+  } else {
+    const preset =
+      input.preset !== undefined
+        ? findSnoozePreset(prefs, input.preset)
+        : defaultPreset(prefs);
+    if (!preset) {
+      const available = prefs.presets
+        .map((p) => `${p.id} (${presetLabel(p)})`)
+        .join(", ");
+      return {
+        ok: false,
+        message: `Unknown snooze preset "${input.preset}". Available presets: ${available}.`,
+      };
+    }
+    const when = presetWhen(preset, now);
+    until = when.until;
+    defaultEvents = when.events;
+    matchedPreset = preset;
+  }
+
+  if (until === null && input.wakeOnEvents === false) {
+    return {
+      ok: false,
+      message: "An On update snooze has no wake time and must wake on events.",
+    };
+  }
+
+  if (until !== null && until <= now) {
+    return { ok: false, message: "Pick a time in the future." };
+  }
+  if (until !== null && until > now + MAX_SNOOZE_MS) {
+    return { ok: false, message: "Pick a time in the next year." };
+  }
+
+  const events = until === null ? true : (input.wakeOnEvents ?? defaultEvents);
+  return {
+    ok: true,
+    until,
+    events,
+    ...(matchedPreset ? { preset: matchedPreset } : {}),
+  };
+}
+
+/** Validates and normalizes an optional snooze reason note. */
+export function validateSnoozeReason(
+  raw: string | undefined,
+):
+  | { readonly ok: true; readonly reason: string | undefined }
+  | { readonly ok: false; readonly message: string } {
+  if (raw === undefined) return { ok: true, reason: undefined };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, reason: undefined };
+  if (trimmed.length > MAX_SNOOZE_REASON) {
+    return {
+      ok: false,
+      message: `Snooze reason must be at most ${MAX_SNOOZE_REASON} characters.`,
+    };
+  }
+  return { ok: true, reason: trimmed };
 }

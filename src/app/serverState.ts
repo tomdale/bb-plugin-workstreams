@@ -338,6 +338,7 @@ class ServerStore {
         snoozes[thread.id] = {
           until: when.until,
           ...(when.until !== null && when.events ? { events: true } : {}),
+          ...(when.reason ? { reason: when.reason } : {}),
           attentionAt: thread.latestAttentionAt ?? Date.now(),
           at: Date.now(),
         };
@@ -350,6 +351,7 @@ class ServerStore {
           threadIds,
           until: when.until,
           events: when.events,
+          ...(when.reason ? { reason: when.reason } : {}),
         });
     } catch (cause) {
       this.mutationNeedsReconcile = true;
