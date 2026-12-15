@@ -1,8 +1,14 @@
 /**
  * Shared hover / focus popover for thread reference chips and sidebar thread
  * rows across enhanced responses, Recap cards, Activity, model call details,
- * and the Workstreams sidebar — mirroring `PullRequestPopover`'s banded
- * hovercard layout.
+ * and the Workstreams sidebar.
+ *
+ * Leads with the thread's status, age, full title, and current state prose
+ * (summary, open prompt, blocker + numbered unblock steps, or snooze schedule)
+ * without a header divider, lists linked pull requests one per row with titles
+ * and status cues, appends the Up Next ranking explanation on top-level Up
+ * Next rows, and anchors organizational context (workstream in its sidebar
+ * identity color + project) in a quiet footer rail.
  *
  * Uses `Popover.Anchor` (never `Popover.Trigger`) so clicking the anchored
  * element navigates directly to the thread without toggling the popover. The
@@ -15,6 +21,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
@@ -24,12 +31,14 @@ import * as Popover from "@radix-ui/react-popover";
 import { ThreadTitle, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { cn } from "@/lib/utils";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import {
   relativeAgeLabel,
   STATUS_LABEL,
   type ThreadStatus,
 } from "../../domain/presentation.ts";
+import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
 import { itemParts, plainText, type Recap } from "../../domain/recap.ts";
 import { isSnoozed, wakeSentence } from "../../domain/snooze.ts";
 import { upNextKind, workView } from "../../domain/status.ts";
@@ -40,6 +49,11 @@ import {
   type UpNextFactorStrength,
 } from "../../domain/upNextPriority.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
+import {
+  colorForWorkstream,
+  workstreamColorStyle,
+  type WorkstreamColor,
+} from "../../domain/workstreamColor.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { FixedClock, useClock } from "../clock.ts";
 import { useDebugUi } from "../debug/debug.ts";
@@ -61,11 +75,14 @@ import {
 import { knownRowDetail } from "../sidebar/presentation.ts";
 import { MentionText } from "../sidebar/MentionText.tsx";
 import { useSidebarThreadsSelector } from "../useStableSidebarThreads.ts";
-import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
+import { WorkstreamName } from "../WorkstreamName.tsx";
+import { PULL_REQUEST_ICON, WORKSTREAM_ICON } from "../workstream-icon.ts";
 import type { UnlistedThread } from "./unlistedThreads.ts";
 
 const OPEN_DELAY_MS = 160;
 const CLOSE_DELAY_MS = 140;
+const MAX_LINKED_PRS = 3;
+const MAX_UNBLOCK_STEPS = 3;
 
 const isMouse = (event: { pointerType: string }) =>
   event.pointerType === "mouse";
@@ -204,6 +221,7 @@ function summarizeThread(
   recap: Recap | null | undefined,
   pendingPrompt: string | undefined,
   title: string,
+  hasUnblockSteps: boolean,
 ): string | null {
   const candidates: (string | null | undefined)[] = [];
   if (thread && !thread.isArchived) {
@@ -212,10 +230,10 @@ function summarizeThread(
   }
   if (recap) {
     candidates.push(recap.headline);
-    if (recap.unblock && recap.unblock.length > 0)
-      candidates.push(itemParts(recap.unblock[0]!).text);
     if (recap.latest.length > 0)
       candidates.push(itemParts(recap.latest[0]!).text);
+    if (!hasUnblockSteps && recap.unblock && recap.unblock.length > 0)
+      candidates.push(itemParts(recap.unblock[0]!).text);
     if (recap.review.length > 0)
       candidates.push(itemParts(recap.review[0]!).text);
   }
@@ -226,6 +244,50 @@ function summarizeThread(
     if (cleaned) return cleaned;
   }
   return null;
+}
+
+/** Short status cue for a linked PR row inside the thread popover. */
+function threadPopoverPrCue(pr: TrackedPullRequest): string | null {
+  const cue = pullRequestCue(pr);
+  if (cue) return cue;
+  if (pr.status === "draft") return "Draft";
+  if (pr.status === "waiting") return "Waiting";
+  return null;
+}
+
+function WorkstreamFooterLabel({
+  name,
+  color,
+  prefixColor,
+}: {
+  name: string;
+  color: WorkstreamColor | null;
+  prefixColor?: WorkstreamColor;
+}) {
+  return (
+    <span
+      className="flex min-w-0 items-center gap-1.5"
+      style={color ? (workstreamColorStyle(color) as CSSProperties) : undefined}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "inline-flex shrink-0 items-center",
+          color ? "ws-workstream-name" : "text-muted-foreground",
+        )}
+      >
+        <Icon name={WORKSTREAM_ICON} className="size-3.5" />
+      </span>
+      <WorkstreamName
+        name={name}
+        accent={Boolean(color)}
+        muted={!color}
+        showSeparator
+        prefixColor={prefixColor}
+        className="min-w-0 text-[12px] font-medium leading-4"
+      />
+    </span>
+  );
 }
 
 /** Mounted only while the popover is open so closed triggers stay lightweight. */
@@ -297,14 +359,18 @@ export function ThreadPopoverBody({
     ),
   );
 
-  // Resolve full workstream path (Parent › Child) when available from the tree.
+  // Resolve full workstream path (Parent › Child) and its sidebar identity color.
   const workstreamId =
     (sectionId ? (tree?.groups?.[sectionId] ?? sectionId) : null) ??
     outsideRecord?.assignment.workstreamId ??
     null;
+  const workstreamNode =
+    workstreamId && tree?.workstreams
+      ? tree.workstreams.find((item) => item.id === workstreamId)
+      : undefined;
   const treeWorkstreamName =
-    workstreamId && tree?.workstreams?.some((item) => item.id === workstreamId)
-      ? workstreamPath(workstreamId, tree.workstreams)
+    workstreamNode && tree?.workstreams
+      ? workstreamPath(workstreamNode.id, tree.workstreams)
       : null;
   const workstreamName =
     providedWorkstreamName ??
@@ -313,6 +379,21 @@ export function ThreadPopoverBody({
     sectionName ??
     outsideRecord?.assignment.label ??
     null;
+  const colorKey = sectionId ?? workstreamId;
+  const workstreamColor: WorkstreamColor | null =
+    workstreamName && colorKey && tree
+      ? colorForWorkstream(colorKey, tree, workstreamNode?.id ?? workstreamId)
+      : workstreamName
+        ? (goalContext?.workstream?.color ?? null)
+        : null;
+  const prefixColor: WorkstreamColor | undefined =
+    workstreamNode?.parentId && tree
+      ? colorForWorkstream(
+          workstreamNode.parentId,
+          tree,
+          workstreamNode.parentId,
+        )
+      : undefined;
 
   const categoryName =
     workstreamId && tree?.categories?.[workstreamId]
@@ -339,19 +420,15 @@ export function ThreadPopoverBody({
 
   const effectiveTone: ThreadChipTone = snoozeWake ? "muted" : tone;
   const effectiveStatusLabel = snoozeWake ? "Snoozed" : statusLabel;
+  const snoozeReason = snoozeWake ? snooze?.reason?.trim() || null : null;
 
-  const headerLabel = workstreamName ?? projectName ?? "Thread";
-  const secondaryLeft =
-    workstreamName && projectName
-      ? projectName
-      : categoryName
-        ? categoryName
-        : !thread && !workstreamName && !projectName
-          ? threadId
-          : null;
-  const categoryShownInMeta =
-    secondaryLeft !== null && secondaryLeft === categoryName;
-  const hasMeta = Boolean(secondaryLeft || age);
+  const rawUnblockSteps =
+    effectiveTone === "blocked" && !isArchived && recap?.unblock
+      ? recap.unblock
+          .map((item) => plainText(itemParts(item).text).trim())
+          .filter(Boolean)
+          .slice(0, MAX_UNBLOCK_STEPS)
+      : [];
 
   const summary = summarizeThread(
     thread,
@@ -359,142 +436,221 @@ export function ThreadPopoverBody({
     recap,
     pendingPrompt,
     title,
+    rawUnblockSteps.length > 0,
   );
+  const unblockSteps =
+    rawUnblockSteps.length === 1 && rawUnblockSteps[0] === summary
+      ? []
+      : rawUnblockSteps;
   const distinctGoal = cleanDistinct(analysis?.goal, title, summary);
   const reviewCount = !isArchived && recap ? recap.review.length : 0;
 
-  const detailRows: { label: string; value: string }[] = [];
-  if (categoryName && !categoryShownInMeta) {
-    detailRows.push({ label: "Category", value: categoryName });
-  }
-  if (hasDraft) {
-    detailRows.push({ label: "Draft", value: "Unsent message" });
-  }
-  if (reviewCount > 0) {
-    detailRows.push({
-      label: "Review",
-      value: `${reviewCount} ${reviewCount === 1 ? "step" : "steps"}`,
-    });
-  }
+  const hasBodyDetail =
+    Boolean(summary) ||
+    Boolean(distinctGoal) ||
+    unblockSteps.length > 0 ||
+    Boolean(snoozeWake) ||
+    hasDraft ||
+    Boolean(categoryName) ||
+    reviewCount > 0;
+  const hasLowerBands =
+    linkedPrs.length > 0 || Boolean(showUpNextReason && thread);
 
-  const hasSecondary =
-    Boolean(summary) || Boolean(distinctGoal) || detailRows.length > 0;
-  const snoozeReason = snoozeWake ? snooze?.reason?.trim() || null : null;
+  // On a sparse thread with no status label or secondary detail, place the
+  // workstream context on line 1 beside the age instead of adding a footer.
+  const inlineSparseContext =
+    !effectiveStatusLabel && !hasBodyDetail && !hasLowerBands;
+
+  const visiblePrs = linkedPrs.slice(0, MAX_LINKED_PRS);
+  const extraPrs = linkedPrs.length - visiblePrs.length;
+
+  const footerFallbackId =
+    !thread && !workstreamName && !projectName ? threadId : null;
+  const showFooter =
+    !inlineSparseContext &&
+    Boolean(workstreamName || projectName || footerFallbackId);
+
+  const hasTopLine = inlineSparseContext
+    ? Boolean(workstreamName || projectName || age)
+    : Boolean(effectiveStatusLabel || age);
 
   return (
     <div className="ws-thread-toned" data-tone={effectiveTone}>
-      <div className="px-3.5 pb-2.5 pt-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-            <span className="ws-thread-chip-icon shrink-0" aria-hidden="true">
-              <Icon
-                name={isArchived ? "Archive" : "UserRound"}
-                className="size-3.5"
-              />
-            </span>
-            <span className="min-w-0 truncate">{headerLabel}</span>
+      <div className="px-3.5 py-3">
+        {hasTopLine ? (
+          <div className="flex items-center justify-between gap-3">
+            {inlineSparseContext ? (
+              workstreamName ? (
+                <WorkstreamFooterLabel
+                  name={workstreamName}
+                  color={workstreamColor}
+                  prefixColor={prefixColor}
+                />
+              ) : (
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {projectName ?? "Thread"}
+                </span>
+              )
+            ) : effectiveStatusLabel ? (
+              <span className="ws-thread-pop-status shrink-0 font-medium">
+                {effectiveStatusLabel}
+              </span>
+            ) : (
+              <span />
+            )}
+            {age ? (
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {age}
+              </span>
+            ) : null}
           </div>
-          {effectiveStatusLabel ? (
-            <span className="ws-thread-pop-status shrink-0 font-medium">
-              {effectiveStatusLabel}
-            </span>
-          ) : null}
-        </div>
+        ) : null}
 
-        <p className="ws-pr-popover-title m-0 mt-1.5 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]">
+        <p
+          className={cn(
+            "ws-pr-popover-title m-0 line-clamp-3 font-semibold text-foreground [overflow-wrap:anywhere] [text-wrap:balance]",
+            hasTopLine && "mt-1",
+          )}
+        >
           {thread ? <ThreadTitle threadId={threadId} /> : title}
         </p>
 
         {snoozeWake ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1.5 text-muted-foreground">
+          <p className="ws-pr-popover-wrap m-0 mt-1.5 font-medium text-foreground">
             {snoozeWake}
           </p>
         ) : null}
 
         {snoozeReason ? (
-          <p className="ws-pr-popover-wrap m-0 mt-1 text-foreground">
+          <p className="ws-pr-popover-wrap m-0 mt-1 text-muted-foreground">
             {snoozeReason}
           </p>
         ) : null}
 
-        {hasMeta ? (
-          <div className="mt-2 flex items-center justify-between gap-3 text-muted-foreground">
-            <span className="min-w-0 truncate">{secondaryLeft ?? ""}</span>
-            {age ? <span className="shrink-0 tabular-nums">{age}</span> : null}
+        {summary && summary !== snoozeReason ? (
+          <p
+            className={cn(
+              "ws-pr-popover-wrap m-0 mt-1.5 line-clamp-4 [overflow-wrap:anywhere] [text-wrap:pretty]",
+              snoozeWake ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
+            <MentionText text={summary} />
+          </p>
+        ) : null}
+
+        {unblockSteps.length > 0 ? (
+          <>
+            <p className="m-0 mt-2 font-medium text-foreground">Needs you to</p>
+            <ol className="ws-thread-pop-steps" data-ws-unblock-steps="">
+              {unblockSteps.map((step, index) => (
+                <li key={index}>
+                  <span className="ws-thread-pop-step-num" aria-hidden="true">
+                    {index + 1}.
+                  </span>
+                  <span className="min-w-0 text-foreground [overflow-wrap:anywhere]">
+                    <MentionText text={step} />
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+
+        {distinctGoal ? (
+          <p className="ws-pr-popover-wrap m-0 mt-1.5 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
+            <span className="mr-1 font-medium text-foreground">Goal</span>
+            <MentionText text={distinctGoal} />
+          </p>
+        ) : null}
+
+        {categoryName ? (
+          <p className="m-0 mt-1.5 truncate text-muted-foreground">
+            <span className="mr-1 font-medium text-foreground">Category</span>
+            {categoryName}
+          </p>
+        ) : null}
+
+        {reviewCount > 0 ? (
+          <p className="m-0 mt-1.5 tabular-nums text-muted-foreground">
+            <span className="mr-1 font-medium text-foreground">Review</span>
+            {reviewCount} {reviewCount === 1 ? "step" : "steps"}
+          </p>
+        ) : null}
+
+        {hasDraft ? (
+          <div className="mt-2 flex items-center gap-1.5 text-muted-foreground">
+            <Icon name="Edit" aria-hidden className="size-3 shrink-0" />
+            <span>Unsent draft</span>
           </div>
         ) : null}
       </div>
 
-      {hasSecondary ? (
-        <div className="ws-pr-popover-section flex flex-col gap-2 px-3.5 py-2.5">
-          {summary ? (
-            <p className="ws-pr-popover-wrap m-0 line-clamp-4 text-muted-foreground [overflow-wrap:anywhere]">
-              <MentionText text={summary} />
-            </p>
-          ) : null}
-
-          {distinctGoal ? (
-            <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-foreground">Goal</span>
-              <p className="ws-pr-popover-wrap m-0 line-clamp-2 text-muted-foreground [overflow-wrap:anywhere]">
-                <MentionText text={distinctGoal} />
-              </p>
-            </div>
-          ) : null}
-
-          {detailRows.length > 0 ? (
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {detailRows.map((row) => (
-                <li
-                  key={row.label}
-                  className="flex min-w-0 items-baseline justify-between gap-3"
-                >
-                  <span className="shrink-0 text-muted-foreground">
-                    {row.label}
-                  </span>
-                  <span className="min-w-0 truncate text-right text-foreground">
-                    {row.value}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
-
-      {linkedPrs.length > 0 ? (
-        <div className="ws-pr-popover-section flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3.5 py-2 text-muted-foreground">
-          <span>
-            {linkedPrs.length === 1 ? "Pull request" : "Pull requests"}
-          </span>
-          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-            {linkedPrs.map((item) => {
-              const cue = linkedPrs.length === 1 ? pullRequestCue(item) : null;
-              return (
-                <span
-                  key={item.id}
-                  data-tone={pullRequestTone(item)}
-                  className="ws-pr-toned inline-flex items-center gap-1 tabular-nums"
-                >
-                  <span className="ws-row-pr-icon" aria-hidden="true">
-                    <Icon
-                      name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
-                      className="size-3"
-                    />
-                  </span>
-                  <span className="text-foreground">#{item.number}</span>
-                  {cue ? (
-                    <span className="ws-pr-pop-status font-medium">{cue}</span>
-                  ) : null}
+      {visiblePrs.length > 0 ? (
+        <div
+          className="ws-pr-popover-section ws-thread-pop-prs px-3.5 py-2"
+          data-ws-linked-prs=""
+        >
+          {visiblePrs.map((item) => {
+            const cue = threadPopoverPrCue(item);
+            const prTitle = item.title.trim() || item.repository;
+            return (
+              <div
+                key={item.id}
+                data-tone={pullRequestTone(item)}
+                className="ws-pr-toned ws-thread-pop-pr"
+              >
+                <span className="ws-row-pr-icon" aria-hidden="true">
+                  <Icon
+                    name={PULL_REQUEST_ICON[pullRequestShape(item.status)]}
+                    className="size-3.5"
+                  />
                 </span>
-              );
-            })}
-          </div>
+                <span className="font-medium tabular-nums text-foreground">
+                  #{item.number}
+                </span>
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {prTitle}
+                </span>
+                <span className="ws-pr-pop-status justify-self-end pl-1.5 font-medium whitespace-nowrap">
+                  {cue ?? ""}
+                </span>
+              </div>
+            );
+          })}
+          {extraPrs > 0 ? (
+            <span className="ws-thread-pop-pr-more">
+              +{extraPrs} more pull {extraPrs === 1 ? "request" : "requests"}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
       {showUpNextReason && thread ? (
         <ThreadUpNextReasonSection thread={thread} />
+      ) : null}
+
+      {showFooter ? (
+        <div
+          className="ws-pr-popover-section flex items-center justify-between gap-3 px-3.5 py-2"
+          data-ws-thread-popover-footer=""
+        >
+          {workstreamName ? (
+            <WorkstreamFooterLabel
+              name={workstreamName}
+              color={workstreamColor}
+              prefixColor={prefixColor}
+            />
+          ) : (
+            <span className="min-w-0 truncate text-muted-foreground">
+              {projectName ?? footerFallbackId}
+            </span>
+          )}
+          {workstreamName && projectName ? (
+            <span className="max-w-[45%] shrink-0 truncate text-muted-foreground">
+              {projectName}
+            </span>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

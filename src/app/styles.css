@@ -1268,6 +1268,40 @@ button.ws-thread-chip:focus-visible {
 .ws-thread-pop-status {
   color: var(--ws-thread-tone);
 }
+.ws-thread-pop-steps {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-thread-pop-steps > li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: baseline;
+  line-height: 1.125rem;
+}
+.ws-thread-pop-step-num {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+/* Linked pull requests inside a thread hover popover: one row per PR sharing
+   columns so numbers, truncated titles, and right-aligned cues line up. */
+.ws-thread-pop-prs {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  column-gap: 6px;
+  row-gap: 5px;
+  align-items: center;
+}
+.ws-thread-pop-pr {
+  display: contents;
+}
+.ws-thread-pop-pr-more {
+  grid-column: 1 / -1;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
 @media (pointer: coarse) {
   .ws-thread-chip {
     padding: 2px 8px 2px 6px;

@@ -641,4 +641,144 @@ describe("sidebar thread row hover detail popover", () => {
 
     slot.lifecycle.unmount();
   });
+
+  it("renders numbered unblock steps on Blocked rows, one-PR-per-row titles with Draft cues and overflow count, and workstream in the footer", async () => {
+    const slot = await mount(
+      [
+        sidebarThread("b1", {
+          sectionId: "sec_a",
+          title: "Shipping docs preview deploys",
+          latestAttentionAt: NOW - 2 * 60 * MIN,
+          isUnread: true,
+        }),
+        sidebarThread("sparse", {
+          sectionId: "sec_a",
+          title: "Planning the next release",
+          latestAttentionAt: NOW - 24 * 60 * MIN,
+        }),
+      ],
+      {
+        activeThreadId: null,
+        settings: { showRecent: false, showUpNext: false },
+        sections: [section("sec_a", "bb Plugins")],
+        tree: {
+          workstreams: [workstream("ws_plugins", "bb Plugins", null)],
+          groups: { sec_a: "ws_plugins" },
+        },
+        recaps: {
+          b1: {
+            id: "rec_b1",
+            turnId: "turn_1",
+            at: NOW - 2 * 60 * MIN,
+            state: "blocked",
+            headline: "Preview deploys fail because the Vercel token expired",
+            latest: [],
+            unblock: [
+              "Create a new token in Vercel team settings",
+              "Save it as VERCEL_TOKEN in repository secrets",
+            ],
+            review: [],
+            links: [],
+          },
+        },
+        rpc: {
+          pullRequests: () => ({
+            items: [
+              trackedPullRequest({
+                id: "pr_1",
+                number: 101,
+                title: "Deploy docs previews from CI",
+                status: "ready",
+                links: [link("b1", { position: 0 })],
+              }),
+              trackedPullRequest({
+                id: "pr_2",
+                number: 102,
+                title: "Emit attribution events for agent PRs",
+                status: "draft",
+                links: [link("b1", { position: 1 })],
+              }),
+              trackedPullRequest({
+                id: "pr_3",
+                number: 103,
+                title: "Retry expired preview tokens",
+                status: "running",
+                links: [link("b1", { position: 2 })],
+              }),
+              trackedPullRequest({
+                id: "pr_4",
+                number: 104,
+                title: "Fourth linked PR past cap",
+                status: "merged",
+                links: [link("b1", { position: 3 })],
+              }),
+            ],
+          }),
+        },
+      },
+    );
+
+    const region = await slot.findByRole("region", { name: "bb Plugins" });
+    const blockedRow = rowOf(region, "b1");
+    const sparseRow = rowOf(region, "sparse");
+
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(NOW);
+
+    // Blocked thread: numbered "Needs you to" unblock steps, PR titles + Draft cue + overflow, workstream in footer.
+    fireEvent.pointerEnter(blockedRow, {
+      pointerType: "mouse",
+      clientX: 40,
+      clientY: 20,
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(ROW_POPOVER_SETTLE_MS));
+
+    const blockedCard = threadPopover()!;
+    expect(blockedCard).not.toBeNull();
+    expect(blockedCard.textContent).toContain("Blocked");
+    expect(blockedCard.textContent).toContain("Needs you to");
+    const steps = blockedCard.querySelector("[data-ws-unblock-steps]")!;
+    expect(steps.querySelectorAll("li")).toHaveLength(2);
+    expect(steps.textContent).toContain(
+      "Create a new token in Vercel team settings",
+    );
+    expect(steps.textContent).toContain(
+      "Save it as VERCEL_TOKEN in repository secrets",
+    );
+
+    const prs = blockedCard.querySelector("[data-ws-linked-prs]")!;
+    expect(prs.textContent).toContain("#101");
+    expect(prs.textContent).toContain("Deploy docs previews from CI");
+    expect(prs.textContent).toContain("Ready");
+    expect(prs.textContent).toContain("#102");
+    expect(prs.textContent).toContain("Emit attribution events for agent PRs");
+    expect(prs.textContent).toContain("Draft");
+    expect(prs.textContent).toContain("#103");
+    expect(prs.textContent).toContain("Running");
+    expect(prs.textContent).not.toContain("#104");
+    expect(prs.textContent).toContain("+1 more pull request");
+
+    const footer = blockedCard.querySelector(
+      "[data-ws-thread-popover-footer]",
+    )!;
+    expect(footer).not.toBeNull();
+    expect(footer.textContent).toContain("bb Plugins");
+
+    // Sparse thread with no status or detail moves workstream to line 1 and omits the footer.
+    fireEvent.pointerEnter(sparseRow, {
+      pointerType: "mouse",
+      clientX: 40,
+      clientY: 50,
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(ROW_POPOVER_SETTLE_MS));
+    const sparseCard = threadPopover()!;
+    expect(sparseCard).not.toBeNull();
+    expect(sparseCard.textContent).toContain("bb Plugins");
+    expect(sparseCard.textContent).toContain("Planning the next release");
+    expect(
+      sparseCard.querySelector("[data-ws-thread-popover-footer]"),
+    ).toBeNull();
+
+    slot.lifecycle.unmount();
+  });
 });
