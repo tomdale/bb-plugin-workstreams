@@ -101,8 +101,8 @@ function buildInstruction(
     return "Changes requested. Do not publish yet. Revise the pull request(s) based on the user's feedback (and any edits included in pullRequests) and call RequestPullRequestApproval again.";
   }
   const followUp = watchByDefault
-    ? "Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest."
-    : "Track each opened PR with `bb workstreams pr track <url> --role author`.";
+    ? "Track each PR with `bb workstreams pr track <url> --role author` and arm WatchPullRequest (checks_failed, checks_settled, merge_conflicts, review_submitted, new_comments, state_changed)."
+    : "Track each PR with `bb workstreams pr track <url> --role author`.";
   if (edited) {
     return `Approved with user edits. Publish directly using the exact updated title, body, draft setting, repository, and branches returned in pullRequests — do not ask for approval again unless you change them further. ${followUp}`;
   }
@@ -276,8 +276,8 @@ export function formatDeliveredPrApprovalMessage(
   ];
   const prs = result.pullRequests;
   const followUp = watchByDefault
-    ? "Track each opened PR with `bb workstreams pr track <url> --role author` and watch it by default with WatchPullRequest."
-    : "Track each opened PR with `bb workstreams pr track <url> --role author`.";
+    ? "Track (`bb workstreams pr track <url> --role author`) and arm WatchPullRequest (including checks_failed)."
+    : "Track (`bb workstreams pr track <url> --role author`).";
 
   if (result.decision === "changes_requested") {
     lines.push("Changes requested — do not publish yet.");

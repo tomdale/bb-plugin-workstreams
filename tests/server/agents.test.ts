@@ -178,7 +178,11 @@ describe("configure", () => {
     expect(delivered(task)).toContain(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS);
     expect(delivered(task)).toContain(WATCH_PULL_REQUEST_INSTRUCTIONS);
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "opens or submits a review on by default",
+      "creates, contributes to",
+    );
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain("checks_failed");
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
+      "For a review without approval (COMMENT or REQUEST_CHANGES), always watch re_review_needed and state_changed",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
       "for APPROVE, watch only re_review_needed with archiveOnClose: true and archiveOnTimeout: true",
@@ -186,18 +190,25 @@ describe("configure", () => {
     expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toContain(
       "re_review_needed only with archiveOnClose: true and archiveOnTimeout: true for APPROVE",
     );
+    expect(PR_APPROVAL_INSTRUCTIONS).toContain("WatchPullRequest");
+    expect(REVIEW_TRIAGE_INSTRUCTIONS).toContain("WatchPullRequest");
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "re-arm after each wake",
+      "Re-arm after each wake",
     );
     expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
-      "Leave PRs this thread only reads",
+      "Leave unrelated PRs you only read",
     );
+    expect(WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS).toContain(
+      "offer to watch it in Next",
+    );
+    expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(/Check CI/);
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
       /do not reopen a fresh review card/i,
     );
     expect(WATCH_PULL_REQUEST_INSTRUCTIONS).toMatch(
       /resolve addressed review threads/i,
     );
+    expect(RECAP_INSTRUCTIONS).toContain("WatchPullRequest");
     const kid = await resolve(w, { id: "kid", parentThreadId: "task" });
     expect(delivered(kid)).toEqual(delivered(task));
     expect(kid.tools.map((tool) => tool.name)).toEqual(

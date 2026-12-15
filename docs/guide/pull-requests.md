@@ -194,8 +194,8 @@ the agent once when a real event occurs.
 With **Settings → Workstreams → GitHub → Watch opened and reviewed pull
 requests** enabled (default), agents automatically subscribe to:
 
-- **Opened PRs:** `checks_settled`, `merge_conflicts`, `review_submitted`,
-  `new_comments`, and `state_changed`.
+- **Created or contributed PRs:** `checks_failed`, `checks_settled`,
+  `merge_conflicts`, `review_submitted`, `new_comments`, and `state_changed`.
 - **Reviewed PRs (`COMMENT` / `REQUEST_CHANGES`):** `re_review_needed` and
   `state_changed`, re-arming after each wake until the PR merges or closes.
 - **Approved PRs (`APPROVE`):** `re_review_needed` only, with

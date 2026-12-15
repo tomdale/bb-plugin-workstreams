@@ -45,6 +45,7 @@ function buildConfirmInstruction(
   counts: ReviewTriageCounts,
   hasGithub: boolean,
   hostname?: string,
+  watchByDefault = true,
 ): string {
   const parts: string[] = [];
   if (hasGithub && hostname) {
@@ -67,6 +68,11 @@ function buildConfirmInstruction(
       `Take no action on the ${counts.skip === 1 ? "item" : `${counts.skip} items`} marked "skip".`,
     );
   }
+  if (watchByDefault && session.pullRequest && (hasGithub || counts.fix > 0)) {
+    parts.push(
+      "After pushing fixes or posting replies on the open PR, ensure WatchPullRequest is armed (checks_failed, checks_settled, merge_conflicts, review_submitted, new_comments, state_changed).",
+    );
+  }
   if (parts.length === 0) {
     return "No changes or GitHub calls were approved. Take no action.";
   }
@@ -76,6 +82,7 @@ function buildConfirmInstruction(
 export function buildReviewTriageToolResult(
   session: ReviewTriageSession,
   response: ReviewTriageResponse | "dismissed" | "cancelled",
+  watchByDefault = true,
 ): ReviewTriageToolResult {
   const outcome = typeof response === "string" ? response : response.outcome;
   const counts = emptyCounts();
@@ -209,6 +216,7 @@ export function buildReviewTriageToolResult(
             counts,
             Boolean(github),
             github?.hostname,
+            watchByDefault,
           ),
   };
 }
@@ -257,6 +265,7 @@ export function formatDeliveredReviewTriageMessage(
   id: string,
   session: ReviewTriageSession,
   result: ReviewTriageToolResult,
+  watchByDefault = true,
 ): string {
   const lines: string[] = [deliveredCardHeader("RequestReviewTriage", id), ""];
   const prSuffix = session.pullRequest
@@ -385,6 +394,15 @@ export function formatDeliveredReviewTriageMessage(
   if (result.counts.skip > 0) {
     steps.push(
       `Take no action on the ${result.counts.skip === 1 ? "item" : `${result.counts.skip} items`} marked \`skip\`.`,
+    );
+  }
+  if (
+    watchByDefault &&
+    session.pullRequest &&
+    (Boolean(result.github) || result.counts.fix > 0)
+  ) {
+    steps.push(
+      "After pushing fixes or posting replies on the open PR, ensure `WatchPullRequest` is armed (`checks_failed`, `checks_settled`, `merge_conflicts`, `review_submitted`, `new_comments`, `state_changed`).",
     );
   }
 

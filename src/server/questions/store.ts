@@ -1406,14 +1406,21 @@ export class QuestionStore {
       attachments: readonly ReadableAttachment[];
     }>;
     if (isReviewTriagePayload(payload)) {
+      const watchByDefault = loadPrefs(this.db).pullRequests.watchByDefault;
       const { session, response, result } = parseReviewTriageAnswer(
         this.triages,
         threadId,
         payload,
         value,
+        watchByDefault,
       );
       deliver = async () => ({
-        text: formatDeliveredReviewTriageMessage(id, session, result),
+        text: formatDeliveredReviewTriageMessage(
+          id,
+          session,
+          result,
+          watchByDefault,
+        ),
         result,
         reviewHistory: reviewTriageResultRecord(result, session),
         attachments: [],

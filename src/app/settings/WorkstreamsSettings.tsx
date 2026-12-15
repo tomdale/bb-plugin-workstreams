@@ -1188,7 +1188,7 @@ function FilteredSettingsView({
             label="Watch opened and reviewed pull requests"
             description={
               prefs.pullRequests.watchByDefault
-                ? "Tells agents to watch open pull requests they open or review. New sessions pick up changes."
+                ? "Tells agents to watch open pull requests they create, contribute to, or review. New sessions pick up changes."
                 : "Off: agents watch pull requests only when you ask. New sessions pick up changes."
             }
             control={

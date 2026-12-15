@@ -352,6 +352,7 @@ describe("RequestReviewTriage tool and session lifecycle", () => {
       ],
     });
     expect(result.github).toBeUndefined();
+    expect(result.instruction).not.toContain("WatchPullRequest");
     expect(result.counts).toEqual({
       fix: 1,
       reply: 0,
@@ -360,5 +361,37 @@ describe("RequestReviewTriage tool and session lifecycle", () => {
       skip: 1,
       discuss: 0,
     });
+  });
+
+  it("reminds agents to arm WatchPullRequest after PR triage fixes/replies only when watchByDefault is on", () => {
+    const session = reviewTriageSessionSchema.parse({
+      session: "tri-watch",
+      threadId: "t1",
+      title: "Triage comments",
+      pullRequest: PR,
+      status: "awaiting_review",
+      items: [
+        {
+          ...makeItem("flag-name", { recommendedAction: "fix" }),
+          addedAt: 1,
+          revision: 1,
+        },
+      ],
+      decisions: {},
+      hidden: false,
+      updatedAt: 1,
+    });
+    const response = {
+      kind: "review-triage" as const,
+      session: "tri-watch",
+      outcome: "confirm" as const,
+      items: [{ id: "flag-name", decision: "fix" as const, edited: false }],
+    };
+    expect(
+      buildReviewTriageToolResult(session, response, true).instruction,
+    ).toContain("WatchPullRequest");
+    expect(
+      buildReviewTriageToolResult(session, response, false).instruction,
+    ).not.toContain("WatchPullRequest");
   });
 });

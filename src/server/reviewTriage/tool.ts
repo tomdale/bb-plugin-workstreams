@@ -28,13 +28,14 @@ export function parseReviewTriageAnswer(
   threadId: string,
   payload: ReviewTriagePayload,
   value: unknown,
+  watchByDefault = true,
 ) {
   const session = sessionStore.require(threadId, payload.session);
   if (session.status !== "awaiting_review") {
     throw new Error("This triage session is no longer awaiting decisions");
   }
   const response = reviewTriageResponseSchema.parse(value);
-  const result = buildReviewTriageToolResult(session, response);
+  const result = buildReviewTriageToolResult(session, response, watchByDefault);
   return { session, response, result };
 }
 
