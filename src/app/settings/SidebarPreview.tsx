@@ -85,40 +85,32 @@ const COMPLETE_MARK: SlotMark = { kind: "complete", label: "Complete" };
 const BILLING_THREADS: readonly PreviewThread[] = [
   {
     id: "webhook-backoff",
-    title: "Fix webhook retry backoff",
+    title: "Fix retry backoff",
     workstream: BILLING_WS,
     mark: NEEDS_INPUT_MARK,
     isUnread: true,
     age: "2m",
-    subtitle: "Confirm whether to cap exponential backoff at 15 minutes",
+    subtitle: "Cap exponential backoff at 15 minutes?",
   },
   {
     id: "invoice-pdf-worker",
-    title: "Migrate invoice PDF worker",
+    title: "Invoice PDF worker",
     workstream: BILLING_WS,
     mark: WORKING_MARK,
     age: "14m",
-    subtitle: "Moving Chromium invoice jobs to the pooled runner",
-  },
-  {
-    id: "prorate-seat-changes",
-    title: "Prorate mid-cycle seat changes",
-    workstream: BILLING_WS,
-    mark: COMPLETE_MARK,
-    age: "1h",
-    subtitle: "Added unit tests for downgrade credit calculation",
+    subtitle: "Moving Chromium jobs to the worker pool",
   },
 ];
 
 const SEARCH_THREADS: readonly PreviewThread[] = [
   {
     id: "typo-threshold",
-    title: "Tune typo tolerance threshold",
+    title: "Tune typo tolerance",
     workstream: SEARCH_WS,
     mark: NEEDS_INPUT_MARK,
     isUnread: true,
     age: "6m",
-    subtitle: "Choose between edit distance 1 or 2 for short queries",
+    subtitle: "Pick edit distance 1 or 2 for short queries",
   },
   {
     id: "synonym-backfill",
@@ -126,24 +118,24 @@ const SEARCH_THREADS: readonly PreviewThread[] = [
     workstream: SEARCH_WS,
     mark: BLOCKED_MARK,
     age: "28m",
-    subtitle: "Waiting on staging cluster snapshot permissions",
+    subtitle: "Waiting on staging snapshot permissions",
   },
   {
     id: "keyboard-result-nav",
-    title: "Add keyboard result navigation",
+    title: "Keyboard result nav",
     workstream: SEARCH_WS,
     mark: COMPLETE_MARK,
     isUnread: true,
     age: "3h",
-    subtitle: "Arrow keys and Enter now move across grouped hits",
+    subtitle: "Arrow keys and Enter move across hits",
   },
   {
     id: "bench-trigram-latency",
-    title: "Bench trigram query latency",
+    title: "Bench trigram latency",
     workstream: SEARCH_WS,
     mark: COMPLETE_MARK,
     age: "1d",
-    subtitle: "Verified trigram query plans on the staging index",
+    subtitle: "Verified query plans on the staging index",
   },
 ];
 
@@ -160,10 +152,7 @@ const WORKSTREAMS: readonly PreviewWorkstreamGroup[] = [
   },
 ];
 
-const UP_NEXT_THREADS: readonly PreviewThread[] = [
-  BILLING_THREADS[0]!,
-  SEARCH_THREADS[0]!,
-];
+const UP_NEXT_THREADS: readonly PreviewThread[] = [BILLING_THREADS[0]!];
 
 /**
  * Pool of 20 recent threads matching `RECENT_LIMIT.max`, ordered by recency,
@@ -175,15 +164,22 @@ const RECENT_THREADS: readonly PreviewThread[] = [
   SEARCH_THREADS[0]!,
   BILLING_THREADS[1]!,
   SEARCH_THREADS[1]!,
-  BILLING_THREADS[2]!,
+  {
+    id: "prorate-seat-changes",
+    title: "Seat proration tests",
+    workstream: BILLING_WS,
+    mark: COMPLETE_MARK,
+    age: "1h",
+    subtitle: "Added downgrade credit calculation tests",
+  },
   SEARCH_THREADS[2]!,
   {
     id: "password-reset-copy",
-    title: "Draft password reset copy",
+    title: "Password reset copy",
     workstream: ACCOUNT_WS,
     mark: COMPLETE_MARK,
     age: "5h",
-    subtitle: "Shortened the verification email and expiry notice",
+    subtitle: "Shortened the verification email notice",
   },
   SEARCH_THREADS[3]!,
   {

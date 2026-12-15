@@ -395,7 +395,7 @@ it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Thre
   // Compact rows: Up Next stays multi-line; Recents and Workstreams stay 1-line.
   expect(
     preview.querySelectorAll('[data-row-location="up-next"][data-multiline]'),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
   expect(
     preview.querySelectorAll('[data-row-location="group"][data-multiline]'),
   ).toHaveLength(0);
@@ -413,7 +413,7 @@ it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Thre
   await waitFor(() =>
     expect(
       preview.querySelectorAll('[data-row-location="group"][data-multiline]'),
-    ).toHaveLength(3),
+    ).toHaveLength(2),
   );
   expect(
     preview.querySelectorAll('[data-row-location="recent"][data-multiline]'),
@@ -476,7 +476,7 @@ it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Thre
     within(preview).getByRole("button", { name: "Collapse Billing" }),
   );
   expect(billing().querySelector("[data-preview-total]")?.textContent).toBe(
-    "3",
+    "2",
   );
   expect(billing().querySelector("[data-preview-needs-you]")?.textContent).toBe(
     "1",
@@ -496,7 +496,7 @@ it("updates the sidebar preview live for Rows, Timestamp, Thread count, and Thre
   );
   await waitFor(() =>
     expect(billing().querySelector("[data-preview-total]")?.textContent).toBe(
-      "3",
+      "2",
     ),
   );
   expect(search().querySelector("[data-preview-total]")?.textContent).toBe("4");
