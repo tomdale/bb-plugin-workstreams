@@ -5,6 +5,7 @@
  * test reads every word without mounting anything.
  */
 import type { PrWatchEvent } from "../../domain/prWatch.ts";
+import { formatRelativeSchedule } from "../../domain/pullRequestDebug.ts";
 import {
   hasMergeConflicts,
   needsReReview,
@@ -17,6 +18,7 @@ import {
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
 import { relativeAgeLabel } from "../../domain/presentation.ts";
+import type { PrWatchSummary } from "../../server/contract.ts";
 
 /**
  * Urgency order for picking a thread's primary pull request badge: what can
@@ -86,6 +88,116 @@ export function prWatchAutoArchiveLabel(watch: {
   if (watch.archiveOnClose) return "Archives thread on close";
   if (watch.archiveOnTimeout) return "Archives thread on timeout";
   return null;
+}
+
+/** Finds the active pull request watch armed by `threadId` for `pr`, if any. */
+export function activeWatchForPullRequest(
+  watches: readonly PrWatchSummary[] | undefined,
+  threadId: string,
+  pr: Pick<TrackedPullRequest, "id" | "url">,
+): PrWatchSummary | null {
+  if (!watches?.length) return null;
+  return (
+    watches.find(
+      (watch) =>
+        watch.status === "active" &&
+        watch.threadId === threadId &&
+        (watch.prId === pr.id || watch.url === pr.url),
+    ) ?? null
+  );
+}
+
+/** Visual severity of an active pull request watch indicator. */
+export type PullRequestWatchTone = "active" | "warning" | "error";
+
+export function prWatchTone(
+  watch: Pick<PrWatchSummary, "waitingForSpendCap" | "readError">,
+): PullRequestWatchTone {
+  if (watch.waitingForSpendCap) return "warning";
+  if (watch.readError) return "error";
+  return "active";
+}
+
+export type PullRequestWatchStatus = {
+  readonly tone: PullRequestWatchTone;
+  /** Short heading explaining what the watch icon means and its current state. */
+  readonly heading: string;
+  /** Additional status line when wake delivery or polling is degraded. */
+  readonly notice: string | null;
+  /** Plain-English summary of the events that will wake this thread. */
+  readonly events: string;
+  /** Optional watch note describing what the thread will do on wake. */
+  readonly note: string | null;
+  /** Automatic thread-archiving policy when enabled, or null. */
+  readonly autoArchive: string | null;
+  /** Short accessible phrase appended to a pull request row's screen-reader label. */
+  readonly ariaLabel: string;
+};
+
+/** Countdown label until a watch expires, or null when it has no expiry. */
+export function prWatchExpiresLabel(
+  expiresAt: number | null,
+  now: number,
+): string | null {
+  if (expiresAt === null) return null;
+  return expiresAt <= now
+    ? "Expiring soon"
+    : `Expires ${formatRelativeSchedule(expiresAt, now)}`;
+}
+
+/**
+ * Plain-English watch explanation for the context card tooltip and PR popover.
+ * Keeps raw transport errors out of non-debug copy.
+ */
+export function prWatchStatus(
+  watch: Pick<
+    PrWatchSummary,
+    | "events"
+    | "note"
+    | "archiveOnClose"
+    | "archiveOnTimeout"
+    | "waitingForSpendCap"
+    | "readError"
+  >,
+): PullRequestWatchStatus {
+  const tone = prWatchTone(watch);
+  const eventsList = formatPrWatchEvents(watch.events);
+  const note = watch.note?.trim() || null;
+  const autoArchive = prWatchAutoArchiveLabel(watch);
+
+  if (tone === "warning") {
+    return {
+      tone,
+      heading: "PR watch paused by spend cap",
+      notice:
+        "A watched event matched; this thread will wake when the spend cap lifts.",
+      events: `Watching for ${eventsList}`,
+      note,
+      autoArchive,
+      ariaLabel: "PR watch paused by spend cap",
+    };
+  }
+  if (tone === "error") {
+    return {
+      tone,
+      heading: "PR watch couldn’t refresh",
+      notice:
+        "Couldn’t read this pull request from GitHub; retrying automatically.",
+      events: `Watching for ${eventsList}`,
+      note,
+      autoArchive,
+      ariaLabel: "PR watch couldn’t refresh",
+    };
+  }
+  return {
+    tone,
+    heading: "Watching pull request",
+    notice: null,
+    events: `Wakes thread on ${eventsList}`,
+    note,
+    autoArchive,
+    ariaLabel: "Watching",
+  };
 }
 
 /** Plain-English description of how a thread became linked to a pull request. */

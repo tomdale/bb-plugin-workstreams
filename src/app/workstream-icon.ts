@@ -41,3 +41,6 @@ export const CROP_ICON = "workstreams/crop";
 
 /** Staggered trace-spans mark for inspecting recorded model traces. */
 export const TRACE_ICON = "workstreams/trace";
+
+/** Eye mark indicating an active pull request watch on a linked PR. */
+export const WATCH_ICON = "workstreams/watch";

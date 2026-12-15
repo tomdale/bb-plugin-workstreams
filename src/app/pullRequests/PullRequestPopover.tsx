@@ -21,18 +21,22 @@ import {
 import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
+import { cn } from "@/lib/utils";
 import {
   hasMergeConflicts,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
+import type { PrWatchSummary } from "../../server/contract.ts";
 import { useClock } from "../clock.ts";
-import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
+import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
 import {
   autoMergeLabel,
   checkSummary,
   failingCheckNames,
   isSettled,
   popoverReason,
+  prWatchExpiresLabel,
+  prWatchStatus,
   pullRequestShape,
   pullRequestTone,
   reReviewReason,
@@ -42,6 +46,7 @@ import {
   statusHeading,
   type PullRequestShape,
   type PullRequestTone,
+  type PullRequestWatchTone,
 } from "./model.ts";
 
 const OPEN_DELAY_MS = 160;
@@ -68,6 +73,7 @@ export type PullRequestPopoverTrigger = {
 
 export function PullRequestPopover({
   pr,
+  watch,
   shape,
   tone,
   others = [],
@@ -77,6 +83,7 @@ export function PullRequestPopover({
   children,
 }: {
   pr: TrackedPullRequest;
+  watch?: PrWatchSummary | null;
   shape?: PullRequestShape;
   tone?: PullRequestTone;
   others?: readonly TrackedPullRequest[];
@@ -165,6 +172,7 @@ export function PullRequestPopover({
           >
             <PullRequestPopoverBody
               pr={pr}
+              watch={watch ?? null}
               shape={resolvedShape}
               tone={resolvedTone}
               others={others}
@@ -182,20 +190,33 @@ const REVIEW_VALUE_CLASS: Readonly<Record<string, string>> = {
   REVIEW_REQUIRED: "text-foreground",
 };
 
+const WATCH_HEADING_CLASS: Readonly<Record<PullRequestWatchTone, string>> = {
+  active: "text-foreground",
+  warning: "text-warning-text",
+  error: "text-[color:var(--ws-failed-text)]",
+};
+
 /** Mounted only while the popover is open so closed triggers do not subscribe to the clock. */
 function PullRequestPopoverBody({
   pr,
+  watch,
   shape,
   tone,
   others,
 }: {
   pr: TrackedPullRequest;
+  watch: PrWatchSummary | null;
   shape: PullRequestShape;
   tone: PullRequestTone;
   others: readonly TrackedPullRequest[];
 }) {
   const heading = useClock((now) => statusHeading(pr, now));
   const stale = useClock((now) => staleNotice(pr, now));
+  const activeWatch = watch && watch.status === "active" ? watch : null;
+  const watchExpires = useClock((now) =>
+    activeWatch ? prWatchExpiresLabel(activeWatch.expiresAt, now) : null,
+  );
+  const watchStatus = activeWatch ? prWatchStatus(activeWatch) : null;
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const statusLine = reReviewReason(pr) ?? heading;
   const settled = isSettled(pr);
@@ -384,6 +405,55 @@ function PullRequestPopoverBody({
                 </span>
               ))}
             </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {watchStatus ? (
+        <div
+          className="ws-pr-popover-section flex flex-col gap-1 px-3.5 py-2.5"
+          data-ws-pr-watch-section=""
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 font-medium",
+                WATCH_HEADING_CLASS[watchStatus.tone],
+              )}
+            >
+              <Icon
+                name={WATCH_ICON}
+                aria-hidden
+                className={cn(
+                  "size-3.5 shrink-0",
+                  watchStatus.tone === "active" && "text-muted-foreground",
+                )}
+              />
+              <span>{watchStatus.heading}</span>
+            </span>
+            {watchExpires ? (
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {watchExpires}
+              </span>
+            ) : null}
+          </div>
+          {watchStatus.notice ? (
+            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+              {watchStatus.notice}
+            </p>
+          ) : null}
+          <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+            {watchStatus.events}
+          </p>
+          {watchStatus.note ? (
+            <p className="ws-pr-popover-wrap m-0 text-foreground">
+              {watchStatus.note}
+            </p>
+          ) : null}
+          {watchStatus.autoArchive ? (
+            <p className="m-0 text-muted-foreground">
+              {watchStatus.autoArchive}
+            </p>
           ) : null}
         </div>
       ) : null}

@@ -14,7 +14,9 @@ import {
   ThreadPullRequestsCardSection,
 } from "../../src/app/pullRequests/ThreadPullRequests.tsx";
 import { PullRequestsRealtime } from "../../src/app/pullRequests/store.ts";
+import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
+import type { PrWatchSummary } from "../../src/server/contract.ts";
 import {
   NOW,
   check,
@@ -426,11 +428,41 @@ describe("the thread's pull request strip", () => {
 });
 
 describe("the thread context card pull requests section", () => {
+  function watchFor(
+    target: TrackedPullRequest,
+    overrides: Partial<PrWatchSummary> = {},
+  ): PrWatchSummary {
+    return {
+      id: `watch_${target.number}`,
+      threadId: "t1",
+      prId: target.id,
+      url: target.url,
+      events: ["checks_settled", "merge_conflicts", "review_submitted"],
+      note: null,
+      status: "active",
+      expiresAt: NOW + 7 * 86_400_000,
+      archiveOnTimeout: false,
+      archiveOnClose: false,
+      createdAt: NOW - 60_000,
+      triggeredAt: null,
+      triggerSummary: null,
+      waitingForSpendCap: false,
+      readError: null,
+      pausesStatusCheck: false,
+      ...overrides,
+    };
+  }
+
   function mountCard(
     items: TrackedPullRequest[],
-    options: { threadId?: string; openUrl?: (url: string) => boolean } = {},
+    options: {
+      threadId?: string;
+      openUrl?: (url: string) => boolean;
+      watches?: PrWatchSummary[];
+    } = {},
   ) {
     const openUrl = vi.fn(options.openUrl ?? (() => true));
+    const watches = options.watches ?? [];
     const slot = renderSlot(
       {
         component: () => (
@@ -441,13 +473,32 @@ describe("the thread context card pull requests section", () => {
               environment={null}
             />
             <PullRequestsRealtime />
+            <ServerStateRealtime />
           </>
         ),
       },
       {},
       {
         openUrl,
-        rpc: { pullRequests: () => ({ items }) } as never,
+        rpc: {
+          pullRequests: () => ({ items }),
+          state: () => ({
+            analysis: {},
+            upNextSignals: {},
+            recaps: {},
+            pullRequestWatches: watches,
+            dismissedRecaps: [],
+            enhancedResponseRecaps: [],
+            pendingQuestions: [],
+            pendingQuestionKinds: {},
+            pendingQuestionPrompts: {},
+            order: { workstreams: [], threads: {}, focused: [] },
+            snoozes: {},
+            snoozePrefs: { presets: [], defaultPresetId: "" },
+            tree: { workstreams: [], groups: {}, assignments: {}, revision: 1 },
+            todos: [],
+          }),
+        } as never,
       },
     );
     return { slot, openUrl };
@@ -528,5 +579,182 @@ describe("the thread context card pull requests section", () => {
     expect(within(section).queryByRole("button")).toBeNull();
     expect(section.textContent).toContain("Serve the dial");
     expect(section.textContent).toContain("#46");
+  });
+
+  it("shows a watch icon only on PRs with an active watch for this thread, without debug mode", async () => {
+    const watched = pr({
+      number: 46,
+      title: "Serve the dial",
+      status: "running",
+      links: [link("t1", { position: 0 })],
+    });
+    const unwatched = pr({
+      number: 47,
+      title: "Fix the gangway",
+      status: "waiting",
+      links: [link("t1", { position: 1 })],
+    });
+    const { slot, openUrl } = mountCard([watched, unwatched], {
+      watches: [
+        watchFor(watched, {
+          events: ["re_review_needed"],
+          note: "Check author replies",
+          archiveOnClose: true,
+          archiveOnTimeout: true,
+        }),
+        watchFor(unwatched, { threadId: "other_thread" }),
+        watchFor(unwatched, { id: "watch_ended", status: "triggered" }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", { name: /Pull requests/ });
+    await waitFor(() => {
+      expect(
+        section.querySelectorAll("[data-ws-pr-watch-indicator]"),
+      ).toHaveLength(1);
+    });
+
+    const rows = within(section).getAllByRole("button");
+    expect(
+      rows[0]!
+        .querySelector("[data-ws-pr-watch-indicator]")
+        ?.getAttribute("data-watch-tone"),
+    ).toBe("active");
+    expect(rows[0]!.textContent).toContain("Watching");
+    expect(rows[1]!.querySelector("[data-ws-pr-watch-indicator]")).toBeNull();
+
+    // Clicking the watch icon still opens the PR on GitHub.
+    const indicator = rows[0]!.querySelector<HTMLElement>(
+      "[data-ws-pr-watch-indicator]",
+    )!;
+    fireEvent.click(indicator);
+    expect(openUrl).toHaveBeenCalledWith(watched.url);
+  });
+
+  it("explains what the watch icon means and its current status on hover without overlapping the PR popover", async () => {
+    const target = pr({
+      number: 46,
+      title: "Serve the dial",
+      status: "running",
+    });
+    const { slot } = mountCard([target], {
+      watches: [
+        watchFor(target, {
+          events: ["checks_settled", "review_submitted"],
+          note: "Merge once CI passes",
+          archiveOnClose: true,
+        }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", { name: /Pull requests/ });
+    const indicator = await waitFor(() => {
+      const el = section.querySelector<HTMLElement>(
+        "[data-ws-pr-watch-indicator]",
+      );
+      expect(el).not.toBeNull();
+      return el!;
+    });
+
+    // Hovering the indicator opens only the watch tooltip, not the PR popover.
+    const rowWrapper = indicator.closest<HTMLElement>('[role="presentation"]')!;
+    fireEvent.pointerEnter(rowWrapper, { pointerType: "mouse" });
+    fireEvent.pointerEnter(indicator, { pointerType: "mouse" });
+    fireEvent.pointerMove(indicator, { pointerType: "mouse" });
+
+    const tooltip = await screen.findByRole("tooltip");
+    expect(tooltip.textContent).toContain("Watching pull request");
+    expect(tooltip.textContent).toContain(
+      "Wakes thread on completed checks, new reviews",
+    );
+    expect(tooltip.textContent).toContain("Merge once CI passes");
+    expect(tooltip.textContent).toContain("Archives thread on close");
+    expect(tooltip.textContent).toContain("Expires in 7d");
+    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+
+    fireEvent.pointerLeave(indicator, { pointerType: "mouse" });
+    fireEvent.pointerMove(document.body, {
+      pointerType: "mouse",
+      clientX: 400,
+      clientY: 400,
+    });
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    // Moving from the watch icon back onto the PR title hands off to the PR popover.
+    fireEvent.pointerEnter(rowWrapper, { pointerType: "mouse" });
+    fireEvent.pointerEnter(indicator, { pointerType: "mouse" });
+    fireEvent.pointerMove(indicator, { pointerType: "mouse" });
+    await screen.findByRole("tooltip");
+    fireEvent.pointerLeave(indicator, {
+      pointerType: "mouse",
+      relatedTarget: rowWrapper,
+    });
+    fireEvent.pointerMove(rowWrapper, {
+      pointerType: "mouse",
+      clientX: 400,
+      clientY: 400,
+    });
+    await waitFor(() => {
+      const popover = screen.getByRole("tooltip");
+      expect(popover.textContent).toContain("tidewater/harbor");
+      expect(popover.textContent).toContain("Watching pull request");
+    });
+  });
+
+  it("shows spend-cap and read-error watch status on the indicator and in the focused PR popover", async () => {
+    const pausedPr = pr({
+      number: 51,
+      title: "Hold for budget",
+      status: "waiting",
+      links: [link("t1", { position: 0 })],
+    });
+    const erroredPr = pr({
+      number: 52,
+      title: "Offline check",
+      status: "waiting",
+      links: [link("t1", { position: 1 })],
+    });
+    const { slot } = mountCard([pausedPr, erroredPr], {
+      watches: [
+        watchFor(pausedPr, { waitingForSpendCap: true }),
+        watchFor(erroredPr, { readError: "host plugin worker exited (1)" }),
+      ],
+    });
+
+    const section = await slot.findByRole("region", { name: /Pull requests/ });
+    const indicators = await waitFor(() => {
+      const found = [
+        ...section.querySelectorAll<HTMLElement>(
+          "[data-ws-pr-watch-indicator]",
+        ),
+      ];
+      expect(found).toHaveLength(2);
+      return found;
+    });
+
+    expect(indicators.map((el) => el.getAttribute("data-watch-tone"))).toEqual([
+      "warning",
+      "error",
+    ]);
+
+    const rows = within(section).getAllByRole("button");
+    fireEvent.focus(rows[0]!);
+    const pausedPopover = await screen.findByRole("tooltip");
+    expect(pausedPopover.textContent).toContain("PR watch paused by spend cap");
+    expect(pausedPopover.textContent).toContain(
+      "this thread will wake when the spend cap lifts",
+    );
+    fireEvent.blur(rows[0]!);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+    fireEvent.focus(rows[1]!);
+    const erroredPopover = await screen.findByRole("tooltip");
+    expect(erroredPopover.textContent).toContain("PR watch couldn’t refresh");
+    expect(erroredPopover.textContent).toContain(
+      "Couldn’t read this pull request from GitHub; retrying automatically.",
+    );
+    expect(erroredPopover.textContent).not.toContain(
+      "host plugin worker exited",
+    );
   });
 });

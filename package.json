@@ -23,7 +23,8 @@
         "pr-closed": "./assets/pr-closed.svg",
         "git-commit": "./assets/git-commit.svg",
         "crop": "./assets/crop.svg",
-        "trace": "./assets/trace.svg"
+        "trace": "./assets/trace.svg",
+        "watch": "./assets/watch.svg"
       }
     },
     "server": "./src/server/index.ts",

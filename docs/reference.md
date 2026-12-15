@@ -716,10 +716,16 @@ hides the composer strip so they do not appear twice. When the card is hidden or
 unpinned (for example in a narrow pane or side panel), the pull requests appear
 as a row of chips above the composer. Threads with no linked pull requests omit
 both surfaces. Each entry shows the status-colored branch glyph, the title, and
-the pull request number. Hovering or focusing an entry opens the same
-lightweight popover as the sidebar badge, showing the title, repository, number,
-status, checks, review decision, and unresolved review threads; clicking opens
-the pull request on GitHub in the browser.
+the pull request number, plus an eye icon beside the number in the context card
+when the thread has an active
+[pull request watch](#pull-request-watches-watchpullrequest) on that pull
+request. Hovering the watch icon opens a tooltip describing the watch status
+(active, paused by the spend cap, or unable to refresh), watched events, expiry,
+and any watch note or auto-archive rule. Hovering or focusing the rest of an
+entry opens the same lightweight popover as the sidebar badge, showing the
+title, repository, number, status, checks, review decision, unresolved review
+threads, and any active watch summary; clicking opens the pull request on GitHub
+in the browser.
 
 A thread's Info tab lists its linked pull requests under **Pull requests**.
 Hovering or focusing one shows the same popover, clicking opens it on GitHub in

@@ -12,7 +12,15 @@
  * request's GitHub URL in the browser on click. A thread that links none draws
  * nothing on either surface.
  */
-import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  memo,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 import {
   UrlLink,
   experimental_InfoList as InfoList,
@@ -23,14 +31,24 @@ import {
   type ExperimentalThreadContextCardProps,
 } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import type { TrackedPullRequest } from "../../domain/pullRequests.ts";
-import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
+import type { PrWatchSummary } from "../../server/contract.ts";
+import { useClock } from "../clock.ts";
+import { Hint } from "../Hint.tsx";
+import { useSharedServerStateSelector } from "../serverState.ts";
+import { PULL_REQUEST_ICON, WATCH_ICON } from "../workstream-icon.ts";
 import { PullRequestPopover } from "./PullRequestPopover.tsx";
 import {
+  activeWatchForPullRequest,
+  prWatchExpiresLabel,
+  prWatchStatus,
+  prWatchTone,
   pullRequestCue,
   pullRequestShape,
   pullRequestTone,
   safeExternalUrl,
+  type PullRequestWatchTone,
 } from "./model.ts";
 import { linkedPullRequests, usePullRequestSelector } from "./store.ts";
 
@@ -184,19 +202,109 @@ export function ThreadPullRequestsCardSection({
         items={items}
         getKey={(pr) => pr.id}
         limit={5}
-        renderItem={(pr) => <PullRequestCardRow pr={pr} />}
+        renderItem={(pr) => <PullRequestCardRow pr={pr} threadId={threadId} />}
       />
     </InfoSection>
   );
 }
 
+const WATCH_ICON_CLASS: Readonly<Record<PullRequestWatchTone, string>> = {
+  active: "text-muted-foreground hover:text-foreground",
+  warning: "text-warning-text",
+  error: "text-[color:var(--ws-failed-text)]",
+};
+
+const WATCH_HINT_HEADING_CLASS: Readonly<Record<PullRequestWatchTone, string>> =
+  {
+    active: "text-foreground",
+    warning: "text-warning-text",
+    error: "text-[color:var(--ws-failed-text)]",
+  };
+
+/** Mounted only while the watch tooltip is open so closed icons do not subscribe to the clock. */
+function PrWatchHintBody({ watch }: { watch: PrWatchSummary }) {
+  const expires = useClock((now) => prWatchExpiresLabel(watch.expiresAt, now));
+  const status = prWatchStatus(watch);
+  return (
+    <div
+      className="flex flex-col gap-1 py-0.5 text-left font-normal"
+      data-ws-pr-watch-tooltip=""
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <span
+          className={cn("font-medium", WATCH_HINT_HEADING_CLASS[status.tone])}
+        >
+          {status.heading}
+        </span>
+        {expires ? (
+          <span className="shrink-0 tabular-nums text-muted-foreground">
+            {expires}
+          </span>
+        ) : null}
+      </div>
+      {status.notice ? (
+        <p className="m-0 text-muted-foreground">{status.notice}</p>
+      ) : null}
+      <p className="m-0 text-muted-foreground">{status.events}</p>
+      {status.note ? (
+        <p className="m-0 text-foreground">{status.note}</p>
+      ) : null}
+      {status.autoArchive ? (
+        <p className="m-0 text-muted-foreground">{status.autoArchive}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function PrWatchIndicator({
+  watch,
+  onPointerEnter,
+  onPointerLeave,
+}: {
+  watch: PrWatchSummary;
+  onPointerEnter: (event: PointerEvent<HTMLElement>) => void;
+  onPointerLeave: (event: PointerEvent<HTMLElement>) => void;
+}) {
+  const tone = prWatchTone(watch);
+  return (
+    <Hint
+      side="top"
+      delay={160}
+      label={<PrWatchHintBody watch={watch} />}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+    >
+      <span
+        data-ws-pr-watch-indicator=""
+        data-watch-tone={tone}
+        className={cn(
+          "-my-1 inline-flex items-center px-0.5 py-1 transition-colors",
+          WATCH_ICON_CLASS[tone],
+        )}
+      >
+        <Icon name={WATCH_ICON} aria-hidden className="size-3.5" />
+      </span>
+    </Hint>
+  );
+}
+
 const PullRequestCardRow = memo(function PullRequestCardRow({
   pr,
+  threadId,
 }: {
   pr: TrackedPullRequest;
+  threadId: string;
 }) {
   const navigate = useBbNavigate();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const selectWatch = useCallback(
+    (server: { pullRequestWatches?: readonly PrWatchSummary[] }) =>
+      activeWatchForPullRequest(server.pullRequestWatches, threadId, pr),
+    [threadId, pr],
+  );
+  const watch = useSharedServerStateSelector(selectWatch);
   const cue = pullRequestCue(pr);
+  const watchAriaLabel = watch ? prWatchStatus(watch).ariaLabel : null;
   const title = pr.title.trim() || `Pull request ${pr.number}`;
   const url = safeExternalUrl(pr.url);
   const tone = pullRequestTone(pr);
@@ -205,6 +313,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
     <li className="list-none">
       <PullRequestPopover
         pr={pr}
+        watch={watch}
         shape={shape}
         tone={tone}
         side="left"
@@ -212,6 +321,7 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
       >
         {(trigger) => (
           <div
+            ref={rowRef}
             role="presentation"
             className="min-w-0"
             onPointerEnter={trigger.onPointerEnter}
@@ -237,9 +347,29 @@ const PullRequestCardRow = memo(function PullRequestCardRow({
               }
               label={title}
               trailing={
-                <span>
-                  #{pr.number}
-                  {cue ? <span className="sr-only">, {cue}</span> : null}
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  {watch ? (
+                    <PrWatchIndicator
+                      watch={watch}
+                      onPointerEnter={() => trigger.close()}
+                      onPointerLeave={(event) => {
+                        const next = event.relatedTarget;
+                        if (
+                          next instanceof Node &&
+                          rowRef.current?.contains(next)
+                        ) {
+                          trigger.onPointerEnter(event);
+                        }
+                      }}
+                    />
+                  ) : null}
+                  <span>
+                    #{pr.number}
+                    {cue ? <span className="sr-only">, {cue}</span> : null}
+                    {watchAriaLabel ? (
+                      <span className="sr-only">, {watchAriaLabel}</span>
+                    ) : null}
+                  </span>
                 </span>
               }
               onClick={

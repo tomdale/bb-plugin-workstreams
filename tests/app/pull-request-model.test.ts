@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeWatchForPullRequest,
   autoMergeLabel,
   checkSummary,
   comparePullRequests,
   failingCheckNames,
   hasLeftSidebar,
   popoverReason,
+  prWatchExpiresLabel,
+  prWatchStatus,
   primaryPullRequest,
   pullRequestCue,
   pullRequestShape,
@@ -19,6 +22,7 @@ import {
   statusReason,
   threadPullRequestBadge,
 } from "../../src/app/pullRequests/model.ts";
+import type { PrWatchSummary } from "../../src/server/contract.ts";
 import {
   byThread,
   linkedPullRequests,
@@ -479,5 +483,104 @@ describe("the store's thread index", () => {
     expect(byThread([...items])).not.toBe(index);
     expect(linkedPullRequests({ items }, "t9")).toEqual([]);
     expect(linkedPullRequests({ items }, null)).toEqual([]);
+  });
+});
+
+function watchSummary(overrides: Partial<PrWatchSummary> = {}): PrWatchSummary {
+  return {
+    id: "watch_1",
+    threadId: "t1",
+    prId: "github.example/tidewater/harbor#46",
+    url: "https://github.example/tidewater/harbor/pull/46",
+    events: ["checks_settled", "review_submitted"],
+    note: null,
+    status: "active",
+    expiresAt: NOW + 7 * 86_400_000,
+    archiveOnTimeout: false,
+    archiveOnClose: false,
+    createdAt: NOW - 60_000,
+    triggeredAt: null,
+    triggerSummary: null,
+    waitingForSpendCap: false,
+    readError: null,
+    pausesStatusCheck: false,
+    ...overrides,
+  };
+}
+
+describe("pull request watch status helpers", () => {
+  it("matches only active watches for the same thread and PR id or URL", () => {
+    const target = pr({ number: 46 });
+    const otherThread = watchSummary({ threadId: "t2", prId: target.id });
+    const ended = watchSummary({ status: "triggered", prId: target.id });
+    const byUrl = watchSummary({
+      id: "watch_url",
+      prId: "legacy-id",
+      url: target.url,
+    });
+
+    expect(
+      activeWatchForPullRequest([otherThread, ended], "t1", target),
+    ).toBeNull();
+    expect(
+      activeWatchForPullRequest([otherThread, ended, byUrl], "t1", target),
+    ).toBe(byUrl);
+    expect(activeWatchForPullRequest(undefined, "t1", target)).toBeNull();
+  });
+
+  it("describes active, spend-cap paused, and refresh-error watches in plain English", () => {
+    const active = prWatchStatus(
+      watchSummary({
+        events: ["re_review_needed"],
+        note: "Re-review if the author pushes fixes",
+        archiveOnClose: true,
+        archiveOnTimeout: true,
+      }),
+    );
+    expect(active).toEqual({
+      tone: "active",
+      heading: "Watching pull request",
+      notice: null,
+      events: "Wakes thread on re-review needed",
+      note: "Re-review if the author pushes fixes",
+      autoArchive: "Archives thread on close or timeout",
+      ariaLabel: "Watching",
+    });
+    expect(prWatchExpiresLabel(NOW + 7 * 86_400_000, NOW)).toBe(
+      "Expires in 7d",
+    );
+
+    const paused = prWatchStatus(
+      watchSummary({
+        waitingForSpendCap: true,
+        readError: "gh failed",
+      }),
+    );
+    expect(paused).toMatchObject({
+      tone: "warning",
+      heading: "PR watch paused by spend cap",
+      notice:
+        "A watched event matched; this thread will wake when the spend cap lifts.",
+      events: "Watching for completed checks, new reviews",
+      ariaLabel: "PR watch paused by spend cap",
+    });
+    expect(prWatchExpiresLabel(NOW - 1000, NOW)).toBe("Expiring soon");
+
+    const errored = prWatchStatus(
+      watchSummary({
+        readError: "host plugin worker exited (1)",
+      }),
+    );
+    expect(errored).toEqual({
+      tone: "error",
+      heading: "PR watch couldn’t refresh",
+      notice:
+        "Couldn’t read this pull request from GitHub; retrying automatically.",
+      events: "Watching for completed checks, new reviews",
+      note: null,
+      autoArchive: null,
+      ariaLabel: "PR watch couldn’t refresh",
+    });
+    expect(prWatchExpiresLabel(null, NOW)).toBeNull();
   });
 });

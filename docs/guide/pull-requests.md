@@ -37,6 +37,11 @@ look:
 - **Inside the thread:** Linked PRs appear under **Pull requests** in the thread
   context card beside the transcript (or as a strip of chips above the composer
   when the context card is hidden or narrow) and in the thread's **Info** tab.
+  When an active **WatchPullRequest** subscription monitors a PR for this
+  thread, the context card row shows an eye icon beside the PR number; hovering
+  that icon opens a tooltip with the watch status, watched events, expiry, and
+  optional note or auto-archive rule, and hovering or focusing the rest of the
+  row includes the same watch summary inside the PR popover.
 - **Workstream Overview:** Each thread row lists its linked PR numbers in their
   status colors with the same hover popover and click-through.
 
