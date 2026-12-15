@@ -14,7 +14,10 @@ import {
   isCommitRefLabel,
   parseGitHubCommitUrl,
 } from "./commitHash.ts";
-import { exactThreadMention, splitThreadMentions } from "./threadMentions.ts";
+import {
+  parseExactThreadMention,
+  splitThreadMentions,
+} from "./threadMentions.ts";
 import type { AgentReport, StoredAnalysis, WorkState } from "./analysis.ts";
 
 export const RECAP_TOOL = "WorkstreamsRecap";
@@ -49,7 +52,9 @@ export function plainText(markdown: string): string {
 
 /** Visible length, with a mention counted as the short chip it renders as. */
 const visibleLength = (markdown: string) =>
-  plainText(markdown).replace(/@thread:[\w-]+/g, "@chip").length;
+  splitThreadMentions(plainText(markdown))
+    .map((part) => (typeof part === "string" ? part : "@chip"))
+    .join("").length;
 
 // Tool parameters avoid transforms so BB can describe them as JSON Schema.
 // `max` bounds the visible text; the raw cap leaves room for link targets.
@@ -669,7 +674,7 @@ type RecapSegment =
       repository?: string;
       label?: string;
     }
-  | { kind: "thread"; threadId: string };
+  | { kind: "thread"; threadId: string; hash?: string };
 
 const TRAILING_URL_PUNCT = /[.,;:!?)\]}]+$/;
 
@@ -705,18 +710,30 @@ export function recapSegments(text: string): RecapSegment[] {
         scanHashes(part);
       } else {
         flushMarkdown();
-        segments.push({ kind: "thread", threadId: part.threadId });
+        segments.push(
+          part.hash
+            ? { kind: "thread", threadId: part.threadId, hash: part.hash }
+            : { kind: "thread", threadId: part.threadId },
+        );
       }
     }
   };
   for (const span of recapMarkdownSpans(text)) {
     scan(text.slice(last, span.index));
     const codeInner = /^`([^`]+)`$/.exec(span.text)?.[1];
-    const threadId = codeInner ? exactThreadMention(codeInner) : null;
+    const parsedThread = codeInner ? parseExactThreadMention(codeInner) : null;
     const sha = codeInner?.trim();
-    if (threadId) {
+    if (parsedThread) {
       flushMarkdown();
-      segments.push({ kind: "thread", threadId });
+      segments.push(
+        parsedThread.hash
+          ? {
+              kind: "thread",
+              threadId: parsedThread.threadId,
+              hash: parsedThread.hash,
+            }
+          : { kind: "thread", threadId: parsedThread.threadId },
+      );
     } else if (sha && /^[0-9a-f]{7,40}$/.test(sha) && isCommitHash(sha)) {
       flushMarkdown();
       segments.push({ kind: "sha", sha });

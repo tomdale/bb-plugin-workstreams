@@ -940,17 +940,20 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
     It can also offer **Next actions**, typically a retry (such as **Try
     again**) you click once you have cleared the blocker. Use a question card
     when the agent needs a specific choice.
-- **Interactive tokens:** Workstreams renders `@thread:<id>` mentions (including
-  code-wrapped ones) as status-tinted thread chips. Hovering or focusing a
-  thread chip opens a popover with the thread's full title, workstream, status,
-  summary, and linked pull requests. Git commit hashes (`7–40` hex characters
-  with both letters and digits) and GitHub commit URLs (`/commit/<sha>` or
-  `/pull/<number>/commits/<sha>`, bare or Markdown links) render as shortened
-  `7`-character commit chips. Hovering or focusing a commit chip loads its
-  subject, author, date, diffstat, changed files, full SHA, body excerpt, and
-  parents on demand from local Git (falling back to the host's `gh` CLI for
-  GitHub commit links missing locally), or shows the hash with a GitHub or copy
-  hint when neither source is available. Clicking a commit chip opens
+- **Interactive tokens:** Workstreams renders `@thread:<id>` mentions (with
+  optional `#msg=<seq>` anchors) and bare `thr_<id>` thread IDs (including
+  single-token backtick spans) as status-tinted thread chips across recaps,
+  enhanced responses, question cards, pull request approval and review cards,
+  Todos, Usage, Activity, Overview, Queue, and Thread Info. Hovering or focusing
+  a thread chip opens a popover with the thread's full title, workstream,
+  status, summary, and linked pull requests. Git commit hashes (`7–40` hex
+  characters with both letters and digits) and GitHub commit URLs
+  (`/commit/<sha>` or `/pull/<number>/commits/<sha>`, bare or Markdown links)
+  render as shortened `7`-character commit chips. Hovering or focusing a commit
+  chip loads its subject, author, date, diffstat, changed files, full SHA, body
+  excerpt, and parents on demand from local Git (falling back to the host's `gh`
+  CLI for GitHub commit links missing locally), or shows the hash with a GitHub
+  or copy hint when neither source is available. Clicking a commit chip opens
   Workstreams' Commit side-panel tab with commit details, diffs from `bb--git`,
   a Copy SHA button, and a GitHub link when `origin` points to GitHub; without a
   Git workspace (or when a linked commit is missing locally), clicking opens the
@@ -1194,12 +1197,14 @@ composer supersedes the form:
 - Supports `1–4` questions in tabs, each with up to `4` single-select or
   multi-select options (concise labels, optional short descriptions, number-key
   shortcuts, and optional Markdown previews) plus an **Other…** freeform input.
-  `@thread:<id>` references (bare or wrapped in single backticks) render as
+  `@thread:<id>` mentions (with optional `#msg=<seq>` anchors) and bare
+  `thr_<id>` thread IDs (bare or wrapped in single backticks) render as
   status-tinted thread chips with the hover popover across question prompts,
-  details outside fenced code blocks, option labels and descriptions, and
-  expanded question history cards. Clicking a thread chip inside an option opens
-  that thread without selecting the option, while collapsed history summaries
-  and tab tooltips show the referenced thread's title.
+  details outside fenced code blocks, Markdown artifacts, option labels and
+  descriptions, and expanded question history cards. Clicking a thread chip
+  inside an option opens that thread without selecting the option, while
+  collapsed history summaries and tab tooltips show the referenced thread's
+  title.
 - A question can hold up to `4` artifacts: the exact content it asks you to
   approve or review, such as an issue title and body, a review comment, or a
   patch. The card shows one artifact at a time between the question and its

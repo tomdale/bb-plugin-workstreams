@@ -3,6 +3,7 @@ import type { useRpc } from "@get-bb/plugin-sdk/app";
 import type { RpcContract, RepairPreview } from "../../server/contract.ts";
 import { secondaryButton, primaryButton } from "./controls.ts";
 import { counted } from "../../domain/plural.ts";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
 
 /** Explicit preview/apply keeps workstream tree repairs separate from editing workstreams. */
 export function Repair({
@@ -81,8 +82,12 @@ export function Repair({
           <ul className="space-y-1 text-xs">
             {plan.rows.map((row) => (
               <li key={row.threadId}>
-                {row.title}: {row.from ?? "No workstream"} →{" "}
-                {row.to ?? "No workstream"}
+                <ThreadChip
+                  threadId={row.threadId}
+                  fallback={row.title}
+                  inline
+                />
+                : {row.from ?? "No workstream"} → {row.to ?? "No workstream"}
                 {row.error ? ` — ${row.error}` : ""}
               </li>
             ))}

@@ -32,10 +32,11 @@ timeline when Enhanced responses are off or skipped) and inside the
   freeform input that accepts pasted images and project file attachments. Press
   `Enter` to advance to the next tab or submit the final answer (`Shift+Enter`
   inserts a newline; on touch devices `Enter` inserts a newline).
-- **Mention chips inside options:** Workstreams renders `@thread:<id>`
-  references inside prompts, details, or options as clickable status-tinted
+- **Mention chips inside options:** Workstreams renders `@thread:<id>` mentions
+  (with optional `#msg=<seq>` anchors) and bare `thr_<id>` thread IDs inside
+  prompts, details, Markdown artifacts, or options as clickable status-tinted
   thread chips. Clicking a chip inside an option opens that thread without
-  accidentally selecting the option.
+  selecting the option.
 - **Draft safety and non-blocking dismissal:** Workstreams auto-saves draft
   answers to `sessionStorage` (`250 ms` debounce) so switching tabs, navigating
   between the thread and the Workstreams page, or reloading BB never wipes your

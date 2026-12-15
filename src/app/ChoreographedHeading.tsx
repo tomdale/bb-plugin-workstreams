@@ -28,6 +28,7 @@ import {
   titleExitDistance,
 } from "./goalHeading.ts";
 import { WorkstreamIcon } from "./WorkstreamIcon.tsx";
+import { MentionText } from "./sidebar/MentionText.tsx";
 
 /** Room the minimized lines' clip gives Rack focus's blur beyond the title bar's slot. */
 const BLUR_HALO = 32;
@@ -388,7 +389,7 @@ export function ChoreographedHeading({
               ...faceStyle(pose.expanded.goal, origin, ex, 0),
             }}
           >
-            {goal}
+            <MentionText text={goal} />
           </div>
         ) : null}
         {narrow ? (

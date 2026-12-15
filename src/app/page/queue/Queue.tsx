@@ -206,7 +206,10 @@ function groupMoves(s: Suggestion): SuggestionMove[] {
     };
     byWorkstream.set(to, {
       ...entry,
-      threads: [...entry.threads, ...move.threads.map((t) => t.title)],
+      threads: [
+        ...entry.threads,
+        ...move.threads.map((t) => ({ id: t.id, title: t.title })),
+      ],
     });
   }
   return [...byWorkstream.values()];

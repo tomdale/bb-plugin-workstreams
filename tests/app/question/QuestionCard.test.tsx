@@ -1348,6 +1348,111 @@ describe("question interaction adapter", () => {
       }
     });
 
+    it("renders bare 10-char BB thread ids as interactive chips in options, details, and markdown artifacts", () => {
+      const threads = [
+        sidebarThread("thr_aaaa1111bb", { title: "Primary CLI thread" }),
+        sidebarThread("thr_bbbb2222cc", { title: "Shipping CLI follow-up" }),
+        sidebarThread("thr_cccc3333dd", { title: "Completed review thread" }),
+      ];
+      const payload: InteractionPayload = {
+        questions: [
+          {
+            id: "q0",
+            prompt: "How should we consolidate this cluster?",
+            details: "Keep thr_aaaa1111bb as parent.",
+            shortLabel: "Cluster",
+            multiSelect: false,
+            allowFreeText: true,
+            artifacts: [
+              {
+                title: "Consolidation plan",
+                format: "markdown",
+                content:
+                  "## Plan\n\nNest thr_bbbb2222cc under thr_aaaa1111bb and archive @thread:thr_cccc3333dd#msg=12.",
+              },
+            ],
+            options: [
+              {
+                value: "q0o0",
+                label: "Reuse thr_aaaa1111bb + archive 1 (Recommended)",
+                description:
+                  "Nest thr_bbbb2222cc under thr_aaaa1111bb; archive thr_cccc3333dd",
+              },
+              {
+                value: "q0o1",
+                label: "Keep separate",
+              },
+            ],
+          },
+        ],
+      };
+      const slot = renderSlot(
+        { component: QuestionInteraction },
+        {
+          interaction: {
+            id: "pint_bare_ids",
+            threadId: "thr_test",
+            title: "Cluster",
+            payload: payload as never,
+            createdAt: 0,
+            expiresAt: null,
+          },
+          submit: vi.fn(async () => undefined),
+          cancel: async () => undefined,
+        },
+        {
+          context: { projectId: "proj_1", threadId: "thr_test" },
+          sidebarThreads: {
+            status: "ready",
+            threads,
+            sections: [],
+            projects: [],
+          },
+        },
+      );
+
+      // Details renders bare thr_ id as chip.
+      const details = slot.container.querySelector("#q0-details")!;
+      expect(
+        details.querySelector(
+          'a.ws-thread-chip[data-doc-thread="thr_aaaa1111bb"]',
+        )?.textContent,
+      ).toContain("Primary CLI thread");
+
+      // Markdown artifact renders both bare thr_ ids and #msg= hash links as chips.
+      const artifact = slot.container.querySelector(
+        '[data-ws-question-artifact="markdown"]',
+      )!;
+      expect(
+        artifact.querySelector(
+          'a.ws-thread-chip[data-doc-thread="thr_bbbb2222cc"]',
+        )?.textContent,
+      ).toContain("Shipping CLI follow-up");
+      const hashChip = artifact.querySelector<HTMLAnchorElement>(
+        'a.ws-thread-chip[data-doc-thread="thr_cccc3333dd"]',
+      );
+      expect(hashChip?.getAttribute("href")).toBe(
+        "/projects/proj_1/threads/thr_cccc3333dd#msg=12",
+      );
+
+      // Option label and description render all bare thr_ ids as chips inside ARIA radio div.
+      const firstRadio = slot.getAllByRole("radio")[0]!;
+      expect(firstRadio.tagName).toBe("DIV");
+      const chips = firstRadio.querySelectorAll("a.ws-thread-chip");
+      expect(chips.length).toBe(4);
+      expect(
+        firstRadio.querySelector(
+          'a.ws-thread-chip[data-doc-thread="thr_cccc3333dd"]',
+        )?.textContent,
+      ).toContain("Completed review thread");
+      fireEvent.click(chips[0]!);
+      expect(slot.inspection.navigateCalls).toContainEqual({
+        method: "openUrl",
+        url: "/projects/proj_1/threads/thr_aaaa1111bb",
+      });
+      expect(firstRadio.getAttribute("aria-checked")).toBe("false");
+    });
+
     it("collapses to dots and the current label in a compact viewport", () => {
       mockMedia(true);
       const slot = render(two);

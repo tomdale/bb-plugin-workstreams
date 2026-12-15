@@ -35,6 +35,7 @@ import {
 } from "./goalHeading.ts";
 import { WorkstreamIcon } from "./WorkstreamIcon.tsx";
 import { ChoreographedHeading } from "./ChoreographedHeading.tsx";
+import { MentionText } from "./sidebar/MentionText.tsx";
 import { choreographyOf, handoffFor } from "./headingChoreography.ts";
 import { useHandoff } from "./useHandoff.ts";
 import {
@@ -1272,7 +1273,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
                 opacity: scaleAnchored ? 1 - progress : 1,
               }}
             >
-              {context.goal}
+              <MentionText text={context.goal} />
             </div>
           )}
         </div>

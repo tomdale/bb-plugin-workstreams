@@ -11,6 +11,7 @@
  */
 import { isCommitHash } from "../commitHash.ts";
 import { parseExactPullRequestReferenceUrl } from "../pullRequestMentions.ts";
+import { splitThreadMentions } from "../threadMentions.ts";
 import {
   checksSummary,
   fileDisplayLabel,
@@ -35,7 +36,12 @@ import {
 
 const BARE_URL = /https?:\/\/[^\s<>()|"'`]+/g;
 const TRAILING_PUNCT = /[.,;:!?]+$/;
-const THREAD_MENTION = /@thread:[a-zA-Z0-9_-]+/g;
+
+function replaceThreadMentionsForSpeech(value: string): string {
+  return splitThreadMentions(value)
+    .map((part) => (typeof part === "string" ? part : "linked thread"))
+    .join("");
+}
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -43,15 +49,15 @@ function normalizeWhitespace(value: string): string {
 
 function cleanLiteral(value: string): string {
   return normalizeWhitespace(
-    value
-      .replace(BARE_URL, (raw) => {
+    replaceThreadMentionsForSpeech(
+      value.replace(BARE_URL, (raw) => {
         const clean = raw.replace(TRAILING_PUNCT, "");
         const trailing = raw.slice(clean.length);
         const pr = parseExactPullRequestReferenceUrl(clean);
         if (pr) return `pull request ${pr.number}${trailing}`;
         return trailing;
-      })
-      .replace(THREAD_MENTION, "linked thread"),
+      }),
+    ),
   );
 }
 
@@ -61,14 +67,14 @@ function richSpeech(text: RichText): string {
   for (const span of text) {
     if (typeof span === "string") {
       parts.push(
-        span
-          .replace(BARE_URL, (raw) => {
+        replaceThreadMentionsForSpeech(
+          span.replace(BARE_URL, (raw) => {
             const clean = raw.replace(TRAILING_PUNCT, "");
             const trailing = raw.slice(clean.length);
             const pr = parseExactPullRequestReferenceUrl(clean);
             return pr ? `pull request ${pr.number}${trailing}` : trailing;
-          })
-          .replace(THREAD_MENTION, "linked thread"),
+          }),
+        ),
       );
       continue;
     }
@@ -77,7 +83,7 @@ function richSpeech(text: RichText): string {
       if (isCommitHash(trimmed)) {
         parts.push(trimmed.slice(0, 7));
       } else {
-        parts.push(trimmed.replace(THREAD_MENTION, "linked thread"));
+        parts.push(replaceThreadMentionsForSpeech(trimmed));
       }
       continue;
     }

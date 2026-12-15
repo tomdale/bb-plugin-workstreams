@@ -35,6 +35,7 @@ import {
   RowPressButton,
 } from "./HoverActions.tsx";
 import type { RowWorkstream } from "./Row.tsx";
+import { MentionText } from "./MentionText.tsx";
 import { FULL_SLOT_PX } from "./statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import {
@@ -121,7 +122,7 @@ export function SidebarTodoRow({
         >
           <span className="flex w-full min-w-0 items-center gap-1.5">
             <span className="min-w-0 truncate font-medium text-foreground">
-              {todo.title}
+              <MentionText text={todo.title} />
             </span>
             {hasUrl && !todo.threadId ? (
               <Icon

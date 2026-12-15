@@ -162,7 +162,9 @@ it("says why calls are paused and when the pause ends, and resumes", async () =>
   expect(slot.queryByText("Model calls are paused")).toBeNull();
   expect(slot.queryByRole("button", { name: "Resume" })).toBeNull();
   expect(
-    slot.inspection.rpcCalls.map((call) => call.method).filter(Boolean),
+    slot.inspection.rpcCalls
+      .map((call) => call.method)
+      .filter((method) => method?.startsWith("usage")),
   ).toEqual(["usage", "usageResume", "usage"]);
 });
 

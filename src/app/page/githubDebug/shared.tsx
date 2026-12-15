@@ -4,13 +4,13 @@
  * disclosures.
  */
 import { useState } from "react";
-import { ThreadTitle, useBbNavigate } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { DebugBadgeTone } from "../../../domain/pullRequestDebug.ts";
 import { DisclosureChevron } from "../../Disclosure.tsx";
 import { Hint } from "../../Hint.tsx";
 import { safeExternalUrl } from "../../pullRequests/model.ts";
+import { ThreadChip } from "../../thread/ThreadChip.tsx";
 
 const TONE_CLASS: Record<DebugBadgeTone, string> = {
   complete:
@@ -44,7 +44,7 @@ export function DebugToneBadge({
   );
 }
 
-/** Navigates to a BB thread by ID, rendering its live title. */
+/** Interactive thread link pill with live/archived title and hover popover. */
 export function ThreadLinkButton({
   threadId,
   className,
@@ -52,18 +52,10 @@ export function ThreadLinkButton({
   threadId: string;
   className?: string;
 }) {
-  const navigate = useBbNavigate();
   return (
-    <button
-      type="button"
-      onClick={() => navigate.toThread(threadId)}
-      className={cn(
-        "min-w-0 cursor-pointer truncate text-left text-foreground hover:underline hover:underline-offset-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        className,
-      )}
-    >
-      <ThreadTitle threadId={threadId} />
-    </button>
+    <span className={cn("inline-flex min-w-0 max-w-full", className)}>
+      <ThreadChip threadId={threadId} fallback={threadId} inline />
+    </span>
   );
 }
 

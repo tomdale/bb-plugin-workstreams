@@ -28,6 +28,7 @@ import { ghostButton, secondaryButton } from "./controls.ts";
 import { CallRow } from "./CallRow.tsx";
 import { ActivityTerm } from "./ActivityTerm.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
+import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { compareGroupNames } from "../../domain/group-name-order.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { Hint } from "../Hint.tsx";
@@ -122,7 +123,9 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
               quiet
             />
           </span>
-          <span>{entry.rationale}</span>
+          <span>
+            <ThreadMentionText text={entry.rationale} />
+          </span>
           {entry.threads.length ? (
             <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
               {entry.threads.map((thread) => (
@@ -137,7 +140,7 @@ const ActivityEntryRow = memo(function ActivityEntryRow({
 
           {entry.detail ? (
             <span className="block text-xs text-muted-foreground">
-              {entry.detail}
+              <ThreadMentionText text={entry.detail} />
             </span>
           ) : null}
           {inspect ? (

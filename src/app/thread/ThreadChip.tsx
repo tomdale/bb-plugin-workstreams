@@ -26,10 +26,16 @@ import { useUnlistedThread, type UnlistedThread } from "./unlistedThreads.ts";
 
 const STARTING_STATUSES = new Set(["starting", "starting-environment"]);
 
-function threadHref(projectId: string | null, threadId: string): string {
-  return projectId && projectId !== "proj_personal"
-    ? `/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`
-    : `/threads/${encodeURIComponent(threadId)}`;
+function threadHref(
+  projectId: string | null,
+  threadId: string,
+  hash?: string,
+): string {
+  const base =
+    projectId && projectId !== "proj_personal"
+      ? `/projects/${encodeURIComponent(projectId)}/threads/${encodeURIComponent(threadId)}`
+      : `/threads/${encodeURIComponent(threadId)}`;
+  return hash ? `${base}${hash}` : base;
 }
 
 export type ThreadChipInfo = {
@@ -49,6 +55,7 @@ export function deriveThreadChipInfo(input: {
   recap: Recap | undefined;
   fallback?: string;
   fallbackHref?: string;
+  hash?: string;
 }): ThreadChipInfo {
   const {
     threadId,
@@ -58,6 +65,7 @@ export function deriveThreadChipInfo(input: {
     recap,
     fallback,
     fallbackHref,
+    hash,
   } = input;
 
   if (thread) {
@@ -68,7 +76,7 @@ export function deriveThreadChipInfo(input: {
         ? "working"
         : null);
     return {
-      href: threadHref(thread.projectId, threadId),
+      href: threadHref(thread.projectId, threadId, hash),
       title: thread.displayTitle || fallback || threadId,
       status,
       tone: status ?? "muted",
@@ -108,7 +116,7 @@ export function deriveThreadChipInfo(input: {
       statusLabel = STATUS_LABEL.complete;
     }
     return {
-      href: threadHref(unlisted.projectId, threadId),
+      href: threadHref(unlisted.projectId, threadId, hash),
       title: unlisted.title || fallback || threadId,
       status,
       tone,
@@ -117,7 +125,11 @@ export function deriveThreadChipInfo(input: {
   }
 
   return {
-    href: fallbackHref ?? threadHref(null, threadId),
+    href: fallbackHref
+      ? hash && !fallbackHref.includes("#")
+        ? `${fallbackHref}${hash}`
+        : fallbackHref
+      : threadHref(null, threadId, hash),
     title: fallback ?? "Unavailable thread",
     status: null,
     tone: "muted",
@@ -129,6 +141,7 @@ export const ThreadChip = memo(function ThreadChip({
   threadId,
   fallback,
   href: fallbackHref,
+  hash,
   inline = false,
   side = "top",
   align = "start",
@@ -136,6 +149,8 @@ export const ThreadChip = memo(function ThreadChip({
   threadId: string;
   fallback?: string;
   href?: string;
+  /** Optional fragment such as `#msg=42` from `@thread:<id>#msg=42`. */
+  hash?: string;
   /** Cap width for inline prose (enhanced responses, RecapCard) so long titles stay scannable. */
   inline?: boolean;
   side?: "top" | "bottom" | "left" | "right";
@@ -158,6 +173,7 @@ export const ThreadChip = memo(function ThreadChip({
     recap,
     fallback,
     fallbackHref,
+    hash,
   });
 
   return (

@@ -41,6 +41,7 @@ import {
   useThreadRecordSelector,
 } from "../serverState.ts";
 import { rowDetail } from "../sidebar/presentation.ts";
+import { MentionText } from "../sidebar/MentionText.tsx";
 import { useSidebarThreadsSelector } from "../useStableSidebarThreads.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import type { UnlistedThread } from "./unlistedThreads.ts";
@@ -283,7 +284,7 @@ function ThreadPopoverBody({
       {summary ? (
         <div className="ws-pr-popover-band px-3.5 py-2.5 text-[12px] leading-[16px]">
           <p className="m-0 line-clamp-3 text-muted-foreground [overflow-wrap:anywhere]">
-            {summary}
+            <MentionText text={summary} />
           </p>
         </div>
       ) : null}

@@ -7,12 +7,16 @@
  * or partly confirmed, never refuted).
  */
 import type { KeyboardEvent } from "react";
-import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
+import { UrlLink } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Split } from "../layout/index.ts";
+import {
+  ThreadMentionMarkdown,
+  ThreadMentionText,
+} from "../thread/ThreadMentionMarkdown.tsx";
 import {
   MAX_REVIEW_SUMMARY_LENGTH,
   type PrReviewEvent,
@@ -410,7 +414,10 @@ export function SubmitStep({
                 This stays. The summary below is added after it.
               </p>
               <div className="mt-1.5 max-h-32 min-w-0 overflow-y-auto rounded-md border border-border bg-background px-3 py-2.5 text-[13px] leading-[1.5] text-muted-foreground">
-                <Markdown content={pendingSummary} className={DETAILS_CLASS} />
+                <ThreadMentionMarkdown
+                  content={pendingSummary}
+                  className={DETAILS_CLASS}
+                />
               </div>
             </section>
           ) : null}
@@ -439,7 +446,7 @@ export function SubmitStep({
                           : `${draft.path}:${draft.line}`}
                     </code>
                     <span className="block whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                      {draft.body}
+                      <ThreadMentionText text={draft.body} />
                     </span>
                   </li>
                 ))}
@@ -490,7 +497,7 @@ export function SubmitStep({
                 />
               ) : envelope.summary.trim() ? (
                 <div className="px-3 py-2.5 text-[13px] leading-[1.5] text-foreground">
-                  <Markdown
+                  <ThreadMentionMarkdown
                     content={envelope.summary}
                     className={DETAILS_CLASS}
                   />
@@ -544,7 +551,7 @@ export function SubmitStep({
                         )}
                         {preview ? (
                           <span className="block truncate text-muted-foreground">
-                            {preview}
+                            <ThreadMentionText text={preview} />
                           </span>
                         ) : null}
                         {alreadyPending ? (

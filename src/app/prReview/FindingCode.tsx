@@ -17,11 +17,11 @@ import {
   type ReactNode,
 } from "react";
 import {
-  Markdown,
   UrlLink,
   experimental_Diff as Diff,
   experimental_SourceCode as SourceCode,
 } from "@get-bb/plugin-sdk/app";
+import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
@@ -566,7 +566,7 @@ export const ExistingThreads = memo(function ExistingThreads({
             </button>
             {expanded ? (
               <div className="ml-4.5 mt-1 min-w-0 text-[13px] text-foreground">
-                <Markdown content={thread.body} />
+                <ThreadMentionMarkdown content={thread.body} />
                 {url ? (
                   <UrlLink
                     href={url}

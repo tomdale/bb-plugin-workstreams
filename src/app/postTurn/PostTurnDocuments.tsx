@@ -354,8 +354,8 @@ class Boundary extends Component<
   }
 }
 
-const drawThread = (threadId: string) => (
-  <ThreadChip threadId={threadId} fallback={threadId} inline />
+const drawThread = (threadId: string, hash?: string) => (
+  <ThreadChip threadId={threadId} hash={hash} fallback={threadId} inline />
 );
 
 const drawSha = (props: DocumentShaProps) => <Sha {...props} />;

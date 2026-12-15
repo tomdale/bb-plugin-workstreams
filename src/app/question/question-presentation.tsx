@@ -1,17 +1,13 @@
-import { Fragment, memo, type KeyboardEvent, type MouseEvent } from "react";
-import { Markdown } from "@get-bb/plugin-sdk/app";
+import { memo, type KeyboardEvent, type MouseEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { hasThreadMention } from "../../domain/threadMentions.ts";
 import {
-  hasThreadMention,
-  splitInlineThreadMentions,
-} from "../../domain/threadMentions.ts";
-import { ThreadChip } from "../thread/ThreadChip.tsx";
+  ThreadMentionInlineMarkdown,
+  ThreadMentionMarkdown,
+  ThreadMentionText,
+} from "../thread/ThreadMentionMarkdown.tsx";
 import type { QuestionShortcut } from "./question-form-host.tsx";
-import {
-  formatQuestionText,
-  parseQuestionDetailsBlocks,
-} from "./question-markdown.ts";
 
 export const QUESTION_CARD_CLASS =
   "@container/question relative mx-auto mb-3 w-full min-w-0 max-w-4xl rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
@@ -52,157 +48,35 @@ export const OPTION_TEXT_INDENT = "ml-6 max-md:pointer-coarse:ml-7";
 
 /**
  * Renders plain question text (option labels, descriptions, and saved answers)
- * with `@thread:<id>` mentions (including single-mention code spans) drawn as
- * Workstreams' interactive thread chips.
+ * with `@thread:<id>` mentions and bare `thr_<id>` ids (including
+ * single-mention code spans) drawn as Workstreams' interactive thread chips.
  */
-export const QuestionMentionText = memo(function QuestionMentionText({
-  text,
-}: {
-  text: string;
-}) {
-  const parts = splitInlineThreadMentions(text);
-  if (parts.length === 1 && typeof parts[0] === "string") return <>{text}</>;
-  return (
-    <>
-      {parts.map((part, index) =>
-        typeof part === "string" ? (
-          <Fragment key={index}>{part}</Fragment>
-        ) : (
-          <ThreadChip
-            key={index}
-            threadId={part.threadId}
-            fallback={part.threadId}
-            inline
-          />
-        ),
-      )}
-    </>
-  );
-});
+export const QuestionMentionText = ThreadMentionText;
 
 /**
  * Renders a single line of Markdown (a question prompt or details line) while
- * keeping `@thread:<id>` mentions outside `<Markdown>` so they render as
- * Workstreams' status-tinted `ThreadChip` with its hover popover.
+ * keeping thread mentions outside `<Markdown>` so they render as Workstreams'
+ * status-tinted `ThreadChip` with its hover popover.
  */
-export const QuestionInlineMarkdown = memo(function QuestionInlineMarkdown({
-  content,
-  className,
-}: {
-  content: string;
-  className?: string;
-}) {
-  const parts = splitInlineThreadMentions(content);
-  if (parts.length === 1 && typeof parts[0] === "string") {
-    return <Markdown content={content} className={className} />;
-  }
-  return (
-    <>
-      {parts.map((part, index) => {
-        if (typeof part !== "string") {
-          return (
-            <ThreadChip
-              key={index}
-              threadId={part.threadId}
-              fallback={part.threadId}
-              inline
-            />
-          );
-        }
-        // Markdown trims its source, so edge spaces are kept outside it.
-        const body = part.trim();
-        return (
-          <Fragment key={index}>
-            {/^\s/.test(part) ? " " : null}
-            {body ? (
-              <Markdown
-                content={body}
-                className={cn(
-                  "!inline !text-[length:inherit] !leading-[inherit] [&_p]:!inline",
-                  className,
-                )}
-              />
-            ) : null}
-            {/\s$/.test(part) && body ? " " : null}
-          </Fragment>
-        );
-      })}
-    </>
-  );
-});
+export const QuestionInlineMarkdown = ThreadMentionInlineMarkdown;
 
 /**
  * Renders multi-line question `details` Markdown, keeping fenced code blocks
- * literal while turning `@thread:<id>` mentions in paragraphs and flat lists
- * into `ThreadChip`s.
+ * literal while turning thread mentions in paragraphs, headings, blockquotes,
+ * and flat lists into `ThreadChip`s.
  */
 export const QuestionDetailsMarkdown = memo(function QuestionDetailsMarkdown({
   content,
 }: {
   content: string;
 }) {
-  const blocks = parseQuestionDetailsBlocks(content);
-  if (!blocks) {
-    return (
-      <Markdown
-        content={formatQuestionText(content)}
-        className={DETAILS_CLASS}
-      />
-    );
-  }
   return (
-    <>
-      {blocks.map((block, index) => {
-        if (block.kind === "markdown") {
-          return (
-            <Markdown
-              key={index}
-              content={block.content}
-              className={cn(DETAILS_CLASS, "mb-1.5 last:mb-0")}
-            />
-          );
-        }
-        if (block.kind === "paragraph") {
-          return (
-            <p key={index} className="mb-1.5 last:mb-0">
-              {block.lines.map((line, lineIndex) => (
-                <Fragment key={lineIndex}>
-                  {lineIndex > 0 ? <br /> : null}
-                  <QuestionInlineMarkdown
-                    content={line}
-                    className={DETAILS_INLINE_CLASS}
-                  />
-                </Fragment>
-              ))}
-            </p>
-          );
-        }
-        const List = block.ordered ? "ol" : "ul";
-        return (
-          <List
-            key={index}
-            className={cn(
-              "mb-1.5 pl-6 last:mb-0",
-              block.ordered ? "list-decimal" : "list-disc",
-            )}
-          >
-            {block.items.map((lines, itemIndex) => (
-              <li key={itemIndex} className="mb-0.5 last:mb-0">
-                {lines.map((line, lineIndex) => (
-                  <Fragment key={lineIndex}>
-                    {lineIndex > 0 ? <br /> : null}
-                    <QuestionInlineMarkdown
-                      content={line}
-                      className={DETAILS_INLINE_CLASS}
-                    />
-                  </Fragment>
-                ))}
-              </li>
-            ))}
-          </List>
-        );
-      })}
-    </>
+    <ThreadMentionMarkdown
+      content={content}
+      className={DETAILS_CLASS}
+      inlineClassName={DETAILS_INLINE_CLASS}
+      preserveSoftBreaks
+    />
   );
 });
 

@@ -29,6 +29,7 @@ import {
   usePullRequestSelector,
 } from "../pullRequests/store.ts";
 import { PULL_REQUEST_ICON, WORKSTREAM_ICON } from "../workstream-icon.ts";
+import { ThreadMentionText } from "./ThreadMentionMarkdown.tsx";
 import { ThreadWorkstream } from "./ThreadWorkstream.tsx";
 
 export function ThreadWorkstreamRow({ threadId }: ExperimentalThreadInfoProps) {
@@ -121,7 +122,9 @@ export function ThreadGoalRow({ threadId }: ExperimentalThreadInfoProps) {
   if (!goal) return null;
   return (
     <DetailRow label="Goal" align="start" icon="ArrowRight">
-      <span className="break-words">{goal}</span>
+      <span className="break-words">
+        <ThreadMentionText text={goal} />
+      </span>
     </DetailRow>
   );
 }

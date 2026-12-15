@@ -41,6 +41,9 @@ import {
   snoozeMenuContentClass,
 } from "../../snooze/SnoozeMenuItems.tsx";
 import { KeyChip } from "../../primitives/KeyChip.tsx";
+import { MentionText } from "../../sidebar/MentionText.tsx";
+import { ThreadChip } from "../../thread/ThreadChip.tsx";
+import { ThreadMentionText } from "../../thread/ThreadMentionMarkdown.tsx";
 import { WorkstreamIcon } from "../../WorkstreamIcon.tsx";
 import type { QueueCard } from "./card.ts";
 import { LEAD as PILE_LEAD } from "./stackEngine.ts";
@@ -314,12 +317,17 @@ function PlainCard({
   );
 }
 
+export type SuggestionMoveThread = {
+  readonly id: string;
+  readonly title: string;
+};
+
 export type SuggestionMove = {
   /** The workstream the threads move to. */
   to: string;
   /** Accepting creates the workstream. */
   created: boolean;
-  threads: readonly string[];
+  threads: readonly (string | SuggestionMoveThread)[];
 };
 
 /** A suggestion's card: why, then each workstream with the threads moving into it. */
@@ -341,7 +349,7 @@ export const SuggestionCard = memo(function SuggestionCard({
         </span>
       </p>
       <p className="text-[13px] font-medium leading-[1.5] text-foreground/85">
-        {reason}
+        <ThreadMentionText text={reason} />
       </p>
       <div className="mt-1.5 text-[12px] leading-[1.5] [&>section+section]:border-t [&>section+section]:border-border">
         {moves.map((move, index) => (
@@ -355,12 +363,25 @@ export const SuggestionCard = memo(function SuggestionCard({
               ) : null}
             </h3>
             <ul className="mt-0.5 grid gap-0.5">
-              {move.threads.map((title, i) => (
-                <li key={i} className="flex gap-2">
+              {move.threads.map((thread, i) => (
+                <li
+                  key={typeof thread === "string" ? i : thread.id}
+                  className="flex gap-2"
+                >
                   <span className="text-muted-foreground" aria-hidden>
                     →
                   </span>
-                  <span>{title}</span>
+                  {typeof thread === "string" ? (
+                    <span>
+                      <ThreadMentionText text={thread} />
+                    </span>
+                  ) : (
+                    <ThreadChip
+                      threadId={thread.id}
+                      fallback={thread.title}
+                      inline
+                    />
+                  )}
                 </li>
               ))}
             </ul>
@@ -403,7 +424,9 @@ export function Answers({
               >
                 {String(index + 1)}
               </KeyChip>
-              <span className="min-w-0 [text-wrap:pretty]">{text}</span>
+              <span className="min-w-0 [text-wrap:pretty]">
+                <MentionText text={text} />
+              </span>
             </button>
           </li>
         ))}

@@ -76,7 +76,9 @@ import {
 } from "../../pullRequests/store.ts";
 import { PULL_REQUEST_ICON } from "../../workstream-icon.ts";
 import { HoverAction, RowActions } from "../../sidebar/HoverActions.tsx";
+import { MentionText } from "../../sidebar/MentionText.tsx";
 import { SnoozeAction } from "../../sidebar/SnoozeAction.tsx";
+import { ThreadChip } from "../../thread/ThreadChip.tsx";
 import { StatusMark } from "../../sidebar/StatusMark.tsx";
 import { groupSnoozeRequest } from "../../sidebar/rows.ts";
 import { CustomSnoozeDialog } from "../../snooze/CustomSnoozeDialog.tsx";
@@ -639,11 +641,14 @@ function OverviewTableRow({
                       event.shiftKey ? onOpen() : onSend(message)
                     }
                   >
-                    {title}
+                    <MentionText text={title} />
                   </button>
                 );
                 return description || message !== title ? (
-                  <Hint key={index} label={description ?? message}>
+                  <Hint
+                    key={index}
+                    label={<MentionText text={description ?? message} />}
+                  >
                     {button}
                   </Hint>
                 ) : (
@@ -820,7 +825,17 @@ function Waiting({ recap, cancelled }: { recap: Recap; cancelled: boolean }) {
   return (
     <>
       {(recap.waitingAgents ?? []).map((agent) => (
-        <RecapText key={agent.threadId} text={agent.task} typeClass={TEXT} />
+        <div
+          key={agent.threadId}
+          className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5"
+        >
+          <ThreadChip
+            threadId={agent.threadId}
+            fallback={agent.threadId}
+            inline
+          />
+          <RecapText text={agent.task} typeClass={TEXT} />
+        </div>
       ))}
       <p className={cn("m-0 text-muted-foreground", TEXT)}>
         {cancelled ? (

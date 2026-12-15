@@ -30,6 +30,8 @@ import {
 import { workstreamIndex } from "../../domain/workstream-path.ts";
 import { Hint } from "../Hint.tsx";
 import { SelectField } from "../SelectField.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
+import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { SnoozeIcon, TrashIcon, WakeIcon } from "../snooze/icons.tsx";
 import {
   CurrentSnoozeMenuItems,
@@ -480,7 +482,7 @@ export function TodosView({
                           : "text-foreground",
                       )}
                     >
-                      {todo.title}
+                      <ThreadMentionText text={todo.title} />
                     </span>
                     {todo.priority === "critical" ? (
                       <span className="rounded-sm bg-(--ws-blocked-surface) px-1.5 py-0.5 text-[11px] font-medium text-(--ws-blocked-text)">
@@ -519,7 +521,7 @@ export function TodosView({
 
                   {todo.notes ? (
                     <p className="line-clamp-2 whitespace-pre-wrap text-xs text-muted-foreground">
-                      {todo.notes}
+                      <ThreadMentionText text={todo.notes} />
                     </p>
                   ) : null}
 
@@ -543,14 +545,11 @@ export function TodosView({
                       </button>
                     ) : null}
                     {todo.threadId ? (
-                      <button
-                        type="button"
-                        onClick={() => navigate.toThread(todo.threadId!)}
-                        className="inline-flex cursor-pointer items-center gap-1 text-muted-foreground hover:text-foreground"
-                      >
-                        <Icon name="ArrowRight" className="size-3 shrink-0" />
-                        <span>Open linked thread</span>
-                      </button>
+                      <ThreadChip
+                        threadId={todo.threadId}
+                        fallback={todo.threadId}
+                        inline
+                      />
                     ) : null}
                   </div>
                 </div>

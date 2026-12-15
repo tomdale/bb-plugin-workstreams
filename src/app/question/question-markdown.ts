@@ -1,4 +1,7 @@
-import { hasThreadMention } from "../../domain/threadMentions.ts";
+import {
+  hasThreadMention,
+  mayContainThreadMention,
+} from "../../domain/threadMentions.ts";
 
 /**
  * Prepares agent-written question text for BB's Markdown renderer.
@@ -92,9 +95,13 @@ export function formatQuestionText(source: string): string {
 }
 
 const LIST_ITEM_PARTS = /^([ \t]*)(?:([-*+])|(\d{1,9})[.)])[ \t]+([\s\S]*)$/;
+const ATX_HEADING = /^[ \t]*(#{1,6})[ \t]+([\s\S]*?)(?:[ \t]+#+[ \t]*)?$/;
+const BLOCKQUOTE_LINE = /^[ \t]*>[ \t]?([\s\S]*)$/;
 
 export type QuestionDetailsBlock =
   | { kind: "markdown"; content: string }
+  | { kind: "heading"; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
+  | { kind: "blockquote"; lines: string[] }
   | { kind: "paragraph"; lines: string[] }
   | { kind: "list"; ordered: boolean; items: string[][] };
 
@@ -102,23 +109,57 @@ function stripTrailingHardBreak(line: string): string {
   return line.replace(/(?: {2}|\\)$/, "");
 }
 
+function hasExplicitHardBreak(line: string): boolean {
+  return /(?: {2}|\\)$/.test(line);
+}
+
 /**
- * Splits `details` into renderable blocks only when at least one paragraph or
- * flat list item contains a `@thread:<id>` mention outside fenced code blocks.
- * Returns `null` when the text needs no special thread-chip rendering so
- * callers can pass `formatQuestionText(source)` directly to `<Markdown>`.
+ * Joins CommonMark soft-wrapped lines into single lines while keeping explicit
+ * trailing hard breaks (`  ` or `\`) as separate lines.
+ */
+function collapseSoftBreaks(lines: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const clean = stripTrailingHardBreak(lines[i]!);
+    if (out.length === 0 || hasExplicitHardBreak(lines[i - 1]!)) {
+      out.push(clean);
+    } else {
+      out[out.length - 1] = `${out[out.length - 1]} ${clean.trimStart()}`;
+    }
+  }
+  return out;
+}
+
+/**
+ * Splits Markdown into renderable blocks only when at least one paragraph,
+ * heading, blockquote, or flat list item contains a thread mention outside
+ * fenced code blocks. Returns `null` when the text needs no special
+ * thread-chip rendering so callers can pass it directly to `<Markdown>`.
  */
 export function parseQuestionDetailsBlocks(
   source: string,
+  options?: { preserveSoftBreaks?: boolean },
 ): QuestionDetailsBlock[] | null {
-  if (!source.includes("@thread:")) return null;
+  if (!mayContainThreadMention(source)) return null;
+  const preserveSoftBreaks = options?.preserveSoftBreaks ?? true;
   const lines = classify(source);
-  const hasRenderableMention = lines.some(
-    (line) =>
-      (line.kind === "text" || line.kind === "item") &&
-      hasThreadMention(line.text),
-  );
+  const hasRenderableMention = lines.some((line) => {
+    if (line.kind === "text" || line.kind === "item")
+      return hasThreadMention(line.text);
+    if (line.kind === "block") {
+      const heading = ATX_HEADING.exec(line.text);
+      if (heading) return hasThreadMention(heading[2]!);
+      const quote = BLOCKQUOTE_LINE.exec(line.text);
+      if (quote) return hasThreadMention(quote[1]!);
+    }
+    return false;
+  });
   if (!hasRenderableMention) return null;
+
+  const normalizeLines = (raw: readonly string[]): string[] =>
+    preserveSoftBreaks
+      ? raw.map(stripTrailingHardBreak)
+      : collapseSoftBreaks(raw);
 
   const blocks: QuestionDetailsBlock[] = [];
   let markdownLines: string[] = [];
@@ -131,9 +172,10 @@ export function parseQuestionDetailsBlocks(
     )
       markdownLines.pop();
     if (markdownLines.length === 0) return;
+    const raw = markdownLines.join("\n");
     blocks.push({
       kind: "markdown",
-      content: formatQuestionText(markdownLines.join("\n")),
+      content: preserveSoftBreaks ? formatQuestionText(raw) : raw,
     });
     markdownLines = [];
   };
@@ -141,11 +183,48 @@ export function parseQuestionDetailsBlocks(
   let index = 0;
   while (index < lines.length) {
     const line = lines[index]!;
-    if (
-      line.kind === "blank" ||
-      line.kind === "code" ||
-      line.kind === "block"
-    ) {
+    if (line.kind === "blank" || line.kind === "code") {
+      markdownLines.push(line.text);
+      index += 1;
+      continue;
+    }
+
+    if (line.kind === "block") {
+      const heading = ATX_HEADING.exec(line.text);
+      if (heading && hasThreadMention(heading[2]!)) {
+        flushMarkdown();
+        blocks.push({
+          kind: "heading",
+          level: heading[1]!.length as 1 | 2 | 3 | 4 | 5 | 6,
+          text: heading[2]!.trim(),
+        });
+        index += 1;
+        continue;
+      }
+      if (BLOCKQUOTE_LINE.test(line.text)) {
+        const start = index;
+        const quoteTexts: string[] = [];
+        while (
+          index < lines.length &&
+          lines[index]!.kind === "block" &&
+          BLOCKQUOTE_LINE.test(lines[index]!.text)
+        ) {
+          quoteTexts.push(BLOCKQUOTE_LINE.exec(lines[index]!.text)![1]!);
+          index += 1;
+        }
+        if (quoteTexts.some(hasThreadMention)) {
+          flushMarkdown();
+          blocks.push({
+            kind: "blockquote",
+            lines: normalizeLines(quoteTexts),
+          });
+        } else {
+          markdownLines.push(
+            ...lines.slice(start, index).map((item) => item.text),
+          );
+        }
+        continue;
+      }
       markdownLines.push(line.text);
       index += 1;
       continue;
@@ -159,7 +238,7 @@ export function parseQuestionDetailsBlocks(
         flushMarkdown();
         blocks.push({
           kind: "paragraph",
-          lines: run.map(stripTrailingHardBreak),
+          lines: normalizeLines(run),
         });
       } else {
         markdownLines.push(...run);
@@ -190,7 +269,7 @@ export function parseQuestionDetailsBlocks(
         }
         if (itemOrdered !== ordered || itemIndent !== baseIndent) break;
         rawRun.push(current.text);
-        items.push([stripTrailingHardBreak(match[4]!)]);
+        items.push([match[4]!]);
         index += 1;
         continue;
       }
@@ -200,9 +279,7 @@ export function parseQuestionDetailsBlocks(
       ) {
         rawRun.push(current.text);
         if (items.length > 0) {
-          items[items.length - 1]!.push(
-            stripTrailingHardBreak(current.text.trimStart()),
-          );
+          items[items.length - 1]!.push(current.text.trimStart());
         }
         index += 1;
         continue;
@@ -212,7 +289,11 @@ export function parseQuestionDetailsBlocks(
 
     if (!nested && rawRun.some(hasThreadMention)) {
       flushMarkdown();
-      blocks.push({ kind: "list", ordered, items });
+      blocks.push({
+        kind: "list",
+        ordered,
+        items: items.map((itemLines) => normalizeLines(itemLines)),
+      });
     } else {
       markdownLines.push(...rawRun);
     }

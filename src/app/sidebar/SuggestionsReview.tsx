@@ -47,6 +47,8 @@ import type {
   WorkstreamPlace,
 } from "../../domain/suggestion-change.ts";
 import { Hint } from "../Hint.tsx";
+import { ThreadChip } from "../thread/ThreadChip.tsx";
+import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { DebugThreadButton } from "../debug/DebugThreadButton.tsx";
 import { suggestionSubject } from "../debug/subjects.ts";
 import {
@@ -979,7 +981,7 @@ export function SuggestionsReview({
                     key={selectedId ?? "none"}
                     className="m-0 animate-in fade-in-0 text-[13px] leading-[18px] text-muted-foreground text-pretty duration-150 motion-reduce:animate-none"
                   >
-                    {reason}
+                    <ThreadMentionText text={reason} />
                   </p>
                 ) : null}
                 {decideButtons}
@@ -1000,7 +1002,7 @@ export function SuggestionsReview({
                     key={`${selectedId ?? "none"}-reason`}
                     className="m-0 animate-in fade-in-0 text-[13px] leading-[18px] text-muted-foreground text-pretty duration-150 motion-reduce:animate-none"
                   >
-                    {reason}
+                    <ThreadMentionText text={reason} />
                   </p>
                 ) : null}
               </>
@@ -1126,7 +1128,11 @@ function SuggestionMoveList({
                         key={thread.id}
                         className="text-[13px] leading-[18px] text-foreground text-pretty"
                       >
-                        {thread.title}
+                        <ThreadChip
+                          threadId={thread.id}
+                          fallback={thread.title}
+                          inline
+                        />
                       </li>
                     ))}
                   </ul>
@@ -1150,7 +1156,11 @@ function SuggestionMoveList({
                   key={thread.id}
                   className="text-[13px] leading-[18px] text-foreground text-pretty"
                 >
-                  {thread.title}
+                  <ThreadChip
+                    threadId={thread.id}
+                    fallback={thread.title}
+                    inline
+                  />
                 </li>
               ))}
             </ul>

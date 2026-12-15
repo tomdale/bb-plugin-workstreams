@@ -125,4 +125,29 @@ describe("parseQuestionDetailsBlocks", () => {
       },
     ]);
   });
+
+  it("splits bare 10-char thread ids, headings, and blockquotes while honoring preserveSoftBreaks", () => {
+    const source = [
+      "## Cluster for thr_aaaa1111bb",
+      "",
+      "> Follow-up from @thread:thr_b",
+      "> continued on line two",
+      "",
+      "Nest thr_bbbb2222cc under thr_aaaa1111bb",
+      "without archiving.",
+    ].join("\n");
+    expect(
+      parseQuestionDetailsBlocks(source, { preserveSoftBreaks: false }),
+    ).toEqual([
+      { kind: "heading", level: 2, text: "Cluster for thr_aaaa1111bb" },
+      {
+        kind: "blockquote",
+        lines: ["Follow-up from @thread:thr_b continued on line two"],
+      },
+      {
+        kind: "paragraph",
+        lines: ["Nest thr_bbbb2222cc under thr_aaaa1111bb without archiving."],
+      },
+    ]);
+  });
 });

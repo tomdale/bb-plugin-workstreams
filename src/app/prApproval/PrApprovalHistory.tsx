@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Markdown,
   UrlLink,
   useRealtime,
   useRpc,
@@ -11,6 +10,11 @@ import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  ThreadMentionMarkdown,
+  ThreadMentionText,
+} from "../thread/ThreadMentionMarkdown.tsx";
+import { MentionText } from "../sidebar/MentionText.tsx";
 import type { RpcContract } from "../../server/contract.ts";
 import {
   prApprovalResultRecord,
@@ -144,7 +148,7 @@ export function PrApprovalHistoryCard({
               ) : null}
               {record.result?.feedback ? (
                 <span className="line-clamp-2 block text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                  {record.result.feedback}
+                  <MentionText text={record.result.feedback} />
                 </span>
               ) : null}
             </span>
@@ -265,7 +269,7 @@ export function PrApprovalHistoryCard({
                       fileLabel="Your edits"
                     />
                   ) : pr.body.trim().length > 0 ? (
-                    <Markdown content={pr.body} />
+                    <ThreadMentionMarkdown content={pr.body} />
                   ) : (
                     <p className="m-0 text-xs text-muted-foreground">
                       No description.
@@ -285,7 +289,7 @@ export function PrApprovalHistoryCard({
               </p>
               {record.result.feedback ? (
                 <p className="m-0 whitespace-pre-wrap break-words text-sm text-foreground">
-                  {record.result.feedback}
+                  <ThreadMentionText text={record.result.feedback} />
                 </p>
               ) : null}
               {record.result.attachments?.length ? (

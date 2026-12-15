@@ -18,6 +18,7 @@ import type { DebugSubject } from "../../domain/debug-thread.ts";
 import type { InspectTarget } from "./debug.ts";
 import { DebugThreadButton } from "./DebugThreadButton.tsx";
 import { TraceInspector } from "./Inspector.tsx";
+import { MentionText } from "../sidebar/MentionText.tsx";
 
 /** Rows shown initially when Activity is expanded before offering "Show N more". */
 const DEFAULT_LIMIT = 5;
@@ -242,7 +243,7 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
                             item.failed && "text-destructive-text",
                           )}
                         >
-                          {item.detail}
+                          <MentionText text={item.detail} />
                         </span>
                       </span>
                       <span className="relative min-w-6 shrink-0 pt-0.5 text-right">

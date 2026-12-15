@@ -6,7 +6,6 @@
  * without one gets preformatted text instead of a broken card.
  */
 import {
-  Markdown,
   experimental_Diff as Diff,
   experimental_SourceCode as SourceCode,
 } from "@get-bb/plugin-sdk/app";
@@ -15,6 +14,7 @@ import { memo, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Hint } from "../Hint.tsx";
+import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { splitFilePatches } from "./artifact-patch.ts";
 
 type HostViewer = "experimental_Diff" | "experimental_SourceCode";
@@ -65,7 +65,7 @@ function ArtifactBody({ artifact }: { artifact: InteractionArtifact }) {
     case "markdown":
       return (
         <div className="px-3 py-2">
-          <Markdown content={artifact.content} />
+          <ThreadMentionMarkdown content={artifact.content} />
         </div>
       );
     case "diff":

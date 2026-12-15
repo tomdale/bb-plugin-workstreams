@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Repair } from "../../src/app/page/RepairPreview.tsx";
+import { sidebarThread } from "./fixtures.ts";
+
 afterEach(cleanup);
+
 it("shows a read-only preview before an explicit apply and reports skipped corrections", async () => {
   const applied = vi.fn();
   const call = vi.fn(async (method: string) =>
@@ -23,11 +27,28 @@ it("shows a read-only preview before an explicit apply and reports skipped corre
         }
       : { changed: 0, skipped: 1 },
   );
-  render(
-    <Repair rpc={{ call } as never} threadIds={["t"]} onApplied={applied} />,
+  renderSlot(
+    {
+      component: () => (
+        <Repair rpc={{ call } as never} threadIds={["t"]} onApplied={applied} />
+      ),
+    },
+    {},
+    {
+      sidebarThreads: {
+        status: "ready",
+        threads: [sidebarThread("t", { title: "Pipeline audit" })],
+        sections: [],
+        projects: [],
+      },
+    },
   );
   fireEvent.click(screen.getByRole("button", { name: "Preview moves" }));
-  await screen.findByText("Pipeline audit: Alpha → Beta");
+  const chip = await screen.findByRole("link", { name: "Pipeline audit" });
+  expect(chip.classList.contains("ws-thread-chip")).toBe(true);
+  expect(chip.closest("li")?.textContent).toContain(
+    "Pipeline audit: Alpha → Beta",
+  );
   expect(screen.getByRole("status").textContent).toContain(
     "1 move ready for review",
   );

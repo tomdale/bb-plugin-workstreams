@@ -14,7 +14,6 @@ import {
   type RefObject,
 } from "react";
 import {
-  Markdown,
   UrlLink,
   experimental_FileLink as FileLink,
 } from "@get-bb/plugin-sdk/app";
@@ -22,6 +21,10 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { KeyValueList, KeyValueRow, Split } from "../layout/index.ts";
+import {
+  ThreadMentionMarkdown,
+  ThreadMentionText,
+} from "../thread/ThreadMentionMarkdown.tsx";
 import {
   MAX_DISCUSS_FEEDBACK_LENGTH,
   type PrReviewCode,
@@ -55,7 +58,7 @@ const OUTCOME: Record<PrReviewVerifierOutcome, string> = {
 };
 
 function InlineMarkdown({ content }: { content: string }) {
-  return <Markdown content={content} className={DETAILS_CLASS} />;
+  return <ThreadMentionMarkdown content={content} className={DETAILS_CLASS} />;
 }
 
 export interface Peek {
@@ -335,7 +338,9 @@ const FindingNarrative = memo(function FindingNarrative({
               </code>
             ) : null}
             {verification.result ? (
-              <span className="block">{verification.result}</span>
+              <span className="block">
+                <ThreadMentionText text={verification.result} />
+              </span>
             ) : !verification.command ? (
               <span className="block text-muted-foreground">
                 {verification.method === "executed"
@@ -377,7 +382,7 @@ const FindingNarrative = memo(function FindingNarrative({
             <div>
               <SectionHeading>Your note</SectionHeading>
               <p className="m-0 mt-0.5 whitespace-pre-wrap text-[13px] leading-[1.5] text-muted-foreground [overflow-wrap:anywhere]">
-                {finding.lastUserNote}
+                <ThreadMentionText text={finding.lastUserNote} />
               </p>
             </div>
           ) : null}
@@ -475,7 +480,7 @@ export function FindingStep({
         id={`ws-pr-review-finding-${finding.id}`}
         className="m-0 text-[16px] font-semibold leading-[1.35] tracking-[-0.005em] text-foreground max-md:pointer-coarse:text-[18px] [overflow-wrap:anywhere] [text-wrap:pretty]"
       >
-        {finding.title}
+        <ThreadMentionText text={finding.title} />
       </h3>
       <p className="m-0 mt-0.5 text-[12.5px] text-muted-foreground">
         <span
@@ -512,7 +517,13 @@ export function FindingStep({
         >
           <span className="text-muted-foreground">
             The agent withdrew this finding
-            {finding.withdrawnReason ? `: ${finding.withdrawnReason}` : "."}
+            {finding.withdrawnReason ? (
+              <>
+                : <ThreadMentionText text={finding.withdrawnReason} />
+              </>
+            ) : (
+              "."
+            )}
           </span>
           <Button
             type="button"

@@ -13,6 +13,7 @@ import { modelCallSubject } from "../debug/subjects.ts";
 import { ActivityTerm } from "./ActivityTerm.tsx";
 import { Hint } from "../Hint.tsx";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
+import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 
 const EVENT: Record<TraceKind, { label: string; description: string }> = {
   start: {
@@ -106,7 +107,11 @@ function CallResult({ trace }: { trace: TraceSummary }) {
               : "The request to the model failed before producing a usable result."
           }
         />
-        {trace.error ? <p className="mt-1 break-words">{trace.error}</p> : null}
+        {trace.error ? (
+          <p className="mt-1 break-words">
+            <ThreadMentionText text={trace.error} />
+          </p>
+        ) : null}
       </div>
     );
   if (!trace.summary)
@@ -127,7 +132,9 @@ function CallResult({ trace }: { trace: TraceSummary }) {
     return (
       <p className="mt-1 break-words text-xs">
         <span className="text-muted-foreground">Model result: </span>
-        {trace.summary.replace(/(^| · )goal /g, "$1Title: ")}
+        <ThreadMentionText
+          text={trace.summary.replace(/(^| · )goal /g, "$1Title: ")}
+        />
       </p>
     );
   return (
@@ -205,7 +212,7 @@ export const CallRow = memo(function CallRow({
               No request text recorded
             </span>
           ) : (
-            trace.label
+            <ThreadMentionText text={trace.label} />
           )}
         </div>
         <CallResult trace={trace} />

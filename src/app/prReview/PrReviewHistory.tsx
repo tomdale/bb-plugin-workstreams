@@ -6,7 +6,6 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Markdown,
   UrlLink,
   useRealtime,
   useRpc,
@@ -15,6 +14,10 @@ import {
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
+import {
+  ThreadMentionMarkdown,
+  ThreadMentionText,
+} from "../thread/ThreadMentionMarkdown.tsx";
 import type { RpcContract } from "../../server/contract.ts";
 import { prReviewToolResultSchema } from "../../server/prReview/contracts.ts";
 import {
@@ -112,7 +115,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
           ) : null}
           {summary.trim() ? (
             <section aria-label="Review summary" className="text-sm">
-              <Markdown content={summary} />
+              <ThreadMentionMarkdown content={summary} />
             </section>
           ) : null}
 
@@ -136,7 +139,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                     <li key={finding.id} className="min-w-0">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                         <span className="min-w-0 text-[13px] font-medium text-foreground [overflow-wrap:anywhere]">
-                          {finding.title}
+                          <ThreadMentionText text={finding.title} />
                         </span>
                         {canDiff ? (
                           <button
@@ -172,7 +175,9 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                             fileLabel="Your edits"
                           />
                         ) : finding.commentBody ? (
-                          <Markdown content={finding.commentBody} />
+                          <ThreadMentionMarkdown
+                            content={finding.commentBody}
+                          />
                         ) : null}
                       </div>
                     </li>
@@ -194,11 +199,11 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                 {discussed.map((finding) => (
                   <li key={finding.id} className="min-w-0 text-[13px]">
                     <p className="m-0 font-medium text-foreground [overflow-wrap:anywhere]">
-                      {finding.title}
+                      <ThreadMentionText text={finding.title} />
                     </p>
                     {finding.feedback ? (
                       <p className="m-0 mt-0.5 whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                        {finding.feedback}
+                        <ThreadMentionText text={finding.feedback} />
                       </p>
                     ) : null}
                     {finding.reply ? (
@@ -206,7 +211,7 @@ export function PrReviewHistoryCard({ record }: { record: PrReviewHistory }) {
                         <p className="m-0 text-xs font-medium text-muted-foreground">
                           Agent's reply
                         </p>
-                        <Markdown content={finding.reply} />
+                        <ThreadMentionMarkdown content={finding.reply} />
                       </div>
                     ) : null}
                   </li>

@@ -8,12 +8,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import {
-  Markdown,
-  UrlLink,
-  useBbContext,
-  useSdk,
-} from "@get-bb/plugin-sdk/app";
+import { UrlLink, useBbContext, useSdk } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
@@ -31,7 +26,7 @@ import { DraftTextarea } from "../DraftTextarea.tsx";
 import { safeExternalUrl } from "../pullRequests/model.ts";
 import { PULL_REQUEST_ICON } from "../workstream-icon.ts";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
-import { formatQuestionText } from "../question/question-markdown.ts";
+import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { Hint } from "../Hint.tsx";
 import { PrCodeEvidenceView } from "./PrCodeEvidenceView.tsx";
 import { PrDiffView } from "./PrDiffView.tsx";
@@ -349,7 +344,7 @@ function PrTitleField({ value, disabled, onChange }: TitleFieldProps) {
 const PrBodyPreview = memo(function PrBodyPreview({ body }: { body: string }) {
   return (
     <div className="px-3 py-2.5">
-      <Markdown content={body} />
+      <ThreadMentionMarkdown content={body} />
     </div>
   );
 });
@@ -854,9 +849,10 @@ export function PrApprovalForm({
       {/* Stack-wide summary sits above the rail so it reads as stack context. */}
       {summary ? (
         <div className="mb-2 shrink-0 text-[13px] leading-[1.45] text-muted-foreground max-md:pointer-coarse:text-sm [text-wrap:pretty]">
-          <Markdown
-            content={formatQuestionText(summary)}
+          <ThreadMentionMarkdown
+            content={summary}
             className={DETAILS_CLASS}
+            preserveSoftBreaks
           />
         </div>
       ) : null}

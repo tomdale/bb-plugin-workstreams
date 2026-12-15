@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import type { UsageFlag } from "../../domain/usage.ts";
+import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { UsageThreadLink } from "./ThreadLink.tsx";
 import { formatAt } from "./text.ts";
 
@@ -44,8 +45,12 @@ export const Flags = memo(function Flags({
               <span className={cn("mr-1.5 text-xs", severity.tone)}>
                 {severity.label}
               </span>
-              <span>{flag.title}</span>
-              <p className="m-0 text-xs text-muted-foreground">{flag.detail}</p>
+              <span>
+                <ThreadMentionText text={flag.title} />
+              </span>
+              <p className="m-0 text-xs text-muted-foreground">
+                <ThreadMentionText text={flag.detail} />
+              </p>
               {flag.threadId ? (
                 <p className="m-0 mt-0.5 text-xs">
                   <UsageThreadLink threadId={flag.threadId} />

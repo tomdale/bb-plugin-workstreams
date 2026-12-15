@@ -110,7 +110,7 @@ import {
 } from "../../domain/pullRequestMentions.ts";
 import { relativeAgeLabel } from "../../domain/presentation.ts";
 import {
-  exactThreadMention,
+  parseExactThreadMention,
   splitThreadMentions,
 } from "../../domain/threadMentions.ts";
 import type {
@@ -156,7 +156,7 @@ export { INLINE_LINK_CLASS };
  * only thread chips; `DocumentInteractionsContext` carries the full set.
  */
 export const ThreadMention = createContext<
-  ((threadId: string) => ReactNode) | null
+  ((threadId: string, hash?: string) => ReactNode) | null
 >(null);
 
 export type DocumentFileLinkProps = {
@@ -208,7 +208,7 @@ export const RowDiffContext = createContext<DocumentRowDiffContextValue | null>(
  * same visual shapes as static elements so screenshots reflect the live view.
  */
 export type DocumentInteractions = {
-  thread?: (threadId: string) => ReactNode;
+  thread?: (threadId: string, hash?: string) => ReactNode;
   sha?: (props: DocumentShaProps) => ReactNode;
   pr?: (props: DocumentPullRequestProps) => ReactNode;
   /** Pull request lookup scope for resolving plain-text PR refs in stored enhanced responses. */
@@ -376,7 +376,7 @@ function splitBareUrls(text: string): (string | { url: string })[] {
   return parts;
 }
 
-function ThreadChip({ threadId }: { threadId: string }) {
+function ThreadChip({ threadId, hash }: { threadId: string; hash?: string }) {
   const interactions = useContext(DocumentInteractionsContext);
   const fallbackMention = useContext(ThreadMention);
   const mention = interactions?.thread ?? fallbackMention;
@@ -395,7 +395,24 @@ function ThreadChip({ threadId }: { threadId: string }) {
       </span>
     );
   }
-  return <>{mention(threadId)}</>;
+  return <>{mention(threadId, hash)}</>;
+}
+
+function ThreadMentionLiteral({ text }: { text: string }) {
+  const mentions = splitThreadMentions(text);
+  if (mentions.length === 1 && typeof mentions[0] === "string")
+    return <>{text}</>;
+  return (
+    <>
+      {mentions.map((part, i) =>
+        typeof part === "string" ? (
+          <Fragment key={i}>{part}</Fragment>
+        ) : (
+          <ThreadChip key={i} threadId={part.threadId} hash={part.hash} />
+        ),
+      )}
+    </>
+  );
 }
 
 /**
@@ -458,7 +475,7 @@ function Literal({ text }: { text: string }) {
         typeof part === "string" ? (
           <span key={i}>{renderUrlsPrsAndHashes(part, `m${i}`)}</span>
         ) : (
-          <ThreadChip key={i} threadId={part.threadId} />
+          <ThreadChip key={i} threadId={part.threadId} hash={part.hash} />
         ),
       )}
     </>
@@ -503,8 +520,15 @@ function Rich({
             </span>
           );
         if ("code" in span) {
-          const threadId = exactThreadMention(span.code);
-          if (threadId) return <ThreadChip key={i} threadId={threadId} />;
+          const parsedThread = parseExactThreadMention(span.code);
+          if (parsedThread)
+            return (
+              <ThreadChip
+                key={i}
+                threadId={parsedThread.threadId}
+                hash={parsedThread.hash}
+              />
+            );
           const pr = exactPullRequestMention(span.code, interactions?.prLookup);
           if (pr) return <PullRequestRefChip key={i} pr={pr} />;
           if (isCommitHash(span.code))
@@ -4121,13 +4145,27 @@ function SlackInlineNodes({ nodes }: { nodes: readonly SlackInline[] }) {
       {nodes.map((node, i) => {
         switch (node.type) {
           case "text":
-            return <span key={i}>{node.text}</span>;
-          case "code":
+            return (
+              <span key={i}>
+                <ThreadMentionLiteral text={node.text} />
+              </span>
+            );
+          case "code": {
+            const parsedThread = parseExactThreadMention(node.code);
+            if (parsedThread)
+              return (
+                <ThreadChip
+                  key={i}
+                  threadId={parsedThread.threadId}
+                  hash={parsedThread.hash}
+                />
+              );
             return (
               <code key={i} className="ws-slack-code ws-t-code">
                 {node.code}
               </code>
             );
+          }
           case "link":
             return <InlineUrlLink key={i} url={node.url} label={node.label} />;
           case "mention":
@@ -4500,13 +4538,27 @@ function GitHubInlineNodes({ nodes }: { nodes: readonly GitHubInline[] }) {
       {nodes.map((node, i) => {
         switch (node.type) {
           case "text":
-            return <Fragment key={i}>{node.text}</Fragment>;
-          case "code":
+            return (
+              <Fragment key={i}>
+                <ThreadMentionLiteral text={node.text} />
+              </Fragment>
+            );
+          case "code": {
+            const parsedThread = parseExactThreadMention(node.code);
+            if (parsedThread)
+              return (
+                <ThreadChip
+                  key={i}
+                  threadId={parsedThread.threadId}
+                  hash={parsedThread.hash}
+                />
+              );
             return (
               <code key={i} className="ws-ghpr-code ws-t-code">
                 {node.code}
               </code>
             );
+          }
           case "link":
             return <InlineUrlLink key={i} url={node.url} label={node.label} />;
           case "mention":

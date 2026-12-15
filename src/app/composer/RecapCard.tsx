@@ -61,6 +61,7 @@ import {
 import { WaitingPullRequestWatches } from "./WaitingPullRequestWatches.tsx";
 import { useContinuing } from "./useContinuing.ts";
 import { ThreadChip } from "../thread/ThreadChip.tsx";
+import { MentionText } from "../sidebar/MentionText.tsx";
 import {
   useSidebarThread,
   useSidebarThreadsById,
@@ -211,6 +212,7 @@ export const RecapText = memo(function RecapText({
             <ThreadChip
               key={index}
               threadId={segment.threadId}
+              hash={segment.hash}
               fallback={segment.threadId}
               inline
             />
@@ -1199,7 +1201,9 @@ function NextActionItem({
         else if (onSend) void onSend(message);
       }}
     >
-      <span>{title}</span>
+      <span>
+        <MentionText text={title} />
+      </span>
     </Button>
   );
   if (!description && !onCompose) return button;
@@ -1229,7 +1233,9 @@ function ActionHint({
   return (
     <>
       {description ? (
-        <span className="block text-xs leading-[1.35]">{description}</span>
+        <span className="block text-xs leading-[1.35]">
+          <MentionText text={description} />
+        </span>
       ) : null}
       {canCompose ? (
         <span

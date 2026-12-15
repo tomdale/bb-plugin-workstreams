@@ -13,7 +13,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import { Markdown, experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
+import { experimental_Diff as Diff } from "@get-bb/plugin-sdk/app";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -28,6 +28,7 @@ import { PrDiffView } from "../prApproval/PrDiffView.tsx";
 import { DraftTextarea } from "../DraftTextarea.tsx";
 import { Hint } from "../Hint.tsx";
 import { DETAILS_CLASS } from "../question/question-presentation.tsx";
+import { ThreadMentionMarkdown } from "../thread/ThreadMentionMarkdown.tsx";
 import { PLAIN_CODE_CLASS, parsePatch } from "./FindingCode.tsx";
 import {
   anchoredLines,
@@ -151,7 +152,7 @@ export const CommentPreview = memo(function CommentPreview({
       ) : (
         segments.map((segment, index) =>
           segment.kind === "markdown" ? (
-            <Markdown
+            <ThreadMentionMarkdown
               key={index}
               content={segment.text}
               className={DETAILS_CLASS}
