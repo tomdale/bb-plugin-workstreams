@@ -13,7 +13,9 @@ import {
   deliveredCardRecord,
   DeliveredQuestionCards,
 } from "../../../src/app/question/DeliveredQuestion.tsx";
+import { DELIVERED_PR_REVIEW_PREFIX } from "../../../src/server/prReview/history.ts";
 import type { QuestionHistory } from "../../../src/server/questions/history.ts";
+import { DELIVERED_REVIEW_TRIAGE_PREFIX } from "../../../src/server/reviewTriage/history.ts";
 afterEach(cleanup);
 const result = {
   questions: [
@@ -1123,6 +1125,464 @@ it("keeps an expanded delivered receipt open when its content renders prose bloc
         ?.getAttribute("aria-expanded"),
     ).toBe("true");
     expect(message.getByText("Draft")).toBeTruthy();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+type RetainedEvents = Awaited<
+  ReturnType<PluginBrowserBbSdk["threads"]["events"]["list"]>
+>;
+
+/** One retained `client/turn/requested` event holding `text` as its input. */
+function retainedInput(seq: number, text: string) {
+  return [
+    {
+      type: "client/turn/requested",
+      seq,
+      data: { input: [{ type: "text", text }] },
+    },
+  ] as unknown as RetainedEvents;
+}
+
+/** Whether `element` ever carries `className`, including between scans. */
+function watchClass(element: Element, className: string) {
+  let seen = false;
+  const check = (records: MutationRecord[]) => {
+    seen ||=
+      element.classList.contains(className) ||
+      records.some((record) =>
+        record.oldValue?.split(/\s+/).includes(className),
+      );
+  };
+  const observer = new MutationObserver(check);
+  observer.observe(element, {
+    attributes: true,
+    attributeFilter: ["class"],
+    attributeOldValue: true,
+  });
+  return {
+    seen() {
+      check(observer.takeRecords());
+      return seen;
+    },
+    stop: () => observer.disconnect(),
+  };
+}
+
+const flushScans = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+it.each([
+  ["its exact JSON", `${prefix}\n${JSON.stringify(result)}`],
+  ["a collapsed preview", `${prefix}...`],
+])(
+  "never conceals a parent row holding only a nested row list whose first row is a delivery with %s",
+  async (_label, raw) => {
+    const message = render(
+      <div data-timeline-row-list="top-level">
+        <div data-timeline-row-id="thread:turn_1:turn">
+          <div data-timeline-row-list="nested">
+            <div data-timeline-row-id="thread:delivery">
+              <div>{raw}</div>
+            </div>
+          </div>
+        </div>
+      </div>,
+    );
+    const parent = message.container.querySelector<HTMLElement>(
+      '[data-timeline-row-id="thread:turn_1:turn"]',
+    )!;
+    const nested = message.container.querySelector<HTMLElement>(
+      '[data-timeline-row-id="thread:delivery"]',
+    )!;
+    const concealed = watchClass(parent, "ws-delivered-question-row");
+    const overlay = renderSlot({ component: DeliveredQuestionCards }, {});
+    try {
+      await waitFor(() =>
+        expect(
+          nested.querySelector(
+            raw.endsWith("...")
+              ? ".ws-delivered-question-preview"
+              : "[data-ws-question-history]",
+          ),
+        ).not.toBeNull(),
+      );
+      await flushScans();
+      expect(nested.classList.contains("ws-delivered-question-row")).toBe(true);
+      expect(concealed.seen()).toBe(false);
+      expect(
+        parent.querySelector(":scope > [data-ws-delivered-anchor]"),
+      ).toBeNull();
+      expect(
+        parent
+          .querySelector("[data-timeline-row-list]")
+          ?.classList.contains("ws-delivered-question-source"),
+      ).toBe(false);
+      expect(
+        message.container.querySelectorAll("[data-ws-delivered-anchor]"),
+      ).toHaveLength(1);
+    } finally {
+      concealed.stop();
+      overlay.lifecycle.unmount();
+    }
+  },
+);
+
+it("releases a parent row when its matched host re-renders as a nested row", async () => {
+  const message = render(
+    <div data-timeline-row-id="thread:turn_1:turn">
+      <div data-timeline-row-list="nested">{`${prefix}...`}</div>
+    </div>,
+  );
+  const parent = message.container.querySelector<HTMLElement>(
+    "[data-timeline-row-id]",
+  )!;
+  const list = parent.querySelector<HTMLElement>("[data-timeline-row-list]")!;
+  const overlay = renderSlot({ component: DeliveredQuestionCards }, {});
+  try {
+    await waitFor(() =>
+      expect(parent.classList.contains("ws-delivered-question-row")).toBe(true),
+    );
+    const nested = document.createElement("div");
+    nested.dataset.timelineRowId = "thread:delivery";
+    const body = document.createElement("div");
+    body.textContent = `${prefix}...`;
+    nested.append(body);
+    list.replaceChildren(nested);
+
+    await waitFor(() =>
+      expect(nested.classList.contains("ws-delivered-question-row")).toBe(true),
+    );
+    expect(parent.classList.contains("ws-delivered-question-row")).toBe(false);
+    expect(list.classList.contains("ws-delivered-question-source")).toBe(false);
+    expect(
+      parent.querySelector(":scope > [data-ws-delivered-anchor]"),
+    ).toBeNull();
+    expect(
+      nested.querySelector(".ws-delivered-question-preview"),
+    ).not.toBeNull();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+const prReviewResult = {
+  kind: "pull-request-review",
+  session: "sess-delivered-1",
+  outcome: "submit",
+  pullRequest: { repository: "acme/web", number: 99, headSha: "abcdef1" },
+  findings: [],
+  review: { event: "COMMENT", body: "Good overall.", commitId: "abcdef1" },
+  instruction: "Post the approved review.",
+};
+const reviewTriageResult = {
+  kind: "review-triage",
+  session: "triage-delivered-1",
+  outcome: "confirm",
+  title: "Triage review comments",
+  items: [],
+  counts: { fix: 0, reply: 0, resolve: 0, defer: 0, skip: 0, discuss: 0 },
+  instruction: "Apply the confirmed decisions.",
+};
+const blankLinePrefixes = [
+  [
+    "pull request review",
+    DELIVERED_PR_REVIEW_PREFIX,
+    prReviewResult,
+    "[data-ws-pr-review-history]",
+  ],
+  [
+    "review triage",
+    DELIVERED_REVIEW_TRIAGE_PREFIX,
+    reviewTriageResult,
+    "[data-ws-review-triage-history]",
+  ],
+] as const;
+
+it.each(blankLinePrefixes)(
+  "reads a delivered %s whether or not its text kept the blank line after the prefix",
+  (_label, lead, delivered) => {
+    const firstLine = lead.trimEnd();
+    expect(lead).not.toBe(firstLine);
+    const exact = deliveredCardRecord(`${lead}${JSON.stringify(delivered)}`);
+    expect(exact).toMatchObject({
+      kind: delivered.kind,
+      session: delivered.session,
+    });
+    for (const text of [
+      `${firstLine}${JSON.stringify(delivered)}`,
+      `${firstLine}\n${JSON.stringify(delivered, null, 2)}`,
+    ])
+      expect(deliveredCardRecord(text)).toMatchObject({
+        kind: delivered.kind,
+        session: delivered.session,
+      });
+    expect(deliveredCardRecord(firstLine)).toBeNull();
+    expect(deliveredCardRecord(`${firstLine}...`)).toBeNull();
+    expect(deliveredCardRecord(`${firstLine}{invalid`)).toBeNull();
+    expect(deliveredCardRecord(`${firstLine}{}`)).toBeNull();
+  },
+);
+
+it.each(blankLinePrefixes)(
+  "matches a delivered %s as a collapsed preview and as a full card",
+  async (_label, lead, delivered, card) => {
+    const firstLine = lead.trimEnd();
+    const read = vi.fn(async () =>
+      retainedInput(7, `${lead}${JSON.stringify(delivered, null, 2)}`),
+    );
+    const message = render(
+      <div>
+        <div data-timeline-row-id="thr_1:collapsed">
+          <div>
+            <div>Delivered result</div>
+            <div>
+              <span>{`${firstLine}...`}</span>
+            </div>
+          </div>
+        </div>
+        <div data-timeline-row-id="thr_1:markdown">
+          <div data-markdown-preview="">
+            <p>{firstLine}</p>
+            <p>{JSON.stringify(delivered)}</p>
+          </div>
+        </div>
+        <div data-timeline-row-id="thr_1:plain">
+          <div>{`${lead}${JSON.stringify(delivered, null, 2)}`}</div>
+        </div>
+        <div data-timeline-row-id="thr_1:user-seed:7">
+          <div>
+            <span>{`${firstLine}...`}</span>
+          </div>
+        </div>
+      </div>,
+    );
+    const row = (id: string) =>
+      message.container.querySelector<HTMLElement>(
+        `[data-timeline-row-id="thr_1:${id}"]`,
+      )!;
+    const overlay = renderSlot(
+      { component: DeliveredQuestionCards },
+      {},
+      { sdk: { threads: { events: { list: read } } } },
+    );
+    try {
+      await waitFor(() => {
+        expect(
+          row("collapsed").querySelector(".ws-delivered-question-preview"),
+        ).not.toBeNull();
+        for (const id of ["markdown", "plain", "user-seed:7"])
+          expect(row(id).querySelector(card)).not.toBeNull();
+      });
+      expect(row("collapsed").querySelector(card)).toBeNull();
+      for (const id of ["collapsed", "markdown", "plain", "user-seed:7"])
+        expect(row(id).classList.contains("ws-delivered-question-row")).toBe(
+          true,
+        );
+      expect(read).toHaveBeenCalledOnce();
+      expect(
+        message.container.querySelectorAll(".ws-delivered-question-preview"),
+      ).toHaveLength(1);
+    } finally {
+      overlay.lifecycle.unmount();
+    }
+  },
+);
+
+it("never hides a message that quotes the transport prefix in a bulleted or numbered list", async () => {
+  const quote = `${prefix}...`;
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:user-seed:20">
+        <div data-markdown-preview="">
+          <ul>
+            <li>{quote}</li>
+          </ul>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:21">
+        <div data-markdown-preview="">
+          <ol>
+            <li>
+              <p>{quote}</p>
+            </li>
+          </ol>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:provider-input:item_1">
+        <div data-markdown-preview="">
+          <ul>
+            <li>{quote}</li>
+            <li>{`${recoveredPrefix}...`}</li>
+          </ul>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:provider-input:item_2">
+        <div data-markdown-preview="">
+          <ol>
+            <li>{`${DELIVERED_PR_REVIEW_PREFIX.trimEnd()}...`}</li>
+          </ol>
+        </div>
+      </div>
+    </div>,
+  );
+  const rows = [
+    ...message.container.querySelectorAll<HTMLElement>(
+      "[data-timeline-row-id]",
+    ),
+  ];
+  const watches = rows.map((row) =>
+    watchClass(row, "ws-delivered-question-row"),
+  );
+  const read = vi.fn(async () => {
+    throw new Error("Events unavailable");
+  });
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { sdk: { threads: { events: { list: read } } } },
+  );
+  try {
+    await flushScans();
+    await flushScans();
+    expect(watches.map((watch) => watch.seen())).toEqual(rows.map(() => false));
+    expect(read).not.toHaveBeenCalled();
+    expect(
+      message.container.querySelector("[data-ws-delivered-anchor]"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector(".ws-delivered-question-source"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).toBeNull();
+  } finally {
+    for (const watch of watches) watch.stop();
+    overlay.lifecycle.unmount();
+  }
+});
+
+it.each(["rejects", "returns no events"])(
+  "keeps a retained row showing only a clipped prefix visible when its event lookup %s",
+  async (mode) => {
+    const read = vi.fn(async () => {
+      if (mode === "rejects") throw new Error("Events unavailable");
+      return [];
+    });
+    const message = render(
+      <div data-timeline-row-id="thr_1:user-seed:30">
+        <div data-markdown-preview="">
+          <p>{`${prefix}...`}</p>
+        </div>
+      </div>,
+    );
+    const row = message.container.querySelector<HTMLElement>(
+      "[data-timeline-row-id]",
+    )!;
+    const concealed = watchClass(row, "ws-delivered-question-row");
+    const overlay = renderSlot(
+      { component: DeliveredQuestionCards },
+      {},
+      { sdk: { threads: { events: { list: read } } } },
+    );
+    try {
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      await flushScans();
+      expect(concealed.seen()).toBe(false);
+      expect(row.querySelector(".ws-delivered-question-source")).toBeNull();
+      expect(
+        message.queryByText("Expand to view the question and answer"),
+      ).toBeNull();
+      expect(message.getByText(`${prefix}...`)).toBeTruthy();
+    } finally {
+      concealed.stop();
+      overlay.lifecycle.unmount();
+    }
+  },
+);
+
+it("shows a retained row's card without first hiding it behind the expansion hint", async () => {
+  let deliver!: (events: RetainedEvents) => void;
+  const read = vi.fn(
+    () => new Promise<RetainedEvents>((resolve) => (deliver = resolve)),
+  );
+  const message = render(
+    <div data-timeline-row-id="thr_1:user-seed:31">
+      <div>{`${prefix}...`}</div>
+    </div>,
+  );
+  const row = message.container.querySelector<HTMLElement>(
+    "[data-timeline-row-id]",
+  )!;
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { sdk: { threads: { events: { list: read } } } },
+  );
+  try {
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    await flushScans();
+    expect(row.classList.contains("ws-delivered-question-row")).toBe(false);
+    expect(row.querySelector(".ws-delivered-question-preview")).toBeNull();
+
+    deliver(retainedInput(31, `${prefix}\n${JSON.stringify(result)}`));
+    await waitFor(() =>
+      expect(row.querySelector("[data-ws-question-history]")).not.toBeNull(),
+    );
+    expect(row.classList.contains("ws-delivered-question-row")).toBe(true);
+    expect(row.querySelector(".ws-delivered-question-preview")).toBeNull();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+it("never hides a BB reasoning or operation row that quotes the transport prefix", async () => {
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:op:reasoning:item_1">
+        <div>Thought for 4s</div>
+        <div>
+          <div data-markdown-preview="">
+            <p>{`${prefix}...`}</p>
+          </div>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_p:delegation:call_1:child:thr_1:op:reasoning:item_2">
+        <div data-markdown-preview="">
+          <p>{`${prefix}\n${JSON.stringify(result)}`}</p>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:op:provider-unhandled:12">
+        <div>{`${recoveredPrefix}...`}</div>
+      </div>
+      <div data-timeline-row-id="thr_1:op:reasoning:item_3">
+        <div data-markdown-preview="">
+          <p data-test="stream" />
+        </div>
+      </div>
+    </div>,
+  );
+  const stream = message.container.querySelector('[data-test="stream"]')!;
+  const overlay = renderSlot({ component: DeliveredQuestionCards }, {});
+  try {
+    await flushScans();
+    for (const chunk of [prefix, "..."]) {
+      stream.append(document.createTextNode(chunk));
+      await flushScans();
+    }
+    expect(
+      message.container.querySelector(".ws-delivered-question-row"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector("[data-ws-question-history]"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector("[data-ws-delivered-anchor]"),
+    ).toBeNull();
   } finally {
     overlay.lifecycle.unmount();
   }

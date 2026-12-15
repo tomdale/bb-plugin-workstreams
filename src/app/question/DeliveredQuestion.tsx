@@ -52,17 +52,30 @@ const prefixes = [
   DELIVERED_PR_REVIEW_PREFIX,
   DELIVERED_REVIEW_TRIAGE_PREFIX,
 ];
+// Some prefixes end in a blank line that DOM text omits: BB's collapsed
+// preview shows only the first line, and `textContent` joins Markdown
+// paragraphs with nothing between them.
+const domPrefixes = prefixes.map((prefix) => prefix.trimEnd());
 function isTransport(text: string) {
   return (
     isCompactDeliveredCardMessage(text) ||
-    prefixes.some((prefix) => text.startsWith(prefix))
+    domPrefixes.some((prefix) => text.startsWith(prefix))
   );
 }
 function hasTransport(text: string) {
   return (
     hasCompactDeliveredCardPrefix(text) ||
-    prefixes.some((prefix) => text.includes(prefix))
+    domPrefixes.some((prefix) => text.includes(prefix))
   );
+}
+/** Puts back the whitespace a prefix ends with when DOM text dropped it. */
+function withPrefixSeparator(text: string): string {
+  for (const prefix of prefixes) {
+    const lead = prefix.trimEnd();
+    if (text.startsWith(lead) && !text.startsWith(prefix))
+      return prefix + text.slice(lead.length).trimStart();
+  }
+  return text;
 }
 
 // BB's retained user-input row key carries its thread and event sequence.
@@ -72,15 +85,25 @@ function retainedUserSeed(row: HTMLElement) {
   );
 }
 
-// BB names assistant timeline rows `<thread>:assistant:<key>` (or prefixes
-// that id under a delegation). Delivered answers are user/generated rows,
-// never assistant replies.
-function isAssistantRow(row: HTMLElement): boolean {
+// BB names assistant timeline rows `<thread>:assistant:<key>` and operation
+// rows `<thread>:op:<key>` (or prefixes either id under a delegation).
+// Delivered answers are user/generated rows, never assistant replies or
+// operations; reasoning (`op:reasoning:<key>`) renders Markdown that can quote
+// a transport prefix.
+function isNonDeliveryRow(row: HTMLElement): boolean {
   const rowId = row.dataset.timelineRowId ?? "";
   return (
     rowId.includes(":assistant:") ||
+    rowId.includes(":op:") ||
     row.querySelector(":scope > [data-ws-post-turn-anchor]") !== null
   );
+}
+
+// A wrapper around nested rows has their text as its own; the nested row
+// hosts the card, so the wrapper never conceals the turn or delegation row
+// around it.
+function containsNestedRow(host: HTMLElement): boolean {
+  return host.querySelector("[data-timeline-row-id]") !== null;
 }
 
 // Inline phrasing, code, quotes, headings, lists, and plugin portals never
@@ -97,6 +120,8 @@ const NON_DELIVERY_HOST_SELECTOR = [
   "em",
   "strong",
   "span",
+  "ul",
+  "ol",
   "li",
   "td",
   "th",
@@ -109,7 +134,7 @@ const NON_DELIVERY_HOST_SELECTOR = [
   "button",
 ].join(", ");
 
-const QUOTED_PREFIX_SELECTOR = "code, pre, blockquote, a, em, strong";
+const QUOTED_PREFIX_SELECTOR = "code, pre, blockquote, a, em, strong, li";
 
 const PROSE_BLOCK_SELECTOR =
   "p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, hr";
@@ -145,7 +170,7 @@ function isQuotedOrEmbeddedHost(row: HTMLElement, host: HTMLElement): boolean {
 export function deliveredCardRecord(
   text: string,
 ): PendingInteractionHistory | null {
-  const trimmed = text.trimStart();
+  const trimmed = withPrefixSeparator(text.trimStart());
   const triage = deliveredReviewTriageResult(trimmed);
   if (triage) return reviewTriageResultRecord(triage, null);
   const review = deliveredPrReviewResult(trimmed);
@@ -426,8 +451,9 @@ export function DeliveredQuestionCards() {
           target &&
           (!target.host.isConnected ||
             !row.isConnected ||
-            isAssistantRow(row) ||
+            isNonDeliveryRow(row) ||
             target.host.closest(NON_DELIVERY_HOST_SELECTOR) !== null ||
+            containsNestedRow(target.host) ||
             isQuotedOrEmbeddedHost(row, target.host))
         ) {
           removeTarget(target, affected);
@@ -454,7 +480,9 @@ export function DeliveredQuestionCards() {
             } else {
               target.text = text;
               setRecord(target, record);
-              target.preview = isClippedPreview;
+              // A retained row stays visible until its exact event yields a
+              // card.
+              target.preview = isClippedPreview && !canReadOriginal;
               syncSourceConcealment(target);
               if (!readStoredRecord(target)) readOriginal(target);
               changed = true;
@@ -464,7 +492,7 @@ export function DeliveredQuestionCards() {
         if (
           target ||
           !row.isConnected ||
-          isAssistantRow(row) ||
+          isNonDeliveryRow(row) ||
           row.querySelector(":scope > [data-ws-delivered-anchor]")
         )
           continue;
@@ -487,6 +515,7 @@ export function DeliveredQuestionCards() {
             continue;
           const text = (host.textContent ?? "").trimStart();
           if (!isTransport(text)) continue;
+          if (containsNestedRow(host)) continue;
           if (isQuotedOrEmbeddedHost(row, host)) continue;
           const card = deliveredCardId(text);
           const record = card ? null : deliveredCardRecord(text);
@@ -515,12 +544,12 @@ export function DeliveredQuestionCards() {
             record,
             signature: recordSignature(record),
             duplicate: false,
-            preview: isClippedPreview,
+            preview: isClippedPreview && !canReadOriginal,
             scope: null,
           };
-          // A malformed retained source stays visible unless its exact event
-          // or RPC record yields a card. Clipped legacy previews keep their
-          // expansion fallback.
+          // A retained source, clipped or malformed, stays visible unless its
+          // exact event or RPC record yields a card. Clipped legacy previews
+          // on rows with no retained event keep their expansion fallback.
           syncSourceConcealment(target);
           mounted.set(host, target);
           byRow.set(row, target);
@@ -633,7 +662,7 @@ export function DeliveredQuestionCards() {
           if (target.scope) scopes.add(target.scope);
           continue;
         }
-        if (isAssistantRow(row)) continue;
+        if (isNonDeliveryRow(row)) continue;
         const text = row.textContent ?? "";
         if (!hasTransport(text) || quoting.get(row) === text.length) continue;
         rows.add(row);
