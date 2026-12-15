@@ -168,6 +168,7 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
   const hiddenCount = items.length - visible.length;
   const now = Date.now();
   const showCount = result !== null && (!expanded || hiddenCount > 0);
+  const latestItem = items[0] ?? null;
 
   return (
     <div
@@ -179,15 +180,35 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((isOpen) => !isOpen)}
-        className="-mx-1.5 flex cursor-pointer items-center justify-between gap-2 self-stretch rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="group/sub -mx-1.5 flex cursor-pointer flex-col gap-0.5 self-stretch rounded-md px-1.5 py-1 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <DisclosureChevron open={expanded} className="text-current" />
-          <span>Activity</span>
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium leading-4 text-muted-foreground transition-colors group-hover/sub:text-foreground">
+            <DisclosureChevron open={expanded} className="text-current" />
+            <span>Activity</span>
+          </span>
+          {showCount ? (
+            <span className="shrink-0 text-xs font-medium leading-4 tabular-nums text-foreground">
+              {items.length}
+            </span>
+          ) : null}
         </span>
-        {showCount ? (
-          <span className="shrink-0 text-[11px] font-normal tabular-nums text-subtle-foreground">
-            {items.length}
+        {!expanded && latestItem ? (
+          <span className="flex min-w-0 items-baseline justify-between gap-2 pl-5 text-[11px] leading-4 text-muted-foreground">
+            <span
+              className={cn(
+                "min-w-0 truncate",
+                latestItem.failed && "text-destructive-text",
+              )}
+            >
+              {latestItem.label}
+            </span>
+            <time
+              dateTime={new Date(latestItem.at).toISOString()}
+              className="shrink-0 tabular-nums"
+            >
+              {relativeAge(latestItem.at, now)}
+            </time>
           </span>
         ) : null}
       </button>

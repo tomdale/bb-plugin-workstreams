@@ -137,14 +137,17 @@ it("renders collapsed by default and shows classification facts, clamped Goal an
   expect(threadActivity).not.toHaveBeenCalled();
 
   fireEvent.click(heading);
-  // Every subsection starts collapsed with its summary visible.
+  // Every subsection starts collapsed with its summary and glance preview visible.
   const classificationBtn = await slot.findByRole("button", {
     name: /^Classification/,
   });
   expect(classificationBtn.getAttribute("aria-expanded")).toBe("false");
   expect(classificationBtn.textContent).toContain("Complete");
+  expect(classificationBtn.textContent).toContain("bb: Workstreams Plugin");
+  expect(classificationBtn.textContent).toContain("Reported");
   const recapBtn = slot.getByRole("button", { name: /^Recap/ });
   expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
+  expect(recapBtn.textContent).toContain("Not called");
 
   fireEvent.click(classificationBtn);
   await waitFor(() => {

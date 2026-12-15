@@ -159,12 +159,17 @@ function ProseField({
 function DebugSubsection({
   label,
   summary,
+  summaryClassName,
+  preview,
   entry,
   first = false,
   children,
 }: {
   label: string;
   summary?: ReactNode;
+  summaryClassName?: string;
+  /** Compact glance content shown under the heading only while collapsed. */
+  preview?: ReactNode;
   entry: string;
   first?: boolean;
   children: ReactNode;
@@ -184,20 +189,35 @@ function DebugSubsection({
         aria-expanded={expanded}
         aria-controls={contentId}
         onClick={() => setExpanded((open) => !open)}
-        className="-mx-1.5 flex cursor-pointer items-center justify-between gap-2 self-stretch rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="group/sub -mx-1.5 flex cursor-pointer flex-col gap-0.5 self-stretch rounded-md px-1.5 py-1 text-left transition-colors hover:bg-state-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <DisclosureChevron open={expanded} className="text-current" />
-          <span className="truncate">{label}</span>
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium leading-4 text-muted-foreground transition-colors group-hover/sub:text-foreground">
+            <DisclosureChevron open={expanded} className="text-current" />
+            <span className="truncate">{label}</span>
+          </span>
+          {summary ? (
+            <span
+              className={cn(
+                "shrink-0 text-xs leading-4 tabular-nums",
+                summaryClassName ?? "font-medium text-foreground",
+              )}
+            >
+              {summary}
+            </span>
+          ) : null}
         </span>
-        {summary ? (
-          <span className="shrink-0 text-[11px] font-normal tabular-nums text-subtle-foreground">
-            {summary}
+        {!expanded && preview ? (
+          <span className="flex min-w-0 flex-col gap-0.5 pl-5 text-[11px] leading-4 text-muted-foreground">
+            {preview}
           </span>
         ) : null}
       </button>
       {expanded ? (
-        <div id={contentId} className="mt-1.5 flex min-w-0 flex-col gap-2 pb-1">
+        <div
+          id={contentId}
+          className="mt-1.5 flex min-w-0 flex-col gap-2 pl-5 pb-1"
+        >
           {children}
         </div>
       ) : null}
@@ -233,15 +253,61 @@ function UpNextPriorityDiagnostics({
   const summary = priority ? (
     <>
       {priority.score}
-      {clamped ? ` (raw ${priority.raw.toFixed(1)})` : ""}
+      {clamped ? (
+        <span className="ml-1 text-[11px] font-normal text-muted-foreground">
+          (raw {priority.raw.toFixed(1)})
+        </span>
+      ) : null}
     </>
   ) : (
     fallbackTier
   );
+  const categoryGlance = category ? category.replaceAll(" · ", ", ") : null;
+  const topFactor = priority?.factors.reduce<
+    UpNextPriority["factors"][number] | null
+  >(
+    (best, factor) =>
+      best === null || Math.abs(factor.points) > Math.abs(best.points)
+        ? factor
+        : best,
+    null,
+  );
+  const preview =
+    categoryGlance || escalation || topFactor ? (
+      <span className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate">
+          {categoryGlance ?? (topFactor ? topFactor.label : "")}
+        </span>
+        {escalation ? (
+          <span className="shrink-0 font-medium text-(--ws-needs-input-text)">
+            {escalation.escalated ? "Escalated" : "Protected"}
+          </span>
+        ) : topFactor ? (
+          <span
+            className={cn(
+              "shrink-0 tabular-nums",
+              topFactor.points > 0
+                ? "text-(--ws-complete-text)"
+                : topFactor.points < 0
+                  ? "text-muted-foreground"
+                  : "text-subtle-foreground",
+            )}
+          >
+            {formatSignedPoints(topFactor.points)}
+          </span>
+        ) : null}
+      </span>
+    ) : null;
   return (
     <DebugSubsection
       label="Up Next priority"
       summary={summary}
+      summaryClassName={
+        priority
+          ? "font-semibold text-foreground"
+          : "font-medium text-muted-foreground"
+      }
+      preview={preview}
       entry="Up Next priority"
     >
       {category || (priority && priority.signalsStatus !== "current") ? (
@@ -255,7 +321,7 @@ function UpNextPriorityDiagnostics({
 
       {escalation ? (
         <div
-          className="flex min-w-0 flex-col gap-1 rounded border border-border/60 bg-muted/25 px-2 py-1.5 text-[11px] leading-4 text-muted-foreground"
+          className="flex min-w-0 flex-col gap-1 border-t border-border/50 pt-1.5 text-[11px] leading-4 text-muted-foreground"
           data-ws-context-debug-entry="Up Next escalation"
         >
           <span className="font-medium text-foreground">
@@ -333,7 +399,7 @@ function UpNextPriorityDiagnostics({
             </span>
           </button>
           {showAllSignals ? (
-            <ul className="m-0 flex list-none flex-col gap-0.5 rounded border border-border/60 px-2 py-1.5 p-0 text-[11px] leading-4">
+            <ul className="m-0 flex list-none flex-col gap-0.5 border-t border-border/50 pt-1.5 p-0 text-[11px] leading-4">
               {UP_NEXT_SIGNAL_NAMES.map((name) => {
                 const value = upNextSignals.probs[name];
                 return (
@@ -732,10 +798,60 @@ function PullRequestDiagnostics({
     }
   }
 
+  const totalCount = pullRequests.length + orphanWatches.length;
+  const firstPr = pullRequests[0];
+  const firstWatch = orphanWatches[0];
+  const anyError =
+    pullRequests.some((pr) => Boolean(pr.error)) ||
+    watches.some((w) => Boolean(w.readError));
+  const anyActiveWatch = watches.some((w) => w.status === "active");
+  const prPreview = firstPr ? (
+    <span className="flex min-w-0 items-baseline justify-between gap-2">
+      <span className="min-w-0 truncate">
+        {firstPr.repository}#{firstPr.number}
+        {totalCount > 1 ? ` +${totalCount - 1}` : ""}
+      </span>
+      <span
+        className={cn(
+          "shrink-0",
+          firstPr.error
+            ? "text-destructive-text"
+            : anyActiveWatch
+              ? "text-foreground"
+              : "text-muted-foreground",
+        )}
+      >
+        {firstPr.error
+          ? "Read error"
+          : anyActiveWatch
+            ? "Watching"
+            : statusHeading(firstPr, now)}
+      </span>
+    </span>
+  ) : firstWatch ? (
+    <span className="flex min-w-0 items-baseline justify-between gap-2">
+      <span className="min-w-0 truncate">{firstWatch.prId}</span>
+      <span
+        className={cn(
+          "shrink-0",
+          firstWatch.readError ? "text-destructive-text" : "text-foreground",
+        )}
+      >
+        {firstWatch.readError ? "Read error" : "Unlinked watch"}
+      </span>
+    </span>
+  ) : null;
+
   return (
     <DebugSubsection
       label="Pull requests"
-      summary={pullRequests.length + orphanWatches.length}
+      summary={totalCount}
+      summaryClassName={
+        anyError
+          ? "font-medium text-destructive-text"
+          : "font-medium text-foreground"
+      }
+      preview={prPreview}
       entry="Pull requests"
     >
       <div className="flex justify-end">
@@ -821,19 +937,18 @@ function RecapDiagnostics({
     ? "WorkstreamsRecap"
     : fallbackNext.length > 0
       ? "Turn-end fallback"
-      : "None";
+      : "Not called";
 
-  const recapSubParts = recap
+  const recapFlags = recap
     ? [
-        recapDisplayLabel(recap),
-        relativeAge(recap.at, now),
-        ...(recapDismissed ? ["dismissed"] : []),
-        ...(recap.cancelled ? ["check cancelled"] : []),
+        ...(recapDismissed ? ["Dismissed"] : []),
+        ...(recap.cancelled ? ["Check cancelled"] : []),
       ]
     : [];
 
   let surfaceValue: string;
   let surfaceSub: string | null = null;
+  let surfaceSecondary: string | null = null;
   if (recap) {
     if (hasPendingInteraction) {
       surfaceValue = "Hidden";
@@ -859,24 +974,83 @@ function RecapDiagnostics({
     surfaceSub = "Hidden for this turn";
   } else if (fallbackNext.length > 0) {
     surfaceValue = "Composer crown";
-    surfaceSub = `${fallbackNext.length} ${fallbackNext.length === 1 ? "action" : "actions"} from turn-end${analysis?.state === "complete" ? " · Archive when eligible" : ""}`;
+    surfaceSub = `${fallbackNext.length} ${fallbackNext.length === 1 ? "action" : "actions"} from turn-end`;
+    if (analysis?.state === "complete") {
+      surfaceSecondary = "Archive offered when eligible";
+    }
   } else if (analysis?.state === "complete" && !analysis.reported) {
     surfaceValue = "Archive only";
-    surfaceSub = "No next actions · Archive when eligible";
+    surfaceSub = "No next actions synthesized";
+    surfaceSecondary = "Archive offered when eligible";
   } else {
     surfaceValue = "None";
     surfaceSub = "No next actions synthesized";
   }
 
+  const glanceRight =
+    recap?.state === "waiting"
+      ? recap.cancelled
+        ? "Cancelled"
+        : recap.timeout
+          ? `${recap.timeout}s wait`
+          : "Waiting"
+      : actions.length > 0
+        ? `${actions.length} ${actions.length === 1 ? "action" : "actions"}`
+        : "No actions";
+  const showGlanceTitles =
+    actions.length > 0 &&
+    !hasPendingInteraction &&
+    !(recap ? recapDismissed : Boolean(analysis?.nextDismissed)) &&
+    (recap !== undefined || (recapRequired !== false && analysisCurrent));
+
+  const preview = (
+    <>
+      <span className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate">
+          {surfaceValue === "Hidden" || surfaceValue === "Suppressed"
+            ? surfaceSub
+            : surfaceValue}
+        </span>
+        <span className="shrink-0 tabular-nums">{glanceRight}</span>
+      </span>
+      {showGlanceTitles ? (
+        <span className="truncate text-foreground/80">
+          {actions.map((action) => actionLabel(action).title).join(", ")}
+        </span>
+      ) : null}
+    </>
+  );
+
   return (
-    <DebugSubsection label="Recap" summary={summary} entry="Recap">
+    <DebugSubsection
+      label="Recap"
+      summary={summary}
+      summaryClassName={
+        recap || fallbackNext.length > 0
+          ? "font-medium text-foreground"
+          : "font-normal text-muted-foreground"
+      }
+      preview={preview}
+      entry="Recap"
+    >
       <dl className="ws-debug-facts">
         <dt className="ws-debug-label">Source</dt>
         <dd className="ws-debug-value">
           {recap ? (
             <>
-              <span className="font-medium">WorkstreamsRecap</span>
-              <span className="ws-debug-sub">{recapSubParts.join(" · ")}</span>
+              <div className="flex min-w-0 items-baseline justify-between gap-2">
+                <span className="font-medium">WorkstreamsRecap</span>
+                <time
+                  dateTime={new Date(recap.at).toISOString()}
+                  className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground"
+                >
+                  {relativeAge(recap.at, now)}
+                </time>
+              </div>
+              <span className="ws-debug-sub">{recapDisplayLabel(recap)}</span>
+              {recapFlags.length > 0 ? (
+                <span className="ws-debug-sub">{recapFlags.join(", ")}</span>
+              ) : null}
             </>
           ) : (
             <>
@@ -891,6 +1065,9 @@ function RecapDiagnostics({
           <span>{surfaceValue}</span>
           {surfaceSub ? (
             <span className="ws-debug-sub">{surfaceSub}</span>
+          ) : null}
+          {surfaceSecondary ? (
+            <span className="ws-debug-sub">{surfaceSecondary}</span>
           ) : null}
         </dd>
 
@@ -934,17 +1111,14 @@ function RecapDiagnostics({
               <span>
                 {recap.timeout ? `${recap.timeout}s timeout` : "No timeout"}
               </span>
-              {recap.waitingAgents?.length || recap.cancelled ? (
+              {recap.waitingAgents?.length ? (
                 <span className="ws-debug-sub">
-                  {[
-                    recap.waitingAgents?.length
-                      ? `${recap.waitingAgents.length} awaited ${recap.waitingAgents.length === 1 ? "agent" : "agents"}`
-                      : null,
-                    recap.cancelled ? "cancelled" : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {recap.waitingAgents.length} awaited{" "}
+                  {recap.waitingAgents.length === 1 ? "agent" : "agents"}
                 </span>
+              ) : null}
+              {recap.cancelled ? (
+                <span className="ws-debug-sub">Status check cancelled</span>
               ) : null}
             </dd>
           </>
@@ -1094,13 +1268,59 @@ function DebugBody({
   const hasActions = showInspect || showDiscuss;
 
   const hasClassification = Boolean(analysis || assignment);
-  const classificationSummary = analysis
-    ? workStateLabel(analysis.state)
-    : hasWorkstream && assignment?.label
-      ? assignment.label
-      : assignment
-        ? "No workstream"
-        : undefined;
+  const classificationSummary = analysis ? (
+    <span className="ws-debug-status font-medium" data-state={analysis.state}>
+      {workStateLabel(analysis.state)}
+    </span>
+  ) : hasWorkstream && assignment?.label ? (
+    assignment.label
+  ) : assignment ? (
+    "No workstream"
+  ) : undefined;
+  const classificationPreview = (
+    <>
+      <span className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate">
+          {hasWorkstream && assignment?.label ? (
+            workstreamStyle ? (
+              <span
+                className="inline-block max-w-full align-baseline"
+                style={workstreamStyle}
+              >
+                <WorkstreamName
+                  name={assignment.label}
+                  accent
+                  prefixColor={prefixColor}
+                  className="font-medium leading-4"
+                />
+              </span>
+            ) : (
+              <span className="font-medium text-foreground">
+                {assignment.label}
+              </span>
+            )
+          ) : (
+            <span>No workstream</span>
+          )}
+        </span>
+        {analysis ? (
+          <span className="shrink-0">
+            {analysis.reported ? "Reported" : "Inferred"}
+          </span>
+        ) : assignment?.provenance ? (
+          <span className="shrink-0">
+            {assignment.provenance === "manual" && !hasWorkstream
+              ? "Set by you"
+              : (PROVENANCE_TITLE[assignment.provenance] ??
+                assignment.provenance)}
+          </span>
+        ) : null}
+      </span>
+      {analysis?.ask ? (
+        <span className="line-clamp-1 text-foreground/80">{analysis.ask}</span>
+      ) : null}
+    </>
+  );
 
   return (
     <div
@@ -1132,6 +1352,7 @@ function DebugBody({
             <DebugSubsection
               label="Classification"
               summary={classificationSummary}
+              preview={classificationPreview}
               entry="Classification"
               first
             >
