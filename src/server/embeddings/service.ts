@@ -12,6 +12,14 @@ import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createHash } from "node:crypto";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import {
+  SIMILAR_THREADS_ARCHIVED_DAYS,
+  SIMILAR_THREADS_MAX,
+  SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  rankSimilarThreads,
+  type SimilarThreadCandidate,
+  type SimilarThreadItem,
+} from "../../domain/similarThreads.ts";
+import {
   DEFAULT_RELATED_ARCHIVED_DAYS,
   DEFAULT_RELATED_LIMIT,
   DEFAULT_RELATED_MIN_SCORE,
@@ -236,6 +244,7 @@ export class ThreadEmbeddingService {
       embed: EmbedCall;
       usage: UsageGate;
       activeThreads: () => readonly InventoryThread[];
+      onChange?: (threadIds?: readonly string[]) => void;
       log: (message: string) => void;
       model?: string;
       dimensions?: number;
@@ -274,6 +283,7 @@ export class ThreadEmbeddingService {
     this.dirty.delete(threadId);
     this.deferred.delete(threadId);
     this.store.forget(threadId);
+    this.deps.onChange?.([threadId]);
   }
 
   /** Schedules an incremental embedding update after a thread's analysis or PR links change. */
@@ -415,6 +425,10 @@ export class ThreadEmbeddingService {
           });
         }
       }
+      if (!this.disposed && !combined.aborted) {
+        await this.hydrateActiveTopLevelSignals(rows, combined);
+      }
+      if (embeddedCount > 0) this.deps.onChange?.();
       return embeddedCount;
     })().finally(() => {
       this.backfillRunning = null;
@@ -439,6 +453,182 @@ export class ThreadEmbeddingService {
       model: this.model,
       dimensions: this.dimensions,
     };
+  }
+
+  /**
+   * Returns top-level similar threads for the thread context card without
+   * making any remote embedding calls.
+   *
+   * Links a top-level candidate when at least one of three rules holds:
+   * centered summary-embedding similarity >= `minSemanticScore`, a shared
+   * linked PR URL, or an explicit `@thread:` reference in either direction.
+   * Returns `[]` when `threadId` itself is a child thread.
+   */
+  async similarThreads(
+    threadId: string,
+    options: {
+      readonly limit?: number;
+      readonly archivedDays?: number;
+      readonly minSemanticScore?: number;
+      readonly snoozedIds?: ReadonlySet<string>;
+      readonly signal?: AbortSignal;
+    } = {},
+  ): Promise<SimilarThreadItem[]> {
+    const limit = Math.max(
+      1,
+      Math.min(SIMILAR_THREADS_MAX, options.limit ?? SIMILAR_THREADS_MAX),
+    );
+    const archivedDays = options.archivedDays ?? SIMILAR_THREADS_ARCHIVED_DAYS;
+    const minSemanticScore =
+      options.minSemanticScore ?? SIMILAR_THREADS_MIN_SEMANTIC_SCORE;
+
+    const activeById = new Map(
+      this.deps.activeThreads().map((thread) => [thread.id, thread]),
+    );
+    const sourceActive = activeById.get(threadId);
+    const sourceMeta = sourceActive
+      ? { parentThreadId: sourceActive.parentThreadId }
+      : await this.fetchSingleThread(threadId, options.signal);
+    if (sourceMeta && sourceMeta.parentThreadId !== null) return [];
+
+    const allRows = this.loadAnalysisRows();
+    const rowById = new Map(allRows.map((row) => [row.threadId, row]));
+    const sourceRow = rowById.get(threadId) ?? null;
+
+    if (!sourceMeta && sourceRow?.seenParentId) return [];
+
+    // Ensure outgoing mentions for the viewed thread are cached (fast, local SDK read).
+    const cachedSourceSignals = this.store.signalsFor(threadId);
+    const sourceSignals =
+      cachedSourceSignals &&
+      (sourceRow === null ||
+        cachedSourceSignals.revision === sourceRow.revision)
+        ? cachedSourceSignals
+        : await this.extractSignalsFromEvents(
+            threadId,
+            sourceRow?.revision ?? null,
+            options.signal,
+          );
+    if (
+      sourceRow !== null &&
+      this.store.rawVectors().has(threadId) &&
+      (!cachedSourceSignals ||
+        cachedSourceSignals.revision !== sourceRow.revision)
+    ) {
+      this.store.updateSignals(threadId, sourceSignals);
+    }
+
+    // Load PR links across all threads (including threads not yet in ws_analysis)
+    // so shared-PR links appear immediately even on brand-new threads.
+    const allPrUrlsByThread = this.loadPullRequestUrlsByThread();
+    const sourcePrUrls = allPrUrlsByThread.get(threadId) ?? [];
+
+    const candidateIds = new Set<string>();
+    for (const row of allRows) {
+      if (row.threadId !== threadId) candidateIds.add(row.threadId);
+    }
+    for (const active of activeById.values()) {
+      if (active.id !== threadId && active.parentThreadId === null) {
+        candidateIds.add(active.id);
+      }
+    }
+    for (const mentioned of sourceSignals.mentions) {
+      if (mentioned !== threadId) candidateIds.add(mentioned);
+    }
+    for (const referrer of this.store.referrersOf(threadId)) {
+      if (referrer !== threadId) candidateIds.add(referrer);
+    }
+    if (sourcePrUrls.length > 0) {
+      const srcPrSet = new Set(sourcePrUrls.map((url) => url.toLowerCase()));
+      for (const [tid, urls] of allPrUrlsByThread) {
+        if (tid === threadId) continue;
+        if (urls.some((url) => srcPrSet.has(url.toLowerCase()))) {
+          candidateIds.add(tid);
+        }
+      }
+    }
+
+    const candidates: SimilarThreadCandidate[] = [];
+    for (const cid of candidateIds) {
+      const inv = activeById.get(cid);
+      const row = rowById.get(cid);
+      const parentThreadId = inv
+        ? inv.parentThreadId
+        : (row?.seenParentId ?? null);
+      if (parentThreadId !== null) continue;
+      const signals = this.store.signalsFor(cid);
+      candidates.push({
+        threadId: cid,
+        parentThreadId: null,
+        isArchived: !inv,
+        updatedAt: inv
+          ? (inv.latestAttentionAt ?? inv.createdAt ?? 0)
+          : (row?.at ?? 0),
+        pullRequestUrls: allPrUrlsByThread.get(cid) ?? [],
+        mentions: signals?.mentions,
+      });
+    }
+
+    const centered = this.store.centeredVectors();
+    const ranked = rankSimilarThreads({
+      source: {
+        threadId,
+        parentThreadId: null,
+        pullRequestUrls: sourcePrUrls,
+        mentions: sourceSignals.mentions,
+      },
+      sourceVector: centered.get(threadId) ?? null,
+      centeredVectors: centered,
+      candidates,
+      snoozedIds: options.snoozedIds,
+      minSemanticScore,
+    });
+
+    if (ranked.length === 0) return [];
+
+    const shortlist = ranked.slice(0, Math.min(80, Math.max(limit * 3, 24)));
+    const liveById = await this.hydrateShortlist(
+      shortlist.map((item) => item.threadId),
+      activeById,
+      "all",
+      options.signal,
+    );
+
+    const cutoffMs =
+      archivedDays > 0 ? this.now() - archivedDays * 86_400_000 : null;
+    const out: SimilarThreadItem[] = [];
+    for (const item of shortlist) {
+      const meta = liveById.get(item.threadId);
+      if (!meta || isExcludedThread(meta)) continue;
+      // Enforce top-level-only strictly against live BB metadata.
+      if (meta.parentThreadId !== null) continue;
+      const isArchived = meta.archivedAt !== null;
+      if (!isArchived && options.snoozedIds?.has(item.threadId)) continue;
+      if (
+        isArchived &&
+        cutoffMs !== null &&
+        meta.archivedAt !== null &&
+        meta.archivedAt < cutoffMs &&
+        !item.hasHardLink
+      ) {
+        continue;
+      }
+      const row = rowById.get(item.threadId);
+      out.push({
+        threadId: item.threadId,
+        projectId: meta.projectId,
+        title: row?.title || meta.title?.trim() || "Untitled thread",
+        status: meta.status,
+        isArchived,
+        updatedAt: meta.updatedAt,
+        archivedAt: meta.archivedAt,
+        score: item.score,
+        reasons: [...item.reasons],
+      });
+      if (out.length >= limit) break;
+    }
+
+    return out;
   }
 
   /**
@@ -717,6 +907,9 @@ export class ThreadEmbeddingService {
       });
       saved++;
     }
+    if (saved > 0 && options.extractSignals) {
+      this.deps.onChange?.(valid.map((row) => row.threadId));
+    }
     return saved;
   }
 
@@ -792,6 +985,128 @@ export class ThreadEmbeddingService {
       signal,
     );
     this.store.updateSignals(threadId, extracted);
+  }
+
+  private async hydrateActiveTopLevelSignals(
+    rows: readonly ParsedThreadRow[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const rowById = new Map(rows.map((row) => [row.threadId, row]));
+    const activeTop = this.deps
+      .activeThreads()
+      .filter((thread) => !thread.isHidden && thread.parentThreadId === null);
+    const pending: ParsedThreadRow[] = [];
+    for (const thread of activeTop) {
+      const row = rowById.get(thread.id);
+      if (!row || !this.store.rawVectors().has(thread.id)) continue;
+      const cached = this.store.signalsFor(thread.id);
+      if (!cached || cached.revision !== row.revision) pending.push(row);
+    }
+    if (pending.length > 0) {
+      await this.hydrateSignalsBatch(pending, signal);
+    }
+  }
+
+  private loadPullRequestUrlsByThread(): Map<string, string[]> {
+    const rows = this.deps.db
+      .prepare(
+        `SELECT l.thread_id, p.url
+         FROM ws_thread_pull_request l
+         JOIN ws_pull_request p ON p.id = l.pr_id`,
+      )
+      .all() as { thread_id: string; url: string }[];
+    const map = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = map.get(row.thread_id) ?? [];
+      list.push(row.url);
+      map.set(row.thread_id, list);
+    }
+    return map;
+  }
+
+  private async hydrateShortlist(
+    threadIds: readonly string[],
+    activeById: ReadonlyMap<string, InventoryThread>,
+    scope: ThreadSearchScope,
+    signal?: AbortSignal,
+  ): Promise<Map<string, LiveThreadMeta>> {
+    const liveById = new Map<string, LiveThreadMeta>();
+    const toFetch: string[] = [];
+
+    for (const id of threadIds) {
+      const inv = activeById.get(id);
+      if (inv) {
+        liveById.set(id, {
+          id: inv.id,
+          title: inv.title ?? null,
+          status: inv.status,
+          projectId: inv.projectId ?? null,
+          parentThreadId: inv.parentThreadId ?? null,
+          branchName: null,
+          updatedAt: inv.latestAttentionAt ?? inv.createdAt ?? null,
+          archivedAt: null,
+          visibility: inv.isHidden ? "hidden" : "visible",
+          originKind: null,
+          originPluginId: null,
+        });
+      }
+      if (inv || scope !== "active") {
+        toFetch.push(id);
+      }
+    }
+
+    if (toFetch.length > 0) {
+      const sdk = this.deps.sdk();
+      const [openPage, archivedPage] = await Promise.all([
+        scope !== "archived"
+          ? sdk.threads
+              .list({
+                threadIds: toFetch,
+                archived: false,
+                includeHidden: false,
+                limit: toFetch.length,
+                ...(signal ? { signal } : {}),
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        scope !== "active"
+          ? sdk.threads
+              .list({
+                threadIds: toFetch,
+                archived: true,
+                includeHidden: false,
+                limit: toFetch.length,
+                ...(signal ? { signal } : {}),
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      for (const raw of [...openPage, ...archivedPage]) {
+        const t = raw as unknown as Record<string, unknown>;
+        const id = typeof t.id === "string" ? t.id : null;
+        if (!id) continue;
+        liveById.set(id, {
+          id,
+          title: typeof t.title === "string" ? t.title : null,
+          status: typeof t.status === "string" ? t.status : null,
+          projectId: typeof t.projectId === "string" ? t.projectId : null,
+          parentThreadId:
+            typeof t.parentThreadId === "string" ? t.parentThreadId : null,
+          branchName:
+            typeof t.environmentBranchName === "string"
+              ? t.environmentBranchName
+              : null,
+          updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : null,
+          archivedAt: typeof t.archivedAt === "number" ? t.archivedAt : null,
+          visibility: typeof t.visibility === "string" ? t.visibility : null,
+          originKind: typeof t.originKind === "string" ? t.originKind : null,
+          originPluginId:
+            typeof t.originPluginId === "string" ? t.originPluginId : null,
+        });
+      }
+    }
+
+    return liveById;
   }
 
   private async hydrateSignalsBatch(
@@ -1053,81 +1368,12 @@ export class ThreadEmbeddingService {
       if (shortlist.length >= 200) break;
     }
 
-    const liveById = new Map<string, LiveThreadMeta>();
-    const toFetch: string[] = [];
-
-    for (const item of shortlist) {
-      const inv = activeById.get(item.threadId);
-      if (inv) {
-        liveById.set(item.threadId, {
-          id: inv.id,
-          title: inv.title ?? null,
-          status: inv.status,
-          projectId: inv.projectId ?? null,
-          parentThreadId: inv.parentThreadId ?? null,
-          branchName: null,
-          updatedAt: inv.latestAttentionAt ?? inv.createdAt ?? null,
-          archivedAt: null,
-          visibility: inv.isHidden ? "hidden" : "visible",
-          originKind: null,
-          originPluginId: null,
-        });
-      }
-      if (inv || scope !== "active") {
-        toFetch.push(item.threadId);
-      }
-    }
-
-    if (toFetch.length > 0) {
-      const sdk = this.deps.sdk();
-      const [openPage, archivedPage] = await Promise.all([
-        scope !== "archived"
-          ? sdk.threads
-              .list({
-                threadIds: toFetch,
-                archived: false,
-                includeHidden: false,
-                limit: toFetch.length,
-                ...(signal ? { signal } : {}),
-              })
-              .catch(() => [])
-          : Promise.resolve([]),
-        scope !== "active"
-          ? sdk.threads
-              .list({
-                threadIds: toFetch,
-                archived: true,
-                includeHidden: false,
-                limit: toFetch.length,
-                ...(signal ? { signal } : {}),
-              })
-              .catch(() => [])
-          : Promise.resolve([]),
-      ]);
-      for (const raw of [...openPage, ...archivedPage]) {
-        const t = raw as unknown as Record<string, unknown>;
-        const id = typeof t.id === "string" ? t.id : null;
-        if (!id) continue;
-        liveById.set(id, {
-          id,
-          title: typeof t.title === "string" ? t.title : null,
-          status: typeof t.status === "string" ? t.status : null,
-          projectId: typeof t.projectId === "string" ? t.projectId : null,
-          parentThreadId:
-            typeof t.parentThreadId === "string" ? t.parentThreadId : null,
-          branchName:
-            typeof t.environmentBranchName === "string"
-              ? t.environmentBranchName
-              : null,
-          updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : null,
-          archivedAt: typeof t.archivedAt === "number" ? t.archivedAt : null,
-          visibility: typeof t.visibility === "string" ? t.visibility : null,
-          originKind: typeof t.originKind === "string" ? t.originKind : null,
-          originPluginId:
-            typeof t.originPluginId === "string" ? t.originPluginId : null,
-        });
-      }
-    }
+    const liveById = await this.hydrateShortlist(
+      shortlist.map((item) => item.threadId),
+      activeById,
+      scope,
+      signal,
+    );
 
     const cutoffMs =
       archivedDays > 0 ? this.now() - archivedDays * 86_400_000 : null;

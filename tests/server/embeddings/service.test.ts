@@ -597,4 +597,228 @@ describe("ThreadEmbeddingService", () => {
     expect(searchRes.active[0]?.threadId).toBe("thr_act00001");
     db.close();
   });
+
+  it("powers similarThreads with semantic, shared-PR, and bidirectional mention links on top-level threads only, with zero embed calls", async () => {
+    const db = memoryDb();
+    const NOW = 1_800_000_000_000;
+    const DAY = 86_400_000;
+
+    seedAnalysis(db, "thr_top_a", {
+      at: NOW,
+      title: "Fixing stacked rules",
+      digest: "Suppressed duplicate border hairlines.",
+    });
+    seedAnalysis(db, "thr_top_sem", {
+      at: NOW - DAY,
+      title: "Fixing reply alignment",
+      digest: "Aligned enhanced response headers.",
+    });
+    seedAnalysis(db, "thr_top_pr", {
+      at: NOW - 2 * DAY,
+      title: "PR check investigation",
+      digest: "Completely different topic sharing a PR.",
+    });
+    seedAnalysis(db, "thr_top_ref_by", {
+      at: NOW - 2 * DAY,
+      title: "Incoming referrer",
+      digest: "Unrelated audit that mentions thr_top_a.",
+    });
+    seedAnalysis(db, "thr_child_x", {
+      at: NOW - DAY,
+      title: "Child thread",
+      digest: "Child thread with identical topic vector.",
+    });
+    seedAnalysis(db, "thr_bg_1", {
+      at: NOW - 3 * DAY,
+      title: "Billing webhook migration",
+      digest: "Migrated invoice webhooks.",
+    });
+    seedAnalysis(db, "thr_bg_2", {
+      at: NOW - 4 * DAY,
+      title: "DNS cleanup",
+      digest: "Pruned stale wildcard records.",
+    });
+
+    // Link the same PR to thr_top_a and thr_top_pr.
+    db.prepare(
+      "INSERT INTO ws_pull_request (id, url, host_id, data, created_at) VALUES ('pr_1', 'https://github.com/acme/repo/pull/55', 'h1', '{}', ?)",
+    ).run(NOW);
+    db.prepare(
+      "INSERT INTO ws_thread_pull_request (thread_id, pr_id, source, position, created_at) VALUES ('thr_top_a', 'pr_1', 'explicit', 0, ?), ('thr_top_pr', 'pr_1', 'explicit', 0, ?)",
+    ).run(NOW, NOW);
+
+    const threads: Record<string, Record<string, unknown>> = {
+      thr_top_a: {
+        id: "thr_top_a",
+        title: "Fixing stacked rules",
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_top_sem: {
+        id: "thr_top_sem",
+        title: "Fixing reply alignment",
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: null,
+        updatedAt: NOW - DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_top_pr: {
+        id: "thr_top_pr",
+        title: "PR check investigation",
+        status: "idle",
+        projectId: "proj_2",
+        parentThreadId: null,
+        updatedAt: NOW - 2 * DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_top_ref_by: {
+        id: "thr_top_ref_by",
+        title: "Incoming referrer",
+        status: "idle",
+        projectId: "proj_2",
+        parentThreadId: null,
+        updatedAt: NOW - 2 * DAY,
+        archivedAt: NOW - 2 * DAY,
+        visibility: "visible",
+      },
+      thr_child_x: {
+        id: "thr_child_x",
+        title: "Child thread",
+        status: "idle",
+        projectId: "proj_1",
+        parentThreadId: "thr_top_a",
+        updatedAt: NOW - DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_bg_1: {
+        id: "thr_bg_1",
+        title: "Billing webhook migration",
+        status: "idle",
+        projectId: "proj_3",
+        parentThreadId: null,
+        updatedAt: NOW - 3 * DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+      thr_bg_2: {
+        id: "thr_bg_2",
+        title: "DNS cleanup",
+        status: "idle",
+        projectId: "proj_3",
+        parentThreadId: null,
+        updatedAt: NOW - 4 * DAY,
+        archivedAt: null,
+        visibility: "visible",
+      },
+    };
+
+    const sdk = makeFakeSdk({
+      threads,
+      events: {
+        thr_top_ref_by: {
+          requests: [
+            {
+              type: "client/turn/requested",
+              data: {
+                input: [
+                  { type: "text", text: "Follows up on @thread:thr_top_a" },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const vectorsByTitle: Record<string, number[]> = {
+      "Fixing stacked rules": [1, 0, 0, 0],
+      "Fixing reply alignment": [0.95, 0.31, 0, 0],
+      "PR check investigation": [0, 1, 0, 0],
+      "Incoming referrer": [0, 0, 1, 0],
+      "Child thread": [1, 0, 0, 0],
+      "Billing webhook migration": [0, 0, 0, 1],
+      "DNS cleanup": [-0.5, -0.5, 0.5, 0.5],
+    };
+
+    const embedSpy = vi.fn(
+      async ({ inputs }: { inputs: readonly string[] }) => ({
+        vectors: inputs.map(
+          (text) => vectorsByTitle[text.split("\n")[0]!] ?? [0, 0, 0, 1],
+        ),
+        usage: { input: inputs.length * 10, output: 0, cost: 0.0001 },
+      }),
+    );
+
+    const activeThreads: InventoryThread[] = Object.values(threads)
+      .filter((t) => t.archivedAt === null)
+      .map((t) => ({
+        id: String(t.id),
+        title: String(t.title),
+        ownTitle: String(t.title),
+        projectId: String(t.projectId),
+        status: "idle",
+        sourceThreadId: null,
+        parentThreadId: (t.parentThreadId as string | null) ?? null,
+        sectionId: null,
+        isHidden: false,
+        isArchived: false,
+        isPinned: false,
+        isUnread: false,
+        pinSortKey: null,
+        hasPendingInteraction: false,
+        latestAttentionAt: Number(t.updatedAt),
+        createdAt: Number(t.updatedAt),
+        environmentId: null,
+        runtimeStatus: "idle",
+        queuedWork: "none",
+        busy: false,
+      }));
+
+    const usage = makeUsageGate();
+    const service = new ThreadEmbeddingService({
+      sdk: () => sdk,
+      db,
+      model: "openai/text-embedding-3-large",
+      dimensions: 4,
+      embed: embedSpy,
+      usage: usage.gate,
+      activeThreads: () => activeThreads,
+      log: vi.fn(),
+      now: () => NOW,
+    });
+    activeService = service;
+
+    await service.backfillNow();
+    // Simulate cached incoming mention on archived referrer thr_top_ref_by.
+    service.store.updateSignals("thr_top_ref_by", {
+      files: [],
+      mentions: ["thr_top_a"],
+      revision: 1,
+    });
+
+    embedSpy.mockClear();
+
+    const items = await service.similarThreads("thr_top_a");
+    // Pure local read — zero remote embedding calls.
+    expect(embedSpy).not.toHaveBeenCalled();
+
+    const byId = new Map(items.map((item) => [item.threadId, item]));
+    expect(byId.get("thr_top_sem")?.reasons).toContain("semantic");
+    expect(byId.get("thr_top_pr")?.reasons).toContain("shared-pr");
+    expect(byId.get("thr_top_ref_by")?.reasons).toContain("mention");
+    expect(byId.get("thr_top_ref_by")?.isArchived).toBe(true);
+    // Child threads are excluded as candidates.
+    expect(byId.has("thr_child_x")).toBe(false);
+    // Child source thread returns empty.
+    expect(await service.similarThreads("thr_child_x")).toEqual([]);
+    db.close();
+  });
 });

@@ -15,8 +15,8 @@ import {
   ThreadSimilarThreadsCardSection,
   ThreadWorkstreamCardRow,
 } from "../../src/app/thread/ThreadContextCard.tsx";
-import type { CategoryGeneration } from "../../src/domain/categories.ts";
 import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
+import type { SimilarThreadItem } from "../../src/domain/similarThreads.ts";
 import type { WorkstreamAssignment } from "../../src/domain/workstreams.ts";
 import { sidebarThread } from "./fixtures.ts";
 
@@ -40,19 +40,39 @@ const assignment = (
   ...overrides,
 });
 
+const similarItem = (
+  threadId: string,
+  overrides: Partial<SimilarThreadItem> = {},
+): SimilarThreadItem => ({
+  threadId,
+  projectId: "proj_1",
+  title: `Thread ${threadId}`,
+  status: "idle",
+  isArchived: false,
+  updatedAt: NOW - 2 * 60_000,
+  archivedAt: null,
+  score: 0.6,
+  reasons: ["semantic"],
+  ...overrides,
+});
+
 function mountCard({
   threadId = "t1",
   showContextCard = true,
   threads = [],
   assignments = { t1: assignment("t1", "ws1") },
-  categories,
+  similarItems = [],
+  onSimilarCall,
   snoozes = {},
 }: {
   threadId?: string;
   showContextCard?: boolean;
   threads?: PluginSidebarThread[];
   assignments?: Record<string, WorkstreamAssignment>;
-  categories?: Record<string, CategoryGeneration>;
+  similarItems?:
+    | SimilarThreadItem[]
+    | ((input: { threadId: string }) => SimilarThreadItem[]);
+  onSimilarCall?: (threadId: string) => void;
   snoozes?: Record<string, { until: number | null }>;
 } = {}) {
   const prefs = mergePrefs(parsePrefs({}), {
@@ -81,6 +101,14 @@ function mountCard({
       sidebarThreads: { threads },
       rpc: {
         prefs: () => ({ prefs }),
+        similarThreads: (input: { threadId: string }) => {
+          onSimilarCall?.(input.threadId);
+          const items =
+            typeof similarItems === "function"
+              ? similarItems(input)
+              : similarItems;
+          return { items };
+        },
         state: () => ({
           analysis: {},
           recaps: {},
@@ -103,7 +131,6 @@ function mountCard({
             ],
             groups: { sec_ws1: "ws1", sec_ws2: "ws2" },
             assignments,
-            ...(categories ? { categories } : {}),
             revision: 1,
           },
         }),
@@ -112,7 +139,7 @@ function mountCard({
   );
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 describe("Workstreams thread context card", () => {
   it("shows the assigned workstream row and opens its Overview on click", async () => {
@@ -130,9 +157,8 @@ describe("Workstreams thread context card", () => {
     expect(row.getAttribute("data-icon")).toBe("workstreams/workstream");
     expect(row.textContent).toContain("bb");
     expect(row.textContent).toContain("Workstreams");
-    // No other threads -> Similar threads section is omitted.
+    await settle();
     expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
-    // Non-fork thread exposes the Move to picker trigger.
     expect(slot.getByRole("button", { name: "Move to" })).toBeTruthy();
 
     fireEvent.click(row);
@@ -143,7 +169,7 @@ describe("Workstreams thread context card", () => {
     });
   });
 
-  it("shows peer threads from the same category", async () => {
+  it("renders active and archived similar threads from the similarThreads RPC and navigates on click", async () => {
     const slot = mountCard({
       threads: [
         sidebarThread("t1", {
@@ -153,29 +179,23 @@ describe("Workstreams thread context card", () => {
         }),
         sidebarThread("t2", {
           title: "Card polish",
-          sectionId: "sec_ws1",
+          sectionId: "sec_ws2",
           latestAttentionAt: NOW - 2 * 60_000,
         }),
-        sidebarThread("t3", {
-          title: "Card settings",
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - 15 * 60_000,
+      ],
+      similarItems: [
+        similarItem("t2", {
+          title: "Card polish",
+          reasons: ["semantic", "shared-pr"],
         }),
-        sidebarThread("t4", {
-          title: "Sidebar sorting",
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - 60_000,
+        similarItem("t_arch", {
+          title: "Archived header redesign",
+          isArchived: true,
+          archivedAt: NOW - 3 * 3_600_000,
+          updatedAt: NOW - 3 * 3_600_000,
+          reasons: ["mention"],
         }),
       ],
-      categories: {
-        ws1: {
-          id: "gen_1",
-          categories: [
-            { id: "c1", name: "Context card", threadIds: ["t1", "t2", "t3"] },
-            { id: "c2", name: "Sidebar", threadIds: ["t4"] },
-          ],
-        },
-      },
     });
 
     const section = await slot.findByRole("region", {
@@ -183,87 +203,63 @@ describe("Workstreams thread context card", () => {
     });
     expect(section.textContent).toContain("Similar threads");
     expect(section.textContent).toContain("2");
-    expect(section.textContent).not.toContain("Sidebar sorting");
 
     const rows = within(section).getAllByTestId("bb-thread-context-card-row");
     expect(rows.map((row) => row.textContent)).toEqual([
       "Card polish2m",
-      "Card settings15m",
+      "Archived header redesign3h",
     ]);
 
     const list = within(section).getByRole("list");
     expect(list.getAttribute("data-limit")).toBe("5");
 
     fireEvent.click(rows[0]!);
+    fireEvent.click(rows[1]!);
     expect(slot.inspection.navigateCalls).toContainEqual({
       method: "toThread",
       threadId: "t2",
       options: undefined,
     });
+    expect(slot.inspection.navigateCalls).toContainEqual({
+      method: "toThread",
+      threadId: "t_arch",
+      options: undefined,
+    });
   });
 
-  it("falls back to threads from other categories when the current category has no other threads", async () => {
+  it("caps long similar lists through InfoList limit=5 and updates on similarThreads realtime events", async () => {
+    let callCount = 0;
     const slot = mountCard({
       threads: [
-        sidebarThread("t1", {
-          title: "Solo thread",
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - 5 * 60_000,
-        }),
-        sidebarThread("t2", {
-          title: "Sidebar sorting",
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - 2 * 60_000,
-        }),
-        sidebarThread("t3", {
-          title: "Recap polish",
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - 10 * 60_000,
-        }),
+        sidebarThread("t1", { title: "Current", sectionId: "sec_ws1" }),
+        ...Array.from({ length: 7 }, (_, index) =>
+          sidebarThread(`peer_${index + 1}`, {
+            title: `Peer ${index + 1}`,
+            sectionId: "sec_ws1",
+            latestAttentionAt: NOW - (index + 1) * 60_000,
+          }),
+        ),
       ],
-      categories: {
-        ws1: {
-          id: "gen_1",
-          categories: [
-            { id: "c1", name: "Solo theme", threadIds: ["t1"] },
-            { id: "c2", name: "Sidebar", threadIds: ["t2"] },
-            { id: "c3", name: "Recap", threadIds: ["t3"] },
-          ],
-        },
+      similarItems: () => {
+        callCount++;
+        if (callCount === 1) return [];
+        return Array.from({ length: 7 }, (_, index) =>
+          similarItem(`peer_${index + 1}`, {
+            title: `Peer ${index + 1}`,
+            updatedAt: NOW - (index + 1) * 60_000,
+          }),
+        );
       },
     });
 
-    const section = await slot.findByRole("region", {
-      name: /Similar threads/,
-    });
-    expect(section.textContent).not.toContain("Solo theme");
-    const rows = within(section).getAllByTestId("bb-thread-context-card-row");
-    expect(rows.map((row) => row.textContent)).toEqual([
-      "Sidebar sorting2m",
-      "Recap polish10m",
-    ]);
-  });
+    await settle();
+    expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
 
-  it("caps large workstreams through InfoList limit=5", async () => {
-    const threads = [
-      sidebarThread("t1", {
-        title: "Current",
-        sectionId: "sec_ws1",
-        latestAttentionAt: NOW,
-      }),
-      ...Array.from({ length: 8 }, (_, index) =>
-        sidebarThread(`peer_${index + 1}`, {
-          title: `Peer ${index + 1}`,
-          sectionId: "sec_ws1",
-          latestAttentionAt: NOW - (index + 1) * 60_000,
-        }),
-      ),
-    ];
-    const slot = mountCard({ threads });
+    await slot.behavior.emitRealtime("similarThreads", {});
     const section = await slot.findByRole("region", {
       name: /Similar threads/,
     });
-    expect(section.textContent).toContain("8");
+    expect(section.textContent).toContain("7");
     expect(within(section).getByRole("list").getAttribute("data-limit")).toBe(
       "5",
     );
@@ -279,6 +275,7 @@ describe("Workstreams thread context card", () => {
           latestAttentionAt: NOW - 3 * 60_000,
         }),
       ],
+      similarItems: [similarItem("t2", { title: "Peer thread" })],
     });
     const section = await slot.findByRole("region", {
       name: /Similar threads/,
@@ -298,6 +295,7 @@ describe("Workstreams thread context card", () => {
         sidebarThread("t1", { title: "Current", sectionId: "sec_ws1" }),
         sidebarThread("t2", { title: "Peer", sectionId: "sec_ws1" }),
       ],
+      similarItems: [similarItem("t2", { title: "Peer" })],
     });
     await waitFor(() =>
       expect(
@@ -308,7 +306,6 @@ describe("Workstreams thread context card", () => {
     expect(slot.queryByTestId("bb-thread-context-card-row")).toBeNull();
     expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
 
-    // Turning the setting on via realtime broadcast renders both items.
     await slot.behavior.emitRealtime("prefs", {
       prefs: mergePrefs(parsePrefs({}), {
         threads: { showContextCard: true },
@@ -318,9 +315,11 @@ describe("Workstreams thread context card", () => {
     expect(slot.getAllByTestId("bb-thread-context-card-row").length).toBe(2);
   });
 
-  it("resolves inherited workstream for child threads without showing a Move to button", async () => {
+  it("shows inherited workstream row on child threads but omits Similar threads", async () => {
+    const similarCalls: string[] = [];
     const slot = mountCard({
       threadId: "t_child",
+      onSimilarCall: (id) => similarCalls.push(id),
       threads: [
         sidebarThread("t_parent", {
           title: "Parent",
@@ -346,30 +345,37 @@ describe("Workstreams thread context card", () => {
           inheritedFrom: "t_parent",
         }),
       },
+      similarItems: [similarItem("t_peer", { title: "Peer" })],
     });
 
-    const section = await slot.findByRole("region", {
-      name: /Similar threads/,
-    });
+    await slot.findByTestId("bb-thread-context-card-row");
+    await settle();
     expect(slot.queryByRole("button", { name: "Move to" })).toBeNull();
-    const rows = within(section).getAllByTestId("bb-thread-context-card-row");
-    expect(rows.map((row) => row.textContent)).toEqual(["Peer2m"]);
+    expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
+    expect(similarCalls).toEqual([]);
   });
 
-  it("renders nothing when the thread has no assigned workstream", async () => {
+  it("still shows Similar threads for an unassigned top-level thread when linked by PR or embeddings", async () => {
     const slot = mountCard({
       assignments: { t1: assignment("t1", null) },
       threads: [
         sidebarThread("t1", { title: "Unclassified", sectionId: null }),
+        sidebarThread("t2", {
+          title: "Companion PR thread",
+          sectionId: "sec_ws2",
+          latestAttentionAt: NOW - 4 * 60_000,
+        }),
+      ],
+      similarItems: [
+        similarItem("t2", {
+          title: "Companion PR thread",
+          reasons: ["shared-pr"],
+        }),
       ],
     });
-    await waitFor(() =>
-      expect(
-        slot.inspection.rpcCalls.some((call) => call.method === "state"),
-      ).toBe(true),
-    );
-    await settle();
-    expect(slot.queryByTestId("bb-thread-context-card-row")).toBeNull();
-    expect(slot.queryByRole("region", { name: /Similar threads/ })).toBeNull();
+    const section = await slot.findByRole("region", {
+      name: /Similar threads/,
+    });
+    expect(section.textContent).toContain("Companion PR thread");
   });
 });

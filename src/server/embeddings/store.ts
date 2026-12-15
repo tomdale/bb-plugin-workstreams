@@ -75,6 +75,8 @@ export class ThreadEmbeddingStore {
   private readonly raw = new Map<string, Float32Array>();
   private readonly hashes = new Map<string, string>();
   private readonly signalCache = new Map<string, StoredThreadSignals>();
+  /** Reverse index: targetThreadId -> set of threadIds that explicitly mention it. */
+  private readonly mentionedBy = new Map<string, Set<string>>();
   private centeredCache: Map<string, Float32Array> | null = null;
 
   constructor(
@@ -82,6 +84,31 @@ export class ThreadEmbeddingStore {
     readonly model: string,
     readonly dimensions: number,
   ) {}
+
+  private indexMentions(
+    sourceThreadId: string,
+    previous: readonly string[] | undefined,
+    next: readonly string[] | undefined,
+  ): void {
+    if (previous) {
+      for (const target of previous) {
+        const set = this.mentionedBy.get(target);
+        if (!set) continue;
+        set.delete(sourceThreadId);
+        if (set.size === 0) this.mentionedBy.delete(target);
+      }
+    }
+    if (next) {
+      for (const target of next) {
+        let set = this.mentionedBy.get(target);
+        if (!set) {
+          set = new Set();
+          this.mentionedBy.set(target, set);
+        }
+        set.add(sourceThreadId);
+      }
+    }
+  }
 
   private ensureLoaded(): void {
     if (this.loaded) return;
@@ -107,6 +134,7 @@ export class ThreadEmbeddingStore {
           mentions,
           revision: row.signals_revision,
         });
+        this.indexMentions(row.thread_id, undefined, mentions);
       }
     }
   }
@@ -133,6 +161,12 @@ export class ThreadEmbeddingStore {
   allSignals(): ReadonlyMap<string, StoredThreadSignals> {
     this.ensureLoaded();
     return this.signalCache;
+  }
+
+  /** Thread IDs whose cached prompts explicitly reference `targetThreadId`. */
+  referrersOf(targetThreadId: string): ReadonlySet<string> {
+    this.ensureLoaded();
+    return this.mentionedBy.get(targetThreadId) ?? new Set();
   }
 
   /** Raw unit-normalized vectors by `threadId`. */
@@ -197,6 +231,11 @@ export class ThreadEmbeddingStore {
       );
     this.raw.set(entry.threadId, normalized);
     this.hashes.set(entry.threadId, entry.contentHash);
+    this.indexMentions(
+      entry.threadId,
+      existingSignals?.mentions,
+      signals?.mentions,
+    );
     if (signals) this.signalCache.set(entry.threadId, signals);
     else this.signalCache.delete(entry.threadId);
     this.centeredCache = null;
@@ -206,6 +245,7 @@ export class ThreadEmbeddingStore {
   updateSignals(threadId: string, signals: StoredThreadSignals): void {
     this.ensureLoaded();
     if (!this.raw.has(threadId)) return;
+    const prev = this.signalCache.get(threadId);
     this.db
       .prepare(
         `UPDATE ws_thread_embedding
@@ -220,6 +260,7 @@ export class ThreadEmbeddingStore {
         this.model,
         this.dimensions,
       );
+    this.indexMentions(threadId, prev?.mentions, signals.mentions);
     this.signalCache.set(threadId, signals);
   }
 
@@ -229,6 +270,8 @@ export class ThreadEmbeddingStore {
       .prepare("DELETE FROM ws_thread_embedding WHERE thread_id = ?")
       .run(threadId);
     if (!this.loaded) return;
+    const prev = this.signalCache.get(threadId);
+    this.indexMentions(threadId, prev?.mentions, undefined);
     const deleted = this.raw.delete(threadId);
     this.hashes.delete(threadId);
     this.signalCache.delete(threadId);

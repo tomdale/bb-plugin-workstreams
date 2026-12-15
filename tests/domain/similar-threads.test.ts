@@ -1,262 +1,130 @@
 import { describe, expect, it } from "vitest";
-import type { CategoryGeneration } from "../../src/domain/categories.ts";
 import {
-  selectSimilarThreads,
-  type SimilarThread,
+  SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  rankSimilarThreads,
+  type SimilarThreadCandidate,
 } from "../../src/domain/similarThreads.ts";
-import type { WorkstreamAssignment } from "../../src/domain/workstreams.ts";
+import {
+  HARD_LINK_SCORE_FLOOR,
+  normalizeVector,
+} from "../../src/domain/threadEmbeddings.ts";
 
-const thread = (
-  id: string,
-  overrides: Partial<SimilarThread> = {},
-): SimilarThread => ({
-  id,
+const candidate = (
+  threadId: string,
+  overrides: Partial<SimilarThreadCandidate> = {},
+): SimilarThreadCandidate => ({
+  threadId,
   parentThreadId: null,
-  sectionId: "sec_ws1",
-  isHidden: false,
   isArchived: false,
-  latestAttentionAt: 1_000,
-  createdAt: 1_000,
+  updatedAt: 1000,
   ...overrides,
 });
 
-const assignment = (
-  threadId: string,
-  workstreamId: string | null,
-): WorkstreamAssignment => ({
-  threadId,
-  workstreamId,
-  status: workstreamId ? "assigned" : "none",
-  provenance: workstreamId ? "automatic" : null,
-  label: workstreamId ? "Workstreams" : null,
-  ancestorIds: [],
-  evidence: null,
-  inheritedFrom: null,
-});
+describe("rankSimilarThreads", () => {
+  it("links top-level threads by semantic similarity, shared PRs, and bidirectional mentions only", () => {
+    const centered = new Map<string, Float32Array>([
+      ["t_src", normalizeVector([1, 0, 0, 0])],
+      ["t_sem", normalizeVector([0.9, 0.43, 0, 0])],
+      ["t_below", normalizeVector([0.2, 0.98, 0, 0])],
+      ["t_shared_pr", normalizeVector([-0.1, 0, 0.99, 0])],
+      ["t_outgoing", normalizeVector([-0.2, 0, 0, 0.98])],
+      ["t_incoming", normalizeVector([-0.3, 0, 0, 0.95])],
+    ]);
 
-const generation = (
-  categories: Array<{ id: string; name: string; threadIds: string[] }>,
-): CategoryGeneration => ({
-  id: "gen_1",
-  categories,
-});
-
-const BINDINGS = { sec_ws1: "ws1", sec_ws2: "ws2" };
-
-describe("selectSimilarThreads", () => {
-  it("returns empty when the thread has no workstream", () => {
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: null,
-      threads: [thread("t1"), thread("t2")],
-      bindings: BINDINGS,
+    const ranked = rankSimilarThreads({
+      source: candidate("t_src", {
+        pullRequestUrls: ["https://github.com/acme/repo/pull/42"],
+        mentions: ["t_outgoing"],
+      }),
+      sourceVector: centered.get("t_src")!,
+      centeredVectors: centered,
+      candidates: [
+        candidate("t_sem", { updatedAt: 2000 }),
+        candidate("t_below", { updatedAt: 5000 }),
+        candidate("t_shared_pr", {
+          pullRequestUrls: ["https://GITHUB.COM/acme/repo/pull/42"],
+          updatedAt: 3000,
+        }),
+        candidate("t_outgoing", { updatedAt: 2500 }),
+        candidate("t_incoming", { mentions: ["t_src"], updatedAt: 4000 }),
+      ],
+      minSemanticScore: SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
     });
-    expect(result).toEqual({
-      source: "workstream",
-      categoryName: null,
-      threads: [],
-    });
+
+    const byId = new Map(ranked.map((item) => [item.threadId, item]));
+    expect(byId.has("t_below")).toBe(false);
+    expect(byId.get("t_sem")?.reasons).toEqual(["semantic"]);
+    expect(byId.get("t_shared_pr")?.reasons).toEqual(["shared-pr"]);
+    expect(byId.get("t_shared_pr")?.score).toBeGreaterThanOrEqual(
+      HARD_LINK_SCORE_FLOOR,
+    );
+    expect(byId.get("t_outgoing")?.reasons).toEqual(["mention"]);
+    expect(byId.get("t_outgoing")?.score).toBeGreaterThanOrEqual(
+      HARD_LINK_SCORE_FLOOR,
+    );
+    expect(byId.get("t_incoming")?.reasons).toEqual(["mention"]);
+    expect(byId.get("t_incoming")?.score).toBeGreaterThanOrEqual(
+      HARD_LINK_SCORE_FLOOR,
+    );
   });
 
-  it("shows other threads in the same category when the thread is in a category with peers", () => {
-    const t1 = thread("t1", { latestAttentionAt: 5_000 });
-    const t2 = thread("t2", { latestAttentionAt: 2_000 });
-    const t3 = thread("t3", { latestAttentionAt: 4_000 });
-    const t4 = thread("t4", { latestAttentionAt: 9_000 });
-    const otherWs = thread("t5", {
-      sectionId: "sec_ws2",
-      latestAttentionAt: 10_000,
-    });
+  it("limits both source and candidates to top-level threads", () => {
+    const centered = new Map<string, Float32Array>([
+      ["t_parent", normalizeVector([1, 0])],
+      ["t_child", normalizeVector([1, 0])],
+      ["t_peer", normalizeVector([0.95, 0.31])],
+      ["t_peer_child", normalizeVector([0.99, 0.1])],
+    ]);
 
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [t1, t2, t3, t4, otherWs],
-      bindings: BINDINGS,
-      categories: {
-        ws1: generation([
-          { id: "c1", name: "Context card", threadIds: ["t1", "t2", "t3"] },
-          { id: "c2", name: "Sidebar", threadIds: ["t4"] },
-        ]),
-      },
-    });
+    // Child source -> always returns empty.
+    expect(
+      rankSimilarThreads({
+        source: candidate("t_child", { parentThreadId: "t_parent" }),
+        sourceVector: centered.get("t_child")!,
+        centeredVectors: centered,
+        candidates: [candidate("t_peer"), candidate("t_parent")],
+      }),
+    ).toEqual([]);
 
-    expect(result.source).toBe("category");
-    expect(result.categoryName).toBe("Context card");
-    expect(result.threads.map((t) => t.id)).toEqual(["t3", "t2"]);
+    // Top-level source -> skips child candidates even with high similarity or mentions.
+    const ranked = rankSimilarThreads({
+      source: candidate("t_parent", { mentions: ["t_peer_child"] }),
+      sourceVector: centered.get("t_parent")!,
+      centeredVectors: centered,
+      candidates: [
+        candidate("t_peer"),
+        candidate("t_child", { parentThreadId: "t_parent" }),
+        candidate("t_peer_child", { parentThreadId: "t_peer" }),
+      ],
+    });
+    expect(ranked.map((item) => item.threadId)).toEqual(["t_peer"]);
   });
 
-  it("falls back to threads from other categories when the current category has no other active threads", () => {
-    const t1 = thread("t1", { latestAttentionAt: 5_000 });
-    const t2 = thread("t2", { latestAttentionAt: 2_000 });
-    const t3 = thread("t3", { latestAttentionAt: 6_000 });
-    const t4 = thread("t4", { latestAttentionAt: 4_000 });
-
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [t1, t2, t3, t4],
-      bindings: BINDINGS,
-      categories: {
-        ws1: generation([
-          { id: "c1", name: "Solo theme", threadIds: ["t1"] },
-          { id: "c2", name: "Sidebar", threadIds: ["t2", "t3"] },
-          { id: "c3", name: "Recap", threadIds: ["t4"] },
-        ]),
-      },
+  it("excludes snoozed active threads while keeping shared-PR/mention matches when source has no vector yet", () => {
+    const ranked = rankSimilarThreads({
+      source: candidate("t_new", {
+        pullRequestUrls: ["https://github.com/acme/repo/pull/7"],
+      }),
+      sourceVector: null,
+      centeredVectors: new Map(),
+      candidates: [
+        candidate("t_snoozed", {
+          pullRequestUrls: ["https://github.com/acme/repo/pull/7"],
+        }),
+        candidate("t_open", {
+          pullRequestUrls: ["https://github.com/acme/repo/pull/7"],
+        }),
+        candidate("t_archived", {
+          isArchived: true,
+          pullRequestUrls: ["https://github.com/acme/repo/pull/7"],
+        }),
+      ],
+      snoozedIds: new Set(["t_snoozed"]),
     });
 
-    expect(result.source).toBe("other-categories");
-    expect(result.categoryName).toBe("Solo theme");
-    expect(result.threads.map((t) => t.id)).toEqual(["t3", "t4", "t2"]);
-  });
-
-  it("falls back to other categories when the only peer in the same category is snoozed or archived", () => {
-    const t1 = thread("t1", { latestAttentionAt: 5_000 });
-    const snoozedPeer = thread("t2", { latestAttentionAt: 8_000 });
-    const archivedPeer = thread("t3", {
-      isArchived: true,
-      latestAttentionAt: 7_000,
-    });
-    const otherCat = thread("t4", { latestAttentionAt: 3_000 });
-
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [t1, snoozedPeer, archivedPeer, otherCat],
-      bindings: BINDINGS,
-      snoozedIds: new Set(["t2"]),
-      categories: {
-        ws1: generation([
-          { id: "c1", name: "Context card", threadIds: ["t1", "t2", "t3"] },
-          { id: "c2", name: "Sidebar", threadIds: ["t4"] },
-        ]),
-      },
-    });
-
-    expect(result.source).toBe("other-categories");
-    expect(result.categoryName).toBe("Context card");
-    expect(result.threads.map((t) => t.id)).toEqual(["t4"]);
-  });
-
-  it("shows other threads from the workstream when the workstream is not showing categories", () => {
-    const t1 = thread("t1", { latestAttentionAt: 5_000 });
-    const t2 = thread("t2", { latestAttentionAt: 3_000 });
-    const t3 = thread("t3", { latestAttentionAt: 7_000 });
-    const otherWs = thread("t4", {
-      sectionId: "sec_ws2",
-      latestAttentionAt: 9_000,
-    });
-
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [t1, t2, t3, otherWs],
-      bindings: BINDINGS,
-    });
-
-    expect(result.source).toBe("workstream");
-    expect(result.categoryName).toBeNull();
-    expect(result.threads.map((t) => t.id)).toEqual(["t3", "t2"]);
-  });
-
-  it("shows workstream threads when a thread is unplaced in a categorized workstream", () => {
-    const unplaced = thread("t_new", { latestAttentionAt: 9_000 });
-    const t1 = thread("t1", { latestAttentionAt: 4_000 });
-    const t2 = thread("t2", { latestAttentionAt: 6_000 });
-
-    const result = selectSimilarThreads({
-      threadId: "t_new",
-      workstreamId: "ws1",
-      threads: [unplaced, t1, t2],
-      bindings: BINDINGS,
-      categories: {
-        ws1: generation([
-          { id: "c1", name: "Sidebar", threadIds: ["t1", "t2"] },
-        ]),
-      },
-    });
-
-    expect(result.source).toBe("workstream");
-    expect(result.categoryName).toBeNull();
-    expect(result.threads.map((t) => t.id)).toEqual(["t2", "t1"]);
-  });
-
-  it("resolves a child thread's category through its top-level ancestor and excludes child threads", () => {
-    const parent = thread("t_parent", { latestAttentionAt: 5_000 });
-    const child = thread("t_child", {
-      parentThreadId: "t_parent",
-      latestAttentionAt: 6_000,
-    });
-    const peer = thread("t_peer", { latestAttentionAt: 4_000 });
-    const peerChild = thread("t_peer_child", {
-      parentThreadId: "t_peer",
-      latestAttentionAt: 8_000,
-    });
-    const otherCat = thread("t_other", { latestAttentionAt: 9_000 });
-
-    const result = selectSimilarThreads({
-      threadId: "t_child",
-      inheritedFrom: "t_parent",
-      workstreamId: "ws1",
-      threads: [parent, child, peer, peerChild, otherCat],
-      bindings: BINDINGS,
-      categories: {
-        ws1: generation([
-          { id: "c1", name: "Context card", threadIds: ["t_parent", "t_peer"] },
-          { id: "c2", name: "Sidebar", threadIds: ["t_other"] },
-        ]),
-      },
-    });
-
-    expect(result.source).toBe("category");
-    expect(result.categoryName).toBe("Context card");
-    expect(result.threads.map((t) => t.id)).toEqual(["t_peer"]);
-  });
-
-  it("excludes hidden, archived, and snoozed threads and falls back to assignments when bindings are absent", () => {
-    const t1 = thread("t1", { sectionId: null, latestAttentionAt: 5_000 });
-    const visible = thread("t2", { sectionId: null, latestAttentionAt: 4_000 });
-    const hidden = thread("t3", {
-      sectionId: null,
-      isHidden: true,
-      latestAttentionAt: 9_000,
-    });
-    const archived = thread("t4", {
-      sectionId: null,
-      isArchived: true,
-      latestAttentionAt: 8_000,
-    });
-    const snoozed = thread("t5", { sectionId: null, latestAttentionAt: 7_000 });
-
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [t1, visible, hidden, archived, snoozed],
-      assignments: {
-        t1: assignment("t1", "ws1"),
-        t2: assignment("t2", "ws1"),
-        t3: assignment("t3", "ws1"),
-        t4: assignment("t4", "ws1"),
-        t5: assignment("t5", "ws1"),
-      },
-      snoozedIds: new Set(["t5"]),
-    });
-
-    expect(result.threads.map((t) => t.id)).toEqual(["t2"]);
-  });
-
-  it("returns empty threads when the thread is the only active thread in its workstream", () => {
-    const result = selectSimilarThreads({
-      threadId: "t1",
-      workstreamId: "ws1",
-      threads: [thread("t1")],
-      bindings: BINDINGS,
-    });
-    expect(result).toEqual({
-      source: "workstream",
-      categoryName: null,
-      threads: [],
-    });
+    expect(ranked.map((item) => item.threadId)).toEqual([
+      "t_open",
+      "t_archived",
+    ]);
   });
 });

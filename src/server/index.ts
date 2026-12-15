@@ -920,6 +920,11 @@ export default async function plugin(bb: BbPluginApi) {
       ),
     usage: usageGate,
     activeThreads: () => service.threads(),
+    onChange: (threadIds) => {
+      bb.realtime.publish("similarThreads", {
+        ...(threadIds ? { threadIds: [...threadIds] } : {}),
+      });
+    },
     log: (message) => bb.log.warn(message),
   });
   bb.onDispose(() => embeddings.dispose());
@@ -2477,6 +2482,7 @@ export default async function plugin(bb: BbPluginApi) {
     isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
     changed: () => {
       bb.realtime.publish("pull-requests-changed", {});
+      bb.realtime.publish("similarThreads", {});
       streamDeck?.changed();
       // A link added or removed changes which pull requests a Waiting recap
       // waits on, and so whether watches still cover it.
@@ -3140,6 +3146,15 @@ export default async function plugin(bb: BbPluginApi) {
     dismissUpNextProtection: async ({ threadId, revision }) => ({
       ok: upNextSignals.dismiss(threadId, revision),
     }),
+    similarThreads: async ({ threadId }) => {
+      const now = Date.now();
+      const snoozedIds = new Set<string>();
+      for (const [id, snooze] of Object.entries(snoozes.all())) {
+        if (isSnoozed(snooze, now)) snoozedIds.add(id);
+      }
+      const items = await embeddings.similarThreads(threadId, { snoozedIds });
+      return { items };
+    },
     reorder: async (change) => {
       const order = saveOrder(db, change);
       notify(ORDER);

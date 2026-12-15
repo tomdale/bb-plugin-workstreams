@@ -1,192 +1,168 @@
-import type { CategoryGeneration } from "./categories.ts";
-import type { WorkstreamAssignment } from "./workstreams.ts";
+/**
+ * Pure ranking and wire types for the thread context card's Similar threads
+ * section.
+ *
+ * Top-level threads only (both the viewed thread and every returned match must
+ * have no parent thread). A candidate links as similar when at least one of
+ * three conditions holds:
+ *
+ * 1. Centered summary-embedding cosine similarity meets the semantic threshold.
+ * 2. Both threads link the same pull request URL.
+ * 3. Either thread explicitly references the other (`@thread:<id>`).
+ */
+import { z } from "zod";
+import { HARD_LINK_SCORE_FLOOR, dotProduct } from "./threadEmbeddings.ts";
 
 /** Initial rows shown in the thread context card's Similar threads section. */
 export const SIMILAR_THREADS_LIMIT = 5;
+/** Maximum rows returned by the `similarThreads` RPC for the expand toggle. */
+export const SIMILAR_THREADS_MAX = 12;
+/** Minimum centered cosine similarity for pure semantic similarity matches. */
+export const SIMILAR_THREADS_MIN_SEMANTIC_SCORE = 0.28;
+/** Default recency window (days) for semantic-only archived matches. */
+export const SIMILAR_THREADS_ARCHIVED_DAYS = 30;
 
-export type SimilarThread = {
-  readonly id: string;
+const SHARED_PR_BOOST = 0.25;
+const DIRECT_MENTION_BOOST = 0.22;
+const ACTIVE_TIE_EPSILON = 0.001;
+
+export const SIMILAR_THREAD_REASONS = [
+  "semantic",
+  "shared-pr",
+  "mention",
+] as const;
+export const similarThreadReasonSchema = z.enum(SIMILAR_THREAD_REASONS);
+export type SimilarThreadReason = z.infer<typeof similarThreadReasonSchema>;
+
+export const similarThreadItemSchema = z.object({
+  threadId: z.string(),
+  projectId: z.string().nullable(),
+  title: z.string(),
+  status: z.string().nullable(),
+  isArchived: z.boolean(),
+  updatedAt: z.number().nullable(),
+  archivedAt: z.number().nullable(),
+  score: z.number(),
+  reasons: z.array(similarThreadReasonSchema),
+});
+export type SimilarThreadItem = z.infer<typeof similarThreadItemSchema>;
+
+export type SimilarThreadCandidate = {
+  readonly threadId: string;
   readonly parentThreadId: string | null;
-  readonly sectionId: string | null;
-  readonly isHidden: boolean;
+  readonly isArchived?: boolean;
+  readonly updatedAt?: number | null;
+  readonly pullRequestUrls?: readonly string[];
+  readonly mentions?: readonly string[];
+};
+
+export type RankedSimilarThread = {
+  readonly threadId: string;
+  readonly score: number;
+  readonly semanticScore: number;
+  readonly reasons: readonly SimilarThreadReason[];
+  readonly hasHardLink: boolean;
   readonly isArchived: boolean;
-  readonly latestAttentionAt: number;
-  readonly createdAt: number;
+  readonly updatedAt: number;
 };
-
-export type SimilarThreadsSource =
-  "category" | "other-categories" | "workstream";
-
-export type SimilarThreadsResult<T extends SimilarThread> = {
-  readonly source: SimilarThreadsSource;
-  /** The current thread's category name when it sits in a sidebar category, else null. */
-  readonly categoryName: string | null;
-  /** Similar top-level threads, ordered most recently active first. */
-  readonly threads: readonly T[];
-};
-
-function compareSimilar(a: SimilarThread, b: SimilarThread): number {
-  return (
-    b.latestAttentionAt - a.latestAttentionAt ||
-    b.createdAt - a.createdAt ||
-    a.id.localeCompare(b.id)
-  );
-}
-
-function rootOf<T extends SimilarThread>(
-  id: string,
-  visibleById: ReadonlyMap<string, T>,
-): T | undefined {
-  let current = visibleById.get(id);
-  if (!current) return undefined;
-  const seen = new Set<string>([current.id]);
-  while (current.parentThreadId && !seen.has(current.parentThreadId)) {
-    const parent = visibleById.get(current.parentThreadId);
-    if (!parent) break;
-    seen.add(parent.id);
-    current = parent;
-  }
-  return current;
-}
 
 /**
- * Selects similar threads for the thread context card, mirroring the sidebar:
+ * Ranks top-level similar threads for `source` using only the three configured
+ * link criteria: semantic embedding similarity, shared linked PRs, and
+ * bidirectional explicit `@thread:` references.
  *
- * 1. When the thread's top-level tree is shown inside a sidebar category and
- *    that category has other active threads, return those threads.
- * 2. When that category has no other active threads, return active threads from
- *    the workstream's other categories (falling back to any other active
- *    threads in the workstream if none are categorized).
- * 3. When the workstream is not showing categories (or the thread is unplaced),
- *    return the other active top-level threads in that workstream.
- *
- * Only visible, non-archived, unsnoozed top-level threads are eligible, ordered
- * most recently active first.
+ * Returns `[]` when `source` is itself a child thread (`parentThreadId !== null`).
  */
-export function selectSimilarThreads<T extends SimilarThread>(input: {
-  readonly threadId: string;
-  readonly inheritedFrom?: string | null;
-  readonly workstreamId: string | null;
-  readonly threads: readonly T[];
-  readonly bindings?: Readonly<Record<string, string>>;
-  readonly assignments?: Readonly<Record<string, WorkstreamAssignment>>;
-  readonly categories?: Readonly<Record<string, CategoryGeneration>>;
+export function rankSimilarThreads(options: {
+  readonly source: SimilarThreadCandidate;
+  readonly sourceVector: Float32Array | null;
+  readonly centeredVectors: ReadonlyMap<string, Float32Array>;
+  readonly candidates: readonly SimilarThreadCandidate[];
   readonly snoozedIds?: ReadonlySet<string>;
-}): SimilarThreadsResult<T> {
+  readonly minSemanticScore?: number;
+}): RankedSimilarThread[] {
   const {
-    threadId,
-    inheritedFrom,
-    workstreamId,
-    threads,
-    bindings,
-    assignments,
-    categories,
+    source,
+    sourceVector,
+    centeredVectors,
+    candidates,
     snoozedIds,
-  } = input;
+    minSemanticScore = SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+  } = options;
 
-  if (!workstreamId) {
-    return { source: "workstream", categoryName: null, threads: [] };
-  }
+  if (source.parentThreadId !== null) return [];
 
-  const visible = threads.filter(
-    (thread) => !thread.isHidden && !thread.isArchived,
+  const srcPrs = new Set(
+    (source.pullRequestUrls ?? []).map((url) => url.toLowerCase()),
   );
-  const visibleById = new Map(visible.map((thread) => [thread.id, thread]));
+  const srcMentions = new Set(source.mentions ?? []);
 
-  const currentRoot =
-    rootOf(threadId, visibleById) ??
-    (inheritedFrom ? rootOf(inheritedFrom, visibleById) : undefined);
-  const currentRootId = currentRoot?.id ?? threadId;
+  const ranked: RankedSimilarThread[] = [];
+  for (const cand of candidates) {
+    if (cand.threadId === source.threadId) continue;
+    if (cand.parentThreadId !== null) continue;
+    if (!cand.isArchived && snoozedIds?.has(cand.threadId)) continue;
 
-  const isSelf = (thread: T) =>
-    thread.id === threadId || thread.id === currentRootId;
+    const candVec = centeredVectors.get(cand.threadId);
+    const semanticScore =
+      sourceVector && candVec ? dotProduct(sourceVector, candVec) : 0;
 
-  // Sidebar groups list top-level active trees (parents absent from the visible
-  // set promote orphaned children to top-level, matching `buildForest`), minus
-  // snoozed trees.
-  const workstreamThreads: T[] = [];
-  for (const thread of visible) {
-    if (thread.parentThreadId && visibleById.has(thread.parentThreadId)) {
-      continue;
+    const reasons: SimilarThreadReason[] = [];
+    let boost = 0;
+    let hasHardLink = false;
+
+    if (sourceVector && candVec && semanticScore >= minSemanticScore) {
+      reasons.push("semantic");
     }
-    if (snoozedIds?.has(thread.id)) continue;
-    const resolvedWorkstreamId =
-      (thread.sectionId && bindings ? bindings[thread.sectionId] : undefined) ??
-      assignments?.[thread.id]?.workstreamId ??
-      null;
-    if (resolvedWorkstreamId === workstreamId) {
-      workstreamThreads.push(thread);
-    }
-  }
 
-  const generation = categories?.[workstreamId];
-  if (generation && generation.categories.length > 0) {
-    const byThread = new Map<string, number>();
-    const buckets = generation.categories.map((category, index) => {
-      for (const id of category.threadIds) {
-        if (!byThread.has(id)) byThread.set(id, index);
+    if (srcPrs.size > 0 && cand.pullRequestUrls?.length) {
+      for (const url of cand.pullRequestUrls) {
+        if (srcPrs.has(url.toLowerCase())) {
+          reasons.push("shared-pr");
+          boost += SHARED_PR_BOOST;
+          hasHardLink = true;
+          break;
+        }
       }
-      return {
-        id: category.id,
-        name: category.name,
-        threads: [] as T[],
-      };
+    }
+
+    const candMentions = cand.mentions?.length ? new Set(cand.mentions) : null;
+    if (
+      srcMentions.has(cand.threadId) ||
+      (candMentions !== null && candMentions.has(source.threadId))
+    ) {
+      reasons.push("mention");
+      boost += DIRECT_MENTION_BOOST;
+      hasHardLink = true;
+    }
+
+    if (reasons.length === 0) continue;
+
+    let score = semanticScore + boost;
+    if (hasHardLink && score < HARD_LINK_SCORE_FLOOR) {
+      score = HARD_LINK_SCORE_FLOOR;
+    }
+
+    ranked.push({
+      threadId: cand.threadId,
+      score: Math.round(score * 10_000) / 10_000,
+      semanticScore: Math.round(semanticScore * 10_000) / 10_000,
+      reasons,
+      hasHardLink,
+      isArchived: Boolean(cand.isArchived),
+      updatedAt: cand.updatedAt ?? 0,
     });
-    const unplaced: T[] = [];
-    for (const thread of workstreamThreads) {
-      const index = byThread.get(thread.id);
-      if (index === undefined) unplaced.push(thread);
-      else buckets[index]!.threads.push(thread);
-    }
-
-    const activeBuckets = buckets.filter((bucket) => bucket.threads.length > 0);
-    if (activeBuckets.length > 0) {
-      const currentBucket = activeBuckets.find((bucket) =>
-        bucket.threads.some((thread) => thread.id === currentRootId),
-      );
-      if (currentBucket) {
-        const sameCategory = currentBucket.threads
-          .filter((thread) => !isSelf(thread))
-          .sort(compareSimilar);
-        if (sameCategory.length > 0) {
-          return {
-            source: "category",
-            categoryName: currentBucket.name,
-            threads: sameCategory,
-          };
-        }
-
-        const otherCategories = activeBuckets
-          .filter((bucket) => bucket !== currentBucket)
-          .flatMap((bucket) => bucket.threads)
-          .filter((thread) => !isSelf(thread))
-          .sort(compareSimilar);
-        if (otherCategories.length > 0) {
-          return {
-            source: "other-categories",
-            categoryName: currentBucket.name,
-            threads: otherCategories,
-          };
-        }
-
-        const otherUnplaced = unplaced
-          .filter((thread) => !isSelf(thread))
-          .sort(compareSimilar);
-        return {
-          source: "workstream",
-          categoryName: null,
-          threads: otherUnplaced,
-        };
-      }
-    }
   }
 
-  const others = workstreamThreads
-    .filter((thread) => !isSelf(thread))
-    .sort(compareSimilar);
-  return {
-    source: "workstream",
-    categoryName: null,
-    threads: others,
-  };
+  ranked.sort((a, b) => {
+    const scoreDiff = b.score - a.score;
+    if (Math.abs(scoreDiff) > ACTIVE_TIE_EPSILON) return scoreDiff;
+    if (a.isArchived !== b.isArchived) return a.isArchived ? 1 : -1;
+    return (
+      b.updatedAt - a.updatedAt ||
+      b.semanticScore - a.semanticScore ||
+      a.threadId.localeCompare(b.threadId)
+    );
+  });
+  return ranked;
 }

@@ -12,7 +12,7 @@ import {
 import { isScopedChange, touchesThread } from "../domain/changes.ts";
 import { useLatest } from "./useLatest.ts";
 
-function useReconnected(onReconnect: () => void): void {
+export function useReconnected(onReconnect: () => void): void {
   const connection = useRealtimeConnectionState();
   const previous = useRef(connection);
   const callback = useLatest(onReconnect);

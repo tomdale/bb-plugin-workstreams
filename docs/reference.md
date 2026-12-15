@@ -871,14 +871,14 @@ Stream Deck plugin gets that token from the `bb` CLI.
   Workstreams adds the thread's assigned **Workstream** in the top row block and
   a foldable **Similar threads** section below it when peer threads exist.
   Selecting the workstream opens its **Overview**, and hovering reveals the
-  **Move to** picker on non-fork threads. **Similar threads** lists active
-  unsnoozed top-level threads from the same sidebar category, threads from the
-  workstream's other categories when the thread's own category has no other
-  active threads, or the workstream's other active threads when the workstream
-  does not show categories. The list shows five rows initially behind an expand
-  toggle, and hovering or focusing a row opens its thread popover. Turn off
-  **Workstream and similar threads** under **Settings → Workstreams → Threads →
-  Context card** to hide both items.
+  **Move to** picker on non-fork threads. **Similar threads** lists top-level
+  threads (active unsnoozed threads and recently archived threads) linked to the
+  current top-level thread by summary-embedding similarity, shared linked pull
+  requests, or explicit `@thread:<id>` references in either direction. Child
+  threads omit the **Similar threads** section. The list shows five rows
+  initially behind an expand toggle, and hovering or focusing a row opens its
+  thread popover. Turn off **Workstream and similar threads** under **Settings →
+  Workstreams → Threads → Context card** to hide both items.
 - **Thread header actions** (each on by default under **Settings → Workstreams →
   Threads → Action buttons**):
   - **Pin:** Icon button that pins or unpins the current thread in BB, using a
