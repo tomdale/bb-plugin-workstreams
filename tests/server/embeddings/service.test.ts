@@ -819,6 +819,23 @@ describe("ThreadEmbeddingService", () => {
     expect(byId.has("thr_child_x")).toBe(false);
     // Child source thread returns empty.
     expect(await service.similarThreads("thr_child_x")).toEqual([]);
+
+    // Debug snapshot reports embedding status, signals, matches, and child exclusion with zero spend.
+    const debugTop = await service.debugSnapshot("thr_top_a");
+    expect(embedSpy).not.toHaveBeenCalled();
+    expect(debugTop.eligible).toBe(true);
+    expect(debugTop.embedding.status).toBe("embedded");
+    expect(debugTop.embedding.indexEmbedded).toBe(7);
+    expect(debugTop.signals.pullRequests).toBe(1);
+    expect(debugTop.signals.incomingMentions).toEqual(["thr_top_ref_by"]);
+    expect(debugTop.matches.map((m) => m.threadId)).toEqual(
+      items.map((m) => m.threadId),
+    );
+
+    const debugChild = await service.debugSnapshot("thr_child_x");
+    expect(debugChild.eligible).toBe(false);
+    expect(debugChild.ineligibleReason).toContain("Child threads");
+    expect(debugChild.matches).toEqual([]);
     db.close();
   });
 });

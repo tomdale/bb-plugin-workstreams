@@ -12,6 +12,8 @@
  * registrations.
  */
 import {
+  useCallback,
+  useEffect,
   useId,
   useMemo,
   useState,
@@ -21,6 +23,8 @@ import {
 import {
   UrlLink,
   useBbNavigate,
+  useRealtime,
+  useRpc,
   type ExperimentalThreadContextCardProps,
   type ExperimentalThreadInfoProps,
   type PluginSidebarThread,
@@ -68,7 +72,14 @@ import {
   viewerRole,
   type TrackedPullRequest,
 } from "../../domain/pullRequests.ts";
-import type { PrWatchSummary } from "../../server/contract.ts";
+import {
+  SIMILAR_THREAD_REASON_LABEL,
+  THREAD_EMBEDDING_STATUS_LABEL,
+  type SimilarThreadDebugMatch,
+  type SimilarThreadsDebugSnapshot,
+} from "../../domain/similarThreads.ts";
+import type { PrWatchSummary, RpcContract } from "../../server/contract.ts";
+import { useReconnected } from "../useChanged.ts";
 import { DisclosureChevron } from "../Disclosure.tsx";
 import { Hint } from "../Hint.tsx";
 import {
@@ -1128,6 +1139,221 @@ function RecapDiagnostics({
   );
 }
 
+function formatSimilarReasons(
+  reasons: SimilarThreadDebugMatch["reasons"],
+): string {
+  return reasons
+    .map((reason) => SIMILAR_THREAD_REASON_LABEL[reason])
+    .join(", ");
+}
+
+function SimilarThreadsDiagnostics({
+  snapshot,
+}: {
+  snapshot: SimilarThreadsDebugSnapshot | null;
+}) {
+  const navigate = useBbNavigate();
+  const [showNearMisses, setShowNearMisses] = useState(false);
+
+  if (!snapshot) return null;
+
+  const { embedding, signals, threshold, matches, nearMisses } = snapshot;
+  const now = Date.now();
+  const statusTone =
+    embedding.status === "embedded"
+      ? "font-medium text-(--ws-complete-text)"
+      : embedding.status === "deferred"
+        ? "font-medium text-(--ws-needs-input-text)"
+        : embedding.status === "stale" || embedding.status === "pending"
+          ? "font-medium text-(--ws-waiting-text)"
+          : "text-muted-foreground";
+
+  const signalParts: string[] = [];
+  if (signals.pullRequests > 0) {
+    signalParts.push(
+      `${signals.pullRequests} linked ${signals.pullRequests === 1 ? "PR" : "PRs"}`,
+    );
+  }
+  if (signals.outgoingMentions.length > 0) {
+    signalParts.push(
+      `references ${signals.outgoingMentions.length} ${signals.outgoingMentions.length === 1 ? "thread" : "threads"}`,
+    );
+  }
+  if (signals.incomingMentions.length > 0) {
+    signalParts.push(
+      `referenced by ${signals.incomingMentions.length} ${signals.incomingMentions.length === 1 ? "thread" : "threads"}`,
+    );
+  }
+
+  const summary = snapshot.eligible
+    ? `${matches.length} ${matches.length === 1 ? "match" : "matches"}`
+    : "Excluded";
+  const topMatch = matches[0];
+  const preview = !snapshot.eligible ? (
+    <span className="truncate text-muted-foreground">
+      Child threads excluded
+    </span>
+  ) : topMatch ? (
+    <span className="flex min-w-0 items-baseline justify-between gap-2">
+      <span className="min-w-0 truncate text-muted-foreground">
+        {THREAD_EMBEDDING_STATUS_LABEL[embedding.status]} · {topMatch.title}
+      </span>
+      <span className="shrink-0 tabular-nums text-foreground">
+        {topMatch.score.toFixed(2)}
+      </span>
+    </span>
+  ) : (
+    <span className="truncate text-muted-foreground">
+      {THREAD_EMBEDDING_STATUS_LABEL[embedding.status]} ·{" "}
+      {embedding.indexEmbedded.toLocaleString("en-US")}/
+      {embedding.indexTotal.toLocaleString("en-US")} indexed
+    </span>
+  );
+
+  return (
+    <DebugSubsection
+      label="Similar threads"
+      summary={summary}
+      summaryClassName={
+        snapshot.eligible && matches.length > 0
+          ? "font-medium text-foreground"
+          : "font-medium text-muted-foreground"
+      }
+      preview={preview}
+      entry="Similar threads"
+    >
+      {!snapshot.eligible && snapshot.ineligibleReason ? (
+        <p className="m-0 text-xs leading-4 text-muted-foreground">
+          {snapshot.ineligibleReason}
+        </p>
+      ) : null}
+
+      <dl className="ws-debug-facts">
+        <dt className="ws-debug-label">Embedding</dt>
+        <dd className="ws-debug-value">
+          <div className="flex min-w-0 items-baseline justify-between gap-2">
+            <span className={statusTone}>
+              {THREAD_EMBEDDING_STATUS_LABEL[embedding.status]}
+            </span>
+            {embedding.embeddedAt !== null ? (
+              <Timestamp
+                at={embedding.embeddedAt}
+                text={relativeAge(embedding.embeddedAt, now)}
+                className="shrink-0 text-[11px] leading-4 text-muted-foreground"
+              />
+            ) : null}
+          </div>
+          <span className="ws-debug-sub">
+            {embedding.model} ({embedding.dimensions}d,{" "}
+            {embedding.indexEmbedded.toLocaleString("en-US")}/
+            {embedding.indexTotal.toLocaleString("en-US")} indexed)
+          </span>
+          {embedding.backfillRunning ? (
+            <span className="ws-debug-sub">Backfill in progress</span>
+          ) : embedding.backfillDeferred ? (
+            <span className="ws-debug-sub text-(--ws-needs-input-text)">
+              Backfill paused by spend cap
+            </span>
+          ) : null}
+        </dd>
+
+        <dt className="ws-debug-label">Signals</dt>
+        <dd className="ws-debug-value">
+          {signalParts.length > 0 ? (
+            <span>{capitalizeFirst(signalParts.join(", "))}</span>
+          ) : (
+            <span className="text-muted-foreground">
+              None (semantic similarity only)
+            </span>
+          )}
+          <span className="ws-debug-sub">
+            Semantic cutoff {threshold.toFixed(2)}
+            {embedding.docChars > 0
+              ? `, ${embedding.docChars.toLocaleString("en-US")} summary chars`
+              : ""}
+          </span>
+        </dd>
+      </dl>
+
+      {snapshot.eligible && matches.length > 0 ? (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[11px] leading-4">
+          {matches.map((match) => (
+            <li
+              key={match.threadId}
+              className="flex min-w-0 flex-col gap-0.5 rounded border border-border/50 px-2 py-1"
+            >
+              <div className="flex min-w-0 items-baseline justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate.toThread(match.threadId)}
+                  className="min-w-0 cursor-pointer truncate text-left font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {match.title}
+                </button>
+                <span className="shrink-0 tabular-nums text-foreground">
+                  {match.score.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex min-w-0 items-baseline justify-between gap-2 text-muted-foreground">
+                <span className="min-w-0 truncate">
+                  {formatSimilarReasons(match.reasons)}
+                  {match.isArchived ? " (Archived)" : ""}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  sem {match.semanticScore.toFixed(2)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {snapshot.eligible && nearMisses.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            aria-expanded={showNearMisses}
+            onClick={() => setShowNearMisses((open) => !open)}
+            className="-mx-1 flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] leading-4 text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <DisclosureChevron
+              open={showNearMisses}
+              className="size-3 shrink-0"
+            />
+            <span>
+              {showNearMisses
+                ? "Hide near misses"
+                : `Near misses (${nearMisses.length})`}
+            </span>
+          </button>
+          {showNearMisses ? (
+            <ul className="m-0 flex list-none flex-col gap-0.5 rounded border border-border/60 px-2 py-1.5 p-0 text-[11px] leading-4">
+              {nearMisses.map((miss) => (
+                <li
+                  key={miss.threadId}
+                  className="flex min-w-0 items-baseline justify-between gap-2"
+                >
+                  <button
+                    type="button"
+                    onClick={() => navigate.toThread(miss.threadId)}
+                    className="min-w-0 cursor-pointer truncate text-left text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  >
+                    {miss.title}
+                    {miss.isArchived ? " (Archived)" : ""}
+                  </button>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {miss.semanticScore.toFixed(2)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+    </DebugSubsection>
+  );
+}
+
 function DebugBody({
   threadId,
   surface,
@@ -1149,6 +1375,7 @@ function DebugBody({
   tree,
   pullRequests,
   watches,
+  similarDebug,
 }: {
   threadId: string;
   surface: "card" | "info";
@@ -1170,6 +1397,7 @@ function DebugBody({
   tree: WorkstreamState | undefined;
   pullRequests: readonly TrackedPullRequest[];
   watches: readonly PrWatchSummary[];
+  similarDebug: SimilarThreadsDebugSnapshot | null;
 }) {
   const workstreamId = assignment?.workstreamId ?? null;
   const workstream = workstreamId
@@ -1262,7 +1490,8 @@ function DebugBody({
     upNextSignals ||
     priority ||
     pullRequests.length > 0 ||
-    watches.length > 0,
+    watches.length > 0 ||
+    similarDebug,
   );
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
   const hasActions = showInspect || showDiscuss;
@@ -1502,6 +1731,8 @@ function DebugBody({
             pullRequests={pullRequests}
             watches={watches}
           />
+
+          <SimilarThreadsDiagnostics snapshot={similarDebug} />
         </>
       )}
 
@@ -1609,6 +1840,32 @@ function WorkstreamsDebugContent({
     [allWatches, threadId],
   );
 
+  const rpc = useRpc<RpcContract>();
+  const [similarDebug, setSimilarDebug] = useState<{
+    threadId: string;
+    snapshot: SimilarThreadsDebugSnapshot;
+  } | null>(null);
+  const [similarTick, setSimilarTick] = useState(0);
+  const refreshSimilarDebug = useCallback(() => {
+    setSimilarTick((tick) => tick + 1);
+  }, []);
+  useRealtime("similarThreads", refreshSimilarDebug);
+  useReconnected(refreshSimilarDebug);
+  useEffect(() => {
+    let cancelled = false;
+    void rpc.call("similarThreadsDebug", { threadId }).then(
+      (snapshot) => {
+        if (!cancelled) setSimilarDebug({ threadId, snapshot });
+      },
+      () => {
+        if (!cancelled) setSimilarDebug(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [rpc, threadId, similarTick]);
+
   return (
     <DebugBody
       key={threadId}
@@ -1632,6 +1889,9 @@ function WorkstreamsDebugContent({
       tree={tree}
       pullRequests={pullRequests}
       watches={threadWatches}
+      similarDebug={
+        similarDebug?.threadId === threadId ? similarDebug.snapshot : null
+      }
     />
   );
 }

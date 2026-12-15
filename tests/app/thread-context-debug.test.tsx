@@ -905,3 +905,153 @@ it("shows turn-end fallback next-action diagnostics and suppression reasons when
     expect(entryEl?.textContent).toContain("End turns with a recap is off");
   });
 });
+
+it("shows Similar threads embedding diagnostics, match reasons, and collapsible near misses", async () => {
+  const base = stateWith("t1");
+  const slot = renderSlot(
+    { component: ThreadContextDebugSection },
+    { threadId: "t1", projectId: "proj_1", environment: null },
+    {
+      settings: {},
+      rpc: {
+        prefs: () => ({ prefs: debugPrefs(true) }),
+        state: () => base,
+        threadActivity: () => ({ entries: [], traces: [] }),
+        similarThreadsDebug: () => ({
+          eligible: true,
+          ineligibleReason: null,
+          embedding: {
+            status: "embedded",
+            model: "openai/text-embedding-3-large",
+            dimensions: 1024,
+            embeddedAt: Date.now() - 60_000,
+            docChars: 420,
+            indexEmbedded: 1200,
+            indexTotal: 1200,
+            backfillRunning: false,
+            backfillDeferred: false,
+          },
+          signals: {
+            pullRequests: 1,
+            outgoingMentions: ["t_src"],
+            incomingMentions: ["t_followup"],
+          },
+          threshold: 0.28,
+          matches: [
+            {
+              threadId: "t_sem",
+              title: "Fixing reply alignment",
+              isArchived: false,
+              score: 0.62,
+              semanticScore: 0.37,
+              reasons: ["semantic", "shared-pr"],
+            },
+            {
+              threadId: "t_arch",
+              title: "Header redesign",
+              isArchived: true,
+              score: 0.55,
+              semanticScore: 0.12,
+              reasons: ["mention"],
+            },
+          ],
+          nearMisses: [
+            {
+              threadId: "t_near",
+              title: "Sidebar typography",
+              isArchived: false,
+              score: 0.26,
+              semanticScore: 0.26,
+              reasons: [],
+            },
+          ],
+        }),
+      } as never,
+    },
+  );
+
+  await expandDebug(slot as never);
+  await expandSubsection(slot as never, "Similar threads");
+  await waitFor(() => {
+    const block = slot.container.querySelector(
+      '[data-ws-context-debug-entry="Similar threads"]',
+    );
+    expect(block).toBeTruthy();
+    expect(block?.textContent).toContain("2 matches");
+    expect(block?.textContent).toContain("Indexed");
+    expect(block?.textContent).toContain("openai/text-embedding-3-large");
+    expect(block?.textContent).toContain("1,200/1,200 indexed");
+    expect(block?.textContent).toContain("Fixing reply alignment");
+    expect(block?.textContent).toContain("Semantic, Shared PR");
+    expect(block?.textContent).toContain("Header redesign");
+    expect(block?.textContent).toContain("Mentioned (Archived)");
+  });
+
+  const block = slot.container.querySelector(
+    '[data-ws-context-debug-entry="Similar threads"]',
+  ) as HTMLElement;
+  expect(block.textContent).not.toContain("Sidebar typography");
+  fireEvent.click(within(block).getByRole("button", { name: /Near misses/ }));
+  expect(block.textContent).toContain("Sidebar typography");
+  expect(block.textContent).toContain("0.26");
+
+  fireEvent.click(
+    within(block).getByRole("button", { name: "Fixing reply alignment" }),
+  );
+  expect(slot.inspection.navigateCalls).toContainEqual({
+    method: "toThread",
+    threadId: "t_sem",
+    options: undefined,
+  });
+});
+
+it("explains child-thread exclusion in Similar threads diagnostics", async () => {
+  const base = stateWith("t_child");
+  const slot = renderSlot(
+    { component: ThreadContextDebugSection },
+    { threadId: "t_child", projectId: "proj_1", environment: null },
+    {
+      settings: {},
+      rpc: {
+        prefs: () => ({ prefs: debugPrefs(true) }),
+        state: () => base,
+        threadActivity: () => ({ entries: [], traces: [] }),
+        similarThreadsDebug: () => ({
+          eligible: false,
+          ineligibleReason: "Child threads are excluded from Similar threads.",
+          embedding: {
+            status: "empty",
+            model: "openai/text-embedding-3-large",
+            dimensions: 1024,
+            embeddedAt: null,
+            docChars: 0,
+            indexEmbedded: 1200,
+            indexTotal: 1200,
+            backfillRunning: false,
+            backfillDeferred: false,
+          },
+          signals: {
+            pullRequests: 0,
+            outgoingMentions: [],
+            incomingMentions: [],
+          },
+          threshold: 0.28,
+          matches: [],
+          nearMisses: [],
+        }),
+      } as never,
+    },
+  );
+
+  await expandDebug(slot as never);
+  await expandSubsection(slot as never, "Similar threads");
+  await waitFor(() => {
+    const block = slot.container.querySelector(
+      '[data-ws-context-debug-entry="Similar threads"]',
+    );
+    expect(block?.textContent).toContain("Excluded");
+    expect(block?.textContent).toContain(
+      "Child threads are excluded from Similar threads.",
+    );
+  });
+});

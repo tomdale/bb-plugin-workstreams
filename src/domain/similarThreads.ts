@@ -47,6 +47,73 @@ export const similarThreadItemSchema = z.object({
 });
 export type SimilarThreadItem = z.infer<typeof similarThreadItemSchema>;
 
+export const SIMILAR_THREAD_REASON_LABEL: Record<SimilarThreadReason, string> =
+  {
+    semantic: "Semantic",
+    "shared-pr": "Shared PR",
+    mention: "Mentioned",
+  };
+
+export const THREAD_EMBEDDING_STATUSES = [
+  "embedded",
+  "stale",
+  "pending",
+  "deferred",
+  "empty",
+] as const;
+export const threadEmbeddingStatusSchema = z.enum(THREAD_EMBEDDING_STATUSES);
+export type ThreadEmbeddingStatus = z.infer<typeof threadEmbeddingStatusSchema>;
+
+export const THREAD_EMBEDDING_STATUS_LABEL: Record<
+  ThreadEmbeddingStatus,
+  string
+> = {
+  embedded: "Indexed",
+  stale: "Out of date",
+  pending: "Pending backfill",
+  deferred: "Deferred by spend cap",
+  empty: "No summary to embed",
+};
+
+export const similarThreadDebugMatchSchema = z.object({
+  threadId: z.string(),
+  title: z.string(),
+  isArchived: z.boolean(),
+  score: z.number(),
+  semanticScore: z.number(),
+  reasons: z.array(similarThreadReasonSchema),
+});
+export type SimilarThreadDebugMatch = z.infer<
+  typeof similarThreadDebugMatchSchema
+>;
+
+export const similarThreadsDebugSchema = z.object({
+  eligible: z.boolean(),
+  ineligibleReason: z.string().nullable(),
+  embedding: z.object({
+    status: threadEmbeddingStatusSchema,
+    model: z.string(),
+    dimensions: z.number().int(),
+    embeddedAt: z.number().nullable(),
+    docChars: z.number().int(),
+    indexEmbedded: z.number().int(),
+    indexTotal: z.number().int(),
+    backfillRunning: z.boolean(),
+    backfillDeferred: z.boolean(),
+  }),
+  signals: z.object({
+    pullRequests: z.number().int(),
+    outgoingMentions: z.array(z.string()),
+    incomingMentions: z.array(z.string()),
+  }),
+  threshold: z.number(),
+  matches: z.array(similarThreadDebugMatchSchema),
+  nearMisses: z.array(similarThreadDebugMatchSchema),
+});
+export type SimilarThreadsDebugSnapshot = z.infer<
+  typeof similarThreadsDebugSchema
+>;
+
 export type SimilarThreadCandidate = {
   readonly threadId: string;
   readonly parentThreadId: string | null;

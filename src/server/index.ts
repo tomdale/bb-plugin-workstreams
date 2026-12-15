@@ -3155,6 +3155,14 @@ export default async function plugin(bb: BbPluginApi) {
       const items = await embeddings.similarThreads(threadId, { snoozedIds });
       return { items };
     },
+    similarThreadsDebug: async ({ threadId }) => {
+      const now = Date.now();
+      const snoozedIds = new Set<string>();
+      for (const [id, snooze] of Object.entries(snoozes.all())) {
+        if (isSnoozed(snooze, now)) snoozedIds.add(id);
+      }
+      return await embeddings.debugSnapshot(threadId, { snoozedIds });
+    },
     reorder: async (change) => {
       const order = saveOrder(db, change);
       notify(ORDER);

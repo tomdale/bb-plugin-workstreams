@@ -1,6 +1,9 @@
 import { workstreamMigrationInput } from "../domain/workstreamMigration.ts";
 import { categoryGenerationSchema } from "../domain/categories.ts";
-import { similarThreadItemSchema } from "../domain/similarThreads.ts";
+import {
+  similarThreadItemSchema,
+  similarThreadsDebugSchema,
+} from "../domain/similarThreads.ts";
 import type { LayoutNode } from "../domain/layout.ts";
 import type {
   ChangeDelta,
@@ -856,6 +859,11 @@ export const rpcContract = defineRpcContract({
   similarThreads: {
     input: z.object({ threadId: z.string().min(1).max(200) }),
     output: z.object({ items: z.array(similarThreadItemSchema) }),
+  },
+  /** Read-only diagnostic snapshot of Similar threads matching and embedding state. */
+  similarThreadsDebug: {
+    input: z.object({ threadId: z.string().min(1).max(200) }),
+    output: similarThreadsDebugSchema,
   },
   workstreamMigrationPreview: {
     input: workstreamMigrationInput.nullable(),

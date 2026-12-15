@@ -17,7 +17,10 @@ import {
   SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
   rankSimilarThreads,
   type SimilarThreadCandidate,
+  type SimilarThreadDebugMatch,
   type SimilarThreadItem,
+  type SimilarThreadsDebugSnapshot,
+  type ThreadEmbeddingStatus,
 } from "../../domain/similarThreads.ts";
 import {
   DEFAULT_RELATED_ARCHIVED_DAYS,
@@ -31,6 +34,7 @@ import {
   THREAD_EMBEDDING_MODEL,
   analysisToEmbeddingInput,
   buildThreadEmbeddingText,
+  dotProduct,
   extractThreadMentions,
   normalizeRepoRelativePath,
   normalizeVector,
@@ -629,6 +633,165 @@ export class ThreadEmbeddingService {
     }
 
     return out;
+  }
+
+  /**
+   * Read-only diagnostic snapshot explaining why `threadId` got its Similar
+   * threads (embedding status, index coverage, PR/mention signals, matched
+   * scores and reasons, and top sub-threshold near misses). Makes zero remote
+   * embedding calls.
+   */
+  async debugSnapshot(
+    threadId: string,
+    options: {
+      readonly snoozedIds?: ReadonlySet<string>;
+      readonly signal?: AbortSignal;
+    } = {},
+  ): Promise<SimilarThreadsDebugSnapshot> {
+    const activeById = new Map(
+      this.deps.activeThreads().map((thread) => [thread.id, thread]),
+    );
+    const sourceActive = activeById.get(threadId);
+    const sourceMeta = sourceActive
+      ? { parentThreadId: sourceActive.parentThreadId }
+      : await this.fetchSingleThread(threadId, options.signal);
+
+    const allRows = this.loadAnalysisRows();
+    const rowById = new Map(allRows.map((row) => [row.threadId, row]));
+    const sourceRow = rowById.get(threadId) ?? null;
+    const summary = this.indexSummary(allRows);
+
+    const isChild =
+      (sourceMeta?.parentThreadId ?? sourceRow?.seenParentId ?? null) !== null;
+
+    let embeddingStatus: ThreadEmbeddingStatus;
+    if (!sourceRow || !sourceRow.docText || !sourceRow.contentHash) {
+      embeddingStatus = "empty";
+    } else if (this.store.hasCurrent(threadId, sourceRow.contentHash)) {
+      embeddingStatus = "embedded";
+    } else if (this.store.hasVector(threadId)) {
+      embeddingStatus = "stale";
+    } else if (this.deferred.has(threadId) || this.backfillDeferred) {
+      embeddingStatus = "deferred";
+    } else {
+      embeddingStatus = "pending";
+    }
+
+    const allPrUrlsByThread = this.loadPullRequestUrlsByThread();
+    const sourcePrUrls = allPrUrlsByThread.get(threadId) ?? [];
+    const cachedSignals = this.store.signalsFor(threadId);
+    const outgoingMentions = cachedSignals ? [...cachedSignals.mentions] : [];
+    const incomingMentions = [...this.store.referrersOf(threadId)].sort();
+
+    const baseEmbedding = {
+      status: embeddingStatus,
+      model: this.model,
+      dimensions: this.dimensions,
+      embeddedAt: this.store.embeddedAt(threadId),
+      docChars: sourceRow?.docText?.length ?? 0,
+      indexEmbedded: summary.embedded,
+      indexTotal: summary.totalAnalyzed,
+      backfillRunning: this.backfillRunning !== null,
+      backfillDeferred: this.backfillDeferred,
+    };
+
+    if (isChild) {
+      return {
+        eligible: false,
+        ineligibleReason: "Child threads are excluded from Similar threads.",
+        embedding: baseEmbedding,
+        signals: {
+          pullRequests: sourcePrUrls.length,
+          outgoingMentions,
+          incomingMentions,
+        },
+        threshold: SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+        matches: [],
+        nearMisses: [],
+      };
+    }
+
+    const items = await this.similarThreads(threadId, {
+      snoozedIds: options.snoozedIds,
+      signal: options.signal,
+    });
+    const centered = this.store.centeredVectors();
+    const sourceVector = centered.get(threadId) ?? null;
+    const matchedIds = new Set(items.map((item) => item.threadId));
+
+    const matches: SimilarThreadDebugMatch[] = items.map((item) => {
+      const candVec = centered.get(item.threadId);
+      const sem =
+        sourceVector && candVec ? dotProduct(sourceVector, candVec) : 0;
+      return {
+        threadId: item.threadId,
+        title: item.title,
+        isArchived: item.isArchived,
+        score: item.score,
+        semanticScore: Math.round(sem * 10_000) / 10_000,
+        reasons: [...item.reasons],
+      };
+    });
+
+    // Top 3 sub-threshold semantic neighbors (top-level only) so the user can
+    // see what nearly matched the cutoff.
+    const nearMisses: SimilarThreadDebugMatch[] = [];
+    if (sourceVector) {
+      const scoredBelow: { row: ParsedThreadRow; sem: number }[] = [];
+      for (const row of allRows) {
+        if (row.threadId === threadId || matchedIds.has(row.threadId)) continue;
+        const active = activeById.get(row.threadId);
+        const parent = active ? active.parentThreadId : row.seenParentId;
+        if (parent !== null) continue;
+        if (active && options.snoozedIds?.has(row.threadId)) continue;
+        const vec = centered.get(row.threadId);
+        if (!vec) continue;
+        const sem = dotProduct(sourceVector, vec);
+        if (sem > 0 && sem < SIMILAR_THREADS_MIN_SEMANTIC_SCORE) {
+          scoredBelow.push({ row, sem });
+        }
+      }
+      scoredBelow.sort((a, b) => b.sem - a.sem);
+      const topBelow = scoredBelow.slice(0, 6);
+      const hydratedBelow = await this.hydrateShortlist(
+        topBelow.map((entry) => entry.row.threadId),
+        activeById,
+        "all",
+        options.signal,
+      );
+      for (const entry of topBelow) {
+        const meta = hydratedBelow.get(entry.row.threadId);
+        if (!meta || isExcludedThread(meta) || meta.parentThreadId !== null)
+          continue;
+        const rounded = Math.round(entry.sem * 10_000) / 10_000;
+        nearMisses.push({
+          threadId: entry.row.threadId,
+          title: entry.row.title || meta.title?.trim() || "Untitled thread",
+          isArchived: meta.archivedAt !== null,
+          score: rounded,
+          semanticScore: rounded,
+          reasons: [],
+        });
+        if (nearMisses.length >= 3) break;
+      }
+    }
+
+    const updatedSignals = this.store.signalsFor(threadId);
+    return {
+      eligible: true,
+      ineligibleReason: null,
+      embedding: baseEmbedding,
+      signals: {
+        pullRequests: sourcePrUrls.length,
+        outgoingMentions: updatedSignals
+          ? [...updatedSignals.mentions]
+          : outgoingMentions,
+        incomingMentions: [...this.store.referrersOf(threadId)].sort(),
+      },
+      threshold: SIMILAR_THREADS_MIN_SEMANTIC_SCORE,
+      matches,
+      nearMisses,
+    };
   }
 
   /**

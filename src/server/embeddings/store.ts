@@ -74,6 +74,7 @@ export class ThreadEmbeddingStore {
   private loaded = false;
   private readonly raw = new Map<string, Float32Array>();
   private readonly hashes = new Map<string, string>();
+  private readonly embeddedTimes = new Map<string, number>();
   private readonly signalCache = new Map<string, StoredThreadSignals>();
   /** Reverse index: targetThreadId -> set of threadIds that explicitly mention it. */
   private readonly mentionedBy = new Map<string, Set<string>>();
@@ -126,6 +127,7 @@ export class ThreadEmbeddingStore {
       if (!vec) continue;
       this.raw.set(row.thread_id, vec);
       this.hashes.set(row.thread_id, row.content_hash);
+      this.embeddedTimes.set(row.thread_id, row.embedded_at);
       const files = parseStringArray(row.files_json);
       const mentions = parseStringArray(row.mentions_json);
       if (files !== null && mentions !== null) {
@@ -149,6 +151,18 @@ export class ThreadEmbeddingStore {
   hasCurrent(threadId: string, contentHash: string): boolean {
     this.ensureLoaded();
     return this.hashes.get(threadId) === contentHash;
+  }
+
+  /** True when `threadId` has any stored vector for the active `(model, dimensions)`. */
+  hasVector(threadId: string): boolean {
+    this.ensureLoaded();
+    return this.raw.has(threadId);
+  }
+
+  /** Epoch ms when `threadId`'s current vector was written, or `null`. */
+  embeddedAt(threadId: string): number | null {
+    this.ensureLoaded();
+    return this.embeddedTimes.get(threadId) ?? null;
   }
 
   /** Stored signals for `threadId`, or `null` if not yet extracted. */
@@ -231,6 +245,7 @@ export class ThreadEmbeddingStore {
       );
     this.raw.set(entry.threadId, normalized);
     this.hashes.set(entry.threadId, entry.contentHash);
+    this.embeddedTimes.set(entry.threadId, entry.embeddedAt);
     this.indexMentions(
       entry.threadId,
       existingSignals?.mentions,
@@ -274,6 +289,7 @@ export class ThreadEmbeddingStore {
     this.indexMentions(threadId, prev?.mentions, undefined);
     const deleted = this.raw.delete(threadId);
     this.hashes.delete(threadId);
+    this.embeddedTimes.delete(threadId);
     this.signalCache.delete(threadId);
     if (deleted) this.centeredCache = null;
   }
