@@ -60,6 +60,74 @@ function retainedUserSeed(row: HTMLElement) {
   );
 }
 
+// BB names assistant timeline rows `<thread>:assistant:<key>` (or prefixes
+// that id under a delegation). Delivered answers are user/generated rows,
+// never assistant replies.
+function isAssistantRow(row: HTMLElement): boolean {
+  const rowId = row.dataset.timelineRowId ?? "";
+  return (
+    rowId.includes(":assistant:") ||
+    row.querySelector(":scope > [data-ws-post-turn-anchor]") !== null
+  );
+}
+
+// Inline phrasing, code, quotes, headings, lists, and plugin portals never
+// host a delivered transport message; matching them hides prose that merely
+// quotes a transport prefix.
+const NON_DELIVERY_HOST_SELECTOR = [
+  "[data-ws-delivered-anchor]",
+  "[data-ws-post-turn-anchor]",
+  "[data-ws-post-turn-debug-anchor]",
+  "code",
+  "pre",
+  "blockquote",
+  "a",
+  "em",
+  "strong",
+  "span",
+  "li",
+  "td",
+  "th",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "button",
+].join(", ");
+
+const QUOTED_PREFIX_SELECTOR = "code, pre, blockquote, a, em, strong";
+
+const PROSE_BLOCK_SELECTOR =
+  "p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, hr";
+
+function firstNonWhitespaceTextNode(root: HTMLElement): Text | null {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.textContent && /\S/.test(node.textContent)) {
+      return node as Text;
+    }
+  }
+  return null;
+}
+
+function hasOutsideProse(row: HTMLElement, host: HTMLElement): boolean {
+  for (const block of row.querySelectorAll<HTMLElement>(PROSE_BLOCK_SELECTOR)) {
+    if (block.closest("[data-timeline-row-id]") !== row) continue;
+    if (block === host || host.contains(block) || block.contains(host))
+      continue;
+    if (block.textContent && /\S/.test(block.textContent)) return true;
+  }
+  return false;
+}
+
+function isQuotedOrEmbeddedHost(row: HTMLElement, host: HTMLElement): boolean {
+  const firstText = firstNonWhitespaceTextNode(host);
+  if (firstText?.parentElement?.closest(QUOTED_PREFIX_SELECTOR)) return true;
+  return hasOutsideProse(row, host);
+}
+
 /** User and generated delivery messages have no plugin renderer slot. */
 export function deliveredCardRecord(
   text: string,
@@ -134,7 +202,11 @@ export function DeliveredQuestionCards() {
     let changed = false;
     const originals = new Map<
       string,
-      Promise<PendingInteractionHistory | null>
+      Promise<
+        | { status: "found"; record: PendingInteractionHistory }
+        | { status: "not-delivered" }
+        | { status: "unavailable" }
+      >
     >();
     /**
      * Rows whose text quotes a transport prefix without hosting a card, by the
@@ -211,16 +283,43 @@ export function DeliveredQuestionCards() {
       const rowId = target.row.dataset.timelineRowId ?? "";
       const match = retainedUserSeed(target.row);
       if (!match) return;
-      const update = (record: PendingInteractionHistory | null) => {
-        if (!active || !record || mounted.get(target.host) !== target) return;
-        setRecord(target, record);
-        syncSourceConcealment(target);
+      const applyOutcome = (
+        targetsToUpdate: Target[],
+        outcome:
+          | { status: "found"; record: PendingInteractionHistory }
+          | { status: "not-delivered" }
+          | { status: "unavailable" },
+      ) => {
+        if (!active || outcome.status === "unavailable") return;
+        const affected = new Set<HTMLElement>();
+        let didChange = false;
+        if (outcome.status === "found") {
+          for (const current of targetsToUpdate) {
+            setRecord(current, outcome.record);
+            syncSourceConcealment(current);
+            if (current.scope) affected.add(current.scope);
+            didChange = true;
+          }
+        } else {
+          // The retained event proved this user-seed row is not a delivered
+          // card (e.g. a user message that quoted a transport prefix + "...").
+          for (const current of targetsToUpdate) {
+            if (current.record !== null) continue;
+            quoting.set(current.row, (current.row.textContent ?? "").length);
+            removeTarget(current, affected);
+            didChange = true;
+          }
+        }
+        if (!didChange) return;
         publish();
-        if (target.scope) schedule([], [target.scope]);
+        if (affected.size) schedule([], affected);
       };
       const existing = originals.get(rowId);
       if (existing) {
-        void existing.then(update);
+        void existing.then((outcome) => {
+          if (mounted.get(target.host) !== target) return;
+          applyOutcome([target], outcome);
+        });
         return;
       }
       const threadId = match[1]!;
@@ -236,9 +335,11 @@ export function DeliveredQuestionCards() {
           order: "asc",
         })
         .then((events) => {
+          let sawSeq = false;
           for (const event of events) {
             if (event.type !== "client/turn/requested" || event.seq !== seq)
               continue;
+            sawSeq = true;
             const groups = (event.data.inputGroups ?? [event.data.input ?? []])
               .map((group) =>
                 group.filter((part) => part.visibility !== "agent-only"),
@@ -251,32 +352,21 @@ export function DeliveredQuestionCards() {
             for (const part of groups[groupIndex] ?? []) {
               const record =
                 part.type === "text" ? deliveredCardRecord(part.text) : null;
-              if (record) return record;
+              if (record) return { status: "found" as const, record };
             }
           }
-          return null;
+          return sawSeq
+            ? { status: "not-delivered" as const }
+            : { status: "unavailable" as const };
         })
-        .catch(() => null);
+        .catch(() => ({ status: "unavailable" as const }));
       originals.set(rowId, request);
-      void request.then((record) => {
-        if (!active || !record) return;
+      void request.then((outcome) => {
         // A virtualized row may have unmounted while its event was loading.
-        for (const current of mounted.values()) {
-          if (current.row.dataset.timelineRowId === rowId) {
-            setRecord(current, record);
-            syncSourceConcealment(current);
-          }
-        }
-        publish();
-        schedule(
-          [],
-          [...mounted.values()]
-            .filter(
-              (current) =>
-                current.row.dataset.timelineRowId === rowId && current.scope,
-            )
-            .map((current) => current.scope!),
+        const matching = [...mounted.values()].filter(
+          (current) => current.row.dataset.timelineRowId === rowId,
         );
+        if (matching.length) applyOutcome(matching, outcome);
       });
     };
     const scan = (
@@ -295,7 +385,14 @@ export function DeliveredQuestionCards() {
 
       for (const row of dirtyRows) {
         let target = byRow.get(row);
-        if (target && (!target.host.isConnected || !row.isConnected)) {
+        if (
+          target &&
+          (!target.host.isConnected ||
+            !row.isConnected ||
+            isAssistantRow(row) ||
+            target.host.closest(NON_DELIVERY_HOST_SELECTOR) !== null ||
+            isQuotedOrEmbeddedHost(row, target.host))
+        ) {
           removeTarget(target, affected);
           target = undefined;
         }
@@ -326,6 +423,7 @@ export function DeliveredQuestionCards() {
         if (
           target ||
           !row.isConnected ||
+          isAssistantRow(row) ||
           row.querySelector(":scope > [data-ws-delivered-anchor]")
         )
           continue;
@@ -342,12 +440,13 @@ export function DeliveredQuestionCards() {
         for (const host of candidates) {
           if (
             host.closest("[data-timeline-row-id]") !== row ||
-            host.closest("[data-ws-delivered-anchor]") ||
+            host.closest(NON_DELIVERY_HOST_SELECTOR) ||
             mounted.has(host)
           )
             continue;
           const text = (host.textContent ?? "").trimStart();
           if (!isTransport(text)) continue;
+          if (isQuotedOrEmbeddedHost(row, host)) continue;
           const record = deliveredCardRecord(text);
           // BB's collapsed generated-message preview clips the delivered JSON,
           // so it cannot produce a complete card until the row is expanded.
@@ -489,6 +588,7 @@ export function DeliveredQuestionCards() {
           if (target.scope) scopes.add(target.scope);
           continue;
         }
+        if (isAssistantRow(row)) continue;
         const text = row.textContent ?? "";
         if (!hasTransport(text) || quoting.get(row) === text.length) continue;
         rows.add(row);

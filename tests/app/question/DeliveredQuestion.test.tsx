@@ -734,3 +734,187 @@ it("searches a row that only quotes the transport prefix again only when its tex
     overlay.lifecycle.unmount();
   }
 });
+
+it("never hides an assistant row that quotes the transport prefix with an ellipsis or full payload", async () => {
+  const flush = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:assistant:kind:assistant|turn:t1|parent:root|item:i1">
+        <div>
+          <p>
+            Answering a card triggers a synthetic turn starting with{" "}
+            <code>{`${prefix}...`}</code>.
+          </p>
+        </div>
+        <div data-ws-post-turn-anchor="">Enhanced response</div>
+      </div>
+      <div data-timeline-row-id="thr_p:delegation:call_1:child:thr_1:assistant:kind:assistant|turn:t2|parent:root|item:i2">
+        <div>
+          <p>{`${prefix}\n${JSON.stringify(result)}`}</p>
+        </div>
+      </div>
+    </div>,
+  );
+  const overlay = renderSlot({ component: DeliveredQuestionCards }, {});
+  try {
+    await flush();
+    expect(
+      message.container.querySelector(".ws-delivered-question-row"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector("[data-ws-delivered-anchor]"),
+    ).toBeNull();
+    expect(message.getByText("Enhanced response")).toBeTruthy();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+it("never hides a user row that quotes the transport prefix in code, a blockquote, or surrounding prose", async () => {
+  const flush = () =>
+    act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:user-seed:10">
+        <div data-markdown-preview="">
+          <p>
+            Why did <code>{`${prefix}...`}</code> hide the reply?
+          </p>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:11">
+        <div data-markdown-preview="">
+          <pre>
+            <code>{`${prefix}\n${JSON.stringify(result)}`}</code>
+          </pre>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:12">
+        <div data-markdown-preview="">
+          <blockquote>
+            <p>{`${prefix}...`}</p>
+          </blockquote>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:13">
+        <div data-markdown-preview="">
+          <p>I saw this line:</p>
+          <p>{`${prefix}...`}</p>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:user-seed:14">
+        <div data-markdown-preview="">
+          <p>{`${prefix}...`}</p>
+          <p>Why did my message collapse?</p>
+        </div>
+      </div>
+    </div>,
+  );
+  const read = vi.fn(async () => []);
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { sdk: { threads: { events: { list: read } } } },
+  );
+  try {
+    await flush();
+    expect(
+      message.container.querySelector(".ws-delivered-question-row"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector("[data-ws-question-history]"),
+    ).toBeNull();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+it("unconceals a user-seed row whose exact retained event is plain prose ending in an ellipsis", async () => {
+  const read = vi.fn(
+    async () =>
+      [
+        {
+          type: "client/turn/requested",
+          seq: 88,
+          data: {
+            input: [{ type: "text", text: `${prefix}...` }],
+          },
+        },
+      ] as unknown as Awaited<
+        ReturnType<PluginBrowserBbSdk["threads"]["events"]["list"]>
+      >,
+  );
+  const message = render(
+    <div data-timeline-row-id="thr_1:user-seed:88">
+      <div data-markdown-preview="">
+        <p>{`${prefix}...`}</p>
+      </div>
+    </div>,
+  );
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { sdk: { threads: { events: { list: read } } } },
+  );
+  try {
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        message.container.querySelector(".ws-delivered-question-row"),
+      ).toBeNull(),
+    );
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).toBeNull();
+    expect(
+      message.container.querySelector("[data-ws-delivered-anchor]"),
+    ).toBeNull();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
+
+it("still matches a two-paragraph user-seed delivery and a span-wrapped clipped preview", async () => {
+  const message = render(
+    <div>
+      <div data-timeline-row-id="thr_1:user-seed:90">
+        <div data-markdown-preview="">
+          <p>{prefix}</p>
+          <p>{JSON.stringify(result)}</p>
+        </div>
+      </div>
+      <div data-timeline-row-id="thr_1:delivery">
+        <div>
+          <div>Delivered AskUserQuestion result</div>
+          <div>
+            <span>{`${prefix}...`}</span>
+          </div>
+        </div>
+      </div>
+    </div>,
+  );
+  const overlay = renderSlot(
+    { component: DeliveredQuestionCards },
+    {},
+    { sdk: { threads: { events: { list: vi.fn(async () => []) } } } },
+  );
+  try {
+    await waitFor(() =>
+      expect(
+        message.container.querySelector("[data-ws-question-history]"),
+      ).not.toBeNull(),
+    );
+    expect(
+      message.container.querySelector(".ws-delivered-question-preview"),
+    ).not.toBeNull();
+  } finally {
+    overlay.lifecycle.unmount();
+  }
+});
