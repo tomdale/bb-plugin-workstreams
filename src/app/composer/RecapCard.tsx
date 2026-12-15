@@ -35,7 +35,9 @@ import { usePrReviewSession } from "../prReview/store.ts";
 import { shareJson } from "../structuralSharing.ts";
 import { useThreadChanged } from "../useChanged.ts";
 import { useSharedServerStateSelector } from "../serverState.ts";
+import { isCurrent, type WorkState } from "../../domain/analysis.ts";
 import {
+  analysisArchiveId,
   fileTarget,
   itemParts,
   recapDisplayLabel,
@@ -1163,10 +1165,11 @@ const FOOTER_BUTTON = `h-7 max-w-none shrink-0 whitespace-nowrap border-border b
 /** Crown buttons sit inside the slim fused composer crown. */
 const CROWN_BUTTON = `h-[26px] max-w-none shrink-0 whitespace-nowrap rounded-md border-border bg-transparent px-2.5 text-[12px] font-medium text-foreground hover:bg-state-hover hover:text-foreground ${PHONE_SECONDARY} max-md:pointer-coarse:h-9`;
 
-const NEXT_ACTION_ACCENT: Record<Recap["state"], string> = {
+const NEXT_ACTION_ACCENT: Record<WorkState, string> = {
   waiting: "text-(--ws-waiting-text)",
   complete: "text-(--ws-complete-text)",
   blocked: "text-(--ws-blocked-text)",
+  "needs-input": "text-(--ws-needs-input-text)",
 };
 
 function NextActionItem({
@@ -1308,10 +1311,10 @@ const NextActions = memo(function NextActions({
   state,
   crown = false,
 }: {
-  actions: NextAction[];
+  actions: readonly NextAction[];
   onSend?: (message: string) => Promise<void>;
   onCompose?: (message: string) => void;
-  state: Recap["state"];
+  state: WorkState;
   crown?: boolean;
 }) {
   const [pending, setPending] = useState(false);
@@ -1691,15 +1694,23 @@ function FloatingLinks({
  * directly above this bar.
  */
 const CrownBody = memo(function CrownBody({
-  recap,
+  next,
+  state,
   showArchive,
   archiveBusy,
   archiveError,
+  dismissLabel = "Dismiss recap",
   onArchive,
   onDismiss,
   onSend,
   onCompose,
-}: CardProps & {
+}: {
+  next: readonly NextAction[];
+  state: WorkState;
+  showArchive: boolean;
+  archiveBusy: boolean;
+  archiveError: string | null;
+  dismissLabel?: string;
   onArchive?: () => void;
   onDismiss?: () => void;
   onSend?: (action: string) => Promise<void>;
@@ -1707,12 +1718,12 @@ const CrownBody = memo(function CrownBody({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5 py-1.5 pl-2.5 pr-2 @max-[32rem]/crown:flex-wrap @max-[32rem]/crown:gap-y-1.5">
-      {recap.next.length > 0 ? (
+      {next.length > 0 ? (
         <NextActions
-          actions={recap.next}
+          actions={next}
           onSend={onSend}
           onCompose={onCompose}
-          state={recap.state}
+          state={state}
           crown
         />
       ) : null}
@@ -1748,11 +1759,11 @@ const CrownBody = memo(function CrownBody({
             </button>
           </Hint>
         ) : null}
-        <Hint label="Dismiss recap" side="top">
+        <Hint label={dismissLabel} side="top">
           <button
             type="button"
             className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-md:pointer-coarse:size-9"
-            aria-label="Dismiss recap"
+            aria-label={dismissLabel}
             onClick={onDismiss}
           >
             <svg
@@ -1813,6 +1824,20 @@ export function RecapCardPreview({
   );
 }
 
+type FallbackCrownProps = {
+  kind: "fallback";
+  threadId: string;
+  revision: number;
+  state: WorkState;
+  next: readonly NextAction[];
+  crown: true;
+  showArchive: boolean;
+  archiveBusy: boolean;
+  archiveError: string | null;
+};
+
+type Frame = ({ kind: "recap" } & CardProps) | FallbackCrownProps;
+
 /**
  * The slot a hidden card leaves behind. `ghost` is the card as last shown,
  * dissolving inside the slot.
@@ -1821,7 +1846,7 @@ type Hold = {
   /** Unique per exit, so a new exit never resumes an earlier one's effect. */
   id: number;
   height: number;
-  ghost: CardProps | null;
+  ghost: Frame | null;
 };
 
 let holdCount = 0;
@@ -1946,6 +1971,7 @@ function useHold(
  * slot shrinks only as new content grows into it.
  */
 export function RecapCard() {
+  const rpc = useRpc<RpcContract>();
   const composer = useComposer();
   const { scope, isEmpty, attachmentCount, isRunning, isSubmitting } = composer;
   const composerRef = useRef(composer);
@@ -1960,8 +1986,8 @@ export function RecapCard() {
   const panel = experimental_useAppPanel();
   useRegisterThreadPanel(threadId);
   const durableQuestion = usePendingQuestion(threadId);
-  const nativeInteraction =
-    useSidebarThread(threadId)?.hasPendingInteraction === true;
+  const sidebarThread = useSidebarThread(threadId);
+  const nativeInteraction = sidebarThread?.hasPendingInteraction === true;
   // A pull request review card streaming findings holds the recap's place
   // even after its turn ends, until the review is submitted or dismissed.
   const prReview = usePrReviewSession(threadId);
@@ -1985,11 +2011,33 @@ export function RecapCard() {
     restore,
     sendNext,
   } = useRecap(threadId);
+  const analysis = useSharedServerStateSelector((server) =>
+    threadId ? (server.analysis[threadId] ?? null) : null,
+  );
+  const [dismissedFallback, setDismissedFallback] = useState<
+    Record<string, number>
+  >({});
   const { prefs } = useRecapPrefs();
   // A phone has no room for the full card, whatever the preference says.
   const isPhone = useIsCompactViewport();
   const layout: RecapLayout = isPhone ? "minimal" : (prefs?.layout ?? "full");
   const visibleRecap = dismissed ? null : recap;
+  // Fallback actions from turn-end analysis apply only when no real recap
+  // exists (even dismissed), recaps are enabled, and the analysis is current
+  // and unreported.
+  const fallbackAnalysis =
+    !recap &&
+    prefs?.required !== false &&
+    analysis !== null &&
+    !analysis.reported &&
+    !analysis.nextDismissed &&
+    sidebarThread !== undefined &&
+    !sidebarThread.isArchived &&
+    !sidebarThread.isHidden &&
+    isCurrent(analysis, sidebarThread) &&
+    dismissedFallback[threadId ?? ""] !== analysis.revision
+      ? analysis
+      : null;
   const hasLiveEnhancedResponse = useTurnHasLiveEnhancedResponse(
     threadId,
     visibleRecap?.turnId ?? null,
@@ -2018,7 +2066,19 @@ export function RecapCard() {
     hasLiveEnhancedResponse &&
     !arriving,
   );
-  const archive = useArchiveOffer(threadId, visibleRecap, continuing, sending);
+  const fallbackArchiveRevision =
+    fallbackAnalysis && fallbackAnalysis.state === "complete"
+      ? fallbackAnalysis.revision
+      : null;
+  const archiveTarget = useMemo(
+    () =>
+      visibleRecap ??
+      (fallbackArchiveRevision !== null
+        ? { id: analysisArchiveId(fallbackArchiveRevision) }
+        : null),
+    [visibleRecap, fallbackArchiveRevision],
+  );
+  const archive = useArchiveOffer(threadId, archiveTarget, continuing, sending);
   const archiveAction = useRef(archive.archive);
   useLayoutEffect(() => {
     archiveAction.current = archive.archive;
@@ -2027,20 +2087,45 @@ export function RecapCard() {
     void archiveAction.current();
   }, []);
   const visibleRecapId = visibleRecap?.id ?? null;
+  const fallbackRevision = fallbackAnalysis?.revision ?? null;
   const onDismiss = useCallback(() => {
-    if (visibleRecapId) void dismiss(visibleRecapId);
-  }, [dismiss, visibleRecapId]);
+    if (visibleRecapId) {
+      void dismiss(visibleRecapId);
+      return;
+    }
+    if (threadId && fallbackRevision !== null) {
+      setDismissedFallback((prev) => ({
+        ...prev,
+        [threadId]: fallbackRevision,
+      }));
+      void rpc
+        .call("analysis_dismiss_next", { threadId, revision: fallbackRevision })
+        .catch(() => {});
+    }
+  }, [dismiss, visibleRecapId, threadId, fallbackRevision, rpc]);
   const onSend = useCallback(
-    (action: string) =>
-      visibleRecapId ? sendNext(visibleRecapId, action) : Promise.resolve(),
-    [sendNext, visibleRecapId],
+    (action: string) => {
+      if (visibleRecapId) return sendNext(visibleRecapId, action);
+      if (threadId && fallbackRevision !== null) {
+        return rpc
+          .call("analysis_send_next", {
+            threadId,
+            revision: fallbackRevision,
+            action,
+          })
+          .then(() => notifyThreadSubmitted(threadId))
+          .catch(() => {});
+      }
+      return Promise.resolve();
+    },
+    [sendNext, visibleRecapId, threadId, fallbackRevision, rpc],
   );
   const slotRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const shownHeight = useRef<ReturnType<typeof observeSlotHeight> | null>(null);
-  const lastFrame = useRef<CardProps | null>(null);
+  const lastFrame = useRef<Frame | null>(null);
   const [inlineEditor, setInlineEditor] = useState(false);
   const [shown, setShown] = useState(false);
   const [hold, setHold] = useState<Hold | null>(null);
@@ -2092,9 +2177,17 @@ export function RecapCard() {
       archive.visible ||
       archive.error),
   );
-  const frame: CardProps | null =
+  const fallbackNext = fallbackAnalysis?.next ?? [];
+  const fallbackShowArchive =
+    fallbackAnalysis?.state === "complete" && archive.visible;
+  const fallbackHasContent = Boolean(
+    fallbackAnalysis &&
+    (fallbackNext.length > 0 || fallbackShowArchive || archive.error),
+  );
+  const frame: Frame | null =
     available && visibleRecap && (!isCrown || crownHasContent)
       ? {
+          kind: "recap",
           recap: visibleRecap,
           threadId,
           layout,
@@ -2105,7 +2198,19 @@ export function RecapCard() {
           archiveError: archive.error,
           waitingCancelled,
         }
-      : null;
+      : available && fallbackAnalysis && fallbackHasContent
+        ? {
+            kind: "fallback",
+            threadId,
+            revision: fallbackAnalysis.revision,
+            state: fallbackAnalysis.state,
+            next: fallbackNext,
+            crown: true,
+            showArchive: fallbackShowArchive,
+            archiveBusy: archive.busy,
+            archiveError: archive.error,
+          }
+        : null;
   const crownStuck = useScrollBelow(slotRef, Boolean(frame?.crown));
 
   // Match the sibling BB composer's computed background color (for themes like
@@ -2241,14 +2346,44 @@ export function RecapCard() {
           <div
             key="shown"
             data-ws-enhanced-recap={
-              frame.recap.state !== "waiting" ? frame.recap.turnId : undefined
+              frame.kind === "recap" && frame.recap.state !== "waiting"
+                ? frame.recap.turnId
+                : undefined
             }
             data-ws-recap-thread={frame.threadId}
+            data-ws-fallback-crown={
+              frame.kind === "fallback" ? String(frame.revision) : undefined
+            }
             ref={slotRef}
             className="flow-root"
             style={frame.crown ? CROWN_ORDER : FIRST}
           >
-            {frame.crown ? (
+            {frame.kind === "fallback" ? (
+              <div
+                ref={cardRef}
+                data-ws-composer-crown={crownStuck ? "true" : "false"}
+                className="ws-crown-stack relative w-full min-w-0"
+                role="region"
+                aria-label="Suggested next actions"
+              >
+                <div ref={bodyRef}>
+                  <div className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
+                    <CrownBody
+                      next={frame.next}
+                      state={frame.state}
+                      showArchive={frame.showArchive}
+                      archiveBusy={frame.archiveBusy}
+                      archiveError={frame.archiveError}
+                      dismissLabel="Dismiss suggested actions"
+                      onArchive={onArchive}
+                      onDismiss={onDismiss}
+                      onSend={onSend}
+                      onCompose={composeNext}
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : frame.crown ? (
               <div
                 ref={cardRef}
                 data-ws-composer-crown={crownStuck ? "true" : "false"}
@@ -2274,7 +2409,11 @@ export function RecapCard() {
                         {hasCrownActions ? (
                           <div className="@container/crown ws-composer-crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border text-foreground shadow-lift">
                             <CrownBody
-                              {...frame}
+                              next={frame.recap.next}
+                              state={frame.recap.state}
+                              showArchive={frame.showArchive}
+                              archiveBusy={frame.archiveBusy}
+                              archiveError={frame.archiveError}
                               onArchive={onArchive}
                               onDismiss={onDismiss}
                               onSend={onSend}
@@ -2327,7 +2466,20 @@ export function RecapCard() {
                 inert
                 className="pointer-events-none absolute inset-x-0 bottom-0"
               >
-                {hold.ghost.crown ? (
+                {hold.ghost.kind === "fallback" ? (
+                  <div className="ws-crown-stack relative w-full min-w-0">
+                    <div className="@container/crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground">
+                      <CrownBody
+                        next={hold.ghost.next}
+                        state={hold.ghost.state}
+                        showArchive={hold.ghost.showArchive}
+                        archiveBusy={hold.ghost.archiveBusy}
+                        archiveError={hold.ghost.archiveError}
+                        dismissLabel="Dismiss suggested actions"
+                      />
+                    </div>
+                  </div>
+                ) : hold.ghost.crown ? (
                   <div className="ws-crown-stack relative w-full min-w-0">
                     {hold.ghost.recap.links.length > 0 ? (
                       <FloatingLinks
@@ -2339,7 +2491,13 @@ export function RecapCard() {
                     hold.ghost.showArchive ||
                     hold.ghost.archiveError ? (
                       <div className="@container/crown relative w-full min-w-0 rounded-t-xl border border-b-0 border-border bg-background text-foreground">
-                        <CrownBody {...hold.ghost} />
+                        <CrownBody
+                          next={hold.ghost.recap.next}
+                          state={hold.ghost.recap.state}
+                          showArchive={hold.ghost.showArchive}
+                          archiveBusy={hold.ghost.archiveBusy}
+                          archiveError={hold.ghost.archiveError}
+                        />
                       </div>
                     ) : null}
                   </div>

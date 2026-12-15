@@ -16,7 +16,7 @@
  * the model may drop.
  */
 import { z } from "zod";
-import type { RecapState } from "./recap.ts";
+import type { NextAction, RecapState } from "./recap.ts";
 import { redact } from "./redact.ts";
 import { pathNames } from "./workstream-path.ts";
 
@@ -81,6 +81,13 @@ type ThreadAnalysis = {
    * no request carries them forward instead of asking again.
    */
   readonly requestsKey?: string | null;
+  /**
+   * Fallback suggested next actions synthesized when the agent ended a turn
+   * without calling `WorkstreamsRecap` or opening an interactive card.
+   */
+  readonly next?: NextAction[];
+  /** True when the user dismissed this revision's fallback crown; hydrated on read. */
+  readonly nextDismissed?: boolean;
 };
 
 /** A stored result plus the debug trace of the call behind it. */
@@ -389,6 +396,11 @@ export type DescriptionInput = {
   /** The agent's own report of this turn; its status needs no inference. */
   readonly report?: AgentReport | null;
   /**
+   * Synthesize fallback suggested next-action buttons when the agent ended the
+   * turn without reporting a recap or opening an interactive card.
+   */
+  readonly suggestNext?: boolean;
+  /**
    * `full` settles the title and thread goal; `status` only
    * describes how the turn ended.
    */
@@ -403,13 +415,25 @@ const namesThread = (
 const REQUEST_CHARS = 1500;
 const INITIAL_CHARS = 1800;
 const REPORT_CHARS = 2500;
+/**
+ * Slightly wider assistant excerpt when synthesizing fallback next actions so
+ * long proposals keep both their framing plan and closing options/caveats.
+ */
+const FALLBACK_NEXT_REPORT_CHARS = 4000;
+const NEXT_ACTIONS_MAX = 3;
+const NEXT_TITLE_MAX = 28;
+const NEXT_MESSAGE_MAX = 120;
+const NEXT_DESCRIPTION_MAX = 120;
 
 /**
  * The conversation block: redacted, then bounded, oldest first. It ends with
  * the last assistant message when the agent has replied.
  */
 function conversationBlock(
-  input: Pick<DescriptionInput, "requests" | "lastAssistantText">,
+  input: Pick<
+    DescriptionInput,
+    "requests" | "lastAssistantText" | "suggestNext"
+  >,
 ): string {
   const cut = (text: string, max: number) => excerpt(redact(text), max);
   const parts = input.requests.map((request) =>
@@ -421,7 +445,10 @@ function conversationBlock(
     parts.push(
       tagged(
         "last_assistant_message",
-        cut(input.lastAssistantText, REPORT_CHARS),
+        cut(
+          input.lastAssistantText,
+          input.suggestNext ? FALLBACK_NEXT_REPORT_CHARS : REPORT_CHARS,
+        ),
         { verified: "false" },
       ),
     );
@@ -431,6 +458,28 @@ function conversationBlock(
 const STATUS_FIELDS = `- recap: at most ${RECAP_MAX} characters. Where the work stands now, from <last_assistant_message>, whose claims are unverified: the latest concrete result, and what remains or what is being asked. Don't restate the title. Planned or proposed is not done. Don't invent blockers or next steps. If there's no assistant message, say what was asked.
 - state: "blocked" when the agent likely cannot proceed unless the user intervenes: missing access or credentials, a broken environment, or conflicting requirements. "complete" when the turn finished what was asked, including an answered question or a finished deliverable awaiting the user's review, testing, merge, or ship, with no unfinished implementation or failing tests left for the agent to continue. A completed intermediate step is not complete when the broader requested work remains. Otherwise "needs-input": the last message asks the user something specific (a question, a choice, permission, "want me to…?"), or the turn stopped with requested work left; closing boilerplate like "let me know" is not an ask.
 - ask: when state is "needs-input", what the user must answer or decide; when state is "blocked", what the agent is blocked on; in at most 80 characters, otherwise null.`;
+
+const NEXT_FIELDS = `- next: 0 to ${NEXT_ACTIONS_MAX} clickable follow-up buttons for the user because the agent did not report a recap or open a question card.
+  - When state is "needs-input", offer 1–${NEXT_ACTIONS_MAX} concrete replies or choices that directly answer what <last_assistant_message> asks or proposes (such as approving a proposed batch, picking a named option, or requesting a narrower scope).
+  - When state is "complete", offer 1–${NEXT_ACTIONS_MAX} concrete follow-up requests surfaced by <last_assistant_message> (such as opening or merging a PR, running a named next step, or continuing with the next batch), or [] when nothing concrete remains.
+  - When state is "blocked", offer 0–2 requests that resume work once the user clears the blocker (such as retrying), or [].
+  - Return [] for bare acknowledgements, directory switches, or turns with no clear follow-up. Never invent options, artifacts, or steps not grounded in the conversation.
+  - Each item is { title, message, description }: title is a short sentence-case button label (<= ${NEXT_TITLE_MAX} chars), message is the self-contained plain-text user reply sent when clicked (<= ${NEXT_MESSAGE_MAX} chars), and description is optional hover context (<= ${NEXT_DESCRIPTION_MAX} chars) or null when title and message are already clear.`;
+
+const nextFieldSchema = {
+  type: "array",
+  maxItems: NEXT_ACTIONS_MAX,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      title: { type: "string" },
+      message: { type: "string" },
+      description: { type: ["string", "null"] },
+    },
+    required: ["title", "message", "description"],
+  },
+};
 
 /** The title field, by what the analysis may do with the current title. */
 function titleField(titledBy: TitledBy): string {
@@ -470,6 +519,10 @@ export function descriptionParts(input: DescriptionInput): {
   if (!report) {
     fields.push(STATUS_FIELDS);
     keys.push('"recap": string', '"state": string', '"ask": string|null');
+    if (input.suggestNext) {
+      fields.push(NEXT_FIELDS);
+      keys.push('"next": [{title, message, description}]');
+    }
   }
   if (input.mode === "full") {
     fields.push(GOAL_RULES, DIGEST_RULES);
@@ -514,7 +567,7 @@ export function descriptionParts(input: DescriptionInput): {
 export function descriptionSchema(
   input: Pick<
     DescriptionInput,
-    "report" | "mode" | "titledBy" | "preserveTitle"
+    "report" | "mode" | "titledBy" | "preserveTitle" | "suggestNext"
   >,
 ): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
@@ -522,6 +575,7 @@ export function descriptionSchema(
     properties.recap = { type: "string" };
     properties.state = { type: "string", enum: [...ANALYSIS_STATES] };
     properties.ask = { type: ["string", "null"] };
+    if (input.suggestNext) properties.next = nextFieldSchema;
   }
   if (input.mode === "full") {
     properties.goal = {
@@ -565,7 +619,53 @@ const fullOutputSchema = z.object({
     .nullable()
     .catch(null)
     .optional(),
+  next: z.array(z.unknown()).catch([]).optional(),
 });
+
+/**
+ * Normalizes model-generated fallback next actions leniently so one malformed
+ * entry never discards the rest of the turn-end analysis.
+ */
+function parseFallbackNextActions(
+  raw: readonly unknown[] | undefined,
+): NextAction[] {
+  if (!raw?.length) return [];
+  const out: NextAction[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= NEXT_ACTIONS_MAX) break;
+    let rawTitle = "";
+    let rawMessage = "";
+    let rawDescription = "";
+    if (typeof item === "string") {
+      rawTitle = item;
+      rawMessage = item;
+    } else if (item && typeof item === "object") {
+      const record = item as Record<string, unknown>;
+      rawTitle = typeof record.title === "string" ? record.title : "";
+      rawMessage = typeof record.message === "string" ? record.message : "";
+      rawDescription =
+        typeof record.description === "string" ? record.description : "";
+    }
+    const title = clip(cleanPart(rawTitle), NEXT_TITLE_MAX);
+    const message = clip(cleanPart(rawMessage), NEXT_MESSAGE_MAX);
+    if (!title || !message) continue;
+    const key = message.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const description = clip(cleanPart(rawDescription), NEXT_DESCRIPTION_MAX);
+    out.push({
+      title,
+      message,
+      ...(description &&
+      description.toLowerCase() !== key &&
+      description.toLowerCase() !== title.toLowerCase()
+        ? { description }
+        : {}),
+    });
+  }
+  return out;
+}
 
 export type DescriptionOutput = {
   /** A new desired outcome, or null to keep the settled goal. */
@@ -579,6 +679,8 @@ export type DescriptionOutput = {
    * requests, and never over a title you gave the thread.
    */
   title: string | null;
+  /** Present when fallback suggested next actions were requested for this turn. */
+  next?: NextAction[];
 };
 
 /** Checks an already-decoded answer's description fields (see `parseTurnEnd`). */
@@ -586,7 +688,7 @@ export function parseDescriptionFields(
   raw: unknown,
   input: Pick<
     DescriptionInput,
-    "report" | "mode" | "titledBy" | "listing" | "preserveTitle"
+    "report" | "mode" | "titledBy" | "listing" | "preserveTitle" | "suggestNext"
   >,
 ): DescriptionOutput {
   const parsed = fullOutputSchema.parse(raw);
@@ -603,6 +705,7 @@ export function parseDescriptionFields(
           : null,
     };
   }
+  const suggestNext = !input.report && Boolean(input.suggestNext);
   return {
     status,
     goal: input.mode === "full" ? (parsed.goal ?? null) : null,
@@ -610,6 +713,7 @@ export function parseDescriptionFields(
     title: namesThread(input)
       ? composeTitle(parsed.title, input.listing)
       : null,
+    ...(suggestNext ? { next: parseFallbackNextActions(parsed.next) } : {}),
   };
 }
 

@@ -7,7 +7,7 @@ import {
   ARCHIVE_REFRESH_CHANNEL,
   archiveChannel,
 } from "../../src/domain/changes.ts";
-import { RECAP_TOOL } from "../../src/domain/recap.ts";
+import { analysisArchiveId, RECAP_TOOL } from "../../src/domain/recap.ts";
 import { fakeWorld } from "./fake-bb.ts";
 
 const worlds: Awaited<ReturnType<typeof fakeWorld>>[] = [];
@@ -345,4 +345,82 @@ it("broadcasts archive refresh once when the plugin server starts", async () => 
       (s) => s.channel === ARCHIVE_REFRESH_CHANNEL,
     ),
   ).toHaveLength(1);
+});
+
+it("offers Archive on an inferred complete turn only when archive eligibility is confirmed", async () => {
+  const w = await fakeWorld({
+    complete: () =>
+      JSON.stringify({
+        recap: "Answered the question.",
+        state: "complete",
+        ask: null,
+        next: [],
+      }),
+  });
+  worlds.push(w);
+  w.addThread("t1", { status: "idle", latestAttentionAt: 500 });
+  w.converse("t1", ["Explain how archive works"]);
+  await w.harness.behavior.callRpc("refresh", null);
+  await w.harness.behavior.runCli(["analyze", "t1"]);
+
+  const targetId = analysisArchiveId(500);
+  expect(await suggestions(w)).toEqual({ t1: targetId });
+
+  // An active child blocks eligibility on inferred complete turns too.
+  w.addThread("child", {
+    parentThreadId: "t1",
+    status: "active",
+    latestAttentionAt: 510,
+  });
+  expect(await suggestions(w)).toEqual({});
+  await expect(archive(w, targetId)).rejects.toThrow(/work|current/);
+
+  // Removing the active child restores eligibility and allows archiving.
+  w.threads.delete("child");
+  expect(await suggestions(w)).toEqual({ t1: targetId });
+  await archive(w, targetId);
+  expect(w.threads.get("t1")!.archivedAt).not.toBeNull();
+});
+
+it("never offers Archive on inferred needs-input turns or when recap is disabled", async () => {
+  const w = await fakeWorld({
+    complete: () =>
+      JSON.stringify({
+        recap: "Proposed Batch 1.",
+        state: "needs-input",
+        ask: "Archive Batch 1?",
+        next: [
+          {
+            title: "Archive Batch 1",
+            message: "Archive Batch 1",
+            description: null,
+          },
+        ],
+      }),
+  });
+  worlds.push(w);
+  w.addThread("t1", { status: "idle", latestAttentionAt: 500 });
+  w.converse("t1", ["Clean up old threads"]);
+  await w.harness.behavior.callRpc("refresh", null);
+  await w.harness.behavior.runCli(["analyze", "t1"]);
+  expect(await suggestions(w)).toEqual({});
+
+  // Even for an inferred complete turn, disabling recap in Settings hides Archive.
+  const w2 = await fakeWorld({
+    complete: () =>
+      JSON.stringify({
+        recap: "Done.",
+        state: "complete",
+        ask: null,
+      }),
+  });
+  worlds.push(w2);
+  await w2.harness.behavior.callRpc("setRecapPrefs", {
+    patch: { required: false },
+  });
+  w2.addThread("t1", { status: "idle", latestAttentionAt: 500 });
+  w2.converse("t1", ["Quick question"]);
+  await w2.harness.behavior.callRpc("refresh", null);
+  await w2.harness.behavior.runCli(["analyze", "t1"]);
+  expect(await suggestions(w2)).toEqual({});
 });

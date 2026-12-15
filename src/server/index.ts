@@ -746,9 +746,10 @@ export default async function plugin(bb: BbPluginApi) {
       signal,
     });
   };
-  // Set below; the analyzer reads recaps and archives only once events start.
+  // Set below; the analyzer reads recaps, archives, and pending cards only once events start.
   let recaps: AgentRecaps;
   let archives: RecapArchive;
+  let hasPendingCard = (_threadId: string) => false;
   const analyzer = new Analyzer({
     sdk: () => bb.sdk,
     db,
@@ -783,9 +784,11 @@ export default async function plugin(bb: BbPluginApi) {
     githubContext: (text, thread) => fetchThreadGitHubContext(text, thread),
     trackPullRequests: (threadId, urls) =>
       linkNamedPullRequests(threadId, urls, "prompt"),
+    suggestNextEnabled: () => loadRecapPrefs(db).required,
+    hasPendingCard: (threadId) => hasPendingCard(threadId),
     onChange: (threadId) => {
       notify({ slices: ["analysis"], threadIds: [threadId] });
-      archives.onCompletionChange(threadId);
+      archives.onCompletionChange(threadId, { includeSelf: true });
     },
     onResult: (threadId, result) => {
       // A finished analysis can change whether the thread counts as done,
@@ -902,6 +905,10 @@ export default async function plugin(bb: BbPluginApi) {
     },
     triageSessions,
   );
+  hasPendingCard = (threadId) =>
+    questions.pendingThreadIds().includes(threadId) ||
+    reviewSessions.getActive(threadId) !== null ||
+    triageSessions.getActive(threadId) !== null;
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
   /**
@@ -1027,6 +1034,8 @@ export default async function plugin(bb: BbPluginApi) {
     analyzer,
     parentOf: (threadId) =>
       service.threads().find((t) => t.id === threadId)?.parentThreadId ?? null,
+    recapEnabled: () => loadRecapPrefs(db).required,
+    hasPendingCard: (threadId) => hasPendingCard(threadId),
     onEligibilityChange: (threadId) =>
       bb.realtime.publish(archiveChannel(threadId), {}),
   });
@@ -2861,6 +2870,16 @@ export default async function plugin(bb: BbPluginApi) {
     recap_send: ({ threadId, recapId, action }) =>
       userFacing(async () => {
         await recaps.sendNext(threadId, recapId, action);
+        return { ok: true as const };
+      }),
+    analysis_send_next: ({ threadId, revision, action }) =>
+      userFacing(async () => {
+        await analyzer.sendNext(threadId, revision, action);
+        return { ok: true as const };
+      }),
+    analysis_dismiss_next: ({ threadId, revision }) =>
+      userFacing(async () => {
+        analyzer.dismissNext(threadId, revision);
         return { ok: true as const };
       }),
     recap_agents: async ({ threadIds }) => {

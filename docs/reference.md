@@ -957,6 +957,14 @@ of each turn using `WorkstreamsRecap`, rendered as a card above the composer:
   the actions do not fit, **Next actions** collapses into a menu where a pick
   sends its message, and holding `Shift` shows an **Edit in composer** hint that
   makes the pick insert it instead.
+- **Fallback next actions:** When an agent ends a turn without calling
+  `WorkstreamsRecap` or opening an interactive card while **End turns with a
+  recap** is enabled, Workstreams asks turn-end analysis for up to `3` follow-up
+  actions and shows them in the slim composer crown and in the Queue. On a turn
+  that turn-end analysis classifies as **Complete**, the crown also offers
+  **Archive** once the server confirms the thread has no outstanding work.
+  Turning **End turns with a recap** off disables fallback next actions and
+  turn-end **Archive** offers.
 - **Dismiss and restore:** Click **Dismiss recap** (`×`) to hide the card (and
   cancel any pending waiting-recap countdown or active pull request watches);
   click the **Show recap** pill to restore it.

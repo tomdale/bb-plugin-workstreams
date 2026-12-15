@@ -101,6 +101,10 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
         2,
         "a waiting check (gated) and sendNext, the user's own message",
       ],
+      "src/server/analyzer.ts": [
+        1,
+        "sendNext: the user's own clicked fallback next action",
+      ],
       "src/server/index.ts": [
         1,
         "threadSend: the user's own message from the Workstreams page",

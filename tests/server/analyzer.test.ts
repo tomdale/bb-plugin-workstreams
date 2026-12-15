@@ -40,6 +40,8 @@ type Analysis = {
   state: string;
   revision: number;
   reported?: boolean;
+  next?: { title: string; message: string; description?: string }[];
+  nextDismissed?: boolean;
 };
 const state = async (w: World) =>
   (await w.harness.behavior.callRpc("state", null)) as {
@@ -612,6 +614,203 @@ describe("idle analysis", () => {
       .prepare("SELECT 1 FROM ws_analysis WHERE thread_id = 't1'")
       .get();
     expect(row).toBeUndefined();
+  });
+});
+
+describe("fallback next actions", () => {
+  it("synthesizes, sends, and dismisses fallback next actions when no recap or card exists", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Proposed Batch 1 with 29 archive candidates.",
+        state: "needs-input",
+        ask: "Archive the Batch 1 threads?",
+        next: [
+          {
+            title: "Archive 28 clear threads",
+            message: "Archive the 28 clear threads and leave PR #42 open",
+            description: "Skips the unfinished CLI review thread",
+          },
+          {
+            title: "Archive all 29 threads",
+            message: "Archive all 29 Batch 1 threads",
+            description: null,
+          },
+        ],
+      }),
+    );
+    w.addThread("t1", { latestAttentionAt: 100, status: "idle" });
+    w.converse("t1", ["Clean up old BB threads"]);
+    await w.harness.behavior.callRpc("refresh", null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await idle(w, "t1", "Here are 29 Batch 1 threads to archive.");
+    await settle(6_000);
+
+    expect(analyses(w).at(-1)!.prompt).toContain("- next:");
+    const stored = (await state(w)).analysis.t1;
+    expect(stored).toMatchObject({
+      revision: 100,
+      state: "needs-input",
+      reported: false,
+      next: [
+        {
+          title: "Archive 28 clear threads",
+          message: "Archive the 28 clear threads and leave PR #42 open",
+          description: "Skips the unfinished CLI review thread",
+        },
+        {
+          title: "Archive all 29 threads",
+          message: "Archive all 29 Batch 1 threads",
+        },
+      ],
+    });
+    expect(stored?.nextDismissed).toBeUndefined();
+
+    // Sends an offered action and rejects unknown or stale ones.
+    await w.harness.behavior.callRpc("analysis_send_next", {
+      threadId: "t1",
+      revision: 100,
+      action: "Archive all 29 Batch 1 threads",
+    });
+    expect(w.sent).toEqual([
+      {
+        threadId: "t1",
+        mode: "queue-if-active",
+        input: [
+          {
+            type: "text",
+            text: "Archive all 29 Batch 1 threads",
+            mentions: [],
+          },
+        ],
+      },
+    ]);
+    await expect(
+      w.harness.behavior.callRpc("analysis_send_next", {
+        threadId: "t1",
+        revision: 100,
+        action: "Unlisted action",
+      }),
+    ).rejects.toThrow(/no longer offered/);
+    await expect(
+      w.harness.behavior.callRpc("analysis_send_next", {
+        threadId: "t1",
+        revision: 99,
+        action: "Archive all 29 Batch 1 threads",
+      }),
+    ).rejects.toThrow(/no longer current/);
+
+    // Dismissing hides the fallback for this revision and resets on a new turn.
+    await w.harness.behavior.callRpc("analysis_dismiss_next", {
+      threadId: "t1",
+      revision: 100,
+    });
+    expect((await state(w)).analysis.t1?.nextDismissed).toBe(true);
+
+    w.threads.set("t1", { ...w.threads.get("t1")!, latestAttentionAt: 200 });
+    await idle(w, "t1", "Archived Batch 1; ready for Batch 2.");
+    await settle(6_000);
+    expect((await state(w)).analysis.t1?.revision).toBe(200);
+    expect((await state(w)).analysis.t1?.nextDismissed).toBeUndefined();
+  });
+
+  it("skips fallback next-action synthesis when recap is disabled in Settings", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Proposed Batch 1.",
+        state: "needs-input",
+        ask: "Proceed?",
+        next: [{ title: "Proceed", message: "Proceed", description: null }],
+      }),
+    );
+    await w.harness.behavior.callRpc("setRecapPrefs", {
+      patch: { required: false },
+    });
+    w.addThread("t1", { latestAttentionAt: 100, status: "idle" });
+    w.converse("t1", ["Clean up old BB threads"]);
+    await w.harness.behavior.callRpc("refresh", null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await idle(w, "t1", "Here are 29 Batch 1 threads.");
+    await settle(6_000);
+
+    expect(analyses(w).at(-1)!.prompt).not.toContain("- next:");
+    expect((await state(w)).analysis.t1?.next).toBeUndefined();
+  });
+
+  it("skips fallback next-action synthesis when a pending interaction or card is open", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Waiting for answer.",
+        state: "needs-input",
+        ask: "Which option?",
+      }),
+    );
+    w.addThread("t1", {
+      latestAttentionAt: 100,
+      status: "idle",
+    });
+    (
+      w.threads.get("t1") as unknown as { hasPendingInteraction: boolean }
+    ).hasPendingInteraction = true;
+    w.converse("t1", ["Pick an approach"]);
+    await w.harness.behavior.callRpc("refresh", null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await idle(w, "t1", "Please pick between A and B.");
+    await settle(6_000);
+
+    expect(analyses(w).at(-1)!.prompt).not.toContain("- next:");
+    expect((await state(w)).analysis.t1?.next).toBeUndefined();
+  });
+
+  it("clears stale fallback next actions when a subsequent turn reports WorkstreamsRecap", async () => {
+    const w = await setup(() =>
+      JSON.stringify({
+        recap: "Proposed Batch 1.",
+        state: "needs-input",
+        ask: "Archive Batch 1?",
+        next: [
+          {
+            title: "Archive Batch 1",
+            message: "Archive Batch 1",
+            description: null,
+          },
+        ],
+      }),
+    );
+    w.addThread("t1", { latestAttentionAt: 100, status: "idle" });
+    w.converse("t1", ["Clean up old BB threads"]);
+    await w.harness.behavior.callRpc("refresh", null);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await idle(w, "t1", "Ready to archive Batch 1.");
+    await settle(6_000);
+    expect((await state(w)).analysis.t1?.next).toHaveLength(1);
+
+    // Next turn has no new request, and the agent reports WorkstreamsRecap.
+    await w.harness.behavior.resolveAgentConfiguration(
+      makePluginAgentConfigurationContext({
+        thread: { id: "t1", parentThreadId: null },
+      }),
+    );
+    w.turn("t1");
+    await w.harness.behavior.callAgentTool(
+      RECAP_TOOL,
+      {
+        state: "complete",
+        headline: "Archived Batch 1",
+        latest: ["Archived 28 threads"],
+      },
+      { threadId: "t1" },
+    );
+    w.threads.set("t1", { ...w.threads.get("t1")!, latestAttentionAt: 200 });
+    await idle(w, "t1", "Done.");
+    await settle(6_000);
+
+    const updated = (await state(w)).analysis.t1;
+    expect(updated).toMatchObject({
+      revision: 200,
+      reported: true,
+      state: "complete",
+    });
+    expect(updated?.next).toBeUndefined();
   });
 });
 

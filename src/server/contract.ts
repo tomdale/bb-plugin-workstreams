@@ -39,7 +39,7 @@ import {
   planOutcomeSchema,
   presentationIssueSchema,
 } from "../domain/postTurn/message.ts";
-import { recapSchema } from "../domain/recap.ts";
+import { fullNextActionSchema, recapSchema } from "../domain/recap.ts";
 import { snoozePrefsPatchSchema, snoozePrefsSchema } from "../domain/snooze.ts";
 import {
   HEX_COLOR,
@@ -91,6 +91,8 @@ const analysisSchema = z.object({
   model: z.string(),
   reported: z.boolean().optional(),
   requestsKey: z.string().nullable().optional(),
+  next: z.array(fullNextActionSchema).optional(),
+  nextDismissed: z.boolean().optional(),
   traceId: z.string().nullable().default(null),
 });
 
@@ -719,6 +721,27 @@ export const rpcContract = defineRpcContract({
       threadId: z.string().min(1),
       recapId: z.string(),
       action: z.string().min(1),
+    }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /**
+   * Sends one of the current turn-end analysis's fallback suggested next
+   * actions as the user's message. `action` must still be offered for that
+   * revision.
+   */
+  analysis_send_next: {
+    input: z.object({
+      threadId: z.string().min(1),
+      revision: z.number(),
+      action: z.string().min(1),
+    }),
+    output: z.object({ ok: z.literal(true) }),
+  },
+  /** Hides the fallback composer crown for this analysis revision on every client. */
+  analysis_dismiss_next: {
+    input: z.object({
+      threadId: z.string().min(1),
+      revision: z.number(),
     }),
     output: z.object({ ok: z.literal(true) }),
   },

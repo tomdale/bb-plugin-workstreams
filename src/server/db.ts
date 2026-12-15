@@ -1061,6 +1061,9 @@ export const MIGRATIONS = [
   // Rename archive_on_merge to archive_on_close so watches archive on either
   // merge or close without matching (src/server/prWatch).
   "ALTER TABLE ws_pr_watch RENAME COLUMN archive_on_merge TO archive_on_close",
+  // Per-revision dismissal of fallback suggested next actions synthesized when
+  // an agent ended a turn without calling WorkstreamsRecap (src/server/analyzer.ts).
+  "ALTER TABLE ws_analysis ADD COLUMN next_dismissed_revision INTEGER",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

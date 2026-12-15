@@ -242,7 +242,7 @@ const recapFields = z
  * session that reported through a reply block exceed the tool's text limits,
  * and reading one back must not reject it.
  */
-const fullNextActionSchema = z.union([
+export const fullNextActionSchema = z.union([
   line(),
   nextActionSchema.options[1].extend({
     title: line(),
@@ -250,6 +250,23 @@ const fullNextActionSchema = z.union([
     description: line().optional(),
   }),
 ]);
+
+const ANALYSIS_ARCHIVE_PREFIX = "analysis:";
+
+/**
+ * Stable Archive target ID for a thread whose latest turn has no agent recap
+ * and was inferred `complete` by turn-end analysis. Distinct from UUID recap IDs.
+ */
+export const analysisArchiveId = (revision: number): string =>
+  `${ANALYSIS_ARCHIVE_PREFIX}${revision}`;
+
+export function parseAnalysisArchiveId(id: string): number | null {
+  if (!id.startsWith(ANALYSIS_ARCHIVE_PREFIX)) return null;
+  const raw = id.slice(ANALYSIS_ARCHIVE_PREFIX.length);
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) ? value : null;
+}
 const fullLinkSchema = linkSchema.extend({ title: line() });
 const fullWaitingAgentSchema = waitingAgentSchema.extend({ task: line() });
 

@@ -15,6 +15,7 @@ import {
   archiveChannel,
 } from "../../src/domain/changes.ts";
 import {
+  analysisArchiveId,
   recapInputSchema,
   recapSchema,
   toRecap,
@@ -2338,6 +2339,170 @@ it("keeps the full RecapCard for waiting turns and collapses empty crown shells"
   await waitFor(() =>
     expect(
       emptyCrownSlot.queryByRole("region", { name: "Latest recap" }),
+    ).toBeNull(),
+  );
+});
+
+it("renders fallback next actions in the Composer Crown on unreported needs-input turns without offering Archive", async () => {
+  const sendFallback = vi.fn(() => ({ ok: true as const }));
+  const dismissFallback = vi.fn(() => ({ ok: true as const }));
+  const archiveStatus = vi.fn(() => ({ recapId: analysisArchiveId(500) }));
+  const slot = await mount({
+    recap: null,
+    archiveStatus,
+    watchRpc: {
+      state: () => ({
+        ...emptyState(),
+        analysis: {
+          t1: {
+            recap: "Proposed Batch 1 with 29 archive candidates.",
+            state: "needs-input",
+            ask: "Archive Batch 1?",
+            title: "Cleaning old BB threads",
+            goal: "Archive completed threads.",
+            digest: "Auditing old threads.",
+            revision: 500,
+            at: 501,
+            model: "openai/gpt-6-luna",
+            reported: false,
+            next: [
+              {
+                title: "Archive 28 clear threads",
+                message: "Archive the 28 clear Batch 1 threads",
+                description: "Skips the unfinished CLI PR review",
+              },
+              {
+                title: "Archive all 29 threads",
+                message: "Archive all 29 Batch 1 threads",
+              },
+            ],
+            traceId: null,
+          },
+        },
+      }),
+      analysis_send_next: sendFallback,
+      analysis_dismiss_next: dismissFallback,
+    },
+  });
+
+  const region = await slot.findByRole("region", {
+    name: "Suggested next actions",
+  });
+  expect(region.hasAttribute("data-ws-composer-crown")).toBe(true);
+  // Never queries archiveStatus or shows Archive for needs-input fallbacks.
+  expect(slot.queryByRole("button", { name: "Archive" })).toBeNull();
+  expect(archiveStatus).not.toHaveBeenCalled();
+
+  const btn = slot.getByRole("button", { name: "Archive 28 clear threads" });
+  fireEvent.click(btn);
+  await waitFor(() =>
+    expect(sendFallback).toHaveBeenCalledWith({
+      threadId: "t1",
+      revision: 500,
+      action: "Archive the 28 clear Batch 1 threads",
+    }),
+  );
+
+  // Shift-click inserts into composer draft instead of sending.
+  fireEvent.click(btn, { shiftKey: true });
+  expect(sendFallback).toHaveBeenCalledTimes(1);
+  expect(slot.inspection.composer.text).toBe(
+    "Archive the 28 clear Batch 1 threads",
+  );
+
+  // Dismiss hides the crown immediately and notifies the server.
+  fireEvent.click(
+    slot.getByRole("button", { name: "Dismiss suggested actions" }),
+  );
+  await waitFor(() => {
+    expect(dismissFallback).toHaveBeenCalledWith({
+      threadId: "t1",
+      revision: 500,
+    });
+    expect(
+      slot.queryByRole("region", { name: "Suggested next actions" }),
+    ).toBeNull();
+  });
+});
+
+it("offers Archive on an inferred complete fallback only when archiveStatus confirms eligibility, and hides everything when recap is disabled", async () => {
+  const archive = vi.fn(() => ({ ok: true as const }));
+  const archiveStatus = vi.fn(() => ({ recapId: analysisArchiveId(500) }));
+  const completeAnalysis = {
+    recap: "Answered the question.",
+    state: "complete" as const,
+    ask: null,
+    title: "Explaining archive rules",
+    goal: null,
+    digest: null,
+    revision: 500,
+    at: 501,
+    model: "openai/gpt-6-luna",
+    reported: false,
+    next: [
+      { title: "Add regression test", message: "Add a regression test for it" },
+    ],
+    traceId: null,
+  };
+
+  const eligibleSlot = await mount({
+    recap: null,
+    archive,
+    archiveStatus,
+    watchRpc: {
+      state: () => ({
+        ...emptyState(),
+        analysis: { t1: completeAnalysis },
+      }),
+    },
+  });
+  const archiveBtn = await eligibleSlot.findByRole("button", {
+    name: "Archive",
+  });
+  expect(archiveStatus).toHaveBeenCalledTimes(1);
+  fireEvent.click(archiveBtn);
+  await waitFor(() =>
+    expect(archive).toHaveBeenCalledWith({
+      threadId: "t1",
+      recapId: analysisArchiveId(500),
+    }),
+  );
+  eligibleSlot.unmount();
+
+  // When archiveStatus declines eligibility on an inferred complete turn with no
+  // next actions, nothing renders.
+  const ineligibleSlot = await mount({
+    recap: null,
+    archiveStatus: () => ({ recapId: null }),
+    watchRpc: {
+      state: () => ({
+        ...emptyState(),
+        analysis: { t1: { ...completeAnalysis, next: [] } },
+      }),
+    },
+  });
+  await waitFor(() =>
+    expect(
+      ineligibleSlot.queryByRole("region", { name: "Suggested next actions" }),
+    ).toBeNull(),
+  );
+  ineligibleSlot.unmount();
+
+  // When recaps are disabled in Settings, fallback actions and Archive stay hidden.
+  const disabledSlot = await mount({
+    recap: null,
+    archiveStatus,
+    watchRpc: {
+      recapPrefs: () => ({ prefs: { required: false, layout: "full" } }),
+      state: () => ({
+        ...emptyState(),
+        analysis: { t1: completeAnalysis },
+      }),
+    },
+  });
+  await waitFor(() =>
+    expect(
+      disabledSlot.queryByRole("region", { name: "Suggested next actions" }),
     ).toBeNull(),
   );
 });

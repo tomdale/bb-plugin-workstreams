@@ -1,5 +1,6 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { isCurrent } from "../domain/analysis.ts";
+import { analysisArchiveId } from "../domain/recap.ts";
 import type { Analyzer } from "./analyzer.ts";
 import type { AgentRecaps } from "./recap.ts";
 import { UserError } from "./service.ts";
@@ -22,11 +23,11 @@ function archiveIdle(thread: Thread): boolean {
 }
 
 /**
- * Archive from the recap card. A thread qualifies when its
- * agent's recap for the latest turn is complete or ready for review, and neither it
- * nor any child or lifecycle dependent has outstanding work. Archiving a
- * review recap is the user's acceptance of its result. Workstreams never
- * archives on its own.
+ * Archive from the recap card or fallback composer crown. A thread qualifies
+ * when its latest turn has a complete agent recap — or, when no agent recap
+ * was reported and recaps are enabled, a current turn-end analysis inferred
+ * complete — and neither the thread nor any child or lifecycle dependent has
+ * outstanding work. Workstreams never archives on its own.
  */
 export class RecapArchive {
   /** Known owner links (`parentThreadId`, `lifecycleOwnerThreadId`) per thread. */
@@ -43,6 +44,10 @@ export class RecapArchive {
       analyzer: Analyzer;
       /** Fallback visible-thread parent lookup before an inventory read runs. */
       parentOf?: (threadId: string) => string | null;
+      /** Whether recap UI is enabled in Settings (gates inferred-complete Archive). */
+      recapEnabled?: () => boolean;
+      /** Whether the thread currently has an open interactive Workstreams card. */
+      hasPendingCard?: (threadId: string) => boolean;
       /** Called once per tick when a thread's archive eligibility may have changed. */
       onEligibilityChange?: (threadId: string) => void;
     },
@@ -60,9 +65,28 @@ export class RecapArchive {
     else this.owners.delete(thread.id);
   }
 
+  private offerTarget(thread: Thread): string | null {
+    const recap = this.deps.recaps.get(thread.id)?.recap;
+    if (recap) return recap.state === "complete" ? recap.id : null;
+    if (!(this.deps.recapEnabled?.() ?? true)) return null;
+    const analysis = this.deps.analyzer.get(thread.id);
+    if (
+      isCurrent(analysis, thread) &&
+      !analysis.reported &&
+      analysis.state === "complete"
+    )
+      return analysisArchiveId(analysis.revision);
+    return null;
+  }
+
   private hasOfferableRecap(threadId: string): boolean {
     const recap = this.deps.recaps.get(threadId)?.recap;
-    return Boolean(recap && recap.state === "complete");
+    if (recap) return recap.state === "complete";
+    if (!(this.deps.recapEnabled?.() ?? true)) return false;
+    const analysis = this.deps.analyzer.get(threadId);
+    return Boolean(
+      analysis && !analysis.reported && analysis.state === "complete",
+    );
   }
 
   private ancestorsOf(threadId: string): string[] {
@@ -128,10 +152,14 @@ export class RecapArchive {
     if (options?.removed) this.owners.delete(thread.id);
   }
 
-  /** Notifies ancestors when a dependent's recap or analysis changes. */
-  onCompletionChange(threadId: string): void {
+  /** Notifies ancestors (and optionally the thread itself) when a recap or analysis changes. */
+  onCompletionChange(
+    threadId: string,
+    options?: { includeSelf?: boolean },
+  ): void {
     for (const ancestor of this.ancestorsOf(threadId))
       this.scheduleNotice(ancestor);
+    if (options?.includeSelf) this.scheduleNotice(threadId);
   }
 
   dispose(): void {
@@ -169,15 +197,12 @@ export class RecapArchive {
     threads: Thread[],
     recapId: string,
   ): Promise<boolean> {
-    const recap = this.deps.recaps.get(thread.id)?.recap;
     if (
-      !recap ||
-      recap.id !== recapId ||
-      recap.state === "waiting" ||
-      recap.state === "blocked" ||
+      this.offerTarget(thread) !== recapId ||
       thread.archivedAt !== null ||
       thread.visibility === "hidden" ||
-      !archiveIdle(thread)
+      !archiveIdle(thread) ||
+      Boolean(this.deps.hasPendingCard?.(thread.id))
     )
       return false;
 
@@ -227,15 +252,15 @@ export class RecapArchive {
   }
 
   async status(threadId: string): Promise<{ recapId: string | null }> {
-    const recap = this.deps.recaps.get(threadId)?.recap;
-    if (!recap) return { recapId: null };
+    if (!this.hasOfferableRecap(threadId)) return { recapId: null };
     try {
       const threads = await this.inventory();
       const thread = threads.find((t) => t.id === threadId);
+      const targetId = thread ? this.offerTarget(thread) : null;
       return {
         recapId:
-          thread && (await this.eligible(thread, threads, recap.id))
-            ? recap.id
+          thread && targetId && (await this.eligible(thread, threads, targetId))
+            ? targetId
             : null,
       };
     } catch {

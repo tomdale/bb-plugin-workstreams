@@ -398,12 +398,26 @@ export function Queue({
   const titleOf = (id: string) =>
     (rowOf.get(id) ?? lastRow.current.get(id))?.thread.displayTitle ?? "";
 
-  const send = (id: string, text: string, recapId?: string) => {
+  const send = (
+    id: string,
+    text: string,
+    target?: { recapId: string } | { analysisRevision: number },
+  ) => {
     moveOn(id);
     actions.send({ id, title: titleOf(id) }, text, () =>
-      recapId
-        ? rpc.call("recap_send", { threadId: id, recapId, action: text })
-        : rpc.call("threadSend", { threadId: id, text }),
+      target && "recapId" in target
+        ? rpc.call("recap_send", {
+            threadId: id,
+            recapId: target.recapId,
+            action: text,
+          })
+        : target && "analysisRevision" in target
+          ? rpc.call("analysis_send_next", {
+              threadId: id,
+              revision: target.analysisRevision,
+              action: text,
+            })
+          : rpc.call("threadSend", { threadId: id, text }),
     );
   };
   const archive = (id: string) => {
@@ -474,7 +488,16 @@ export function Queue({
     const text = threadAnswers[index];
     if (text === undefined) return;
     if (edit) return setReplying({ id: thread.id, text });
-    send(thread.id, text, card.kind === "recap" ? card.recap.id : undefined);
+    send(
+      thread.id,
+      text,
+      card.kind === "recap"
+        ? { recapId: card.recap.id }
+        : (card.kind === "needs" || card.kind === "line") &&
+            card.revision !== undefined
+          ? { analysisRevision: card.revision }
+          : undefined,
+    );
   };
   const dismissRecap = () => {
     if (!thread || card?.kind !== "recap") return;

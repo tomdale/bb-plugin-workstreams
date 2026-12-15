@@ -31,7 +31,7 @@ const RETRY_DELAYS_MS = [500, 1_500, 4_000] as const;
  */
 export function useArchiveOffer(
   threadId: string | null,
-  recap: Recap | null,
+  recap: Pick<Recap, "id"> | null,
   continuing = false,
   running = false,
 ) {

@@ -29,12 +29,13 @@
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { createHash } from "node:crypto";
-import type {
-  AgentReport,
-  DescriptionInput,
-  StoredAnalysis,
-  ThreadListing,
-  TitledBy,
+import {
+  isCurrent,
+  type AgentReport,
+  type DescriptionInput,
+  type StoredAnalysis,
+  type ThreadListing,
+  type TitledBy,
 } from "../domain/analysis.ts";
 import type { WorkstreamChoiceOutput } from "../domain/workstreamChoice.ts";
 import type { GitHubItemContext } from "../domain/githubContext.ts";
@@ -63,6 +64,7 @@ import {
 import { observeThreadTitle } from "./titles.ts";
 import { assignmentEvidence, threadEvidence } from "./evidence.ts";
 import { SpendCapError } from "./spendGuard.ts";
+import { UserError } from "./service.ts";
 
 type Sdk = BbPluginApi["sdk"];
 
@@ -74,14 +76,26 @@ const MAX_ATTEMPTS = 3;
 
 export type { StoredAnalysis } from "../domain/analysis.ts";
 
-function readResult(json: string): StoredAnalysis | undefined {
+function readResult(
+  json: string,
+  nextDismissedRevision?: number | null,
+): StoredAnalysis | undefined {
   try {
     const parsed = JSON.parse(json) as Omit<StoredAnalysis, "state"> & {
       state?: string;
     };
-    if (parsed && parsed.state === "review")
-      return { ...parsed, state: "complete" };
-    return parsed as StoredAnalysis;
+    if (!parsed) return undefined;
+    const base = (
+      parsed.state === "review" ? { ...parsed, state: "complete" } : parsed
+    ) as StoredAnalysis;
+    const dismissed =
+      nextDismissedRevision != null && nextDismissedRevision === base.revision;
+    if (dismissed) return { ...base, nextDismissed: true };
+    if (base.nextDismissed !== undefined) {
+      const { nextDismissed: _, ...clean } = base;
+      return clean;
+    }
+    return base;
   } catch {
     return undefined;
   }
@@ -172,6 +186,10 @@ export class Analyzer {
       ) => Promise<GitHubItemContext[]>;
       /** Links pull requests that turn-end judged relevant to the thread's task. */
       trackPullRequests?: (threadId: string, urls: readonly string[]) => void;
+      /** Whether fallback suggested next actions should be synthesized (recaps enabled). */
+      suggestNextEnabled?: () => boolean;
+      /** Whether the thread currently has an open interactive Workstreams card. */
+      hasPendingCard?: (threadId: string) => boolean;
       /** A thread's stored analysis changed. */
       onChange: (threadId: string) => void;
       /** A new result was stored for the thread's current turn. */
@@ -198,13 +216,14 @@ export class Analyzer {
    * theirs available for subject lookup but aren't sent to clients.
    */
   all(): Record<string, StoredAnalysis> {
-    return this.read(`SELECT a.thread_id, a.result FROM ws_seen_thread t
+    return this
+      .read(`SELECT a.thread_id, a.result, a.next_dismissed_revision FROM ws_seen_thread t
          CROSS JOIN ws_analysis a ON t.thread_id = a.thread_id`);
   }
 
   forThreads(threadIds: readonly string[]): Record<string, StoredAnalysis> {
     return this.read(
-      `SELECT thread_id, result FROM ws_analysis WHERE thread_id IN (SELECT value FROM json_each(?))`,
+      `SELECT thread_id, result, next_dismissed_revision FROM ws_analysis WHERE thread_id IN (SELECT value FROM json_each(?))`,
       JSON.stringify(threadIds),
     );
   }
@@ -217,8 +236,9 @@ export class Analyzer {
     for (const row of this.deps.db.prepare(sql).all(...params) as {
       thread_id: string;
       result: string;
+      next_dismissed_revision?: number | null;
     }[]) {
-      const parsed = readResult(row.result);
+      const parsed = readResult(row.result, row.next_dismissed_revision);
       if (parsed) out[row.thread_id] = parsed;
     }
     return out;
@@ -243,9 +263,69 @@ export class Analyzer {
 
   get(threadId: string): StoredAnalysis | undefined {
     const row = this.deps.db
-      .prepare("SELECT result FROM ws_analysis WHERE thread_id = ?")
-      .get(threadId) as { result: string } | undefined;
-    return row ? readResult(row.result) : undefined;
+      .prepare(
+        "SELECT result, next_dismissed_revision FROM ws_analysis WHERE thread_id = ?",
+      )
+      .get(threadId) as
+      { result: string; next_dismissed_revision?: number | null } | undefined;
+    return row
+      ? readResult(row.result, row.next_dismissed_revision)
+      : undefined;
+  }
+
+  /** Hides the fallback composer crown for this analysis revision on every client. */
+  dismissNext(threadId: string, revision: number): void {
+    const stored = this.get(threadId);
+    if (!stored || stored.revision !== revision)
+      throw new UserError("These suggested actions are no longer current.");
+    this.deps.db
+      .prepare(
+        "UPDATE ws_analysis SET next_dismissed_revision = ? WHERE thread_id = ? AND revision = ?",
+      )
+      .run(revision, threadId, revision);
+    this.deps.onChange(threadId);
+  }
+
+  /**
+   * Sends one of the current analysis's fallback suggested next actions as the
+   * user's message, after confirming the revision is still current and no
+   * interactive card opened meanwhile.
+   */
+  async sendNext(
+    threadId: string,
+    revision: number,
+    action: string,
+  ): Promise<void> {
+    const stored = this.get(threadId);
+    if (!stored || stored.revision !== revision || stored.reported)
+      throw new UserError("These suggested actions are no longer current.");
+    const offered = stored.next ?? [];
+    if (
+      !offered.some((suggestion) =>
+        typeof suggestion === "string"
+          ? suggestion === action
+          : suggestion.message === action,
+      )
+    )
+      throw new UserError("This action is no longer offered.");
+    const thread = await this.deps
+      .sdk()
+      .threads.get({ threadId })
+      .catch(() => null);
+    if (
+      !thread ||
+      !isCurrent(stored, thread) ||
+      Boolean(
+        (thread as { hasPendingInteraction?: boolean }).hasPendingInteraction,
+      ) ||
+      Boolean(this.deps.hasPendingCard?.(threadId))
+    )
+      throw new UserError("These suggested actions are no longer current.");
+    await this.deps.sdk().threads.send({
+      threadId,
+      mode: "queue-if-active",
+      input: [{ type: "text", text: action, mentions: [] }],
+    });
   }
 
   /** Schedules analysis after a turn completes. */
@@ -553,11 +633,13 @@ export class Analyzer {
       let trackedPullRequests: readonly string[] = [];
       if (!describe && workstreamOnly && previous) {
         // Only the workstream was missing; the turn's goal and status stand.
-        result = { ...previous };
+        const { nextDismissed: _, ...carried } = previous;
+        result = carried;
       } else if (!describe && previous && reported) {
         // Nothing new to settle, and the agent said how the turn ended.
+        const { next: _oldNext, nextDismissed: _, ...carried } = previous;
         result = {
-          ...previous,
+          ...carried,
           ...reported.status,
           reported: true,
           revision,
@@ -606,6 +688,16 @@ export class Analyzer {
               githubContext: fetched,
             });
         }
+        const hasPendingCard =
+          Boolean(
+            (thread as { hasPendingInteraction?: boolean })
+              .hasPendingInteraction,
+          ) || Boolean(this.deps.hasPendingCard?.(threadId));
+        const suggestNext =
+          reported === null &&
+          !hasPendingCard &&
+          Boolean(context.lastAssistantText?.trim()) &&
+          (this.deps.suggestNextEnabled?.() ?? false);
         const input: TurnEndInput = {
           title: displayTitle(thread),
           titledBy,
@@ -626,6 +718,7 @@ export class Analyzer {
           requests: context.requests,
           lastAssistantText: context.lastAssistantText,
           report: reported?.report ?? null,
+          ...(suggestNext ? { suggestNext: true } : {}),
           mode: full ? "full" : "status",
           choice: joint?.input ?? null,
           ...(full && linkedItems.length > 0
@@ -671,6 +764,9 @@ export class Analyzer {
           requestsKey: full
             ? context.requestsKey
             : (previous?.requestsKey ?? null),
+          ...(output.next && output.next.length > 0
+            ? { next: output.next }
+            : {}),
           revision,
           at: this.now(),
           model: modelLabel(model),
@@ -738,8 +834,15 @@ export class Analyzer {
       // Never let a slower run for an older turn replace a newer result.
       const stored = this.deps.db
         .prepare(
-          `INSERT INTO ws_analysis (thread_id, revision, at, result) VALUES (?, ?, ?, ?)
-           ON CONFLICT(thread_id) DO UPDATE SET revision = excluded.revision, at = excluded.at, result = excluded.result
+          `INSERT INTO ws_analysis (thread_id, revision, at, result, next_dismissed_revision) VALUES (?, ?, ?, ?, NULL)
+           ON CONFLICT(thread_id) DO UPDATE SET
+             revision = excluded.revision,
+             at = excluded.at,
+             result = excluded.result,
+             next_dismissed_revision = CASE
+               WHEN excluded.revision > ws_analysis.revision THEN NULL
+               ELSE ws_analysis.next_dismissed_revision
+             END
            WHERE excluded.revision >= ws_analysis.revision`,
         )
         .run(threadId, revision, result.at, JSON.stringify(result));

@@ -16,9 +16,17 @@ export type QueueCard =
       tone: "blocked" | "needs-input";
       label: string;
       line: string | null;
+      next?: readonly NextAction[];
+      revision?: number;
     }
   | { kind: "failed" }
-  | { kind: "line"; label: string; line: string | null };
+  | {
+      kind: "line";
+      label: string;
+      line: string | null;
+      next?: readonly NextAction[];
+      revision?: number;
+    };
 
 /**
  * A message sent from the page shows until its turn ends; a turn underway
@@ -45,6 +53,15 @@ export function cardOf(
     return { kind: "working", line: analysis?.recap ?? null };
   if (status === "failed") return { kind: "failed" };
   const shown = recap && thread.status === "idle" ? recap : null;
+  const fallbackNext =
+    !shown &&
+    !thread.hasPendingInteraction &&
+    work.kind === "current" &&
+    !work.reported &&
+    !work.analysis.nextDismissed &&
+    work.analysis.next?.length
+      ? { next: work.analysis.next, revision: work.analysis.revision }
+      : null;
   if (status === "needs-input" || (status === "blocked" && !shown))
     return {
       kind: "needs",
@@ -54,18 +71,24 @@ export function cardOf(
         (work.kind === "current" ? work.analysis.ask : null) ??
         analysis?.recap ??
         null,
+      ...fallbackNext,
     };
   if (shown) return { kind: "recap", recap: shown };
   return {
     kind: "line",
     label: status ? STATUS_LABEL[status] : "No recap",
     line: analysis?.recap ?? null,
+    ...fallbackNext,
   };
 }
 
-/** The agent's proposed replies, at most three (keys 1–3). */
+/** Proposed replies from the agent's recap or turn-end fallback, at most three (keys 1–3). */
 export const nextActionsOf = (card: QueueCard): NextAction[] =>
-  card.kind === "recap" ? card.recap.next.slice(0, 3) : [];
+  card.kind === "recap"
+    ? card.recap.next.slice(0, 3)
+    : (card.kind === "needs" || card.kind === "line") && card.next?.length
+      ? card.next.slice(0, 3)
+      : [];
 
 /** The message a next action sends, which the queue shows in full. */
 export const actionMessage = (action: NextAction) =>

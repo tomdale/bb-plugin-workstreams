@@ -101,6 +101,98 @@ describe("turn-end call", () => {
     expect(output.goal).toBe("Let readers pick a viewer theme.");
   });
 
+  it("requests and normalizes fallback next actions only when suggestNext is true and no report exists", () => {
+    expect(turnEndPrompt(input)).not.toContain("- next:");
+    expect(turnEndSchema(input).properties).not.toHaveProperty("next");
+
+    const fallbackInput: TurnEndInput = { ...input, suggestNext: true };
+    const prompt = turnEndPrompt(fallbackInput);
+    expect(prompt).toContain("- next:");
+    expect(turnEndSchema(fallbackInput).properties).toHaveProperty("next");
+
+    const parsed = parseTurnEnd(
+      answer({
+        state: "needs-input",
+        ask: "Archive Batch 1?",
+        next: [
+          {
+            title: "  Archive 28 clear threads. ",
+            message:
+              "Archive the 28 clear Batch 1 threads and keep PR #42 open.",
+            description: "Skips the unfinished CLI review thread.",
+          },
+          {
+            title: "Archive all 29 threads",
+            message:
+              "Archive the 28 clear Batch 1 threads and keep PR #42 open",
+            description: null,
+          },
+          { title: "", message: "Invalid empty title" },
+          {
+            title:
+              "A very long fallback button title exceeding twenty eight chars",
+            message: "Skip cleanup and move on to Batch 2.",
+            description: "Skip cleanup and move on to Batch 2.",
+          },
+          {
+            title: "Review Batch 2",
+            message: "Show me Batch 2 open PR threads.",
+            description: null,
+          },
+          {
+            title: "Fourth gets dropped",
+            message: "Should never appear.",
+            description: null,
+          },
+        ],
+      }),
+      fallbackInput,
+    );
+    expect(parsed.next).toEqual([
+      {
+        title: "Archive 28 clear threads",
+        message: "Archive the 28 clear Batch 1 threads and keep PR #42 open",
+        description: "Skips the unfinished CLI review thread",
+      },
+      {
+        title: "A very long fallback…",
+        message: "Skip cleanup and move on to Batch 2",
+      },
+      {
+        title: "Review Batch 2",
+        message: "Show me Batch 2 open PR threads",
+      },
+    ]);
+
+    // When the agent reported its own recap, suggestNext is ignored.
+    const reportedInput: TurnEndInput = {
+      ...fallbackInput,
+      report: { state: "complete", headline: "Done", latest: ["Shipped"] },
+    };
+    expect(turnEndPrompt(reportedInput)).not.toContain("- next:");
+    expect(turnEndSchema(reportedInput).properties).not.toHaveProperty("next");
+    expect(
+      parseTurnEnd(
+        answer({ next: [{ title: "X", message: "Y", description: null }] }),
+        reportedInput,
+      ).next,
+    ).toBeUndefined();
+  });
+
+  it("widens the assistant excerpt budget when suggestNext is true", () => {
+    const longReply = `HEAD_${"a".repeat(2200)}MIDDLE_${"b".repeat(1000)}_TAIL`;
+    const basePrompt = turnEndPrompt({
+      ...input,
+      lastAssistantText: longReply,
+    });
+    const nextPrompt = turnEndPrompt({
+      ...input,
+      lastAssistantText: longReply,
+      suggestNext: true,
+    });
+    expect(nextPrompt.length).toBeGreaterThan(basePrompt.length + 1000);
+  });
+
   it("asks for relevant pull requests only when candidates are supplied", () => {
     expect(turnEndPrompt(input)).not.toContain("<pull_request_candidates>");
     expect(turnEndSchema(input).properties).not.toHaveProperty(

@@ -36,6 +36,75 @@ const recap = (
 
 afterEach(cleanup);
 
+it("surfaces fallback next actions on unreported needs-input and complete queue cards unless a pending interaction or dismissal exists", () => {
+  const analysis = {
+    recap: "Proposed Batch 1 with 29 archive candidates.",
+    state: "needs-input" as const,
+    ask: "Archive Batch 1?",
+    title: "Cleaning old BB threads",
+    revision: 500,
+    at: 501,
+    model: "openai/gpt-6-luna",
+    reported: false,
+    next: [
+      {
+        title: "Archive 28 clear threads",
+        message: "Archive the 28 clear threads",
+      },
+      { title: "Archive all 29 threads", message: "Archive all 29 threads" },
+    ],
+  };
+  const thread = sidebarThread("t1", { latestAttentionAt: 500 });
+  const needsCard = cardOf(
+    thread,
+    { kind: "current", reported: false, analysis },
+    undefined,
+    undefined,
+    false,
+  );
+  expect(needsCard.kind).toBe("needs");
+  expect(nextActionsOf(needsCard)).toEqual(analysis.next);
+
+  const completeCard = cardOf(
+    thread,
+    {
+      kind: "current",
+      reported: false,
+      analysis: { ...analysis, state: "complete" },
+    },
+    undefined,
+    undefined,
+    false,
+  );
+  expect(completeCard.kind).toBe("line");
+  expect(nextActionsOf(completeCard)).toEqual(analysis.next);
+
+  const pendingCard = cardOf(
+    sidebarThread("t1", {
+      latestAttentionAt: 500,
+      hasPendingInteraction: true,
+    }),
+    { kind: "current", reported: false, analysis },
+    undefined,
+    undefined,
+    false,
+  );
+  expect(nextActionsOf(pendingCard)).toEqual([]);
+
+  const dismissedCard = cardOf(
+    thread,
+    {
+      kind: "current",
+      reported: false,
+      analysis: { ...analysis, nextDismissed: true },
+    },
+    undefined,
+    undefined,
+    false,
+  );
+  expect(nextActionsOf(dismissedCard)).toEqual([]);
+});
+
 it.each([
   { name: "complete", state: "complete" as const, withReview: false },
   { name: "ready-for-review", state: "complete" as const, withReview: true },
