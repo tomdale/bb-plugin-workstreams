@@ -1933,3 +1933,151 @@ it("commits an anchored heading only when scrolling crosses its step", async () 
     slot.lifecycle.unmount();
   }
 });
+
+it("hides the heading overlay when a clipping ancestor collapses the timeline pane despite the scroller's minimum width", async () => {
+  paneFixture({ recap: false });
+  const scroller = document.querySelector<HTMLElement>(
+    '[data-test="messages"]',
+  )!;
+  const threadWindow = document.querySelector<HTMLElement>(
+    "[data-thread-window]",
+  )!;
+  threadWindow.style.overflow = "clip";
+  let scrollerWidth = 704;
+  let windowWidth = 704;
+  vi.spyOn(scroller, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(320, 48, scrollerWidth, 1036),
+  );
+  vi.spyOn(threadWindow, "getBoundingClientRect").mockImplementation(
+    () => new DOMRect(320, 48, windowWidth, 1036),
+  );
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout"],
+    shouldAdvanceTime: true,
+  });
+  type Observer = {
+    callback: ResizeObserverCallback;
+    targets: Element[];
+  };
+  const observers: Observer[] = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      targets: Element[] = [];
+      constructor(public callback: ResizeObserverCallback) {
+        observers.push(this);
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const live = renderSlot(
+    { component: StickyGoalHeader },
+    {},
+    {
+      context: { threadId: "t1", projectId: "proj_1" },
+      sidebarThreads: {
+        sections: [],
+        threads: [sidebarThread("t1", { title: "Ship the mobile polish" })],
+      },
+      rpc: {
+        state: () => emptyState(),
+        prefs: () => ({
+          prefs: parsePrefs({ threads: { headingTransition: "fade" } }),
+        }),
+      },
+    },
+  );
+  const fireWindowResize = async () => {
+    const observer = observers.find((item) =>
+      item.targets.includes(threadWindow),
+    )!;
+    expect(observer).toBeDefined();
+    await act(async () =>
+      observer.callback(
+        [
+          {
+            target: threadWindow,
+            contentRect: new DOMRect(0, 0, windowWidth, 1036),
+          } as unknown as ResizeObserverEntry,
+        ],
+        observer as unknown as ResizeObserver,
+      ),
+    );
+    await nextFrame();
+  };
+  try {
+    await waitFor(() =>
+      expect(overlay()?.querySelector(".ws-goal-background")).not.toBeNull(),
+    );
+    const reservedGap = (root() as HTMLElement).style.marginBottom;
+    // Partially clipped narrower than the scroller's 24px grid minimum width:
+    // the background clips to the visible window instead of bleeding over it.
+    scrollerWidth = 24;
+    windowWidth = 12;
+    await fireWindowResize();
+    expect(
+      overlay()!.querySelector<HTMLElement>(".ws-goal-background")!.style.width,
+    ).toBe("12px");
+    // Fully collapsed to 0px while the scroller stays 24px wide (BB maximizing
+    // a browser tab): nothing renders in the overlay, and the column gap stays.
+    windowWidth = 0;
+    await fireWindowResize();
+    expect(overlay()!.children).toHaveLength(0);
+    expect((root() as HTMLElement).style.marginBottom).toBe(reservedGap);
+    // Restoring the split brings the heading back cleanly.
+    scrollerWidth = 704;
+    windowWidth = 704;
+    await fireWindowResize();
+    expect(
+      overlay()!.querySelector<HTMLElement>(".ws-goal-background")!.style.width,
+    ).toBe("704px");
+  } finally {
+    live.lifecycle.unmount();
+  }
+});
+
+it("hides the heading overlay while the split pane is inert or transparent and restores it when visible again", async () => {
+  paneFixture({ recap: false });
+  const scroller = document.querySelector<HTMLElement>(
+    '[data-test="messages"]',
+  )!;
+  const pane = document.querySelector<HTMLElement>("[data-split-pane-id]")!;
+  vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(320, 48, 704, 1036),
+  );
+  const slot = await mountHeading("fade");
+  try {
+    await waitFor(() =>
+      expect(overlay()?.querySelector(".ws-goal-background")).not.toBeNull(),
+    );
+    // BB marks the collapsed split pane inert as soon as Maximize pane starts.
+    await act(async () => {
+      pane.setAttribute("inert", "");
+    });
+    await nextFrame();
+    expect(overlay()!.children).toHaveLength(0);
+    // Removing inert restores the heading.
+    await act(async () => {
+      pane.removeAttribute("inert");
+    });
+    await nextFrame();
+    expect(overlay()!.querySelector(".ws-goal-background")).not.toBeNull();
+    // Fading the pane to opacity 0 also hides the heading.
+    await act(async () => {
+      pane.style.opacity = "0";
+    });
+    await nextFrame();
+    expect(overlay()!.children).toHaveLength(0);
+    await act(async () => {
+      pane.style.opacity = "1";
+    });
+    await nextFrame();
+    expect(overlay()!.querySelector(".ws-goal-background")).not.toBeNull();
+  } finally {
+    slot.lifecycle.unmount();
+  }
+});

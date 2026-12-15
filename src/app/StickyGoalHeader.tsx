@@ -502,18 +502,106 @@ type HeadingPlacement = {
  */
 type TextInset = { width: number; left: number; right: number } | null;
 
+function isClippingOverflow(value: string): boolean {
+  return (
+    value === "hidden" ||
+    value === "clip" ||
+    value === "scroll" ||
+    value === "auto"
+  );
+}
+
+function isHiddenElement(
+  element: HTMLElement,
+  style: CSSStyleDeclaration,
+): boolean {
+  return (
+    element.hasAttribute("inert") ||
+    element.hidden ||
+    style.display === "none" ||
+    style.visibility === "hidden" ||
+    style.visibility === "collapse" ||
+    Number.parseFloat(style.opacity) === 0
+  );
+}
+
+type VisibleBox = {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+  clipped: boolean;
+};
+
+/**
+ * The scroller's rect intersected with every clipping ancestor between it and
+ * the overlay's parent, or null when the pane is hidden, inert, or clipped to
+ * zero size. The overlay portals to `[data-sidebar="inset"]` so the minimized
+ * title can cross BB's window frame edge, placing it outside the timeline
+ * panel's own `overflow: clip` and `opacity: 0` when a sibling pane (such as a
+ * full-screen browser tab) collapses the timeline.
+ */
+function visibleScrollerBox(
+  scroller: HTMLElement,
+  boundary: HTMLElement | null,
+): VisibleBox | null {
+  if (isHiddenElement(scroller, getComputedStyle(scroller))) return null;
+  const rect = scroller.getBoundingClientRect();
+  let { left, right, top, bottom } = rect;
+  let clipped = false;
+  for (
+    let el = scroller.parentElement;
+    el && el !== boundary;
+    el = el.parentElement
+  ) {
+    const style = getComputedStyle(el);
+    if (isHiddenElement(el, style)) return null;
+    const clipsAll = isClippingOverflow(style.overflow);
+    const clipsX = clipsAll || isClippingOverflow(style.overflowX);
+    const clipsY = clipsAll || isClippingOverflow(style.overflowY);
+    if (!clipsX && !clipsY) continue;
+    clipped = true;
+    const box = el.getBoundingClientRect();
+    if (clipsX) {
+      left = Math.max(left, box.left);
+      right = Math.min(right, box.right);
+      if (right <= left) return null;
+    }
+    if (clipsY) {
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+      if (bottom <= top) return null;
+    }
+  }
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+    clipped,
+  };
+}
+
 function measurePlacement(
   mount: Mount,
   base: number,
   centered: boolean,
   inset: { current: TextInset },
   card: HTMLElement | null,
-): HeadingPlacement {
+): HeadingPlacement | null {
+  const scrollerRect = visibleScrollerBox(
+    mount.scroller,
+    mount.overlay.parentElement,
+  );
+  if (!scrollerRect) return null;
   // Everything is relative to the overlay's own origin. The overlay sits in
   // the same sliding surface as the pane, so these coordinates do not change
   // while the surface moves.
   const origin = mount.overlay.getBoundingClientRect();
-  const scrollerRect = mount.scroller.getBoundingClientRect();
   const columnRect = mount.column.getBoundingClientRect();
   // Line the heading up with the message text. BB insets that text from the
   // column by a width that varies with the viewport, so read it from a rendered
@@ -542,8 +630,14 @@ function measurePlacement(
       }
     }
   }
-  const textLeft = columnRect.left + (inset.current?.left ?? 32);
-  const textRight = columnRect.right - (inset.current?.right ?? 32);
+  const rawTextLeft = columnRect.left + (inset.current?.left ?? 32);
+  const rawTextRight = columnRect.right - (inset.current?.right ?? 32);
+  const textLeft = scrollerRect.clipped
+    ? Math.max(scrollerRect.left, rawTextLeft)
+    : rawTextLeft;
+  const textRight = scrollerRect.clipped
+    ? Math.min(scrollerRect.right, rawTextRight)
+    : rawTextRight;
   const pane = {
     x: textLeft - origin.left,
     y: scrollerRect.top + base * PAD_TOP - origin.top,
@@ -576,13 +670,23 @@ function measurePlacement(
         centered,
       );
       if (slot) {
-        bar = {
-          x: headerRect.left + slot.x - origin.left,
-          centerY: (headerRect.top + headerRect.bottom) / 2 - origin.top,
-          width: slot.width,
-          top: headerRect.top - origin.top,
-          height: headerRect.height,
-        };
+        const barLeft = headerRect.left + slot.x;
+        const barRight = barLeft + slot.width;
+        const visibleBarLeft = scrollerRect.clipped
+          ? Math.max(scrollerRect.left, barLeft)
+          : barLeft;
+        const visibleBarRight = scrollerRect.clipped
+          ? Math.min(scrollerRect.right, barRight)
+          : barRight;
+        if (visibleBarRight > visibleBarLeft) {
+          bar = {
+            x: visibleBarLeft - origin.left,
+            centerY: (headerRect.top + headerRect.bottom) / 2 - origin.top,
+            width: visibleBarRight - visibleBarLeft,
+            top: headerRect.top - origin.top,
+            height: headerRect.height,
+          };
+        }
       }
     }
   }
@@ -613,26 +717,28 @@ function measurePlacement(
 
 const samePlacement = (
   a: HeadingPlacement | null,
-  b: HeadingPlacement,
+  b: HeadingPlacement | null,
 ): boolean =>
-  !!a &&
-  Math.abs(a.pane.x - b.pane.x) < 0.5 &&
-  Math.abs(a.pane.y - b.pane.y) < 0.5 &&
-  Math.abs(a.pane.width - b.pane.width) < 0.5 &&
-  Math.abs(a.background.x - b.background.x) < 0.5 &&
-  Math.abs(a.background.y - b.background.y) < 0.5 &&
-  Math.abs(a.background.width - b.background.width) < 0.5 &&
-  Math.abs(a.background.paintWidth - b.background.paintWidth) < 0.5 &&
-  a.narrow === b.narrow &&
-  a.short === b.short &&
-  (a.bar === null) === (b.bar === null) &&
-  (a.bar === null ||
-    b.bar === null ||
-    (Math.abs(a.bar.x - b.bar.x) < 0.5 &&
-      Math.abs(a.bar.centerY - b.bar.centerY) < 0.5 &&
-      Math.abs(a.bar.top - b.bar.top) < 0.5 &&
-      Math.abs(a.bar.height - b.bar.height) < 0.5 &&
-      Math.abs(a.bar.width - b.bar.width) < 0.5));
+  a === b ||
+  (!!a &&
+    !!b &&
+    Math.abs(a.pane.x - b.pane.x) < 0.5 &&
+    Math.abs(a.pane.y - b.pane.y) < 0.5 &&
+    Math.abs(a.pane.width - b.pane.width) < 0.5 &&
+    Math.abs(a.background.x - b.background.x) < 0.5 &&
+    Math.abs(a.background.y - b.background.y) < 0.5 &&
+    Math.abs(a.background.width - b.background.width) < 0.5 &&
+    Math.abs(a.background.paintWidth - b.background.paintWidth) < 0.5 &&
+    a.narrow === b.narrow &&
+    a.short === b.short &&
+    (a.bar === null) === (b.bar === null) &&
+    (a.bar === null ||
+      b.bar === null ||
+      (Math.abs(a.bar.x - b.bar.x) < 0.5 &&
+        Math.abs(a.bar.centerY - b.bar.centerY) < 0.5 &&
+        Math.abs(a.bar.top - b.bar.top) < 0.5 &&
+        Math.abs(a.bar.height - b.bar.height) < 0.5 &&
+        Math.abs(a.bar.width - b.bar.width) < 0.5)));
 
 /**
  * Keeps the heading's two resting places current as the layout moves.
@@ -700,9 +806,46 @@ function usePlacement(
       }
       if (moved) measure();
     });
+    const ancestors: HTMLElement[] = [];
+    for (
+      let el = mount.scroller.parentElement;
+      el && el !== mount.overlay.parentElement;
+      el = el.parentElement
+    ) {
+      ancestors.push(el);
+    }
     resize.observe(mount.scroller);
     resize.observe(mount.column);
     if (header) resize.observe(header);
+    // The scroller is a grid item whose intrinsic minimum width can outlive a
+    // collapsed parent panel, so observe every ancestor up to the overlay's
+    // parent for size and visibility changes.
+    for (const el of ancestors) resize.observe(el);
+    const visibilityMutations = new MutationObserver(measure);
+    // Avoid watching `style` on the scroller itself: `syncMountLayout` writes
+    // `scroll-padding-top` there on collapse, which would re-trigger `measure`.
+    visibilityMutations.observe(mount.scroller, {
+      attributes: true,
+      attributeFilter: ["inert", "hidden", "class"],
+    });
+    const ancestorVisibility: MutationObserverInit = {
+      attributes: true,
+      attributeFilter: ["inert", "hidden", "class", "style"],
+    };
+    for (const el of ancestors) {
+      visibilityMutations.observe(el, ancestorVisibility);
+    }
+    const boundary = mount.overlay.parentElement;
+    const onOpacityTransitionEnd = (event: TransitionEvent) => {
+      if (
+        event.propertyName === "opacity" &&
+        (event.target === mount.scroller ||
+          ancestors.includes(event.target as HTMLElement))
+      ) {
+        measure();
+      }
+    };
+    boundary?.addEventListener("transitionend", onOpacityTransitionEnd);
     // Listen to BB mounting, pinning, and sizing the pane's inline card. The
     // popover uses the same marker outside this grid and needs no clipping.
     const cardMutations = new MutationObserver((records) => {
@@ -741,7 +884,9 @@ function usePlacement(
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutations.disconnect();
+      visibilityMutations.disconnect();
       cardMutations.disconnect();
+      boundary?.removeEventListener("transitionend", onOpacityTransitionEnd);
       window.removeEventListener("resize", measure);
     };
   }, [mount, base, centered, filled]);
@@ -1092,7 +1237,7 @@ export function StickyGoalHeader(): React.ReactElement | null {
   // Room the plate's own edge fades out over, kept inside the block's padding.
   const plateEdge = Math.min(anchoredEdge(base, collapsed), solidPlateHeight);
   useLayoutEffect(() => {
-    if (!mount) return;
+    if (!mount || !hasPlacement) return;
     syncMountLayout(
       mount,
       collapsed,
