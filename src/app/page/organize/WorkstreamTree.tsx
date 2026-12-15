@@ -20,6 +20,10 @@ import { SectionHeading } from "../../primitives/SectionHeading.tsx";
 import type { Workstream } from "../../../domain/workstreams.ts";
 import { workstreamAncestors } from "../../../domain/workstreams.ts";
 import { workstreamPath } from "../../../domain/workstream-path.ts";
+import {
+  explicitProject,
+  NO_PROJECT,
+} from "../../../domain/workstreamProject.ts";
 import { compareGroupNames } from "../../../domain/group-name-order.ts";
 import { DraftTextarea } from "../../DraftTextarea.tsx";
 import { SelectField } from "../../SelectField.tsx";
@@ -234,9 +238,27 @@ const AUTOMATIC_PROJECT = "__automatic__";
 const projectValue = (workstream: Workstream) =>
   workstream.projectSource === "disabled"
     ? ""
-    : workstream.projectSource === "learned" || !workstream.projectId
+    : !workstream.projectId
       ? AUTOMATIC_PROJECT
       : workstream.projectId;
+
+function automaticProjectLabel(
+  workstream: Workstream,
+  workstreams: readonly Workstream[],
+  unanimousProjects: Readonly<Record<string, string>> | undefined,
+  projects: readonly { id: string; name: string }[],
+): string {
+  const inherited = explicitProject(workstream.parentId, workstreams);
+  let projectId: string | null = null;
+  if (inherited?.kind === "project") projectId = inherited.projectId;
+  else if (inherited === null) {
+    const shared = unanimousProjects?.[workstream.id];
+    if (shared && shared !== NO_PROJECT) projectId = shared;
+  }
+  if (!projectId) return "Automatic · No project";
+  const name = projects.find((project) => project.id === projectId)?.name;
+  return `Automatic · ${name ?? "Unavailable project"}`;
+}
 
 function EditWorkstreamDialog({
   open,
@@ -376,11 +398,12 @@ function EditWorkstreamDialog({
               options={[
                 {
                   value: AUTOMATIC_PROJECT,
-                  label:
-                    workstream.projectSource === "learned" &&
-                    workstream.projectId
-                      ? `Automatic · ${ws.projects.find((project) => project.id === workstream.projectId)?.name ?? "Unavailable project"}`
-                      : "Automatic · No project",
+                  label: automaticProjectLabel(
+                    workstream,
+                    workstreams,
+                    ws.server.tree?.unanimousProjects,
+                    ws.projects,
+                  ),
                 },
                 { value: "", label: "No project" },
                 ...ws.projects.map((project) => ({

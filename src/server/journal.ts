@@ -25,8 +25,6 @@ const actionSchema = z.enum([
   "categories-updated",
   /** An organizing suggestion you accepted. */
   "suggestion-accepted",
-  /** A workstream's project was learned, set, or kept. */
-  "project-learned",
   "change-undone",
 ]);
 
@@ -38,19 +36,7 @@ const statusSchema = z.enum([
   "declined",
 ]);
 
-const projectAssociationSchema = z.object({
-  projectId: z.string().nullable(),
-  source: z.enum(["manual", "learned", "disabled"]).nullable(),
-});
-
 const stepSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("project-association"),
-    workstreamId: z.string(),
-    from: projectAssociationSchema,
-    to: projectAssociationSchema.extend({ revision: z.number() }),
-    disableLearning: z.boolean().optional(),
-  }),
   z.object({
     kind: z.literal("move"),
     moves: z.array(

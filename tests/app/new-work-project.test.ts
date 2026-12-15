@@ -1,15 +1,14 @@
 /**
- * Whose choice the New thread composer's project is, across the remounts a
- * project change causes, stale views of the same draft, and workstream
- * defaults that land late.
+ * How the New thread composer tracks the user's explicit project choice across
+ * banner remounts, stale kept-alive views, and one-shot workstream ＋ presets.
  */
 import { expect, it, vi } from "vitest";
 import {
   acquireRoutingModel,
   NewWork,
   releaseRoutingModel,
-  submittedProject,
 } from "../../src/app/composer/new-work.ts";
+import { DEBOUNCE_MS } from "../../src/app/composer/timing.ts";
 
 const deps = {
   route: async () => ({
@@ -26,14 +25,12 @@ it("treats the project BB resolves as no choice, and a change after it as yours"
   const work = new NewWork(deps);
   work.observeSelection({});
   work.observeSelection({ projectId: "a" });
-  expect(work.snapshot().projectOverride).toBeFalsy();
+  expect(work.hasUserProjectChoice()).toBe(false);
   // BB can pass through no project while switching.
   work.observeSelection({});
   work.observeSelection({ projectId: "b" });
-  expect(work.snapshot()).toMatchObject({
-    projectOverride: true,
-    userProjectId: "b",
-  });
+  expect(work.hasUserProjectChoice()).toBe(true);
+  expect(work.snapshot().userProjectId).toBe("b");
   work.dispose();
 });
 
@@ -42,15 +39,11 @@ it("ignores an older selection a kept-alive view reports again", () => {
   const a = { projectId: "a" };
   const b = { projectId: "b" };
   work.observeSelection(a);
-  work.supplyProject("b");
+  work.markPresetProject("b");
   work.observeSelection(b);
   work.observeSelection(a);
   expect(work.snapshot().selection).toBe(b);
-  expect(work.snapshot().projectOverride).toBeFalsy();
-  expect(submittedProject(work.snapshot())).toEqual({
-    projectId: "b",
-    source: "workstreams",
-  });
+  expect(work.hasUserProjectChoice()).toBe(false);
   work.dispose();
 });
 
@@ -68,14 +61,12 @@ it("keeps the draft's choices across a banner remount until the draft is sent", 
   expect(create).toHaveBeenCalledOnce();
   expect(work.snapshot()).toMatchObject({
     identity: { workstreamId: "w", provenance: "manual" },
-    projectOverride: true,
     userProjectId: "b",
   });
   work.markSubmitted();
   work.observe("");
   expect(work.snapshot()).toMatchObject({
     identity: null,
-    projectOverride: false,
     userProjectId: null,
   });
   releaseRoutingModel("draft", work);
@@ -90,47 +81,7 @@ it("clears the draft's identity only for a sent draft, not an emptied one", () =
   work.dispose();
 });
 
-it("restores your project when a default requested before it lands after", () => {
-  const work = new NewWork(deps);
-  work.observeSelection({ projectId: "a" });
-  const move = work.beginProjectMove();
-  work.supplyProject("b");
-  move.target("b");
-  work.observeSelection({ projectId: "x" });
-  expect(work.takeRestore()).toBeNull();
-  work.observeSelection({ projectId: "b" });
-  expect(work.movingProject()).toBe(false);
-  expect(work.takeRestore()).toBe("x");
-  expect(work.takeRestore()).toBeNull();
-  expect(work.snapshot().userProjectId).toBe("x");
-  work.dispose();
-});
-
-it("holds a send until the project move ends", () => {
-  vi.useFakeTimers();
-  try {
-    const work = new NewWork(deps);
-    const listener = vi.fn();
-    work.subscribe(listener);
-    const move = work.beginProjectMove();
-    work.requestSubmit();
-    expect(work.takeSubmitRequest()).toBe(false);
-    move.end();
-    expect(listener).toHaveBeenCalled();
-    expect(work.takeSubmitRequest()).toBe(true);
-    expect(work.takeSubmitRequest()).toBe(false);
-    // A move that never lands stops holding sends.
-    work.beginProjectMove();
-    work.requestSubmit();
-    vi.advanceTimersByTime(5_000);
-    expect(work.takeSubmitRequest()).toBe(true);
-    work.dispose();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("asks the preview only about a project you chose, never an initial, supplied, or previous-draft project", async () => {
+it("asks the preview only about a project you chose, never an initial, preset, or previous-draft project", async () => {
   vi.useFakeTimers();
   try {
     const route = vi.fn(deps.route);
@@ -138,33 +89,39 @@ it("asks the preview only about a project you chose, never an initial, supplied,
     // BB resolves an initial project; it is not your choice.
     work.observeSelection({ projectId: "a" });
     work.observe("Look for plugins in the BB plugin market");
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(route).toHaveBeenCalledTimes(1);
     expect(route).toHaveBeenLastCalledWith(expect.any(String), null);
 
-    // The preview's workstream supplies project b, and the composer lands on it.
-    work.supplyProject("b");
+    // A one-shot preset project landing does not re-ask the preview.
+    work.markPresetProject("b");
     work.observeSelection({ projectId: "b" });
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
     expect(route).toHaveBeenCalledTimes(1);
 
-    // Typing more asks again, still with no project because you haven't picked one.
+    // Typing more asks again, still with no picked project.
     work.observe("Look for plugins in the BB plugin market for PRs");
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(route).toHaveBeenCalledTimes(2);
     expect(route).toHaveBeenLastCalledWith(expect.any(String), null);
 
-    // A project you choose re-asks the preview with that project.
+    // A project you choose re-asks the preview with that project while automatic.
     work.observeSelection({ projectId: "c" });
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(route).toHaveBeenCalledTimes(3);
     expect(route).toHaveBeenLastCalledWith(expect.any(String), "c");
 
-    // Sending clears your choice so the next draft does not inherit project c.
+    // Once you pick a workstream manually, changing project does not spend a preview call.
+    work.selectIdentity({ workstreamId: "w", label: "W" });
+    work.observeSelection({ projectId: "d" });
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
+    expect(route).toHaveBeenCalledTimes(3);
+
+    // Sending clears your choice so the next draft does not inherit project d.
     work.markSubmitted();
     work.observe("");
     work.observe("Investigate unrelated plugin metrics");
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(route).toHaveBeenCalledTimes(4);
     expect(route).toHaveBeenLastCalledWith(
       "Investigate unrelated plugin metrics",

@@ -41,9 +41,9 @@ Once installed:
    in the main navigation whenever you want to triage items one card at a time
    or reorganize workstreams and groups.
 3. Start a new thread with **Automatic** selected in the composer's
-   **Workstream** picker, or choose a workstream manually. As you type,
-   Workstreams predicts where the thread belongs and applies that workstream's
-   default project if you have not picked one yourself.
+   **Workstream** picker, or choose a workstream manually. After you pause
+   typing, Workstreams runs the new-thread model to preview where the thread
+   belongs, and reuses that answer when you send.
 
 ## Core concepts
 
@@ -57,7 +57,7 @@ Workstreams uses these terms consistently across the UI, CLI, and documentation:
 | **Group**        | A top-level container for workstreams that never nests. Its name appears dimmed before its workstreams' names, and workstreams do not have to belong to a group.                  |
 | **Category**     | An automatic, temporary cluster of threads inside a busy workstream. Categories appear at `6` visible threads, adapt as threads change, and clear at `3` or fewer.                |
 | **Other**        | The sidebar block for threads in the **No workstream** state.                                                                                                                     |
-| **Source**       | Where a thread's workstream came from, in priority order: `manual > inherited > automatic > composer`. Automatic analysis never overwrites manual choices.                        |
+| **Source**       | Where a thread's workstream came from, in priority order: `manual > inherited > automatic`. Automatic analysis never overwrites manual choices.                                   |
 | **Title**        | A thread's display name: an `-ing` verb and its subject ("Fixing webhook retry loop") that omits what its workstream and parent already say (`2–5` words, under `34` characters). |
 | **Goal**         | One sentence below the thread title describing the desired outcome, kept current across turns independent of the latest recap headline.                                           |
 | **Status**       | One per thread, in precedence order: **Working**, **Failed**, **Blocked**, **Needs input**, **Waiting**, **Complete**.                                                            |

@@ -98,7 +98,6 @@ const PROVENANCE_TITLE: Record<string, string> = {
   manual: "Moved by you",
   inherited: "Inherited",
   automatic: "Chosen automatically",
-  composer: "From earlier draft",
 };
 
 function ProseField({
@@ -930,8 +929,10 @@ function DebugBody({
                   )}
                   {assignment.provenance ? (
                     <span className="ws-debug-sub" data-inline="true">
-                      {PROVENANCE_TITLE[assignment.provenance] ??
-                        assignment.provenance}
+                      {assignment.provenance === "manual" && !hasWorkstream
+                        ? "Set by you"
+                        : (PROVENANCE_TITLE[assignment.provenance] ??
+                          assignment.provenance)}
                     </span>
                   ) : null}
                 </dd>

@@ -90,7 +90,6 @@ describe("a workstream holds threads and a group holds workstreams", () => {
       workstreamStore.applyAnalysis(
         "t1",
         { workstreamId: product.id, proposed: null },
-        "automatic",
         "k",
       ),
     ).toBe(false);
@@ -106,7 +105,6 @@ describe("a workstream holds threads and a group holds workstreams", () => {
       workstreamStore.applyAnalysis(
         "t1",
         { workstreamId: product.id, proposed: null },
-        "automatic",
         "k",
       ),
     ).toBe(false);
@@ -120,7 +118,6 @@ describe("a workstream holds threads and a group holds workstreams", () => {
       workstreamStore.applyAnalysis(
         "t2",
         { workstreamId: "gone", proposed: null },
-        "automatic",
         "k",
       ),
     ).toBe(false);
@@ -240,28 +237,14 @@ describe("restoreWorkstreams", () => {
     expect(workstreamStore.sectionBindings().get("sec_c")).toBe(child.id);
   });
 
-  it("keeps later learned projects while undoing a tree edit, but guards manual project changes", () => {
+  it("guards manual project changes when undoing a tree edit", () => {
     const { db, workstreamStore } = store();
     const workstream = workstreamStore.create("Alpha");
     const snapshot = snapshotWorkstreams(db, 1);
     workstreamStore.rename(workstream.id, "Beta");
     const fingerprint = workstreamsFingerprint(db);
-    workstreamStore.edit(workstream.id, {
-      projectId: "project",
-      projectSource: "learned",
-    });
-    expect(workstreamsFingerprint(db)).toBe(fingerprint);
-    expect(restoreWorkstreams(db, snapshot, fingerprint)).toBe(true);
-    expect(workstreamStore.getById(workstream.id)).toMatchObject({
-      name: "Alpha",
-      projectId: "project",
-      projectSource: "learned",
-    });
-    const nextSnapshot = snapshotWorkstreams(db, 2);
-    workstreamStore.rename(workstream.id, "Beta");
-    const nextFingerprint = workstreamsFingerprint(db);
     workstreamStore.updateMetadata(workstream.id, { projectId: "project" });
-    expect(restoreWorkstreams(db, nextSnapshot, nextFingerprint)).toBe(false);
+    expect(restoreWorkstreams(db, snapshot, fingerprint)).toBe(false);
   });
 
   it("restores nothing once the workstreams changed again", () => {

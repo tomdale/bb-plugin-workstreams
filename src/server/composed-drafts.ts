@@ -11,31 +11,35 @@
  * dispatch with no matching draft waits briefly for a late report.
  */
 import type { DraftWorkstreamProposal } from "../domain/workstreams.ts";
-import type { ProjectChoice } from "../domain/projectChoice.ts";
 
 /**
  * The workstream a composer showed: one you picked (`manual`), the workstream
  * whose ＋ opened it (`inherited`, by `sectionId`), or the start call's
- * preview (`automatic`).
+ * preview (`automatic`). When `settled` is true on an automatic identity,
+ * the unified start-model preview already answered for this exact draft text,
+ * so `ThreadStart` can reuse its workstream, title, and pull requests without
+ * running a second model call.
  */
 export type ComposedIdentity = {
   workstreamId?: string | null;
   proposal?: DraftWorkstreamProposal | null;
   provenance?: "manual" | "automatic" | "inherited";
   sectionId?: string | null;
+  settled?: boolean;
+  title?: string | null;
+  traceId?: string | null;
+  trackPullRequests?: string[];
 } | null;
 
 type Draft = {
   text: string;
   identity: ComposedIdentity;
   at: number;
-  projectChoice?: ProjectChoice;
 };
 type Waiting = {
   threadId: string;
   text: string;
   at: number;
-  projectId?: string;
 };
 
 /** How long a reported draft stays claimable after its last change. */
@@ -65,7 +69,6 @@ export class ComposedDrafts {
     key: string,
     text: string,
     identity: ComposedIdentity,
-    projectChoice?: ProjectChoice | null,
   ): { threadId: string } | null {
     this.prune();
     const normalized = draftText(text);
@@ -73,13 +76,7 @@ export class ComposedDrafts {
       this.drafts.delete(key);
       return null;
     }
-    const index = this.waiting.findIndex(
-      (w) =>
-        w.text === normalized &&
-        (!projectChoice ||
-          !w.projectId ||
-          projectChoice.projectId === w.projectId),
-    );
+    const index = this.waiting.findIndex((w) => w.text === normalized);
     if (index >= 0) {
       const [match] = this.waiting.splice(index, 1);
       this.drafts.delete(key);
@@ -90,7 +87,6 @@ export class ComposedDrafts {
       text: normalized,
       identity,
       at: this.now(),
-      ...(projectChoice ? { projectChoice } : {}),
     });
     while (this.drafts.size > MAX_DRAFTS)
       this.drafts.delete(this.drafts.keys().next().value!);
@@ -105,8 +101,7 @@ export class ComposedDrafts {
   claim(
     threadId: string,
     text: string,
-    projectId?: string,
-  ): { identity: ComposedIdentity; projectChoice?: ProjectChoice } | undefined {
+  ): { identity: ComposedIdentity } | undefined {
     this.prune();
     const normalized = draftText(text);
     if (!normalized) return undefined;
@@ -114,27 +109,18 @@ export class ComposedDrafts {
     for (const entry of this.drafts)
       if (
         entry[1].text === normalized &&
-        (!projectId ||
-          !entry[1].projectChoice ||
-          projectId === entry[1].projectChoice.projectId) &&
         (!found || entry[1].at >= found[1].at)
       )
         found = entry;
     if (found) {
       this.drafts.delete(found[0]);
-      return {
-        identity: found[1].identity,
-        ...(found[1].projectChoice
-          ? { projectChoice: found[1].projectChoice }
-          : {}),
-      };
+      return { identity: found[1].identity };
     }
     this.waiting = this.waiting.filter((w) => w.threadId !== threadId);
     this.waiting.push({
       threadId,
       text: normalized,
       at: this.now(),
-      ...(projectId ? { projectId } : {}),
     });
     if (this.waiting.length > MAX_WAITING) this.waiting.shift();
     return undefined;

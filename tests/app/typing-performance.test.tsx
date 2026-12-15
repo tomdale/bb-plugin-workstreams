@@ -4,6 +4,7 @@ import { act, cleanup, screen } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { afterEach, expect, it, vi } from "vitest";
 import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
+import { DEBOUNCE_MS } from "../../src/app/composer/timing.ts";
 import type { Preview } from "../../src/server/preview.ts";
 import { emptyState } from "./fixtures.ts";
 
@@ -116,7 +117,7 @@ it.each([1, 2] as const)(
         `TYPING_PROFILE ${JSON.stringify({ views, edits: 60, reports: draftIdentity.mock.calls.length, commits, reactDurationMs: durations })}`,
       );
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(210);
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS - 40);
       });
       expect(preview).toHaveBeenCalledTimes(1);
       expect(draftIdentity).toHaveBeenCalledTimes(61);

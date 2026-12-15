@@ -15,7 +15,6 @@ export const ACTION_LABEL: Record<JournalEntry["action"], string> = {
   "workstream-removed": "Workstream removed",
   "categories-updated": "Categories updated",
   "suggestion-accepted": "Suggestion accepted",
-  "project-learned": "Project learned",
   "change-undone": "Change undone",
 };
 
@@ -34,7 +33,6 @@ export const ACTION_HELP: Record<JournalEntry["action"], string> = {
     "A workstream's categories changed. No thread changed workstream.",
   "suggestion-accepted":
     "You accepted an organizing suggestion, which changed your workstreams and groups or moved a thread.",
-  "project-learned": "A workstream’s project was learned, set, or kept.",
   "change-undone": "A previous change was reversed.",
 };
 

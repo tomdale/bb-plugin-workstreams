@@ -147,7 +147,6 @@ export class Repair {
                   row.answer.scopeShift ||
                   assignment.provenance === "inherited",
               },
-              "automatic",
               row.basis ?? null,
             )
           ) {

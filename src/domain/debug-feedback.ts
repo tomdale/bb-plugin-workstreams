@@ -130,7 +130,6 @@ const PROVENANCE_LABEL: Record<string, string> = {
   manual: "set by user",
   inherited: "inherited",
   automatic: "chosen automatically",
-  composer: "composer preview",
 };
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();

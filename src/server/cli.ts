@@ -108,12 +108,14 @@ const WORKSTREAM_SOURCE_LABEL = {
   manual: "moved there by you",
   inherited: "inherited from where the thread started",
   automatic: "chosen automatically from its requests",
-  composer: "shown by the composer for an earlier draft",
   none: "none yet",
 } as const;
 
 function workstreamSourceLines(assignment: WorkstreamAssignment): string[] {
-  const source = WORKSTREAM_SOURCE_LABEL[assignment.provenance ?? "none"];
+  const source =
+    assignment.provenance === "manual" && !assignment.workstreamId
+      ? "set by you"
+      : WORKSTREAM_SOURCE_LABEL[assignment.provenance ?? "none"];
   if (!assignment.inheritedFrom) return [`Source:          ${source}`];
   return [
     "Source:          follows its parent thread's workstream",

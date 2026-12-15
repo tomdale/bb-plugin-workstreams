@@ -35,10 +35,6 @@ const SURFACES = [
 
 /** The model pickers the Models section holds, in order, with their defaults. */
 const MODELS = [
-  [
-    "Name and organize as you write",
-    "vercel-ai-gateway/google/gemini-3.1-flash-lite",
-  ],
   ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.2-sol"],
   ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.2-sol"],
   ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
@@ -677,7 +673,7 @@ it("saves New threads preferences", async () => {
   await slot.findByRole("switch", { name: "Name and organize as you write" });
   expect(
     slot.getByText(
-      "Show a guess at a new thread's workstream in the composer as you write. The guessed workstream holds the thread after you send until its start call answers.",
+      "Preview a new thread's workstream in the composer after you pause typing, using the new-thread model. Sending the previewed draft reuses that result without a second call.",
     ),
   ).toBeTruthy();
   fireEvent.click(
@@ -749,7 +745,6 @@ it("saves each model to its own preference", async () => {
   const slot = await mount("models");
   await slot.findAllByTestId("bb-provider-model-picker");
   const keys = [
-    { analysis: "composerModel" },
     { analysis: "newThreadModel" },
     { analysis: "turnEndModel" },
     { organize: "categoryModel" },

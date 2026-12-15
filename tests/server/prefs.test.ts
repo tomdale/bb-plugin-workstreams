@@ -438,7 +438,6 @@ describe("Workstreams prefs", () => {
       }).analysis,
     ).toEqual({
       newThreadModel: DEFAULT_MODELS.newThread,
-      composerModel: DEFAULT_MODELS.composer,
       turnEndModel: DEFAULT_MODELS.turnEnd,
     });
   });

@@ -153,7 +153,7 @@ describe("WorkstreamStore", () => {
       { thread_id: "chosen", source: "manual" },
       { thread_id: "classified", source: "automatic" },
       { thread_id: "cleared", source: "manual" },
-      { thread_id: "quick", source: "composer" },
+      { thread_id: "quick", source: "automatic" },
     ]);
     expect(workstreamStore.assignment("chosen")).toMatchObject({
       workstreamId: workstream.id,
@@ -164,13 +164,12 @@ describe("WorkstreamStore", () => {
     expect(workstreamStore.assignment("classified").provenance).toBe(
       "automatic",
     );
-    expect(workstreamStore.assignment("quick").provenance).toBe("composer");
+    expect(workstreamStore.assignment("quick").provenance).toBe("automatic");
     // Analysis can no longer replace the choice.
     expect(
       workstreamStore.applyAnalysis(
         "chosen",
         { workstreamId: null, proposed: null },
-        "automatic",
         "k2",
       ),
     ).toBe(false);
@@ -344,7 +343,6 @@ describe("WorkstreamStore", () => {
       workstreamStore.applyAnalysis(
         "t1",
         { workstreamId: null, proposed: null },
-        "automatic",
         "basis",
       ),
     ).toBe(false);
@@ -692,21 +690,8 @@ describe("WorkstreamStore", () => {
       proposed: null,
       scopeShift,
     });
-    // Quick fills an empty thread and replaces only its own guess.
-    expect(
-      workstreamStore.applyAnalysis("t", answer(a.id), "composer", null),
-    ).toBe(true);
-    expect(
-      workstreamStore.applyAnalysis("t", answer(b.id), "composer", null),
-    ).toBe(true);
-    expect(workstreamStore.assignment("t").provenance).toBe("composer");
-    // Full settles over quick, and quick never replaces full.
-    expect(
-      workstreamStore.applyAnalysis("t", answer(a.id), "automatic", "k1"),
-    ).toBe(true);
-    expect(
-      workstreamStore.applyAnalysis("t", answer(b.id), "composer", null),
-    ).toBe(false);
+    // Automatic analysis settles an empty thread and updates on a new basis.
+    expect(workstreamStore.applyAnalysis("t", answer(a.id), "k1")).toBe(true);
     expect(workstreamStore.assignment("t")).toMatchObject({
       workstreamId: a.id,
       provenance: "automatic",
@@ -714,16 +699,11 @@ describe("WorkstreamStore", () => {
     });
     // Inherited changes only on a scope shift from the turn-end analysis.
     workstreamStore.assign("i", a.id, { provenance: "inherited" });
-    expect(
-      workstreamStore.applyAnalysis("i", answer(b.id), "automatic", "k2"),
-    ).toBe(false);
+    expect(workstreamStore.applyAnalysis("i", answer(b.id), "k2")).toBe(false);
     expect(workstreamStore.basis("i")).toBe("k2");
-    expect(
-      workstreamStore.applyAnalysis("i", answer(b.id), "composer", null),
-    ).toBe(false);
-    expect(
-      workstreamStore.applyAnalysis("i", answer(b.id, true), "automatic", "k3"),
-    ).toBe(true);
+    expect(workstreamStore.applyAnalysis("i", answer(b.id, true), "k3")).toBe(
+      true,
+    );
     expect(workstreamStore.assignment("i")).toMatchObject({
       workstreamId: b.id,
       provenance: "automatic",
@@ -749,7 +729,6 @@ describe("WorkstreamStore", () => {
           },
           scopeShift: false,
         },
-        "automatic",
         "new-request",
       ),
     ).toBe(false);
@@ -782,19 +761,16 @@ describe("WorkstreamStore", () => {
         "INSERT INTO ws_thread_workstream(thread_id, workstream_id, source) VALUES (?, ?, 'inherited')",
       ).run(id, product.id);
     // A sibling or the same workstream is no narrowing.
-    expect(
-      workstreamStore.applyAnalysis("i", answer(other.id), "automatic", "k1"),
-    ).toBe(false);
-    expect(
-      workstreamStore.applyAnalysis("i", answer(product.id), "automatic", "k2"),
-    ).toBe(false);
-    // An existing descendant narrows it, and the start call never does.
-    expect(
-      workstreamStore.applyAnalysis("i", answer(feature.id), "composer", null),
-    ).toBe(false);
-    expect(
-      workstreamStore.applyAnalysis("i", answer(feature.id), "automatic", "k3"),
-    ).toBe(true);
+    expect(workstreamStore.applyAnalysis("i", answer(other.id), "k1")).toBe(
+      false,
+    );
+    expect(workstreamStore.applyAnalysis("i", answer(product.id), "k2")).toBe(
+      false,
+    );
+    // An existing descendant narrows an inherited workstream.
+    expect(workstreamStore.applyAnalysis("i", answer(feature.id), "k3")).toBe(
+      true,
+    );
     expect(workstreamStore.assignment("i")).toMatchObject({
       workstreamId: feature.id,
       provenance: "automatic",
@@ -804,7 +780,6 @@ describe("WorkstreamStore", () => {
       workstreamStore.applyAnalysis(
         "j",
         answer(null, { name: "CLI commands", parentId: product.id }),
-        "automatic",
         "k4",
       ),
     ).toBe(false);
@@ -869,7 +844,7 @@ describe("WorkstreamStore", () => {
     expect(workstreamStore.prune().map((t) => t.name)).toEqual(["Used"]);
   });
 
-  it("places a composer child proposal in its thread-holding parent without queuing a split request", () => {
+  it("places a child proposal in its thread-holding parent and queues a split request", () => {
     const { workstreamStore } = store();
     const guide = workstreamStore.create("Harbor Guide", "Documentation book");
     workstreamStore.assign("existing", guide.id, { provenance: "automatic" });
@@ -885,27 +860,13 @@ describe("WorkstreamStore", () => {
     };
 
     expect(
-      workstreamStore.applyAnalysis("draft-thread", proposal, "composer", null),
-    ).toBe(true);
-    expect(workstreamStore.assignment("draft-thread")).toMatchObject({
-      workstreamId: guide.id,
-      provenance: "composer",
-    });
-    expect(workstreamStore.workstreams(guide.id)).toBe(0);
-    expect(workstreamStore.divisionRequests()).toEqual({});
-
-    expect(
-      workstreamStore.applyAnalysis(
-        "draft-thread",
-        proposal,
-        "automatic",
-        "start-basis",
-      ),
+      workstreamStore.applyAnalysis("draft-thread", proposal, "start-basis"),
     ).toBe(true);
     expect(workstreamStore.assignment("draft-thread")).toMatchObject({
       workstreamId: guide.id,
       provenance: "automatic",
     });
+    expect(workstreamStore.workstreams(guide.id)).toBe(0);
     expect(workstreamStore.divisionRequests()[guide.id]).toEqual({
       name: "Read Aloud",
       description: "Audio reading controls for the guide.",

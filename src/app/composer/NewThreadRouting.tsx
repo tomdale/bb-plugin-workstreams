@@ -6,7 +6,6 @@ import {
   acquireRoutingModel,
   NewWork as NewWorkModel,
   releaseRoutingModel,
-  submittedProject,
   submittedIdentity,
   type NewWorkViewState,
 } from "./new-work.ts";
@@ -14,14 +13,10 @@ import { useDebugMode } from "../debug/debug.ts";
 import { NewWorkDebug } from "./NewWorkDebug.tsx";
 import { createPortal } from "react-dom";
 import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
-import { useHostPickerRow, useHostPickerRowNote } from "./host-picker-row.ts";
+import { useHostPickerRow } from "./host-picker-row.ts";
 import { WorkstreamPicker } from "./WorkstreamPicker.tsx";
 import { takeComposerPreset } from "./preset.ts";
-import {
-  NO_PROJECT,
-  workstreamProject,
-} from "../../domain/workstreamProject.ts";
-import { ProjectDefaultOffer } from "./ProjectDefaultOffer.tsx";
+import { workstreamProject } from "../../domain/workstreamProject.ts";
 import { ComposerPullRequests } from "./ComposerPullRequests.tsx";
 import { notifyNewThreadSubmitted } from "../upNext/advanceOnSend.ts";
 
@@ -76,9 +71,38 @@ export function NewThreadRouting() {
             rpc.call("draftIdentity", { draftKey, ...report }),
         }),
     );
-    // Opened from a workstream's ＋: the thread starts in that workstream.
+    // Opened from a workstream's ＋ (sidebar, Overview, or Todo): start the
+    // thread in that workstream and seed its project once on open so it never
+    // inherits an unrelated repo from the previous New thread.
     const preset = takeComposerPreset();
-    if (preset) nativeModel.selectWorkstream(preset.target, preset.label);
+    let live = true;
+    if (preset) {
+      nativeModel.selectWorkstream(preset.target, preset.label);
+      void (async () => {
+        const [tree, projects] = await Promise.all([
+          rpc.call("tree", null),
+          sdk.projects.list({}),
+        ]);
+        if (!live || nativeModel.hasUserProjectChoice()) return;
+        const destination = preset.target.sectionId
+          ? tree.groups[preset.target.sectionId]
+          : preset.target.workstreamId;
+        if (!destination) return;
+        const available = new Set(projects.map((project) => project.id));
+        const projectId = workstreamProject(
+          destination,
+          tree.workstreams,
+          tree.unanimousProjects,
+          available,
+        );
+        const current = shownProject(nativeModel, composerRef.current);
+        if (current === projectId) return;
+        nativeModel.markPresetProject(projectId);
+        await composerRef.current.setSelection({ projectId });
+      })().catch((error) => {
+        if (live) nativeModel.reportError(error);
+      });
+    }
     nativeModel.observe(composer.text);
     nativeModel.observeSelection(composer.selection);
     setModel(nativeModel);
@@ -88,12 +112,13 @@ export function NewThreadRouting() {
       notifyNewThreadSubmitted();
     });
     return () => {
+      live = false;
       unsubscribe();
       releaseRoutingModel(draftKey, nativeModel);
       setModel((current) => (current === nativeModel ? null : current));
       setComposerRoot(null);
     };
-  }, [composer, composer.scope.kind, root, rpc]);
+  }, [composer, composer.scope.kind, root, rpc, sdk]);
 
   // Separate effects, so a kept-alive view re-reports its selection only when
   // its own selection changes, not on every keystroke.
@@ -108,93 +133,11 @@ export function NewThreadRouting() {
     model?.subscribeView ?? emptySubscribe,
     model?.viewSnapshot ?? emptySnapshot,
   );
-  const workstreamId =
-    state.identity?.workstreamId ?? state.identity?.proposal?.parentId;
-  const sectionId = state.identity?.sectionId;
-  useEffect(() => {
-    // A workstream supplies a default only until you choose a project yourself.
-    if (!model || (!workstreamId && !sectionId) || state.projectOverride)
-      return;
-    // Sending waits from the lookup on, so a draft sent meanwhile starts in
-    // the workstream's project.
-    const move = model.beginProjectMove();
-    let live = true;
-    let applying = false;
-    void (async () => {
-      try {
-        const tree = await rpc.call("tree", null);
-        // A workstream always has a project; with none, it is No project.
-        const destination = sectionId ? tree.groups[sectionId] : workstreamId;
-        if (!destination || !live) return;
-        const projectId = workstreamProject(destination, tree.workstreams);
-        const projects = await sdk.projects.list({});
-        if (
-          !live ||
-          (projectId !== NO_PROJECT &&
-            !projects.some((project) => project.id === projectId))
-        )
-          return;
-        const current = shownProject(model, composerRef.current);
-        // The project may have been chosen while the default was loading, or
-        // another view of this draft may be applying the same default.
-        if (
-          current === projectId ||
-          model.snapshot().projectOverride ||
-          model.movingProject(projectId)
-        )
-          return;
-        model.supplyProject(projectId);
-        move.target(projectId);
-        applying = true;
-        await composer.setSelection({ projectId });
-      } finally {
-        move.end();
-      }
-    })().catch((error) => {
-      if (live) model.reportError(error);
-    });
-    return () => {
-      live = false;
-      // A switch already requested runs on; the composer reports its landing.
-      if (!applying) move.end();
-    };
-  }, [
-    composer,
-    model,
-    rpc,
-    sdk,
-    workstreamId,
-    sectionId,
-    state.identity,
-    state.projectOverride,
-  ]);
-
-  useEffect(() => {
-    if (!model) return;
-    const settle = () => {
-      // A workstream default requested before you chose a project can land
-      // after your choice; your project wins.
-      const restore = model.takeRestore();
-      if (restore) {
-        const move = model.beginProjectMove();
-        move.target(restore);
-        void composerRef.current
-          .setSelection({ projectId: restore })
-          .catch((error: unknown) => model.reportError(error))
-          .finally(move.end);
-        return;
-      }
-      // A send held while the project moved goes out once it lands.
-      if (model.takeSubmitRequest()) void send(model, composerRef.current);
-    };
-    settle();
-    return model.subscribe(settle);
-  }, [model]);
 
   useEffect(() => {
     // The host composer submits through BB's own thread creation; the
-    // destination the pickers show — picked or automatic — travels as submit
-    // metadata the server's dispatch hook moves the thread by.
+    // destination the picker shows — picked, inherited, or settled preview —
+    // travels as submit metadata the server's dispatch hook files the thread by.
     if (!model) return;
     const primary = root?.closest<HTMLElement>(
       '[data-app-composer-role="primary"]',
@@ -206,24 +149,14 @@ export function NewThreadRouting() {
     const submit = (event: Event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (model.movingProject()) model.requestSubmit();
-      else void send(model, composerRef.current);
-    };
-    // BB's Enter sends without a form event. While the project is about to
-    // move, hold that Enter and send once it lands.
-    const keydown = (event: KeyboardEvent) => {
-      if (!model.movingProject() || !sendsDraft(event)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      model.requestSubmit();
+      void send(model, composerRef.current);
     };
     form.addEventListener("submit", submit, true);
-    form.addEventListener("keydown", keydown, true);
     return () => {
       form.removeEventListener("submit", submit, true);
-      form.removeEventListener("keydown", keydown, true);
     };
   }, [model, root]);
+
   // The picker row sits below the prompt box, outside this banner, so on a
   // wide screen the field is portaled into it. A phone's row is full with BB's
   // own project, environment and branch chips, so there the field takes a line
@@ -231,8 +164,6 @@ export function NewThreadRouting() {
   // announced but not drawn; the chip's ✦ pulses while it classifies.
   const compact = useIsCompactViewport();
   const pickerRow = useHostPickerRow(model && !compact ? composerRoot : null);
-  // The project note sits under BB's picker row, which names the project.
-  const noteSlot = useHostPickerRowNote(model ? composerRoot : null);
   const picker = model ? (
     <>
       <WorkstreamPicker newWork={model} />
@@ -246,15 +177,6 @@ export function NewThreadRouting() {
         {state.classifying ? "Organizing…" : ""}
       </span>
     </>
-  ) : null;
-  const offer = model ? (
-    <ProjectDefaultOffer
-      newWork={model}
-      projectId={
-        composer.selection?.projectId ??
-        (composer.scope.kind === "new-thread" ? composer.scope.projectId : null)
-      }
-    />
   ) : null;
   return checkedRoot && !model ? null : (
     <div ref={setRoot}>
@@ -274,7 +196,6 @@ export function NewThreadRouting() {
             </div>
           )}
           <ComposerPullRequests pullRequests={state.pullRequests} />
-          {noteSlot ? createPortal(offer, noteSlot) : offer}
           {state.error ? (
             <p key={state.errors} role="alert" className="ws-composer-error">
               {state.error}
@@ -300,38 +221,22 @@ function shownProject(
   );
 }
 
-/** Sends the draft with the workstream and project the composer shows. */
+/** Sends the draft with the workstream the composer shows. */
 async function send(
   model: NewWorkModel,
   composer: ReturnType<typeof useComposer>,
 ) {
   try {
     const identity = submittedIdentity(model.snapshot());
-    const projectChoice = submittedProject(model.snapshot());
     await composer.submit({
       experimental_data: {
         draftKey: composer.key,
-        ...(projectChoice ? { projectChoice } : {}),
         ...(identity ? { identity } : {}),
       },
     });
   } catch (error) {
     model.reportError(error);
   }
-}
-
-/**
- * Whether a key sends the draft in BB's New thread composer: Enter, or
- * Mod+Enter, outside an input method's composition. Shift+Enter is a newline.
- */
-function sendsDraft(event: KeyboardEvent): boolean {
-  return (
-    event.key === "Enter" &&
-    !event.shiftKey &&
-    !event.altKey &&
-    !event.isComposing &&
-    event.keyCode !== 229
-  );
 }
 
 /** New work's Debug section, mounted only once the banner is active. */
@@ -348,7 +253,6 @@ const EMPTY_STATE: NewWorkViewState = {
   identity: null,
   decision: null,
   pullRequests: [],
-  projectOverride: false,
   classifying: false,
   error: null,
   errors: 0,

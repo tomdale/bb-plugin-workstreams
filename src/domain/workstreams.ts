@@ -11,20 +11,18 @@ export type Workstream = {
   /** Whether the user created this workstream or Workstreams discovered it. */
   origin?: "user" | "discovered";
   projectId?: string | null;
-  projectSource?: "manual" | "learned" | "disabled" | null;
+  projectSource?: "manual" | "disabled" | null;
   projectRevision?: number;
 };
 
 /**
  * Where a thread's workstream came from, in priority order: a workstream you set, one
- * inherited from the thread or workstream the thread was started from, one
- * chosen automatically from its requests (a thread's start or a turn's end),
- * and one a composer preview showed for earlier text of the draft. A later
+ * inherited from the thread or workstream the thread was started from, and one
+ * chosen automatically from its requests (a thread's start or a turn's end). A later
  * source never replaces an earlier one, except that an automatic choice
- * replaces an inherited workstream when the scope shifts.
+ * replaces an inherited workstream when the scope shifts or narrows it.
  */
-export type AssignmentProvenance =
-  "manual" | "inherited" | "automatic" | "composer";
+export type AssignmentProvenance = "manual" | "inherited" | "automatic";
 
 type AssignmentStatus = "assigned" | "none";
 
@@ -49,6 +47,11 @@ export type WorkstreamState = {
   categories?: { [workstreamId: string]: CategoryGeneration };
   /** Persistent colors for workstreams that have been assigned a color. */
   colors?: Record<string, WorkstreamColor>;
+  /**
+   * For each workstream or group whose open top-level threads all share one
+   * project, that project ID.
+   */
+  unanimousProjects?: Record<string, string>;
 };
 
 type DraftAncestor = {

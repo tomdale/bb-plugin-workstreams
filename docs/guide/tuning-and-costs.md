@@ -9,14 +9,13 @@ inspect model decisions.
 
 Open **Settings → Workstreams → Models** to choose which model handles each job:
 
-| Model slot                             | Default                                  | What it does                                                                                                                                                             |
-| -------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Name and organize as you write**     | `google/gemini-3.1-flash-lite` (`none`)  | Predicts a draft's workstream in the composer after a `250 ms` pause. Needs a fast, inexpensive model.                                                                   |
-| **Name and organize new threads**      | `openai/gpt-6.2-sol` (`none`)            | Titles a new thread, picks its workstream on send, routes group-header drops, previews automatic moves, and runs fast category-fit checks.                               |
-| **Update threads after each turn**     | `openai/gpt-6.2-sol` (`none`)            | Settles a thread's title, goal, and context digest when a turn ends, provides fallback status when an agent omits a recap, and detects scope shifts.                     |
-| **Arrange categories**                 | `anthropic/claude-sonnet-5.5` (`medium`) | Creates and rearranges categories inside workstreams holding `6+` visible threads.                                                                                       |
-| **Suggest changes**                    | `openai/gpt-6.2-sol` (`medium`)          | Generates organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review.                                                               |
-| **Enhanced responses** _(under Recap)_ | `Off`, `openai/gpt-6-luna`               | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs. |
+| Model slot                             | Default                                  | What it does                                                                                                                                                                           |
+| -------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Name and organize new threads**      | `openai/gpt-6.2-sol` (`none`)            | Previews a draft's workstream after a pause, titles new threads and picks their workstream on send, routes group-header drops, previews automatic moves, and runs category-fit checks. |
+| **Update threads after each turn**     | `openai/gpt-6.2-sol` (`none`)            | Settles a thread's title, goal, and context digest when a turn ends, provides fallback status when an agent omits a recap, and detects scope shifts.                                   |
+| **Arrange categories**                 | `anthropic/claude-sonnet-5.5` (`medium`) | Creates and rearranges categories inside workstreams holding `6+` visible threads.                                                                                                     |
+| **Suggest changes**                    | `openai/gpt-6.2-sol` (`medium`)          | Generates organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review.                                                                             |
+| **Enhanced responses** _(under Recap)_ | `Off`, `openai/gpt-6-luna`               | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.               |
 
 ### AI Gateway models vs. BB provider worker models
 
@@ -142,10 +141,10 @@ strangely, misses an enhanced response, or behaves unexpectedly:
    re-run that stored prompt against your current model and compare results
    without mutating thread state.
 3. **Debug in a new thread (beaker button):** Almost every AI-generated result
-   (a suggestion, composer preview, thread analysis, project association,
-   Activity entry, or trace) shows a small beaker icon while Debug UI is on.
-   Click it to add an optional question and spawn a thread in your **Debug
-   threads project** preloaded with the exact result and underlying traces.
+   (a suggestion, composer preview, thread analysis, Activity entry, or trace)
+   shows a small beaker icon while Debug UI is on. Click it to add an optional
+   question and spawn a thread in your **Debug threads project** preloaded with
+   the exact result and underlying traces.
 4. **Report bugs with Feedback composer (`Cmd+Alt+B` / `Ctrl+Alt+B`):** Click
    **Feedback** in any thread's header to capture a bug report or question,
    optionally click **Clip window** to drag-select a screenshot of BB, and

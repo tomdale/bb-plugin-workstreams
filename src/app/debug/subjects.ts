@@ -11,7 +11,6 @@ import { changeLines } from "../../domain/suggestion-change.ts";
 import type { TraceSummary } from "../../domain/trace.ts";
 import type { WorkstreamAssignment } from "../../domain/workstreams.ts";
 import type { Preview } from "../../server/preview.ts";
-import type { ProjectSuggestion } from "../../server/projectAssociations.ts";
 import type { SuggestionsStateWire } from "../../server/contract.ts";
 import type { ActivityEntry } from "../page/activityLoader.ts";
 
@@ -20,8 +19,7 @@ type Suggestion = SuggestionsStateWire["suggestions"][number];
 const PROVENANCE: Record<string, string> = {
   manual: "set by the user",
   inherited: "inherited from where the thread started",
-  full: "chosen automatically from its requests",
-  quick: "shown by the composer for an earlier draft",
+  automatic: "chosen automatically from its requests",
 };
 
 const STATUS: Record<Suggestion["status"], string> = {
@@ -210,32 +208,5 @@ export function modelCallSubject(trace: TraceSummary): DebugSubject {
         : []),
     ],
     calls: { traceIds: [trace.id] },
-  };
-}
-
-/** A project association Workstreams proposed for a workstream. */
-export function projectSuggestionSubject(
-  suggestion: ProjectSuggestion,
-): DebugSubject {
-  return {
-    surface: "Project associations in Organize",
-    headline: `${suggestion.workstream}: ${suggestion.fromProject} → ${suggestion.toProject ?? "no project"}`,
-    facts: [
-      { label: "Workstream", value: suggestion.workstream },
-      {
-        label: "Change",
-        value: `${suggestion.fromProject} → ${suggestion.toProject ?? "No project"}`,
-      },
-      { label: "Reason the model gave", value: suggestion.reason },
-      {
-        label: "Supporting threads",
-        value: suggestion.threads
-          .map((thread) => `${thread.name} (${thread.id}, ${thread.project})`)
-          .join("\n"),
-      },
-      { label: "Suggestion", value: suggestion.id },
-    ],
-    // A learned association is evidence, not a model call.
-    calls: { traceIds: [] },
   };
 }

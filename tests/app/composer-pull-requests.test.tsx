@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
+import { DEBOUNCE_MS } from "../../src/app/composer/timing.ts";
 import type { Preview } from "../../src/server/preview.ts";
 import { emptyState } from "./fixtures.ts";
 
@@ -145,9 +146,17 @@ describe("composer attached pull requests", () => {
         screen.queryByRole("list", { name: "Attached pull requests" }),
       ).toBeNull();
 
-      await slot.behavior.setComposerText(
-        `compare ${pr42} ${pr99} ${pr7} ${pr8}`,
-      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        await slot.behavior.setComposerText(
+          `compare ${pr42} ${pr99} ${pr7} ${pr8}`,
+        );
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
 
       const list = await screen.findByRole("list", {
         name: "Attached pull requests",

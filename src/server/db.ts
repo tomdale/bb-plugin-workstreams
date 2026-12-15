@@ -1045,6 +1045,16 @@ export const MIGRATIONS = [
   // Whether expiring without matching archives the thread once no active watch
   // remains (src/server/prWatch).
   "ALTER TABLE ws_pr_watch ADD COLUMN archive_on_timeout INTEGER NOT NULL DEFAULT 0",
+  // Retire automatic workstream project learning and provisional composer
+  // provenance; explicit manual/disabled project defaults remain.
+  "DROP TABLE IF EXISTS ws_project_draft",
+  "DROP TABLE IF EXISTS ws_project_thread",
+  "DROP TABLE IF EXISTS ws_project_listing",
+  "DROP TABLE IF EXISTS ws_project_suggestion",
+  "DELETE FROM ws_meta WHERE key IN ('project-learning-since', 'project-learning-swept-at')",
+  "UPDATE ws_workstream SET project_id = NULL, project_source = NULL WHERE project_source = 'learned'",
+  "UPDATE ws_thread_workstream SET source = 'automatic' WHERE source = 'composer'",
+  "DELETE FROM ws_journal WHERE action = 'project-learned'",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

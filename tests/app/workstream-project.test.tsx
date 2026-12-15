@@ -12,34 +12,38 @@ it.each([
   {
     initial: null,
     source: null,
+    unanimous: {},
     option: "Example project",
     expected: "project",
     automatic: false,
   },
   {
     initial: "project",
-    source: "manual",
+    source: "manual" as const,
+    unanimous: {},
     option: "No project",
     expected: null,
     automatic: false,
   },
   {
     initial: null,
-    source: "disabled",
+    source: "disabled" as const,
+    unanimous: {},
     option: "Automatic · No project",
     expected: null,
     automatic: true,
   },
   {
-    initial: "project",
-    source: "learned",
-    option: "Example project",
-    expected: "project",
-    automatic: false,
+    initial: null,
+    source: "disabled" as const,
+    unanimous: { workstream: "project" },
+    option: "Automatic · Example project",
+    expected: null,
+    automatic: true,
   },
 ])(
-  "saves a workstream's project as $expected from its editor",
-  async ({ initial, source, option, expected, automatic }) => {
+  "saves a workstream's project as $expected from its editor ($option)",
+  async ({ initial, source, unanimous, option, expected, automatic }) => {
     const call = vi.fn(async () => ({}));
     const workstream = {
       id: "workstream",
@@ -55,7 +59,13 @@ it.each([
       {
         query: "Example",
         ws: {
-          server: { tree: { workstreams: [workstream], assignments: {} } },
+          server: {
+            tree: {
+              workstreams: [workstream],
+              assignments: {},
+              unanimousProjects: unanimous,
+            },
+          },
           projection: { rowOf: new Map() },
           projects: [{ id: "project", name: "Example project" }],
           rpc: { call },

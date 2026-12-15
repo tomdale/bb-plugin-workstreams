@@ -60,6 +60,10 @@ it("installs with current storage and no retired state or banner tables", async 
     expect(names).not.toContain("ws_archive_dismissed");
     expect(names).toContain("ws_agent_recap");
     expect(names).toContain("ws_journal");
+    expect(names).not.toContain("ws_project_draft");
+    expect(names).not.toContain("ws_project_thread");
+    expect(names).not.toContain("ws_project_listing");
+    expect(names).not.toContain("ws_project_suggestion");
   } finally {
     await host.harness.lifecycle.dispose();
   }
@@ -416,6 +420,66 @@ it("retires the metadata undo steps and the proposal log entries", async () => {
         .prepare("SELECT key FROM ws_meta WHERE key LIKE 'restore-section:%'")
         .get(),
     ).toBeUndefined();
+  } finally {
+    await host.harness.lifecycle.dispose();
+  }
+});
+
+it("retires project learning tables, learned defaults, and composer provenance while keeping manual defaults", async () => {
+  const host = createTestPluginHost({
+    pluginId: "project-learning-retirement",
+  });
+  try {
+    const migrate = host.bb.storage.migrate.bind(host.bb.storage);
+    const spy = vi
+      .spyOn(host.bb.storage, "migrate")
+      .mockImplementation((db, migrations) => {
+        const boundary = migrations.indexOf(
+          "DROP TABLE IF EXISTS ws_project_draft",
+        );
+        expect(boundary).toBeGreaterThan(0);
+        return migrate(db, migrations.slice(0, boundary));
+      });
+    const db = openDatabase(host.bb);
+    db.prepare(
+      "INSERT INTO ws_workstream (id, name, description, parent_id, aliases, origin, project_id, project_source) VALUES (?, ?, '', NULL, '[]', 'user', ?, ?)",
+    ).run("ws_manual", "Manual", "proj_m", "manual");
+    db.prepare(
+      "INSERT INTO ws_workstream (id, name, description, parent_id, aliases, origin, project_id, project_source) VALUES (?, ?, '', NULL, '[]', 'user', ?, ?)",
+    ).run("ws_learned", "Learned", "proj_l", "learned");
+    db.prepare(
+      "INSERT INTO ws_workstream (id, name, description, parent_id, aliases, origin, project_id, project_source) VALUES (?, ?, '', NULL, '[]', 'user', ?, ?)",
+    ).run("ws_disabled", "Disabled", null, "disabled");
+    db.prepare(
+      "INSERT INTO ws_thread_workstream (thread_id, workstream_id, evidence, source) VALUES ('t1', 'ws_manual', NULL, 'composer')",
+    ).run();
+    db.prepare(
+      `INSERT INTO ws_journal (id, at, action, source, status, rationale, subject, undo, detail) VALUES ('j1', 1, 'project-learned', 'workstreams', 'applied', 'Learned', '{"threads":[],"workstreams":[]}', NULL, NULL)`,
+    ).run();
+    spy.mockRestore();
+    openDatabase(host.bb);
+    expect(
+      db
+        .prepare(
+          "SELECT id, project_id, project_source FROM ws_workstream ORDER BY id",
+        )
+        .all(),
+    ).toEqual([
+      { id: "ws_disabled", project_id: null, project_source: "disabled" },
+      { id: "ws_learned", project_id: null, project_source: null },
+      { id: "ws_manual", project_id: "proj_m", project_source: "manual" },
+    ]);
+    expect(
+      db
+        .prepare(
+          "SELECT source FROM ws_thread_workstream WHERE thread_id = 't1'",
+        )
+        .get(),
+    ).toEqual({ source: "automatic" });
+    expect(
+      db.prepare("SELECT id FROM ws_journal WHERE id = 'j1'").get(),
+    ).toBeUndefined();
+    expect(() => db.prepare("SELECT * FROM ws_project_thread").all()).toThrow();
   } finally {
     await host.harness.lifecycle.dispose();
   }

@@ -28,8 +28,7 @@ import { isSubstantiveRequest } from "./requests.ts";
 import { withoutSubagentDeliveries } from "./requestProvenance.ts";
 import { Suggestions } from "./suggestions.ts";
 import { linkSuggestionTraces } from "./suggestionTrace.ts";
-import { ProjectAssociations } from "./projectAssociations.ts";
-import type { ProjectChoice } from "../domain/projectChoice.ts";
+import { unanimousThreadProjects } from "../domain/workstreamProject.ts";
 import { Repair } from "./reclassification.ts";
 import { sectionMembers } from "./cleanup.ts";
 import { ComposerPreview, type Preview } from "./preview.ts";
@@ -52,7 +51,7 @@ import {
 import { assignmentEvidence, threadEvidence } from "./evidence.ts";
 import type { CommitMetadata } from "../domain/commit.ts";
 import { parseGitHubCommitUrl } from "../domain/commitHash.ts";
-import { rpcContract, projectChoiceSchema } from "./contract.ts";
+import { rpcContract } from "./contract.ts";
 import { hostContract } from "./inference/contract.ts";
 import { openDatabase } from "./db.ts";
 import { Journal } from "./journal.ts";
@@ -460,11 +459,20 @@ export default async function plugin(bb: BbPluginApi) {
     },
   };
   const workstreamColors = new WorkstreamColors(db);
+  const unanimousProjectsOf = (workstreams: readonly Workstream[]) =>
+    unanimousThreadProjects(
+      workstreams,
+      buildForest(service.threads()).threads.map(({ thread }) => ({
+        workstreamId: workstreamStore.assignment(thread.id).workstreamId,
+        projectId: thread.projectId ?? null,
+      })),
+    );
   const treeWithColors = () => {
     const tree = workstreamStore.state();
     return {
       ...tree,
       colors: workstreamColors.snapshot(tree.workstreams, tree.groups),
+      unanimousProjects: unanimousProjectsOf(tree.workstreams),
     };
   };
   const workstreamMigration = new WorkstreamMigration({
@@ -472,26 +480,6 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamStore,
     journal,
   });
-  const projectAssociations = new ProjectAssociations({
-    db,
-    sdk: () => bb.sdk,
-    workstreamStore,
-    journal,
-    exclusive: (task) => service.exclusive(task),
-    // Workstreams' projects, and the project suggestions views list.
-    onChange: () => {
-      notify({ slices: ["tree", "suggestions"] });
-      triggerOrganizer(50);
-    },
-  });
-  bb.onDispose(() => projectAssociations.dispose());
-  const learnProjects = () => {
-    void projectAssociations
-      .reconcile()
-      .catch((error: unknown) =>
-        bb.log.warn(`Learning project associations failed: ${String(error)}`),
-      );
-  };
   const projectName = async (projectId: string): Promise<string | null> =>
     (await bb.sdk.projects.list()).find((p) => p.id === projectId)?.name ??
     null;
@@ -667,18 +655,12 @@ export default async function plugin(bb: BbPluginApi) {
   const applyWorkstream = (
     threadId: string,
     answer: Parameters<WorkstreamStore["applyAnalysis"]>[1],
-    kind: "automatic" | "composer",
     basis: string | null,
     traceId: string | null,
   ) => {
     try {
       const revision = workstreamStore.revision();
-      const changed = workstreamStore.applyAnalysis(
-        threadId,
-        answer,
-        kind,
-        basis,
-      );
+      const changed = workstreamStore.applyAnalysis(threadId, answer, basis);
       inference.annotate(traceId, {
         workstream: changed
           ? "applied"
@@ -790,7 +772,7 @@ export default async function plugin(bb: BbPluginApi) {
       assignment: (threadId) => workstreamStore.assignment(threadId),
       project: projectName,
       apply: (threadId, answer, basis, traceId) =>
-        applyWorkstream(threadId, answer, "automatic", basis, traceId),
+        applyWorkstream(threadId, answer, basis, traceId),
     },
     workstreamChoice,
     listing: listingOf,
@@ -836,7 +818,7 @@ export default async function plugin(bb: BbPluginApi) {
       workstreamStore.assignment(threadId).provenance !== "manual" &&
       !workstreamStore.basis(threadId),
     applyWorkstream: (threadId, answer, basis, traceId) =>
-      applyWorkstream(threadId, answer, "automatic", basis, traceId),
+      applyWorkstream(threadId, answer, basis, traceId),
     githubContext: (request, thread, signal) =>
       fetchThreadGitHubContext(request, thread, signal),
     linkedPullRequests: (threadId) =>
@@ -1787,7 +1769,6 @@ export default async function plugin(bb: BbPluginApi) {
         );
       if (rebuild) suggestions.check();
       else suggestions.checkIfChanged();
-      learnProjects();
     },
   });
   organizer = organizerInstance;
@@ -1867,7 +1848,9 @@ export default async function plugin(bb: BbPluginApi) {
     workstreamChoice,
     inference,
     githubContext,
-    model: async () => currentPrefs().analysis.composerModel,
+    knownPullRequests: () =>
+      (pullRequests?.list() ?? []).map(toKnownPullRequest),
+    model: async () => currentPrefs().analysis.newThreadModel,
   });
   // The workstream the New thread composer showed, for threads a plain Enter
   // creates without the composer's submit data.
@@ -1875,20 +1858,17 @@ export default async function plugin(bb: BbPluginApi) {
   const journaledStarts = new Set<string>();
   /**
    * Gives a composed thread the workstream its composer showed: one you picked,
-   * or the workstream whose ＋ opened the composer. A workstream the
-   * composer's preview guessed holds the thread until the start call, on the
-   * new-thread model, settles it: the preview runs on a faster model that
-   * answers while you type.
+   * the workstream whose ＋ opened the composer, or a settled preview answer
+   * from the unified start model. Returns the title applied from a settled
+   * preview, if any, so `ThreadStart` skips running a duplicate start call.
    */
-  const fileComposedIdentity = (
+  const fileComposedIdentity = async (
     thread: OpeningThread,
     identity: ComposedIdentity,
-  ): void => {
-    if (!identity) return;
+    request: string,
+  ): Promise<string | null> => {
+    if (!identity) return null;
     const threadId = thread.id;
-    // The composer's workstream holds the thread in whatever project it
-    // starts in: the composer moves to a workstream's project unless you chose
-    // the project yourself.
     if (identity.provenance === "inherited") {
       const workstreamId = identity.sectionId
         ? workstreamStore.sectionBindings().get(identity.sectionId)
@@ -1901,7 +1881,7 @@ export default async function plugin(bb: BbPluginApi) {
         triggerOrganizer(10);
       } else if (workstreamId)
         workstreamChoice.hintStart(threadId, workstreamId, "workstream");
-      return;
+      return null;
     }
     if (identity.provenance === "manual") {
       const workstream = identity.proposal
@@ -1913,7 +1893,7 @@ export default async function plugin(bb: BbPluginApi) {
       // group, leaves the thread to the workstream choice rather than failing.
       if (identity.workstreamId && !workstream) {
         bb.log.warn(`Composed thread ${threadId} names an unknown workstream.`);
-        return;
+        return null;
       }
       try {
         workstreamStore.assign(threadId, workstream?.id ?? null, {
@@ -1923,13 +1903,45 @@ export default async function plugin(bb: BbPluginApi) {
         bb.log.warn(`Composed thread ${threadId}: ${String(error)}`);
         if (workstream)
           workstreamChoice.hintStart(threadId, workstream.id, "picked");
-        return;
+        return null;
       }
       notify({ slices: ["tree"], threadIds: [threadId] });
       triggerOrganizer(10);
-      return;
+      return null;
     }
-    if (identity.provenance !== "automatic") return;
+    if (identity.provenance !== "automatic") return null;
+    const traceId = identity.traceId ?? null;
+    if (traceId) inference.link(traceId, { kind: "thread", ref: threadId });
+    if (identity.settled) {
+      const project = await projectName(thread.projectId);
+      const basis = workstreamBasis({ requests: [request], project });
+      applyWorkstream(
+        threadId,
+        {
+          workstreamId: identity.workstreamId ?? null,
+          proposed: identity.proposal ?? null,
+        },
+        basis,
+        traceId,
+      );
+      if (identity.trackPullRequests && identity.trackPullRequests.length > 0)
+        linkNamedPullRequests(threadId, identity.trackPullRequests, "prompt");
+      if (
+        identity.title &&
+        currentPrefs().threads.autoTitle &&
+        thread.title === null
+      ) {
+        await applyTitle(
+          threadId,
+          identity.title,
+          thread.latestAttentionAt ?? thread.updatedAt,
+          traceId,
+          "opening",
+        );
+        return identity.title;
+      }
+      return null;
+    }
     if (identity.workstreamId || identity.proposal)
       applyWorkstream(
         threadId,
@@ -1937,10 +1949,10 @@ export default async function plugin(bb: BbPluginApi) {
           workstreamId: identity.workstreamId ?? null,
           proposed: identity.proposal ?? null,
         },
-        "composer",
         null,
-        null,
+        traceId,
       );
+    return null;
   };
   /** The thread a new top-level thread was started from, when it was. */
   const startedFrom = (ctx: {
@@ -2004,7 +2016,6 @@ export default async function plugin(bb: BbPluginApi) {
     const data = ours
       ? (ctx.experimental_submission!.data as {
           identity?: ComposedIdentity;
-          projectChoice?: unknown;
           draftKey?: unknown;
         } | null)
       : null;
@@ -2015,24 +2026,12 @@ export default async function plugin(bb: BbPluginApi) {
       ctx.senderThreadId === null &&
       !ctx.parentThreadId;
     let identity: ComposedIdentity | undefined;
-    let projectChoice: ProjectChoice | null | undefined;
     if (ours) {
       drafts.consume(ctx.input.text);
       identity = data?.identity;
-      const parsed = projectChoiceSchema.safeParse(data?.projectChoice);
-      if (parsed.success)
-        projectChoice =
-          typeof data?.draftKey === "string" && data.draftKey.length <= 500
-            ? projectAssociations.draftChoice(data.draftKey, parsed.data)
-            : parsed.data;
     } else if (composed) {
-      const draft = drafts.claim(
-        ctx.thread.id,
-        ctx.input.text,
-        ctx.thread.projectId,
-      );
+      const draft = drafts.claim(ctx.thread.id, ctx.input.text);
       identity = draft?.identity;
-      projectChoice = draft?.projectChoice;
     }
     // Passes re-run on drains, restarts and retries; journal a start once.
     const journal = composed && !journaledStarts.has(ctx.thread.id);
@@ -2042,44 +2041,44 @@ export default async function plugin(bb: BbPluginApi) {
         journaledStarts.delete(journaledStarts.values().next().value!);
     }
     const from = ctx.parentThreadId ? null : startedFrom(ctx);
-    const independentThread =
-      !ctx.parentThreadId &&
-      !from &&
-      ctx.initiator === "user" &&
-      ctx.senderThreadId === null;
-    projectAssociations.recordChoice(
-      ctx.thread,
-      projectChoice ??
-        (independentThread && ctx.origin === "cli"
-          ? { projectId: ctx.thread.projectId, source: "independent" }
-          : null),
-      independentThread,
-    );
     setTimeout(() => {
-      try {
-        if (journal)
-          service.recordCreated(ctx.thread.id, null, "you", {
-            title: ctx.thread.title || "New thread",
-            rationale: "Started from New thread",
-          });
-        else service.seeThread(ctx.thread.id, null, ctx.parentThreadId ?? null);
-        // Hidden threads (workflow and subagent workers) are never listed,
-        // so they get no workstream and cost no model call.
-        if (!ctx.parentThreadId && ctx.thread.visibility !== "hidden") {
-          if (from && workstreamStore.inherit(ctx.thread.id, from))
-            notify({ slices: ["tree"], threadIds: [ctx.thread.id] });
-          else if (from) {
-            const source = workstreamStore.assignment(from).workstreamId;
-            if (source)
-              workstreamChoice.hintStart(ctx.thread.id, source, "thread");
+      void (async () => {
+        try {
+          if (journal)
+            service.recordCreated(ctx.thread.id, null, "you", {
+              title: ctx.thread.title || "New thread",
+              rationale: "Started from New thread",
+            });
+          else
+            service.seeThread(ctx.thread.id, null, ctx.parentThreadId ?? null);
+          let appliedTitle: string | null = null;
+          // Hidden threads (workflow and subagent workers) are never listed,
+          // so they get no workstream and cost no model call.
+          if (!ctx.parentThreadId && ctx.thread.visibility !== "hidden") {
+            if (from && workstreamStore.inherit(ctx.thread.id, from))
+              notify({ slices: ["tree"], threadIds: [ctx.thread.id] });
+            else if (from) {
+              const source = workstreamStore.assignment(from).workstreamId;
+              if (source)
+                workstreamChoice.hintStart(ctx.thread.id, source, "thread");
+            }
+            if (identity)
+              appliedTitle = await fileComposedIdentity(
+                ctx.thread,
+                identity,
+                ctx.input.text,
+              );
           }
-          if (identity) fileComposedIdentity(ctx.thread, identity);
+          const startCtx =
+            appliedTitle && ctx.thread.title === null
+              ? { ...ctx, thread: { ...ctx.thread, title: appliedTitle } }
+              : ctx;
+          void starts.onFirstRequest(startCtx);
+          triggerOrganizer(10);
+        } catch (error: unknown) {
+          bb.log.warn(`Filing a new thread failed: ${String(error)}`);
         }
-        void starts.onFirstRequest(ctx);
-        triggerOrganizer(10);
-      } catch (error: unknown) {
-        bb.log.warn(`Filing a new thread failed: ${String(error)}`);
-      }
+      })();
     }, 0);
     return { action: "proceed" };
   });
@@ -2100,8 +2099,6 @@ export default async function plugin(bb: BbPluginApi) {
             reconciledAt: reconcileStarted,
           });
           void sweepSnoozes();
-          projectAssociations.observeActive(service.threads());
-          learnProjects();
           triggerOrganizer(50, since);
         })
         .catch((error: unknown) =>
@@ -2221,7 +2218,6 @@ export default async function plugin(bb: BbPluginApi) {
     triageSessions.deleteByThread(thread.id);
     service.forget(thread.id);
     workstreamStore.forget(thread.id);
-    projectAssociations.forget(thread.id);
     presenter.forget(thread.id);
   });
   bb.events.on("thread.failed", ({ thread }) => {
@@ -2379,6 +2375,7 @@ export default async function plugin(bb: BbPluginApi) {
           colors: workstreamColors.snapshot(workstreams, groups),
           layout: organizerInstance.layout(),
           categories: categories.generations(),
+          unanimousProjects: unanimousProjectsOf(workstreams),
         },
       };
     },
@@ -2602,15 +2599,13 @@ export default async function plugin(bb: BbPluginApi) {
     previewCancel: async ({ draftKey }) => ({
       canceled: cancelPreview(draftKey),
     }),
-    draftIdentity: async ({ draftKey, text, identity, projectChoice }) => {
-      const choice = projectAssociations.draftChoice(draftKey, projectChoice);
-      const started = drafts.report(draftKey, text, identity, choice);
+    draftIdentity: async ({ draftKey, text, identity }) => {
+      const started = drafts.report(draftKey, text, identity);
       if (!started) return { filed: false };
       try {
         const thread = await bb.sdk.threads.get({ threadId: started.threadId });
-        projectAssociations.recordChoice(thread, choice);
-        learnProjects();
-        if (!thread.parentThreadId) fileComposedIdentity(thread, identity);
+        if (!thread.parentThreadId)
+          await fileComposedIdentity(thread, identity, text);
         triggerOrganizer(10);
       } catch (error: unknown) {
         bb.log.warn(`Filing a composed thread failed: ${String(error)}`);
@@ -2902,13 +2897,6 @@ export default async function plugin(bb: BbPluginApi) {
         notify();
         return { workstream };
       }),
-    projectSuggestions: async () => ({
-      suggestions: projectAssociations.state(),
-    }),
-    projectSuggestionDecide: ({ id, decision }) =>
-      userFacing(async () => ({
-        entry: await projectAssociations.decide(id, decision),
-      })),
     workstreamUpdate: ({
       workstreamId,
       description,
@@ -2917,19 +2905,17 @@ export default async function plugin(bb: BbPluginApi) {
       projectAutomatic,
     }) =>
       userFacing(async () => {
-        const projects = projectId ? await bb.sdk.projects.list({}) : undefined;
-        if (projectId && !projects!.some((project) => project.id === projectId))
-          throw new Error("Choose an existing BB project.");
-        const workstream = projectAssociations.updateMetadata(
-          workstreamId,
-          {
-            description,
-            aliases,
-            projectId,
-            projectAutomatic,
-          },
-          projects,
-        );
+        if (projectId) {
+          const projects = await bb.sdk.projects.list({});
+          if (!projects.some((project) => project.id === projectId))
+            throw new Error("Choose an existing BB project.");
+        }
+        const workstream = workstreamStore.updateMetadata(workstreamId, {
+          description,
+          aliases,
+          projectId,
+          projectAutomatic,
+        });
         organizerInstance.trigger();
         notify();
         return { workstream };

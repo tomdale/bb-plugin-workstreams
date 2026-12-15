@@ -46,7 +46,6 @@ import { ThreadWorkstream } from "../../thread/ThreadWorkstream.tsx";
 import { Repair } from "../RepairPreview.tsx";
 import type { useWorkstreams } from "../../useWorkstreams.ts";
 import { WorkstreamTree } from "./WorkstreamTree.tsx";
-import { ProjectSuggestions } from "./ProjectSuggestions.tsx";
 import { DebugThreadButton } from "../../debug/DebugThreadButton.tsx";
 import { suggestionSubject } from "../../debug/subjects.ts";
 
@@ -403,7 +402,6 @@ export function OrganizeTab({ ws, query }: { ws: Workstreams; query: string }) {
           ) : null}
         </div>
       ) : null}
-      <ProjectSuggestions ws={ws} />
       <WorkstreamTree ws={ws} query={query} />
       <p className="mt-7 text-[11px] text-muted-foreground/70 max-md:pointer-coarse:hidden">
         <KeyChip inline>j</KeyChip> <KeyChip inline>k</KeyChip> move ·{" "}

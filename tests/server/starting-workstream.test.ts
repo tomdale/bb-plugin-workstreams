@@ -163,7 +163,7 @@ describe("a new thread's first workstream", () => {
     expect(w.threads.get("t1")?.title).toBe("Tab handling");
   });
 
-  it("chooses the workstream by the composer's preview until the start call answers", async () => {
+  it("reuses a settled composer preview on send without running a duplicate start call", async () => {
     const { w, workstreamStore, docs, dispatch, settle } = await setup();
     await w.harness.behavior.callRpc("draftIdentity", {
       draftKey: "d1",
@@ -172,20 +172,18 @@ describe("a new thread's first workstream", () => {
         workstreamId: docs.id,
         proposal: null,
         provenance: "automatic",
+        settled: true,
+        title: "Writing docs",
       },
     });
     await dispatch("t1", "Write the docs");
     await settle();
-    // The start call asks title and workstream; here the workstream part fails,
-    // so the preview's workstream stands. The provisional composer preview must
-    // not be fed back into the start call as <current_workstream>.
-    expect(startCalls(w)).toHaveLength(1);
-    expect(startCalls(w)[0]!.prompt).toContain("<workstream_tree>");
-    expect(startCalls(w)[0]!.prompt).not.toContain("<current_workstream>");
+    expect(startCalls(w)).toHaveLength(0);
     expect(workstreamStore.assignment("t1")).toMatchObject({
       workstreamId: docs.id,
-      provenance: "composer",
+      provenance: "automatic",
     });
+    expect(w.threads.get("t1")?.title).toBe("Writing docs");
   });
 
   it("is the workstream you picked, which the start call never replaces", async () => {
@@ -224,7 +222,7 @@ describe("a new thread's first workstream", () => {
     });
   });
 
-  it("keeps an automatic preview across projects", async () => {
+  it("keeps a settled automatic preview across projects", async () => {
     const { w, workstreamStore, docs, dispatch, settle } = await setup();
     workstreamStore.edit(docs.id, {
       projectId: "proj_elsewhere",
@@ -237,16 +235,18 @@ describe("a new thread's first workstream", () => {
         workstreamId: docs.id,
         proposal: null,
         provenance: "automatic",
+        settled: true,
+        title: "Handling parser tabs",
       },
     });
     await dispatch("t1", "Make the parser handle tabs");
     await settle();
     expect(workstreamStore.assignment("t1")).toMatchObject({
       workstreamId: docs.id,
-      provenance: "composer",
+      provenance: "automatic",
     });
     expect(w.threads.get("t1")?.projectId).toBe("proj_1");
-    expect(startCalls(w)).toHaveLength(1);
+    expect(startCalls(w)).toHaveLength(0);
   });
 
   it("is the workstream whose ＋ opened the composer", async () => {
@@ -347,9 +347,9 @@ describe("the composer's preview", () => {
       proposal: { name: "Reservations" },
     });
     expect(workstreamStore.list()).toEqual([]);
-    // The preview answers on the fast composer model, not the new-thread one.
+    // The preview uses the unified new-thread model.
     expect(world.completions.at(-1)).toMatchObject({
-      model: DEFAULT_MODELS.composer.model,
+      model: DEFAULT_MODELS.newThread.model,
     });
   });
 

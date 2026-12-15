@@ -1,7 +1,7 @@
 /**
  * The New thread composer's state for one draft: the workstream the field
- * shows, the start call's preview of the draft's title and workstream while
- * you type, and whose choice the composer's project is.
+ * shows and the unified start call's preview of the draft's title and
+ * workstream while you type.
  *
  * The model lives as long as its draft, not its banner. BB remounts the
  * banner whenever the composer's project changes, and the same model serves
@@ -13,7 +13,6 @@ import {
   extractGitHubUrls,
   type PreviewPullRequest,
 } from "../../domain/githubContext.ts";
-import type { ProjectChoice } from "../../domain/projectChoice.ts";
 import type { Preview } from "../../server/preview.ts";
 import type { ComposedIdentity } from "../../server/composed-drafts.ts";
 import type { DraftWorkstreamProposal } from "../../domain/workstreams.ts";
@@ -46,11 +45,6 @@ type NewWorkEvent = {
 };
 
 const EVENT_LIMIT = 100;
-/**
- * How long sending waits for a workstream default that never lands, such as
- * a project switch BB abandoned.
- */
-const PROJECT_MOVE_TIMEOUT_MS = 5_000;
 /** How long a draft no banner shows keeps its model. */
 const IDLE_MODEL_MS = 60 * 60_000;
 
@@ -58,17 +52,14 @@ export type NewWorkState = {
   text: string;
   identity: IdentityChoice;
   selection: ComposerSelection | null;
-  suppliedProjectId?: string | null;
-  /**
-   * You chose the composer's project yourself. Workstream defaults leave it
-   * alone, including when you pick another workstream. With a workstream you
-   * picked, the composer offers to save your project as its default.
-   */
-  projectOverride?: boolean;
-  /** The project you chose, which a late workstream default never replaces. */
+  /** The project the user explicitly chose for this draft, if any. */
   userProjectId?: string | null;
   /** The start call's latest preview of the draft. */
   decision: Preview | null;
+  /** The draft text `decision` answered for. */
+  decisionText: string | null;
+  /** The `pickedProjectId` `decision` answered for. */
+  decisionProjectId: string | null;
   /** Fetched pull requests whose URLs are still in the current draft. */
   pullRequests: readonly PreviewPullRequest[];
   classifying: boolean;
@@ -79,13 +70,7 @@ export type NewWorkState = {
 
 export type NewWorkViewState = Pick<
   NewWorkState,
-  | "identity"
-  | "decision"
-  | "pullRequests"
-  | "projectOverride"
-  | "classifying"
-  | "error"
-  | "errors"
+  "identity" | "decision" | "pullRequests" | "classifying" | "error" | "errors"
 >;
 
 const EMPTY_PULL_REQUESTS: readonly PreviewPullRequest[] = [];
@@ -128,35 +113,53 @@ function activePullRequests(
   return samePullRequests(next, previous) ? previous : next;
 }
 
-/** What the server moves the thread by: the workstream the field shows. */
+/**
+ * What the server files the new thread by: a workstream you picked or opened
+ * from ＋, or a settled start-model preview for the exact current draft.
+ */
 export function submittedIdentity(
-  state: Pick<NewWorkState, "identity">,
+  state: Pick<
+    NewWorkState,
+    | "text"
+    | "identity"
+    | "decision"
+    | "decisionText"
+    | "decisionProjectId"
+    | "userProjectId"
+  >,
 ): ComposedIdentity {
   const identity = state.identity;
-  if (!identity) return null;
+  if (identity && identity.provenance !== "automatic") {
+    return {
+      workstreamId: identity.workstreamId,
+      proposal: identity.proposal,
+      provenance: identity.provenance,
+      ...(identity.sectionId ? { sectionId: identity.sectionId } : {}),
+    };
+  }
+  const pickedProjectId = state.userProjectId ?? null;
+  const settled =
+    state.decision !== null &&
+    state.text.length > 0 &&
+    state.decisionText === state.text &&
+    state.decisionProjectId === pickedProjectId;
+  if (!settled) return null;
   return {
-    workstreamId: identity.workstreamId,
-    proposal: identity.proposal,
-    provenance: identity.provenance,
-    ...(identity.sectionId ? { sectionId: identity.sectionId } : {}),
+    workstreamId: identity?.workstreamId ?? null,
+    proposal: identity?.proposal ?? null,
+    provenance: "automatic",
+    settled: true,
+    title: state.decision!.title ?? null,
+    traceId: state.decision!.traceId ?? null,
+    ...(state.decision!.trackPullRequests?.length
+      ? { trackPullRequests: [...state.decision!.trackPullRequests] }
+      : {}),
   };
-}
-
-export function submittedProject(state: NewWorkState): ProjectChoice | null {
-  const projectId = state.selection?.projectId;
-  return projectId
-    ? {
-        projectId,
-        source:
-          projectId === state.suppliedProjectId ? "workstreams" : "independent",
-      }
-    : null;
 }
 
 export type NewWorkIdentityReport = {
   text: string;
   identity: ComposedIdentity;
-  projectChoice: ProjectChoice | null;
 };
 
 export type NewWorkDeps = {
@@ -231,16 +234,23 @@ const routingModels = new Map<
   { model: NewWork; refs: number; idle: ReturnType<typeof setTimeout> | null }
 >();
 
+function sameStringList(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined,
+): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  return (
+    listA.length === listB.length &&
+    listA.every((value, index) => value === listB[index])
+  );
+}
+
 function reportsEqual(
   a: NewWorkIdentityReport,
   b: NewWorkIdentityReport,
 ): boolean {
-  if (
-    a.text !== b.text ||
-    a.projectChoice?.projectId !== b.projectChoice?.projectId ||
-    a.projectChoice?.source !== b.projectChoice?.source
-  )
-    return false;
+  if (a.text !== b.text) return false;
   const identityA = a.identity;
   const identityB = b.identity;
   if (identityA === null || identityB === null) return identityA === identityB;
@@ -248,6 +258,10 @@ function reportsEqual(
     (identityA.workstreamId ?? null) === (identityB.workstreamId ?? null) &&
     identityA.provenance === identityB.provenance &&
     (identityA.sectionId ?? null) === (identityB.sectionId ?? null) &&
+    Boolean(identityA.settled) === Boolean(identityB.settled) &&
+    (identityA.title ?? null) === (identityB.title ?? null) &&
+    (identityA.traceId ?? null) === (identityB.traceId ?? null) &&
+    sameStringList(identityA.trackPullRequests, identityB.trackPullRequests) &&
     proposalsEqual(identityA.proposal, identityB.proposal)
   );
 }
@@ -327,20 +341,16 @@ export class NewWork {
    */
   private shownProjectId: string | null = null;
   /**
+   * Project applied once by a sidebar/overview/todo workstream ＋ preset so
+   * landing it does not count as an explicit user project override.
+   */
+  private presetProjectId: string | null = null;
+  /**
    * Every selection already observed. A kept-alive view can report an older
    * selection after a newer one; BB replaces the object on every change, so a
    * seen object is stale.
    */
   private seenSelections = new WeakSet<ComposerSelection>();
-  /**
-   * Pending work that will change the composer's project, by the project it
-   * moves to once known: a workstream default being looked up or applied, or
-   * your project being restored. Sending waits for it.
-   */
-  private moves = new Map<symbol, string | null>();
-  private submitRequested = false;
-  /** Your project, to restore after a workstream default landed over it. */
-  private restore: string | null = null;
   /** BB sent the draft; the next empty draft starts over. */
   private submitted = false;
   /** A preview was cut off while no banner showed the draft. */
@@ -348,16 +358,16 @@ export class NewWork {
 
   constructor(
     private deps: NewWorkDeps,
-    choice?: Pick<
-      NewWorkState,
-      "identity" | "decision" | "suppliedProjectId" | "projectOverride"
-    >,
+    choice?: Pick<NewWorkState, "identity" | "decision">,
   ) {
     this.state = {
       text: "",
       identity: null,
       selection: null,
+      userProjectId: null,
       decision: null,
+      decisionText: null,
+      decisionProjectId: null,
       pullRequests: EMPTY_PULL_REQUESTS,
       classifying: false,
       error: null,
@@ -390,15 +400,10 @@ export class NewWork {
       identity: this.state.identity,
       decision: this.state.decision,
       pullRequests: this.state.pullRequests,
-      projectOverride: this.state.projectOverride,
       classifying: this.state.classifying,
       error: this.state.error,
       errors: this.state.errors,
     };
-  }
-
-  private changed() {
-    this.listeners.forEach((listener) => listener());
   }
 
   private set(patch: Partial<NewWorkState>) {
@@ -407,7 +412,6 @@ export class NewWork {
       this.viewState.identity !== this.state.identity ||
       this.viewState.decision !== this.state.decision ||
       this.viewState.pullRequests !== this.state.pullRequests ||
-      this.viewState.projectOverride !== this.state.projectOverride ||
       this.viewState.classifying !== this.state.classifying ||
       this.viewState.error !== this.state.error ||
       this.viewState.errors !== this.state.errors;
@@ -476,18 +480,14 @@ export class NewWork {
         ? {}
         : {
             decision: null,
+            decisionText: null,
+            decisionProjectId: null,
             identity:
               sent || this.state.identity?.provenance === "automatic"
                 ? null
                 : this.state.identity,
           }),
-      ...(sent
-        ? {
-            projectOverride: false,
-            userProjectId: null,
-            suppliedProjectId: null,
-          }
-        : {}),
+      ...(sent ? { userProjectId: null } : {}),
     });
     this.schedule();
   }
@@ -499,9 +499,17 @@ export class NewWork {
 
   private forgetSentDraft() {
     this.submitted = false;
-    this.submitRequested = false;
-    this.restore = null;
-    this.moves.clear();
+    this.presetProjectId = null;
+  }
+
+  /** Marks a one-shot project seeded by opening the composer from a workstream's ＋. */
+  markPresetProject(projectId: string) {
+    this.presetProjectId = projectId;
+  }
+
+  /** True once the user explicitly changed the composer's project during this draft. */
+  hasUserProjectChoice(): boolean {
+    return Boolean(this.state.userProjectId);
   }
 
   observeSelection(selection: ComposerSelection | null) {
@@ -512,98 +520,20 @@ export class NewWork {
     const previous = this.shownProjectId;
     const changed = !!projectId && projectId !== previous;
     if (projectId) this.shownProjectId = projectId;
-    // A workstream default or a restored choice landing ends its move.
-    let landed = false;
-    if (changed)
-      for (const [move, target] of this.moves)
-        if (target === projectId) {
-          this.moves.delete(move);
-          landed = true;
-        }
-    // Any other change after the project resolved is yours.
-    const yours =
-      changed &&
-      !!previous &&
-      !landed &&
-      projectId !== this.state.suppliedProjectId;
-    // A default requested before you chose a project can land after.
-    const { projectOverride, userProjectId } = this.state;
-    if (
-      changed &&
-      !yours &&
-      projectOverride &&
-      userProjectId &&
-      projectId !== userProjectId
-    )
-      this.restore = userProjectId;
+    const fromPreset = changed && projectId === this.presetProjectId;
+    if (fromPreset) this.presetProjectId = null;
+    const yours = changed && !!previous && !fromPreset;
     this.set({
       selection,
-      ...(yours
-        ? {
-            projectOverride: true,
-            userProjectId: projectId,
-            suppliedProjectId: null,
-          }
-        : {}),
+      ...(yours ? { userProjectId: projectId } : {}),
     });
-    // The preview reads only a project you chose, so picking one asks again.
-    if (yours) this.schedule();
-  }
-
-  /**
-   * Starts work that may change the composer's project. Sending waits until
-   * `end`, or until the composer shows the project passed to `target`.
-   */
-  beginProjectMove(): {
-    target(projectId: string): void;
-    end(): void;
-  } {
-    const move = Symbol("project move");
-    this.moves.set(move, null);
-    const end = () => {
-      if (this.moves.delete(move)) this.changed();
-    };
-    setTimeout(end, PROJECT_MOVE_TIMEOUT_MS);
-    return {
-      target: (projectId) => {
-        if (this.moves.has(move)) this.moves.set(move, projectId);
-      },
-      end,
-    };
-  }
-
-  /** Whether pending work will change the composer's project. */
-  movingProject(to?: string): boolean {
-    if (to === undefined) return this.moves.size > 0;
-    return [...this.moves.values()].includes(to);
-  }
-
-  /** Asks the next banner free of project moves to send the draft. */
-  requestSubmit() {
-    this.submitRequested = true;
-    this.changed();
-  }
-
-  /**
-   * Claims the project to restore once no project move is pending: yours,
-   * after a workstream default landed over it.
-   */
-  takeRestore(): string | null {
-    if (!this.restore || this.moves.size > 0) return null;
-    const projectId = this.restore;
-    this.restore = null;
-    return projectId === this.shownProjectId ? null : projectId;
-  }
-
-  /** Claims a requested send once no project move is pending. */
-  takeSubmitRequest(): boolean {
-    if (!this.submitRequested || this.moves.size > 0) return false;
-    this.submitRequested = false;
-    return true;
-  }
-
-  supplyProject(projectId: string) {
-    this.set({ suppliedProjectId: projectId });
+    // The preview reads only a project you chose, so picking one asks again
+    // while the workstream is still automatic.
+    if (
+      yours &&
+      (!this.state.identity || this.state.identity.provenance === "automatic")
+    )
+      this.schedule();
   }
 
   selectIdentity(
@@ -667,19 +597,26 @@ export class NewWork {
       from: this.state.identity,
       to: "automatic",
     })("ok");
+    const pickedProjectId = this.state.userProjectId ?? null;
+    const matchingDecision =
+      this.state.decision &&
+      this.state.decisionText === this.state.text &&
+      this.state.decisionProjectId === pickedProjectId
+        ? this.state.decision
+        : null;
     let identity: IdentityChoice = null;
-    if (this.state.decision?.workstreamId) {
+    if (matchingDecision?.workstreamId) {
       identity = {
-        workstreamId: this.state.decision.workstreamId,
+        workstreamId: matchingDecision.workstreamId,
         proposal: null,
-        label: this.state.decision.subject ?? this.state.decision.workstreamId,
+        label: matchingDecision.subject ?? matchingDecision.workstreamId,
         provenance: "automatic",
       };
-    } else if (this.state.decision?.proposal) {
+    } else if (matchingDecision?.proposal) {
       identity = {
         workstreamId: null,
-        proposal: this.state.decision.proposal,
-        label: this.state.decision.subject ?? this.state.decision.proposal.name,
+        proposal: matchingDecision.proposal,
+        label: matchingDecision.subject ?? matchingDecision.proposal.name,
         provenance: "automatic",
       };
     }
@@ -687,6 +624,7 @@ export class NewWork {
       identity,
       error: null,
     });
+    if (this.state.text && !matchingDecision) this.schedule();
   }
 
   reportError(error: unknown) {
@@ -712,7 +650,6 @@ export class NewWork {
     this.flushPendingIdentityReport();
     this.reportingDisposed = true;
     this.invalidate();
-    this.moves.clear();
   }
 
   private queueIdentityReport() {
@@ -720,7 +657,6 @@ export class NewWork {
     const report = {
       text: this.state.text,
       identity: submittedIdentity(this.state),
-      projectChoice: submittedProject(this.state),
     };
     if (this.pendingReport && reportsEqual(this.pendingReport, report)) return;
     if (this.lastReport && reportsEqual(this.lastReport, report)) {
@@ -775,9 +711,7 @@ export class NewWork {
     this.pending = true;
     this.set({ classifying: true });
     const prompt = this.state.text;
-    const pickedProjectId = this.state.projectOverride
-      ? (this.state.userProjectId ?? null)
-      : null;
+    const pickedProjectId = this.state.userProjectId ?? null;
     const finish = this.begin("classify", { prompt, pickedProjectId });
     try {
       const decision = await this.deps.route(prompt, pickedProjectId);
@@ -817,7 +751,13 @@ export class NewWork {
         decision.pullRequests,
         this.state.pullRequests,
       );
-      this.set({ decision, pullRequests, identity: nextIdentity });
+      this.set({
+        decision,
+        decisionText: prompt,
+        decisionProjectId: pickedProjectId,
+        pullRequests,
+        identity: nextIdentity,
+      });
     } catch (error) {
       finish(mine === this.generation ? "failed" : "superseded", { error });
       if (mine === this.generation) {

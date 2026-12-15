@@ -41,9 +41,7 @@ export function workstreamBasis(input: {
 }
 
 const readSource = (source: string): AssignmentProvenance =>
-  source === "manual" || source === "inherited" || source === "composer"
-    ? source
-    : "automatic";
+  source === "manual" || source === "inherited" ? source : "automatic";
 
 const normalize = (value: string) => value.trim().toLowerCase();
 const cleanAliases = (aliases: readonly string[]) => [
@@ -154,9 +152,8 @@ export function snapshotWorkstreams(db: Database, at: number): string {
 
 /**
  * The workstreams and groups, manual project choices, and every thread's
- * workstream, hashed. Workstream bindings, the workstream tree revision, and
- * learned project choices are left out so automatic organization cannot
- * immediately invalidate Undo.
+ * workstream, hashed. Workstream bindings and the workstream tree revision are
+ * left out so automatic organization cannot immediately invalidate Undo.
  */
 export function workstreamsFingerprint(db: Database): string {
   return createHash("sha256")
@@ -165,7 +162,7 @@ export function workstreamsFingerprint(db: Database): string {
         (
           db.prepare("SELECT * FROM ws_workstream ORDER BY id").all() as Row[]
         ).map((row) =>
-          row.project_source === "learned" || row.project_source === null
+          row.project_source === null
             ? {
                 ...row,
                 project_id: null,
@@ -255,17 +252,6 @@ export function restoreWorkstreams(
           "SELECT project_id, project_source, project_revision FROM ws_workstream WHERE id = ?",
         )
         .get(workstream.id) as Row;
-      // Automatic project learning does not prevent undoing a workstream edit.
-      // Keep learned choices on surviving workstreams; manual changes are guarded
-      // by the fingerprint, and recreated workstreams get a fresh association epoch.
-      if (
-        live.project_source === "learned" &&
-        (workstream.project_source === null ||
-          workstream.project_source === "learned")
-      ) {
-        workstream.project_id = live.project_id;
-        workstream.project_source = live.project_source;
-      }
       if ("project_revision" in workstream)
         workstream.project_revision =
           now.has(workstream.id as string) &&
@@ -813,11 +799,10 @@ export class WorkstreamStore {
   }
 
   /**
-   * Applies an analysis's workstream under the source priority (see
-   * `AssignmentProvenance`): your workstream is never replaced, an inherited
-   * one only by an automatic choice on a scope shift or with a more specific
-   * workstream beneath it, and the composer's guess (`composer`) only fills a
-   * thread that has no workstream yet or replaces its own earlier guess. Returns whether the thread's workstream changed.
+   * Applies an automatic analysis's workstream under the source priority (see
+   * `AssignmentProvenance`): your workstream is never replaced, and an
+   * inherited one is replaced only on a scope shift or with a more specific
+   * workstream beneath it. Returns whether the thread's workstream changed.
    */
   applyAnalysis(
     threadId: string,
@@ -826,7 +811,6 @@ export class WorkstreamStore {
       proposed: DraftWorkstreamProposal | null;
       scopeShift?: boolean;
     },
-    kind: "automatic" | "composer",
     basis: string | null,
   ): boolean {
     return this.db.transaction(() => {
@@ -846,15 +830,11 @@ export class WorkstreamStore {
       if (current === "manual") return false;
       if (
         current === "inherited" &&
-        !(
-          kind === "automatic" &&
-          (answer.scopeShift ||
-            this.narrows(answer, row?.workstream_id ?? null))
-        )
+        !(answer.scopeShift || this.narrows(answer, row?.workstream_id ?? null))
       ) {
         // Settled from these requests: a later turn without a new request
         // has nothing to reconsider.
-        if (kind === "automatic" && basis && row?.evidence !== basis)
+        if (basis && row?.evidence !== basis)
           this.db
             .prepare(
               "UPDATE ws_thread_workstream SET evidence = ? WHERE thread_id = ?",
@@ -862,13 +842,11 @@ export class WorkstreamStore {
             .run(basis, topId);
         return false;
       }
-      if (kind === "composer" && current !== null && current !== "composer")
-        return false;
       const workstream = answer.workstreamId
         ? this.getById(answer.workstreamId)
         : answer.proposed
           ? this.rememberProposal(answer.proposed, {
-              recordSplitRequest: kind === "automatic",
+              recordSplitRequest: true,
             })
           : null;
       // A workstream that is unavailable or can't hold threads preserves the
@@ -880,7 +858,7 @@ export class WorkstreamStore {
           (this.workstreams(workstream.id) > 0 ||
             workstreamAncestors(workstream.id, this.list()).length > 2))
       ) {
-        if (kind === "automatic" && basis)
+        if (basis)
           this.db
             .prepare(
               `INSERT INTO ws_thread_workstream(thread_id, workstream_id, evidence, source)
@@ -897,7 +875,7 @@ export class WorkstreamStore {
         row.workstream_id === workstreamId &&
         !answer.scopeShift
       ) {
-        if (kind === "automatic" && basis && row.evidence !== basis)
+        if (basis && row.evidence !== basis)
           this.db
             .prepare(
               "UPDATE ws_thread_workstream SET evidence = ? WHERE thread_id = ?",
@@ -908,24 +886,24 @@ export class WorkstreamStore {
       if (
         row &&
         row.workstream_id === workstreamId &&
-        readSource(row.source) === kind &&
+        readSource(row.source) === "automatic" &&
         (row.evidence ?? null) === basis
       )
         return false;
       const changed =
         !row ||
         row.workstream_id !== workstreamId ||
-        readSource(row.source) !== kind;
+        readSource(row.source) !== "automatic";
       this.db
         .prepare(
           `INSERT INTO ws_thread_workstream(thread_id, workstream_id, evidence, source)
-           VALUES (?, ?, ?, ?)
+           VALUES (?, ?, ?, 'automatic')
            ON CONFLICT(thread_id) DO UPDATE SET
              workstream_id = excluded.workstream_id,
              evidence = excluded.evidence,
              source = excluded.source`,
         )
-        .run(topId, workstreamId, basis, kind);
+        .run(topId, workstreamId, basis);
       if (changed) this.bumpRevision();
       return changed;
     })();
@@ -985,8 +963,7 @@ export class WorkstreamStore {
     )
       return false;
     const current = this.assignment(threadId);
-    if (current.provenance !== null && current.provenance !== "composer")
-      return false;
+    if (current.provenance !== null) return false;
     this.assign(threadId, workstreamId, { provenance: "inherited" });
     return true;
   }

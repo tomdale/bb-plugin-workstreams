@@ -84,7 +84,7 @@ describe("client snapshot scope", () => {
       provenance: "automatic",
     });
     workstreamStore.assign("archived", workstream.id, {
-      provenance: "composer",
+      provenance: "automatic",
     });
     const all = workstreamStore.assignments();
     const visible = workstreamStore.visibleAssignments();

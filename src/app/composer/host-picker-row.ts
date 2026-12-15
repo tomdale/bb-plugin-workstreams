@@ -1,8 +1,6 @@
 /**
- * Places the New thread composer's own elements in and beside BB's picker
- * row, so they read as part of BB's composer. `useHostPickerRow` puts the
- * Workstream field in the row, before the project picker. `useHostPickerRowNote`
- * puts a line directly under the row, for notes about the pickers' values.
+ * Places the New thread composer's Workstream field in BB's picker row, before
+ * the project picker, so it reads as part of BB's composer.
  *
  * BB offers plugins no slot there. Each hook keeps one anchor element of ours
  * in place, located by BB's `data-promptbox-project-control` marker (or the
@@ -38,22 +36,8 @@ function inPickerRow(root: HTMLElement, anchor: HTMLElement): boolean {
   return true;
 }
 
-/** Right after the row, as its next sibling. */
-function underPickerRow(root: HTMLElement, anchor: HTMLElement): boolean {
-  const row = pickerGroup(root)?.parentElement;
-  if (!row) return false;
-  if (row.nextSibling !== anchor) row.after(anchor);
-  return true;
-}
-
 export function useHostPickerRow(root: HTMLElement | null): HTMLElement | null {
   return useHostAnchor(root, "data-ws-workstream-slot", inPickerRow);
-}
-
-export function useHostPickerRowNote(
-  root: HTMLElement | null,
-): HTMLElement | null {
-  return useHostAnchor(root, "data-ws-picker-note-slot", underPickerRow);
 }
 
 function useHostAnchor(

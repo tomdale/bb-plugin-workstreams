@@ -1,9 +1,26 @@
-import type { Workstream } from "./workstreams.ts";
+import { workstreamAncestors, type Workstream } from "./workstreams.ts";
 
-export function chosenProject(
+/** BB's id for "Don't work in a project". */
+export const NO_PROJECT = "proj_personal";
+
+export type OpenThreadProject = {
+  readonly workstreamId: string | null;
+  readonly projectId: string | null;
+};
+
+export type ExplicitProject =
+  | { readonly kind: "project"; readonly projectId: string }
+  | { readonly kind: "none" };
+
+/**
+ * The explicit default project on `workstreamId` or its parent group,
+ * `{ kind: "none" }` when explicitly set to No project (`disabled`), or
+ * `null` when left Automatic.
+ */
+export function explicitProject(
   workstreamId: string | null | undefined,
   workstreams: readonly Workstream[],
-): string | null {
+): ExplicitProject | null {
   const byId = new Map(
     workstreams.map((workstream) => [workstream.id, workstream]),
   );
@@ -12,40 +29,106 @@ export function chosenProject(
   while (id && !seen.has(id)) {
     seen.add(id);
     const workstream = byId.get(id);
-    if (!workstream || workstream.projectSource === "disabled") return null;
-    if (workstream.projectId) return workstream.projectId;
+    if (!workstream) return null;
+    if (workstream.projectSource === "disabled") return { kind: "none" };
+    if (workstream.projectId)
+      return { kind: "project", projectId: workstream.projectId };
     id = workstream.parentId;
   }
   return null;
 }
 
-/** BB's id for "Don't work in a project". */
-export const NO_PROJECT = "proj_personal";
+export function chosenProject(
+  workstreamId: string | null | undefined,
+  workstreams: readonly Workstream[],
+): string | null {
+  const chosen = explicitProject(workstreamId, workstreams);
+  return chosen?.kind === "project" ? chosen.projectId : null;
+}
 
 /**
- * The default project for new threads in this workstream. With none chosen
- * or learned, the default is No project.
+ * The single project shared by every open top-level thread in `workstreamId`
+ * (including descendant workstreams when `workstreamId` is a group), or null
+ * when there are no open threads or their projects disagree.
+ */
+export function unanimousThreadProject(
+  workstreamId: string | null | undefined,
+  workstreams: readonly Workstream[],
+  threads: readonly OpenThreadProject[],
+): string | null {
+  if (!workstreamId) return null;
+  let shared: string | null = null;
+  for (const thread of threads) {
+    if (!thread.workstreamId) continue;
+    let ancestors: string[];
+    try {
+      ancestors = workstreamAncestors(thread.workstreamId, workstreams);
+    } catch {
+      continue;
+    }
+    if (!ancestors.includes(workstreamId)) continue;
+    const projectId = thread.projectId || NO_PROJECT;
+    if (shared === null) shared = projectId;
+    else if (shared !== projectId) return null;
+  }
+  return shared;
+}
+
+/**
+ * Computes the unanimous open-thread project for every workstream and group
+ * that has at least one open top-level thread and full project agreement.
+ */
+export function unanimousThreadProjects(
+  workstreams: readonly Workstream[],
+  threads: readonly OpenThreadProject[],
+): Record<string, string> {
+  const seen = new Map<string, string | null>();
+  for (const thread of threads) {
+    if (!thread.workstreamId) continue;
+    let ancestors: string[];
+    try {
+      ancestors = workstreamAncestors(thread.workstreamId, workstreams);
+    } catch {
+      continue;
+    }
+    const projectId = thread.projectId || NO_PROJECT;
+    for (const id of ancestors) {
+      if (!seen.has(id)) seen.set(id, projectId);
+      else if (seen.get(id) !== projectId) seen.set(id, null);
+    }
+  }
+  const result: Record<string, string> = {};
+  for (const [id, projectId] of seen) {
+    if (projectId) result[id] = projectId;
+  }
+  return result;
+}
+
+/**
+ * The initial project when starting a new thread from `workstreamId` (sidebar
+ * +, Overview, or Todo):
+ * 1. Explicit default project on the workstream or its parent group (or No
+ *    project when explicitly disabled).
+ * 2. Otherwise, the unanimous project of open top-level threads currently in
+ *    that workstream (or group).
+ * 3. Otherwise, No project (`NO_PROJECT`).
  */
 export function workstreamProject(
   workstreamId: string | null | undefined,
   workstreams: readonly Workstream[],
+  unanimous?: Readonly<Record<string, string | undefined>>,
+  available?: ReadonlySet<string>,
 ): string {
-  return chosenProject(workstreamId, workstreams) ?? NO_PROJECT;
-}
-
-/**
- * Whether the composer's project differs from the workstream's default, so
- * the composer can offer to save it. This does not restrict the thread's
- * workstream or project.
- */
-export function workstreamProjectConflict(
-  workstreamId: string | null | undefined,
-  workstreams: readonly Workstream[],
-  threadProjectId: string | null | undefined,
-): { workstreamProjectId: string } | null {
-  if (!workstreamId || !threadProjectId) return null;
-  const workstreamProjectId = workstreamProject(workstreamId, workstreams);
-  return workstreamProjectId === threadProjectId
-    ? null
-    : { workstreamProjectId };
+  const usable = (projectId: string | null | undefined): string | null =>
+    projectId &&
+    (!available || projectId === NO_PROJECT || available.has(projectId))
+      ? projectId
+      : null;
+  const explicit = explicitProject(workstreamId, workstreams);
+  if (explicit?.kind === "none") return NO_PROJECT;
+  if (explicit?.kind === "project")
+    return usable(explicit.projectId) ?? NO_PROJECT;
+  return (
+    usable(workstreamId ? unanimous?.[workstreamId] : undefined) ?? NO_PROJECT
+  );
 }

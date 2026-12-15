@@ -65,17 +65,6 @@ export const DEFAULT_MODELS = {
     model: "openai/gpt-6.2-sol",
     reasoningLevel: "none",
   },
-  /**
-   * Guesses a draft's workstream in the composer as you type, so
-   * it must answer in about a second and cost little per call. The start
-   * call sets the title and settles the workstream after send on the
-   * new-thread model.
-   */
-  composer: {
-    kind: "gateway",
-    model: "google/gemini-3.1-flash-lite",
-    reasoningLevel: "none",
-  },
   /** Settles a thread's title, goal, status, and workstream when a turn ends. */
   turnEnd: {
     kind: "gateway",
@@ -252,8 +241,6 @@ const GROUPS = {
      * the categories fit check.
      */
     newThreadModel: [modelChoiceSchema, DEFAULT_MODELS.newThread],
-    /** Guesses a draft's workstream in the composer as you type. */
-    composerModel: [modelChoiceSchema, DEFAULT_MODELS.composer],
     /** Updates a thread's title, goal, status, and workstream when a turn ends. */
     turnEndModel: [modelChoiceSchema, DEFAULT_MODELS.turnEnd],
   },

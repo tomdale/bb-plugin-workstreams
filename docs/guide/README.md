@@ -90,9 +90,9 @@ Before diving into Chapter 1, check these defaults in **Settings →
 Workstreams**:
 
 1. **Models:** Confirm your **Analysis machine** has an AI Gateway key if you
-   keep the fast Gateway defaults (`google/gemini-3.1-flash-lite`,
-   `openai/gpt-6.2-sol`, `anthropic/claude-sonnet-5.5`), or select a connected
-   BB provider model instead.
+   keep the built-in Gateway defaults (`openai/gpt-6.2-sol`,
+   `anthropic/claude-sonnet-5.5`), or select a connected BB provider model
+   instead.
 2. **Sidebar:** Switch BB's sidebar thread list to **Workstreams**. Leave **Up
    Next**, **Recents**, **Snoozed**, **Archived**, and **Pull requests** enabled
    until you see how your daily thread volume looks.

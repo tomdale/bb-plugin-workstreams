@@ -15,6 +15,24 @@ import { fakeWorld } from "../server/fake-bb.ts";
 import { openDatabase } from "../../src/server/db.ts";
 import { WorkstreamStore } from "../../src/server/workstreams.ts";
 import { setComposerPreset } from "../../src/app/composer/preset.ts";
+import { routeDelay } from "../../src/app/composer/timing.ts";
+
+async function typeAndPreview(
+  slot: { behavior: { setComposerText: (text: string) => void } },
+  prompt: string,
+) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    act(() => {
+      slot.behavior.setComposerText(prompt);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(routeDelay(prompt));
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 let world: Awaited<ReturnType<typeof fakeWorld>> | null = null;
 beforeAll(() => {
@@ -209,11 +227,17 @@ it.each([true, false])(
       w,
     } = await mount({});
     const prompt = "Fix the parser tab handling";
-    await act(() => slot.behavior.setComposerText(prompt));
+    await typeAndPreview(slot, prompt);
     await screen.findByRole("button", { name: "Workstream: Alpha" });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Pick another project" }),
-    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Pick another project" }),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(routeDelay(prompt)));
+    } finally {
+      vi.useRealTimers();
+    }
     await waitFor(() =>
       expect(slot.inspection.composer.selection?.projectId).toBe("proj_other"),
     );
@@ -272,11 +296,11 @@ it("applies an inherited workstream when native dispatch has no submit metadata"
   });
 });
 
-it("applies an automatic workstream and title when native dispatch has no submit metadata", async () => {
+it("reuses a settled automatic preview without a duplicate start call on native dispatch", async () => {
   const { w, slot, workstreamStore, alphaWorkstream, dispatchNative } =
     await mount({});
   const prompt = "Fix the parser in Alpha so it handles tabs";
-  await act(() => slot.behavior.setComposerText(prompt));
+  await typeAndPreview(slot, prompt);
   await screen.findByRole("button", { name: "Workstream: Alpha" });
   const calls = w.completions.length;
   await dispatchNative(prompt);
@@ -289,8 +313,8 @@ it("applies an automatic workstream and title when native dispatch has no submit
   await waitFor(() =>
     expect(w.threads.get("composed")?.title).toBe("Fixing parser tabs"),
   );
-  // The start call answers again on the new-thread model after send.
-  expect(w.completions).toHaveLength(calls + 1);
+  // The unified start model already answered for this exact prompt.
+  expect(w.completions).toHaveLength(calls);
 });
 
 it("applies a manually proposed workstream without submit metadata", async () => {
@@ -347,14 +371,17 @@ it("submits classified automatic identity through host metadata and assigns on s
     title: "Fix tabs",
   });
   const prompt = "Fix the parser in Alpha so it handles tabs";
-  await act(() => slot.behavior.setComposerText(prompt));
+  await typeAndPreview(slot, prompt);
   await screen.findByRole("button", { name: "Workstream: Alpha" });
+  const calls = w.completions.length;
   fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
   await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
   expect(slot.inspection.composer.submits[0]!.experimental_data).toMatchObject({
     identity: {
       workstreamId: expect.any(String),
       provenance: "automatic",
+      settled: true,
+      title: "Fixing parser tabs",
     },
   });
   await dispatch(prompt);
@@ -364,10 +391,11 @@ it("submits classified automatic identity through host metadata and assigns on s
     status: "assigned",
     provenance: "automatic",
   });
-  // The start call titles the thread after send.
+  // The settled preview's title and workstream are reused with no duplicate start call.
   await waitFor(() =>
     expect(w.threads.get("composed")?.title).toBe("Fixing parser tabs"),
   );
+  expect(w.completions).toHaveLength(calls);
   expect(w.spawned).toEqual([]);
   expect(w.sent).toEqual([]);
 });

@@ -30,7 +30,7 @@ The organizer makes no model calls itself. After relevant facts change, it:
 5. Removes discovered workstreams and groups that have no threads, section, or
    workstreams.
 6. Notifies the category coordinator and checks whether organizing suggestions
-   or project learning are due.
+   are due.
 
 The organizer fingerprints each pass. Workstreams, groups, thread workstreams,
 and analysis can change only while a pass awaits BB, so after each awaited call
@@ -124,11 +124,11 @@ categories as **Categories updated**.
 
 A thread started from another thread inherits its workstream. A thread started
 from a workstream's ＋ inherits that workstream. A group supplies a hint for
-choosing among its workstreams rather than an inherited workstream. The
-composer's preview, asked of a fast model as you type, supplies its workstream
-with `composer` provenance until the thread's start call settles it with
-`automatic` provenance. Choosing a workstream in the composer yourself is
-manual.
+choosing among its workstreams rather than an inherited workstream. After a
+typing pause, the composer preview runs the same new-thread model as
+`ThreadStart`. When you send the previewed draft unchanged, Workstreams reuses
+that settled result directly with `automatic` provenance and skips a second
+start call. Choosing a workstream in the composer yourself is manual.
 
 A thread's workstream is a closed-set choice made in two calls that also do
 other work: a thread's start (`src/domain/start.ts`), which titles it from its
@@ -245,10 +245,9 @@ and provenance, removed paths, project associations, and blockers.
 and unchanged workstreams, groups, and thread workstreams. The transaction keeps
 each moved thread's provenance and the evidence it was chosen from, keeps
 destination IDs, saves a backup, and adds each removed full path as an alias of
-its destination. Explicit project associations on removed workstreams block
-apply; learned associations of narrower workstreams are not copied onto broader
-destinations. Native section reconciliation follows the committed changes.
-Categories of workstreams the migration doesn't touch are kept.
+its destination. Explicit project defaults on removed workstreams block apply.
+Native section reconciliation follows the committed changes. Categories of
+workstreams the migration doesn't touch are kept.
 
 A backup keeps the original workstreams, thread workstreams, section bindings,
 and layout, and `bb workstreams migration backup <backup-id>` prints it. It is
@@ -271,4 +270,5 @@ Organize page lists organizing suggestions, the threads in No workstream, and
 every workstream and group. With **Record model traces** on, `categories` and
 `category-fit` traces keep the redacted input, validated output, usage, and
 latency. Activity records automatic and observed changes. The composer preview
-asks the start call's prompt of a faster model; it is not a repair preview.
+runs the start call's prompt on the new-thread model; it is separate from a
+repair preview.

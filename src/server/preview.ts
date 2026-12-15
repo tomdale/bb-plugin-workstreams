@@ -1,10 +1,10 @@
 /**
- * The New thread composer's preview of a draft: the workstream the thread's
- * start would give it (see `domain/start.ts`), or a workstream the draft
- * mentions. It changes nothing, and it never sends the draft anywhere: the
- * composer creates the thread. Its title shows only in the composer's debug
- * disclosure. It runs on its own fast model so it can answer while you type;
- * the thread's start call asks the new-thread model again after send.
+ * The New thread composer's preview of a draft: the workstream and title the
+ * thread's start would give it (see `domain/start.ts`), or a workstream the
+ * draft mentions. It changes nothing, and it never sends the draft anywhere:
+ * the composer creates the thread. It runs on the same new-thread model as
+ * `ThreadStart`, so when the user sends the exact draft it previewed, the
+ * server reuses this result instead of running a second classification pass.
  */
 import { randomUUID } from "node:crypto";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
@@ -12,6 +12,10 @@ import {
   previewPullRequestsFromContext,
   type PreviewPullRequest,
 } from "../domain/githubContext.ts";
+import {
+  pullRequestCandidatesFromText,
+  type KnownPullRequest,
+} from "../domain/promptPullRequests.ts";
 import type { ModelChoice } from "../domain/prefs.ts";
 import {
   takesThreads,
@@ -40,6 +44,8 @@ export type Preview = {
   title?: string | null;
   /** Pull requests detected in the draft and fetched via `gh`. */
   pullRequests?: PreviewPullRequest[];
+  /** Pull request URLs the start call judged relevant to this draft's task. */
+  trackPullRequests?: string[];
   /** The debug trace of the model call behind it, if any. */
   traceId: string | null;
   /**
@@ -58,7 +64,9 @@ export class ComposerPreview {
       inference: Inference;
       /** Fetches GitHub PR/issue metadata for URLs in a draft, when `gh` is available. */
       githubContext?: Pick<GitHubContextFetcher, "fetchForText">;
-      /** The model that guesses a draft's workstream as you write. */
+      /** Tracked pull requests across Workstreams, used to resolve shorthand PR mentions. */
+      knownPullRequests?: () => readonly KnownPullRequest[];
+      /** The new-thread model shared with `ThreadStart`. */
       model: () => Promise<ModelChoice>;
     },
   ) {}
@@ -92,9 +100,10 @@ export class ComposerPreview {
           explain,
         })
       : [];
-    // The start call, not the workstream-only choice: writing a title first
-    // makes a fast model choose the workstream more accurately, so the title
-    // is asked even though the composer doesn't show it.
+    const pullRequestCandidates = pullRequestCandidatesFromText([text], {
+      githubContext,
+      knownPullRequests: this.deps.knownPullRequests?.(),
+    });
     const { value, traceId } = await this.deps.inference.run(
       "start",
       {
@@ -102,6 +111,9 @@ export class ComposerPreview {
         project,
         choice,
         ...(githubContext.length > 0 ? { githubContext } : {}),
+        ...(pullRequestCandidates.length > 0
+          ? { pullRequests: pullRequestCandidates }
+          : {}),
       },
       {
         model: await this.deps.model(),
@@ -149,6 +161,9 @@ export class ComposerPreview {
       proposal,
       title: value.title,
       ...(pullRequests.length > 0 ? { pullRequests } : {}),
+      ...(value.trackPullRequests && value.trackPullRequests.length > 0
+        ? { trackPullRequests: [...value.trackPullRequests] }
+        : {}),
       traceId,
     };
   }

@@ -69,12 +69,12 @@ function WorkstreamButton({
   const source = isFork
     ? "follows its parent thread"
     : !isAutomatic
-      ? "moved there by you"
-      : provenance === "composer"
-        ? "the composer's until the thread's start answers"
-        : provenance === "inherited"
-          ? "from where the thread started"
-          : "automatic";
+      ? label
+        ? "moved there by you"
+        : "set by you"
+      : provenance === "inherited"
+        ? "from where the thread started"
+        : "automatic";
 
   const tooltip = `Workstream: ${displayLabel} (${source})`;
   const control = (

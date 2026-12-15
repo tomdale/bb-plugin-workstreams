@@ -94,12 +94,7 @@ const analysisSchema = z.object({
   traceId: z.string().nullable().default(null),
 });
 
-const assignmentProvenanceSchema = z.enum([
-  "manual",
-  "inherited",
-  "automatic",
-  "composer",
-]);
+const assignmentProvenanceSchema = z.enum(["manual", "inherited", "automatic"]);
 const assignmentStatusSchema = z.enum(["assigned", "none"]);
 
 const workstreamAssignmentSchema = z.object({
@@ -209,31 +204,18 @@ export type RepairPreview = z.infer<typeof repairPreviewSchema>;
 
 /**
  * The workstream the New thread composer shows for a draft. `automatic` is the
- * composer preview's guess, which holds the thread until its start call
- * settles it. `inherited` is the workstream whose ＋ opened the composer.
+ * unified start-model preview's answer (reused on send when `settled` is true).
+ * `inherited` is the workstream whose ＋ opened the composer.
  */
 const draftWorkstreamSchema = z.object({
   workstreamId: z.string().min(1).nullable().optional(),
   proposal: draftWorkstreamProposalSchema.nullable().optional(),
   provenance: z.enum(["manual", "automatic", "inherited"]).optional(),
   sectionId: z.string().min(1).nullable().optional(),
-});
-
-export const projectChoiceSchema = z.object({
-  projectId: z.string().min(1),
-  source: z.enum(["independent", "workstreams"]),
-});
-
-const projectSuggestionSchema = z.object({
-  id: z.string(),
-  workstreamId: z.string(),
-  workstream: z.string(),
-  fromProject: z.string(),
-  toProject: z.string().nullable(),
-  reason: z.string(),
-  threads: z.array(
-    z.object({ id: z.string(), name: z.string(), project: z.string() }),
-  ),
+  settled: z.boolean().optional(),
+  title: z.string().nullable().optional(),
+  traceId: z.string().nullable().optional(),
+  trackPullRequests: z.array(z.string().min(1)).optional(),
 });
 
 const workstreamSchema = z.object({
@@ -244,10 +226,7 @@ const workstreamSchema = z.object({
   aliases: z.array(z.string()),
   origin: z.enum(["user", "discovered"]).optional(),
   projectId: z.string().min(1).nullable().optional(),
-  projectSource: z
-    .enum(["manual", "learned", "disabled"])
-    .nullable()
-    .optional(),
+  projectSource: z.enum(["manual", "disabled"]).nullable().optional(),
   projectRevision: z.number().int().nonnegative().optional(),
 });
 
@@ -278,6 +257,7 @@ const treeStateSchema = z.object({
       }),
     )
     .optional(),
+  unanimousProjects: z.record(z.string(), z.string()).optional(),
 });
 
 const workstreamPlaceSchema = z.array(
@@ -400,6 +380,7 @@ const previewSchema = z.object({
     .array(previewPullRequestSchema)
     .max(GITHUB_CONTEXT_MAX_URLS)
     .optional(),
+  trackPullRequests: z.array(z.string().min(1)).optional(),
   traceId: z.string().nullable(),
   explanation: z
     .object({ notes: z.array(z.string()), durationMs: z.number() })
@@ -658,7 +639,6 @@ export const rpcContract = defineRpcContract({
       draftKey: z.string().min(1).max(500),
       text: z.string().max(20_000),
       identity: draftWorkstreamSchema.nullable(),
-      projectChoice: projectChoiceSchema.nullable().optional(),
     }),
     output: z.object({ filed: z.boolean() }),
   },
@@ -923,17 +903,6 @@ export const rpcContract = defineRpcContract({
       projectAutomatic: z.boolean().optional(),
     }),
     output: z.object({ workstream: workstreamSchema }),
-  },
-  projectSuggestions: {
-    input: z.null(),
-    output: z.object({ suggestions: z.array(projectSuggestionSchema) }),
-  },
-  projectSuggestionDecide: {
-    input: z.object({
-      id: z.string().min(1),
-      decision: z.enum(["accept", "decline"]),
-    }),
-    output: z.object({ entry: entrySchema }),
   },
   workstreamMerge: {
     input: z.object({

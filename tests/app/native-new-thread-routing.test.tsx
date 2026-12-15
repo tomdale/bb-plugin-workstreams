@@ -10,21 +10,18 @@ import {
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { useComposer } from "@get-bb/plugin-sdk/app";
 import { NewThreadRouting } from "../../src/app/composer/NewThreadRouting.tsx";
+import { disposeRoutingModels } from "../../src/app/composer/new-work.ts";
 import { setComposerPreset } from "../../src/app/composer/preset.ts";
 import { routeDelay } from "../../src/app/composer/timing.ts";
 import type { Preview } from "../../src/server/preview.ts";
+import { NO_PROJECT } from "../../src/domain/workstreamProject.ts";
 import { emptyState } from "./fixtures.ts";
 
-// BB keeps one root new-thread draft across projects; the harness keys its
-// draft by scope. A test that changes the project can pin BB's key, and can
-// hold the next project switch to stand in for BB's asynchronous one.
 const draftKey = vi.hoisted(() => ({
   fixed: null as string | null,
-  holdNextSelection: null as Promise<void> | null,
 }));
 vi.mock("@get-bb/plugin-sdk/app", async (original) => {
   const sdk = await original<typeof import("@get-bb/plugin-sdk/app")>();
-  // The handle is stable, so its stand-in must be too.
   const pinned = new WeakMap<object, object>();
   return {
     ...sdk,
@@ -36,15 +33,6 @@ vi.mock("@get-bb/plugin-sdk/app", async (original) => {
         proxy = new Proxy(composer, {
           get: (target, property) => {
             if (property === "key") return draftKey.fixed;
-            if (property === "setSelection")
-              return async (
-                selection: Parameters<typeof target.setSelection>[0],
-              ) => {
-                const hold = draftKey.holdNextSelection;
-                draftKey.holdNextSelection = null;
-                if (hold) await hold;
-                return target.setSelection(selection);
-              };
             return Reflect.get(target, property, target);
           },
         });
@@ -65,8 +53,8 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  disposeRoutingModels();
   draftKey.fixed = null;
-  draftKey.holdNextSelection = null;
 });
 
 const identityDecision: Preview = {
@@ -112,9 +100,7 @@ function ComposerWithProjectPick() {
       </button>
       <button
         type="button"
-        onClick={() =>
-          void composer.setSelection({ projectId: "proj_personal" })
-        }
+        onClick={() => void composer.setSelection({ projectId: NO_PROJECT })}
       >
         Pick No project
       </button>
@@ -131,46 +117,6 @@ function ComposerWithProjectPick() {
   );
 }
 
-/** BB remounts composer banners when the project changes. */
-function RemountingComposer() {
-  const composer = useComposer();
-  const scope = composer.scope;
-  return (
-    <main data-app-composer-role="primary">
-      <NewThreadRouting
-        key={scope.kind === "new-thread" ? (scope.projectId ?? "") : ""}
-      />
-      <button
-        type="button"
-        onClick={() =>
-          void composer.setSelection({ projectId: "project-beta" })
-        }
-      >
-        Pick Beta
-      </button>
-      <form data-promptbox="" />
-    </main>
-  );
-}
-
-function ComposerWithNoProjectPick() {
-  const composer = useComposer();
-  return (
-    <main data-app-composer-role="primary">
-      <NewThreadRouting />
-      <button
-        type="button"
-        onClick={() =>
-          void composer.setSelection({ projectId: "proj_personal" })
-        }
-      >
-        Pick No project
-      </button>
-      <form data-promptbox="" />
-    </main>
-  );
-}
-
 function RootComposerWithPickerRow() {
   return (
     <main data-app-composer-role="primary">
@@ -181,31 +127,6 @@ function RootComposerWithPickerRow() {
           <div>
             <button type="button" data-promptbox-project-control="">
               Project
-            </button>
-          </div>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-function PickerRowWithProjectPick() {
-  const composer = useComposer();
-  return (
-    <main data-app-composer-role="primary">
-      <div data-promptbox-shell="">
-        <NewThreadRouting />
-        <form data-promptbox="" />
-        <div data-testid="picker-row">
-          <div>
-            <button
-              type="button"
-              data-promptbox-project-control=""
-              onClick={() =>
-                void composer.setSelection({ projectId: "project-beta" })
-              }
-            >
-              Pick Beta
             </button>
           </div>
         </div>
@@ -234,48 +155,62 @@ function DialogComposer() {
   );
 }
 
+type TestWorkstream = {
+  id: string;
+  name: string;
+  description: string;
+  parentId: string | null;
+  aliases: string[];
+  projectId?: string | null;
+  projectSource?: "manual" | "disabled" | null;
+};
+
 function mount(
   decision: Preview,
   options: {
     component?: typeof RootComposer;
-    workstreams?: {
-      id: string;
-      name: string;
-      description: string;
-      parentId: string | null;
-      aliases: string[];
-      projectId?: string | null;
-    }[];
+    workstreams?: TestWorkstream[];
+    groups?: Record<string, string>;
+    unanimousProjects?: Record<string, string>;
+    projects?: { id: string; name: string; kind: string }[];
   } = {},
 ) {
   const Component = options.component ?? RootComposer;
   const route = vi.fn(async () => decision);
   const routeCancel = vi.fn(async () => ({ canceled: true }));
   const draftIdentity = vi.fn(async () => ({ filed: false }));
-  const metadataUpdates = vi.fn(async (input: unknown) => ({
-    workstream: {
-      id: (input as { workstreamId: string }).workstreamId,
+  const projectList = vi.fn(
+    async () =>
+      options.projects ?? [
+        { id: "project-alpha", name: "Alpha", kind: "directory" },
+        { id: "project-beta", name: "Beta", kind: "directory" },
+      ],
+  );
+  const workstreams = options.workstreams ?? [
+    {
+      id: "ws_alpha",
       name: "Alpha",
-      description: "",
+      description: "Alpha product",
       parentId: null,
       aliases: [],
+      projectId: "project-beta",
+      projectSource: "manual" as const,
     },
-  }));
-  const projectList = vi.fn(async () => [
-    { id: "project-alpha", name: "Alpha", kind: "directory" },
-    { id: "project-beta", name: "Beta", kind: "directory" },
-  ]);
+  ];
+  const treePayload = {
+    workstreams,
+    groups: options.groups ?? {},
+    assignments: {},
+    revision: 1,
+    unanimousProjects: options.unanimousProjects ?? {},
+  };
 
   const slot = renderSlot(
-    {
-      component: Component,
-    },
+    { component: Component },
     {},
     {
       sdk: {
-        projects: {
-          list: projectList,
-        },
+        projects: { list: projectList },
         threads: {
           get: vi.fn(async () => ({
             id: "thread-parser",
@@ -294,53 +229,22 @@ function mount(
       rpc: {
         prefs: () => ({
           prefs: {
-            newWork: {
-              suggestions: true,
-            },
+            newWork: { organizeAsYouWrite: true },
           },
         }),
         state: () => ({
           ...emptyState(),
-          tree: {
-            workstreams: options.workstreams ?? [
-              {
-                id: "ws_alpha",
-                name: "Alpha",
-                description: "Alpha product",
-                parentId: null,
-                aliases: [],
-                projectId: "project-alpha",
-              },
-            ],
-            groups: {},
-            assignments: {},
-            revision: 1,
-          },
+          tree: treePayload,
         }),
-        tree: () => ({
-          workstreams: options.workstreams ?? [
-            {
-              id: "ws_alpha",
-              name: "Alpha",
-              description: "Alpha product",
-              parentId: null,
-              aliases: [],
-              projectId: "project-alpha",
-            },
-          ],
-          groups: {},
-          assignments: {},
-          revision: 1,
-        }),
+        tree: () => treePayload,
         preview: route,
         previewCancel: routeCancel,
         draftIdentity,
-        workstreamUpdate: metadataUpdates,
       },
     },
   );
 
-  return { slot, route, draftIdentity, projectList, metadataUpdates };
+  return { slot, route, draftIdentity, projectList };
 }
 
 async function typePrompt(
@@ -356,7 +260,7 @@ async function typePrompt(
   }
 }
 
-it("fills the field with the classified identity and submits it through host submit metadata", async () => {
+it("fills the field with the settled preview and submits it without switching projects", async () => {
   const { slot, route } = mount(identityDecision);
   await typePrompt(slot, "Fix the parser in Alpha");
   const field = await screen.findByRole("button", {
@@ -364,16 +268,21 @@ it("fills the field with the classified identity and submits it through host sub
   });
   expect(field.dataset.wsAuto).toBe("true");
   expect(route).toHaveBeenCalledTimes(1);
+  // Preview never changes BB's project selector.
+  expect(slot.inspection.composer.selection?.projectId).toBe("project-alpha");
+  expect(slot.inspection.composer.selections).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
   await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
   expect(slot.inspection.composer.submits[0]).toEqual({
     experimental_data: {
       draftKey: expect.any(String),
-      projectChoice: { projectId: "project-alpha", source: "independent" },
       identity: {
         workstreamId: "ws_alpha",
         proposal: null,
         provenance: "automatic",
+        settled: true,
+        title: "Alpha parser",
+        traceId: "trace-alpha",
       },
     },
   });
@@ -391,17 +300,17 @@ it("places the workstream picker in the host picker row", async () => {
   );
 });
 
-it("leaves a preview with no workstream out of the host submit metadata", async () => {
+it("submits a settled no-workstream preview so ThreadStart does not re-ask", async () => {
   const unsure: Preview = {
     ...identityDecision,
     id: "route-unsure",
     confidence: "low",
     subject: null,
     workstreamId: null,
-    title: null,
+    title: "Checking priorities",
   };
   const { slot, route } = mount(unsure);
-  await typePrompt(slot, "Something vague");
+  await typePrompt(slot, "Something multi-topic");
   await waitFor(() => expect(route).toHaveBeenCalledTimes(1));
   expect(
     screen.getByRole("button", { name: "Workstream: Automatic" }),
@@ -411,7 +320,14 @@ it("leaves a preview with no workstream out of the host submit metadata", async 
   expect(slot.inspection.composer.submits[0]).toEqual({
     experimental_data: {
       draftKey: expect.any(String),
-      projectChoice: { projectId: "project-alpha", source: "independent" },
+      identity: {
+        workstreamId: null,
+        proposal: null,
+        provenance: "automatic",
+        settled: true,
+        title: "Checking priorities",
+        traceId: "trace-alpha",
+      },
     },
   });
 });
@@ -429,7 +345,6 @@ it("submits a picked No workstream when selecting it", async () => {
   expect(slot.inspection.composer.submits[0]).toEqual({
     experimental_data: {
       draftKey: expect.any(String),
-      projectChoice: { projectId: "project-alpha", source: "independent" },
       identity: {
         workstreamId: null,
         proposal: null,
@@ -437,6 +352,17 @@ it("submits a picked No workstream when selecting it", async () => {
       },
     },
   });
+});
+
+it("manually selecting a workstream in the picker does not switch the composer project", async () => {
+  const { slot } = mount(identityDecision);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Workstream: Automatic" }),
+  );
+  fireEvent.click(await screen.findByRole("option", { name: /Alpha/ }));
+  await screen.findByRole("button", { name: "Workstream: Alpha" });
+  expect(slot.inspection.composer.selection?.projectId).toBe("project-alpha");
+  expect(slot.inspection.composer.selections).toEqual([]);
 });
 
 it("submits proposal identity when proposing a new workstream", async () => {
@@ -447,6 +373,7 @@ it("submits proposal identity when proposing a new workstream", async () => {
     reason: "A new effort",
     subject: "Billing",
     proposal: { name: "Billing", description: "Invoices" },
+    title: "Adding invoice billing",
   };
   const { slot } = mount(proposalDecision);
   await typePrompt(slot, "Add invoice billing");
@@ -456,11 +383,13 @@ it("submits proposal identity when proposing a new workstream", async () => {
   expect(slot.inspection.composer.submits[0]).toEqual({
     experimental_data: {
       draftKey: expect.any(String),
-      projectChoice: { projectId: "project-alpha", source: "independent" },
       identity: {
         workstreamId: null,
         proposal: { name: "Billing", description: "Invoices" },
         provenance: "automatic",
+        settled: true,
+        title: "Adding invoice billing",
+        traceId: "trace-billing",
       },
     },
   });
@@ -471,7 +400,6 @@ it("does not render routing controls or intercept submits when inside a dialog",
     component: DialogComposer,
   });
   await typePrompt(slot, "Fix the parser in Alpha");
-  expect(screen.queryByRole("button", { name: /Workstream:/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Workstream:/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
   await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
@@ -489,11 +417,13 @@ it("reports the draft's identity so a plain Enter gets its workstream", async ()
     expect(draftIdentity).toHaveBeenLastCalledWith({
       draftKey: expect.any(String),
       text: "Fix the parser in Alpha",
-      projectChoice: { projectId: "project-alpha", source: "independent" },
       identity: {
         workstreamId: "ws_alpha",
         proposal: null,
         provenance: "automatic",
+        settled: true,
+        title: "Alpha parser",
+        traceId: "trace-alpha",
       },
     }),
   );
@@ -510,71 +440,145 @@ it("reports the draft's identity so a plain Enter gets its workstream", async ()
   );
 });
 
-it("starts in the workstream whose ＋ opened it", async () => {
-  setComposerPreset({ sectionId: "section-docs" }, "Docs");
-  const { slot } = mount(identityDecision);
-  await typePrompt(slot, "Add an example");
-  const field = await screen.findByRole("button", { name: "Workstream: Docs" });
+it("seeds the project once on ＋ from explicit default, unanimous threads, or No project", async () => {
+  // 1. Explicit default project on workstream
+  setComposerPreset({ sectionId: "section-alpha" }, "Alpha");
+  const first = mount(identityDecision, {
+    groups: { "section-alpha": "ws_alpha" },
+  });
+  await waitFor(() =>
+    expect(first.slot.inspection.composer.selection?.projectId).toBe(
+      "project-beta",
+    ),
+  );
+  const field = await screen.findByRole("button", {
+    name: "Workstream: Alpha",
+  });
   expect(field.dataset.wsAuto).not.toBe("true");
+  await typePrompt(first.slot, "Add an example");
   fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
-  await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
-  expect(slot.inspection.composer.submits[0]).toEqual({
+  await waitFor(() =>
+    expect(first.slot.inspection.composer.submits).toHaveLength(1),
+  );
+  expect(first.slot.inspection.composer.submits[0]).toEqual({
     experimental_data: {
       draftKey: expect.any(String),
-      projectChoice: { projectId: "project-alpha", source: "independent" },
       identity: {
         workstreamId: null,
         proposal: null,
         provenance: "inherited",
-        sectionId: "section-docs",
+        sectionId: "section-alpha",
       },
     },
   });
-});
+  cleanup();
+  disposeRoutingModels();
 
-const projectWorkstreams = [
-  {
-    id: "ws_alpha",
-    name: "Alpha",
-    description: "",
-    parentId: null,
-    aliases: [],
-    projectId: "project-beta",
-  },
-  {
-    id: "ent_beta",
-    name: "Beta",
-    description: "",
-    parentId: null,
-    aliases: [],
-  },
-];
-
-it("uses the associated project after the start call selects a workstream", async () => {
-  const { slot, route, draftIdentity } = mount(identityDecision, {
-    workstreams: projectWorkstreams,
+  // 2. No explicit default, unanimous open threads → uses that unanimous project
+  setComposerPreset({ workstreamId: "ws_unanimous" }, "Unanimous");
+  const second = mount(identityDecision, {
+    workstreams: [
+      {
+        id: "ws_unanimous",
+        name: "Unanimous",
+        description: "",
+        parentId: null,
+        aliases: [],
+      },
+    ],
+    unanimousProjects: { ws_unanimous: "project-beta" },
   });
-  await typePrompt(slot, "Fix the parser in Alpha");
   await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("project-beta"),
+    expect(second.slot.inspection.composer.selection?.projectId).toBe(
+      "project-beta",
+    ),
   );
-  expect(slot.inspection.composer.text).toBe("Fix the parser in Alpha");
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "project-beta" },
-  ]);
-  expect(route).toHaveBeenCalledTimes(1);
+  cleanup();
+  disposeRoutingModels();
+
+  // 3. No explicit default and mixed/no open threads → falls back to No project
+  setComposerPreset({ workstreamId: "ws_mixed" }, "Mixed");
+  const third = mount(identityDecision, {
+    workstreams: [
+      {
+        id: "ws_mixed",
+        name: "Mixed",
+        description: "",
+        parentId: null,
+        aliases: [],
+      },
+    ],
+    unanimousProjects: {},
+  });
   await waitFor(() =>
-    expect(draftIdentity).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        projectChoice: { projectId: "project-beta", source: "workstreams" },
-      }),
+    expect(third.slot.inspection.composer.selection?.projectId).toBe(
+      NO_PROJECT,
+    ),
+  );
+  cleanup();
+  disposeRoutingModels();
+
+  // 4. Explicit disabled ("No project") overrides unanimous threads → No project
+  setComposerPreset({ workstreamId: "ws_disabled" }, "Disabled");
+  const fourth = mount(identityDecision, {
+    workstreams: [
+      {
+        id: "ws_disabled",
+        name: "Disabled",
+        description: "",
+        parentId: null,
+        aliases: [],
+        projectId: null,
+        projectSource: "disabled",
+      },
+    ],
+    unanimousProjects: { ws_disabled: "project-beta" },
+  });
+  await waitFor(() =>
+    expect(fourth.slot.inspection.composer.selection?.projectId).toBe(
+      NO_PROJECT,
     ),
   );
 });
 
-/** Holds the next project lookup until the returned function runs. */
-function holdProjects(projectList: ReturnType<typeof mount>["projectList"]) {
+it("falls back to No project on ＋ when an explicit project is unavailable", async () => {
+  setComposerPreset({ workstreamId: "ws_gone" }, "Gone");
+  const { slot } = mount(identityDecision, {
+    workstreams: [
+      {
+        id: "ws_gone",
+        name: "Gone",
+        description: "",
+        parentId: null,
+        aliases: [],
+        projectId: "project-deleted",
+        projectSource: "manual",
+      },
+    ],
+  });
+  await waitFor(() =>
+    expect(slot.inspection.composer.selection?.projectId).toBe(NO_PROJECT),
+  );
+});
+
+it("does not overwrite a project the user picks while ＋ lookup is in flight", async () => {
   let release!: () => void;
+  setComposerPreset({ workstreamId: "ws_alpha" }, "Alpha");
+  const { slot, projectList } = mount(identityDecision, {
+    component: ComposerWithProjectPick,
+    workstreams: [
+      {
+        id: "ws_alpha",
+        name: "Alpha",
+        description: "",
+        parentId: null,
+        aliases: [],
+        projectId: NO_PROJECT,
+        projectSource: "disabled",
+      },
+    ],
+  });
+  // Hold the first projects list call until after the user picks Beta.
   projectList.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
@@ -585,426 +589,61 @@ function holdProjects(projectList: ReturnType<typeof mount>["projectList"]) {
           ]);
       }),
   );
-  return () => release();
-}
-
-it("sends in the workstream's project when you send while it is looked up", async () => {
-  const { slot, projectList } = mount(identityDecision, {
-    workstreams: projectWorkstreams,
-  });
-  const release = holdProjects(projectList);
-  await typePrompt(slot, "Fix the parser in Alpha");
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  await waitFor(() => expect(projectList).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
-  await act(async () => {});
-  expect(slot.inspection.composer.submits).toHaveLength(0);
-  await act(async () => release());
-  await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
-  expect(slot.inspection.composer.submits[0]).toMatchObject({
-    experimental_data: {
-      projectChoice: { projectId: "project-beta", source: "workstreams" },
-      identity: { workstreamId: "ws_alpha", provenance: "automatic" },
-    },
-  });
-});
-
-it("holds Enter while the workstream's project is looked up", async () => {
-  const { slot, projectList } = mount(identityDecision, {
-    workstreams: projectWorkstreams,
-  });
-  const form = document.querySelector("form[data-promptbox]")!;
-  // With no project move pending, Enter is BB's.
-  const idle = new KeyboardEvent("keydown", {
-    key: "Enter",
-    bubbles: true,
-    cancelable: true,
-  });
-  form.dispatchEvent(idle);
-  expect(idle.defaultPrevented).toBe(false);
-  const release = holdProjects(projectList);
-  await typePrompt(slot, "Fix the parser in Alpha");
-  await waitFor(() => expect(projectList).toHaveBeenCalledOnce());
-  const enter = new KeyboardEvent("keydown", {
-    key: "Enter",
-    bubbles: true,
-    cancelable: true,
-  });
-  form.dispatchEvent(enter);
-  expect(enter.defaultPrevented).toBe(true);
-  // Shift+Enter is a newline.
-  const newline = new KeyboardEvent("keydown", {
-    key: "Enter",
-    shiftKey: true,
-    bubbles: true,
-    cancelable: true,
-  });
-  form.dispatchEvent(newline);
-  expect(newline.defaultPrevented).toBe(false);
-  await act(async () => release());
-  await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
-  expect(slot.inspection.composer.selection?.projectId).toBe("project-beta");
-});
-
-it("keeps your project when a default requested before it lands after", async () => {
-  draftKey.fixed = "root-draft";
-  let release!: () => void;
-  draftKey.holdNextSelection = new Promise((resolve) => {
-    release = resolve;
-  });
-  const { slot } = mount(identityDecision, {
-    component: ComposerWithNoProjectPick,
-    workstreams: projectWorkstreams,
-  });
-  await typePrompt(slot, "Fix the parser in Alpha");
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  // Workstreams has asked BB to switch to Alpha's default, Beta.
-  await waitFor(() => expect(draftKey.holdNextSelection).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: "Pick No project" }));
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("proj_personal"),
-  );
-  await act(async () => release());
-  await waitFor(() =>
-    expect(slot.inspection.composer.selections).toEqual([
-      { projectId: "proj_personal" },
-      { projectId: "project-beta" },
-      { projectId: "proj_personal" },
-    ]),
-  );
-  expect(slot.inspection.composer.selection?.projectId).toBe("proj_personal");
-});
-
-it("uses a manually selected workstream's project and moves to No project for an unassociated workstream", async () => {
-  const { slot } = mount(identityDecision, { workstreams: projectWorkstreams });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("project-beta"),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Workstream: Alpha" }));
-  fireEvent.click(await screen.findByText("Beta"));
-  await screen.findByRole("button", { name: "Workstream: Beta" });
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("proj_personal"),
-  );
-  expect(slot.inspection.composer.selections).toHaveLength(2);
-});
-
-it.each(["manual", "automatic"])(
-  "keeps a project picked while a %s workstream's default is loading",
-  async (provenance) => {
-    const { slot, projectList } = mount(identityDecision, {
-      component: ComposerWithProjectPick,
-      workstreams: [{ ...projectWorkstreams[0]!, projectId: "project-alpha" }],
-    });
-    let resolve!: (projects: Awaited<ReturnType<typeof projectList>>) => void;
-    projectList.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        }),
-    );
-    if (provenance === "manual") {
-      fireEvent.click(
-        await screen.findByRole("button", { name: "Workstream: Automatic" }),
-      );
-      fireEvent.click(await screen.findByText("Alpha"));
-    } else {
-      await typePrompt(slot, "Fix the parser in Alpha");
-    }
-    await waitFor(() => expect(projectList).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-    await act(async () =>
-      resolve([{ id: "project-alpha", name: "Alpha", kind: "directory" }]),
-    );
-    await screen.findByRole("button", { name: "Workstream: Alpha" });
-    expect(slot.inspection.composer.selection?.projectId).toBe("project-beta");
-    expect(slot.inspection.composer.selections).toEqual([
-      { projectId: "project-beta" },
-    ]);
-  },
-);
-
-it("keeps a manually chosen project when you first pick a workstream", async () => {
-  const { slot } = mount(identityDecision, {
-    component: ComposerWithProjectPick,
-  });
-  await screen.findByRole("button", { name: "Workstream: Automatic" });
-  fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  fireEvent.click(
-    screen.getByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  await screen.findByRole("button", { name: "Save as default project" });
-  expect(slot.inspection.composer.selection?.projectId).toBe("project-beta");
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "project-beta" },
-  ]);
-});
-
-it("uses the project of a workstream whose plus button opened the composer", async () => {
+  cleanup();
   setComposerPreset({ workstreamId: "ws_alpha" }, "Alpha");
-  const { slot } = mount(identityDecision, { workstreams: projectWorkstreams });
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("project-beta"),
-  );
-});
-
-it("does not apply a stale project's lookup after selecting another workstream", async () => {
-  const { slot, projectList } = mount(identityDecision, {
-    workstreams: [
-      projectWorkstreams[0]!,
-      { ...projectWorkstreams[1]!, projectId: "project-alpha" },
-    ],
-  });
-  let resolve!: (projects: Awaited<ReturnType<typeof projectList>>) => void;
-  projectList.mockImplementationOnce(
-    () =>
-      new Promise((done) => {
-        resolve = done;
-      }),
-  );
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await waitFor(() => expect(projectList).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: "Workstream: Alpha" }));
-  fireEvent.click(await screen.findByText("Beta"));
-  await act(async () =>
-    resolve([{ id: "project-beta", name: "Beta", kind: "directory" }]),
-  );
-  expect(slot.inspection.composer.selection?.projectId).toBe("project-alpha");
-  expect(slot.inspection.composer.selections).toEqual([]);
-});
-
-it("ignores an associated project that is no longer available", async () => {
-  const { slot } = mount(identityDecision, {
-    workstreams: [{ ...projectWorkstreams[0]!, projectId: "deleted" }],
-  });
-  await typePrompt(slot, "Fix the parser in Alpha");
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  await waitFor(() =>
-    expect(
-      slot.inspection.sdkCalls.some((call) => call.method === "projects.list"),
-    ).toBe(true),
-  );
-  expect(slot.inspection.composer.selections).toEqual([]);
-});
-
-it.each([
-  ["Pick Beta", "project-beta"],
-  ["Pick No project", "proj_personal"],
-])(
-  "preserves an explicit project through automatic routing: %s",
-  async (button, projectId) => {
-    const { slot, route } = mount(identityDecision, {
-      component: ComposerWithProjectPick,
-    });
-    await screen.findByRole("button", { name: "Workstream: Automatic" });
-    fireEvent.click(screen.getByRole("button", { name: button }));
-    await waitFor(() =>
-      expect(slot.inspection.composer.selection?.projectId).toBe(projectId),
-    );
-    await typePrompt(slot, "Fix the parser in Alpha");
-    await waitFor(() => expect(route).toHaveBeenCalledTimes(1));
-    await screen.findByRole("button", { name: "Workstream: Alpha" });
-    expect(slot.inspection.composer.selection?.projectId).toBe(projectId);
-    fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
-    await waitFor(() =>
-      expect(slot.inspection.composer.submits).toHaveLength(1),
-    );
-    expect(slot.inspection.composer.submits[0]).toMatchObject({
-      experimental_data: {
-        projectChoice: { projectId, source: "independent" },
-        identity: {
-          workstreamId: "ws_alpha",
-          provenance: "automatic",
+  const held = renderSlot(
+    { component: ComposerWithProjectPick },
+    {},
+    {
+      sdk: {
+        projects: {
+          list: () =>
+            new Promise((resolve) => {
+              release = () =>
+                resolve([
+                  { id: "project-alpha", name: "Alpha", kind: "directory" },
+                  { id: "project-beta", name: "Beta", kind: "directory" },
+                ]);
+            }),
         },
-      },
-    });
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(slot.inspection.composer.selections).toEqual([{ projectId }]);
-    expect(
-      screen.queryByRole("button", { name: "Save as default project" }),
-    ).toBeNull();
-  },
-);
-
-it("keeps a picked workstream in a project you choose for this thread only", async () => {
-  const { slot, metadataUpdates } = mount(identityDecision, {
-    component: ComposerWithProjectPick,
-  });
-  await act(() => slot.behavior.setComposerText("Port the parser to Beta"));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("project-beta"),
-  );
-  expect(
-    await screen.findByRole("button", {
-      name: "Save as default project",
-    }),
-  ).toBeTruthy();
-  // Workstreams doesn't move the thread back to Alpha's project.
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "project-beta" },
-  ]);
-  fireEvent.click(screen.getByRole("button", { name: "Host submit" }));
-  await waitFor(() => expect(slot.inspection.composer.submits).toHaveLength(1));
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(slot.inspection.composer.submits[0]).toEqual({
-    experimental_data: {
-      draftKey: expect.any(String),
-      projectChoice: { projectId: "project-beta", source: "independent" },
-      identity: {
-        workstreamId: "ws_alpha",
-        proposal: null,
-        provenance: "manual",
+        threads: { get: vi.fn() },
+      } as never,
+      composer: {
+        scope: { kind: "new-thread", projectId: "project-alpha" },
+        text: "",
+        selection: { projectId: "project-alpha" },
+      } as never,
+      rpc: {
+        prefs: () => ({ prefs: { newWork: { organizeAsYouWrite: true } } }),
+        state: () => emptyState(),
+        tree: () => ({
+          workstreams: [
+            {
+              id: "ws_alpha",
+              name: "Alpha",
+              description: "",
+              parentId: null,
+              aliases: [],
+              projectId: null,
+              projectSource: "disabled",
+            },
+          ],
+          groups: {},
+          assignments: {},
+          revision: 1,
+          unanimousProjects: {},
+        }),
+        preview: vi.fn(async () => identityDecision),
+        previewCancel: vi.fn(async () => ({ canceled: true })),
+        draftIdentity: vi.fn(async () => ({ filed: false })),
       },
     },
-  });
-  expect(metadataUpdates).not.toHaveBeenCalled();
-});
-
-it("keeps a picked workstream when you choose another project and BB remounts the composer", async () => {
-  draftKey.fixed = "root-draft";
-  const { slot } = mount(identityDecision, { component: RemountingComposer });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
   );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  await act(async () => {
-    await slot.behavior.setComposerScope({
-      kind: "new-thread",
-      projectId: "project-beta",
-    });
-  });
-  expect(
-    screen.getByRole("button", { name: "Workstream: Alpha" }),
-  ).toBeTruthy();
-  expect(slot.inspection.composer.selections).toEqual([]);
-});
-
-it("keeps an explicit project after remounting and receiving a fresh automatic workstream", async () => {
-  draftKey.fixed = "automatic-root-draft";
-  const { slot, route } = mount(identityDecision, {
-    component: RemountingComposer,
-  });
-  await typePrompt(slot, "Fix the parser in Alpha");
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
+  expect(slot).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  await act(() =>
-    slot.behavior.setComposerScope({
-      kind: "new-thread",
-      projectId: "project-beta",
-    }),
-  );
-  await typePrompt(slot, "Fix the parser tab handling in Alpha");
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  expect(route).toHaveBeenCalledTimes(2);
-  expect(slot.inspection.composer.selection?.projectId).toBe("project-beta");
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "project-beta" },
-  ]);
-});
-
-it("offers the workstream default under the picker row", async () => {
-  mount(identityDecision, { component: PickerRowWithProjectPick });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  const offer = await screen.findByRole("button", {
-    name: "Save as default project",
-  });
-  expect(screen.getByTestId("picker-row").nextElementSibling).toBe(
-    offer.closest("[data-ws-picker-note-slot]"),
-  );
-});
-
-it("changes the workstream's project to the one you chose when asked", async () => {
-  const { metadataUpdates } = mount(identityDecision, {
-    component: ComposerWithProjectPick,
-  });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  fireEvent.click(
-    await screen.findByRole("button", {
-      name: "Save as default project",
-    }),
-  );
-  await screen.findByText("Saved");
-  expect(metadataUpdates).toHaveBeenCalledWith({
-    workstreamId: "ws_alpha",
-    projectId: "project-beta",
-  });
-});
-
-it("keeps a project you chose when you pick another workstream", async () => {
-  const { slot } = mount(identityDecision, {
-    component: ComposerWithProjectPick,
-    workstreams: [
-      { ...projectWorkstreams[0]!, projectId: "project-alpha" },
-      { ...projectWorkstreams[1]!, projectId: "project-alpha" },
-    ],
-  });
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Workstream: Automatic" }),
-  );
-  fireEvent.click(await screen.findByText("Alpha"));
-  await screen.findByRole("button", { name: "Workstream: Alpha" });
-  fireEvent.click(screen.getByRole("button", { name: "Pick Beta" }));
-  await screen.findByRole("button", { name: "Save as default project" });
-  fireEvent.click(screen.getByRole("button", { name: "Workstream: Alpha" }));
-  fireEvent.click(await screen.findByText("Beta"));
-  await screen.findByRole("button", { name: "Workstream: Beta" });
-  expect(slot.inspection.composer.selection?.projectId).toBe("project-beta");
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "project-beta" },
-  ]);
-  expect(
-    await screen.findByRole("button", { name: "Save as default project" }),
-  ).toBeTruthy();
-});
-
-it("keeps an automatic workstream and uses its No project default", async () => {
-  const { slot } = mount(identityDecision, {
-    workstreams: [
-      {
-        id: "ws_alpha",
-        name: "Alpha",
-        description: "",
-        parentId: null,
-        aliases: [],
-      },
-    ],
-  });
-  await typePrompt(slot, "Fix the parser in Alpha");
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Workstream: Alpha" }),
-    ).toBeTruthy(),
+    expect(held.inspection.composer.selection?.projectId).toBe("project-beta"),
   );
-  await waitFor(() =>
-    expect(slot.inspection.composer.selection?.projectId).toBe("proj_personal"),
-  );
-  expect(slot.inspection.composer.selections).toEqual([
-    { projectId: "proj_personal" },
-  ]);
+  await act(async () => release());
+  expect(held.inspection.composer.selection?.projectId).toBe("project-beta");
 });

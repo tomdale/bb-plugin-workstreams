@@ -732,3 +732,44 @@ it("does not crash when upNextSignals arrives before analysis on an open thread"
   });
   expect(slot.getByRole("button", { name: "Signals trace" })).toBeTruthy();
 });
+
+it("labels manual No workstream as Set by you instead of Moved by you", async () => {
+  const base = stateWith("t1");
+  const slot = renderSlot(
+    { component: ThreadContextDebugSection },
+    { threadId: "t1", projectId: "proj_1", environment: null },
+    {
+      settings: {},
+      rpc: {
+        prefs: () => ({ prefs: debugPrefs(true) }),
+        state: () => ({
+          ...base,
+          tree: {
+            ...base.tree,
+            assignments: {
+              t1: {
+                threadId: "t1",
+                workstreamId: null,
+                status: "none",
+                provenance: "manual",
+                label: null,
+                ancestorIds: [],
+                evidence: null,
+                inheritedFrom: null,
+              },
+            },
+          },
+        }),
+        threadActivity: () => ({ entries: [], traces: [] }),
+      } as never,
+    },
+  );
+  await waitFor(() => {
+    const row = slot.container.querySelector(
+      '[data-ws-context-debug-entry="Workstream"]',
+    );
+    expect(row?.textContent).toContain("No workstream");
+    expect(row?.textContent).toContain("Set by you");
+    expect(row?.textContent).not.toContain("Moved by you");
+  });
+});

@@ -21,7 +21,7 @@ async function setup() {
   const workstream = workstreamStore.create("Docs", "Documentation");
   const run = vi.fn();
   const apply = vi.fn((id, answer, basis) =>
-    workstreamStore.applyAnalysis(id, answer, "automatic", basis),
+    workstreamStore.applyAnalysis(id, answer, basis),
   );
   const log = vi.fn();
   const workstreamChoice = new WorkstreamChoice({
@@ -254,7 +254,6 @@ describe("first-request start retries", () => {
     workstreamStore.applyAnalysis(
       thread.id,
       answer(workstream.id).value.workstream,
-      "automatic",
       "later",
     );
     await vi.advanceTimersByTimeAsync(1_000);

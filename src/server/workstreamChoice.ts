@@ -147,7 +147,6 @@ export class WorkstreamChoice {
     if (
       !options.force &&
       assignment.provenance !== null &&
-      assignment.provenance !== "composer" &&
       workstreamStore.basis(thread.id) === basis
     )
       return null;
@@ -168,15 +167,12 @@ export class WorkstreamChoice {
         workstreams,
         counts: this.counts(),
         hints: this.hints(thread, rawRequests, checkout),
-        // A provisional composer preview does not anchor the start call as a
-        // settled current workstream.
-        current:
-          assignment.label && assignment.provenance !== "composer"
-            ? {
-                label: assignment.label,
-                inherited: assignment.provenance === "inherited",
-              }
-            : null,
+        current: assignment.label
+          ? {
+              label: assignment.label,
+              inherited: assignment.provenance === "inherited",
+            }
+          : null,
         digest: options.digest ?? null,
       },
     };

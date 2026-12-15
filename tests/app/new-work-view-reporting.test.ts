@@ -3,7 +3,6 @@ import {
   NewWork,
   submittedIdentity,
   type NewWorkDeps,
-  type NewWorkIdentityReport,
 } from "../../src/app/composer/new-work.ts";
 import type { Preview } from "../../src/server/preview.ts";
 import { SHORT_PAUSE_MS } from "../../src/app/composer/timing.ts";
@@ -132,7 +131,6 @@ describe("NewWork canonical identity reports", () => {
     expect(reportIdentity).toHaveBeenCalledExactlyOnceWith({
       text: "",
       identity: null,
-      projectChoice: null,
     });
   });
 
@@ -153,7 +151,6 @@ describe("NewWork canonical identity reports", () => {
         proposal: null,
         provenance: "manual",
       },
-      projectChoice: { projectId: "proj_1", source: "independent" },
     });
   });
 
@@ -243,10 +240,12 @@ describe("NewWork canonical identity reports", () => {
 
   it("reports proposal, inherited section, and automatic workstream metadata exactly", async () => {
     const reportIdentity = vi.fn();
-    const { newWork } = setup(
-      { reportIdentity },
-      { identity: null, decision: preview },
-    );
+    const { newWork } = setup({
+      reportIdentity,
+      route: vi.fn(async () => preview),
+    });
+    newWork.observe("Export billing data to CSV");
+    await vi.advanceTimersByTimeAsync(SHORT_PAUSE_MS);
     await nextMicrotask();
     reportIdentity.mockClear();
 
@@ -276,65 +275,81 @@ describe("NewWork canonical identity reports", () => {
         provenance: "inherited",
         sectionId: "sec_docs",
       },
-      // The preview answered other text, so its title isn't sent.
       {
         workstreamId: null,
         proposal: automaticProposal,
         provenance: "automatic",
+        settled: true,
+        title: "Export billing data",
+        traceId: "trace_1",
       },
     ]);
   });
 
-  it("sends a preview's workstream without its title", () => {
+  it("sends a settled preview's workstream and title only when text and project still match", () => {
     const identity = {
       workstreamId: null,
       proposal: automaticProposal,
       label: "Export",
       provenance: "automatic" as const,
     };
-    // The start call titles the thread after send on the new-thread model.
-    expect(submittedIdentity({ identity })).toEqual({
+    const decision = {
+      id: "d1",
+      traceId: "tr_1",
+      confidence: "medium" as const,
+      reason: "Suggested",
+      subject: "Export",
+      proposal: automaticProposal,
+      title: "Exporting threads",
+    };
+    expect(
+      submittedIdentity({
+        text: "Export threads",
+        identity,
+        decision,
+        decisionText: "Export threads",
+        decisionProjectId: null,
+        userProjectId: null,
+      }),
+    ).toEqual({
       workstreamId: null,
       proposal: automaticProposal,
       provenance: "automatic",
+      settled: true,
+      title: "Exporting threads",
+      traceId: "tr_1",
     });
+    // Text changed since the preview settled: ThreadStart will classify fresh.
+    expect(
+      submittedIdentity({
+        text: "Export threads as JSON",
+        identity,
+        decision,
+        decisionText: "Export threads",
+        decisionProjectId: null,
+        userProjectId: null,
+      }),
+    ).toBeNull();
   });
 
-  it("dedupes selection refs and provider or model changes but reports project provenance", async () => {
+  it("dedupes selection refs and provider or model changes without reporting project choices", async () => {
     const reportIdentity = vi.fn();
     const { newWork } = setup({ reportIdentity });
     await nextMicrotask();
     reportIdentity.mockClear();
 
     newWork.observeSelection({ providerId: "openai", model: "gpt-1" });
-    await nextMicrotask();
-    expect(reportIdentity).not.toHaveBeenCalled();
-
-    newWork.supplyProject("proj_1");
     newWork.observeSelection({
       projectId: "proj_1",
       providerId: "openai",
       model: "gpt-1",
     });
-    await nextMicrotask();
     newWork.observeSelection({
       projectId: "proj_1",
       providerId: "anthropic",
       model: "claude-1",
     });
     await nextMicrotask();
-
-    expect(reportIdentity).toHaveBeenCalledTimes(1);
-    expect(reportIdentity.mock.lastCall?.[0].projectChoice).toEqual({
-      projectId: "proj_1",
-      source: "workstreams",
-    });
-
-    newWork.observeSelection({ projectId: "proj_2" });
-    await nextMicrotask();
-    expect(reportIdentity).toHaveBeenCalledTimes(2);
-    expect(reportIdentity.mock.lastCall?.[0]).toMatchObject({
-      projectChoice: { projectId: "proj_2", source: "independent" },
-    } satisfies Partial<NewWorkIdentityReport>);
+    expect(reportIdentity).not.toHaveBeenCalled();
   });
 });

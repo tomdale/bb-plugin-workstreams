@@ -1,9 +1,8 @@
 # Chapter 1: Starting and Routing Work
 
-Every thread begins in BB's composer. Workstreams reads what you write, predicts
-the lasting workstream it belongs to, applies that workstream's default project
-when you have not picked one, and assigns a short title and goal once your first
-turn starts.
+Every thread begins in BB's composer. Workstreams reads what you write,
+identifies the lasting workstream it belongs to with the new-thread model, and
+assigns a short title and goal once your first turn starts.
 
 ![Starting a new thread with Automatic routing and workstream project defaults](../media/start-and-route.webp)
 
@@ -14,14 +13,14 @@ In the new-thread composer, the **Workstream** control defaults to **Automatic
 prompt on phones).
 
 1. Start typing your request as usual.
-2. Wait briefly (`250 ms`, or `900 ms` while the draft is `20` characters or
-   fewer) for the fast **Name and organize as you write** model to predict the
-   matching workstream and show it in the composer.
-3. Press **Enter** or click send. Workstreams assigns that predicted workstream
-   immediately (`composer` source) while the **Name and organize new threads**
-   model runs in the background; the thread header shows **Organizing…** until
-   the start call writes the thread's title and final workstream (`automatic`
-   source).
+2. Pause briefly (`1,500 ms`, or `1,800 ms` while the draft is `20` characters
+   or fewer) for the **Name and organize new threads** model to preview the
+   matching workstream in the composer.
+3. Press **Enter** or click send. When you send the previewed draft unchanged,
+   Workstreams applies that workstream and title (`automatic` source) without
+   running a second model call. If you send before a preview finishes or after
+   editing the text, the start call runs once in the background while the thread
+   header shows **Organizing…**.
 
 ### Shortcuts that skip the guess
 
@@ -54,63 +53,46 @@ Picking a workstream yourself assigns the `manual` source. Workstreams respects
 source priority strictly:
 
 ```text
-manual  >  inherited  >  automatic  >  composer
+manual  >  inherited  >  automatic
 ```
 
 - **`manual`** (chosen in the composer, sidebar, thread Info tab, Workstreams
   page, or CLI): automatic analysis never overwrites it.
 - **`inherited`** (from a workstream's **`＋`** button, a forked thread, or a
   parent thread): automatic analysis changes it only if a later turn reports a
-  clear scope shift, or if you accept a suggestion or preview.
-- **`automatic`** (chosen by Workstreams from the thread's requests): replaces
-  `composer` and earlier `automatic` choices.
-- **`composer`** (the as-you-write preview): applies only until the start call
-  answers.
+  clear scope shift, narrows to a child workstream, or if you accept a
+  suggestion or preview.
+- **`automatic`** (chosen by Workstreams from the thread's requests, either
+  during a composer preview or after send): Workstreams updates it when later
+  requests change the thread's scope.
 
 If you later want Workstreams to resume routing a manually placed thread
 automatically, open the thread's **Info** tab, click the chevron beside its
 workstream, and select **Automatic** (or run
 `bb workstreams thread automatic <thread-id>`).
 
-## Working with project defaults
+## Starting from a workstream's ＋ button
 
-Workstreams pairs workstreams with BB projects so starting work in a familiar
-area automatically lands in the right checkout, without ever locking you into
-it.
+In the composer, the **Workstream** picker and BB's **Project** picker act
+independently: changing one never switches the other while you write.
 
-### How project learning works
+When you open the composer from a workstream's **`＋`** button (in the sidebar,
+on Overview, or from a todo), Workstreams seeds the composer's project once on
+open so a sibling thread never inherits an unrelated repository from your
+previous draft:
 
-Every workstream starts with **Automatic · No project**. Workstreams watches
-independent threads started in that workstream (archived threads count; child
-threads, forks, plugin-created threads, hidden workers, and Personal do not).
-Once at least three independent threads all use the same available BB project,
-Workstreams learns that association (**Automatic · \<project\>**) without making
-an extra model call.
+1. If you configured an explicit default project on the workstream or its parent
+   group, Workstreams selects that project (or **No project** if you explicitly
+   chose **No project**).
+2. Otherwise, if every open top-level thread currently in that workstream uses
+   the same available BB project, Workstreams selects that project.
+3. Otherwise (mixed projects or no open threads), Workstreams selects **No
+   project**.
 
-When you later start a new thread and select that workstream (manually, via
-**Automatic** routing, or via its **`＋`** button), the composer switches to the
-workstream's default project automatically if you have not already picked a
-project yourself. Workstreams waits for that switch to finish before sending, so
-the thread starts in the right project.
-
-### Overriding or saving a default
-
-Workstreams tracks your workstream choice and project choice independently:
-
-- Picking a different project keeps your workstream, while picking a different
-  workstream keeps a project you chose yourself.
-- When you choose both a workstream and a different project in the composer, a
-  **Save as default project** button appears under the picker row. Click it to
-  update that workstream's default immediately (it changes to **Saved**), or
-  ignore it for a one-off thread.
-- To set or disable a workstream's default project directly, open **Workstreams
-  → Organize**, click the workstream, and choose a project (explicit manual
-  default), **No project** (disables learning and group inheritance), or
-  **Automatic** (re-enables learning).
-
-If your recent threads consistently diverge from a learned project association,
-**Project associations** on the **Organize** tab proposes updating or clearing
-it so you can accept or decline in one click.
+To set an explicit default project (for example, on a workstream whose threads
+span multiple repositories or that has no open threads yet), open **Workstreams
+→ Organize**, click the workstream, and choose a project under **Project**, **No
+project**, or **Automatic**.
 
 ## Child threads and forks
 
