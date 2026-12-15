@@ -2207,7 +2207,9 @@ function normalizeEnhancedResponseModule(
                     const o = opt as Record<string, unknown>;
                     const description = optString(o.description);
                     const label =
-                      typeof o.label === "string" ? o.label.trim() : o.label;
+                      typeof o.label === "string"
+                        ? parse(o.label.trim())
+                        : o.label;
                     const replyText =
                       typeof o.replyText === "string"
                         ? o.replyText.replace(/\s+/g, " ").trim()
@@ -2257,12 +2259,15 @@ function normalizeEnhancedResponseModule(
                 return rawLane;
               const lane = rawLane as Record<string, unknown>;
               const label =
-                typeof lane.label === "string" ? lane.label.trim() : lane.label;
+                typeof lane.label === "string"
+                  ? parse(lane.label.trim())
+                  : lane.label;
               const tone = parseTone(lane.tone);
               const steps = Array.isArray(lane.steps)
                 ? lane.steps
                     .map((s) => (typeof s === "string" ? s.trim() : s))
                     .filter((s) => typeof s !== "string" || s !== "")
+                    .map((s) => (typeof s === "string" ? parse(s) : s))
                 : lane.steps;
               const exits = Array.isArray(lane.exits)
                 ? lane.exits
@@ -2274,13 +2279,17 @@ function normalizeEnhancedResponseModule(
                       )
                         return rawExit;
                       const e = rawExit as Record<string, unknown>;
-                      const eLabel =
+                      const eLabelRaw =
                         typeof e.label === "string" ? e.label.trim() : e.label;
-                      if (typeof eLabel === "string" && !eLabel) return null;
+                      if (typeof eLabelRaw === "string" && !eLabelRaw)
+                        return null;
                       const detail = optString(e.detail)?.trim();
                       return {
-                        label: eLabel,
-                        ...(detail ? { detail } : {}),
+                        label:
+                          typeof eLabelRaw === "string"
+                            ? parse(eLabelRaw)
+                            : eLabelRaw,
+                        ...(detail ? { detail: parse(detail) } : {}),
                       };
                     })
                     .filter((entry) => entry !== null)
@@ -2321,7 +2330,9 @@ function normalizeEnhancedResponseModule(
                 return rawItem;
               const item = rawItem as Record<string, unknown>;
               const label =
-                typeof item.label === "string" ? item.label.trim() : item.label;
+                typeof item.label === "string"
+                  ? parse(item.label.trim())
+                  : item.label;
               const summary = optString(item.summary)?.trim();
               const caption = optString(item.caption);
               const segments = Array.isArray(item.segments)
@@ -2337,7 +2348,7 @@ function normalizeEnhancedResponseModule(
                     return {
                       label:
                         typeof seg.label === "string"
-                          ? seg.label.trim()
+                          ? parse(seg.label.trim())
                           : seg.label,
                       count: seg.count,
                       ...(tone ? { tone } : {}),
@@ -2346,7 +2357,7 @@ function normalizeEnhancedResponseModule(
                 : item.segments;
               return {
                 label,
-                ...(summary ? { summary } : {}),
+                ...(summary ? { summary: parse(summary) } : {}),
                 ...(caption ? { caption: parse(caption) } : {}),
                 segments,
               };

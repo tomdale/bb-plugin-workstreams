@@ -342,6 +342,7 @@ function visitModuleShas(
       for (const item of mod.items) {
         visitRichTextShas(item.prompt, out, seen);
         for (const opt of item.options) {
+          visitRichTextShas(opt.label, out, seen);
           visitRichTextShas(opt.description, out, seen);
         }
       }
@@ -349,12 +350,24 @@ function visitModuleShas(
     case "flow":
       visitRichTextShas(mod.title, out, seen);
       visitRichTextShas(mod.intro, out, seen);
+      for (const lane of mod.lanes) {
+        visitRichTextShas(lane.label, out, seen);
+        for (const step of lane.steps) visitRichTextShas(step, out, seen);
+        for (const exit of lane.exits ?? []) {
+          visitRichTextShas(exit.label, out, seen);
+          visitRichTextShas(exit.detail, out, seen);
+        }
+      }
       break;
     case "bars":
       visitRichTextShas(mod.title, out, seen);
       visitRichTextShas(mod.intro, out, seen);
       for (const item of mod.items) {
+        visitRichTextShas(item.label, out, seen);
+        visitRichTextShas(item.summary, out, seen);
         visitRichTextShas(item.caption, out, seen);
+        for (const seg of item.segments)
+          visitRichTextShas(seg.label, out, seen);
       }
       break;
     case "links":
@@ -769,6 +782,7 @@ function visitModuleCommitRefs(
       for (const item of mod.items) {
         visitRichTextCommitRefs(item.prompt, out);
         for (const opt of item.options) {
+          visitRichTextCommitRefs(opt.label, out);
           visitRichTextCommitRefs(opt.description, out);
         }
       }
@@ -776,12 +790,24 @@ function visitModuleCommitRefs(
     case "flow":
       visitRichTextCommitRefs(mod.title, out);
       visitRichTextCommitRefs(mod.intro, out);
+      for (const lane of mod.lanes) {
+        visitRichTextCommitRefs(lane.label, out);
+        for (const step of lane.steps) visitRichTextCommitRefs(step, out);
+        for (const exit of lane.exits ?? []) {
+          visitRichTextCommitRefs(exit.label, out);
+          visitRichTextCommitRefs(exit.detail, out);
+        }
+      }
       break;
     case "bars":
       visitRichTextCommitRefs(mod.title, out);
       visitRichTextCommitRefs(mod.intro, out);
       for (const item of mod.items) {
+        visitRichTextCommitRefs(item.label, out);
+        visitRichTextCommitRefs(item.summary, out);
         visitRichTextCommitRefs(item.caption, out);
+        for (const seg of item.segments)
+          visitRichTextCommitRefs(seg.label, out);
       }
       break;
     case "links":

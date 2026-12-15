@@ -645,36 +645,36 @@ export const VISUAL_TONES = [
 export type VisualTone = (typeof VISUAL_TONES)[number];
 
 const flowExitSchema = z.strictObject({
-  label: z.string().min(1),
-  detail: z.string().min(1).optional(),
+  label: richText,
+  detail: richText.optional(),
 });
 export type FlowExit = z.infer<typeof flowExitSchema>;
 
 const flowLaneSchema = z.strictObject({
-  label: z.string().min(1),
+  label: richText,
   tone: z.enum(VISUAL_TONES).optional(),
-  steps: z.array(z.string().min(1)).min(2),
+  steps: z.array(richText).min(2),
   exits: z.array(flowExitSchema).min(1).optional(),
 });
 export type FlowLane = z.infer<typeof flowLaneSchema>;
 
 const barSegmentSchema = z.strictObject({
-  label: z.string().min(1),
+  label: richText,
   count: z.number().finite().positive(),
   tone: z.enum(VISUAL_TONES).optional(),
 });
 export type BarSegment = z.infer<typeof barSegmentSchema>;
 
 const barItemSchema = z.strictObject({
-  label: z.string().min(1),
-  summary: z.string().min(1).optional(),
+  label: richText,
+  summary: richText.optional(),
   caption: richText.optional(),
   segments: z.array(barSegmentSchema).min(2),
 });
 export type BarItem = z.infer<typeof barItemSchema>;
 
 const decisionOptionSchema = z.strictObject({
-  label: z.string().min(1),
+  label: richText,
   description: richText.optional(),
   recommended: z.boolean().optional(),
   replyText: z.string().min(1),
@@ -2035,7 +2035,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
             item.options.forEach((opt, k) => {
               const optPath = `${itemPath}.options[${k}]`;
               if (opt.recommended) recommended++;
-              checkPlainLabel(
+              text(
                 opt.label,
                 `${optPath}.label`,
                 ENHANCED_RESPONSE_LIMITS.decisionOptionLabel,
@@ -2078,7 +2078,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           );
           mod.lanes.forEach((lane, j) => {
             const lanePath = `${at}.lanes[${j}]`;
-            checkPlainLabel(
+            text(
               lane.label,
               `${lanePath}.label`,
               ENHANCED_RESPONSE_LIMITS.flowLaneLabel,
@@ -2090,7 +2090,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               "steps",
             );
             lane.steps.forEach((step, k) =>
-              checkPlainLabel(
+              text(
                 step,
                 `${lanePath}.steps[${k}]`,
                 ENHANCED_RESPONSE_LIMITS.flowStepLabel,
@@ -2105,18 +2105,16 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               );
               lane.exits.forEach((exit, k) => {
                 const exitPath = `${lanePath}.exits[${k}]`;
-                checkPlainLabel(
+                text(
                   exit.label,
                   `${exitPath}.label`,
                   ENHANCED_RESPONSE_LIMITS.flowExitLabel,
                 );
-                if (exit.detail !== undefined) {
-                  checkPlainLabel(
-                    exit.detail,
-                    `${exitPath}.detail`,
-                    ENHANCED_RESPONSE_LIMITS.flowExitDetail,
-                  );
-                }
+                optional(
+                  exit.detail,
+                  `${exitPath}.detail`,
+                  ENHANCED_RESPONSE_LIMITS.flowExitDetail,
+                );
               });
             }
           });
@@ -2140,18 +2138,16 @@ export function validateDocument(candidate: unknown): DocumentValidation {
           );
           mod.items.forEach((item, j) => {
             const barPath = `${at}.items[${j}]`;
-            checkPlainLabel(
+            text(
               item.label,
               `${barPath}.label`,
               ENHANCED_RESPONSE_LIMITS.barsItemLabel,
             );
-            if (item.summary !== undefined) {
-              checkPlainLabel(
-                item.summary,
-                `${barPath}.summary`,
-                ENHANCED_RESPONSE_LIMITS.barsItemSummary,
-              );
-            }
+            optional(
+              item.summary,
+              `${barPath}.summary`,
+              ENHANCED_RESPONSE_LIMITS.barsItemSummary,
+            );
             optional(
               item.caption,
               `${barPath}.caption`,
@@ -2164,7 +2160,7 @@ export function validateDocument(candidate: unknown): DocumentValidation {
               "segments",
             );
             item.segments.forEach((seg, k) => {
-              checkPlainLabel(
+              text(
                 seg.label,
                 `${barPath}.segments[${k}].label`,
                 ENHANCED_RESPONSE_LIMITS.barsSegmentLabel,
@@ -3030,7 +3026,7 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
             const desc = opt.description
               ? `: ${richMarkdown(opt.description)}`
               : "";
-            return `   - ${opt.label}${rec}${desc}`;
+            return `   - ${richMarkdown(opt.label)}${rec}${desc}`;
           });
           return [heading, ...optLines].join("\n");
         });
@@ -3042,11 +3038,13 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
         const blocks: string[] = [mod.title ? richMarkdown(mod.title) : "Flow"];
         if (mod.intro) blocks.push(richMarkdown(mod.intro));
         const laneLines = mod.lanes.map((lane) => {
-          const lines = [`- ${lane.label}: ${lane.steps.join(" -> ")}`];
+          const lines = [
+            `- ${richMarkdown(lane.label)}: ${lane.steps.map(richMarkdown).join(" -> ")}`,
+          ];
           if (lane.exits?.length) {
             for (const exit of lane.exits) {
               lines.push(
-                `  - ${exit.label}${exit.detail ? ` (${exit.detail})` : ""}`,
+                `  - ${richMarkdown(exit.label)}${exit.detail ? ` (${richMarkdown(exit.detail)})` : ""}`,
               );
             }
           }
@@ -3062,11 +3060,16 @@ function enhancedResponseText(brief: EnhancedResponseDocument): string[] {
         ];
         if (mod.intro) blocks.push(richMarkdown(mod.intro));
         const barLines = mod.items.map((item) => {
-          const summary = item.summary ? ` (${item.summary})` : "";
+          const summary = item.summary
+            ? ` (${richMarkdown(item.summary)})`
+            : "";
           const segments = item.segments
-            .map((seg) => `${seg.label}: ${seg.count.toLocaleString("en-US")}`)
+            .map(
+              (seg) =>
+                `${richMarkdown(seg.label)}: ${seg.count.toLocaleString("en-US")}`,
+            )
             .join(", ");
-          const head = `- ${item.label}${summary}: ${segments}`;
+          const head = `- ${richMarkdown(item.label)}${summary}: ${segments}`;
           return item.caption
             ? `${head}\n  ${richMarkdown(item.caption)}`
             : head;

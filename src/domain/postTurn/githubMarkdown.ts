@@ -127,9 +127,9 @@ function pushText(out: GitHubInline[], text: string): void {
 }
 
 function parsePlainTokens(text: string, out: GitHubInline[]): void {
-  // Match bare HTTP(S) URLs and @mentions.
+  // Match bare HTTP(S) URLs and @mentions (leaving BB @thread:<id> intact).
   const pattern =
-    /https?:\/\/[^\s<>()]+|(?<![\w.@/])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\b/g;
+    /https?:\/\/[^\s<>()]+|(?<![\w.@/])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\b(?!:)/g;
   let lastIndex = 0;
   for (const match of text.matchAll(pattern)) {
     const start = match.index ?? 0;

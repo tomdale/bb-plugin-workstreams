@@ -398,29 +398,7 @@ function ThreadChip({ threadId, hash }: { threadId: string; hash?: string }) {
   return <>{mention(threadId, hash)}</>;
 }
 
-function ThreadMentionLiteral({ text }: { text: string }) {
-  const mentions = splitThreadMentions(text);
-  if (mentions.length === 1 && typeof mentions[0] === "string")
-    return <>{text}</>;
-  return (
-    <>
-      {mentions.map((part, i) =>
-        typeof part === "string" ? (
-          <Fragment key={i}>{part}</Fragment>
-        ) : (
-          <ThreadChip key={i} threadId={part.threadId} hash={part.hash} />
-        ),
-      )}
-    </>
-  );
-}
-
-/**
- * A literal string, with `@thread:<id>` mentions, bare HTTP(S) URLs, pull
- * request references, and lowercase commit hashes rendered through the active
- * interaction context (or their static preview form).
- */
-function Literal({ text }: { text: string }) {
+function LiteralLine({ text }: { text: string }) {
   const interactions = useContext(DocumentInteractionsContext);
   const prLookup = interactions?.prLookup;
   const renderHashes = (chunk: string, keyPrefix: string) => {
@@ -482,6 +460,54 @@ function Literal({ text }: { text: string }) {
   );
 }
 
+/**
+ * A literal string, with line breaks, `@thread:<id>` mentions, bare HTTP(S)
+ * URLs, pull request references, and lowercase commit hashes rendered through
+ * the active interaction context (or their static preview form).
+ */
+function Literal({
+  text,
+  preserveNewlines = false,
+}: {
+  text: string;
+  preserveNewlines?: boolean;
+}) {
+  if (preserveNewlines || (!text.includes("\n") && !text.includes("\r"))) {
+    return <LiteralLine text={text} />;
+  }
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  return (
+    <>
+      {lines.map((line, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <br /> : null}
+          {line ? <LiteralLine text={line} /> : null}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function InlineCodeOrToken({
+  code,
+  className,
+}: {
+  code: string;
+  className: string;
+}) {
+  const interactions = useContext(DocumentInteractionsContext);
+  const parsedThread = parseExactThreadMention(code);
+  if (parsedThread) {
+    return (
+      <ThreadChip threadId={parsedThread.threadId} hash={parsedThread.hash} />
+    );
+  }
+  const pr = exactPullRequestMention(code, interactions?.prLookup);
+  if (pr) return <PullRequestRefChip pr={pr} />;
+  if (isCommitHash(code)) return <CommitHash sha={code.trim()} />;
+  return <code className={className}>{code}</code>;
+}
+
 /** Max unbreakable code token length kept intact inside table cells. */
 const TABLE_CODE_NO_BREAK_MAX = 32;
 
@@ -502,21 +528,24 @@ function Rich({
   text,
   diffSpanIndices,
   inTableCell = false,
+  preserveNewlines = false,
 }: {
   text: RichText;
   diffSpanIndices?: ReadonlySet<number>;
   inTableCell?: boolean;
+  preserveNewlines?: boolean;
 }) {
   const interactions = useContext(DocumentInteractionsContext);
   const rowDiff = useContext(RowDiffContext);
-  if (typeof text === "string") return <Literal text={text} />;
+  if (typeof text === "string")
+    return <Literal text={text} preserveNewlines={preserveNewlines} />;
   return (
     <>
       {text.map((span, i) => {
         if (typeof span === "string")
           return (
             <span key={i}>
-              <Literal text={span} />
+              <Literal text={span} preserveNewlines={preserveNewlines} />
             </span>
           );
         if ("code" in span) {
@@ -577,6 +606,142 @@ function Rich({
   );
 }
 
+const PARAGRAPH_BREAK_RE = /\n[ \t]*\n+/;
+
+/** Splits a `RichText` value on blank lines while preserving inline spans and optional diff-chip indices. */
+function splitRichTextParagraphsWithIndices(
+  value: RichText,
+  diffSpanIndices?: ReadonlySet<number>,
+): Array<{ text: RichText; diffSpanIndices?: ReadonlySet<number> }> {
+  if (typeof value === "string") {
+    const normalized = value.replace(/\r\n?/g, "\n");
+    if (!PARAGRAPH_BREAK_RE.test(normalized)) return [{ text: value }];
+    const parts = normalized
+      .split(PARAGRAPH_BREAK_RE)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    return parts.length > 0
+      ? parts.map((text) => ({ text }))
+      : [{ text: value }];
+  }
+  const hasBreak = value.some(
+    (span) =>
+      typeof span === "string" &&
+      PARAGRAPH_BREAK_RE.test(span.replace(/\r\n?/g, "\n")),
+  );
+  if (!hasBreak) return [{ text: value, diffSpanIndices }];
+  const paragraphs: Array<{
+    text: RichText;
+    diffSpanIndices?: ReadonlySet<number>;
+  }> = [];
+  let current: Array<{ span: TextSpan; marked: boolean }> = [];
+  const flush = () => {
+    const entries = [...current];
+    current = [];
+    while (entries.length > 0 && typeof entries[0]?.span === "string") {
+      const trimmed = entries[0].span.replace(/^[\s\n]+/, "");
+      if (trimmed) {
+        entries[0] = { span: trimmed, marked: entries[0].marked };
+        break;
+      }
+      entries.shift();
+    }
+    while (
+      entries.length > 0 &&
+      typeof entries[entries.length - 1]?.span === "string"
+    ) {
+      const last = entries[entries.length - 1]!;
+      const trimmed = (last.span as string).replace(/[\s\n]+$/, "");
+      if (trimmed) {
+        entries[entries.length - 1] = { span: trimmed, marked: last.marked };
+        break;
+      }
+      entries.pop();
+    }
+    if (entries.length === 0) return;
+    if (entries.length === 1 && typeof entries[0]!.span === "string") {
+      paragraphs.push({ text: entries[0]!.span });
+      return;
+    }
+    const spans: TextSpan[] = [];
+    let remapped: Set<number> | undefined;
+    entries.forEach((entry, idx) => {
+      spans.push(entry.span);
+      if (entry.marked) {
+        if (!remapped) remapped = new Set<number>();
+        remapped.add(idx);
+      }
+    });
+    paragraphs.push({ text: spans, diffSpanIndices: remapped });
+  };
+  value.forEach((span, origIdx) => {
+    if (typeof span !== "string") {
+      current.push({
+        span,
+        marked: Boolean(diffSpanIndices?.has(origIdx)),
+      });
+      return;
+    }
+    const parts = span.replace(/\r\n?/g, "\n").split(PARAGRAPH_BREAK_RE);
+    const first = parts[0];
+    if (first) current.push({ span: first, marked: false });
+    for (let i = 1; i < parts.length; i += 1) {
+      flush();
+      const part = parts[i];
+      if (part) current.push({ span: part, marked: false });
+    }
+  });
+  flush();
+  return paragraphs.length > 0
+    ? paragraphs
+    : [{ text: value, diffSpanIndices }];
+}
+
+function RichParagraphs({
+  text,
+  className,
+  diffSpanIndices,
+  wrapperClassName,
+  path,
+  dataAttr,
+}: {
+  text: RichText;
+  className: string;
+  diffSpanIndices?: ReadonlySet<number>;
+  wrapperClassName?: string;
+  path?: string;
+  dataAttr?: Record<string, string>;
+}) {
+  const paragraphs = splitRichTextParagraphsWithIndices(text, diffSpanIndices);
+  const pathProps = path ? { [PATH]: path } : undefined;
+  if (paragraphs.length === 1) {
+    const only = paragraphs[0] ?? { text, diffSpanIndices };
+    return (
+      <p {...pathProps} {...dataAttr} className={className}>
+        <Rich text={only.text} diffSpanIndices={only.diffSpanIndices} />
+      </p>
+    );
+  }
+  return (
+    <div
+      {...pathProps}
+      {...dataAttr}
+      className={
+        wrapperClassName ? `space-y-2 ${wrapperClassName}` : "space-y-2"
+      }
+    >
+      {paragraphs.map((paragraph, idx) => (
+        <p key={idx} className={className}>
+          <Rich
+            text={paragraph.text}
+            diffSpanIndices={paragraph.diffSpanIndices}
+          />
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function RowDiffPanels() {
   const rowDiff = useContext(RowDiffContext);
   return rowDiff ? <>{rowDiff.renderPanels()}</> : null;
@@ -634,10 +799,11 @@ function Rows({
                 <Rich text={item.text} diffSpanIndices={mentionIndices?.[0]} />
               </div>
               {item.detail ? (
-                <div className="ws-enhanced-row-detail ws-t-detail [text-wrap:pretty]">
-                  <Rich
+                <div className="ws-enhanced-row-detail ws-t-detail">
+                  <RichParagraphs
                     text={item.detail}
                     diffSpanIndices={mentionIndices?.[1]}
+                    className="m-0 [text-wrap:pretty]"
                   />
                 </div>
               ) : null}
@@ -874,7 +1040,10 @@ function Checks({
                 <div
                   className={`mt-0.5 text-muted-foreground ${SECONDARY_CLASS}`}
                 >
-                  <Rich text={item.detail} />
+                  <RichParagraphs
+                    text={item.detail}
+                    className="m-0 [text-wrap:pretty]"
+                  />
                 </div>
               ) : null}
             </MarkRow>
@@ -944,9 +1113,12 @@ function Table({
         </table>
       </div>
       {block.caption ? (
-        <p className={`m-0 mt-2 text-muted-foreground ${SECONDARY_CLASS}`}>
-          <Rich text={block.caption} />
-        </p>
+        <div className="mt-2">
+          <RichParagraphs
+            text={block.caption}
+            className={`m-0 text-muted-foreground ${SECONDARY_CLASS} [text-wrap:pretty]`}
+          />
+        </div>
       ) : null}
     </figure>
   );
@@ -977,9 +1149,12 @@ function Blocks({
         switch (block.type) {
           case "paragraph":
             return (
-              <p key={i} {...data} className="m-0 [text-wrap:pretty]">
-                <Rich text={block.text} />
-              </p>
+              <RichParagraphs
+                key={i}
+                path={at}
+                text={block.text}
+                className="m-0 [text-wrap:pretty]"
+              />
             );
           case "list": {
             const List = block.ordered ? "ol" : "ul";
@@ -998,7 +1173,10 @@ function Blocks({
                         <div
                           className={`mt-0.5 text-muted-foreground ${SECONDARY_CLASS}`}
                         >
-                          <Rich text={parts.detail} />
+                          <RichParagraphs
+                            text={parts.detail}
+                            className="m-0 [text-wrap:pretty]"
+                          />
                         </div>
                       ) : null}
                     </li>
@@ -1027,9 +1205,10 @@ function Blocks({
                 }
                 className="rounded-lg border border-(--ws-info-border) bg-(--ws-info-surface) px-3.5 py-2.5" /* slop-ok: 1 Tom approved this bordered note in the C07 design */
               >
-                <p className="m-0 [text-wrap:pretty]">
-                  <Rich text={block.text} />
-                </p>
+                <RichParagraphs
+                  text={block.text}
+                  className="m-0 [text-wrap:pretty]"
+                />
               </MarkRow>
             );
           case "callout":
@@ -1051,9 +1230,12 @@ function Blocks({
                   <Rich text={block.title} />
                 </p>
                 {block.text ? (
-                  <p className="m-0 mt-1 text-muted-foreground [text-wrap:pretty]">
-                    <Rich text={block.text} />
-                  </p>
+                  <div className="mt-1">
+                    <RichParagraphs
+                      text={block.text}
+                      className="m-0 text-muted-foreground [text-wrap:pretty]"
+                    />
+                  </div>
                 ) : null}
               </div>
             );
@@ -1322,10 +1504,11 @@ function ListModule({
                 <Rich text={primary} diffSpanIndices={mentionIndices?.[0]} />
               )}
               {parts.detail ? (
-                <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                  <Rich
+                <div className="ws-t-detail mt-0.5 text-muted-foreground">
+                  <RichParagraphs
                     text={parts.detail}
                     diffSpanIndices={mentionIndices?.[1]}
+                    className="m-0 [text-wrap:pretty]"
                   />
                 </div>
               ) : null}
@@ -1377,12 +1560,11 @@ function ProseModule({
               : null;
             const body = (
               <>
-                <p className="ws-t-body m-0 [text-wrap:pretty]">
-                  <Rich
-                    text={entry.text}
-                    diffSpanIndices={mentionIndices?.[0]}
-                  />
-                </p>
+                <RichParagraphs
+                  text={entry.text}
+                  diffSpanIndices={mentionIndices?.[0]}
+                  className="ws-t-body m-0 [text-wrap:pretty]"
+                />
                 <RowDiffPanels />
                 {interactions?.commitDisclosure?.(blockPath)}
               </>
@@ -1427,10 +1609,11 @@ function ProseModule({
                       />
                     )}
                     {parts.detail ? (
-                      <div className="ws-t-detail mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                        <Rich
+                      <div className="ws-t-detail mt-0.5 text-muted-foreground">
+                        <RichParagraphs
                           text={parts.detail}
                           diffSpanIndices={mentionIndices?.[1]}
+                          className="m-0 [text-wrap:pretty]"
                         />
                       </div>
                     ) : null}
@@ -1485,97 +1668,6 @@ function resolveFindingRail(
     }
   }
   return ordered ? "num" : "none";
-}
-
-const PARAGRAPH_BREAK_RE = /\n[ \t]*\n+/;
-
-function trimParagraphSpans(spans: TextSpan[]): RichText | null {
-  const out = [...spans];
-  while (out.length > 0 && typeof out[0] === "string") {
-    const trimmed = out[0].replace(/^[\s\n]+/, "");
-    if (trimmed) {
-      out[0] = trimmed;
-      break;
-    }
-    out.shift();
-  }
-  while (out.length > 0 && typeof out[out.length - 1] === "string") {
-    const trimmed = (out[out.length - 1] as string).replace(/[\s\n]+$/, "");
-    if (trimmed) {
-      out[out.length - 1] = trimmed;
-      break;
-    }
-    out.pop();
-  }
-  if (out.length === 0) return null;
-  if (out.length === 1 && typeof out[0] === "string") return out[0];
-  return out;
-}
-
-/** Splits a `RichText` value on blank lines while keeping inline spans intact. */
-function splitRichTextParagraphs(value: RichText): RichText[] {
-  if (typeof value === "string") {
-    if (!PARAGRAPH_BREAK_RE.test(value)) return [value];
-    const parts = value
-      .split(PARAGRAPH_BREAK_RE)
-      .map((part) => part.trim())
-      .filter(Boolean);
-    return parts.length > 0 ? parts : [value];
-  }
-  const hasBreak = value.some(
-    (span) => typeof span === "string" && PARAGRAPH_BREAK_RE.test(span),
-  );
-  if (!hasBreak) return [value];
-  const paragraphs: RichText[] = [];
-  let current: TextSpan[] = [];
-  const flush = () => {
-    const trimmed = trimParagraphSpans(current);
-    if (trimmed !== null) paragraphs.push(trimmed);
-    current = [];
-  };
-  for (const span of value) {
-    if (typeof span !== "string") {
-      current.push(span);
-      continue;
-    }
-    const parts = span.split(PARAGRAPH_BREAK_RE);
-    const first = parts[0];
-    if (first) current.push(first);
-    for (let i = 1; i < parts.length; i += 1) {
-      flush();
-      const part = parts[i];
-      if (part) current.push(part);
-    }
-  }
-  flush();
-  return paragraphs.length > 0 ? paragraphs : [value];
-}
-
-function RichParagraphs({
-  text,
-  className,
-}: {
-  text: RichText;
-  className: string;
-}) {
-  const paragraphs = splitRichTextParagraphs(text);
-  if (paragraphs.length === 1) {
-    const only = paragraphs[0] ?? text;
-    return (
-      <p className={className}>
-        <Rich text={only} />
-      </p>
-    );
-  }
-  return (
-    <div className="space-y-2">
-      {paragraphs.map((paragraph, idx) => (
-        <p key={idx} className={className}>
-          <Rich text={paragraph} />
-        </p>
-      ))}
-    </div>
-  );
 }
 
 function isUntitledContinuationBlock(block: FindingBlock | undefined): boolean {
@@ -1647,8 +1739,11 @@ function FindingDetailBlock({
                 <Rich text={row.text} />
               </div>
               {row.detail ? (
-                <div className="mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={row.detail} />
+                <div className="mt-0.5 text-muted-foreground">
+                  <RichParagraphs
+                    text={row.detail}
+                    className="m-0 [text-wrap:pretty]"
+                  />
                 </div>
               ) : null}
             </KeyValueRow>
@@ -1686,7 +1781,10 @@ function FindingDetailBlock({
               )}
               {parts.detail ? (
                 <div className="mt-0.5 text-muted-foreground">
-                  <Rich text={parts.detail} />
+                  <RichParagraphs
+                    text={parts.detail}
+                    className="m-0 [text-wrap:pretty]"
+                  />
                 </div>
               ) : null}
             </li>
@@ -2230,16 +2328,21 @@ function FindingAppendicesBar({
           className="ws-t-detail mt-2.5 rounded-lg border border-border/70 bg-surface-recessed px-3.5 py-3 text-foreground"
         >
           {active.summary ? (
-            <p className="m-0 mb-2 max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
-              <Rich text={active.summary} />
-            </p>
+            <div className="mb-2">
+              <RichParagraphs
+                text={active.summary}
+                className="m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+              />
+            </div>
           ) : null}
           {active.paragraphs?.length ? (
             <div className="flex max-w-[58ch] flex-col gap-2 text-muted-foreground">
               {active.paragraphs.map((p, pIdx) => (
-                <p key={pIdx} className="m-0 [text-wrap:pretty]">
-                  <Rich text={p} />
-                </p>
+                <RichParagraphs
+                  key={pIdx}
+                  text={p}
+                  className="m-0 [text-wrap:pretty]"
+                />
               ))}
             </div>
           ) : null}
@@ -2252,8 +2355,11 @@ function FindingAppendicesBar({
                       <Rich text={entry.text} />
                     </div>
                     {entry.detail ? (
-                      <div className="mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                        <Rich text={entry.detail} />
+                      <div className="mt-0.5 text-muted-foreground">
+                        <RichParagraphs
+                          text={entry.detail}
+                          className="m-0 [text-wrap:pretty]"
+                        />
                       </div>
                     ) : null}
                     {entry.source ? (
@@ -2458,9 +2564,12 @@ function EnhancedResponseChecksModule({
                 </span>
               ) : null}
               {item.detail ? (
-                <span className="mt-0.5 block text-muted-foreground [text-wrap:pretty]">
-                  <Rich text={item.detail} />
-                </span>
+                <div className="mt-0.5 text-muted-foreground">
+                  <RichParagraphs
+                    text={item.detail}
+                    className="m-0 [text-wrap:pretty]"
+                  />
+                </div>
               ) : null}
             </MarkRow>
           );
@@ -2555,9 +2664,12 @@ function ComparisonModule({
           </table>
         </div>
         {mod.note ? (
-          <p className="ws-t-detail m-0 mt-1.5 max-w-[58ch] text-muted-foreground [text-wrap:pretty]">
-            <Rich text={mod.note} />
-          </p>
+          <div className="mt-1.5">
+            <RichParagraphs
+              text={mod.note}
+              className="ws-t-detail m-0 max-w-[58ch] text-muted-foreground [text-wrap:pretty]"
+            />
+          </div>
         ) : null}
       </div>
     </figure>
@@ -2629,13 +2741,12 @@ function DiscussionModule({
         {mod.paragraphs?.length ? (
           <div className="flex max-w-[58ch] flex-col gap-3">
             {mod.paragraphs.map((paragraph, i) => (
-              <p
+              <RichParagraphs
                 key={i}
-                {...{ [PATH]: `${path}.paragraphs[${i}]` }}
+                path={`${path}.paragraphs[${i}]`}
+                text={paragraph}
                 className="m-0 [text-wrap:pretty]"
-              >
-                <Rich text={paragraph} />
-              </p>
+              />
             ))}
           </div>
         ) : null}
@@ -2652,8 +2763,11 @@ function DiscussionModule({
                     <Rich text={item.text} />
                   </div>
                   {item.detail ? (
-                    <div className="mt-0.5 text-muted-foreground [text-wrap:pretty]">
-                      <Rich text={item.detail} />
+                    <div className="mt-0.5 text-muted-foreground">
+                      <RichParagraphs
+                        text={item.detail}
+                        className="m-0 [text-wrap:pretty]"
+                      />
                     </div>
                   ) : null}
                 </KeyValueRow>
@@ -2717,12 +2831,11 @@ function DecisionsModule({
       </h4>
       <div className="flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-4">
         {mod.intro ? (
-          <p
-            {...{ [PATH]: `${path}.intro` }}
+          <RichParagraphs
+            path={`${path}.intro`}
+            text={mod.intro}
             className="ws-t-body m-0 text-muted-foreground [text-wrap:pretty]"
-          >
-            <Rich text={mod.intro} />
-          </p>
+          />
         ) : null}
         {mod.items.map((item, itemIndex) => {
           const promptId = `${groupId}-q-${itemIndex}`;
@@ -2781,7 +2894,7 @@ function DecisionsModule({
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
                           <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
-                            {option.label}
+                            <Rich text={option.label} />
                           </span>
                           {option.recommended ? (
                             <span className="ws-t-label shrink-0 text-(--ws-accent-muted,var(--muted-foreground))">
@@ -2906,7 +3019,7 @@ function layoutFlowSvg(lanes: readonly FlowLane[]): {
       Math.min(26, Math.floor((availBoxW / stepCount - 10) / 5.9)),
     );
     const wrappedSteps = lane.steps.map((step) =>
-      wrapSvgText(step, maxLineChars, 2),
+      wrapSvgText(plainText(step), maxLineChars, 2),
     );
     const maxStepLines = wrappedSteps.reduce(
       (max, lines) => Math.max(max, lines.length),
@@ -2923,8 +3036,10 @@ function layoutFlowSvg(lanes: readonly FlowLane[]): {
     const widths = rawWidths.map((w) => Math.floor(w * scale));
 
     const exitEntries = (lane.exits ?? []).map((exit) => {
-      const labelLines = wrapSvgText(exit.label, 38, 2);
-      const detailLines = exit.detail ? wrapSvgText(exit.detail, 42, 2) : [];
+      const labelLines = wrapSvgText(plainText(exit.label), 38, 2);
+      const detailLines = exit.detail
+        ? wrapSvgText(plainText(exit.detail), 42, 2)
+        : [];
       const rowH =
         labelLines.length * 14 +
         (detailLines.length > 0 ? detailLines.length * 13 + 2 : 0) +
@@ -3001,7 +3116,7 @@ function layoutFlowSvg(lanes: readonly FlowLane[]): {
     });
 
     laidOut.push({
-      label: lane.label,
+      label: plainText(lane.label),
       labelY,
       tone,
       steps,
@@ -3032,9 +3147,9 @@ function FlowModule({
     () =>
       mod.lanes
         .map((lane) => {
-          const base = `${lane.label}: ${lane.steps.join(" -> ")}`;
+          const base = `${plainText(lane.label)}: ${lane.steps.map(plainText).join(" -> ")}`;
           if (!lane.exits?.length) return base;
-          return `${base} (exits: ${lane.exits.map((e) => e.label).join(", ")})`;
+          return `${base} (exits: ${lane.exits.map((e) => plainText(e.label)).join(", ")})`;
         })
         .join("; "),
     [mod.lanes],
@@ -3059,12 +3174,11 @@ function FlowModule({
       ) : null}
       <div className="flex min-w-0 flex-col gap-3">
         {mod.intro ? (
-          <p
-            {...{ [PATH]: `${path}.intro` }}
+          <RichParagraphs
+            path={`${path}.intro`}
+            text={mod.intro}
             className="ws-t-body m-0 max-w-(--ws-measure-prose) text-muted-foreground [text-wrap:pretty]"
-          >
-            <Rich text={mod.intro} />
-          </p>
+          />
         ) : null}
         <div className="ws-enhanced-flow-well rounded-md bg-surface-recessed/50 px-4 py-3.5">
           <svg
@@ -3220,7 +3334,7 @@ function FlowModule({
                   className="flex min-w-0 flex-col gap-1.5"
                 >
                   <div className="ws-enhanced-vis-text ws-t-label font-semibold">
-                    {lane.label}
+                    <Rich text={lane.label} />
                   </div>
                   <ol className="m-0 flex list-none flex-col gap-1 p-0">
                     {lane.steps.map((step, sIdx) => (
@@ -3234,7 +3348,7 @@ function FlowModule({
                           </span>
                         ) : null}
                         <span className="ws-enhanced-vis-pill ws-t-detail block rounded-md border px-2.5 py-1.5">
-                          {step}
+                          <Rich text={step} />
                         </span>
                       </li>
                     ))}
@@ -3243,10 +3357,12 @@ function FlowModule({
                     <ul className="m-0 mt-1 flex list-none flex-col gap-1 border-l border-border pl-3">
                       {lane.exits.map((exit, eIdx) => (
                         <li key={eIdx} className="ws-t-detail text-foreground">
-                          <span>{exit.label}</span>
+                          <span>
+                            <Rich text={exit.label} />
+                          </span>
                           {exit.detail ? (
                             <span className="ws-t-label block text-muted-foreground">
-                              {exit.detail}
+                              <Rich text={exit.detail} />
                             </span>
                           ) : null}
                         </li>
@@ -3284,27 +3400,28 @@ function BarsModule({
       ) : null}
       <div className="flex min-w-0 max-w-(--ws-measure-prose) flex-col gap-4">
         {mod.intro ? (
-          <p
-            {...{ [PATH]: `${path}.intro` }}
+          <RichParagraphs
+            path={`${path}.intro`}
+            text={mod.intro}
             className="ws-t-body m-0 text-muted-foreground [text-wrap:pretty]"
-          >
-            <Rich text={mod.intro} />
-          </p>
+          />
         ) : null}
         {mod.items.map((item, i) => {
           const total = item.segments.reduce((sum, s) => sum + s.count, 0);
+          const itemLabelPlain = plainText(item.label);
+          const itemSummaryPlain = item.summary ? plainText(item.summary) : "";
           const isDiscrete =
             total <= 6 &&
             item.segments.every(
               (s) =>
                 Number.isInteger(s.count) &&
                 s.count >= 1 &&
-                s.label.length <= 14,
+                plainText(s.label).length <= 14,
             );
-          const ariaLabel = `${item.label}${item.summary ? ` (${item.summary})` : ""}: ${item.segments
+          const ariaLabel = `${itemLabelPlain}${itemSummaryPlain ? ` (${itemSummaryPlain})` : ""}: ${item.segments
             .map((s) => {
               const pct = total > 0 ? Math.round((s.count / total) * 100) : 0;
-              return `${s.label} ${s.count} (${pct}%)`;
+              return `${plainText(s.label)} ${s.count} (${pct}%)`;
             })
             .join(", ")}`;
           return (
@@ -3317,11 +3434,11 @@ function BarsModule({
             >
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
                 <span className="ws-t-body font-medium text-foreground [text-wrap:pretty]">
-                  {item.label}
+                  <Rich text={item.label} />
                 </span>
                 {item.summary ? (
                   <span className="ws-t-label shrink-0 tabular-nums text-muted-foreground">
-                    {item.summary}
+                    <Rich text={item.summary} />
                   </span>
                 ) : null}
               </div>
@@ -3343,7 +3460,9 @@ function BarsModule({
                         data-ws-vis-tone={tone}
                         className="ws-enhanced-vis-pill ws-t-label flex h-7 min-w-0 items-center justify-center truncate rounded-md border px-1.5 font-medium"
                       >
-                        <span className="truncate">{seg.label}</span>
+                        <span className="truncate">
+                          <Rich text={seg.label} />
+                        </span>
                       </div>
                     ));
                   })}
@@ -3373,6 +3492,7 @@ function BarsModule({
                       const tone: VisualTone = seg.tone ?? "neutral";
                       const pct =
                         total > 0 ? Math.round((seg.count / total) * 100) : 0;
+                      const segPlain = plainText(seg.label);
                       return (
                         <span
                           key={sIdx}
@@ -3383,8 +3503,10 @@ function BarsModule({
                             aria-hidden="true"
                             className="ws-enhanced-bar-fill inline-block size-2 shrink-0 rounded-xs"
                           />
-                          <span className="text-foreground">{seg.label}</span>
-                          {!seg.label.includes("%") ? (
+                          <span className="text-foreground">
+                            <Rich text={seg.label} />
+                          </span>
+                          {!segPlain.includes("%") ? (
                             <span className="tabular-nums">{pct}%</span>
                           ) : null}
                         </span>
@@ -3394,12 +3516,13 @@ function BarsModule({
                 </>
               )}
               {item.caption ? (
-                <p
-                  {...{ [PATH]: `${path}.items[${i}].caption` }}
-                  className="ws-t-label m-0 mt-1.5 text-muted-foreground [text-wrap:pretty]"
-                >
-                  <Rich text={item.caption} />
-                </p>
+                <div className="mt-1.5">
+                  <RichParagraphs
+                    path={`${path}.items[${i}].caption`}
+                    text={item.caption}
+                    className="ws-t-label m-0 text-muted-foreground [text-wrap:pretty]"
+                  />
+                </div>
               ) : null}
             </div>
           );
@@ -3723,7 +3846,7 @@ function ExcerptModule({
             {...{ [PATH]: `${path}.paragraphs[${i}]` }}
             className="m-0 max-w-[58ch] whitespace-pre-wrap [text-wrap:pretty]"
           >
-            <Rich text={paragraph} />
+            <Rich text={paragraph} preserveNewlines />
           </p>
         ))}
       </blockquote>,
@@ -3958,9 +4081,10 @@ function CaveatModule({
               <Rich text={mod.title} />
             </p>
           ) : null}
-          <p className="m-0 max-w-[58ch] [text-wrap:pretty]">
-            <Rich text={mod.text} />
-          </p>
+          <RichParagraphs
+            text={mod.text}
+            className="m-0 max-w-[58ch] [text-wrap:pretty]"
+          />
         </div>
       </MarkRow>
     );
@@ -3968,11 +4092,14 @@ function CaveatModule({
   const titleTerminated = mod.title
     ? /[.!?:]$/.test(plainText(mod.title).trimEnd())
     : false;
+  const infoParagraphs = splitRichTextParagraphsWithIndices(mod.text);
+  const firstParagraph = infoParagraphs[0]?.text ?? mod.text;
+  const restParagraphs = infoParagraphs.slice(1);
   return (
     <div
       {...{ [PATH]: path }}
       data-doc-caveat="info"
-      className="ws-t-detail min-w-0 text-muted-foreground"
+      className="ws-t-detail min-w-0 space-y-2 text-muted-foreground"
     >
       <p className="m-0 max-w-[58ch] [text-wrap:pretty]">
         {mod.title ? (
@@ -3983,8 +4110,13 @@ function CaveatModule({
             </span>{" "}
           </>
         ) : null}
-        <Rich text={mod.text} />
+        <Rich text={firstParagraph} />
       </p>
+      {restParagraphs.map((paragraph, idx) => (
+        <p key={idx} className="m-0 max-w-[58ch] [text-wrap:pretty]">
+          <Rich text={paragraph.text} />
+        </p>
+      ))}
     </div>
   );
 }
@@ -4114,7 +4246,7 @@ function ImagesModule({
                 />
               </button>
               <figcaption className="ws-t-label mt-1 truncate font-normal text-muted-foreground">
-                {item.caption}
+                <Literal text={item.caption} />
               </figcaption>
             </figure>
           );
@@ -4152,25 +4284,17 @@ function SlackInlineNodes({ nodes }: { nodes: readonly SlackInline[] }) {
           case "text":
             return (
               <span key={i}>
-                <ThreadMentionLiteral text={node.text} />
+                <Literal text={node.text} />
               </span>
             );
-          case "code": {
-            const parsedThread = parseExactThreadMention(node.code);
-            if (parsedThread)
-              return (
-                <ThreadChip
-                  key={i}
-                  threadId={parsedThread.threadId}
-                  hash={parsedThread.hash}
-                />
-              );
+          case "code":
             return (
-              <code key={i} className="ws-slack-code ws-t-code">
-                {node.code}
-              </code>
+              <InlineCodeOrToken
+                key={i}
+                code={node.code}
+                className="ws-slack-code ws-t-code"
+              />
             );
-          }
           case "link":
             return <InlineUrlLink key={i} url={node.url} label={node.label} />;
           case "mention":
@@ -4545,25 +4669,17 @@ function GitHubInlineNodes({ nodes }: { nodes: readonly GitHubInline[] }) {
           case "text":
             return (
               <Fragment key={i}>
-                <ThreadMentionLiteral text={node.text} />
+                <Literal text={node.text} />
               </Fragment>
             );
-          case "code": {
-            const parsedThread = parseExactThreadMention(node.code);
-            if (parsedThread)
-              return (
-                <ThreadChip
-                  key={i}
-                  threadId={parsedThread.threadId}
-                  hash={parsedThread.hash}
-                />
-              );
+          case "code":
             return (
-              <code key={i} className="ws-ghpr-code ws-t-code">
-                {node.code}
-              </code>
+              <InlineCodeOrToken
+                key={i}
+                code={node.code}
+                className="ws-ghpr-code ws-t-code"
+              />
             );
-          }
           case "link":
             return <InlineUrlLink key={i} url={node.url} label={node.label} />;
           case "mention":
@@ -5277,13 +5393,12 @@ function EnhancedResponseView({
           </h3>
         ) : null}
         {document.lead ? (
-          <p
-            {...{ [PATH]: "lead" }}
-            data-doc-lead=""
+          <RichParagraphs
+            path="lead"
+            dataAttr={{ "data-doc-lead": "" }}
+            text={document.lead}
             className={`ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]${headline ? " mt-2" : hasTopRow ? " mt-1.5" : ""}`}
-          >
-            <Rich text={document.lead} />
-          </p>
+          />
         ) : null}
         {document.leadPoints?.length ? (
           <ul
@@ -5477,12 +5592,13 @@ function PlanView({
           <Rich text={plan.title} />
         </h3>
         {plan.summary ? (
-          <p
-            {...{ [PATH]: "plan.summary" }}
-            className="ws-t-lead m-0 mt-2 max-w-[58ch] text-foreground [text-wrap:pretty]"
-          >
-            <Rich text={plan.summary} />
-          </p>
+          <div className="mt-2">
+            <RichParagraphs
+              path="plan.summary"
+              text={plan.summary}
+              className="ws-t-lead m-0 max-w-[58ch] text-foreground [text-wrap:pretty]"
+            />
+          </div>
         ) : null}
       </header>
       <div className="pt-4">
@@ -5510,9 +5626,12 @@ function PlanView({
                   <Rich text={step.title} />
                 </p>
                 {step.detail ? (
-                  <p className="ws-t-detail m-0 mt-1 text-muted-foreground [text-wrap:pretty]">
-                    <Rich text={step.detail} />
-                  </p>
+                  <div className="mt-1">
+                    <RichParagraphs
+                      text={step.detail}
+                      className="ws-t-detail m-0 text-muted-foreground [text-wrap:pretty]"
+                    />
+                  </div>
                 ) : null}
               </div>
             </li>

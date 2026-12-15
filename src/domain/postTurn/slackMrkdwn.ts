@@ -242,8 +242,13 @@ function parseInline(
       }
     }
 
-    // @mention (never inside an email address like alice@example.com)
-    if (ch === "@" && (i === 0 || !isWordChar(input[i - 1]))) {
+    // @mention (never inside an email address like alice@example.com, and
+    // never consuming a BB @thread:<id> reference).
+    if (
+      ch === "@" &&
+      (i === 0 || !isWordChar(input[i - 1])) &&
+      !/^@thread:[a-zA-Z0-9_-]+/.test(input.slice(i))
+    ) {
       const mentionMatch = /^@([a-zA-Z0-9][a-zA-Z0-9._-]{0,39})/.exec(
         input.slice(i),
       );

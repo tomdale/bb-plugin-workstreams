@@ -60,13 +60,16 @@ alias alone never runs, because BB rejects the call first.
 Before changing UI, agent tools or instructions, or the SDK dependency, read
 `.agents/skills/bb-plugin-guidelines/SKILL.md`, installed from
 tomdale/bb-plugins by the skills CLI (`skills-lock.json`; refresh with
-`npx skills update`). Every `<Icon name>` must be a name BB's icon registry has:
-BB draws any other string as a lightning bolt with no warning. Pick from
-`VERIFIED_BB_ICONS` in `tests/app/icons.test.ts`; when none fits, declare an SVG
-in `package.json` `bb.branding.experimental_icons`, export its
-`workstreams/<key>` name from `src/app/workstream-icon.ts`, and use that. Add a
-name to the verified list only after seeing it render in the running app. Record
-BB Plugin SDK limits in tomdale/bb-plugins `docs/bb-sdk-wishlist.md`.
+`npx skills update`). Before adding or changing enhanced response modules,
+finding blocks, plan fields, schemas, normalizers, prompts, inline text parsers,
+or renderers, read `.agents/skills/enhanced-responses/SKILL.md`. Every
+`<Icon name>` must be a name BB's icon registry has: BB draws any other string
+as a lightning bolt with no warning. Pick from `VERIFIED_BB_ICONS` in
+`tests/app/icons.test.ts`; when none fits, declare an SVG in `package.json`
+`bb.branding.experimental_icons`, export its `workstreams/<key>` name from
+`src/app/workstream-icon.ts`, and use that. Add a name to the verified list only
+after seeing it render in the running app. Record BB Plugin SDK limits in
+tomdale/bb-plugins `docs/bb-sdk-wishlist.md`.
 
 Render every textarea in `src/app/` through `DraftTextarea`
 (`src/app/DraftTextarea.tsx`), never a raw `<textarea>`: React rewrites

@@ -215,6 +215,7 @@ export function extractDocumentPullRequests(
           for (const item of mod.items) {
             addRichText(item.prompt);
             for (const opt of item.options) {
+              addRichText(opt.label);
               addRichText(opt.description);
             }
           }
@@ -222,12 +223,23 @@ export function extractDocumentPullRequests(
         case "flow":
           addRichText(mod.title);
           addRichText(mod.intro);
+          for (const lane of mod.lanes) {
+            addRichText(lane.label);
+            for (const step of lane.steps) addRichText(step);
+            for (const exit of lane.exits ?? []) {
+              addRichText(exit.label);
+              addRichText(exit.detail);
+            }
+          }
           break;
         case "bars":
           addRichText(mod.title);
           addRichText(mod.intro);
           for (const item of mod.items) {
+            addRichText(item.label);
+            addRichText(item.summary);
             addRichText(item.caption);
+            for (const seg of item.segments) addRichText(seg.label);
           }
           break;
         case "links":
@@ -236,6 +248,7 @@ export function extractDocumentPullRequests(
           break;
         case "images":
           addRichText(mod.title);
+          for (const item of mod.items) addText(item.caption);
           break;
         case "slack":
           addUrl(mod.url);

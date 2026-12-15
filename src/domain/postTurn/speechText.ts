@@ -382,8 +382,8 @@ function enhancedResponseModuleSpeech(
         );
         for (const opt of item.options) {
           const label = opt.recommended
-            ? `${cleanLiteral(opt.label)} (recommended)`
-            : cleanLiteral(opt.label);
+            ? `${richSpeech(opt.label)} (recommended)`
+            : richSpeech(opt.label);
           const desc = opt.description ? richSpeech(opt.description) : "";
           pushSentence(out, desc ? joinLabelAndBody(label, desc) : label);
         }
@@ -394,14 +394,14 @@ function enhancedResponseModuleSpeech(
       if (mod.title) pushSentence(out, richSpeech(mod.title));
       if (mod.intro) pushSentence(out, richSpeech(mod.intro));
       for (const lane of mod.lanes) {
-        const steps = lane.steps.map(cleanLiteral).join(", then ");
-        pushSentence(out, joinLabelAndBody(cleanLiteral(lane.label), steps));
+        const steps = lane.steps.map(richSpeech).join(", then ");
+        pushSentence(out, joinLabelAndBody(richSpeech(lane.label), steps));
         if (lane.exits?.length) {
           const exits = lane.exits
             .map((exit) =>
               exit.detail
-                ? `${cleanLiteral(exit.label)} (${cleanLiteral(exit.detail)})`
-                : cleanLiteral(exit.label),
+                ? `${richSpeech(exit.label)} (${richSpeech(exit.detail)})`
+                : richSpeech(exit.label),
             )
             .join("; ");
           pushSentence(out, `Exits: ${exits}`);
@@ -414,13 +414,13 @@ function enhancedResponseModuleSpeech(
       if (mod.intro) pushSentence(out, richSpeech(mod.intro));
       for (const item of mod.items) {
         const head = item.summary
-          ? `${cleanLiteral(item.label)} (${cleanLiteral(item.summary)})`
-          : cleanLiteral(item.label);
+          ? `${richSpeech(item.label)} (${richSpeech(item.summary)})`
+          : richSpeech(item.label);
         const total = item.segments.reduce((sum, s) => sum + s.count, 0);
         const parts = item.segments
           .map((seg) => {
             const pct = total > 0 ? Math.round((seg.count / total) * 100) : 0;
-            return `${cleanLiteral(seg.label)} ${pct}%`;
+            return `${richSpeech(seg.label)} ${pct}%`;
           })
           .join(", ");
         const combined = joinLabelAndBody(head, parts);
