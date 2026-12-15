@@ -13,6 +13,7 @@ import {
   describePendingInteraction,
   isPrApprovalPayload,
   isPrReviewPayload,
+  isReviewTriagePayload,
   pendingInteractionPayloadSchema,
   type PendingInteractionHistory,
   type PendingInteractionPayload,
@@ -61,11 +62,29 @@ import { PrReviewSessionStore } from "../prReview/session-store.ts";
 import { buildPrReviewToolResult } from "../prReview/translate.ts";
 import { parseReviewAnswer } from "../prReview/tool.ts";
 import {
+  REVIEW_TRIAGE_RENDERER_ID,
+  reviewTriageToolResultSchema,
+  type ReviewTriageToolResult,
+} from "../reviewTriage/contracts.ts";
+import {
+  DELIVERED_REVIEW_TRIAGE_PREFIX,
+  deliveredReviewTriageResult,
+  reviewTriageHistorySchema,
+  reviewTriageResultRecord,
+} from "../reviewTriage/history.ts";
+import { ReviewTriageSessionStore } from "../reviewTriage/session-store.ts";
+import { buildReviewTriageToolResult } from "../reviewTriage/translate.ts";
+import { parseReviewTriageAnswer } from "../reviewTriage/tool.ts";
+import {
   joinedTurnId,
   WORKSTREAMS_PROMPT_PREFIX,
 } from "../internalDispatch.ts";
 import type { PresentationInteractiveForm } from "../../domain/postTurn/message.ts";
-type InteractionResult = ToolResult | PrApprovalToolResult | PrReviewToolResult;
+type InteractionResult =
+  | ToolResult
+  | PrApprovalToolResult
+  | PrReviewToolResult
+  | ReviewTriageToolResult;
 
 /**
  * Tool return text when Workstreams opens a durable interactive card. Matches
@@ -104,7 +123,8 @@ function isQuestionRenderer(rendererId: string | undefined): boolean {
   return (
     rendererId === ASK_USER_QUESTION_RENDERER_ID ||
     rendererId === PR_APPROVAL_RENDERER_ID ||
-    rendererId === PR_REVIEW_RENDERER_ID
+    rendererId === PR_REVIEW_RENDERER_ID ||
+    rendererId === REVIEW_TRIAGE_RENDERER_ID
   );
 }
 
@@ -115,7 +135,8 @@ function isNonSupersedingRequest(text: string): boolean {
     trimmed.startsWith(DELIVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(RECOVERED_QUESTION_PREFIX) ||
     trimmed.startsWith(DELIVERED_PR_APPROVAL_PREFIX) ||
-    trimmed.startsWith(DELIVERED_PR_REVIEW_PREFIX)
+    trimmed.startsWith(DELIVERED_PR_REVIEW_PREFIX) ||
+    trimmed.startsWith(DELIVERED_REVIEW_TRIAGE_PREFIX)
   );
 }
 
@@ -135,6 +156,19 @@ function rowToHistory(row: {
   const payload = pendingInteractionPayloadSchema.parse(
     JSON.parse(row.payload),
   );
+  if (isReviewTriagePayload(payload)) {
+    if (row.review_history) {
+      return reviewTriageHistorySchema.parse(JSON.parse(row.review_history));
+    }
+    if (!row.result) return null;
+    return {
+      ...reviewTriageResultRecord(
+        reviewTriageToolResultSchema.parse(JSON.parse(row.result)),
+        null,
+      ),
+      at: row.created_at ?? undefined,
+    };
+  }
   if (isPrReviewPayload(payload)) {
     if (row.review_history)
       return prReviewHistorySchema.parse(JSON.parse(row.review_history));
@@ -225,6 +259,9 @@ export class QuestionStore {
       threadId: string,
       turnId: string | null,
     ) => void,
+    private triages = new ReviewTriageSessionStore(db, (channel, value) =>
+      bb.realtime.publish(channel, value),
+    ),
   ) {
     bb.onDispose(() => {
       this.disposed = true;
@@ -320,7 +357,9 @@ export class QuestionStore {
     const prior = this.markSuperseded(
       threadId,
       undefined,
-      isPrReviewPayload(payload) ? payload.session : undefined,
+      isPrReviewPayload(payload) || isReviewTriagePayload(payload)
+        ? payload.session
+        : undefined,
     );
     this.reviews.dismissOrphaned(
       threadId,
@@ -376,6 +415,17 @@ export class QuestionStore {
       const payload = pendingInteractionPayloadSchema.parse(
         JSON.parse(row.payload),
       );
+      if (isReviewTriagePayload(payload)) {
+        const count = payload.itemCount;
+        const noun = count === 1 ? "1 item" : `${count} items`;
+        const target = payload.pullRequest
+          ? `${payload.pullRequest.repository}#${payload.pullRequest.number}: ${payload.title}`
+          : payload.title;
+        return {
+          kind: "review_triage",
+          summary: `${target} (${noun})`.slice(0, 500),
+        };
+      }
       if (isPrReviewPayload(payload)) {
         const pr = payload.pullRequest;
         const count = payload.findingCount;
@@ -547,11 +597,13 @@ export class QuestionStore {
           JSON.parse(row.payload),
         );
         if (!parsed.success) continue;
-        kinds[row.thread_id] = isPrReviewPayload(parsed.data)
-          ? "pull-request-review"
-          : isPrApprovalPayload(parsed.data)
-            ? "pull-request-approval"
-            : "question";
+        kinds[row.thread_id] = isReviewTriagePayload(parsed.data)
+          ? "review-triage"
+          : isPrReviewPayload(parsed.data)
+            ? "pull-request-review"
+            : isPrApprovalPayload(parsed.data)
+              ? "pull-request-approval"
+              : "question";
       } catch {
         // Ignore malformed legacy payloads rather than breaking the questions slice.
       }
@@ -915,6 +967,29 @@ export class QuestionStore {
     const payload = pendingInteractionPayloadSchema.parse(
       JSON.parse(row.payload),
     );
+    if (isReviewTriagePayload(payload)) {
+      const session = this.triages.get(row.thread_id, payload.session);
+      if (!session) return;
+      const record = reviewTriageResultRecord(
+        buildReviewTriageToolResult(
+          session,
+          status === "dismissed" ? "dismissed" : "cancelled",
+        ),
+        session,
+        status,
+      );
+      this.db
+        .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
+        .run(JSON.stringify(record), id);
+      if (
+        status !== "cancelled" &&
+        payload.session !== keepSession &&
+        session.status === "awaiting_review"
+      ) {
+        this.triages.close(row.thread_id, payload.session, "dismissed");
+      }
+      return;
+    }
     if (!isPrReviewPayload(payload)) return;
     const session = this.reviews.get(row.thread_id, payload.session);
     if (!session) return;
@@ -992,6 +1067,15 @@ export class QuestionStore {
       if (event.type !== "client/turn/requested") continue;
       for (const part of event.data.input ?? []) {
         if (part.type !== "text") continue;
+        const triage = deliveredReviewTriageResult(part.text);
+        if (triage)
+          return {
+            ...reviewTriageResultRecord(
+              triage,
+              this.triages.get(threadId, triage.session),
+            ),
+            at: opened.createdAt,
+          };
         const review = deliveredPrReviewResult(part.text);
         if (review)
           return {
@@ -1056,6 +1140,8 @@ export class QuestionStore {
         : "WHERE id = ? AND status IN ('pending', 'sending')";
     if (result && "kind" in result && result.kind === "pull-request-review")
       result = prReviewToolResultSchema.parse(result);
+    else if (result && "kind" in result && result.kind === "review-triage")
+      result = reviewTriageToolResultSchema.parse(result);
     const updated = this.db
       .prepare(
         `UPDATE ws_question SET status = 'resolved', result = ?, outcome = ? ${where}`,
@@ -1071,6 +1157,23 @@ export class QuestionStore {
         const record = prReviewResultRecord(
           result,
           this.reviews.get(target.thread_id, result.session),
+        );
+        this.db
+          .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
+          .run(JSON.stringify(record), id);
+      } else if (
+        result &&
+        "kind" in result &&
+        result.kind === "review-triage"
+      ) {
+        const target =
+          row ??
+          (this.db
+            .prepare("SELECT thread_id FROM ws_question WHERE id=?")
+            .get(id) as { thread_id: string });
+        const record = reviewTriageResultRecord(
+          result,
+          this.triages.get(target.thread_id, result.session),
         );
         this.db
           .prepare("UPDATE ws_question SET review_history=? WHERE id=?")
@@ -1105,6 +1208,20 @@ export class QuestionStore {
         response,
         approval: result.approval,
       });
+      this.finish(id, result, "answered");
+    })();
+  }
+
+  finishReviewTriage(
+    id: string,
+    threadId: string,
+    {
+      result,
+      response,
+    }: Pick<ReturnType<typeof parseReviewTriageAnswer>, "result" | "response">,
+  ) {
+    this.db.transaction(() => {
+      this.triages.finish(threadId, result.session, result, response);
       this.finish(id, result, "answered");
     })();
   }
@@ -1145,11 +1262,13 @@ export class QuestionStore {
     const payload = pendingInteractionPayloadSchema.parse(
       JSON.parse(row.payload),
     );
-    const parsedValue = isPrReviewPayload(payload)
-      ? parseReviewAnswer(this.reviews, threadId, payload, value).response
-      : isPrApprovalPayload(payload)
-        ? prApprovalResponseSchema.parse(value)
-        : interactionResponseSchema.parse(value);
+    const parsedValue = isReviewTriagePayload(payload)
+      ? parseReviewTriageAnswer(this.triages, threadId, payload, value).response
+      : isPrReviewPayload(payload)
+        ? parseReviewAnswer(this.reviews, threadId, payload, value).response
+        : isPrApprovalPayload(payload)
+          ? prApprovalResponseSchema.parse(value)
+          : interactionResponseSchema.parse(value);
     await this.bb.sdk.threads.interactions.respond({
       threadId,
       interactionId: interaction.id,
@@ -1235,7 +1354,21 @@ export class QuestionStore {
       result: InteractionResult;
       attachments: readonly ReadableAttachment[];
     }>;
-    if (isPrReviewPayload(payload)) {
+    if (isReviewTriagePayload(payload)) {
+      const { response, result } = parseReviewTriageAnswer(
+        this.triages,
+        threadId,
+        payload,
+        value,
+      );
+      deliver = async () => ({
+        prefix: DELIVERED_REVIEW_TRIAGE_PREFIX,
+        result,
+        attachments: [],
+      });
+      afterSend = () =>
+        this.finishReviewTriage(id, threadId, { result, response });
+    } else if (isPrReviewPayload(payload)) {
       const { response, result } = parseReviewAnswer(
         this.reviews,
         threadId,

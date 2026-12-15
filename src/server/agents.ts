@@ -7,6 +7,7 @@ import {
   PR_REVIEW_APPROVAL_TOOL_NAME,
   PR_REVIEW_ADD_FINDING_TOOL_NAME,
 } from "./prReview/contracts.ts";
+import { REVIEW_TRIAGE_TOOL_NAME } from "./reviewTriage/contracts.ts";
 import { PR_APPROVAL_TOOL_NAME } from "./prApproval/contracts.ts";
 import {
   registerWatchPullRequest,
@@ -59,6 +60,7 @@ export function registerAgentInstructions(
               PR_APPROVAL_TOOL_NAME,
               PR_REVIEW_ADD_FINDING_TOOL_NAME,
               PR_REVIEW_APPROVAL_TOOL_NAME,
+              REVIEW_TRIAGE_TOOL_NAME,
               WATCH_PULL_REQUEST,
               ...(todos ? [WORKSTREAMS_TODO_TOOL_NAME] : []),
             ]

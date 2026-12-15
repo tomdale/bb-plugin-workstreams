@@ -134,6 +134,18 @@ export const hostContract = defineRpcContract({
     }),
     output: prReviewCodeSchema,
   },
+  readReviewTriageCode: {
+    input: z.strictObject({
+      workspacePath: z.string().min(1).max(2000),
+      path: z.string().min(1).max(500),
+      line: z.number().int().positive().optional(),
+      side: z.enum(["LEFT", "RIGHT"]).optional(),
+      headSha: z.string().min(7).max(40).optional(),
+      baseSha: z.string().min(7).max(40).optional(),
+      number: z.number().int().nonnegative().optional(),
+    }),
+    output: prReviewCodeSchema,
+  },
   readReviewContext: {
     input: prReviewTargetSchema.pick({
       repository: true,

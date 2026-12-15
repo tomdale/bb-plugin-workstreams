@@ -157,7 +157,12 @@ export function toPresentationRecap(recap: Recap): PresentationRecap {
  */
 export const presentationInteractiveFormSchema = z
   .object({
-    kind: z.enum(["question", "pull_request_approval", "pull_request_review"]),
+    kind: z.enum([
+      "question",
+      "pull_request_approval",
+      "pull_request_review",
+      "review_triage",
+    ]),
     summary: z.string().max(500),
   })
   .strict();

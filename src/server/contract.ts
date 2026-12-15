@@ -17,6 +17,10 @@ import {
   prReviewFindingDecisionSchema,
   prReviewSessionSchema,
 } from "./prReview/contracts.ts";
+import {
+  reviewTriageItemDecisionSchema,
+  reviewTriageSessionSchema,
+} from "./reviewTriage/contracts.ts";
 import { z } from "zod";
 import { WORK_STATES } from "../domain/analysis.ts";
 import {
@@ -429,7 +433,12 @@ const stateFields = {
   /** Card kind for each thread with an open durable card. */
   pendingQuestionKinds: z.record(
     z.string(),
-    z.enum(["question", "pull-request-approval", "pull-request-review"]),
+    z.enum([
+      "question",
+      "pull-request-approval",
+      "pull-request-review",
+      "review-triage",
+    ]),
   ),
   /** Concise prompt text for each thread with an open durable card. */
   pendingQuestionPrompts: z.record(z.string(), z.string()),
@@ -573,6 +582,45 @@ export const rpcContract = defineRpcContract({
     output: z.object({
       ok: z.literal(true),
       session: prReviewSessionSchema,
+    }),
+  },
+  /** Active awaiting-review triage session for a thread. */
+  review_triage_active: {
+    input: z.object({ threadId: z.string().min(1) }),
+    output: reviewTriageSessionSchema.nullable(),
+  },
+  /** Loads a review triage session by ID. */
+  review_triage_session: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+    }),
+    output: reviewTriageSessionSchema.nullable(),
+  },
+  /**
+   * Hydrates diff hunk and bounded old/new file contents for one triage item
+   * from the PR commits or live workspace checkout.
+   */
+  review_triage_code: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+      itemId: z.string().min(1),
+      path: z.string().min(1).max(500).optional(),
+    }),
+    output: prReviewCodeSchema,
+  },
+  /** Persists a user's per-item triage decision, reply edit, or hidden flag. */
+  review_triage_save_draft: {
+    input: z.object({
+      threadId: z.string().min(1),
+      session: z.string().min(1),
+      decision: reviewTriageItemDecisionSchema.optional(),
+      hidden: z.boolean().optional(),
+    }),
+    output: z.object({
+      ok: z.literal(true),
+      session: reviewTriageSessionSchema,
     }),
   },
   /**

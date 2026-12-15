@@ -20,6 +20,7 @@ import { enhancedResponseExample } from "./examples/enhanced-responses";
 import { layoutExample } from "./examples/layout";
 import { prApprovalExample } from "./examples/prApproval";
 import { prReviewExample } from "./examples/prReview";
+import { reviewTriageExample } from "./examples/reviewTriage";
 import { questionExample } from "./examples/questions";
 import { recapExample } from "./examples/recaps";
 import { settingsExample } from "./examples/settings";
@@ -439,6 +440,7 @@ export const examples: GalleryExample[] = [
   enhancedResponseExample,
   prApprovalExample,
   prReviewExample,
+  reviewTriageExample,
   questionExample,
   {
     id: "bb-controls",

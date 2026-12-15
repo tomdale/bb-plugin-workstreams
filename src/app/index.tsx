@@ -19,6 +19,9 @@ import { PrApprovalHistoryInline } from "./prApproval/PrApprovalHistory.tsx";
 import { PR_REVIEW_RENDERER_ID } from "../server/prReview/contracts.ts";
 import { PrReviewInteraction } from "./prReview/PrReviewCard.tsx";
 import { PrReviewHistoryInline } from "./prReview/PrReviewHistory.tsx";
+import { REVIEW_TRIAGE_RENDERER_ID } from "../server/reviewTriage/contracts.ts";
+import { ReviewTriageInteraction } from "./reviewTriage/ReviewTriageCard.tsx";
+import { ReviewTriageHistoryInline } from "./reviewTriage/ReviewTriageHistory.tsx";
 import { QuestionHistoryInline } from "./question/QuestionHistory.tsx";
 import { DeliveredQuestionCards } from "./question/DeliveredQuestion.tsx";
 import { NewThreadRouting } from "./composer/NewThreadRouting.tsx";
@@ -175,6 +178,10 @@ export default definePluginApp((app) => {
     kind: "workstreams/pull-request-review",
     component: PrReviewHistoryInline,
   });
+  app.slots.experimental_timelineRenderer({
+    kind: "workstreams/review-triage",
+    component: ReviewTriageHistoryInline,
+  });
   app.slots.experimental_appOverlay({
     id: "server-state",
     component: ServerStateRealtime,
@@ -235,6 +242,10 @@ export default definePluginApp((app) => {
   app.slots.pendingInteraction({
     id: PR_REVIEW_RENDERER_ID,
     component: PrReviewInteraction,
+  });
+  app.slots.pendingInteraction({
+    id: REVIEW_TRIAGE_RENDERER_ID,
+    component: ReviewTriageInteraction,
   });
   app.composer.customize({
     id: "new-work",

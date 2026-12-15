@@ -1033,6 +1033,15 @@ export const MIGRATIONS = [
     completed_at INTEGER
   )`,
   "CREATE INDEX ws_todo_status ON ws_todo (status, updated_at DESC)",
+  // Review and comment triage sessions (src/server/reviewTriage).
+  `CREATE TABLE ws_review_triage_session (
+    session TEXT PRIMARY KEY,
+    thread_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    data_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  "CREATE INDEX ws_review_triage_thread ON ws_review_triage_session (thread_id, updated_at)",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

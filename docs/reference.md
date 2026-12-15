@@ -1410,6 +1410,28 @@ unlocked:
   collapsible cards showing the review event, summary, posted comments (with
   **Show edits** when modified), skipped findings, and discussion notes.
 
+### Review and comment triage card (`RequestReviewTriage`)
+
+When an agent triages incoming pull request review comments or local audit
+findings item by item, it calls `RequestReviewTriage`. The card supports both
+pre-fix triage (deciding which items to fix, reply to, defer, skip, or discuss)
+and post-fix reply and thread-resolution approval.
+
+- Each item displays its title, severity, recommendation, optional file/diff
+  viewer (read from PR commits when `pullRequest.headSha` is present, or from
+  the live workspace checkout otherwise), optional incoming comment with prior
+  thread replies, assessment, and (for pull request sessions) an editable
+  Markdown reply with a **Resolve review thread after posting** toggle when
+  `source.threadId` is present.
+- Reopening the same `session` after a **Discuss** round or after pushing fixes
+  preserves every unchanged decision while resetting only revised items.
+- When you confirm decisions that include GitHub replies, Workstreams waits `5`
+  seconds with an **Undo** button, then delivers ordered
+  `gh api --hostname <host>` operations (`addPullRequestReviewThreadReply`,
+  `resolveReviewThread`, or REST comment replies). Completed sessions appear in
+  the timeline as collapsible `workstreams/review-triage` receipts with **Show
+  edits** diffs.
+
 ### Pull request watches (`WatchPullRequest`)
 
 When **Watch opened and reviewed pull requests** is on in **Pull requests**

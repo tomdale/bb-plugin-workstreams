@@ -62,6 +62,7 @@ import { usePendingQuestion } from "../../question/pending.ts";
 import {
   isPrApprovalPayload,
   isPrReviewPayload,
+  isReviewTriagePayload,
 } from "../../../server/questions/pending-contracts.ts";
 import { PullRequestPopover } from "../../pullRequests/PullRequestPopover.tsx";
 import {
@@ -807,13 +808,17 @@ function Prompt({
 }) {
   const pending = usePendingQuestion(threadId);
   const text = pending
-    ? isPrReviewPayload(pending.payload)
-      ? `Review comments for ${pending.payload.pullRequest.repository}#${pending.payload.pullRequest.number}`
-      : isPrApprovalPayload(pending.payload)
-        ? pending.payload.pullRequests.length > 1
-          ? `Approve ${pending.payload.pullRequests.length} pull requests`
-          : `Approve PR: ${pending.payload.pullRequests[0]?.title ?? ""}`
-        : (pending.payload.questions[0]?.prompt ?? fallback)
+    ? isReviewTriagePayload(pending.payload)
+      ? pending.payload.pullRequest
+        ? `Triage ${pending.payload.itemCount} ${pending.payload.itemCount === 1 ? "item" : "items"} on ${pending.payload.pullRequest.repository}#${pending.payload.pullRequest.number}`
+        : pending.payload.title
+      : isPrReviewPayload(pending.payload)
+        ? `Review comments for ${pending.payload.pullRequest.repository}#${pending.payload.pullRequest.number}`
+        : isPrApprovalPayload(pending.payload)
+          ? pending.payload.pullRequests.length > 1
+            ? `Approve ${pending.payload.pullRequests.length} pull requests`
+            : `Approve PR: ${pending.payload.pullRequests[0]?.title ?? ""}`
+          : (pending.payload.questions[0]?.prompt ?? fallback)
     : fallback;
   return text ? <RecapText text={text} typeClass={TEXT} /> : null;
 }

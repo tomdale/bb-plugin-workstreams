@@ -18,14 +18,22 @@ import {
   prReviewResultRecord,
 } from "../../server/prReview/history.ts";
 import {
+  DELIVERED_REVIEW_TRIAGE_PREFIX,
+  deliveredReviewTriageResult,
+  reviewTriageResultRecord,
+} from "../../server/reviewTriage/history.ts";
+import {
   isPrApprovalHistory,
   isPrReviewHistory,
+  isReviewTriageHistory,
   type PendingInteractionHistory,
 } from "../../server/questions/pending-contracts.ts";
 import { QuestionHistoryCard } from "./QuestionHistory.tsx";
 import { PrApprovalHistoryCard } from "../prApproval/PrApprovalHistory.tsx";
 import { PrReviewHistoryCard } from "../prReview/PrReviewHistory.tsx";
+import { ReviewTriageHistoryCard } from "../reviewTriage/ReviewTriageHistory.tsx";
 import { historySignature } from "../prReview/pr-review-state.ts";
+import { historySignature as triageHistorySignature } from "../reviewTriage/review-triage-state.ts";
 import {
   changedSubtreesMatch,
   mutationTargetElement,
@@ -36,6 +44,7 @@ const prefixes = [
   RECOVERED_QUESTION_PREFIX,
   DELIVERED_PR_APPROVAL_PREFIX,
   DELIVERED_PR_REVIEW_PREFIX,
+  DELIVERED_REVIEW_TRIAGE_PREFIX,
 ];
 function isTransport(text: string) {
   return prefixes.some((prefix) => text.startsWith(prefix));
@@ -56,6 +65,8 @@ export function deliveredCardRecord(
   text: string,
 ): PendingInteractionHistory | null {
   const trimmed = text.trimStart();
+  const triage = deliveredReviewTriageResult(trimmed);
+  if (triage) return reviewTriageResultRecord(triage, null);
   const review = deliveredPrReviewResult(trimmed);
   if (review) return prReviewResultRecord(review, null);
   const pr = prApprovalResultRecord(
@@ -76,6 +87,7 @@ function recordSignature(
   record: PendingInteractionHistory | null,
 ): string | null {
   if (!record) return null;
+  if (isReviewTriageHistory(record)) return triageHistorySignature(record);
   if (isPrReviewHistory(record)) return historySignature(record);
   return JSON.stringify(record.result);
 }
@@ -510,7 +522,9 @@ export function DeliveredQuestionCards() {
       {targets.map(({ host, anchor, record, duplicate, preview }, index) =>
         createPortal(
           duplicate ? null : record ? (
-            isPrReviewHistory(record) ? (
+            isReviewTriageHistory(record) ? (
+              <ReviewTriageHistoryCard record={record} />
+            ) : isPrReviewHistory(record) ? (
               <PrReviewHistoryCard record={record} />
             ) : isPrApprovalHistory(record) ? (
               <PrApprovalHistoryCard record={record} />

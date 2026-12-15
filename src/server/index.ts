@@ -85,6 +85,9 @@ import {
   type ReviewContext,
 } from "./prReview/pending-snapshot.ts";
 import { PrReviewSessionStore } from "./prReview/session-store.ts";
+import { REVIEW_TRIAGE_RENDERER_ID } from "./reviewTriage/contracts.ts";
+import { ReviewTriageSessionStore } from "./reviewTriage/session-store.ts";
+import { registerReviewTriageTool } from "./reviewTriage/tool.ts";
 import { QuestionStore } from "./questions/store.ts";
 import { ASK_USER_QUESTION_RENDERER_ID } from "./questions/contracts.ts";
 import { existingPrUrl, registerPrApprovalTool } from "./prApproval/tool.ts";
@@ -904,6 +907,9 @@ export default async function plugin(bb: BbPluginApi) {
   const reviewSessions = new PrReviewSessionStore(db, (channel, value) =>
     bb.realtime.publish(channel, value),
   );
+  const triageSessions = new ReviewTriageSessionStore(db, (channel, value) =>
+    bb.realtime.publish(channel, value),
+  );
   const questions = new QuestionStore(
     db,
     bb,
@@ -912,6 +918,7 @@ export default async function plugin(bb: BbPluginApi) {
     (threadId, turnId) => {
       recaps?.onQuestionOpened(threadId, turnId);
     },
+    triageSessions,
   );
   void questions.reconcilePending();
   let pullRequests: PullRequestTracker | null = null;
@@ -1231,6 +1238,23 @@ export default async function plugin(bb: BbPluginApi) {
       return null;
     }
   };
+  const readReviewTriageCodeFromMachine = async (
+    env: { hostId: string; path: string },
+    input: {
+      path: string;
+      line?: number;
+      side?: "LEFT" | "RIGHT";
+      headSha?: string;
+      baseSha?: string;
+      number?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<PrReviewCode> =>
+    hostRpc.call(
+      "readReviewTriageCode",
+      { workspacePath: env.path, ...input },
+      { hostId: env.hostId, timeoutMs: 12_000, signal },
+    );
   registerPrReviewTools({
     bb,
     store: questions,
@@ -1238,6 +1262,11 @@ export default async function plugin(bb: BbPluginApi) {
     lookupContext: readThreadReviewContext,
     lookupCode: readThreadReviewCode,
     watchByDefault: () => loadPrefs(db).pullRequests.watchByDefault,
+  });
+  registerReviewTriageTool({
+    bb,
+    store: questions,
+    sessionStore: triageSessions,
   });
   const presentations = new PresentationStore(db);
   registerEnhancedResponseImageRoute(bb, presentations);
@@ -2163,7 +2192,8 @@ export default async function plugin(bb: BbPluginApi) {
       interaction.origin.pluginId === bb.pluginId &&
       (interaction.origin.rendererId === ASK_USER_QUESTION_RENDERER_ID ||
         interaction.origin.rendererId === PR_APPROVAL_RENDERER_ID ||
-        interaction.origin.rendererId === PR_REVIEW_RENDERER_ID)
+        interaction.origin.rendererId === PR_REVIEW_RENDERER_ID ||
+        interaction.origin.rendererId === REVIEW_TRIAGE_RENDERER_ID)
     ) {
       const durableId =
         interaction.payload.kind === "plugin" &&
@@ -2188,6 +2218,7 @@ export default async function plugin(bb: BbPluginApi) {
     recaps.forget(thread.id);
     questions.forget(thread.id);
     reviewSessions.deleteByThread(thread.id);
+    triageSessions.deleteByThread(thread.id);
     service.forget(thread.id);
     workstreamStore.forget(thread.id);
     projectAssociations.forget(thread.id);
@@ -2706,6 +2737,58 @@ export default async function plugin(bb: BbPluginApi) {
             resolved: t.isResolved,
           })),
         );
+      return code;
+    },
+    review_triage_active: ({ threadId }) => triageSessions.getActive(threadId),
+    review_triage_session: ({ threadId, session }) =>
+      triageSessions.get(threadId, session),
+    review_triage_save_draft: (input) => ({
+      ok: true as const,
+      session: triageSessions.saveDraft(input),
+    }),
+    review_triage_code: async ({
+      threadId,
+      session,
+      itemId,
+      path: override,
+    }) => {
+      const s = triageSessions.require(threadId, session);
+      const item = s.items.find((entry) => entry.id === itemId);
+      if (!item) throw new Error("Unknown triage item");
+      const path = override ?? item.location?.path;
+      if (!path) throw new Error("This triage item has no file location");
+      const message = "Connect the machine with the checkout and try again.";
+      let code: PrReviewCode = {
+        path,
+        patch: null,
+        files: { old: null, new: null },
+        threads: [],
+        commentable: { LEFT: [], RIGHT: [] },
+        anchor: { status: "unavailable", message },
+        error: message,
+      };
+      try {
+        const env = await activeCheckout(threadId);
+        if (env) {
+          code = await readReviewTriageCodeFromMachine(env, {
+            path,
+            ...(path === item.location?.path && item.location.line !== undefined
+              ? { side: item.location.side, line: item.location.line }
+              : {}),
+            ...(s.pullRequest?.headSha
+              ? { headSha: s.pullRequest.headSha }
+              : {}),
+            ...(s.pullRequest?.baseSha
+              ? { baseSha: s.pullRequest.baseSha }
+              : {}),
+            ...(s.pullRequest?.number !== undefined
+              ? { number: s.pullRequest.number }
+              : {}),
+          });
+        }
+      } catch {
+        /* Return an unavailable anchor if the host disconnected. */
+      }
       return code;
     },
     question_at: ({ threadId, interactionId }) =>
@@ -3409,7 +3492,9 @@ export default async function plugin(bb: BbPluginApi) {
             "kind" in pendingCard.payload
               ? pendingCard.payload.kind === "pull-request-approval"
                 ? "RequestPullRequestApproval"
-                : "RequestPullRequestReviewApproval"
+                : pendingCard.payload.kind === "review-triage"
+                  ? "RequestReviewTriage"
+                  : "RequestPullRequestReviewApproval"
               : "AskUserQuestion";
           pendingInteractions.push(
             `${kind} pending${pendingCard.recoverable ? " (recoverable)" : ""}`,

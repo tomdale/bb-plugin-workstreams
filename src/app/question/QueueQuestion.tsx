@@ -4,6 +4,7 @@ import type { RpcContract } from "../../server/contract.ts";
 import {
   isPrApprovalPayload,
   isPrReviewPayload,
+  isReviewTriagePayload,
 } from "../../server/questions/pending-contracts.ts";
 import type { usePendingQuestion } from "./pending.ts";
 import { QuestionForm } from "./question-form.tsx";
@@ -12,6 +13,10 @@ import {
   PrReviewQueueCard,
   type PrReviewPending,
 } from "../prReview/PrReviewCard.tsx";
+import {
+  ReviewTriageQueueCard,
+  type ReviewTriagePending,
+} from "../reviewTriage/ReviewTriageCard.tsx";
 
 type Pending = NonNullable<ReturnType<typeof usePendingQuestion>>;
 
@@ -68,6 +73,14 @@ export function QueueQuestion({
         hidden: true,
       }),
     );
+  if (isReviewTriagePayload(pending.payload)) {
+    return (
+      <ReviewTriageQueueCard
+        pending={pending as ReviewTriagePending}
+        onAnswered={onAnswered}
+      />
+    );
+  }
   if (isPrReviewPayload(pending.payload)) {
     return (
       <PrReviewQueueCard

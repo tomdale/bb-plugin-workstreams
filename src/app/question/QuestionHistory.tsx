@@ -12,6 +12,7 @@ import { questionResultRecord } from "../../server/questions/history.ts";
 import {
   isPrApprovalHistory,
   isPrReviewHistory,
+  isReviewTriageHistory,
 } from "../../server/questions/pending-contracts.ts";
 import { cn } from "@/lib/utils";
 import { DisclosureChevron } from "../Disclosure.tsx";
@@ -483,7 +484,10 @@ export function QuestionHistoryInline({
             .catch(() => null);
           if (state.generation !== generation) return;
           const value =
-            raw && !isPrApprovalHistory(raw) && !isPrReviewHistory(raw)
+            raw &&
+            !isPrApprovalHistory(raw) &&
+            !isPrReviewHistory(raw) &&
+            !isReviewTriageHistory(raw)
               ? raw
               : null;
           state.missing = value ? 0 : state.missing + 1;

@@ -144,6 +144,40 @@ open the wide review modal:
   `bb workstreams pr review-check` to confirm the PR head has not moved and your
   pending review has not changed on GitHub.
 
+## Triaging incoming PR comments and audit findings (`RequestReviewTriage`)
+
+When colleagues or bots leave review comments on your pull request, or when a
+local audit raises multiple issues to sort through, an agent calls
+`RequestReviewTriage` instead of packing everything into a generic question
+card. Workstreams opens a collapsed triage card inline below the enhanced
+response (or in the **Workstreams page Queue**) showing the item count,
+recommendation summary, and progress dots.
+
+Click **Review comments** (or **Triage items**) to open the two-column modal:
+
+- **Code alongside the comment:** For items with a file path, the left column
+  displays the diff and full file from the PR commits or live workspace
+  checkout. The right column displays the reviewer's original comment (with
+  thread links and prior replies), the agent's assessment and rationale, and any
+  commit that already fixed the item.
+- **Per-item decisions:** Step through items with `J` and `K` and choose **Fix**
+  (`F`), **Post reply** (`R`, when attached to a pull request), **Defer** (`L`),
+  **Skip** (`S`), or **Discuss** (`D`), or press `A` to accept the agent's
+  recommendation.
+- **Inline reply editing and thread resolution:** Edit drafted GitHub replies in
+  **Preview**, **Markdown**, or **Your edits**, and toggle **Resolve review
+  thread after posting** per thread when a GitHub thread ID is present.
+- **Multi-round discussion without losing progress:** When you send **Discuss**
+  notes, Workstreams pauses GitHub posts and code changes while keeping your
+  decisions on every other item. The agent answers inside each item's discussion
+  block and reopens the same session with only the revised items.
+- **Confirm with an Undo hold for GitHub writes:** The final **Confirm
+  decisions** step groups replies to post (with resolution status), code fixes,
+  deferred follow-ups, and skipped items. When you confirm GitHub replies,
+  Workstreams waits `5` seconds with an **Undo** button so you can cancel before
+  the agent receives the `gh api` operations. When no GitHub replies are
+  included, Workstreams sends your decisions right away.
+
 ## Hands-off PR monitoring (`WatchPullRequest`)
 
 Instead of waking an agent on a timer every few minutes to ask "did CI finish

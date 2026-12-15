@@ -24,12 +24,14 @@ import type { RpcContract } from "../../server/contract.ts";
 import {
   isPrApprovalPayload,
   isPrReviewPayload,
+  isReviewTriagePayload,
   type PendingInteractionPayload,
 } from "../../server/questions/pending-contracts.ts";
 import type {
   PrReviewResponse,
   PrReviewSession,
 } from "../../server/prReview/contracts.ts";
+import type { ReviewTriageResponse } from "../../server/reviewTriage/contracts.ts";
 import type { PendingQuestion } from "../question/pending.ts";
 import { QuestionForm } from "../question/question-form.tsx";
 import { PrApprovalForm } from "../prApproval/PrApprovalForm.tsx";
@@ -40,6 +42,12 @@ import {
   usePrReviewSessionIo,
 } from "../prReview/PrReviewCard.tsx";
 import { usePrReviewSession } from "../prReview/store.ts";
+import { ReviewTriageForm } from "../reviewTriage/ReviewTriageForm.tsx";
+import {
+  useMatchingTriagePullRequest,
+  useReviewTriageSessionIo,
+} from "../reviewTriage/ReviewTriageCard.tsx";
+import { useReviewTriageSession } from "../reviewTriage/store.ts";
 import {
   markWorkstreamsInteractionDismissed,
   notifyThreadSubmitted,
@@ -56,11 +64,15 @@ const SURFACE_CLASS =
   "@container/question relative w-full min-w-0 overflow-x-clip rounded-lg border border-[color-mix(in_oklab,var(--ws-needs-input)_28%,var(--border))] bg-[color-mix(in_oklab,var(--foreground)_2.5%,var(--background))] px-4 py-3 text-foreground";
 
 export type InlineFormKind =
-  "question" | "pull_request_approval" | "pull_request_review";
+  | "question"
+  | "pull_request_approval"
+  | "pull_request_review"
+  | "review_triage";
 
 export function inlineFormKindOf(
   payload: PendingInteractionPayload,
 ): InlineFormKind {
+  if (isReviewTriagePayload(payload)) return "review_triage";
   if (isPrReviewPayload(payload)) return "pull_request_review";
   if (isPrApprovalPayload(payload)) return "pull_request_approval";
   return "question";
@@ -72,6 +84,8 @@ function formAriaLabel(kind: InlineFormKind): string {
       return "Pull request needs your approval";
     case "pull_request_review":
       return "Pull request review needs your decisions";
+    case "review_triage":
+      return "Review triage needs your decisions";
     case "question":
       return "Question needs your answer";
   }
@@ -83,6 +97,8 @@ function composingLabel(kind: InlineFormKind): string {
       return "Preparing response and PR approval…";
     case "pull_request_review":
       return "Preparing response and PR review…";
+    case "review_triage":
+      return "Preparing response and review triage…";
     case "question":
       return "Preparing response and questions…";
   }
@@ -94,6 +110,8 @@ export function restoreButtonLabel(kind: InlineFormKind): string {
       return "Show PR approval";
     case "pull_request_review":
       return "Show PR review";
+    case "review_triage":
+      return "Show review triage";
     case "question":
       return "Show question";
   }
@@ -376,9 +394,11 @@ export function EnhancedResponseInlineForm({
   const dataAttrs =
     kind === "pull_request_review"
       ? { "data-ws-pr-review-card": "" }
-      : kind === "pull_request_approval"
-        ? { "data-ws-pr-approval-card": "" }
-        : { "data-ws-question-card": "" };
+      : kind === "review_triage"
+        ? { "data-ws-review-triage-card": "" }
+        : kind === "pull_request_approval"
+          ? { "data-ws-pr-approval-card": "" }
+          : { "data-ws-question-card": "" };
 
   const inner = (
     <div
@@ -420,6 +440,24 @@ export function EnhancedResponseInlineForm({
           }
           onDismiss={dismiss}
         />
+      ) : pending && isReviewTriagePayload(pending.payload) ? (
+        <InlineReviewTriageBody
+          threadId={threadId}
+          sessionId={pending.payload.session}
+          pullRequest={pending.payload.pullRequest}
+          docked={docked}
+          busy={busy}
+          error={error}
+          onSubmit={(response) =>
+            void submitAnswer(
+              response,
+              response.outcome === "discuss"
+                ? "Couldn't send your notes."
+                : "Couldn't confirm your decisions.",
+            )
+          }
+          onDismiss={dismiss}
+        />
       ) : pending && isPrApprovalPayload(pending.payload) ? (
         <PrApprovalForm
           key={pending.id}
@@ -455,5 +493,57 @@ export function EnhancedResponseInlineForm({
   if (variant === "enhanced" || docked) return inner;
   return (
     <div className="mx-auto my-4 w-full min-w-0 max-w-4xl px-2">{inner}</div>
+  );
+}
+
+function InlineReviewTriageBody({
+  threadId,
+  sessionId,
+  pullRequest,
+  docked,
+  busy,
+  error,
+  onSubmit,
+  onDismiss,
+}: {
+  threadId: string;
+  sessionId: string;
+  pullRequest?: import("../../server/reviewTriage/contracts.ts").ReviewTriagePullRequest;
+  docked: boolean;
+  busy: boolean;
+  error: string | null;
+  onSubmit: (response: ReviewTriageResponse) => void;
+  onDismiss: (extraSave?: () => Promise<void>) => void;
+}) {
+  const session = useReviewTriageSession(threadId, sessionId);
+  const environmentId = usePrReviewEnvironmentId(threadId);
+  const trackedPullRequest = useMatchingTriagePullRequest(
+    session?.pullRequest ?? pullRequest,
+  );
+  const { loadCode, saveDraft } = useReviewTriageSessionIo(threadId, sessionId);
+
+  if (!session) {
+    return (
+      <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+        <Icon name="Spinner" className="size-3.5 animate-spin" aria-hidden />
+        Loading triage items
+      </div>
+    );
+  }
+
+  return (
+    <ReviewTriageForm
+      session={session}
+      submittable
+      loadCode={loadCode}
+      saveDraft={saveDraft}
+      onSubmit={onSubmit}
+      onDismiss={() => onDismiss(() => saveDraft({ hidden: true }))}
+      busy={busy}
+      error={error}
+      environmentId={environmentId}
+      trackedPullRequest={trackedPullRequest}
+      layout={docked ? "docked" : "inline"}
+    />
   );
 }

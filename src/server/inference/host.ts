@@ -13,6 +13,7 @@ import { readGitHubContextOnHost } from "../githubContext/host.ts";
 import { readPullRequestsOnHost } from "../pullRequests/host.ts";
 import { readBranchEvidence, runGit } from "../prApproval/gitEvidence.ts";
 import { readPrReviewCodeOnHost } from "../prReview/code.ts";
+import { readReviewTriageCodeOnHost } from "../reviewTriage/code.ts";
 import { readReviewContext } from "../prReview/pending-review.ts";
 import {
   readCommitMetadata,
@@ -42,6 +43,8 @@ export default experimental_defineHostEntry({
       ),
     }),
     readPrReviewCode: (input, ctx) => readPrReviewCodeOnHost(input, ctx.signal),
+    readReviewTriageCode: (input, ctx) =>
+      readReviewTriageCodeOnHost(input, ctx.signal),
     readReviewContext: (input, ctx) => readReviewContext(input, ctx.signal),
     readCommitMetadata: async ({ workspacePath, sha }, ctx) => ({
       commit: await readCommitMetadata(

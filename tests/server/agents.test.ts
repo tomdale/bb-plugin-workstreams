@@ -11,6 +11,8 @@ import {
   PR_REVIEW_ADD_FINDING_INSTRUCTIONS,
   PR_REVIEW_APPROVAL_INSTRUCTIONS,
 } from "../../src/server/prReview/tool-definition.ts";
+import { REVIEW_TRIAGE_INSTRUCTIONS } from "../../src/server/reviewTriage/tool-definition.ts";
+import { REVIEW_TRIAGE_TOOL_NAME } from "../../src/server/reviewTriage/contracts.ts";
 import {
   WATCH_PULL_REQUEST_DEFAULT_INSTRUCTIONS,
   WATCH_PULL_REQUEST_INSTRUCTIONS,
@@ -151,6 +153,7 @@ describe("configure", () => {
       PR_APPROVAL_TOOL_NAME,
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
+      REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
       "WorkstreamsTodo",
     ]);
@@ -159,6 +162,10 @@ describe("configure", () => {
     expect(delivered(task)).toContain(PR_APPROVAL_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_ADD_FINDING_INSTRUCTIONS);
     expect(delivered(task)).toContain(PR_REVIEW_APPROVAL_INSTRUCTIONS);
+    expect(delivered(task)).toContain(REVIEW_TRIAGE_INSTRUCTIONS);
+    expect(REVIEW_TRIAGE_INSTRUCTIONS.length).toBeLessThanOrEqual(
+      BB_INSTRUCTIONS_MAX_CHARS,
+    );
     expect(PR_REVIEW_APPROVAL_INSTRUCTIONS).toMatch(
       /open the pull request review card by default/i,
     );
@@ -226,6 +233,7 @@ describe("configure", () => {
       PR_APPROVAL_TOOL_NAME,
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
+      REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
       "WorkstreamsTodo",
     ]);
@@ -324,6 +332,7 @@ describe("configure", () => {
       PR_APPROVAL_TOOL_NAME,
       "AddPullRequestReviewFinding",
       "RequestPullRequestReviewApproval",
+      REVIEW_TRIAGE_TOOL_NAME,
       "WatchPullRequest",
       "WorkstreamsTodo",
     ]);

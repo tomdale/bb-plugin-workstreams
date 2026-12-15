@@ -26,36 +26,55 @@ import {
   prReviewHistorySchema,
   type PrReviewHistory,
 } from "../prReview/history.ts";
+import {
+  reviewTriagePayloadSchema,
+  reviewTriageResponseSchema,
+  type ReviewTriagePayload,
+  type ReviewTriageResponse,
+} from "../reviewTriage/contracts.ts";
+import {
+  reviewTriageHistorySchema,
+  type ReviewTriageHistory,
+} from "../reviewTriage/history.ts";
 
 /**
  * Union of Workstreams' durable user-interaction payloads (standard
- * AskUserQuestion cards, RequestPullRequestApproval cards, and
- * RequestPullRequestReviewApproval cards). Discriminated schemas come first so
- * Zod matches them unambiguously.
+ * AskUserQuestion cards, RequestPullRequestApproval cards,
+ * RequestPullRequestReviewApproval cards, and RequestReviewTriage cards).
+ * Discriminated schemas come first so Zod matches them unambiguously.
  */
 export const pendingInteractionPayloadSchema = z.union([
+  reviewTriagePayloadSchema,
   prReviewPayloadSchema,
   prApprovalPayloadSchema,
   interactionPayloadSchema,
 ]);
 export type PendingInteractionPayload =
-  PrReviewPayload | PrApprovalPayload | InteractionPayload;
+  | ReviewTriagePayload
+  | PrReviewPayload
+  | PrApprovalPayload
+  | InteractionPayload;
 
 export const pendingInteractionResponseSchema = z.union([
+  reviewTriageResponseSchema,
   prReviewResponseSchema,
   prApprovalResponseSchema,
   interactionResponseSchema,
 ]);
 export type PendingInteractionResponse =
-  PrReviewResponse | PrApprovalResponse | InteractionResponse;
+  | ReviewTriageResponse
+  | PrReviewResponse
+  | PrApprovalResponse
+  | InteractionResponse;
 
 export const pendingInteractionHistorySchema = z.union([
+  reviewTriageHistorySchema,
   prReviewHistorySchema,
   prApprovalHistorySchema,
   questionHistorySchema,
 ]);
 export type PendingInteractionHistory =
-  PrReviewHistory | PrApprovalHistory | QuestionHistory;
+  ReviewTriageHistory | PrReviewHistory | PrApprovalHistory | QuestionHistory;
 
 export function isPrApprovalPayload(
   payload: PendingInteractionPayload,
@@ -87,6 +106,24 @@ export function isPrReviewHistory(
   return "kind" in record && record.kind === "pull-request-review";
 }
 
+export function isReviewTriagePayload(
+  payload: PendingInteractionPayload,
+): payload is ReviewTriagePayload {
+  return "kind" in payload && payload.kind === "review-triage";
+}
+
+export function isReviewTriageResponse(
+  response: PendingInteractionResponse,
+): response is ReviewTriageResponse {
+  return "kind" in response && response.kind === "review-triage";
+}
+
+export function isReviewTriageHistory(
+  record: PendingInteractionHistory,
+): record is ReviewTriageHistory {
+  return "kind" in record && record.kind === "review-triage";
+}
+
 const compactLine = (text: string | undefined): string =>
   (text ?? "").replace(/\s+/g, " ").trim();
 
@@ -97,6 +134,15 @@ const compactLine = (text: string | undefined): string =>
 export function describePendingInteraction(
   payload: PendingInteractionPayload,
 ): string | null {
+  if (isReviewTriagePayload(payload)) {
+    const count = payload.itemCount;
+    const noun = count === 1 ? "item" : "items";
+    if (payload.pullRequest) {
+      return `Triage ${count} ${noun} on ${payload.pullRequest.repository}#${payload.pullRequest.number}`;
+    }
+    const title = compactLine(payload.title);
+    return title ? `${title} (${count} ${noun})` : `Triage ${count} ${noun}`;
+  }
   if (isPrReviewPayload(payload)) {
     const target = `${payload.pullRequest.repository}#${payload.pullRequest.number}`;
     if (payload.findingCount <= 0) return `Approve review on ${target}`;

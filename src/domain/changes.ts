@@ -88,6 +88,13 @@ export const questionChannel = (threadId: string) => `question:${threadId}`;
 export const prReviewChannel = (threadId: string) => `pr-review:${threadId}`;
 
 /**
+ * The channel that signals a thread's review triage session changed:
+ * items updated or user saved a draft decision or reply edit.
+ */
+export const reviewTriageChannel = (threadId: string) =>
+  `review-triage:${threadId}`;
+
+/**
  * The channel that signals a thread's archive eligibility may have changed
  * (a child or lifecycle dependent settled, reported completion, or started
  * new work). Only that thread's views listen to it.

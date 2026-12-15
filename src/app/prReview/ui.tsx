@@ -155,12 +155,21 @@ export function TextButton({
   );
 }
 
-/** Keyboard shortcut text inside a hint. */
-export function Keys({ children }: { children: ReactNode }) {
+/** Keyboard shortcut text inside a hint or button. */
+export function Keys({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <kbd
       aria-hidden="true"
-      className="ml-1.5 font-sans text-[11px] font-medium text-muted-foreground"
+      className={cn(
+        "ml-1.5 font-sans text-[11px] font-medium text-muted-foreground",
+        className,
+      )}
     >
       {children}
     </kbd>

@@ -270,7 +270,10 @@ export const UP_NEXT_SIGNAL_THRESHOLD = 0.7;
 
 /** Kind of durable Workstreams card open on a thread. */
 export type PendingQuestionKind =
-  "question" | "pull-request-approval" | "pull-request-review";
+  | "question"
+  | "pull-request-approval"
+  | "pull-request-review"
+  | "review-triage";
 
 /**
  * True when a thread represents a general or team-channel PR review not

@@ -88,8 +88,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /hostRpc\.call\(|experimental_client\(/g,
     sites: {
       "src/server/index.ts": [
-        11,
-        "`readPrReviewCode` reads local git objects and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `classifySystemOne` inside UpNextSignalsRunner's `classify` (gated by upNextSignals.ts), `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); the last five spend no provider money",
+        12,
+        "`readPrReviewCode` and `readReviewTriageCode` read local git objects and workspace files, and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `classifySystemOne` inside UpNextSignalsRunner's `classify` (gated by upNextSignals.ts), `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); none of the read-only host calls spend provider money",
       ],
     },
   },
