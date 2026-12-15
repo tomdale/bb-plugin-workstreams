@@ -18,6 +18,7 @@ import {
 import { ThreadChip } from "../../src/app/thread/ThreadChip.tsx";
 import { SuggestionCard } from "../../src/app/page/queue/QueueItem.tsx";
 import { RecapSummary } from "../../src/app/composer/RecapCard.tsx";
+import { Flags } from "../../src/app/usage/Flags.tsx";
 import type { EnhancedResponseDocument } from "../../src/domain/postTurn/document.ts";
 import { emptyState, sidebarThread } from "./fixtures.ts";
 
@@ -393,5 +394,41 @@ describe("interactive thread link pills across Workstreams surfaces", () => {
         `a.ws-thread-chip[data-doc-thread="${THREAD_B}"][href$="#msg=5"]`,
       ),
     ).not.toBeNull();
+  });
+
+  it("renders a single inline ThreadChip in Usage Flags when detail already names the thread id", () => {
+    const now = Date.now();
+    const slot = renderSlot(
+      {
+        component: () => (
+          <Flags
+            now={now}
+            flags={[
+              {
+                id: `thread-burst:${THREAD_A}`,
+                kind: "thread-burst",
+                severity: "warning",
+                title: "One thread made 49 requests in an hour",
+                detail: `Thread ${THREAD_A}, 49 requests between 18:08 and 18:55, $0.03 reported.`,
+                at: now - 60_000,
+                since: now - 3_600_000,
+                source: null,
+                calls: 49,
+                cost: 0.03,
+                threadId: THREAD_A,
+              },
+            ]}
+          />
+        ),
+      },
+      {},
+      { sidebarThreads: SIDEBAR },
+    );
+
+    const chips = slot.container.querySelectorAll(
+      `a.ws-thread-chip[data-doc-thread="${THREAD_A}"]`,
+    );
+    expect(chips.length).toBe(1);
+    expect(chips[0]?.textContent).toContain("Primary CLI thread");
   });
 });

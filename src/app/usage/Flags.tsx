@@ -1,6 +1,7 @@
 import { memo, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import type { UsageFlag } from "../../domain/usage.ts";
+import { splitInlineThreadMentions } from "../../domain/threadMentions.ts";
 import { ThreadMentionText } from "../thread/ThreadMentionMarkdown.tsx";
 import { UsageThreadLink } from "./ThreadLink.tsx";
 import { formatAt } from "./text.ts";
@@ -36,6 +37,12 @@ export const Flags = memo(function Flags({
     <ul className="m-0 -mt-1.5 list-none p-0">
       {ordered.map((flag) => {
         const severity = SEVERITY[flag.severity];
+        const detailLinksThread =
+          flag.threadId !== undefined &&
+          splitInlineThreadMentions(flag.detail).some(
+            (part) =>
+              typeof part !== "string" && part.threadId === flag.threadId,
+          );
         return (
           <li
             key={flag.id}
@@ -51,7 +58,7 @@ export const Flags = memo(function Flags({
               <p className="m-0 text-xs text-muted-foreground">
                 <ThreadMentionText text={flag.detail} />
               </p>
-              {flag.threadId ? (
+              {flag.threadId && !detailLinksThread ? (
                 <p className="m-0 mt-0.5 text-xs">
                   <UsageThreadLink threadId={flag.threadId} />
                 </p>
