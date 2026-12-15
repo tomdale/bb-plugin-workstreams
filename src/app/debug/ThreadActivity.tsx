@@ -171,7 +171,7 @@ export function ThreadActivity({ threadId }: { threadId: string }) {
 
   return (
     <div
-      className="flex min-w-0 flex-col border-t border-border/60 pt-2"
+      className="flex min-w-0 flex-col border-t border-border/60 pt-1.5"
       data-ws-thread-activity=""
     >
       <button

@@ -108,6 +108,19 @@ async function expandDebug(slot: ReturnType<typeof renderSection>) {
   return heading;
 }
 
+async function expandSubsection(
+  slot: ReturnType<typeof renderSection>,
+  label: string,
+) {
+  const toggle = await slot.findByRole("button", {
+    name: new RegExp(`^${label}`),
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  return toggle;
+}
+
 it("renders collapsed by default and shows classification facts, clamped Goal and Digest, and actions when expanded", async () => {
   const threadActivity = vi.fn(() => ({ entries: [], traces: [] }));
   const slot = renderSection(
@@ -124,6 +137,16 @@ it("renders collapsed by default and shows classification facts, clamped Goal an
   expect(threadActivity).not.toHaveBeenCalled();
 
   fireEvent.click(heading);
+  // Every subsection starts collapsed with its summary visible.
+  const classificationBtn = await slot.findByRole("button", {
+    name: /^Classification/,
+  });
+  expect(classificationBtn.getAttribute("aria-expanded")).toBe("false");
+  expect(classificationBtn.textContent).toContain("Complete");
+  const recapBtn = slot.getByRole("button", { name: /^Recap/ });
+  expect(recapBtn.getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.click(classificationBtn);
   await waitFor(() => {
     expect(slot.baseElement.textContent).toContain(
       "Evaluate rename guidance across models.",
@@ -175,6 +198,7 @@ it("renders Goal and Digest expanded in full in the Info tab", async () => {
     ThreadInfoDebugSection,
   );
   await expandDebug(slot);
+  await expandSubsection(slot, "Classification");
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -466,6 +490,7 @@ it("reports an activity loading failure without hiding the metadata", async () =
     "textContent",
     "Activity unavailable",
   );
+  await expandSubsection(slot, "Classification");
   expect(slot.baseElement.textContent).toContain(
     "Evaluate rename guidance across models.",
   );
@@ -591,6 +616,7 @@ it("explains escalation origin, timing, and ranking impact in the thread debug p
     },
   );
   await expandDebug(slot as never);
+  await expandSubsection(slot as never, "Up Next priority");
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -641,6 +667,7 @@ it("shows Up Next priority score diagnostics and expandable 8-signal breakdown",
     ThreadInfoDebugSection,
   );
   await expandDebug(slot);
+  await expandSubsection(slot, "Up Next priority");
   const section = await slot.findByRole("region", {
     name: "Workstreams debug",
   });
@@ -765,6 +792,7 @@ it("labels manual No workstream as Set by you instead of Moved by you", async ()
     },
   );
   await expandDebug(slot as never);
+  await expandSubsection(slot as never, "Classification");
   await waitFor(() => {
     const row = slot.container.querySelector(
       '[data-ws-context-debug-entry="Workstream"]',
@@ -802,6 +830,7 @@ it("shows agent WorkstreamsRecap diagnostics including crown surface, links, and
     ThreadContextDebugSection,
   );
   await expandDebug(slot);
+  await expandSubsection(slot, "Recap");
   await waitFor(() => {
     const recapEntry = slot.baseElement.querySelector(
       '[data-ws-context-debug-entry="Recap"]',
@@ -841,6 +870,7 @@ it("shows turn-end fallback next-action diagnostics and suppression reasons when
     ThreadContextDebugSection,
   );
   await expandDebug(fallbackSlot);
+  await expandSubsection(fallbackSlot, "Recap");
   await waitFor(() => {
     const recapEntry = fallbackSlot.baseElement.querySelector(
       '[data-ws-context-debug-entry="Recap"]',
@@ -863,6 +893,7 @@ it("shows turn-end fallback next-action diagnostics and suppression reasons when
     },
   );
   await expandDebug(disabledSlot);
+  await expandSubsection(disabledSlot, "Recap");
   await waitFor(() => {
     const entryEl = disabledSlot.baseElement.querySelector(
       '[data-ws-context-debug-entry="Recap"]',

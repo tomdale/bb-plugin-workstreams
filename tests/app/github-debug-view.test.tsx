@@ -430,14 +430,9 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
   fireEvent.click(
     await slot.findByRole("button", { name: "Workstreams debug" }),
   );
-  await waitFor(() => {
-    expect(
-      slot.baseElement.querySelector(
-        "[data-ws-context-debug-entry='Pull requests']",
-      ),
-    ).not.toBeNull();
-  });
-
+  const prToggle = await slot.findByRole("button", { name: /Pull requests/ });
+  expect(prToggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(prToggle);
   const block = slot.baseElement.querySelector(
     "[data-ws-context-debug-entry='Pull requests']",
   ) as HTMLElement;
@@ -590,14 +585,9 @@ it("explains read errors, missing watches, unset roles, deferred watches, and or
   fireEvent.click(
     await slot.findByRole("button", { name: "Workstreams debug" }),
   );
-  await waitFor(() => {
-    expect(
-      slot.baseElement.querySelector(
-        "[data-ws-context-debug-entry='Pull requests']",
-      ),
-    ).not.toBeNull();
-  });
-
+  const prToggle = await slot.findByRole("button", { name: /Pull requests/ });
+  expect(prToggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(prToggle);
   const erroredItem = slot.baseElement.querySelector(
     "[data-ws-context-debug-pr='pr_err']",
   ) as HTMLElement;

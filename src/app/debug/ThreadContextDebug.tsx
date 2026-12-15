@@ -11,7 +11,13 @@
  * only; the slots are feature-detected, so bb builds without them skip the
  * registrations.
  */
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import {
+  useId,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   UrlLink,
   useBbNavigate,
@@ -150,6 +156,55 @@ function ProseField({
   );
 }
 
+function DebugSubsection({
+  label,
+  summary,
+  entry,
+  first = false,
+  children,
+}: {
+  label: string;
+  summary?: ReactNode;
+  entry: string;
+  first?: boolean;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col",
+        !first && "border-t border-border/60 pt-1.5",
+      )}
+      data-ws-context-debug-entry={entry}
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        onClick={() => setExpanded((open) => !open)}
+        className="-mx-1.5 flex cursor-pointer items-center justify-between gap-2 self-stretch rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <DisclosureChevron open={expanded} className="text-current" />
+          <span className="truncate">{label}</span>
+        </span>
+        {summary ? (
+          <span className="shrink-0 text-[11px] font-normal tabular-nums text-subtle-foreground">
+            {summary}
+          </span>
+        ) : null}
+      </button>
+      {expanded ? (
+        <div id={contentId} className="mt-1.5 flex min-w-0 flex-col gap-2 pb-1">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function formatSignedPoints(points: number): string {
   const abs = Math.abs(points).toFixed(1);
   return points > 0 ? `+${abs}` : points < 0 ? `-${abs}` : "0.0";
@@ -175,31 +230,20 @@ function UpNextPriorityDiagnostics({
   const fallbackTier = upNextSignals
     ? classifyUpNextSignals(upNextSignals.probs)
     : null;
+  const summary = priority ? (
+    <>
+      {priority.score}
+      {clamped ? ` (raw ${priority.raw.toFixed(1)})` : ""}
+    </>
+  ) : (
+    fallbackTier
+  );
   return (
-    <div
-      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
-      data-ws-context-debug-entry="Up Next priority"
+    <DebugSubsection
+      label="Up Next priority"
+      summary={summary}
+      entry="Up Next priority"
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="text-xs font-medium leading-4 text-muted-foreground">
-          Up Next priority
-        </span>
-        {priority ? (
-          <span className="text-xs font-semibold leading-4 tabular-nums text-foreground">
-            {priority.score}
-            {clamped ? (
-              <span className="ml-1 font-normal text-[11px] text-muted-foreground">
-                (raw {priority.raw.toFixed(1)})
-              </span>
-            ) : null}
-          </span>
-        ) : fallbackTier ? (
-          <span className="text-xs font-medium leading-4 text-foreground">
-            {fallbackTier}
-          </span>
-        ) : null}
-      </div>
-
       {category || (priority && priority.signalsStatus !== "current") ? (
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
           {category ? <span>{category}</span> : null}
@@ -317,7 +361,7 @@ function UpNextPriorityDiagnostics({
           ) : null}
         </div>
       ) : null}
-    </div>
+    </DebugSubsection>
   );
 }
 
@@ -689,14 +733,12 @@ function PullRequestDiagnostics({
   }
 
   return (
-    <div
-      className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5"
-      data-ws-context-debug-entry="Pull requests"
+    <DebugSubsection
+      label="Pull requests"
+      summary={pullRequests.length + orphanWatches.length}
+      entry="Pull requests"
     >
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="text-xs font-medium leading-4 text-muted-foreground">
-          Pull requests
-        </span>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => navigate.toPluginPanel("home", { subPath: "github" })}
@@ -725,7 +767,7 @@ function PullRequestDiagnostics({
           />
         ))}
       </ul>
-    </div>
+    </DebugSubsection>
   );
 }
 
@@ -827,18 +869,7 @@ function RecapDiagnostics({
   }
 
   return (
-    <div
-      className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 pt-2.5"
-      data-ws-context-debug-entry="Recap"
-    >
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="text-xs font-medium leading-4 text-muted-foreground">
-          Recap
-        </span>
-        <span className="text-xs font-medium leading-4 text-foreground">
-          {summary}
-        </span>
-      </div>
+    <DebugSubsection label="Recap" summary={summary} entry="Recap">
       <dl className="ws-debug-facts">
         <dt className="ws-debug-label">Source</dt>
         <dd className="ws-debug-value">
@@ -919,7 +950,7 @@ function RecapDiagnostics({
           </>
         ) : null}
       </dl>
-    </div>
+    </DebugSubsection>
   );
 }
 
@@ -1062,10 +1093,19 @@ function DebugBody({
   const hasProse = Boolean(analysis?.goal || analysis?.digest);
   const hasActions = showInspect || showDiscuss;
 
+  const hasClassification = Boolean(analysis || assignment);
+  const classificationSummary = analysis
+    ? workStateLabel(analysis.state)
+    : hasWorkstream && assignment?.label
+      ? assignment.label
+      : assignment
+        ? "No workstream"
+        : undefined;
+
   return (
     <div
       className={cn(
-        "ws-layout-container flex min-w-0 flex-col gap-3 pt-0.5 pb-1",
+        "ws-layout-container flex min-w-0 flex-col gap-1.5 pt-0.5 pb-1",
         surface === "card" && "px-2",
       )}
       data-ws-context-debug=""
@@ -1080,7 +1120,7 @@ function DebugBody({
           {analysis?.workstreamError ? (
             <div
               role="alert"
-              className="border-b border-border/60 pb-2.5 text-xs leading-4 text-destructive-text"
+              className="border-b border-border/60 pb-2 text-xs leading-4 text-destructive-text"
               data-ws-context-debug-entry="Workstream error"
             >
               <p className="m-0 mb-0.5 font-medium">Workstream error</p>
@@ -1088,102 +1128,132 @@ function DebugBody({
             </div>
           ) : null}
 
-          <dl className="ws-debug-facts">
-            {analysis ? (
-              <>
-                <dt className="ws-debug-label">Status</dt>
-                <dd
-                  className="ws-debug-value"
-                  data-ws-context-debug-entry="Status"
-                >
-                  <span
-                    className="ws-debug-status font-medium"
-                    data-state={analysis.state}
-                  >
-                    {workStateLabel(analysis.state)}
-                  </span>
-                  <span className="ws-debug-sub" data-inline="true">
-                    {analysis.reported ? "Reported by agent" : "Inferred"}
-                  </span>
-                  {analysis.ask ? (
-                    <span className="ws-debug-sub">{analysis.ask}</span>
-                  ) : null}
-                </dd>
-              </>
-            ) : null}
-
-            {assignment ? (
-              <>
-                <dt className="ws-debug-label">Workstream</dt>
-                <dd
-                  className="ws-debug-value"
-                  data-ws-context-debug-entry="Workstream"
-                >
-                  {hasWorkstream && assignment.label ? (
-                    workstreamStyle ? (
-                      <span
-                        className="inline-block max-w-full align-baseline"
-                        style={workstreamStyle}
-                      >
-                        <WorkstreamName
-                          name={assignment.label}
-                          accent
-                          prefixColor={prefixColor}
-                          className="font-medium leading-4"
-                        />
-                      </span>
-                    ) : (
-                      <span className="font-medium">{assignment.label}</span>
-                    )
-                  ) : (
-                    <span>No workstream</span>
-                  )}
-                  {assignment.provenance ? (
-                    <span className="ws-debug-sub" data-inline="true">
-                      {assignment.provenance === "manual" && !hasWorkstream
-                        ? "Set by you"
-                        : (PROVENANCE_TITLE[assignment.provenance] ??
-                          assignment.provenance)}
-                    </span>
-                  ) : null}
-                </dd>
-              </>
-            ) : null}
-
-            {analysis?.title ? (
-              <>
-                <dt className="ws-debug-label">Title</dt>
-                <dd
-                  className="ws-debug-value"
-                  data-ws-context-debug-entry="Title"
-                >
-                  {analysis.title}
-                </dd>
-              </>
-            ) : null}
-
-            {analysis ? (
-              <>
-                <dt className="ws-debug-label">Analyzed</dt>
-                <dd
-                  className="ws-debug-value"
-                  data-ws-context-debug-entry="Analyzed"
-                >
-                  <div className="flex min-w-0 items-baseline justify-between gap-2">
-                    <span className="min-w-0 break-words">
-                      {analysis.model}
-                    </span>
-                    <time
-                      dateTime={new Date(analysis.at).toISOString()}
-                      className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground"
+          {hasClassification ? (
+            <DebugSubsection
+              label="Classification"
+              summary={classificationSummary}
+              entry="Classification"
+              first
+            >
+              <dl className="ws-debug-facts">
+                {analysis ? (
+                  <>
+                    <dt className="ws-debug-label">Status</dt>
+                    <dd
+                      className="ws-debug-value"
+                      data-ws-context-debug-entry="Status"
                     >
-                      {relativeAge(analysis.at, Date.now())}
-                    </time>
-                  </div>
-                </dd>
-              </>
-            ) : null}
-          </dl>
+                      <span
+                        className="ws-debug-status font-medium"
+                        data-state={analysis.state}
+                      >
+                        {workStateLabel(analysis.state)}
+                      </span>
+                      <span className="ws-debug-sub" data-inline="true">
+                        {analysis.reported ? "Reported by agent" : "Inferred"}
+                      </span>
+                      {analysis.ask ? (
+                        <span className="ws-debug-sub">{analysis.ask}</span>
+                      ) : null}
+                    </dd>
+                  </>
+                ) : null}
+
+                {assignment ? (
+                  <>
+                    <dt className="ws-debug-label">Workstream</dt>
+                    <dd
+                      className="ws-debug-value"
+                      data-ws-context-debug-entry="Workstream"
+                    >
+                      {hasWorkstream && assignment.label ? (
+                        workstreamStyle ? (
+                          <span
+                            className="inline-block max-w-full align-baseline"
+                            style={workstreamStyle}
+                          >
+                            <WorkstreamName
+                              name={assignment.label}
+                              accent
+                              prefixColor={prefixColor}
+                              className="font-medium leading-4"
+                            />
+                          </span>
+                        ) : (
+                          <span className="font-medium">
+                            {assignment.label}
+                          </span>
+                        )
+                      ) : (
+                        <span>No workstream</span>
+                      )}
+                      {assignment.provenance ? (
+                        <span className="ws-debug-sub" data-inline="true">
+                          {assignment.provenance === "manual" && !hasWorkstream
+                            ? "Set by you"
+                            : (PROVENANCE_TITLE[assignment.provenance] ??
+                              assignment.provenance)}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </>
+                ) : null}
+
+                {analysis?.title ? (
+                  <>
+                    <dt className="ws-debug-label">Title</dt>
+                    <dd
+                      className="ws-debug-value"
+                      data-ws-context-debug-entry="Title"
+                    >
+                      {analysis.title}
+                    </dd>
+                  </>
+                ) : null}
+
+                {analysis ? (
+                  <>
+                    <dt className="ws-debug-label">Analyzed</dt>
+                    <dd
+                      className="ws-debug-value"
+                      data-ws-context-debug-entry="Analyzed"
+                    >
+                      <div className="flex min-w-0 items-baseline justify-between gap-2">
+                        <span className="min-w-0 break-words">
+                          {analysis.model}
+                        </span>
+                        <time
+                          dateTime={new Date(analysis.at).toISOString()}
+                          className="shrink-0 text-[11px] leading-4 tabular-nums text-muted-foreground"
+                        >
+                          {relativeAge(analysis.at, Date.now())}
+                        </time>
+                      </div>
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+
+              {hasProse ? (
+                <div className="flex min-w-0 flex-col gap-2 border-t border-border/50 pt-2">
+                  {analysis?.goal ? (
+                    <ProseField
+                      label="Goal"
+                      text={analysis.goal}
+                      collapsible={surface === "card"}
+                    />
+                  ) : null}
+                  {analysis?.digest ? (
+                    <ProseField
+                      label="Digest"
+                      text={analysis.digest}
+                      collapsible={surface === "card"}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </DebugSubsection>
+          ) : null}
 
           <RecapDiagnostics
             recap={recap}
@@ -1211,60 +1281,41 @@ function DebugBody({
             pullRequests={pullRequests}
             watches={watches}
           />
-
-          {hasProse ? (
-            <div className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2.5">
-              {analysis?.goal ? (
-                <ProseField
-                  label="Goal"
-                  text={analysis.goal}
-                  collapsible={surface === "card"}
-                />
-              ) : null}
-              {analysis?.digest ? (
-                <ProseField
-                  label="Digest"
-                  text={analysis.digest}
-                  collapsible={surface === "card"}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          {hasActions && (analysis || upNextSignals?.traceId) ? (
-            <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2.5">
-              {analysis?.traceId ? (
-                <InspectButton
-                  target={{ traceIds: [analysis.traceId] }}
-                  title={`Analysis for ${analysis.title ?? "thread"}`}
-                  label="Inspect latest analysis trace"
-                  text="Inspect trace"
-                  className="ws-debug-action-btn"
-                />
-              ) : null}
-              {upNextSignals?.traceId ? (
-                <InspectButton
-                  target={{ traceIds: [upNextSignals.traceId] }}
-                  title={`Up Next signals for ${analysis?.title ?? "thread"}`}
-                  label="Inspect Up Next signals trace"
-                  text="Signals trace"
-                  className="ws-debug-action-btn"
-                />
-              ) : null}
-              {analysis ? (
-                <DebugThreadButton
-                  subject={analysisSubject({ threadId, analysis, assignment })}
-                  label="Debug in new thread"
-                  text="Debug thread"
-                  className="ws-debug-action-btn"
-                />
-              ) : null}
-            </div>
-          ) : null}
         </>
       )}
 
       <ThreadActivity key={threadId} threadId={threadId} />
+
+      {hasFacts && hasActions && (analysis || upNextSignals?.traceId) ? (
+        <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+          {analysis?.traceId ? (
+            <InspectButton
+              target={{ traceIds: [analysis.traceId] }}
+              title={`Analysis for ${analysis.title ?? "thread"}`}
+              label="Inspect latest analysis trace"
+              text="Inspect trace"
+              className="ws-debug-action-btn"
+            />
+          ) : null}
+          {upNextSignals?.traceId ? (
+            <InspectButton
+              target={{ traceIds: [upNextSignals.traceId] }}
+              title={`Up Next signals for ${analysis?.title ?? "thread"}`}
+              label="Inspect Up Next signals trace"
+              text="Signals trace"
+              className="ws-debug-action-btn"
+            />
+          ) : null}
+          {analysis ? (
+            <DebugThreadButton
+              subject={analysisSubject({ threadId, analysis, assignment })}
+              label="Debug in new thread"
+              text="Debug thread"
+              className="ws-debug-action-btn"
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
