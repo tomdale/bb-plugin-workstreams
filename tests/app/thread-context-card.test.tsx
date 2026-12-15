@@ -143,7 +143,7 @@ describe("Workstreams thread context card", () => {
     });
   });
 
-  it("shows peer threads from the same category and labels the section with that category", async () => {
+  it("shows peer threads from the same category", async () => {
     const slot = mountCard({
       threads: [
         sidebarThread("t1", {
@@ -183,7 +183,6 @@ describe("Workstreams thread context card", () => {
     });
     expect(section.textContent).toContain("Similar threads");
     expect(section.textContent).toContain("2");
-    expect(section.textContent).toContain("Context card");
     expect(section.textContent).not.toContain("Sidebar sorting");
 
     const rows = within(section).getAllByTestId("bb-thread-context-card-row");

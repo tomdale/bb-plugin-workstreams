@@ -259,17 +259,7 @@ function ThreadSimilarThreadsContent({ threadId }: { threadId: string }) {
   if (similar.threads.length === 0) return null;
 
   return (
-    <InfoSection
-      label="Similar threads"
-      count={similar.threads.length}
-      trailing={
-        similar.source === "category" && similar.categoryName ? (
-          <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-            {similar.categoryName}
-          </span>
-        ) : undefined
-      }
-    >
+    <InfoSection label="Similar threads" count={similar.threads.length}>
       <InfoList
         key={threadId}
         items={similar.threads}
