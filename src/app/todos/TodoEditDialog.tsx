@@ -28,7 +28,7 @@ import { SelectField } from "../SelectField.tsx";
 import { toDateInputValue } from "./actions.ts";
 
 const PRIORITY_OPTIONS = [
-  { value: "critical", label: "Critical (protected in Up Next)" },
+  { value: "critical", label: "Critical (stays in Up Next)" },
   { value: "normal", label: "Normal" },
   { value: "low", label: "Low (backlog)" },
 ] as const;

@@ -13,6 +13,7 @@ import {
   ROW_POPOVER_CLOSE_MS,
   ROW_POPOVER_SETTLE_MS,
 } from "../../src/app/sidebar/SidebarThreadPopover.tsx";
+import { parsePrefs } from "../../src/domain/prefs.ts";
 import { UP_NEXT_SIGNAL_MODEL } from "../../src/domain/upNextSignals.ts";
 import { section, sidebarThread } from "./fixtures.ts";
 import {
@@ -172,8 +173,8 @@ describe("sidebar thread row hover detail popover", () => {
       );
       expect(card.textContent).toContain("#482");
       expect(card.textContent).toContain("Ready");
-      // Outside Up Next, no Up Next score breakdown is shown.
-      expect(card.querySelector("[data-ws-up-next-score]")).toBeNull();
+      // Outside Up Next, no Up Next ranking explanation is shown.
+      expect(card.querySelector("[data-ws-up-next-reason]")).toBeNull();
 
       // Moving from the row into the card keeps it open; leaving closes it.
       fireEvent.pointerLeave(row, { pointerType: "mouse" });
@@ -424,22 +425,46 @@ describe("sidebar thread row hover detail popover", () => {
 
     const card = threadPopover()!;
     expect(card).not.toBeNull();
-    const scoreSection = card.querySelector("[data-ws-up-next-score]")!;
-    expect(scoreSection).not.toBeNull();
-    expect(scoreSection.textContent).toContain("Up Next score");
-    expect(scoreSection.textContent).toContain("Top tier while card is open");
-    expect(scoreSection.textContent).toContain("Pending card");
-    expect(scoreSection.textContent).toContain("+18.0");
-    expect(scoreSection.textContent).toContain("Reply owed");
-    expect(scoreSection.textContent).toContain("Quick action");
-    expect(scoreSection.textContent).toContain("Recency");
-    expect(scoreSection.textContent).toContain("35m ago");
-    expect(scoreSection.textContent).toContain("Base");
-    expect(scoreSection.textContent).toContain("20.0");
-    // Raw probability floats must not leak into the user-facing hover card.
-    expect(scoreSection.textContent).not.toContain("0.95");
+    const reasonSection = card.querySelector("[data-ws-up-next-reason]")!;
+    expect(reasonSection).not.toBeNull();
+    expect(reasonSection.textContent).toContain("Up Next");
+    expect(reasonSection.textContent).toContain(
+      "Top of Up Next while a question card is open.",
+    );
+    // Resting view stays compact with factor details behind the Why disclosure.
+    expect(reasonSection.querySelector("[data-ws-up-next-factors]")).toBeNull();
+    expect(reasonSection.textContent).not.toContain("+18.0");
+    expect(reasonSection.textContent).not.toContain("Base");
+    expect(reasonSection.textContent).not.toContain("0.95");
+    expect(reasonSection.textContent?.toLowerCase()).not.toContain("protected");
+    expect(reasonSection.textContent?.toLowerCase()).not.toContain("grace");
 
-    // Close parent card, expand its child thread in Up Next, and verify the child omits Up Next score.
+    // Expanding Why reveals qualitative strength bars without raw numbers or debug internals.
+    const whyButton = within(reasonSection as HTMLElement).getByRole("button", {
+      name: "Why",
+    });
+    expect(whyButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(whyButton);
+    expect(whyButton.getAttribute("aria-expanded")).toBe("true");
+    const factorsList = reasonSection.querySelector(
+      "[data-ws-up-next-factors]",
+    )!;
+    expect(factorsList).not.toBeNull();
+    expect(factorsList.textContent).toContain("Open question card");
+    expect(factorsList.textContent).toContain("Reply owed to colleague");
+    expect(factorsList.textContent).toContain("Quick action closes it");
+    expect(factorsList.textContent).toContain("Finished 35m ago");
+    expect(
+      within(factorsList as HTMLElement).getAllByRole("img", {
+        name: /factor$/,
+      }).length,
+    ).toBeGreaterThan(0);
+    expect(reasonSection.textContent).not.toContain("+18.0");
+    expect(reasonSection.textContent).not.toContain("Base");
+    expect(reasonSection.textContent).not.toContain("0.95");
+    expect(reasonSection.querySelector("[data-ws-up-next-debug]")).toBeNull();
+
+    // Close parent card, expand its child thread in Up Next, and verify the child omits Up Next reasons.
     fireEvent.pointerDown(parentRow, {
       pointerType: "mouse",
       clientX: 40,
@@ -460,7 +485,100 @@ describe("sidebar thread row hover detail popover", () => {
     const childCard = threadPopover()!;
     expect(childCard).not.toBeNull();
     expect(childCard.textContent).toContain("Benchmark migration SQL");
-    expect(childCard.querySelector("[data-ws-up-next-score]")).toBeNull();
+    expect(childCard.querySelector("[data-ws-up-next-reason]")).toBeNull();
+
+    slot.lifecycle.unmount();
+  });
+
+  it("reveals internal tier and score inside the expanded Why panel only when Debug UI is enabled", async () => {
+    const turnEndedAt = NOW - 5 * MIN;
+    const slot = await mount(
+      [
+        sidebarThread("t1", {
+          sectionId: "sec_a",
+          title: "Draft Slack reply for Ally",
+          latestAttentionAt: turnEndedAt,
+          isUnread: false,
+        }),
+      ],
+      {
+        activeThreadId: null,
+        settings: {
+          showRecent: false,
+          showUpNext: true,
+        },
+        sections: [section("sec_a", "Vercel")],
+        tree: {
+          workstreams: [workstream("ws_vercel", "Vercel", null)],
+          groups: { sec_a: "ws_vercel" },
+        },
+        rpc: {
+          prefs: () => ({
+            prefs: parsePrefs({
+              sidebar: { showRecent: false, showUpNext: true },
+              advanced: { debugUi: true },
+            }),
+          }),
+          state: () => ({
+            analysis: {},
+            upNextSignals: {
+              t1: {
+                probs: {
+                  reviewingOthersWork: 0,
+                  replyOwedToPerson: 0.92,
+                  undeliveredHandoff: 0.85,
+                  activelyBroken: 0,
+                  quickActionRemaining: 0.9,
+                  midTaskUnblock: 0,
+                  alreadyCompleted: 0.05,
+                  exploratoryOrIterative: 0,
+                },
+                revision: turnEndedAt,
+                at: turnEndedAt + 1_000,
+                model: UP_NEXT_SIGNAL_MODEL,
+                traceId: null,
+              },
+            },
+            recaps: {},
+            order: { workstreams: [], threads: {}, focused: [] },
+            snoozes: {},
+            snoozePrefs: { presets: [], wakeOnEvents: true, wakeEvents: [] },
+            tree: {
+              workstreams: [workstream("ws_vercel", "Vercel", null)],
+              groups: { sec_a: "ws_vercel" },
+            },
+          }),
+        },
+      },
+    );
+
+    const upNext = await slot.findByRole("region", { name: "Up Next" });
+    const row = rowOf(upNext, "t1");
+
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(NOW);
+    fireEvent.pointerEnter(row, {
+      pointerType: "mouse",
+      clientX: 40,
+      clientY: 20,
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(ROW_POPOVER_SETTLE_MS));
+
+    const card = threadPopover()!;
+    const reasonSection = card.querySelector("[data-ws-up-next-reason]")!;
+    expect(reasonSection.textContent).toContain(
+      "Colleague waiting on a quick reply. Moves higher in 10m.",
+    );
+    // Even with debug UI on, resting headline stays plain English.
+    expect(reasonSection.querySelector("[data-ws-up-next-debug]")).toBeNull();
+
+    fireEvent.click(
+      within(reasonSection as HTMLElement).getByRole("button", { name: "Why" }),
+    );
+    const debugRow = reasonSection.querySelector("[data-ws-up-next-debug]")!;
+    expect(debugRow).not.toBeNull();
+    expect(debugRow.textContent).toContain("Protected (colleague-waiting)");
+    expect(debugRow.textContent).toMatch(/Score \d+/);
 
     slot.lifecycle.unmount();
   });
@@ -514,7 +632,7 @@ describe("sidebar thread row hover detail popover", () => {
     expect(card.textContent).toContain("Snoozed");
     expect(card.textContent).toContain("or an update");
     expect(card.textContent).toContain("Waiting for nightly build to finish");
-    expect(card.querySelector("[data-ws-up-next-score]")).toBeNull();
+    expect(card.querySelector("[data-ws-up-next-reason]")).toBeNull();
 
     // Ensure Escape closes the popover cleanly.
     fireEvent.keyDown(document, { key: "Escape" });

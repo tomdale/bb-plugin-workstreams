@@ -637,7 +637,7 @@ it("explains escalation origin, timing, and ranking impact in the thread debug p
   expect(esc.textContent).toContain("Origin:");
   expect(esc.textContent).toContain("replyOwedToPerson (0.90 >= 0.70)");
   expect(esc.textContent).toContain("Timing:");
-  expect(esc.textContent).toContain("past the 15m grace window");
+  expect(esc.textContent).toContain("past the 15m escalation delay");
   expect(esc.textContent).toContain("Promoted into the Escalated tier");
   expect(esc.textContent).toContain("even after BB marked it read");
 });

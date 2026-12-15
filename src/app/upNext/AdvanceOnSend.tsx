@@ -38,11 +38,11 @@ import { announceSendAdvance } from "./moveNotice.ts";
 export const ADVANCE_ON_SEND_DELAY_MS = 50;
 
 /**
- * Grace window in which a thread we just submitted to is skipped as a target,
+ * Cooldown window in which a thread we just submitted to is skipped as a target,
  * preventing rapid back-to-back sends from bouncing back before BB's sidebar
  * thread cache updates its status to running.
  */
-export const RECENT_SUBMIT_GRACE_MS = 2_000;
+export const RECENT_SUBMIT_COOLDOWN_MS = 2_000;
 
 /**
  * Running statuses that indicate a native pending interaction resumed a turn
@@ -156,7 +156,7 @@ function AdvanceOnSendActive(): null {
       fromThreadId === null ? [] : [fromThreadId],
     );
     for (const [id, submitted] of recentlySubmittedRef.current) {
-      if (now - submitted.at >= RECENT_SUBMIT_GRACE_MS) {
+      if (now - submitted.at >= RECENT_SUBMIT_COOLDOWN_MS) {
         recentlySubmittedRef.current.delete(id);
         continue;
       }

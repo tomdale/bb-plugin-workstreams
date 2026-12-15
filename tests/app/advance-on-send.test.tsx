@@ -29,7 +29,7 @@ import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import {
   ADVANCE_ON_SEND_DELAY_MS,
   AdvanceOnSend,
-  RECENT_SUBMIT_GRACE_MS,
+  RECENT_SUBMIT_COOLDOWN_MS,
 } from "../../src/app/upNext/AdvanceOnSend.tsx";
 import {
   isAdvanceOnSendToggleAvailable,
@@ -604,14 +604,14 @@ it("does not bounce back to a just-submitted thread during rapid back-to-back se
   });
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();
-  // Does not bounce back to ask while ask is within the recent-submit grace window.
+  // Does not bounce back to ask while ask is within the recent-submit cooldown.
   expect(slot.inspection.navigateCalls).toEqual([
     { method: "toThread", threadId: "beta" },
   ]);
 
-  // Once the grace window passes (and ask is still idle), ask is eligible again.
+  // Once the cooldown passes (and ask is still idle), ask is eligible again.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(RECENT_SUBMIT_GRACE_MS + 50);
+    await vi.advanceTimersByTimeAsync(RECENT_SUBMIT_COOLDOWN_MS + 50);
   });
   await act(async () => notifyThreadSubmitted("beta"));
   await waitDelay();

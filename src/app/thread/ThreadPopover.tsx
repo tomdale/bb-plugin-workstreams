@@ -24,7 +24,6 @@ import * as Popover from "@radix-ui/react-popover";
 import { ThreadTitle, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { usePortalScopeProps } from "@/lib/portal-scope";
-import { cn } from "@/lib/utils";
 import type { StoredAnalysis } from "../../domain/analysis.ts";
 import {
   relativeAgeLabel,
@@ -37,11 +36,13 @@ import { upNextKind, workView } from "../../domain/status.ts";
 import { agedKind, UP_NEXT_FRESH_WINDOWS } from "../../domain/upNext.ts";
 import {
   computeUpNextPriority,
-  formatUpNextScorePoints,
   summarizeUpNextPriority,
+  type UpNextFactorStrength,
 } from "../../domain/upNextPriority.ts";
 import { workstreamPath } from "../../domain/workstream-path.ts";
+import { DisclosureChevron } from "../Disclosure.tsx";
 import { FixedClock, useClock } from "../clock.ts";
+import { useDebugUi } from "../debug/debug.ts";
 import { useGoalContext } from "../goalContext.ts";
 import { usePrefsSelector } from "../prefs.ts";
 import {
@@ -237,7 +238,7 @@ export function ThreadPopoverBody({
   statusLabel,
   workstreamName: providedWorkstreamName,
   hasDraft = false,
-  showUpNextScore = false,
+  showUpNextReason = false,
 }: {
   threadId: string;
   thread: PluginSidebarThread | undefined;
@@ -249,8 +250,8 @@ export function ThreadPopoverBody({
   workstreamName?: string | null;
   /** Whether the thread currently has an unsent composer draft. */
   hasDraft?: boolean;
-  /** Include the Up Next priority score breakdown section (for Up Next rows). */
-  showUpNextScore?: boolean;
+  /** Include the Up Next ranking explanation section (for Up Next rows). */
+  showUpNextReason?: boolean;
 }) {
   const isArchived = Boolean(thread?.isArchived || unlisted?.isArchived);
   const goalContext = useGoalContext(
@@ -360,8 +361,7 @@ export function ThreadPopoverBody({
     title,
   );
   const distinctGoal = cleanDistinct(analysis?.goal, title, summary);
-  const reviewCount =
-    !showUpNextScore && !isArchived && recap ? recap.review.length : 0;
+  const reviewCount = !isArchived && recap ? recap.review.length : 0;
 
   const detailRows: { label: string; value: string }[] = [];
   if (categoryName && !categoryShownInMeta) {
@@ -493,20 +493,34 @@ export function ThreadPopoverBody({
         </div>
       ) : null}
 
-      {showUpNextScore && thread ? (
-        <ThreadUpNextScoreSection thread={thread} />
+      {showUpNextReason && thread ? (
+        <ThreadUpNextReasonSection thread={thread} />
       ) : null}
     </div>
   );
 }
 
+const STRENGTH_LABEL: Readonly<Record<UpNextFactorStrength, string>> = {
+  3: "Strong factor",
+  2: "Moderate factor",
+  1: "Light factor",
+};
+
 /**
- * Compact Up Next priority breakdown mounted only when hovering a top-level
- * thread row inside the Up Next band.
+ * Compact Up Next ranking explanation mounted only when hovering a top-level
+ * thread row inside the Up Next band: leads with one plain-English reason and
+ * expands qualitative factor strength bars on demand via a `Why` disclosure.
+ * Internal machinery (Protected tier, raw score) renders only when Debug UI is on.
  */
-function ThreadUpNextScoreSection({ thread }: { thread: PluginSidebarThread }) {
+function ThreadUpNextReasonSection({
+  thread,
+}: {
+  thread: PluginSidebarThread;
+}) {
   const fixedNow = useContext(FixedClock);
   const minuteTick = useClock((t) => Math.floor(t / 60_000));
+  const debugUi = useDebugUi();
+  const [expanded, setExpanded] = useState(false);
   const analysis = useSharedServerStateSelector(
     (server) => server.analysis[thread.id],
   );
@@ -557,6 +571,7 @@ function ThreadUpNextScoreSection({ thread }: { thread: PluginSidebarThread }) {
       thread: effectiveThread,
       kind,
       priority,
+      pendingKind,
       unreadFirst,
       freshWithinMs: UP_NEXT_FRESH_WINDOWS[freshWindow],
       freshWindowLabel: freshWindow === "off" ? null : freshWindow,
@@ -576,66 +591,99 @@ function ThreadUpNextScoreSection({ thread }: { thread: PluginSidebarThread }) {
     freshWindow,
   ]);
 
+  const hasDetails =
+    summary.factors.length > 0 || Boolean(summary.tierNote) || debugUi;
+
   return (
     <div
       className="ws-pr-popover-section flex flex-col gap-1.5 px-3.5 py-2.5"
-      data-ws-up-next-score=""
+      data-ws-up-next-reason=""
     >
       <div className="flex items-baseline justify-between gap-3">
-        <span className="font-medium text-foreground">Up Next score</span>
-        <span className="shrink-0 font-semibold tabular-nums text-foreground">
-          {summary.score}
-        </span>
+        <span className="font-medium text-foreground">Up Next</span>
+        {hasDetails ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <DisclosureChevron open={expanded} className="text-current" />
+            <span>Why</span>
+          </button>
+        ) : null}
       </div>
 
-      {summary.standing ? (
-        <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
-          {summary.standing}
-        </p>
-      ) : null}
+      <p className="ws-pr-popover-wrap m-0 text-foreground">
+        {summary.headline}
+      </p>
 
-      <ul
-        className="m-0 flex list-none flex-col gap-1 p-0"
-        data-ws-up-next-factors=""
-      >
-        {summary.factors.map((factor) => (
-          <li
-            key={factor.id}
-            className="flex min-w-0 items-baseline justify-between gap-3"
-          >
-            <span className="min-w-0 truncate text-foreground">
-              {factor.label}
-              {factor.detail ? (
-                <span className="ml-1.5 text-muted-foreground">
-                  {factor.detail}
-                </span>
-              ) : null}
-            </span>
-            <span
-              className={cn(
-                "shrink-0 tabular-nums",
-                factor.points > 0
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground",
-              )}
+      {expanded && hasDetails ? (
+        <div
+          className="ws-pr-popover-section mt-0.5 flex flex-col gap-2 pt-2"
+          data-ws-up-next-details=""
+        >
+          {summary.tierNote ? (
+            <p className="ws-pr-popover-wrap m-0 text-muted-foreground">
+              {summary.tierNote}
+            </p>
+          ) : null}
+
+          {summary.factors.length > 0 ? (
+            <ul
+              className="m-0 flex list-none flex-col gap-1.5 p-0"
+              data-ws-up-next-factors=""
             >
-              {formatUpNextScorePoints(factor.points)}
-            </span>
-          </li>
-        ))}
-        <li className="flex min-w-0 items-baseline justify-between gap-3 text-muted-foreground">
-          <span className="min-w-0 truncate">Base</span>
-          <span className="shrink-0 tabular-nums">
-            {summary.base.toFixed(1)}
-          </span>
-        </li>
-      </ul>
+              {summary.factors.map((factor) => (
+                <li
+                  key={factor.id}
+                  className="flex min-w-0 items-center justify-between gap-3"
+                >
+                  <span
+                    className={
+                      factor.direction === "up"
+                        ? "min-w-0 truncate text-foreground"
+                        : "min-w-0 truncate text-muted-foreground"
+                    }
+                  >
+                    {factor.label}
+                  </span>
+                  {factor.direction === "up" ? (
+                    <span
+                      className="ws-upnext-meter"
+                      role="img"
+                      aria-label={STRENGTH_LABEL[factor.strength]}
+                    >
+                      <span
+                        className="ws-upnext-meter-seg"
+                        data-on={factor.strength >= 1 ? "true" : "false"}
+                      />
+                      <span
+                        className="ws-upnext-meter-seg"
+                        data-on={factor.strength >= 2 ? "true" : "false"}
+                      />
+                      <span
+                        className="ws-upnext-meter-seg"
+                        data-on={factor.strength >= 3 ? "true" : "false"}
+                      />
+                    </span>
+                  ) : (
+                    <span className="ws-upnext-down-cue">{factor.cue}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
-      {summary.omittedCount > 0 ? (
-        <p className="m-0 text-muted-foreground">
-          +{summary.omittedCount} more{" "}
-          {summary.omittedCount === 1 ? "factor" : "factors"}
-        </p>
+          {debugUi ? (
+            <div className="ws-upnext-debug-row" data-ws-up-next-debug="">
+              <span className="min-w-0 truncate">{summary.debug.label}</span>
+              <span className="shrink-0 tabular-nums">
+                Score {summary.debug.score}
+              </span>
+            </div>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

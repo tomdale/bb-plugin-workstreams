@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 /** Quiet time before a cleared composer counts as idle again. */
 export const RETURN_DELAY_MS = 300;
 /** How long a submitted message may take to start its run. */
-export const RUN_START_GRACE_MS = 5_000;
+export const RUN_START_WAIT_MS = 5_000;
 
 /**
  * Whether the user is continuing the thread: drafting, submitting, or
@@ -11,7 +11,7 @@ export const RUN_START_GRACE_MS = 5_000;
  * because BB's composer reports brief idle gaps while a message is sent. The
  * draft clears a tick before the send is pending, and the send settles
  * before the thread reports its run. After a submit, it stays on until the
- * run starts (or RUN_START_GRACE_MS passes without one), so a card hidden
+ * run starts (or RUN_START_WAIT_MS passes without one), so a card hidden
  * for the message doesn't flash back in between.
  */
 export function useContinuing({
@@ -42,7 +42,7 @@ export function useContinuing({
         setContinuing(false);
         setAwaitingRun(false);
       },
-      awaitingRun ? RUN_START_GRACE_MS : RETURN_DELAY_MS,
+      awaitingRun ? RUN_START_WAIT_MS : RETURN_DELAY_MS,
     );
     return () => clearTimeout(timer);
   }, [active, awaitingRun, continuing]);

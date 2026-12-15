@@ -975,7 +975,7 @@ describe("selectUpNext handoff protection", () => {
     });
   }
 
-  it("holds a glanced-and-read colleague PR review in the protected floor during grace and escalates it to #1 at 15m", () => {
+  it("holds a glanced-and-read colleague PR review in the protected floor before escalating and promotes it to #1 at 15m", () => {
     // Glanced & marked read at t=1m (state Complete -> kind "other") while 6 unread threads churn in.
     const review = t("or_rev", base);
     const churn = [
@@ -988,13 +988,13 @@ describe("selectUpNext handoff protection", () => {
     ];
     const tiers = { or_rev: "colleague-waiting" as const };
 
-    // At t=13m (inside 15m grace): fresh churn leads #1..#4, review stays rescued at #5 (not hidden in Show more).
-    const duringGrace = runProtected(
+    // At t=13m (before 15m escalation): fresh churn leads #1..#4, review stays rescued at #5 (not hidden in Show more).
+    const beforeEscalation = runProtected(
       [review, ...churn],
       tiers,
       base + 13 * MIN,
     );
-    expect(ids(duringGrace.rows)).toEqual([
+    expect(ids(beforeEscalation.rows)).toEqual([
       "ou6",
       "ou5",
       "ou4",
@@ -1002,7 +1002,7 @@ describe("selectUpNext handoff protection", () => {
       "or_rev",
     ]);
 
-    // At t=15m (grace elapsed): colleague review escalates straight to #1.
+    // At t=15m (escalation delay elapsed): colleague review escalates straight to #1.
     const escalated = runProtected([review, ...churn], tiers, base + 15 * MIN);
     expect(ids(escalated.rows)).toEqual(["or_rev", "ou6", "ou5", "ou4", "ou3"]);
   });
@@ -1093,7 +1093,7 @@ describe("selectUpNext handoff protection", () => {
     expect(ids(withFreshReview.rows)[0]).toBe("or_fresh_rev");
   });
 
-  it("schedules nextUpNextDeadline at the exact grace-window escalation time", () => {
+  it("schedules nextUpNextDeadline at the exact escalation time", () => {
     const review = t("or_rev", base);
     const deadline = nextUpNextDeadline([review], {
       kindOf,

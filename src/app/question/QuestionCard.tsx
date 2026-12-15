@@ -74,10 +74,10 @@ import type { RpcContract } from "../../server/contract.ts";
 import type { JsonValue } from "@get-bb/plugin-sdk";
 
 /**
- * Brief grace window right after `isRunning` flips `true -> false` while
+ * Short hold window right after `isRunning` flips `true -> false` while
  * waiting for `thread.idle`'s first `presentations` status update to arrive.
  */
-const POST_IDLE_GRACE_MS = 1_500;
+const POST_IDLE_HOLD_MS = 1_500;
 /**
  * Safety timeout if the server reports a stored brief for this turn yet no
  * matching timeline row mounted in the DOM (for example, changed row markup).
@@ -202,33 +202,33 @@ export function QuestionAnchor() {
     if (!native && pending && !pending.recoverable) refreshPending();
   }, [native, pending, refreshPending]);
 
-  // Track running -> idle transition so we hold for a brief grace period until
+  // Track running -> idle transition so we hold briefly until
   // `presentations` reports whether composition started or skipped.
   const [prevRunning, setPrevRunning] = useState(isRunning);
-  const [inPostIdleGrace, setInPostIdleGrace] = useState(false);
+  const [holdingPostIdle, setHoldingPostIdle] = useState(false);
   if (prevRunning !== isRunning) {
     setPrevRunning(isRunning);
     if (!threadId || isRunning) {
-      setInPostIdleGrace(false);
+      setHoldingPostIdle(false);
     } else if (activeFormId && enhancedResponseStatus.enabled) {
-      setInPostIdleGrace(true);
+      setHoldingPostIdle(true);
     }
   }
   if (
-    inPostIdleGrace &&
+    holdingPostIdle &&
     (isEnhancedResponseHosting || !enhancedResponseStatus.enabled || !threadId)
   ) {
-    setInPostIdleGrace(false);
+    setHoldingPostIdle(false);
   }
   useEffect(() => {
-    if (!inPostIdleGrace || !threadId) return;
+    if (!holdingPostIdle || !threadId) return;
     void requestPresentationRefresh(threadId);
     const timer = setTimeout(
-      () => setInPostIdleGrace(false),
-      POST_IDLE_GRACE_MS,
+      () => setHoldingPostIdle(false),
+      POST_IDLE_HOLD_MS,
     );
     return () => clearTimeout(timer);
-  }, [inPostIdleGrace, threadId]);
+  }, [holdingPostIdle, threadId]);
 
   // Ensure presentation status is loaded even when PostTurnDocuments has no
   // assistant rows to scan (for example, a tool-only turn or isolated mount).
@@ -334,7 +334,7 @@ export function QuestionAnchor() {
     (!enhancedResponseStatus.loaded ||
       enhancedResponseStatus.checking ||
       pendingTurnComposing ||
-      inPostIdleGrace ||
+      holdingPostIdle ||
       (enhancedResponseStoredForTurn && !enhancedResponseMountTimedOut)),
   );
 

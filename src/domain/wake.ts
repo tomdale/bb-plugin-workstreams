@@ -72,14 +72,14 @@ export const wakesOnEvents = (snooze: ThreadSnooze): boolean =>
  * How long a failed turn waits before it wakes a thread, so BB's automatic
  * retry after an overload or rate limit can queue first and keep it asleep.
  */
-export const ERROR_GRACE_MS = 60_000;
+export const ERROR_SETTLE_MS = 60_000;
 
 /**
  * How long work must stay stuck (a child thread failed and nothing recovered,
  * or a run waits for its machine) before it wakes the thread. Long enough for
  * a parent to react to its child's failure, or a machine to reconnect.
  */
-export const STALL_GRACE_MS = 5 * 60_000;
+export const STALL_THRESHOLD_MS = 5 * 60_000;
 
 /** BB's statuses for a turn underway, from queued to winding down. */
 const RUNNING = new Set(["pending", "starting", "active", "stopping"]);
@@ -126,7 +126,7 @@ export function turnOutcome(
 
 /**
  * A turn that failed after `since` and stayed failed: no retry is queued, and
- * at least {@link ERROR_GRACE_MS} has passed since the failure when the
+ * at least {@link ERROR_SETTLE_MS} has passed since the failure when the
  * server saw it. A failure the server didn't see (it was restarted) counts
  * when the thread's attention moved after `since`.
  */
@@ -137,14 +137,14 @@ export function failedAfter(
 ): boolean {
   if (thread.status !== "error" || thread.queued) return false;
   if (thread.failedAt === undefined) return thread.latestAttentionAt > since;
-  return thread.failedAt > since && now - thread.failedAt >= ERROR_GRACE_MS;
+  return thread.failedAt > since && now - thread.failedAt >= ERROR_SETTLE_MS;
 }
 
 /**
  * Work under a thread is stuck: nothing in the tree is running, queued, or
  * asking the user anything; the thread's latest turn didn't end with a
  * status that wakes it on its own; and a child thread failed after `since`.
- * The server wakes the thread once this has held for {@link STALL_GRACE_MS}.
+ * The server wakes the thread once this has held for {@link STALL_THRESHOLD_MS}.
  */
 export function isStalled(
   thread: WakeThread,
@@ -237,7 +237,7 @@ export function wakeEvent(
   if (began(facts.sendFailedSince, since)) raised.add("send-failed");
   if (
     began(facts.hostWaitingSince, since) &&
-    now - facts.hostWaitingSince! >= STALL_GRACE_MS
+    now - facts.hostWaitingSince! >= STALL_THRESHOLD_MS
   )
     raised.add("host-stalled");
   if (
@@ -249,7 +249,7 @@ export function wakeEvent(
     raised.add("child-needs-input");
   if (
     facts.stalledSince !== undefined &&
-    now - facts.stalledSince >= STALL_GRACE_MS
+    now - facts.stalledSince >= STALL_THRESHOLD_MS
   )
     raised.add("child-stalled");
   return WAKE_EVENT_IDS.find((id) => raised.has(id) && enabled[id]) ?? null;

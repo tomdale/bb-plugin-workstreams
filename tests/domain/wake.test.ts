@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WAKE_EVENTS,
-  ERROR_GRACE_MS,
-  STALL_GRACE_MS,
+  ERROR_SETTLE_MS,
+  STALL_THRESHOLD_MS,
   failedAfter,
   isStalled,
   pullRequestEvent,
@@ -67,13 +67,13 @@ describe("turnOutcome", () => {
 describe("failedAfter", () => {
   const failed = thread({ status: "error", failedAt: AT + 1 });
 
-  it("waits out the retry grace, then counts a failure after the snooze", () => {
-    expect(failedAfter(failed, AT, AT + 1 + ERROR_GRACE_MS - 1)).toBe(false);
-    expect(failedAfter(failed, AT, AT + 1 + ERROR_GRACE_MS)).toBe(true);
+  it("waits out the retry delay, then counts a failure after the snooze", () => {
+    expect(failedAfter(failed, AT, AT + 1 + ERROR_SETTLE_MS - 1)).toBe(false);
+    expect(failedAfter(failed, AT, AT + 1 + ERROR_SETTLE_MS)).toBe(true);
   });
 
   it("stays asleep while a retry is queued, or for an older failure", () => {
-    const now = AT + 10 * ERROR_GRACE_MS;
+    const now = AT + 10 * ERROR_SETTLE_MS;
     expect(failedAfter({ ...failed, queued: true }, AT, now)).toBe(false);
     expect(failedAfter({ ...failed, failedAt: AT - 1 }, AT, now)).toBe(false);
   });
@@ -182,8 +182,8 @@ describe("wakeEvent", () => {
     ).toBe(null);
   });
 
-  it("wakes on lasting conditions only once they began after the snooze and outlast the grace", () => {
-    const later = AT + STALL_GRACE_MS;
+  it("wakes on lasting conditions only once they began after the snooze and outlast the threshold", () => {
+    const later = AT + STALL_THRESHOLD_MS;
     expect(
       wakeEvent({ ...facts, sendFailedSince: AT + 1 }, DEFAULT_WAKE_EVENTS),
     ).toBe("send-failed");
@@ -210,7 +210,7 @@ describe("wakeEvent", () => {
     ).toBe(null);
     expect(
       wakeEvent(
-        { ...facts, stalledSince: AT + 1, now: AT + 1 + STALL_GRACE_MS },
+        { ...facts, stalledSince: AT + 1, now: AT + 1 + STALL_THRESHOLD_MS },
         DEFAULT_WAKE_EVENTS,
       ),
     ).toBe("child-stalled");

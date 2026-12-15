@@ -5,7 +5,7 @@ import {
   DEFAULT_SNOOZE_PREFS,
   type ThreadSnooze,
 } from "../../src/domain/snooze.ts";
-import { STALL_GRACE_MS, type WakeEvent } from "../../src/domain/wake.ts";
+import { STALL_THRESHOLD_MS, type WakeEvent } from "../../src/domain/wake.ts";
 import { openDatabase, type Database } from "../../src/server/db.ts";
 import type { InventoryThread } from "../../src/server/inventory.ts";
 import { ThreadSnoozes } from "../../src/server/snooze.ts";
@@ -163,7 +163,7 @@ it("keeps condition dates across a restart", async () => {
   await waker.check();
   // The server restarts; the wait it already dated stays old.
   const restarted = first.make();
-  first.world.now = 200 + STALL_GRACE_MS;
+  first.world.now = 200 + STALL_THRESHOLD_MS;
   first.read([thread("t1", { runtimeStatus: "waiting-for-host" })]);
   await restarted.check();
   expect(first.world.woken).toEqual([]);
@@ -187,7 +187,7 @@ it("doesn't let an older machine wait hide a newer one", async () => {
     thread("d1", { parentThreadId: "t1", ...waiting }),
   ]);
   await waker.check();
-  world.now = 300 + STALL_GRACE_MS;
+  world.now = 300 + STALL_THRESHOLD_MS;
   read([
     thread("t1", waiting),
     thread("d1", { parentThreadId: "t1", ...waiting }),
@@ -250,7 +250,7 @@ it("wakes when a child thread's failure leaves the work stuck", async () => {
   read(stuck);
   await waker.check();
   expect(world.woken).toEqual([]);
-  world.now = 2_000 + STALL_GRACE_MS;
+  world.now = 2_000 + STALL_THRESHOLD_MS;
   read(stuck);
   await waker.check();
   expect(world.woken.map((w) => w.event)).toEqual(["child-stalled"]);

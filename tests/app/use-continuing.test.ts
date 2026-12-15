@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
   RETURN_DELAY_MS,
-  RUN_START_GRACE_MS,
+  RUN_START_WAIT_MS,
   useContinuing,
 } from "../../src/app/composer/useContinuing.ts";
 
@@ -42,7 +42,7 @@ it("bridges the gap between a cleared draft and its pending send", () => {
 it("stays on after a submit until its run starts", () => {
   const hook = render({ ...idle, isSubmitting: true });
   hook.rerender(idle);
-  act(() => vi.advanceTimersByTime(RUN_START_GRACE_MS - 1));
+  act(() => vi.advanceTimersByTime(RUN_START_WAIT_MS - 1));
   expect(hook.result.current).toBe(true);
   hook.rerender({ ...idle, isRunning: true });
   hook.rerender(idle);
@@ -54,7 +54,7 @@ it("stays on after a submit until its run starts", () => {
 it("gives up on a run that never starts", () => {
   const hook = render({ ...idle, isSubmitting: true });
   hook.rerender(idle);
-  act(() => vi.advanceTimersByTime(RUN_START_GRACE_MS));
+  act(() => vi.advanceTimersByTime(RUN_START_WAIT_MS));
   expect(hook.result.current).toBe(false);
 });
 

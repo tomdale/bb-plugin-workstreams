@@ -81,13 +81,13 @@ const waitingCheckKey = (recapId: string, turnId: string) =>
 
 const COMPACT_COMMAND = /^\/compact(?:\s|$)/i;
 
-const PR_WAKE_GRACE_MS = 5 * 60_000;
+const PR_WAKE_DELAY_MS = 5 * 60_000;
 /**
  * How long a watch whose pull request cannot be read still stands in for the
  * Waiting recap's status check; after that the check runs and reports the
  * read failure.
  */
-const WATCH_READ_GRACE_MS = 10 * 60_000;
+const WATCH_READ_DELAY_MS = 10 * 60_000;
 /**
  * A status check whose send fails before it reaches BB's dispatch hooks is
  * retried after 5 seconds, then after twice as long each time; once the next
@@ -898,7 +898,7 @@ export class AgentRecaps {
     for (const pr of awaited) {
       if (!watched.has(pr.id)) return none;
       if (pr.error) {
-        const readable = pr.lastSuccessAt + WATCH_READ_GRACE_MS;
+        const readable = pr.lastSuccessAt + WATCH_READ_DELAY_MS;
         if (readable <= now) return none;
         recheckAt =
           recheckAt === null ? readable : Math.min(recheckAt, readable);
@@ -922,10 +922,10 @@ export class AgentRecaps {
            AND status = 'triggered' AND superseded_at IS NULL
            AND triggered_at >= ? AND triggered_at > ?`,
       )
-      .get(threadId, recap.at, Date.now() - PR_WAKE_GRACE_MS) as {
+      .get(threadId, recap.at, Date.now() - PR_WAKE_DELAY_MS) as {
       at: number | null;
     };
-    return row.at === null ? null : row.at + PR_WAKE_GRACE_MS;
+    return row.at === null ? null : row.at + PR_WAKE_DELAY_MS;
   }
 
   /**

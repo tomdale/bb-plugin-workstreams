@@ -5,7 +5,6 @@ import {
   computeUpNextPriority,
   describeUpNextCategory,
   explainUpNextEscalation,
-  formatUpNextScorePoints,
   summarizeUpNextPriority,
 } from "../../src/domain/upNextPriority.ts";
 import {
@@ -412,7 +411,7 @@ describe("computeUpNextPriority", () => {
 });
 
 describe("describeUpNextCategory", () => {
-  it("names exclusions, escalated tiers, grace countdowns, and standard categories", () => {
+  it("names exclusions, escalated tiers, escalation countdowns, and standard categories", () => {
     expect(
       describeUpNextCategory({
         status: "active",
@@ -589,7 +588,9 @@ describe("buildUpNextPriorityRows", () => {
     expect(revRow.escalation).not.toBeNull();
     expect(revRow.escalation?.escalated).toBe(true);
     expect(revRow.escalation?.origin).toContain("replyOwedToPerson");
-    expect(revRow.escalation?.timing).toContain("10m past the 15m grace");
+    expect(revRow.escalation?.timing).toContain(
+      "10m past the 15m escalation delay",
+    );
     expect(revRow.escalation?.counterfactual?.placement).toBe("trimmed");
     expect(revRow.escalation?.counterfactual?.deltaLabel).toBe(
       "↑ from Trimmed",
@@ -675,7 +676,7 @@ describe("buildUpNextPriorityRows", () => {
 });
 
 describe("explainUpNextEscalation", () => {
-  it("returns null for normal threads and explains origin, timing, and impacts for in-grace and escalated tiers", () => {
+  it("returns null for normal threads and explains origin, timing, and impacts before and after escalation", () => {
     const normalPriority = computeUpNextPriority({
       thread: makeThread({ latestAttentionAt: base }),
       kind: "other",
@@ -696,14 +697,14 @@ describe("explainUpNextEscalation", () => {
       undeliveredHandoff: 0.94,
       quickActionRemaining: 0.91,
     });
-    const inGracePriority = computeUpNextPriority({
+    const pendingPriority = computeUpNextPriority({
       thread: makeThread({ latestAttentionAt: base, isUnread: false }),
       kind: "other",
       signals: handoffSignals,
       now: base + 10 * MIN,
     });
-    const inGrace = explainUpNextEscalation({
-      priority: inGracePriority,
+    const pendingEscalation = explainUpNextEscalation({
+      priority: pendingPriority,
       signals: handoffSignals,
       isUnread: false,
       hasPendingInteraction: false,
@@ -711,24 +712,21 @@ describe("explainUpNextEscalation", () => {
       now: base + 10 * MIN,
       shownLimit: 5,
     });
-    expect(inGrace?.tier).toBe("staged-handoff");
-    expect(inGrace?.escalated).toBe(false);
-    expect(inGrace?.origin).toContain("undeliveredHandoff (0.94 >= 0.70)");
-    expect(inGrace?.timing).toContain("escalates in 20m");
-    expect(inGrace?.impacts.some((line) => line.includes("2-row floor"))).toBe(
-      true,
+    expect(pendingEscalation?.tier).toBe("staged-handoff");
+    expect(pendingEscalation?.escalated).toBe(false);
+    expect(pendingEscalation?.origin).toContain(
+      "undeliveredHandoff (0.94 >= 0.70)",
     );
+    expect(pendingEscalation?.timing).toContain("escalates after 30m");
+    expect(pendingEscalation?.timing).toContain("20m remaining");
+    expect(
+      pendingEscalation?.impacts.some((line) => line.includes("2-row floor")),
+    ).toBe(true);
   });
 });
 
 describe("summarizeUpNextPriority", () => {
-  it("formats signed score points with a typographic minus sign", () => {
-    expect(formatUpNextScorePoints(18)).toBe("+18.0");
-    expect(formatUpNextScorePoints(-4.5)).toBe("−4.5");
-    expect(formatUpNextScorePoints(0)).toBe("0.0");
-  });
-
-  it("summarizes escalated threads without raw probabilities or sub-0.5 noise", () => {
+  it("summarizes escalated threads in plain English with qualitative strength bars and no jargon", () => {
     const now = base + 35 * MIN;
     const thread = makeThread({ latestAttentionAt: base });
     const priority = computeUpNextPriority({
@@ -749,35 +747,47 @@ describe("summarizeUpNextPriority", () => {
       now,
     });
 
-    expect(summary.score).toBe(priority.score);
-    expect(summary.base).toBe(20);
-    expect(summary.standing).toBe(
-      "Escalated: colleague waiting past 15m grace",
+    expect(summary.headline).toBe(
+      "Colleague waiting on a quick reply for 35m. Promoted above unread threads.",
     );
-    // Raw probability details are stripped; human time details stay.
+    expect(summary.tierNote).toContain("Promoted after 15m");
+    expect(summary.headline.toLowerCase()).not.toContain("grace");
+    expect(summary.headline.toLowerCase()).not.toContain("protected");
+    expect((summary.tierNote ?? "").toLowerCase()).not.toContain("grace");
+    expect((summary.tierNote ?? "").toLowerCase()).not.toContain("protected");
+
     expect(summary.factors.find((f) => f.id === "replyOwedToPerson")).toEqual({
       id: "replyOwedToPerson",
-      label: "Reply owed",
-      points: 16.6,
+      label: "Reply owed to colleague",
+      direction: "up",
+      strength: 3,
     });
-    expect(summary.factors.find((f) => f.id === "recency")).toMatchObject({
-      label: "Recency",
-      detail: "35m ago",
+    expect(summary.factors.find((f) => f.id === "recency")).toEqual({
+      id: "recency",
+      label: "Finished 35m ago",
+      direction: "up",
+      strength: 2,
     });
-    // Sub-0.5 exploratory noise (-0.15) is excluded from the compact summary.
+    // Sub-0.5 exploratory noise (-0.15) is excluded from the summary.
     expect(
       summary.factors.find((f) => f.id === "exploratoryOrIterative"),
     ).toBeUndefined();
+    // Internal machinery is preserved solely in the debug payload.
+    expect(summary.debug).toEqual({
+      score: priority.score,
+      label: "Escalated (colleague-waiting)",
+      signalsStatus: "current",
+    });
   });
 
-  it("describes in-grace protection, open cards, deferred reviews, and normal tiers cleanly", () => {
+  it("describes pre-escalation handoffs, open cards, deferred reviews, aged read filler, and normal tiers cleanly", () => {
     const now = base + 10 * MIN;
-    const inGraceThread = makeThread({
+    const waitingHandoffThread = makeThread({
       latestAttentionAt: base,
       isUnread: false,
     });
-    const inGracePriority = computeUpNextPriority({
-      thread: inGraceThread,
+    const waitingHandoffPriority = computeUpNextPriority({
+      thread: waitingHandoffThread,
       kind: "other",
       signals: makeSignals({
         undeliveredHandoff: 0.94,
@@ -785,15 +795,17 @@ describe("summarizeUpNextPriority", () => {
       }),
       now,
     });
-    expect(
-      summarizeUpNextPriority({
-        thread: inGraceThread,
-        kind: "other",
-        priority: inGracePriority,
-        unreadFirst: true,
-        now,
-      }).standing,
-    ).toBe("Protected: ready to send, escalates in 20m");
+    const handoffSummary = summarizeUpNextPriority({
+      thread: waitingHandoffThread,
+      kind: "other",
+      priority: waitingHandoffPriority,
+      unreadFirst: true,
+      now,
+    });
+    expect(handoffSummary.headline).toBe("Ready to send. Moves higher in 20m.");
+    expect(handoffSummary.headline.toLowerCase()).not.toContain("protected");
+    expect(handoffSummary.headline.toLowerCase()).not.toContain("grace");
+    expect(handoffSummary.debug.label).toBe("Protected (staged-handoff)");
 
     const pendingThread = makeThread({
       latestAttentionAt: base,
@@ -802,17 +814,20 @@ describe("summarizeUpNextPriority", () => {
     const pendingPriority = computeUpNextPriority({
       thread: pendingThread,
       kind: "needs-input",
+      pendingKind: "pull-request-approval",
       now,
     });
-    expect(
-      summarizeUpNextPriority({
-        thread: pendingThread,
-        kind: "needs-input",
-        priority: pendingPriority,
-        unreadFirst: true,
-        now,
-      }).standing,
-    ).toBe("Top tier while card is open");
+    const pendingSummary = summarizeUpNextPriority({
+      thread: pendingThread,
+      kind: "needs-input",
+      priority: pendingPriority,
+      pendingKind: "pull-request-approval",
+      unreadFirst: true,
+      now,
+    });
+    expect(pendingSummary.headline).toBe(
+      "Top of Up Next while a PR approval card is open.",
+    );
 
     const generalReviewThread = makeThread({
       latestAttentionAt: base,
@@ -825,15 +840,25 @@ describe("summarizeUpNextPriority", () => {
       signals: makeSignals({ reviewingOthersWork: 0.95 }),
       now,
     });
+    const generalReviewSummary = summarizeUpNextPriority({
+      thread: generalReviewThread,
+      kind: "needs-input",
+      priority: generalReviewPriority,
+      pendingKind: "pull-request-review",
+      unreadFirst: true,
+      now,
+    });
+    expect(generalReviewSummary.headline).toBe(
+      "General PR review with an open card, ranked below direct asks.",
+    );
     expect(
-      summarizeUpNextPriority({
-        thread: generalReviewThread,
-        kind: "needs-input",
-        priority: generalReviewPriority,
-        unreadFirst: true,
-        now,
-      }).standing,
-    ).toBe("General PR review ranked below direct asks");
+      generalReviewSummary.factors.find((f) => f.id === "generalPrReview"),
+    ).toEqual({
+      id: "generalPrReview",
+      label: "Not requested directly",
+      direction: "down",
+      cue: "Deferred",
+    });
 
     const recentNormal = makeThread({ latestAttentionAt: base });
     const recentPriority = computeUpNextPriority({
@@ -850,7 +875,52 @@ describe("summarizeUpNextPriority", () => {
         freshWithinMs: 6 * 60 * MIN,
         freshWindowLabel: "6h",
         now,
-      }).standing,
-    ).toBe("Recent (6h), unread, blocked on you");
+      }).headline,
+    ).toBe("Blocked on you inside your 6h recent window.");
+
+    const agedNow = base + 3 * DAY_MS;
+    const agedReadThread = makeThread({
+      latestAttentionAt: base,
+      isUnread: false,
+    });
+    const agedReadPriority = computeUpNextPriority({
+      thread: agedReadThread,
+      kind: "other",
+      signals: makeSignals({
+        alreadyCompleted: 0.88,
+        exploratoryOrIterative: 0.76,
+      }),
+      now: agedNow,
+    });
+    const agedSummary = summarizeUpNextPriority({
+      thread: agedReadThread,
+      kind: "other",
+      priority: agedReadPriority,
+      unreadFirst: true,
+      now: agedNow,
+    });
+    expect(agedSummary.headline).toBe(
+      "Filling an open slot. Already read and 3 days old.",
+    );
+    expect(agedSummary.factors).toEqual([
+      {
+        id: "alreadyCompleted",
+        label: "Work looks complete",
+        direction: "down",
+        cue: "Lowered",
+      },
+      {
+        id: "staleDecay",
+        label: "3 days old",
+        direction: "down",
+        cue: "Aged",
+      },
+      {
+        id: "exploratoryOrIterative",
+        label: "Exploratory thread",
+        direction: "down",
+        cue: "Lowered",
+      },
+    ]);
   });
 });

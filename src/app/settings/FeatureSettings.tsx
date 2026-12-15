@@ -295,7 +295,7 @@ export function UpNextSettings() {
     ? "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card."
     : "Hides the Auto switch in the Up Next header and keeps the current thread open after you start a thread, send a message, or submit a card.";
   const protectWaitingDescription = prefs.upNext.protectWaiting
-    ? "Keeps unposted reviews, staged handoffs, and stalled unblocks in Up Next even after a glance, and promotes them past their grace window."
+    ? "Keeps unposted reviews, staged handoffs, and stalled unblocks in Up Next even after a glance, and promotes them once they have waited 15–30 minutes."
     : "Ranks every thread only by read state, status, and latest turn end.";
   return (
     <div className="space-y-4">

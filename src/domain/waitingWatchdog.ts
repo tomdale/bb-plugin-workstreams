@@ -11,8 +11,8 @@ import {
   type TrackedPullRequest,
 } from "./pullRequests.ts";
 
-/** Grace window after an awaited thread turns idle so push delivery lands first. */
-export const WAITING_IDLE_GRACE_SECONDS = 15;
+/** Short delay after an awaited thread turns idle so push delivery lands first. */
+export const WAITING_IDLE_DELAY_SECONDS = 15;
 /** Bounds for silent-hang detection when an active agent stops emitting events. */
 export const WAITING_MIN_SILENCE_SECONDS = 120;
 export const WAITING_MAX_SILENCE_SECONDS = 180;
@@ -152,7 +152,7 @@ export function assessAwaitedAgents(
     if (agent.status === "idle") {
       if (
         agent.secondsSinceLastEvent !== null &&
-        agent.secondsSinceLastEvent < WAITING_IDLE_GRACE_SECONDS
+        agent.secondsSinceLastEvent < WAITING_IDLE_DELAY_SECONDS
       ) {
         recentIdle = true;
         continue;
@@ -179,7 +179,7 @@ export function assessAwaitedAgents(
   if (recentIdle)
     return {
       action: "defer",
-      delaySeconds: WAITING_IDLE_GRACE_SECONDS,
+      delaySeconds: WAITING_IDLE_DELAY_SECONDS,
       reason: "Awaited thread just went idle; allowing completion delivery.",
     };
 
@@ -187,7 +187,7 @@ export function assessAwaitedAgents(
     if (anyBatchReady)
       return {
         action: "defer",
-        delaySeconds: WAITING_IDLE_GRACE_SECONDS,
+        delaySeconds: WAITING_IDLE_DELAY_SECONDS,
         reason: "Subagent batch is ready; allowing combined delivery.",
       };
     return {

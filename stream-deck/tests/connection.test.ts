@@ -140,7 +140,7 @@ it("keeps the last snapshot through a short drop, then says BB is gone", async (
   bb.push(snapshot("b"));
   await vi.waitFor(() => expect(deck.rows()).toEqual(["b"]));
   bb.dropAll();
-  // Reconnects within the grace period and gets the current snapshot.
+  // Reconnects within the reconnect window and gets the current snapshot.
   await vi.waitFor(() => expect(bb.sockets.size).toBe(1));
   expect(deck.states.map((state) => state.status)).not.toContain("offline");
 

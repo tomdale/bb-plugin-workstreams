@@ -504,11 +504,11 @@ const mixedAuditEnhancedResponse: EnhancedResponseDocument = {
               summary:
                 "Concurrent mobile refresh retries can trigger false-positive logouts.",
               glance:
-                "Add a 5–10 second grace window for the immediately preceding token.",
+                "Add a 5–10 second overlap window for the immediately preceding token.",
               detail:
                 "Offline clients retrying a timed-out request within two seconds present the just-rotated token, which triggers replay detection.",
               action:
-                "Accept the immediately preceding token for a 5–10 second grace window.",
+                "Accept the immediately preceding token for a 5–10 second overlap window.",
               sources: [{ file: "src/oauth/refresh.ts", line: 96 }],
             },
             {
@@ -562,7 +562,7 @@ const mixedAuditEnhancedResponse: EnhancedResponseDocument = {
     {
       type: "review",
       items: [
-        "Confirm the mobile retry grace window duration",
+        "Confirm the mobile retry overlap window duration",
         "Decide whether v1 CLI binaries stay exempt during rollout",
       ],
     },
@@ -1960,7 +1960,7 @@ const proposalDecisionsEnhancedResponse: EnhancedResponseDocument = {
           text: [
             { code: "nextDeadline" },
             " schedules the earliest escalation boundary (",
-            { code: "latestAttentionAt + graceMs + 1" },
+            { code: "latestAttentionAt + escalationDelayMs + 1" },
             ") so surfaces update on time without user interaction.",
           ],
         },

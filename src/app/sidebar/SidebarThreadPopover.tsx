@@ -35,7 +35,7 @@ import type { RowLocation } from "./rows.ts";
 export const ROW_POPOVER_SETTLE_MS = 450;
 /** Pointer travel (px) that counts as movement rather than trackpad jitter. */
 export const ROW_POPOVER_MOVE_PX = 4;
-/** Grace window before closing after the pointer leaves the row or card. */
+/** Close delay after the pointer leaves the row or card. */
 export const ROW_POPOVER_CLOSE_MS = 140;
 /** Shorter close window when moving onto an interactive child control. */
 export const ROW_POPOVER_CHILD_CLOSE_MS = 100;
@@ -305,7 +305,7 @@ export function SidebarThreadPopover({
     onWheel: () => controller.suppress(),
   };
 
-  const showUpNextScore =
+  const showUpNextReason =
     placement === "up-next" && depth === 0 && !thread.parentThreadId;
 
   return (
@@ -340,7 +340,7 @@ export function SidebarThreadPopover({
               work={work}
               workstreamName={workstreamName}
               hasDraft={hasDraft}
-              showUpNextScore={showUpNextScore}
+              showUpNextReason={showUpNextReason}
             />
           </Popover.Content>
         </Popover.Portal>
@@ -354,13 +354,13 @@ function SidebarThreadPopoverContent({
   work,
   workstreamName,
   hasDraft,
-  showUpNextScore,
+  showUpNextReason,
 }: {
   thread: PluginSidebarThread;
   work?: WorkView;
   workstreamName?: string | null;
   hasDraft: boolean;
-  showUpNextScore: boolean;
+  showUpNextReason: boolean;
 }) {
   const { tone, statusLabel } = deriveSidebarThreadStatus(thread, work);
   return (
@@ -372,7 +372,7 @@ function SidebarThreadPopoverContent({
       statusLabel={statusLabel}
       workstreamName={workstreamName}
       hasDraft={hasDraft}
-      showUpNextScore={showUpNextScore}
+      showUpNextReason={showUpNextReason}
     />
   );
 }

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { makePluginAgentConfigurationContext } from "@get-bb/plugin-sdk/testing";
 import { fakeWorld } from "./fake-bb.ts";
 import { RECAP_TOOL } from "../../src/domain/recap.ts";
-import { ERROR_GRACE_MS } from "../../src/domain/wake.ts";
+import { ERROR_SETTLE_MS } from "../../src/domain/wake.ts";
 import { PR_POLL_MS } from "../../src/server/snoozeWake.ts";
 
 type World = Awaited<ReturnType<typeof fakeWorld>>;
@@ -159,7 +159,7 @@ it("wakes on a failed turn once BB has had time to queue a retry", async () => {
   });
   await refresh(w);
   expect(Object.keys(await snoozes(w))).toEqual(["t1"]);
-  vi.setSystemTime(Date.now() + ERROR_GRACE_MS);
+  vi.setSystemTime(Date.now() + ERROR_SETTLE_MS);
   await refresh(w);
   expect(await snoozes(w)).toEqual({});
 });

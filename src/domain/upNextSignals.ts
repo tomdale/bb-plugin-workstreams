@@ -22,9 +22,9 @@ export const UP_NEXT_PROTECTION_STALE_AFTER_MS = 7 * DAY_MS;
 const MINUTE_MS = 60_000;
 
 /**
- * Grace window before a protected thread escalates above normal LIFO churn.
- * During the grace window it holds a protected floor slot without preempting
- * fresh active turns; once past this age it promotes to the top, oldest first.
+ * Delay before a protected thread escalates above normal LIFO churn. While
+ * waiting to escalate it holds a protected floor slot without preempting fresh
+ * active turns; once past this delay it promotes to the top, oldest first.
  */
 export const UP_NEXT_ESCALATION_MS = {
   "colleague-waiting": 15 * MINUTE_MS,
@@ -341,7 +341,7 @@ export function deriveProtectionTier(
   return classifyUpNextSignals(stored.probs);
 }
 
-/** Whether a protected tier has waited past its grace window and escalates. */
+/** Whether a protected tier has waited past its escalation delay and promotes. */
 export function isEscalatedProtection(
   tier: UpNextProtectionTier,
   latestAttentionAt: number,

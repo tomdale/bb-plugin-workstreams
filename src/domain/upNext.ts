@@ -122,8 +122,8 @@ export type UpNextOptions<T extends UpNextThread> = {
   /**
    * Optional System 1 handoff protection tier (see `domain/upNextSignals.ts`).
    * Protected threads stay awaiting the user even after BB marks them read,
-   * hold a protected slot floor during their grace window, and escalate above
-   * normal LIFO churn once past their grace window.
+   * hold a protected slot floor before escalating, and escalate above normal
+   * LIFO churn once past their escalation delay.
    */
   readonly protectionOf?: (thread: T) => UpNextProtectionTier;
   /**
@@ -232,7 +232,7 @@ export function nextUpNextDeadline<T extends UpNextThread>(
       if (staleAt > options.now) next = Math.min(next, staleAt);
     }
     if (protection !== "normal") {
-      // Escalation uses `>=`, so wake right at the grace boundary.
+      // Escalation uses `>=`, so wake right at the escalation boundary.
       const escalateAt =
         thread.latestAttentionAt + UP_NEXT_ESCALATION_MS[protection];
       if (escalateAt > options.now) next = Math.min(next, escalateAt);
@@ -371,7 +371,7 @@ export function selectUpNext<T extends UpNextThread>(
       const baseTier = tierOf(rankKind, row.thread.isUnread, unreadFirst);
       // Un-escalated protected threads stay above normal read tiers (or above
       // normal `other` when unreadFirst is off) so a brief glance never drops
-      // them behind read filler before their grace window expires.
+      // them behind read filler before they escalate.
       const effectiveTier =
         isProtected && !escalated
           ? unreadFirst
@@ -483,7 +483,7 @@ export function selectUpNext<T extends UpNextThread>(
 
   const shown = candidates.slice(0, shownCount);
   // Protected slot floor: up to 2 protected threads cannot be pushed behind
-  // Show more during their grace window by non-protected churn within the same
+  // Show more before escalating by non-protected churn within the same
   // or older freshness partition (`freshWithinMs` still takes precedence).
   const protectedFloor = Math.min(2, Math.floor(shownCount / 2));
   const protectedInShown = shown.filter((entry) => entry.isProtected).length;

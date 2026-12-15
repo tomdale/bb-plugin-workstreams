@@ -219,9 +219,9 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
             <strong className="font-medium text-foreground">
               What “Escalated” means:
             </strong>{" "}
-            A protected thread whose turn ended past its grace window without a
-            reply, snooze, archive, or dismissal. Escalation stops churn from
-            burying waiting handoffs behind Show more.
+            A protected thread whose turn ended past its escalation delay
+            without a reply, snooze, archive, or dismissal. Escalation stops
+            churn from burying waiting handoffs behind Show more.
           </p>
           <p className="m-0">
             <strong className="font-medium text-foreground">Origin:</strong>{" "}
@@ -230,13 +230,13 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
             predicates. Threads with <code>alreadyCompleted &lt; 0.70</code>{" "}
             qualify for{" "}
             <span className="text-foreground">colleague-waiting</span> (15m
-            grace: <code>replyOwedToPerson</code> +{" "}
+            delay: <code>replyOwedToPerson</code> +{" "}
             <code>quickActionRemaining</code> &ge; 0.70),{" "}
-            <span className="text-foreground">staged-handoff</span> (30m grace:
+            <span className="text-foreground">staged-handoff</span> (30m delay:
             own <code>undeliveredHandoff</code> +{" "}
             <code>quickActionRemaining</code> &ge; 0.70), or{" "}
             <span className="text-foreground">mid-task-unblock</span> (30m
-            grace: <code>midTaskUnblock</code> &ge; 0.70). General channel-pool
+            delay: <code>midTaskUnblock</code> &ge; 0.70). General channel-pool
             PR reviews without <code>replyOwedToPerson</code> stay normal.
           </p>
           <p className="m-0">
@@ -249,14 +249,14 @@ export function PriorityView({ ws }: { ws: WorkstreamsState }) {
               Escalated (up to {maxEscalated} of {shownLimit} rows)
             </span>{" "}
             &rarr; <span className="text-foreground">Normal unread</span> &rarr;{" "}
-            <span className="text-foreground">In-grace read protected</span>{" "}
-            &rarr; <span className="text-foreground">Normal read</span>. During
-            grace, a{" "}
+            <span className="text-foreground">Unescalated read protected</span>{" "}
+            &rarr; <span className="text-foreground">Normal read</span>. Before
+            escalation, a{" "}
             <span className="text-foreground">{floorSlots}-row floor</span>{" "}
             keeps protected threads inside Up Next, and protected threads stay
             eligible even after BB marks them read. Within each tier, threads
-            sort by computed priority score (including post-grace waiting-age
-            points).
+            sort by computed priority score (including post-escalation
+            waiting-age points).
           </p>
         </section>
       ) : null}
@@ -547,7 +547,7 @@ function PriorityThreadRow({
                 <span className="font-medium text-foreground">
                   {escalation.escalated
                     ? `Escalated (${escalation.tier})`
-                    : `Protected in grace (${escalation.tier})`}
+                    : `Pending escalation (${escalation.tier})`}
                 </span>
                 {escalation.counterfactual ? (
                   <span className="tabular-nums text-muted-foreground">

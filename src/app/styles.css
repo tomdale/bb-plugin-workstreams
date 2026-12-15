@@ -1471,6 +1471,38 @@ button.ws-sha-chip:focus-visible {
 .ws-pr-pop-status {
   color: var(--ws-pr-tone);
 }
+.ws-upnext-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.ws-upnext-meter-seg {
+  width: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--border) 90%, transparent);
+}
+.ws-upnext-meter-seg[data-on="true"] {
+  background: color-mix(in oklab, var(--foreground) 85%, transparent);
+}
+.ws-upnext-down-cue {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.ws-upnext-debug-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
 @keyframes ws-pr-popover-in {
   from {
     opacity: 0;

@@ -23,7 +23,7 @@ import type { TodoStore } from "./store.ts";
 export const WORKSTREAMS_TODO_TOOL_NAME = "WorkstreamsTodo";
 
 export const WORKSTREAMS_TODO_INSTRUCTIONS =
-  "Use WorkstreamsTodo when the user asks to add, review, check off, snooze, or manage personal todos, reading/review lists, or follow-up items in Workstreams. Open todos feed into Up Next: critical and due todos are protected against dropping behind thread churn. Include canonical URLs (such as Notion docs, GitHub PRs, or Linear issues) in url when available, and keep title concise and actionable.";
+  "Use WorkstreamsTodo when the user asks to add, review, check off, snooze, or manage personal todos, reading/review lists, or follow-up items in Workstreams. Open todos feed into Up Next: critical and due todos stay in Up Next instead of dropping behind thread churn. Include canonical URLs (such as Notion docs, GitHub PRs, or Linear issues) in url when available, and keep title concise and actionable.";
 
 export const workstreamsTodoParameters = z
   .object({
@@ -64,7 +64,7 @@ export const workstreamsTodoParameters = z
       .enum(TODO_PRIORITIES)
       .optional()
       .describe(
-        "critical (protected top of Up Next), normal (default, escalates after 24h), or low (backlog unless due).",
+        "critical (stays near top of Up Next), normal (default, escalates after 24h), or low (backlog unless due).",
       ),
     workstream: z
       .string()
@@ -169,7 +169,7 @@ export function registerWorkstreamsTodoTool(
   bb.agents.registerTool({
     name: WORKSTREAMS_TODO_TOOL_NAME,
     description:
-      "Add, list, update, complete, reopen, snooze, or delete Workstreams todos that feed into Up Next. Critical and due todos hold a protected slot floor in Up Next so they are never silently dropped.",
+      "Add, list, update, complete, reopen, snooze, or delete Workstreams todos that feed into Up Next. Critical and due todos keep reserved slots in Up Next so they are never silently dropped.",
     instructions: WORKSTREAMS_TODO_INSTRUCTIONS,
     parameters: workstreamsTodoParameters,
     execute: async (input, ctx) => {

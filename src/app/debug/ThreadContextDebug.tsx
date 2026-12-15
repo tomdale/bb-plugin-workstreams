@@ -338,7 +338,7 @@ function UpNextPriorityDiagnostics({
           <span className="font-medium text-foreground">
             {escalation.escalated
               ? `Escalated (${escalation.tier})`
-              : `Protected in grace (${escalation.tier})`}
+              : `Pending escalation (${escalation.tier})`}
           </span>
           <p className="m-0">
             <span className="font-medium text-foreground/80">Origin:</span>{" "}

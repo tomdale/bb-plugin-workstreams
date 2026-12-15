@@ -504,7 +504,7 @@ describe("normalizePresentationOutput", () => {
                 options: [
                   {
                     label: "  Wait 15 min  ",
-                    description: "Uses `graceMs` before promotion.",
+                    description: "Uses `escalationDelayMs` before promotion.",
                     recommended: true,
                     replyText: "Use the 15-minute\n  wait window.",
                   },
@@ -552,7 +552,7 @@ describe("normalizePresentationOutput", () => {
                 label: "Wait 15 min",
                 description: [
                   "Uses ",
-                  { code: "graceMs" },
+                  { code: "escalationDelayMs" },
                   " before promotion.",
                 ],
                 recommended: true,

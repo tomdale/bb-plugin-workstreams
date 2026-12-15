@@ -54,7 +54,7 @@ import { readSidebarUpNext, subscribeSidebarUpNext } from "./sidebarOrder.ts";
 export const ADVANCE_DELAY_MS = 50;
 
 /**
- * Grace period after a tracked `requestArchive` promise resolves for BB's
+ * Settle window after a tracked `requestArchive` promise resolves for BB's
  * queued transition (to `/` or a surviving split pane) to commit before
  * falling back to navigating from `departing`.
  */

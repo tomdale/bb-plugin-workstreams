@@ -204,7 +204,7 @@ describe("deriveProtectionTier", () => {
 });
 
 describe("isEscalatedProtection", () => {
-  it("applies 15m grace for colleague-waiting and 30m for staged-handoff/mid-task-unblock", () => {
+  it("applies 15m escalation delay for colleague-waiting and 30m for staged-handoff/mid-task-unblock", () => {
     const start = 10 * DAY_MS;
     expect(
       isEscalatedProtection(

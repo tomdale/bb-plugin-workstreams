@@ -2,7 +2,7 @@
 
 When you have ten or thirty threads open, hunting through workstreams one by one
 hides the work that needs your answer. Workstreams puts the highest-priority
-threads and protected todos into one live queue so you can act, defer, or
+threads and due or critical todos into one live queue so you can act, defer, or
 archive each turn without losing momentum.
 
 ![Triaging Up Next and acting on recap cards with Auto-advance](../media/up-next-and-recaps.webp)
@@ -42,11 +42,11 @@ hour through the last week above older items.
 With **Keep waiting handoffs in Up Next** on (the default), Workstreams checks
 finished top-level turns for situations you might glance at and mean to return
 to: an unposted colleague PR review, a staged external handoff, or a paused
-mid-task unblock. Even after BB marks that thread read, Up Next keeps it
-protected (reserving up to two rows during a `15 m` or `30 m` grace window, then
-promoting it above normal unread turns once the grace window passes). Replying,
-snoozing, archiving, or choosing **Dismiss from Up Next** from the thread menu
-clears protection for that turn.
+mid-task unblock. Even after BB marks that thread read, Up Next keeps it in view
+(reserving up to two rows during a `15 m` or `30 m` escalation delay, then
+promoting it above normal unread turns afterward). Replying, snoozing,
+archiving, or choosing **Dismiss from Up Next** from the thread menu clears that
+hold for the turn.
 
 ### Working through Up Next without breaking focus
 
@@ -149,7 +149,7 @@ text synced with the thread view.
 Threads represent ongoing agent conversations; **Todos** and **Pins** keep
 specific items from slipping away.
 
-![Adding a protected todo to Up Next and snoozing a thread on update](../media/todos-and-snooze.webp)
+![Adding a critical todo to Up Next and snoozing a thread on update](../media/todos-and-snooze.webp)
 
 ### When to use Todos (experimental)
 
@@ -166,14 +166,14 @@ approving a release checklist, or following up on a Slack thread.
   **Todos** tab on the Workstreams page (`/plugins/workstreams/home/todos`), via
   `bb workstreams todo add`, or by asking an agent in any top-level thread to
   record one with `WorkstreamsTodo`.
-- **Priority and protected slots:** Each todo has a priority (`critical`,
+- **Priority and reserved slots:** Each todo has a priority (`critical`,
   `normal`, or `low`) plus optional due date, URL, notes, workstream, and linked
   thread. **Critical**, **overdue**, and **due-soon** (within `24` hours) todos
-  hold a protected slot floor in Up Next so thread churn cannot push them behind
-  **Show more**, and critical or overdue todos stay visible even while Focus
-  mode is active on another workstream. Normal todos escalate after `24` hours
-  unless completed or snoozed; low-priority todos wait in the backlog unless due
-  or Up Next has spare room.
+  keep reserved slots in Up Next so thread churn cannot push them behind **Show
+  more**, and critical or overdue todos stay visible even while Focus mode is
+  active on another workstream. Normal todos escalate after `24` hours unless
+  completed or snoozed; low-priority todos wait in the backlog unless due or Up
+  Next has spare room.
 - **Act on a todo:** Clicking a todo opens its linked thread, opens its URL
   directly, or opens it in the **Todos** tab. Row actions let you mark it done
   (with **Undo**), snooze it with your snooze presets, or launch a new BB thread

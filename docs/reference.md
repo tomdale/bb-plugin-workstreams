@@ -420,68 +420,68 @@ Select **Workstreams** as your sidebar thread list to organize threads into:
    Up Next** on (the default), after an idle turn ends Workstreams evaluates
    eight factual predicates via AI Gateway's System One model
    (`openai/gpt-6-luna-decisions`) to detect unposted colleague reviews, staged
-   external handoffs, and paused mid-task unblocks. Up Next counts those
-   protected threads as needing you even after BB marks them read, reserves up
-   to two rows inside **Threads shown** during their grace window (`15 m` for
-   waiting colleague reviews, `30 m` for staged handoffs and mid-task unblocks),
+   external handoffs, and paused mid-task unblocks. Up Next counts those waiting
+   handoffs as needing you even after BB marks them read, reserves up to two
+   rows inside **Threads shown** during their escalation delay (`15 m` for
+   waiting colleague asks, `30 m` for staged handoffs and mid-task unblocks),
    and promotes them above normal unread turns (up to three rows, below live
-   pending question or approval cards) once the grace window passes, while
+   pending question or approval cards) once that delay passes, while
    **Prioritize recent threads** still comes first. Within each Up Next tier,
    Workstreams sorts threads by a unified priority score that combines those
    System One predicates with pending cards, thread status, recap review steps,
-   pins, recency, post-grace waiting time, and multi-day age decay, breaking
-   ties by turn-end time. The **Workstreams debug** panel shows each thread's
-   score, Up Next category, factor breakdown, and raw System One probabilities,
-   and the debug-only **Priority** tab on the Workstreams page lists every
-   active thread with its computed score and expandable breakdown. Replying,
-   snoozing, archiving, or choosing **Dismiss from Up Next** from the thread
-   menu clears protection for that turn. Up Next shows at most **Threads shown**
-   threads (`5` by default), ordered by urgency. Read threads that do not need
-   your action fill unused slots, and turning **Show read threads** off drops
-   them so Up Next lists only unread, blocked, and needs-input threads. **Show N
-   more** lists the remaining unread, blocked, and needs-input threads below the
-   cut, and **Show less** collapses them; read threads that do not need your
-   action stay in Recents and their workstreams. It re-ranks as recaps, read
-   state, and activity change. A change in its rows waits until changes have
-   been quiet for `120 ms`, so a burst moves once, and then everything moves
-   together on one spring. A row that leaves or changes rank within `2 s` of
-   opening another thread waits for `1.5 s` of quiet instead, so rows do not
-   move as you switch threads; a row joining is not delayed. While the pointer
-   moves over Up Next, and for `500 ms` after it stops, rows hold their places.
-   A row joining Up Next opens its slot and fades in, a row leaving fades as its
-   slot closes, and a row that changes rank travels to its new place over the
-   rows it passes. A row the count pushes out slides under **Show N more**
-   without fading, and a row that **Show N more** held rises out from under it
-   into the last slot. The card's edge, **Pinned**, and the workstreams below
-   follow the rows. A row's highlight and marks change at once, and **Show N
-   more** and **Show less** apply without waiting. With reduced motion enabled,
-   the new order appears at once, with nothing fading. The thread you have open
-   keeps its row and place until you open another thread. Putting that thread
-   away moves you on: snoozing it, or archiving it from anywhere (the recap
-   card, the sidebar, the thread header, or a keyboard shortcut), opens the next
-   row of Up Next after it, wrapping to the top. That is the same thread
-   **Workstreams: next Up Next thread** opens from it, and the row you see below
-   it in the sidebar, even when reading the thread changed its rank or **Show N
-   more** is open. A child thread counts as its parent's row. When Up Next has
-   no other thread, archiving a child thread leaves you on its parent, and
-   archiving a thread with no parent opens the next thread in its workstream,
-   then the most recently active thread, so you land on the composer only when
-   no other thread is open. When a recap-card archive, a script, or another
-   device puts the thread away, Workstreams shows a toast with the thread that
-   left, the thread that opened, and **Undo** to unarchive or wake it and reopen
-   it. Archives you start through BB and snoozes you start in this app use their
-   own toast with **Undo**, so only one toast appears. With the **Auto** switch
-   in the **Up Next** header turned on (or via **Workstreams: toggle Advance
-   after sending** in the command palette), starting a new thread, sending a
-   message, clicking a recap next action, or submitting a question, approval,
-   review, or plan card also opens the next Up Next thread and shows a toast
-   with **Go back** to reopen the thread you started or sent from, keeping the
-   thread open when Up Next has no other thread or when a card submission would
-   leave an unsent composer draft behind. The **Auto** switch persists across
-   reloads; turning **Show Auto toggle** off in **Settings → Workstreams → Up
-   Next** hides the switch and disables advancing after sending. Child threads
-   do not appear as separate Up Next entries; find them under their parent in
-   your workstream.
+   pins, recency, post-escalation waiting time, and multi-day age decay,
+   breaking ties by turn-end time. The **Workstreams debug** panel shows each
+   thread's score, Up Next category, factor breakdown, and raw System One
+   probabilities, and the debug-only **Priority** tab on the Workstreams page
+   lists every active thread with its computed score and expandable breakdown.
+   Replying, snoozing, archiving, or choosing **Dismiss from Up Next** from the
+   thread menu clears that hold for the turn. Up Next shows at most **Threads
+   shown** threads (`5` by default), ordered by urgency. Read threads that do
+   not need your action fill unused slots, and turning **Show read threads** off
+   drops them so Up Next lists only unread, blocked, and needs-input threads.
+   **Show N more** lists the remaining unread, blocked, and needs-input threads
+   below the cut, and **Show less** collapses them; read threads that do not
+   need your action stay in Recents and their workstreams. It re-ranks as
+   recaps, read state, and activity change. A change in its rows waits until
+   changes have been quiet for `120 ms`, so a burst moves once, and then
+   everything moves together on one spring. A row that leaves or changes rank
+   within `2 s` of opening another thread waits for `1.5 s` of quiet instead, so
+   rows do not move as you switch threads; a row joining is not delayed. While
+   the pointer moves over Up Next, and for `500 ms` after it stops, rows hold
+   their places. A row joining Up Next opens its slot and fades in, a row
+   leaving fades as its slot closes, and a row that changes rank travels to its
+   new place over the rows it passes. A row the count pushes out slides under
+   **Show N more** without fading, and a row that **Show N more** held rises out
+   from under it into the last slot. The card's edge, **Pinned**, and the
+   workstreams below follow the rows. A row's highlight and marks change at
+   once, and **Show N more** and **Show less** apply without waiting. With
+   reduced motion enabled, the new order appears at once, with nothing fading.
+   The thread you have open keeps its row and place until you open another
+   thread. Putting that thread away moves you on: snoozing it, or archiving it
+   from anywhere (the recap card, the sidebar, the thread header, or a keyboard
+   shortcut), opens the next row of Up Next after it, wrapping to the top. That
+   is the same thread **Workstreams: next Up Next thread** opens from it, and
+   the row you see below it in the sidebar, even when reading the thread changed
+   its rank or **Show N more** is open. A child thread counts as its parent's
+   row. When Up Next has no other thread, archiving a child thread leaves you on
+   its parent, and archiving a thread with no parent opens the next thread in
+   its workstream, then the most recently active thread, so you land on the
+   composer only when no other thread is open. When a recap-card archive, a
+   script, or another device puts the thread away, Workstreams shows a toast
+   with the thread that left, the thread that opened, and **Undo** to unarchive
+   or wake it and reopen it. Archives you start through BB and snoozes you start
+   in this app use their own toast with **Undo**, so only one toast appears.
+   With the **Auto** switch in the **Up Next** header turned on (or via
+   **Workstreams: toggle Advance after sending** in the command palette),
+   starting a new thread, sending a message, clicking a recap next action, or
+   submitting a question, approval, review, or plan card also opens the next Up
+   Next thread and shows a toast with **Go back** to reopen the thread you
+   started or sent from, keeping the thread open when Up Next has no other
+   thread or when a card submission would leave an unsent composer draft behind.
+   The **Auto** switch persists across reloads; turning **Show Auto toggle** off
+   in **Settings → Workstreams → Up Next** hides the switch and disables
+   advancing after sending. Child threads do not appear as separate Up Next
+   entries; find them under their parent in your workstream.
    - **Focus:** While any focused workstream has visible threads, Up Next
      applies these rules to focused workstreams' threads only and marks its
      header with the focus icon. If every focused thread is running, waiting, or
@@ -663,11 +663,13 @@ the scroll position alone. Unread titles use medium weight.
   sidebar, matching the pull request popover's layout. The card shows the
   thread's workstream, status, full title, project or category, age, latest
   summary or open prompt, distinct goal, snooze wake details, and linked pull
-  requests. Top-level rows in **Up Next** add an **Up Next score** section
-  listing the thread's 0–100 score, tier standing, and contributing point
-  factors. Moving onto a row's pull request badge or hover buttons closes the
-  row card so their popovers and menus appear without overlap, and clicks,
-  drags, right-clicks, sidebar scrolls, and `Escape` dismiss it.
+  requests. Top-level rows in **Up Next** add an **Up Next** section with a
+  plain-English summary of why the thread is ranked there and a **Why**
+  disclosure that expands qualitative factor strength bars (showing internal
+  tier and score details only when the debug UI is enabled). Moving onto a row's
+  pull request badge or hover buttons closes the row card so their popovers and
+  menus appear without overlap, and clicks, drags, right-clicks, sidebar
+  scrolls, and `Escape` dismiss it.
 - **Right-click context menu:** Thread rows open BB's unified thread actions
   menu (the same menu as the thread header's **⋯** button), listing BB's core
   actions, other plugins' thread actions, and Workstreams' registered actions
@@ -1644,12 +1646,11 @@ directly into Up Next alongside threads in the sidebar, phone Home, and the
 
 - Each todo has a priority (`critical`, `normal`, or `low`), plus optional
   notes, an HTTP(S) URL, a workstream, a linked BB thread, and a due date. Up
-  Next reserves a protected slot floor for critical, overdue, and due-soon
-  (within 24 hours) todos so thread churn does not push them behind **Show
-  more**, and shows critical or overdue todos even when focus is active on
-  another workstream. Normal todos escalate after 24 hours unless completed or
-  snoozed, while low-priority todos wait in the backlog unless due or Up Next
-  has spare slots.
+  Next reserves slots for critical, overdue, and due-soon (within 24 hours)
+  todos so thread churn does not push them behind **Show more**, and shows
+  critical or overdue todos even when focus is active on another workstream.
+  Normal todos escalate after 24 hours unless completed or snoozed, while
+  low-priority todos wait in the backlog unless due or Up Next has spare slots.
 - Add a todo from the **+** button in the Up Next header, from the **Todos** tab
   on the Workstreams page (`/plugins/workstreams/home/todos`), from the
   `bb workstreams todo` CLI, or from any top-level thread via the
@@ -2026,7 +2027,7 @@ click **Modified** to view only settings changed from their defaults.
 | **Up Next** | **Show Auto toggle**                                                    | `On`                                      | Under **Rows & controls**: shows or hides the compact **Auto** switch in the **Up Next** header (sidebar and phone Home). The switch persists whether starting a thread, sending a message, picking a recap next action, or submitting a card opens the next Up Next thread. Turning **Show Auto toggle** off hides the switch and disables advancing after sending.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | **Up Next** | **Prioritize unread threads**                                           | `On`                                      | Under **Ranking**: on, unread threads come before read ones, ranked Blocked, then Needs input, then Complete inside each half. Off, each thread ranks by urgency alone, so a read Blocked thread comes before an unread Needs input thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **Up Next** | **Prioritize recent threads**                                           | `Don't prioritize`                        | Under **Ranking**: threads whose turn ended within the chosen window (`Last hour` through `Last week`) come before older ones. Inside that group the tiers above still apply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **Up Next** | **Keep waiting handoffs in Up Next**                                    | `On`                                      | Under **Ranking**: evaluates finished top-level turns with `openai/gpt-6-luna-decisions` to detect unposted colleague reviews, staged handoffs, and paused mid-task unblocks. Up Next counts protected threads as needing you after a glance, reserves up to two rows during their `15 m`/`30 m` grace windows, and promotes them oldest-first afterward (below live pending cards and within **Prioritize recent threads**). Use **Dismiss from Up Next** in the thread menu to clear one without replying, snoozing, or archiving.                                                                                                                                                                                                                                                                                                             |
+| **Up Next** | **Keep waiting handoffs in Up Next**                                    | `On`                                      | Under **Ranking**: evaluates finished top-level turns with `openai/gpt-6-luna-decisions` to detect unposted colleague reviews, staged handoffs, and paused mid-task unblocks. Up Next counts waiting handoffs as needing you after a glance, reserves up to two rows during their `15 m`/`30 m` escalation delay, and promotes them oldest-first afterward (below live pending cards and within **Prioritize recent threads**). Use **Dismiss from Up Next** in the thread menu to clear one without replying, snoozing, or archiving.                                                                                                                                                                                                                                                                                                           |
 | **Threads** | **Name and organize as you write**                                      | `On`                                      | Under **New threads**: previews a new thread's workstream in the composer after you pause typing, using the new-thread model. Sending the previewed draft reuses that result without a second call.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | **Threads** | **Default project**                                                     | `No project`                              | Under **New threads**: project used when starting a thread from a workstream's `＋` button if no project is set on the workstream and its open threads don't share one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | **Threads** | **Name and organize new threads** (model)                               | `openai/gpt-6.2-sol` (reasoning `none`)   | Under **New threads**: titles a new thread and chooses its workstream (in the composer preview after a pause and when its first request is sent). Also chooses the workstream for a thread you move into a group, previews automatic moves, and checks whether threads fit their workstream's categories.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

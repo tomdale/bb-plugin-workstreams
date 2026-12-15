@@ -670,7 +670,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
 
 ### Audit findings
 1. **Active blocker — token revocation skips child sessions:** In \`src/oauth/refresh.ts:142-158\`, \`revokeFamily()\` deletes only the parent token ID when reuse is detected, leaving already-issued descendant access tokens valid until expiry. Change \`revokeFamily()\` to revoke by \`familyId\` inside the same transaction.
-2. **Trade-off risk — concurrent mobile refreshes can false-positive:** Offline mobile clients that retry a timed-out refresh within 2 seconds can trigger reuse detection and log the user out (\`src/oauth/refresh.ts:96\`). Consider a short grace window (5–10s) for the immediately preceding token.
+2. **Trade-off risk — concurrent mobile refreshes can false-positive:** Offline mobile clients that retry a timed-out refresh within 2 seconds can trigger reuse detection and log the user out (\`src/oauth/refresh.ts:96\`). Consider a short overlap window (5–10s) for the immediately preceding token.
 3. **Test coverage gap — no concurrent exchange test:** \`tests/oauth/refresh.test.ts\` covers sequential rotation and replay, but does not exercise two simultaneous exchanges racing on the same token.
 4. **Open question — legacy CLI clients:** Should older CLI binaries (v1.x) stay exempt from rotation behind the \`allowStaticRefresh\` flag until v2 reaches 90% adoption, or rotate immediately?`,
       recap: {
@@ -683,7 +683,7 @@ Throughput numbers come from published 2025 benchmarks and were cross-checked ag
           "Missing concurrency test and open rollout question for legacy CLI clients",
         ],
         review: [
-          "Confirm whether to add a grace window for concurrent mobile retries",
+          "Confirm whether to add an overlap window for concurrent mobile retries",
           "Decide legacy CLI client exemption before posting review comments",
         ],
         unblock: [],

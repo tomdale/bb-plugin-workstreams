@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackedPullRequest } from "../../src/domain/pullRequests.ts";
 import {
-  WAITING_IDLE_GRACE_SECONDS,
+  WAITING_IDLE_DELAY_SECONDS,
   assessAwaitedAgents,
   assessTrackedPullRequests,
   clampWatchdogDelaySeconds,
@@ -146,7 +146,7 @@ describe("assessAwaitedAgents", () => {
       ),
     ).toEqual({
       action: "defer",
-      delaySeconds: WAITING_IDLE_GRACE_SECONDS,
+      delaySeconds: WAITING_IDLE_DELAY_SECONDS,
       reason: expect.stringContaining("just went idle"),
     });
 
@@ -155,7 +155,7 @@ describe("assessAwaitedAgents", () => {
         [
           baseAgent({
             status: "idle",
-            secondsSinceLastEvent: WAITING_IDLE_GRACE_SECONDS,
+            secondsSinceLastEvent: WAITING_IDLE_DELAY_SECONDS,
           }),
         ],
         { timeoutSeconds: 300 },

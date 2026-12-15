@@ -1336,7 +1336,7 @@ describe("a refused status check", () => {
     expect(judgePrompts[0]).toContain("worker2");
     expect(judgePrompts[0]).not.toContain("worker1");
 
-    // Once both finish and batch is `ready`, watchdog defers for the idle grace instead of waking early
+    // Once both finish and batch is `ready`, watchdog defers for the idle delay instead of waking early
     batchState = "ready";
     s.w.addThread("worker2", {
       status: "idle",

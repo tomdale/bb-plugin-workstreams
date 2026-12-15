@@ -93,7 +93,7 @@ export type TrackOutcome = {
 };
 
 /** Waits before the first poll after a restart, so machines can reconnect. */
-const STARTUP_GRACE_MS = 3_000;
+const STARTUP_DELAY_MS = 3_000;
 /** The longest the first poll waits for the caller to learn which threads are active. */
 const STARTUP_READY_TIMEOUT_MS = 30_000;
 /** The longest a timer is set for; setTimeout cannot hold much more. */
@@ -135,7 +135,7 @@ export class PullRequestTracker {
   /** Drops rows no thread links and clears any stale poll times on ended rows, then starts the schedule. */
   start(ready?: Promise<unknown>, timeoutMs = STARTUP_READY_TIMEOUT_MS): void {
     const now = this.deps.now();
-    this.notBefore = now + STARTUP_GRACE_MS;
+    this.notBefore = now + STARTUP_DELAY_MS;
     if (this.deps.store.pruneUnlinked() > 0) this.deps.changed();
     for (const stored of this.deps.store.all())
       if (isTerminalStatus(stored.item.status) && stored.nextPollAt !== null)
