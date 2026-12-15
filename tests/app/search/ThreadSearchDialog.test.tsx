@@ -257,4 +257,54 @@ describe("ThreadSearchDialog and sidebar trigger", () => {
       options: { subPath: "usage" },
     });
   });
+
+  it("omits unbound BB sections from the Workstream filter menu", async () => {
+    const slot = renderSlot(
+      {
+        component: () => (
+          <>
+            <ServerStateRealtime />
+            <ThreadSearchOverlay />
+          </>
+        ),
+      },
+      {},
+      {
+        sidebarThreads: {
+          sections: [
+            { id: "sec_bb_bound", name: "bb", createdAt: 0, updatedAt: 0 },
+            { id: "sec_bb_unbound", name: "bb", createdAt: 0, updatedAt: 0 },
+          ],
+          threads: [
+            sidebarThread("t1", {
+              title: "Search UI polish",
+              sectionId: "sec_bb_bound",
+            }),
+          ],
+        },
+        rpc: {
+          state: () => ({
+            ...emptyState(),
+            tree: {
+              workstreams: [
+                { id: "ws_bb", name: "bb", description: "", parentId: null },
+              ],
+              groups: { sec_bb_bound: "ws_bb" },
+              colors: {},
+            },
+          }),
+          prefs: () => ({ prefs: parsePrefs({}) }),
+        },
+      },
+    );
+
+    openThreadSearch();
+    const filterButton = await slot.findByRole("button", {
+      name: "Filter by workstream",
+    });
+    fireEvent.pointerDown(filterButton);
+    const items = await slot.findAllByRole("menuitemradio");
+    const labels = items.map((item) => item.textContent?.trim());
+    expect(labels).toEqual(["All workstreams", "bb"]);
+  });
 });

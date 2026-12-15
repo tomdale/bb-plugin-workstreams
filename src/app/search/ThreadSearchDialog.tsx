@@ -410,8 +410,12 @@ export function ThreadSearchDialog({
         }
       }
 
-      // Include any BB section not bound to a workstream tree node so users can
-      // still see its name cleanly on rows.
+      const list = [...displayById.values()].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
+      );
+
+      // Keep unbound BB sections in `displayById` for row labels, without
+      // duplicating or exposing raw `sec_*` IDs in the workstream filter menu.
       for (const section of sections) {
         const mapped = sectionToWs.get(section.id);
         if (mapped && displayById.has(mapped)) continue;
@@ -424,10 +428,6 @@ export function ThreadSearchDialog({
           });
         }
       }
-
-      const list = [...displayById.values()].sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
-      );
 
       return {
         workstreamList: list,
