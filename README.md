@@ -32,10 +32,11 @@ install only from canonical `main` after integration.
 
 Once installed:
 
-1. Open **Settings → Workstreams → Models** and verify the models used to name,
-   route, and update threads. The built-in AI Gateway defaults use a connected
-   BB machine with an AI Gateway key (`~/.pi/agent/auth.json` or
-   `AI_GATEWAY_API_KEY`); you can also choose any BB provider model (see
+1. Open **Settings → Workstreams → Threads** (or search `model` in the settings
+   search bar) and verify the models used to name, route, and update threads.
+   The built-in AI Gateway defaults use a connected BB machine with an AI
+   Gateway key (`~/.pi/agent/auth.json` or `AI_GATEWAY_API_KEY`); you can also
+   choose any BB provider model (see
    [Gateway vs. provider worker models](docs/reference.md#gateway-vs-provider-worker-models)).
 2. Switch BB's sidebar thread list to **Workstreams**, and open **Workstreams**
    in the main navigation whenever you want to triage items one card at a time

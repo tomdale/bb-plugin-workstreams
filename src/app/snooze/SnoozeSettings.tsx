@@ -25,6 +25,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import {
   MAX_SNOOZE_PRESETS,
@@ -36,6 +37,7 @@ import {
   type SnoozeRule,
 } from "../../domain/snooze.ts";
 import {
+  DEFAULT_WAKE_EVENTS,
   WAKE_EVENTS,
   WAKE_EVENT_GROUPS,
   type WakeEvent,
@@ -46,6 +48,7 @@ import {
   SectionRows,
   SettingRow,
   SettingSwitch,
+  SettingsDisclosure,
   SettingsGroup,
 } from "../settings/ui.tsx";
 import { useServerState } from "../useWorkstreams.ts";
@@ -55,7 +58,19 @@ import { PresetDialog } from "./PresetDialog.tsx";
 /** A control to focus once the list redraws: a row's handle or Delete. */
 type Refocus = { readonly id: string; readonly control: "handle" | "delete" };
 
-export function SnoozeSettings() {
+/** Neutral radio styling matching BB's controls (avoids primary blue accent). */
+const radioClass =
+  "border-muted-foreground/60 data-[state=checked]:border-foreground [&_svg]:fill-foreground [&_svg]:text-foreground";
+
+export function SnoozeSettings({
+  wakeOpen,
+  defaultWakeOpen = false,
+  onWakeOpenChange,
+}: {
+  wakeOpen?: boolean;
+  defaultWakeOpen?: boolean;
+  onWakeOpenChange?: (open: boolean) => void;
+} = {}) {
   const { server, saveSnoozePrefs, refresh } = useServerState();
   const [error, setError] = useState<string | null>(null);
   // `preset` outlives `open`, so a closing edit dialog keeps its title.
@@ -67,8 +82,7 @@ export function SnoozeSettings() {
   const refocusRef = useRef<Refocus | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const instructionsId = useId();
-  const defaultName = useId();
-  const { presets, default: defaultId } = server.snoozePrefs;
+  const { presets, default: defaultId, events } = server.snoozePrefs;
   const full = presets.length >= MAX_SNOOZE_PRESETS;
 
   const change = (patch: SnoozePrefsPatch) => {
@@ -179,106 +193,184 @@ export function SnoozeSettings() {
       </SectionRows>
     );
 
+  const totalEvents = WAKE_EVENTS.length;
+  const enabledCount = WAKE_EVENTS.filter((event) => events[event.id]).length;
+  const wakeSummary =
+    enabledCount === totalEvents
+      ? `All ${totalEvents} enabled (for event-enabled presets)`
+      : `${enabledCount} of ${totalEvents} enabled (for event-enabled presets)`;
+
   return (
     <div className="space-y-4">
-      <SectionRows>
-        <div>
-          <SettingRow
-            label="Presets"
-            description="Shown in snooze menus, in this order."
-          />
-          <p id={instructionsId} className="sr-only">
-            Drag to reorder, or press the up and down arrow keys.
-          </p>
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onDragEnd}
-            accessibility={{ announcements }}
-          >
-            <SortableContext
-              items={presets.map((p) => p.id)}
-              strategy={verticalListSortingStrategy}
+      <SettingsGroup title="Presets">
+        <SectionRows>
+          <div>
+            <p id={instructionsId} className="sr-only">
+              Drag to reorder, or press the up and down arrow keys.
+            </p>
+            <RadioGroup
+              aria-label="Default snooze preset"
+              value={defaultId}
+              onValueChange={(nextDefault) => change({ default: nextDefault })}
+              className="gap-0"
             >
-              <ul
-                ref={list}
-                aria-label="Snooze presets"
-                className="mt-2 space-y-0.5"
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={onDragEnd}
+                accessibility={{ announcements }}
               >
-                {presets.map((preset, index) => (
-                  <PresetRow
-                    key={preset.id}
-                    preset={preset}
-                    isDefault={preset.id === defaultId}
-                    defaultName={defaultName}
-                    instructionsId={instructionsId}
-                    canDelete={presets.length > 1}
-                    onMove={(step) => {
-                      refocusRef.current = { id: preset.id, control: "handle" };
-                      move(index, index + step);
-                    }}
-                    onMakeDefault={() => change({ default: preset.id })}
-                    onEdit={() => setDialog({ open: true, preset })}
-                    onDelete={() => remove(preset)}
-                  />
-                ))}
-              </ul>
-            </SortableContext>
-          </DndContext>
-          <div className="mt-2 flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={full}
-              onClick={() => setDialog({ open: true })}
-            >
-              <Icon name="Plus" />
-              Add preset
-            </Button>
-            {full ? (
-              <span className="text-xs text-muted-foreground">
-                Up to {MAX_SNOOZE_PRESETS} presets
-              </span>
-            ) : null}
+                <SortableContext
+                  items={presets.map((p) => p.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul
+                    ref={list}
+                    aria-label="Snooze presets"
+                    className="space-y-0.5"
+                  >
+                    {presets.map((preset, index) => (
+                      <PresetRow
+                        key={preset.id}
+                        preset={preset}
+                        isDefault={preset.id === defaultId}
+                        instructionsId={instructionsId}
+                        canDelete={presets.length > 1}
+                        onMove={(step) => {
+                          refocusRef.current = {
+                            id: preset.id,
+                            control: "handle",
+                          };
+                          move(index, index + step);
+                        }}
+                        onEdit={() => setDialog({ open: true, preset })}
+                        onDelete={() => remove(preset)}
+                      />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+            </RadioGroup>
+            <div className="mt-2.5 flex items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={full}
+                onClick={() => setDialog({ open: true })}
+              >
+                <Icon name="Plus" />
+                Add preset
+              </Button>
+              {full ? (
+                <span className="text-xs text-muted-foreground">
+                  Up to {MAX_SNOOZE_PRESETS} presets
+                </span>
+              ) : null}
+            </div>
+            <p aria-live="polite" className="sr-only">
+              {announcement}
+            </p>
           </div>
-          <p aria-live="polite" className="sr-only">
-            {announcement}
-          </p>
-        </div>
-        {error ? (
-          <p role="alert" className="py-2 text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-        <PresetDialog
-          open={dialog.open}
-          preset={dialog.preset}
-          onClose={() => setDialog((current) => ({ ...current, open: false }))}
-          onSave={(edit) => save(dialog.preset, edit)}
+          {error ? (
+            <p role="alert" className="py-2 text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <PresetDialog
+            open={dialog.open}
+            preset={dialog.preset}
+            onClose={() =>
+              setDialog((current) => ({ ...current, open: false }))
+            }
+            onSave={(edit) => save(dialog.preset, edit)}
+          />
+        </SectionRows>
+      </SettingsGroup>
+      <SettingsDisclosure
+        variant="header"
+        title="Wake events"
+        summary={wakeSummary}
+        open={wakeOpen}
+        defaultOpen={defaultWakeOpen}
+        onOpenChange={onWakeOpenChange}
+      >
+        <WakeEventsCard
+          events={events}
+          onChange={(event, on) => change({ events: { [event]: on } })}
+          onResetAll={() => change({ events: { ...DEFAULT_WAKE_EVENTS } })}
         />
-      </SectionRows>
-      <WakeEventSettings
-        events={server.snoozePrefs.events}
-        onChange={(event, on) => change({ events: { [event]: on } })}
-      />
+      </SettingsDisclosure>
     </div>
   );
 }
 
-/** A switch for each wake event, in groups. */
-function WakeEventSettings({
+/**
+ * Wake event switches in one compact card, optionally narrowed to one group
+ * (used by GitHub settings for PR wake events) or a search query.
+ */
+export function WakeEventsCard({
   events,
   onChange,
+  onResetAll,
+  onlyGroup,
+  filterQuery = "",
 }: {
   events: Readonly<Record<WakeEvent, boolean>>;
   onChange: (event: WakeEvent, on: boolean) => void;
+  onResetAll?: () => void;
+  onlyGroup?: (typeof WAKE_EVENT_GROUPS)[number]["id"];
+  filterQuery?: string;
 }) {
-  return WAKE_EVENT_GROUPS.map((group) => (
-    <SettingsGroup key={group.id} title={group.label}>
-      <SectionRows compact>
-        {WAKE_EVENTS.filter((event) => event.group === group.id).map(
-          (event) => (
+  const baseGroups = onlyGroup
+    ? WAKE_EVENT_GROUPS.filter((group) => group.id === onlyGroup)
+    : WAKE_EVENT_GROUPS;
+  const query = filterQuery.trim().toLowerCase();
+  const filteredGroups = query
+    ? baseGroups
+        .map((group) => {
+          const groupMatches =
+            group.label.toLowerCase().includes(query) ||
+            ((query === "pr" || query === "github") && group.id === "pr");
+          const matchingEvents = WAKE_EVENTS.filter(
+            (event) =>
+              event.group === group.id &&
+              (groupMatches || event.label.toLowerCase().includes(query)),
+          );
+          return { group, events: matchingEvents };
+        })
+        .filter((entry) => entry.events.length > 0)
+    : baseGroups.map((group) => ({
+        group,
+        events: WAKE_EVENTS.filter((event) => event.group === group.id),
+      }));
+  const shownGroups = filteredGroups.length
+    ? filteredGroups
+    : baseGroups.map((group) => ({
+        group,
+        events: WAKE_EVENTS.filter((event) => event.group === group.id),
+      }));
+  const anyOff = WAKE_EVENTS.some((event) => !events[event.id]);
+
+  return (
+    <SectionRows compact>
+      {!onlyGroup ? (
+        <p className="pb-1 text-xs leading-relaxed text-muted-foreground">
+          Applies to On update snoozes and timed presets with wake early on
+          events enabled.
+        </p>
+      ) : null}
+      {shownGroups.map(({ group, events: groupEvents }, index) => (
+        <div
+          key={group.id}
+          className={cn(index > 0 && "border-t border-border/60 pt-2")}
+        >
+          {!onlyGroup ? (
+            <p className="mb-1 text-xs font-medium text-muted-foreground">
+              {group.label}
+            </p>
+          ) : null}
+          {groupEvents.map((event) => (
             <CompactSettingRow
               key={event.id}
               label={event.label}
@@ -291,11 +383,59 @@ function WakeEventSettings({
                 />
               }
             />
-          ),
-        )}
+          ))}
+        </div>
+      ))}
+      {!onlyGroup && !query && anyOff && onResetAll ? (
+        <div className="flex justify-end pt-1">
+          <Button type="button" variant="ghost" size="sm" onClick={onResetAll}>
+            Enable all wake events
+          </Button>
+        </div>
+      ) : null}
+    </SectionRows>
+  );
+}
+
+/**
+ * Pull-request snooze wake switches bound directly to the shared Snooze store,
+ * shown inside the GitHub settings section alongside PR tracking & badges.
+ */
+export function PullRequestWakeEvents() {
+  const { server, saveSnoozePrefs } = useServerState();
+  const [error, setError] = useState<string | null>(null);
+  if (!server.loaded) {
+    return (
+      <SectionRows compact>
+        <p className="py-1 text-xs text-muted-foreground">
+          {server.ready ? "Couldn't load wake events." : "Loading…"}
+        </p>
       </SectionRows>
-    </SettingsGroup>
-  ));
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <WakeEventsCard
+        events={server.snoozePrefs.events}
+        onlyGroup="pr"
+        onChange={(event, on) => {
+          setError(null);
+          saveSnoozePrefs({ events: { [event]: on } }).catch((cause: unknown) =>
+            setError(
+              cause instanceof Error
+                ? cause.message
+                : "Couldn't save the change.",
+            ),
+          );
+        }}
+      />
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 const iconButtonClass =
@@ -303,29 +443,24 @@ const iconButtonClass =
 
 /**
  * One preset: a drag handle, its label (and, when the label is the user's
- * own, what it does), when it would wake now, the default choice, and Edit
- * and Delete. The last preset can't be deleted.
+ * own, what it does), the default radio, and Edit and Delete. The last preset
+ * can't be deleted.
  */
 function PresetRow({
   preset,
   isDefault,
-  defaultName,
   instructionsId,
   canDelete,
   onMove,
-  onMakeDefault,
   onEdit,
   onDelete,
 }: {
   preset: SnoozePreset;
   isDefault: boolean;
-  /** The `name` shared by every row's default radio. */
-  defaultName: string;
   instructionsId: string;
   canDelete: boolean;
   /** Moves the row one place up (-1) or down (1). */
   onMove: (step: -1 | 1) => void;
-  onMakeDefault: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -338,6 +473,7 @@ function PresetRow({
     isDragging,
   } = useSortable({ id: preset.id });
   const label = presetLabel(preset);
+  const radioId = useId();
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform && { ...transform, x: 0 }),
     transition,
@@ -382,17 +518,19 @@ function PresetRow({
           </p>
         ) : null}
       </div>
-      <label className="ml-2 flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-        <input
-          type="radio"
-          name={defaultName}
-          checked={isDefault}
-          onChange={onMakeDefault}
+      <div className="ml-2 flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <RadioGroupItem
+          id={radioId}
+          value={preset.id}
           aria-label={`Default: ${label}`}
-          className="cursor-pointer accent-foreground"
+          className={radioClass}
         />
-        {isDefault ? <span aria-hidden="true">Default</span> : null}
-      </label>
+        {isDefault ? (
+          <label htmlFor={radioId} className="cursor-pointer">
+            Default
+          </label>
+        ) : null}
+      </div>
       <Hint label={`Edit ${label}`}>
         <button
           type="button"

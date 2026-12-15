@@ -1,13 +1,10 @@
 /**
  * The working indicator's settings: an animation shape, its color, and, for
- * shapes that draw a track, the track's color. Every choice is a native radio
- * button (arrow keys move within a group), and every preview is the live
- * spinner in the current colors. Each label is `relative` so its visually
- * hidden input stays inside it: an input positioned against an outer BB
- * container overflows it, and focusing the input then scrolls that container
- * and clips the settings page.
+ * shapes that draw a track, the track's color. Every shape choice is a native
+ * radio button inside a positioned label so focusing it never scrolls an outer
+ * BB layout container, and color choices reuse the shared `ColorPickerField`.
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   COLOR_LABEL,
@@ -25,6 +22,23 @@ import {
 import { Hint } from "../Hint.tsx";
 import { WorkingMark } from "../sidebar/StatusMark.tsx";
 import { useSetSpinner, useSpinner } from "../spinner.ts";
+import {
+  ColorPickerField,
+  FALLBACK_CUSTOM,
+  type ColorSwatch,
+} from "./ColorPickerField.tsx";
+import { CompactSettingRow, VISUAL_RADIO_CARD_CLASS } from "./ui.tsx";
+
+function describeSpinnerColor(value: SpinnerColor): string {
+  if (HEX_COLOR.test(value)) return value;
+  return COLOR_LABEL[value as keyof typeof COLOR_LABEL] ?? "Subtle gray";
+}
+
+function describeSpinnerTrack(value: SpinnerTrack): string {
+  if (value === "auto") return "Faded color";
+  if (value === "none") return "No track";
+  return describeSpinnerColor(value);
+}
 
 export function SpinnerSettings() {
   const style = useSpinner();
@@ -37,51 +51,97 @@ export function SpinnerSettings() {
     [],
   );
   const save = useSetSpinner(onError);
-  const trackRef = useRef<HTMLFieldSetElement>(null);
-  // Set when a pick makes the track group appear, so it can be revealed.
-  const revealTrack = useRef(false);
   const change = (patch: Partial<SpinnerStyle>) => {
     setError(null);
-    if (patch.shape && hasTrack(patch.shape) && !hasTrack(style.shape))
-      revealTrack.current = true;
     save(patch);
   };
   const showTrack = hasTrack(style.shape);
-  useLayoutEffect(() => {
-    if (!showTrack || !revealTrack.current || !trackRef.current) return;
-    revealTrack.current = false;
-    revealInScroller(trackRef.current);
-  }, [showTrack]);
+
+  const primarySwatches: ColorSwatch[] = SPINNER_COLORS.map((color) => ({
+    key: color,
+    label: COLOR_LABEL[color],
+    fill: colorCss(color),
+    checked: style.primary === color,
+    pick: () => change({ primary: color }),
+  }));
+  const primaryCustom = HEX_COLOR.test(style.primary) ? style.primary : null;
+
+  const trackLeading: ColorSwatch[] = [
+    {
+      key: "auto",
+      label: "Faded color",
+      fill: trackCss({ ...style, secondary: "auto" }),
+      checked: style.secondary === "auto",
+      pick: () => change({ secondary: "auto" }),
+    },
+    {
+      key: "none",
+      label: "No track",
+      fill: null,
+      checked: style.secondary === "none",
+      pick: () => change({ secondary: "none" }),
+    },
+  ];
+  const trackSwatches: ColorSwatch[] = SPINNER_COLORS.map((color) => ({
+    key: color,
+    label: COLOR_LABEL[color],
+    fill: colorCss(color),
+    checked: style.secondary === color,
+    pick: () => change({ secondary: color }),
+  }));
+  const trackCustom = HEX_COLOR.test(style.secondary) ? style.secondary : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-3">
       <ShapeGrid style={style} onPick={(shape) => change({ shape })} />
-      <fieldset className="min-w-0">
-        <legend className="sr-only">Color</legend>
-        <Swatches
-          value={style.primary}
-          onPick={(primary) => change({ primary })}
-          customLabel="Custom color"
+      <div className="space-y-1 pt-1">
+        <CompactSettingRow
+          label="Indicator color"
+          stackNarrow
+          control={
+            <ColorPickerField
+              name="Indicator"
+              caption={describeSpinnerColor(style.primary)}
+              previewFill={colorCss(style.primary)}
+              leadingSwatches={[]}
+              paletteSwatches={primarySwatches}
+              customHex={primaryCustom}
+              onPickCustom={() =>
+                change({
+                  primary: (primaryCustom ?? FALLBACK_CUSTOM) as SpinnerColor,
+                })
+              }
+              onChangeCustom={(primary) =>
+                change({ primary: primary as SpinnerColor })
+              }
+            />
+          }
         />
-      </fieldset>
-      {showTrack ? (
-        <fieldset ref={trackRef} className="min-w-0">
-          <legend className="sr-only">Track color</legend>
-          <Swatches
-            value={style.secondary}
-            onPick={(secondary) => change({ secondary })}
-            customLabel="Custom track color"
-            extra={[
-              {
-                value: "auto",
-                label: "Faded color",
-                fill: trackCss({ ...style, secondary: "auto" }),
-              },
-              { value: "none", label: "No track", fill: null },
-            ]}
+        {showTrack ? (
+          <CompactSettingRow
+            label="Track color"
+            stackNarrow
+            control={
+              <ColorPickerField
+                name="Track"
+                caption={describeSpinnerTrack(style.secondary)}
+                previewFill={trackCss(style)}
+                leadingSwatches={trackLeading}
+                paletteSwatches={trackSwatches}
+                customHex={trackCustom}
+                onPickCustom={() =>
+                  change({
+                    secondary: (trackCustom ?? FALLBACK_CUSTOM) as SpinnerTrack,
+                  })
+                }
+                onChangeCustom={(secondary) =>
+                  change({ secondary: secondary as SpinnerTrack })
+                }
+              />
+            }
           />
-        </fieldset>
-      ) : null}
+        ) : null}
+      </div>
       {error ? (
         <p role="alert" className="text-xs text-destructive">
           {error}
@@ -89,27 +149,6 @@ export function SpinnerSettings() {
       ) : null}
     </div>
   );
-}
-
-/**
- * Scrolls the nearest scrolling ancestor just enough to show `element`.
- * `scrollIntoView` isn't used because it also scrolls BB's `overflow-hidden`
- * layout containers, shifting the whole settings page.
- */
-function revealInScroller(element: HTMLElement): void {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const { overflowY } = getComputedStyle(node);
-    if (overflowY !== "auto" && overflowY !== "scroll") continue;
-    const box = node.getBoundingClientRect();
-    const target = element.getBoundingClientRect();
-    const margin = 16;
-    if (target.bottom + margin > box.bottom)
-      node.scrollTop += Math.min(
-        target.bottom + margin - box.bottom,
-        target.top - box.top - margin,
-      );
-    return;
-  }
 }
 
 function ShapeGrid({
@@ -133,10 +172,11 @@ function ShapeGrid({
           <Hint key={shape} label={note}>
             <label
               className={cn(
-                "relative flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-xs transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+                VISUAL_RADIO_CARD_CLASS.base,
+                "min-w-0 gap-1 px-2 py-1.5 text-xs",
                 checked
-                  ? "border-primary bg-accent text-foreground ring-1 ring-primary/40"
-                  : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                  ? VISUAL_RADIO_CARD_CLASS.checked
+                  : VISUAL_RADIO_CARD_CLASS.unchecked,
               )}
             >
               <input
@@ -163,108 +203,5 @@ function ShapeGrid({
         );
       })}
     </div>
-  );
-}
-
-type SwatchOption = {
-  value: SpinnerTrack;
-  label: string;
-  /** CSS fill; null draws the "none" swatch. */
-  fill: string | null;
-};
-
-/**
- * Named colors as round swatches, plus a custom color. The custom swatch
- * opens the system color picker and shows the chosen color once picked.
- */
-function Swatches<T extends SpinnerTrack>({
-  value,
-  onPick,
-  customLabel,
-  extra = [],
-}: {
-  value: T;
-  onPick: (value: T) => void;
-  customLabel: string;
-  extra?: readonly SwatchOption[];
-}) {
-  const name = useId();
-  const options: SwatchOption[] = [
-    ...extra,
-    ...SPINNER_COLORS.map((color) => ({
-      value: color,
-      label: COLOR_LABEL[color],
-      fill: colorCss(color),
-    })),
-  ];
-  const custom = typeof value === "string" && HEX_COLOR.test(value);
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {options.map((option) => (
-        <Hint key={option.value} label={option.label}>
-          <label
-            aria-label={option.label}
-            className="relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onPick(option.value as T)}
-              aria-label={option.label}
-              className="sr-only"
-            />
-            <Swatch fill={option.fill} checked={value === option.value} />
-          </label>
-        </Hint>
-      ))}
-      <Hint label={customLabel}>
-        <label
-          aria-label={customLabel}
-          className="relative cursor-pointer rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
-        >
-          <input
-            type="color"
-            aria-label={customLabel}
-            value={custom ? value : "#7c7cff"}
-            onChange={(event) => onPick(event.target.value as T)}
-            className="sr-only"
-          />
-          <Swatch
-            fill={
-              custom
-                ? (value as SpinnerColor)
-                : "conic-gradient(from 0deg, #f55, #fb5, #5d5, #5bf, #a6f, #f55)"
-            }
-            checked={custom}
-          />
-        </label>
-      </Hint>
-    </div>
-  );
-}
-
-function Swatch({ fill, checked }: { fill: string | null; checked: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-7 items-center justify-center rounded-full border-2",
-        checked
-          ? "border-primary ring-2 ring-primary/40"
-          : "border-transparent",
-      )}
-    >
-      <span
-        className="relative block size-5 overflow-hidden rounded-full border border-border"
-        style={fill ? { background: fill } : undefined}
-      >
-        {fill ? null : (
-          // "No track": an empty circle struck through.
-          <span className="absolute left-1/2 top-[-2px] h-6 w-px -translate-x-1/2 rotate-45 bg-muted-foreground" />
-        )}
-      </span>
-    </span>
   );
 }

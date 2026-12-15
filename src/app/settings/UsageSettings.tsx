@@ -23,7 +23,12 @@ import type { RpcContract } from "../../server/contract.ts";
 import { usePrefs } from "../prefs.ts";
 import { formatCount } from "../usage/format.ts";
 import { pausedText, warningText } from "../usage/text.ts";
-import { SectionRows, SettingRow, SettingSwitch } from "./ui.tsx";
+import {
+  SectionRows,
+  SettingRow,
+  SettingSwitch,
+  SettingsGroup,
+} from "./ui.tsx";
 
 type Usage = Prefs["usage"];
 type Metric = (typeof LIMIT_METRIC)[LimitKey];
@@ -80,13 +85,14 @@ export function parseThreshold(
 }
 
 /** The limits' current state, read on open and whenever the server says it changed. */
-function useSpendState() {
+export function useSpendState(enabled = true) {
   const rpc = useRpc<RpcContract>();
   const [state, setState] = useState<SpendState | null>(null);
   const [resuming, setResuming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
   const load = useCallback(async () => {
+    if (!enabled) return;
     const mine = ++request.current;
     try {
       const report = await rpc.call("usage", { range: "1h" });
@@ -94,15 +100,18 @@ function useSpendState() {
     } catch {
       // The thresholds still edit without the status line.
     }
-  }, [rpc]);
+  }, [rpc, enabled]);
   const bumpRequest = useCallback(() => {
     request.current++;
   }, []);
   useEffect(() => {
+    if (!enabled) return bumpRequest;
     void Promise.resolve().then(() => load());
     return bumpRequest;
-  }, [load, bumpRequest]);
-  useRealtime("usage", () => void load());
+  }, [load, bumpRequest, enabled]);
+  useRealtime("usage", () => {
+    if (enabled) void load();
+  });
   const resume = async () => {
     setResuming(true);
     setError(null);
@@ -119,15 +128,19 @@ function useSpendState() {
   return { state, load, resume, resuming, error };
 }
 
+export type SpendStateHandle = ReturnType<typeof useSpendState>;
+
 /** What is paused and why, with Resume; or the one line a reached warning gets. */
-function Status({
+export function SpendStatusBanner({
   state,
   onResume,
   resuming,
+  onAdjustLimits,
 }: {
   state: SpendState | null;
   onResume: () => void;
   resuming: boolean;
+  onAdjustLimits?: () => void;
 }) {
   if (!state) return null;
   const paused = pausedText(state);
@@ -143,15 +156,27 @@ function Status({
             {paused.reasons.join(" ")} {paused.ends}
           </p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={resuming}
-          onClick={onResume}
-        >
-          Resume
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onAdjustLimits ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onAdjustLimits}
+            >
+              Adjust limits
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={resuming}
+            onClick={onResume}
+          >
+            Resume
+          </Button>
+        </div>
       </div>
     );
   const warning = warningText(state);
@@ -329,10 +354,38 @@ function LimitRow({
 const ROW_GRID =
   "grid min-h-8 grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-3";
 
-export function UsageSettings() {
+export function UsageLimitsTable({
+  usage,
+  onSave,
+}: {
+  usage: Usage;
+  onSave: (patch: Partial<Usage>) => void;
+}) {
+  return (
+    <>
+      <div className={cn(ROW_GRID, "text-xs text-muted-foreground")}>
+        <span />
+        <span className="text-right">{SIDE_LABEL.warn}</span>
+        <span className="text-right">{SIDE_LABEL.cap}</span>
+      </div>
+      {LIMIT_KEYS.map((limit) => (
+        <LimitRow key={limit} limit={limit} usage={usage} onSave={onSave} />
+      ))}
+    </>
+  );
+}
+
+export function UsageSettings({
+  spendState,
+  showStatus = true,
+}: {
+  spendState?: SpendStateHandle;
+  showStatus?: boolean;
+} = {}) {
   const { prefs, save } = usePrefs();
   const navigate = useBbNavigate();
-  const status = useSpendState();
+  const internalStatus = useSpendState(!spendState);
+  const status = spendState ?? internalStatus;
   const [error, setError] = useState<string | null>(null);
   if (!prefs)
     return <p className="text-xs text-muted-foreground">Loading settings…</p>;
@@ -346,61 +399,56 @@ export function UsageSettings() {
   };
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">
-          When a pause threshold is reached, Workstreams stops calling models
-          until it ends or you resume.
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="shrink-0"
-          onClick={() => navigate.toPluginPanel("home", { subPath: "usage" })}
-        >
-          Open Usage
-        </Button>
-      </div>
-      <Status
-        state={status.state}
-        onResume={() => void status.resume()}
-        resuming={status.resuming}
-      />
+      {showStatus ? (
+        <SpendStatusBanner
+          state={status.state}
+          onResume={() => void status.resume()}
+          resuming={status.resuming}
+        />
+      ) : null}
       {(error ?? status.error) ? (
         <p role="alert" className="text-sm text-destructive">
           {error ?? status.error}
         </p>
       ) : null}
-      {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
-          frames its own settings the same way */}
-      <SectionRows compact>
-        <div className={cn(ROW_GRID, "text-xs text-muted-foreground")}>
-          <span />
-          <span className="text-right">{SIDE_LABEL.warn}</span>
-          <span className="text-right">{SIDE_LABEL.cap}</span>
-        </div>
-        {LIMIT_KEYS.map((limit) => (
-          <LimitRow
-            key={limit}
-            limit={limit}
-            usage={prefs.usage}
-            onSave={update}
-          />
-        ))}
-      </SectionRows>
-      <SectionRows compact>
-        <SettingRow
-          label="Flag unusual usage"
-          control={
-            <SettingSwitch
-              size="sm"
+      <SettingsGroup
+        title="Spend limits"
+        action={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => navigate.toPluginPanel("home", { subPath: "usage" })}
+          >
+            Open Usage
+          </Button>
+        }
+      >
+        {/* slop-ok: 2 every Workstreams settings section draws this card, and BB
+            frames its own settings the same way */}
+        <SectionRows compact>
+          <p className="pb-1 text-xs leading-relaxed text-muted-foreground">
+            When a pause threshold is reached, Workstreams stops calling models
+            until it ends or you resume.
+          </p>
+          <UsageLimitsTable usage={prefs.usage} onSave={update} />
+          <div className="border-t border-border/60 pt-2">
+            <SettingRow
               label="Flag unusual usage"
-              checked={prefs.usage.detectors}
-              onChange={(detectors) => update({ detectors })}
+              description="Flags spikes, repeated loops, and unmetered bursts on the Usage page."
+              control={
+                <SettingSwitch
+                  size="sm"
+                  label="Flag unusual usage"
+                  checked={prefs.usage.detectors}
+                  onChange={(detectors) => update({ detectors })}
+                />
+              }
             />
-          }
-        />
-      </SectionRows>
+          </div>
+        </SectionRows>
+      </SettingsGroup>
     </div>
   );
 }

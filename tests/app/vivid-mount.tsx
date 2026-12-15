@@ -35,7 +35,7 @@ createRoot(document.getElementById("root")!).render(
       style={{ maxWidth: 640, margin: "24px auto", padding: 16 }}
     >
       <h1 className="mb-6 text-lg font-medium">Colors</h1>
-      <ColorSettings />
+      <ColorSettings defaultTokensOpen />
     </main>
   </>,
 );

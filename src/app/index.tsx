@@ -27,26 +27,14 @@ import { DeliveredQuestionCards } from "./question/DeliveredQuestion.tsx";
 import { NewThreadRouting } from "./composer/NewThreadRouting.tsx";
 import { HomeSection } from "./home/HomeSection.tsx";
 import { WorkstreamsPage } from "./page/Page.tsx";
-import {
-  AdvancedSettings,
-  ModelsSettings,
-  NewWorkSettings,
-  PullRequestsSettings,
-  SidebarSettings,
-  ThreadsSettings,
-  UpNextSettings,
-  WorkingIndicatorSettings,
-} from "./settings/FeatureSettings.tsx";
+import { MobileSettings } from "./settings/FeatureSettings.tsx";
+import { WorkstreamsSettings } from "./settings/WorkstreamsSettings.tsx";
 import { WorkstreamsThreadList } from "./sidebar/ThreadList.tsx";
-import { RecapSettings } from "./recap/RecapSettings.tsx";
-import { ColorSettings } from "./settings/ColorSettings.tsx";
-import { UsageSettings } from "./settings/UsageSettings.tsx";
 import { ColorTokenStyle } from "./theme/ColorTokenStyle.tsx";
 import {
   SnoozeHeaderAction,
   headerSnoozers,
 } from "./snooze/SnoozeHeaderAction.tsx";
-import { SnoozeSettings } from "./snooze/SnoozeSettings.tsx";
 import { registerSnoozeThreadAction } from "./snooze/threadAction.ts";
 import { registerWorkstreamsThreadActions } from "./thread/threadActions.ts";
 import { TraceInspectorOverlay } from "./debug/TraceInspectorOverlay.tsx";
@@ -333,64 +321,14 @@ export default definePluginApp((app) => {
     component: WorkstreamsThreadList,
   });
   app.slots.settingsSection({
-    id: "sidebar",
-    title: "Sidebar",
-    component: SidebarSettings,
+    id: "workstreams",
+    component: WorkstreamsSettings,
   });
   app.slots.settingsSection({
-    id: "up-next",
-    title: "Up Next",
-    component: UpNextSettings,
-  });
-  app.slots.settingsSection({
-    id: "working-indicator",
-    title: "Working indicator",
-    component: WorkingIndicatorSettings,
-  });
-  app.slots.settingsSection({
-    id: "colors",
-    title: "Colors",
-    component: ColorSettings,
-  });
-  app.slots.settingsSection({
-    id: "threads",
-    title: "Threads",
-    component: ThreadsSettings,
-  });
-  app.slots.settingsSection({
-    id: "recap",
-    title: "Recap",
-    component: RecapSettings,
-  });
-  app.slots.settingsSection({
-    id: "pull-requests",
-    title: "Pull requests",
-    component: PullRequestsSettings,
-  });
-  app.slots.settingsSection({
-    id: "snooze",
-    title: "Snooze",
-    component: SnoozeSettings,
-  });
-  app.slots.settingsSection({
-    id: "new-work",
-    title: "New threads",
-    component: NewWorkSettings,
-  });
-  app.slots.settingsSection({
-    id: "models",
-    title: "Models",
-    component: ModelsSettings,
-  });
-  app.slots.settingsSection({
-    id: "usage",
-    title: "Usage",
-    component: UsageSettings,
-  });
-  app.slots.settingsSection({
-    id: "advanced",
-    title: "Advanced",
-    component: AdvancedSettings,
+    id: "mobile",
+    title: "Workstreams",
+    experimental_page: "mobile",
+    component: MobileSettings,
   });
   app.slots.navPanel({
     id: "home",

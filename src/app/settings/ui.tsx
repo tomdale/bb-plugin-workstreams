@@ -5,19 +5,27 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "../../../components/ui/popover.tsx";
+import {
+  Disclosure,
+  DisclosureContent,
+  DisclosureTrigger,
+} from "../Disclosure.tsx";
 
 export function SettingRow({
   label,
   description,
   control,
   stacked = false,
+  stackNarrow = false,
   disabled = false,
   className,
 }: {
   label: string;
-  description?: string;
+  description?: ReactNode;
   control?: ReactNode;
   stacked?: boolean;
+  /** Stacks the control under the label in compact containers (`< 24rem`). */
+  stackNarrow?: boolean;
   disabled?: boolean;
   className?: string;
 }) {
@@ -26,6 +34,8 @@ export function SettingRow({
       className={cn(
         "flex min-w-0 items-center justify-between gap-5",
         stacked && "flex-col items-stretch gap-3",
+        stackNarrow &&
+          "@max-[24rem]/settings:flex-col @max-[24rem]/settings:items-stretch @max-[24rem]/settings:gap-2",
         disabled && "opacity-50",
         className,
       )}
@@ -39,7 +49,15 @@ export function SettingRow({
         ) : null}
       </div>
       {control ? (
-        <div className={cn("shrink-0", stacked && "w-full")}>{control}</div>
+        <div
+          className={cn(
+            "shrink-0",
+            stacked && "w-full",
+            stackNarrow && "@max-[24rem]/settings:w-full",
+          )}
+        >
+          {control}
+        </div>
       ) : null}
     </div>
   );
@@ -50,7 +68,7 @@ export function SettingSwitch({
   onChange,
   label,
   disabled = false,
-  size = "md",
+  size = "sm",
 }: {
   checked: boolean;
   onChange(checked: boolean): void;
@@ -97,7 +115,7 @@ export function Stepper({
   max,
   onChange,
   disabled = false,
-  size = "md",
+  size = "sm",
 }: {
   label: string;
   value: number;
@@ -174,6 +192,12 @@ type PickerOption<V extends string = string> = {
   description?: string;
 };
 
+/**
+ * Searchable popover picker for dynamic or unbounded lists (projects,
+ * workstreams, machines). For small fixed enums without descriptions use
+ * `SelectField`; for small fixed enums with option descriptions use
+ * `ChoiceDropdown`.
+ */
 export function SettingsPicker<V extends string = string>({
   label,
   value,
@@ -214,7 +238,7 @@ export function SettingsPicker<V extends string = string>({
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            "flex h-8 min-w-0 max-w-full items-center justify-between gap-3 rounded-md border border-border bg-background px-2.5 text-left text-sm text-foreground hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50",
+            "flex h-8 min-w-0 max-w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-background px-2.5 text-left text-sm text-foreground hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
         >
@@ -253,19 +277,19 @@ export function SettingsPicker<V extends string = string>({
           className="max-h-60 overflow-y-auto"
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              const options = Array.from(
+              const optionNodes = Array.from(
                 event.currentTarget.querySelectorAll<HTMLButtonElement>(
                   "[role=option]",
                 ),
               );
-              if (!options.length) return;
+              if (!optionNodes.length) return;
               event.preventDefault();
-              const currentIndex = options.indexOf(
+              const currentIndex = optionNodes.indexOf(
                 document.activeElement as HTMLButtonElement,
               );
               const delta = event.key === "ArrowDown" ? 1 : -1;
-              options[
-                (currentIndex + delta + options.length) % options.length
+              optionNodes[
+                (currentIndex + delta + optionNodes.length) % optionNodes.length
               ]?.focus();
             }
           }}
@@ -281,7 +305,7 @@ export function SettingsPicker<V extends string = string>({
                   onChange(option.value);
                   setOpen(false);
                 }}
-                className="flex w-full items-center justify-between gap-3 rounded px-2 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded px-2 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
               >
                 <span className="min-w-0">
                   <span className="block truncate">{option.label}</span>
@@ -307,21 +331,197 @@ export function SettingsPicker<V extends string = string>({
   );
 }
 
+/**
+ * Non-searchable choice dropdown for small fixed option lists whose items
+ * carry a sentence of explanation (such as Title transition).
+ */
+export function ChoiceDropdown<V extends string = string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  className,
+}: {
+  label: string;
+  value: V;
+  options: readonly PickerOption<V>[];
+  onChange(value: V): void;
+  disabled?: boolean;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((option) => option.value === value);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          disabled={disabled}
+          className={cn(
+            "flex h-8 w-44 min-w-0 max-w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-border bg-background px-2.5 text-left text-sm text-foreground hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+            className,
+          )}
+        >
+          <span className="truncate">
+            {current?.label ?? options[0]?.label}
+          </span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className="size-3.5 shrink-0 text-muted-foreground"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m4.5 6 3.5 3.5L11.5 6" />
+          </svg>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-1.5">
+        <div
+          role="listbox"
+          aria-label={label}
+          tabIndex={-1}
+          className="max-h-64 overflow-y-auto"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              const optionNodes = Array.from(
+                event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                  "[role=option]",
+                ),
+              );
+              if (!optionNodes.length) return;
+              event.preventDefault();
+              const currentIndex = optionNodes.indexOf(
+                document.activeElement as HTMLButtonElement,
+              );
+              const delta = event.key === "ArrowDown" ? 1 : -1;
+              optionNodes[
+                (currentIndex + delta + optionNodes.length) % optionNodes.length
+              ]?.focus();
+            }
+          }}
+        >
+          {options.map((option) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              key={option.value}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+              }}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded px-2 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium">
+                  {option.label}
+                </span>
+                {option.description ? (
+                  <span className="block text-xs text-muted-foreground">
+                    {option.description}
+                  </span>
+                ) : null}
+              </span>
+              {option.value === value ? (
+                <span aria-hidden="true">✓</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** A titled run of setting rows within a section. */
 export function SettingsGroup({
   title,
+  action,
   children,
 }: {
   title: string;
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title}>
-      <h4 className="mb-1.5 text-xs font-medium text-muted-foreground">
-        {title}
-      </h4>
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <h4 className="text-xs font-medium text-muted-foreground">{title}</h4>
+        {action}
+      </div>
       {children}
     </section>
+  );
+}
+
+/**
+ * Collapsible disclosure inside a `SectionRows` card (separated by a hairline),
+ * or as a standalone group header (`variant="header"`).
+ */
+export function SettingsDisclosure({
+  title,
+  summary,
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  variant = "inline",
+  children,
+}: {
+  title: string;
+  summary?: ReactNode;
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  variant?: "inline" | "header";
+  children: ReactNode;
+}) {
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const isOpen = open ?? internalOpen;
+  const handleChange = (next: boolean) => {
+    setInternalOpen(next);
+    onOpenChange?.(next);
+  };
+  if (variant === "header") {
+    return (
+      <section aria-label={title}>
+        <Disclosure open={isOpen} onOpenChange={handleChange}>
+          <DisclosureTrigger className="flex w-full items-center justify-between gap-3 rounded py-1 text-sm font-medium text-foreground">
+            <span className="min-w-0 flex-1 truncate">{title}</span>
+            {summary ? (
+              <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                {summary}
+              </span>
+            ) : null}
+          </DisclosureTrigger>
+          <DisclosureContent className="mt-1.5">{children}</DisclosureContent>
+        </Disclosure>
+      </section>
+    );
+  }
+  return (
+    <div className="border-t border-border/60 pt-3">
+      <Disclosure open={isOpen} onOpenChange={handleChange}>
+        <DisclosureTrigger className="flex w-full items-center justify-between gap-3 rounded py-0.5 text-sm font-medium text-foreground">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          {summary ? (
+            <span className="flex shrink-0 items-center gap-2 text-xs font-normal text-muted-foreground">
+              {summary}
+            </span>
+          ) : null}
+        </DisclosureTrigger>
+        <DisclosureContent className="mt-3 space-y-3">
+          {children}
+        </DisclosureContent>
+      </Disclosure>
+    </div>
   );
 }
 
@@ -329,16 +529,31 @@ export function CompactSettingRow({
   label,
   control,
   accessory,
+  stackNarrow = false,
 }: {
   label: string;
   control: ReactNode;
   accessory?: ReactNode;
+  /** Stacks wide trailing controls under the label in compact containers (`< 24rem`). */
+  stackNarrow?: boolean;
 }) {
   return (
-    <div className="flex min-h-8 items-center gap-3">
-      <p className="min-w-0 flex-1 truncate text-sm text-foreground">{label}</p>
-      <div className="flex min-w-24 shrink-0 justify-end">{accessory}</div>
-      <div className="flex w-7 shrink-0 justify-end">{control}</div>
+    <div
+      className={cn(
+        "flex min-h-8 items-center justify-between gap-3",
+        stackNarrow &&
+          "@max-[24rem]/settings:flex-col @max-[24rem]/settings:items-start @max-[24rem]/settings:gap-1.5 @max-[24rem]/settings:py-1",
+      )}
+    >
+      <p className="min-w-0 flex-1 truncate text-sm text-foreground @max-[24rem]/settings:whitespace-normal">
+        {label}
+      </p>
+      <div className="flex shrink-0 items-center justify-end gap-3">
+        {accessory ? (
+          <div className="flex min-w-24 shrink-0 justify-end">{accessory}</div>
+        ) : null}
+        <div className="flex shrink-0 justify-end">{control}</div>
+      </div>
     </div>
   );
 }
@@ -361,6 +576,17 @@ export function SectionRows({
     </div>
   );
 }
+
+/**
+ * Shared visual radio card styling used by Working indicator shapes and Recap
+ * layout options so visual pickers share one active/hover treatment.
+ */
+export const VISUAL_RADIO_CARD_CLASS = {
+  base: "relative flex cursor-pointer flex-col items-center justify-center rounded-lg border transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring",
+  checked: "border-primary bg-accent text-foreground ring-1 ring-primary/40",
+  unchecked:
+    "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+} as const;
 
 /**
  * A compact single choice among a few short options, drawn as one segmented

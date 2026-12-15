@@ -49,8 +49,8 @@ timeline when Enhanced responses are off or skipped) and inside the
 
 ## Reading enhanced responses and Plans (Enhanced responses)
 
-**Enhanced responses** is an opt-in experiment (**Settings → Workstreams → Recap
-→ Enhanced responses**). While enabled, Workstreams lets agents write clean
+**Enhanced responses** is an opt-in experiment (**Settings → Workstreams →
+Recaps → Enhanced responses**). While enabled, Workstreams lets agents write
 plain-Markdown replies and then runs a structured-output composer on the
 analysis machine to replace the assistant column with a scannable **enhanced
 response** (or an interactive **Plan** card) while preserving BB's original

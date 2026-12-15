@@ -40,17 +40,14 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     await import("../../src/app/theme/ColorTokenStyle.tsx");
   const { NewThreadRouting } =
     await import("../../src/app/composer/NewThreadRouting.tsx");
-  const features = await import("../../src/app/settings/FeatureSettings.tsx");
-  const { ColorSettings } =
-    await import("../../src/app/settings/ColorSettings.tsx");
+  const { MobileSettings } =
+    await import("../../src/app/settings/FeatureSettings.tsx");
+  const { WorkstreamsSettings } =
+    await import("../../src/app/settings/WorkstreamsSettings.tsx");
   const { StreamDeckBridge } =
     await import("../../src/app/upNext/StreamDeckBridge.tsx");
   const { AdvanceOnSend } =
     await import("../../src/app/upNext/AdvanceOnSend.tsx");
-  const { RecapSettings } =
-    await import("../../src/app/recap/RecapSettings.tsx");
-  const { SnoozeSettings } =
-    await import("../../src/app/snooze/SnoozeSettings.tsx");
   const { DebugCommandBridge } =
     await import("../../src/app/debug/DebugCommand.tsx");
   const { TraceInspectorOverlay } =
@@ -102,16 +99,8 @@ it("binds UI surfaces to the components exercised by the SDK harness", async () 
     newWork?.banners?.find((entry) => entry.id === "routing")?.component,
   ).toBe(NewThreadRouting);
   for (const [id, component] of [
-    ["sidebar", features.SidebarSettings],
-    ["up-next", features.UpNextSettings],
-    ["working-indicator", features.WorkingIndicatorSettings],
-    ["colors", ColorSettings],
-    ["threads", features.ThreadsSettings],
-    ["recap", RecapSettings],
-    ["snooze", SnoozeSettings],
-    ["new-work", features.NewWorkSettings],
-    ["models", features.ModelsSettings],
-    ["advanced", features.AdvancedSettings],
+    ["workstreams", WorkstreamsSettings],
+    ["mobile", MobileSettings],
   ] as const) {
     expect(
       app.settingsSections.find((entry) => entry.id === id)?.component,
@@ -303,21 +292,17 @@ it("registers the debug UI command under its long-standing id", async () => {
   });
 });
 
-it("registers settings in feature order", async () => {
+it("registers unified settings and the Mobile settings section", async () => {
   const app = await loadPluginApp(() => import("../../src/app/index.tsx"));
-  expect(app.settingsSections.map(({ id, title }) => [id, title])).toEqual([
-    ["sidebar", "Sidebar"],
-    ["up-next", "Up Next"],
-    ["working-indicator", "Working indicator"],
-    ["colors", "Colors"],
-    ["threads", "Threads"],
-    ["recap", "Recap"],
-    ["pull-requests", "Pull requests"],
-    ["snooze", "Snooze"],
-    ["new-work", "New threads"],
-    ["models", "Models"],
-    ["usage", "Usage"],
-    ["advanced", "Advanced"],
+  expect(
+    app.settingsSections.map(({ id, title, experimental_page }) => ({
+      id,
+      title,
+      experimental_page,
+    })),
+  ).toEqual([
+    { id: "workstreams", title: undefined, experimental_page: undefined },
+    { id: "mobile", title: "Workstreams", experimental_page: "mobile" },
   ]);
 });
 

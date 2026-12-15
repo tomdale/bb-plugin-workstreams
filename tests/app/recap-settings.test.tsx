@@ -56,13 +56,17 @@ it("keeps each hidden layout radio inside its positioned label", async () => {
     expect(radio.closest("label")?.className).toMatch(/(^|\s)relative(\s|$)/);
 });
 
-it("toggles the recap tool off and shows the off description", async () => {
+it("toggles the recap tool off, shows the off description, and hides the layout preview", async () => {
   const slot = await mount();
+  expect(
+    await slot.findByRole("region", { name: "Recap preview" }),
+  ).toBeTruthy();
   fireEvent.click(
     await slot.findByRole("switch", { name: "End turns with a recap" }),
   );
   expect(await slot.findByText(/don't get the recap tool/)).toBeTruthy();
-  expect(slot.queryByRole("button", { name: /Reminders per turn/ })).toBeNull();
+  expect(slot.queryByRole("region", { name: "Recap preview" })).toBeNull();
+  expect(slot.queryByRole("radiogroup", { name: "Layout" })).toBeNull();
 });
 
 it("does not tick the waiting example while its slide is hidden", async () => {

@@ -72,8 +72,10 @@ it("lists the presets in menu order with the default chosen", async () => {
     ]),
   );
   expect(
-    slot.getByRole("radio", { name: "Default: Tomorrow morning" }),
-  ).toHaveProperty("checked", true);
+    slot
+      .getByRole("radio", { name: "Default: Tomorrow morning" })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
   // Only the default row is labeled, and the cap stays quiet until reached.
   expect(slot.getAllByText("Default")).toHaveLength(1);
   expect(slot.queryByText(/Up to 6/)).toBeNull();
@@ -150,8 +152,15 @@ it("sets whether a preset wakes early on events, following its kind until set", 
   );
 });
 
-it("turns wake events on and off, one at a time", async () => {
+it("turns wake events on and off after expanding Wake events", async () => {
   const slot = await mount();
+  // Wake events start collapsed under a summary header.
+  expect(
+    slot.queryByRole("switch", {
+      name: "Wake on pull request events: Checks failed",
+    }),
+  ).toBeNull();
+  fireEvent.click(await slot.findByRole("button", { name: /Wake events/i }));
   const checksFailed = await slot.findByRole("switch", {
     name: "Wake on pull request events: Checks failed",
   });
@@ -228,10 +237,11 @@ it("moves the default to the first preset when it is deleted", async () => {
     }),
   );
   await waitFor(() =>
-    expect(slot.getByRole("radio", { name: "Default: 1 hour" })).toHaveProperty(
-      "checked",
-      true,
-    ),
+    expect(
+      slot
+        .getByRole("radio", { name: "Default: 1 hour" })
+        .getAttribute("aria-checked"),
+    ).toBe("true"),
   );
 });
 

@@ -32,8 +32,8 @@ look:
   first in amber, followed by ready, failing, running, waiting, draft, merged,
   and closed). Hover or focus the badge for a popover with title, repository,
   check summary, and review decision; click to open GitHub. Hide sidebar badges
-  anytime under **Settings → Workstreams → Sidebar → Pull requests** while
-  keeping tracking active everywhere else.
+  anytime under **Settings → Workstreams → GitHub → Show pull request badges in
+  sidebar** while keeping tracking active everywhere else.
 - **Inside the thread:** Linked PRs appear under **Pull requests** in the thread
   context card beside the transcript (or as a strip of chips above the composer
   when the context card is hidden or narrow) and in the thread's **Info** tab.
@@ -186,7 +186,7 @@ Instead of waking an agent on a timer every few minutes to ask "did CI finish
 yet?", **WatchPullRequest** lets Workstreams watch GitHub on the server and wake
 the agent once when a real event occurs.
 
-With **Settings → Workstreams → Pull requests → Watch opened and reviewed pull
+With **Settings → Workstreams → GitHub → Watch opened and reviewed pull
 requests** enabled (default), agents automatically subscribe to:
 
 - **Opened PRs:** `checks_settled`, `merge_conflicts`, `review_submitted`,

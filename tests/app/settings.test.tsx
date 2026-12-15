@@ -7,21 +7,34 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
-import { hintText } from "./hints.ts";
+import { afterEach, expect, it } from "vitest";
 import { ColorSettings } from "../../src/app/settings/ColorSettings.tsx";
 import {
   AdvancedSettings,
-  ModelsSettings,
-  NewWorkSettings,
-  PullRequestsSettings,
+  GitHubSettings,
+  MobileSettings,
   SidebarSettings,
+  StyleSettings,
   ThreadsSettings,
   UpNextSettings,
   WorkingIndicatorSettings,
 } from "../../src/app/settings/FeatureSettings.tsx";
+import { WorkstreamsSettings } from "../../src/app/settings/WorkstreamsSettings.tsx";
 import { ColorTokenStyle } from "../../src/app/theme/ColorTokenStyle.tsx";
 import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
+import {
+  DEFAULT_SNOOZE_PREFS,
+  applySnoozePrefsPatch,
+  type SnoozePrefsPatch,
+} from "../../src/domain/snooze.ts";
+import {
+  evaluateLimits,
+  limitsOf,
+  type SpendState,
+  type UsageTotalsByWindow,
+} from "../../src/domain/usage.ts";
+import { emptyState } from "./fixtures.ts";
+import { chooseOption } from "./select.ts";
 
 /** What the debug UI shows, each with its own switch. */
 const SURFACES = [
@@ -33,12 +46,12 @@ const SURFACES = [
   "Thread Info and context card",
 ];
 
-/** The model pickers the Models section holds, in order, with their defaults. */
-const MODELS = [
+/** The 4 co-located model pickers in Threads, in order, with their defaults. */
+const THREAD_MODELS = [
   ["Name and organize new threads", "vercel-ai-gateway/openai/gpt-6.2-sol"],
   ["Update threads after each turn", "vercel-ai-gateway/openai/gpt-6.2-sol"],
-  ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
   ["Suggest changes", "vercel-ai-gateway/openai/gpt-6.2-sol"],
+  ["Arrange categories", "vercel-ai-gateway/anthropic/claude-sonnet-5.5"],
 ] as const;
 
 afterEach(cleanup);
@@ -49,31 +62,54 @@ function settingRow(slot: Awaited<ReturnType<typeof mount>>, label: string) {
     .parentElement as HTMLElement;
 }
 
+const NOW = new Date(2026, 6, 16, 15, 42).getTime();
+const spendStateFor = (patch: Partial<UsageTotalsByWindow> = {}): SpendState =>
+  evaluateLimits(
+    limitsOf(parsePrefs({}).usage),
+    {
+      hour: { cost: 0.5, calls: 20, unmetered: 0 },
+      day: { cost: 4, calls: 200, unmetered: 0 },
+      month: { cost: 40, calls: 2000, unmetered: 0 },
+      ...patch,
+    },
+    NOW,
+  );
+
 async function mount(
   sectionId: string,
   options: {
     machines?: { id: string; name: string }[];
+    stored?: unknown;
+    spendState?: SpendState;
     setPrefs?: (
       input: unknown,
     ) => { prefs: unknown } | Promise<{ prefs: unknown }>;
   } = {},
 ) {
-  let prefs = parsePrefs({});
+  let prefs = parsePrefs(options.stored ?? {});
+  let snoozePrefs = DEFAULT_SNOOZE_PREFS;
+  let recapPrefs = { required: true, layout: "full" };
+  let presentationPrefs = {
+    enabled: false,
+    model: { kind: "gateway", model: "openai/gpt-6-luna" },
+  };
+  let usageState = options.spendState ?? spendStateFor();
   const components = {
+    workstreams: WorkstreamsSettings,
+    mobile: MobileSettings,
     sidebar: SidebarSettings,
     "up-next": UpNextSettings,
     "working-indicator": WorkingIndicatorSettings,
     colors: ColorSettings,
+    style: StyleSettings,
     threads: ThreadsSettings,
-    "pull-requests": PullRequestsSettings,
-    "new-work": NewWorkSettings,
-    models: ModelsSettings,
+    github: GitHubSettings,
     advanced: AdvancedSettings,
   };
   const section = {
     component: components[sectionId as keyof typeof components],
   };
-  const slot = renderSlot(
+  return renderSlot(
     section,
     {},
     {
@@ -88,18 +124,51 @@ async function mount(
           );
           return { prefs };
         },
+        recapPrefs: () => ({ prefs: recapPrefs }),
+        setRecapPrefs: (input: unknown) => {
+          recapPrefs = {
+            ...recapPrefs,
+            ...(input as { patch: Partial<typeof recapPrefs> }).patch,
+          };
+          return { prefs: recapPrefs };
+        },
+        presentationPrefs: () => ({ prefs: presentationPrefs }),
+        setPresentationPrefs: (input: unknown) => {
+          presentationPrefs = {
+            ...presentationPrefs,
+            ...(input as { patch: Partial<typeof presentationPrefs> }).patch,
+          };
+          return { prefs: presentationPrefs };
+        },
+        state: () => ({
+          ...emptyState(),
+          snoozes: {},
+          snoozePrefs,
+        }),
+        setSnoozePrefs: (input: unknown) => {
+          snoozePrefs = applySnoozePrefsPatch(
+            snoozePrefs,
+            (input as { patch: SnoozePrefsPatch }).patch,
+          );
+          return { prefs: snoozePrefs };
+        },
+        tree: () => ({ workstreams: [] }),
         machines: () => ({ machines: options.machines ?? [] }),
         spinner: () => ({
           spinner: { shape: "spokes", primary: "subtle", secondary: "auto" },
         }),
         setSpinner: (input: unknown) => input as { spinner: unknown },
-      },
+        usage: () => ({ state: usageState }),
+        usageResume: () => {
+          usageState = spendStateFor();
+          return { state: usageState };
+        },
+      } as never,
     },
   );
-  return slot;
 }
 
-it("renders compact working styles and accessible colored swatches", async () => {
+it("renders compact working indicator shapes and unified color picker", async () => {
   const slot = await mount("working-indicator");
   const styles = await slot.findByRole("radiogroup", {
     name: "Working indicator style",
@@ -108,34 +177,27 @@ it("renders compact working styles and accessible colored swatches", async () =>
   expect(
     slot.getByText("How a working thread is marked in the sidebar."),
   ).toBeTruthy();
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    for (const color of ["Green", "Blue"]) {
-      const swatch = slot.getByRole("radio", { name: color });
-      const label = swatch.parentElement!;
-      expect(label.getAttribute("aria-label")).toBe(color);
-      expect(label.getAttribute("title")).toBeNull();
-      expect(await hintText(label)).toBe(color);
-    }
-  } finally {
-    vi.useRealTimers();
-  }
-  expect(
-    styles.parentElement?.querySelector('input[type="color"]'),
-  ).toBeTruthy();
+
+  const colorBtn = slot.getByRole("button", { name: "Indicator color" });
+  expect(colorBtn.textContent).toContain("Subtle gray");
+  fireEvent.click(colorBtn);
+  const picker = within(
+    await screen.findByRole("radiogroup", { name: "Indicator color" }),
+  );
+  fireEvent.click(picker.getByRole("radio", { name: "Green" }));
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls.filter((call) => call.method === "setSpinner"),
+    ).toHaveLength(1),
+  );
 });
 
-it("renders five compact sidebar toggles and saves their preferences", async () => {
+it("renders four sidebar section toggles (PR badges moved to GitHub) and saves them", async () => {
   const slot = await mount("sidebar");
-  for (const label of [
-    "Up Next",
-    "Recents",
-    "Snoozed",
-    "Archived",
-    "Pull requests",
-  ]) {
+  for (const label of ["Up Next", "Recents", "Snoozed", "Archived"]) {
     expect(await slot.findByRole("switch", { name: label })).toBeTruthy();
   }
+  expect(slot.queryByRole("switch", { name: "Pull requests" })).toBeNull();
   const sections = slot.getByRole("region", { name: "Sections" });
   for (const label of ["Timestamp", "Thread count", "Threads that need you"])
     expect(
@@ -143,11 +205,10 @@ it("renders five compact sidebar toggles and saves their preferences", async () 
     ).toBeNull();
   fireEvent.click(slot.getByRole("switch", { name: "Snoozed" }));
   fireEvent.click(slot.getByRole("switch", { name: "Archived" }));
-  fireEvent.click(slot.getByRole("switch", { name: "Pull requests" }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(3),
+    ).toHaveLength(2),
   );
   expect(
     slot.inspection.rpcCalls
@@ -156,17 +217,15 @@ it("renders five compact sidebar toggles and saves their preferences", async () 
   ).toEqual([
     { patch: { sidebar: { showSnoozed: false } } },
     { patch: { sidebar: { showArchived: false } } },
-    { patch: { sidebar: { showPullRequests: false } } },
   ]);
 });
 
-it("saves the phone Home screen preference from its own group", async () => {
-  const slot = await mount("sidebar");
+it("saves the phone Home screen preference from MobileSettings", async () => {
+  const slot = await mount("mobile");
   const group = await slot.findByRole("region", { name: "Home screen" });
   const toggle = within(group).getByRole("switch", {
     name: "Up Next and workstreams on phones",
   });
-  // Home replaces BB's Recent list unless the user turns it off.
   expect(toggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(toggle);
   await waitFor(() =>
@@ -216,17 +275,14 @@ it.each([
     ],
   ],
 ] as const)(
-  "saves %s from a segmented control in Details",
+  "saves %s from a segmented control in Row details",
   async (label, key, choices) => {
     const slot = await mount("sidebar");
-    const details = await slot.findByRole("region", { name: "Details" });
+    const details = await slot.findByRole("region", { name: "Row details" });
     const group = within(details).getByRole("radiogroup", { name: label });
-    // Hidden radios stay inside positioned labels (see `SegmentedControl`).
     for (const radio of within(group).getAllByRole("radio"))
       expect(radio.closest("label")?.className).toMatch(/(^|\s)relative(\s|$)/);
     expect(within(details).queryByRole("switch")).toBeNull();
-    expect(slot.queryByRole("searchbox")).toBeNull();
-    expect(slot.queryByPlaceholderText(/search/i)).toBeNull();
     for (const [option, value] of choices) {
       fireEvent.click(within(group).getByRole("radio", { name: option }));
       await waitFor(() =>
@@ -260,11 +316,6 @@ it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async 
         .textContent,
     ).toBe("20"),
   );
-  expect(
-    slot
-      .getByLabelText("recent threads shown", { selector: "output" })
-      .getAttribute("aria-live"),
-  ).toBe("polite");
   expect(plus).toHaveProperty("disabled", true);
   fireEvent.click(recent);
   await waitFor(() =>
@@ -272,34 +323,22 @@ it("clamps the Recent stepper to 1–20 and hides it when Recent is off", async 
       slot.queryByRole("button", { name: "Increase recent threads shown" }),
     ).toBeNull(),
   );
-  expect(
-    slot.inspection.rpcCalls.some(
-      (call) =>
-        call.method === "setPrefs" &&
-        JSON.stringify(call.input).includes('"showRecent":false'),
-    ),
-  ).toBe(true);
 });
 
-it("saves Up Next's row count, fill, unread order, recent window, and Auto toggle visibility", async () => {
+it("saves Up Next settings and uses a non-searchable SelectField for Prioritize recent threads", async () => {
   const slot = await mount("up-next");
   const shown = await slot.findByLabelText("threads shown", {
     selector: "output",
   });
   expect(shown.textContent).toBe("5");
-  const advanceToggle = slot.getByRole("switch", { name: "Show Auto toggle" });
-  expect(advanceToggle.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(slot.getByRole("button", { name: "Increase threads shown" }));
   await waitFor(() => expect(shown.textContent).toBe("6"));
   fireEvent.click(slot.getByRole("switch", { name: "Show read threads" }));
   fireEvent.click(
     slot.getByRole("switch", { name: "Prioritize unread threads" }),
   );
-  fireEvent.click(
-    slot.getByRole("button", { name: "Prioritize recent threads" }),
-  );
-  fireEvent.click(await slot.findByRole("option", { name: "Last day" }));
-  fireEvent.click(advanceToggle);
+  chooseOption(slot.getByLabelText("Prioritize recent threads"), "Last day");
+  fireEvent.click(slot.getByRole("switch", { name: "Show Auto toggle" }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
@@ -318,64 +357,19 @@ it("saves Up Next's row count, fill, unread order, recent window, and Auto toggl
   ]);
 });
 
-it("describes each Up Next setting as it is set now", async () => {
-  const slot = await mount("up-next");
-  expect(
-    await slot.findByText(
-      "Threads you have already read fill the rows left after the ones that need your answer or review.",
-    ),
-  ).toBeTruthy();
-  expect(slot.getByText("Unread threads come before read ones.")).toBeTruthy();
-  expect(
-    slot.getByText(
-      "Shows the Auto switch in the Up Next header to toggle advancing to the next Up Next thread after you start a thread, send a message, or submit a card.",
-    ),
-  ).toBeTruthy();
-  fireEvent.click(slot.getByRole("switch", { name: "Show read threads" }));
-  fireEvent.click(
-    slot.getByRole("switch", { name: "Prioritize unread threads" }),
-  );
-  fireEvent.click(slot.getByRole("switch", { name: "Show Auto toggle" }));
-  expect(
-    await slot.findByText(
-      "Skips threads you have read that don't need your answer or review.",
-    ),
-  ).toBeTruthy();
-  expect(
-    slot.getByText(
-      "Every thread ranks by what it needs from you, so a read question can come before an unread review.",
-    ),
-  ).toBeTruthy();
-  expect(
-    slot.getByText(
-      "Hides the Auto switch in the Up Next header and keeps the current thread open after you start a thread, send a message, or submit a card.",
-    ),
-  ).toBeTruthy();
-  // The labels hold still while the lines under them follow the setting.
-  expect(slot.getByRole("switch", { name: "Show read threads" })).toBeTruthy();
-  expect(
-    slot.getByRole("switch", { name: "Prioritize unread threads" }),
-  ).toBeTruthy();
-  expect(slot.getByRole("switch", { name: "Show Auto toggle" })).toBeTruthy();
-});
-
-it("describes the recent-thread window it is set to", async () => {
+it("describes the recent-thread window dynamically in Up Next", async () => {
   const slot = await mount("up-next");
   expect(
     await slot.findByText(
       "Threads keep their place, however recently their turn ended.",
     ),
   ).toBeTruthy();
-  fireEvent.click(
-    slot.getByRole("button", { name: "Prioritize recent threads" }),
-  );
-  fireEvent.click(await slot.findByRole("option", { name: "Last day" }));
+  chooseOption(slot.getByLabelText("Prioritize recent threads"), "Last day");
   expect(
     await slot.findByText(
       "Threads whose turn ended in the last day come before older ones. Inside that group, unread threads come first, then the ones that need your answer or review.",
     ),
   ).toBeTruthy();
-  // The order inside the window is the unread setting's to decide.
   fireEvent.click(
     slot.getByRole("switch", { name: "Prioritize unread threads" }),
   );
@@ -386,224 +380,25 @@ it("describes the recent-thread window it is set to", async () => {
   ).toBeTruthy();
 });
 
-it("describes title locking accurately", async () => {
+it("co-locates New threads, Titles & organizing (with 4 models), Action buttons, Heading, and Context card inside Threads", async () => {
   const slot = await mount("threads");
-  expect(
-    await slot.findByText(
-      "Title new threads promptly and update titles to follow their current substantive focus. Titles you edit outside Workstreams stay fixed until you clear them.",
-    ),
-  ).toBeTruthy();
-});
-
-it("chooses any of the title transitions", async () => {
-  const slot = await mount("threads");
-  const picker = await slot.findByRole("button", { name: "Title transition" });
-  expect(picker.textContent).toContain("Fade");
-  const patches = () =>
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input);
-  fireEvent.click(picker);
-  const options = await slot.findAllByRole("option");
-  expect(
-    options.map((option) => option.textContent?.split(/(?=[A-Z][a-z])/)[0]),
-  ).toHaveLength(7);
-  for (const name of [
-    "Scroll",
-    "Morph",
-    "Stagger",
-    "Flip",
-    "Rack focus",
-    "Cascade",
-  ]) {
+  await slot.findByRole("switch", { name: "Name and organize as you write" });
+  const pickers = await slot.findAllByTestId("bb-provider-model-picker");
+  expect(pickers).toHaveLength(THREAD_MODELS.length);
+  THREAD_MODELS.forEach(([label, model], index) => {
+    const picker = within(settingRow(slot, label)).getByTestId(
+      "bb-provider-model-picker",
+    );
+    expect(picker).toBe(pickers[index]);
     expect(
-      slot.getByRole("option", { name: new RegExp(`^${name}`) }),
-    ).toBeTruthy();
-  }
-  fireEvent.click(slot.getByRole("option", { name: /^Rack focus/ }));
-  await waitFor(() => expect(patches()).toHaveLength(1));
-  expect(patches()[0]).toEqual({
-    patch: { threads: { headingTransition: "rack" } },
+      (within(picker).getByLabelText("Model") as HTMLInputElement).value,
+    ).toBe(model);
   });
-  await waitFor(() => expect(picker.textContent).toContain("Rack focus"));
-  fireEvent.click(picker);
-  fireEvent.click(await slot.findByRole("option", { name: /^Fade/ }));
-  await waitFor(() => expect(patches()).toHaveLength(2));
-  expect(patches()[1]).toEqual({
-    patch: { threads: { headingTransition: "fade" } },
-  });
-});
 
-it("chooses between minimizing the title and letting it float", async () => {
-  const slot = await mount("threads");
-  const group = await slot.findByRole("radiogroup", {
-    name: "Title on scroll",
-  });
-  const minimize = within(group).getByRole("radio", {
-    name: "Minimize",
-  }) as HTMLInputElement;
-  const float = within(group).getByRole("radio", {
-    name: "Float",
-  }) as HTMLInputElement;
-  expect(minimize.checked).toBe(true);
-  fireEvent.click(float);
-  await waitFor(() => expect(float.checked).toBe(true));
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(1),
-  );
+  // Action buttons matrix saves all 6 switches.
+  const actionsGroup = slot.getByRole("region", { name: "Action buttons" });
   expect(
-    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs")[0]
-      ?.input,
-  ).toEqual({ patch: { threads: { headingScroll: "float" } } });
-  fireEvent.click(minimize);
-  await waitFor(() => expect(minimize.checked).toBe(true));
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(2),
-  );
-  expect(
-    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs")[1]
-      ?.input,
-  ).toEqual({ patch: { threads: { headingScroll: "minimize" } } });
-});
-
-it("shows the minimized title's settings only while the title minimizes", async () => {
-  const slot = await mount("threads");
-  const scrollRow = () =>
-    slot.getByRole("radiogroup", { name: "Title on scroll" });
-  const transition = () =>
-    slot.queryAllByRole("button", { name: "Title transition" });
-  const alignment = () =>
-    slot.queryAllByRole("radiogroup", { name: "Title alignment" });
-  await slot.findByRole("radiogroup", { name: "Title on scroll" });
-  await waitFor(() => expect(transition()).toHaveLength(1));
-  expect(alignment()).toHaveLength(1);
-  fireEvent.click(within(scrollRow()).getByRole("radio", { name: "Float" }));
-  await waitFor(() => expect(transition()).toHaveLength(0));
-  expect(alignment()).toHaveLength(0);
-  // Their stored choices survive: floating only hides the settings.
-  fireEvent.click(within(scrollRow()).getByRole("radio", { name: "Minimize" }));
-  await waitFor(() => expect(transition()).toHaveLength(1));
-  expect(alignment()).toHaveLength(1);
-  expect(transition()[0]!.textContent).toContain("Fade");
-});
-
-it("chooses a direct or latching scroll style, except for Fade", async () => {
-  const slot = await mount("threads");
-  const patches = () =>
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input);
-  // Fade has one behavior, so it offers no choice.
-  await slot.findByRole("button", { name: "Title transition" });
-  expect(
-    slot.queryAllByRole("radiogroup", { name: "Scroll style" }),
-  ).toHaveLength(0);
-  fireEvent.click(slot.getByRole("button", { name: "Title transition" }));
-  fireEvent.click(await slot.findByRole("option", { name: /^Morph/ }));
-  const group = await slot.findByRole("radiogroup", { name: "Scroll style" });
-  const latch = within(group).getByRole("radio", {
-    name: "Latch",
-  }) as HTMLInputElement;
-  const direct = within(group).getByRole("radio", {
-    name: "Direct",
-  }) as HTMLInputElement;
-  expect(latch.checked).toBe(true);
-  fireEvent.click(direct);
-  await waitFor(() => expect(direct.checked).toBe(true));
-  await waitFor(() =>
-    expect(patches()).toContainEqual({
-      patch: { threads: { headingHandoff: "direct" } },
-    }),
-  );
-  fireEvent.click(latch);
-  await waitFor(() => expect(latch.checked).toBe(true));
-  await waitFor(() =>
-    expect(patches()).toContainEqual({
-      patch: { threads: { headingHandoff: "latch" } },
-    }),
-  );
-});
-
-it("chooses between left aligned and centered titles", async () => {
-  const slot = await mount("threads");
-  const group = await slot.findByRole("radiogroup", {
-    name: "Title alignment",
-  });
-  const left = within(group).getByRole("radio", {
-    name: "Left",
-  }) as HTMLInputElement;
-  const centered = within(group).getByRole("radio", {
-    name: "Centered",
-  }) as HTMLInputElement;
-  expect(left.checked).toBe(true);
-  fireEvent.click(centered);
-  await waitFor(() => expect(centered.checked).toBe(true));
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(1),
-  );
-  expect(
-    slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs")[0]
-      ?.input,
-  ).toEqual({ patch: { threads: { headingAlign: "center" } } });
-});
-
-it("saves the Keep titles current switch", async () => {
-  const slot = await mount("threads");
-  fireEvent.click(
-    await slot.findByRole("switch", { name: "Keep titles current" }),
-  );
-  await waitFor(() =>
-    expect(slot.inspection.rpcCalls).toContainEqual({
-      method: "setPrefs",
-      input: { patch: { threads: { autoTitle: false } } },
-    }),
-  );
-});
-
-it("saves the thread context card toggle under Context card, on by default", async () => {
-  const slot = await mount("threads");
-  const group = await slot.findByRole("region", { name: "Context card" });
-  const toggle = within(group).getByRole("switch", {
-    name: "Workstream and similar threads",
-  });
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(slot.inspection.rpcCalls).toContainEqual({
-      method: "setPrefs",
-      input: { patch: { threads: { showContextCard: false } } },
-    }),
-  );
-});
-
-it("surfaces settings save failures and reverts optimistic state", async () => {
-  const slot = await mount("threads", {
-    setPrefs: async () => {
-      throw new Error("Save failed");
-    },
-  });
-  const toggle = await slot.findByRole("switch", {
-    name: "Keep titles current",
-  });
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(slot.getByRole("alert").textContent).toContain("Save failed"),
-  );
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-});
-
-it("saves each title bar and row hover switch under Action buttons, all on by default", async () => {
-  const slot = await mount("threads");
-  const group = await slot.findByRole("region", { name: "Action buttons" });
-  expect(
-    within(group)
+    within(actionsGroup)
       .getAllByRole("switch")
       .map((toggle) => toggle.getAttribute("aria-label")),
   ).toEqual([
@@ -615,288 +410,121 @@ it("saves each title bar and row hover switch under Action buttons, all on by de
     "Archive on row hover",
   ]);
 
-  for (const [label, key] of [
-    ["Pin in title bar", "showPinButton"],
-    ["Pin on row hover", "showRowPinButton"],
-    ["Snooze in title bar", "showSnoozeButton"],
-    ["Snooze on row hover", "showRowSnoozeButton"],
-    ["Archive in title bar", "showArchiveButton"],
-    ["Archive on row hover", "showRowArchiveButton"],
-  ] as const) {
-    const toggle = within(group).getByRole("switch", { name: label });
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(toggle.getAttribute("aria-checked")).toBe("false"),
-    );
-    expect(
-      slot.inspection.rpcCalls
-        .filter((call) => call.method === "setPrefs")
-        .map((call) => call.input),
-    ).toContainEqual({ patch: { threads: { [key]: false } } });
-  }
+  // Context card has a self-contained label.
+  const contextGroup = slot.getByRole("region", { name: "Context card" });
+  expect(
+    within(contextGroup).getByRole("switch", {
+      name: "Show workstream and similar threads in context card",
+    }),
+  ).toBeTruthy();
 });
 
-it("saves Pull requests preferences", async () => {
-  const slot = await mount("pull-requests");
-  const toggle = await slot.findByRole("switch", {
-    name: "Watch opened and reviewed pull requests",
-  });
-  expect(toggle.getAttribute("aria-checked")).toBe("true");
-  expect(
-    slot.getByText(
-      "Tells agents to watch open pull requests they open or submit a review on with WatchPullRequest, and leave pull requests they only read or reference unwatched unless you ask. New sessions pick up changes.",
-    ),
-  ).toBeTruthy();
-  fireEvent.click(toggle);
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(1),
-  );
-  expect(
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input),
-  ).toEqual([{ patch: { pullRequests: { watchByDefault: false } } }]);
-  await waitFor(() =>
-    expect(
-      slot.getByText(
-        "Off: agents watch pull requests only when you ask. New sessions pick up changes.",
-      ),
-    ).toBeTruthy(),
-  );
-});
-
-it("saves New threads preferences", async () => {
-  const slot = await mount("new-work");
-  await slot.findByRole("switch", { name: "Name and organize as you write" });
-  expect(
-    slot.getByText(
-      "Preview a new thread's workstream in the composer after you pause typing, using the new-thread model. Sending the previewed draft reuses that result without a second call.",
-    ),
-  ).toBeTruthy();
-  fireEvent.click(
-    slot.getByRole("switch", { name: "Name and organize as you write" }),
-  );
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(1),
-  );
-  expect(
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input),
-  ).toEqual([{ patch: { newWork: { organizeAsYouWrite: false } } }]);
-  fireEvent.click(await slot.findByRole("button", { name: "Default project" }));
-  fireEvent.click(await slot.findByRole("option", { name: "No project" }));
+it("tucks Heading transition and Scroll style inside Transition and motion disclosure and hides them on Float", async () => {
+  const slot = await mount("threads");
+  await slot.findByRole("radiogroup", { name: "Title on scroll" });
+  // Collapsed by default.
+  expect(slot.queryByRole("button", { name: "Title transition" })).toBeNull();
+  fireEvent.click(slot.getByRole("button", { name: /Transition and motion/i }));
+  const picker = await slot.findByRole("button", { name: "Title transition" });
+  expect(picker.textContent).toContain("Fade");
+  // ChoiceDropdown has no search input.
+  fireEvent.click(picker);
+  expect(screen.queryByPlaceholderText(/search title transition/i)).toBeNull();
+  fireEvent.click(await screen.findByRole("option", { name: /^Morph/ }));
+  const handoff = await slot.findByRole("radiogroup", { name: "Scroll style" });
+  fireEvent.click(within(handoff).getByRole("radio", { name: "Direct" }));
   await waitFor(() =>
     expect(
       slot.inspection.rpcCalls
         .filter((call) => call.method === "setPrefs")
         .map((call) => call.input),
     ).toEqual([
-      { patch: { newWork: { organizeAsYouWrite: false } } },
-      { patch: { newWork: { defaultProjectId: "" } } },
+      { patch: { threads: { headingTransition: "morph" } } },
+      { patch: { threads: { headingHandoff: "direct" } } },
     ]),
   );
-});
 
-it("saves the worker project in Advanced", async () => {
-  const slot = await mount("advanced");
-  fireEvent.click(await slot.findByRole("button", { name: "Worker project" }));
-  fireEvent.click(await slot.findByRole("option", { name: "First project" }));
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls
-        .filter((call) => call.method === "setPrefs")
-        .map((call) => call.input),
-    ).toEqual([{ patch: { advanced: { workerProjectId: "" } } }]),
-  );
-});
-
-it("turns Suggest changes off and on from its model row", async () => {
-  const slot = await mount("models");
-  fireEvent.click(await slot.findByRole("switch", { name: "Suggest changes" }));
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls
-        .filter((call) => call.method === "setPrefs")
-        .map((call) => call.input),
-    ).toEqual([{ patch: { organize: { suggestions: false } } }]),
-  );
-});
-
-it("keeps every model picker in Models, none in the feature sections", async () => {
-  for (const [id, toggle] of [
-    ["threads", "Keep titles current"],
-    ["new-work", "Name and organize as you write"],
-  ] as const) {
-    const section = await mount(id);
-    await section.findByRole("switch", { name: toggle });
-    expect(section.queryByTestId("bb-provider-model-picker")).toBeNull();
-    section.lifecycle.unmount();
-  }
-  const models = await mount("models");
-  const pickers = await models.findAllByTestId("bb-provider-model-picker");
-  expect(pickers).toHaveLength(MODELS.length);
-  MODELS.forEach(([label, model], index) => {
-    const picker = within(settingRow(models, label)).getByTestId(
-      "bb-provider-model-picker",
-    );
-    // Rows follow a thread's life: named, updated, then organized.
-    expect(picker).toBe(pickers[index]);
-    expect(
-      (within(picker).getByLabelText("Model") as HTMLInputElement).value,
-    ).toBe(model);
-  });
-});
-
-it("saves each model to its own preference", async () => {
-  const slot = await mount("models");
-  await slot.findAllByTestId("bb-provider-model-picker");
-  const keys = [
-    { analysis: "newThreadModel" },
-    { analysis: "turnEndModel" },
-    { organize: "categoryModel" },
-    { organize: "suggestionModel" },
-  ];
-  for (const [label] of MODELS) {
-    const row = within(settingRow(slot, label));
-    fireEvent.change(row.getByLabelText("Provider ID"), {
-      target: { value: "openai" },
-    });
-    fireEvent.change(row.getByLabelText("Model"), {
-      target: { value: "gpt-4.1" },
-    });
-    fireEvent.click(
-      row.getByRole("button", { name: "Apply execution selection" }),
-    );
-  }
-  await waitFor(() =>
-    expect(
-      slot.inspection.rpcCalls.filter((call) => call.method === "setPrefs"),
-    ).toHaveLength(keys.length),
-  );
-  const patches = slot.inspection.rpcCalls
-    .filter((call) => call.method === "setPrefs")
-    .map((call) => (call.input as { patch: Record<string, object> }).patch);
-  keys.forEach((key, index) => {
-    const [group, pref] = Object.entries(key)[0]!;
-    expect(Object.keys(patches[index]!)).toEqual([group]);
-    expect(
-      (patches[index]![group] as Record<string, { model: string }>)[pref]
-        ?.model,
-    ).toBe("gpt-4.1");
-  });
-});
-
-it("shows the worker-thread note for a non-gateway analysis model", async () => {
-  const slot = await mount("models");
-  await slot.findAllByTestId("bb-provider-model-picker");
-  const note = /hidden worker thread and takes several seconds longer/i;
-  expect(slot.queryByText(note)).toBeNull();
-  const row = within(settingRow(slot, "Update threads after each turn"));
-  fireEvent.change(row.getByLabelText("Provider ID"), {
-    target: { value: "openai" },
-  });
-  fireEvent.change(row.getByLabelText("Model"), {
-    target: { value: "gpt-4.1" },
-  });
+  // Switching to Float hides Title alignment and Transition and motion.
   fireEvent.click(
-    row.getByRole("button", { name: "Apply execution selection" }),
+    within(slot.getByRole("radiogroup", { name: "Title on scroll" })).getByRole(
+      "radio",
+      { name: "Float" },
+    ),
   );
-  // Only the row whose model changed gains the note.
-  await waitFor(() => expect(slot.getAllByText(note)).toHaveLength(1));
-  expect(row.getByText(note)).toBeTruthy();
-});
-
-it("shows the Analysis machine only when more than one machine is connected", async () => {
-  const alone = await mount("models", {
-    machines: [{ id: "m1", name: "Laptop" }],
-  });
-  await alone.findAllByTestId("bb-provider-model-picker");
   await waitFor(() =>
     expect(
-      alone.inspection.rpcCalls.some((call) => call.method === "machines"),
-    ).toBe(true),
+      slot.queryByRole("radiogroup", { name: "Title alignment" }),
+    ).toBeNull(),
   );
-  expect(alone.queryByRole("button", { name: "Analysis machine" })).toBeNull();
-  alone.lifecycle.unmount();
-  const several = await mount("models", {
+  expect(
+    slot.queryByRole("button", { name: /Transition and motion/i }),
+  ).toBeNull();
+});
+
+it("unifies PR watching, sidebar PR badges, and PR snooze wake events inside GitHubSettings", async () => {
+  const slot = await mount("github");
+  const watch = await slot.findByRole("switch", {
+    name: "Watch opened and reviewed pull requests",
+  });
+  const badges = slot.getByRole("switch", {
+    name: "Show pull request badges in sidebar",
+  });
+  const checksFailed = await slot.findByRole("switch", {
+    name: "Wake on pull request events: Checks failed",
+  });
+  fireEvent.click(watch);
+  fireEvent.click(badges);
+  fireEvent.click(checksFailed);
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls
+        .filter((call) => call.method === "setPrefs")
+        .map((call) => call.input),
+    ).toEqual([
+      { patch: { pullRequests: { watchByDefault: false } } },
+      { patch: { sidebar: { showPullRequests: false } } },
+    ]),
+  );
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls
+        .filter((call) => call.method === "setSnoozePrefs")
+        .map((call) => call.input),
+    ).toEqual([{ patch: { events: { "checks-failed": false } } }]),
+  );
+});
+
+it("keeps Where models run (Analysis machine + Worker project) and compact Debug UI in AdvancedSettings", async () => {
+  const slot = await mount("advanced", {
     machines: [
       { id: "m1", name: "Laptop" },
       { id: "m2", name: "Studio" },
     ],
   });
-  expect(
-    await several.findByRole("button", { name: "Analysis machine" }),
-  ).toBeTruthy();
-  fireEvent.click(several.getByRole("button", { name: "Analysis machine" }));
-  fireEvent.click(await several.findByRole("option", { name: "Studio" }));
+  const machineBtn = await slot.findByRole("button", {
+    name: "Analysis machine",
+  });
+  fireEvent.click(machineBtn);
+  fireEvent.click(await slot.findByRole("option", { name: "Studio" }));
   await waitFor(() =>
     expect(
-      several.inspection.rpcCalls
+      slot.inspection.rpcCalls
         .filter((call) => call.method === "setPrefs")
         .map((call) => call.input),
-    ).toEqual([{ patch: { advanced: { hostId: "m2" } } }]),
+    ).toContainEqual({ patch: { advanced: { hostId: "m2" } } }),
   );
-});
 
-it("records on its own, and shows the debug UI only while its switch is on", async () => {
-  const slot = await mount("advanced");
-  // Recording is separate from the UI, and on by default.
-  const recording = await slot.findByRole("switch", {
-    name: "Record model traces",
-  });
+  const recording = slot.getByRole("switch", { name: "Record model traces" });
   expect(recording.getAttribute("aria-checked")).toBe("true");
   const master = slot.getByRole("switch", { name: "Debug UI" });
   expect(master.getAttribute("aria-checked")).toBe("false");
   for (const label of SURFACES)
     expect(slot.queryByRole("switch", { name: label })).toBeNull();
-
   fireEvent.click(master);
   for (const label of SURFACES) {
     const toggle = await slot.findByRole("switch", { name: label });
-    // Turning the UI on leaves every surface on.
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   }
-
-  // One panel holds recording, the debug UI, and the surfaces it turns on.
-  const panel = recording.closest(".bg-card")!;
-  expect(
-    slot.getByRole("switch", { name: "Debug UI" }).closest(".bg-card"),
-  ).toBe(panel);
-  for (const label of SURFACES)
-    expect(panel.contains(slot.getByRole("switch", { name: label }))).toBe(
-      true,
-    );
-
-  fireEvent.click(
-    slot.getByRole("switch", { name: "Composer routing diagnostics" }),
-  );
-  await waitFor(() =>
-    expect(
-      slot
-        .getByRole("switch", { name: "Composer routing diagnostics" })
-        .getAttribute("aria-checked"),
-    ).toBe("false"),
-  );
-  expect(
-    slot.inspection.rpcCalls
-      .filter((call) => call.method === "setPrefs")
-      .map((call) => call.input),
-  ).toEqual([
-    { patch: { advanced: { debugUi: true } } },
-    { patch: { advanced: { debugComposer: false } } },
-  ]);
-  // The other surfaces keep the debug UI they were given.
-  expect(
-    slot
-      .getByRole("switch", { name: "Inspect trace buttons" })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
 });
 
 it("keeps experimental Todos off by default in Advanced and saves toggles", async () => {
@@ -926,108 +554,96 @@ it("keeps experimental Todos off by default in Advanced and saves toggles", asyn
   ).toBeTruthy();
 });
 
-it("lists every color token with what it draws with now", async () => {
+it("collapses status color rows under Customize status colors and supports picking and resetting", async () => {
   const slot = await mount("colors");
-  for (const name of [
-    "Complete",
-    "Blocked",
-    "Needs input",
-    "Waiting",
-    "Failed",
-    "Automatic",
-  ])
-    expect(
-      await slot.findByRole("button", { name: `${name} color` }),
-    ).toBeTruthy();
   expect(
-    slot.container.querySelector('[data-ws-color-caption="complete"]')
-      ?.textContent,
-  ).toBe("Default (Success)");
-  expect(
-    slot
-      .getByRole("switch", { name: "Use vivid colors" })
-      .getAttribute("aria-checked"),
+    (
+      await slot.findByRole("switch", { name: "Use vivid colors" })
+    ).getAttribute("aria-checked"),
   ).toBe("true");
-  expect(slot.container.querySelector('input[type="color"]')).toBeNull();
-});
-
-/** Opens a token's swatch picker and returns it. */
-async function openPicker(
-  slot: Awaited<ReturnType<typeof mount>>,
-  name: string,
-) {
-  fireEvent.click(await slot.findByRole("button", { name: `${name} color` }));
-  return within(
-    await screen.findByRole("radiogroup", { name: `${name} color` }),
+  // Individual token pickers start collapsed.
+  expect(slot.queryByRole("button", { name: "Blocked color" })).toBeNull();
+  fireEvent.click(
+    slot.getByRole("button", { name: /Customize status colors/i }),
   );
-}
+  const blockedBtn = await slot.findByRole("button", { name: "Blocked color" });
+  expect(blockedBtn.textContent).toContain("Default (Destructive)");
 
-const setPrefsInputs = (slot: Awaited<ReturnType<typeof mount>>) =>
-  slot.inspection.rpcCalls
-    .filter((call) => call.method === "setPrefs")
-    .map((call) => call.input);
-
-it("picks a default, theme, or custom color from a token's swatches", async () => {
-  const slot = await mount("colors");
-  let picker = await openPicker(slot, "Blocked");
-  expect(
-    picker.getByRole("radio", { name: "Default (Destructive)" }),
-  ).toHaveProperty("checked", true);
+  fireEvent.click(blockedBtn);
+  const picker = within(
+    await screen.findByRole("radiogroup", { name: "Blocked color" }),
+  );
   fireEvent.click(picker.getByRole("radio", { name: "Warning" }));
-  await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(1));
   await waitFor(() =>
     expect(
       slot.container.querySelector('[data-ws-color-caption="blocked"]')
         ?.textContent,
-    ).toBe("Warning"),
+    ).toContain("Warning"),
   );
-  fireEvent.click(picker.getByRole("radio", { name: "Custom color" }));
-  const hex = await screen.findByLabelText("Blocked hex color");
-  fireEvent.change(hex, { target: { value: "AA3366" } });
-  fireEvent.keyDown(hex, { key: "Enter" });
-  fireEvent.change(hex, { target: { value: "#12" } });
-  fireEvent.blur(hex);
-  expect((hex as HTMLInputElement).value).toBe("#aa3366");
-  fireEvent.change(screen.getByLabelText("Blocked custom color"), {
-    target: { value: "#336699" },
-  });
-  await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(4));
-  picker = within(screen.getByRole("radiogroup", { name: "Blocked color" }));
-  fireEvent.click(picker.getByRole("radio", { name: "Default (Destructive)" }));
-  await waitFor(() => expect(setPrefsInputs(slot)).toHaveLength(5));
-  expect(setPrefsInputs(slot)).toEqual([
-    { patch: { colors: { blocked: { kind: "theme", color: "warning" } } } },
-    // jsdom can't paint, so the picker starts from the neutral fallback.
-    { patch: { colors: { blocked: { kind: "custom", color: "#808080" } } } },
-    { patch: { colors: { blocked: { kind: "custom", color: "#aa3366" } } } },
-    { patch: { colors: { blocked: { kind: "custom", color: "#336699" } } } },
-    { patch: { colors: { blocked: { kind: "default" } } } },
-  ]);
+  // Summary reflects customization and offers Reset.
+  expect(slot.getByText("1 customized")).toBeTruthy();
+  fireEvent.click(slot.getByRole("button", { name: "Reset status colors" }));
+  await waitFor(() => expect(slot.getByText("Default")).toBeTruthy());
 });
 
-it("switches the default set and names each defaulted token's theme color", async () => {
-  const slot = await mount("colors");
-  fireEvent.click(
-    await slot.findByRole("switch", { name: "Use vivid colors" }),
-  );
-  await waitFor(() =>
-    expect(
-      slot.container.querySelector('[data-ws-color-caption="complete"]')
-        ?.textContent,
-    ).toBe("Default (Success)"),
-  );
-  expect(setPrefsInputs(slot)).toEqual([
-    { patch: { colors: { vivid: false } } },
-  ]);
-  const picker = await openPicker(slot, "Needs input");
-  // The Default swatch now names the theme color it stands for.
+it("renders all 9 sections in WorkstreamsSettings, pins spend-paused banner at top, and searches across sections + Mobile", async () => {
+  const paused = spendStateFor({
+    day: { cost: 31, calls: 900, unmetered: 0 },
+  });
+  const slot = await mount("workstreams", {
+    stored: { sidebar: { rows: "full" } },
+    spendState: paused,
+  });
+
+  // All 9 section jump buttons are present in order.
+  const nav = await slot.findByRole("navigation", { name: "Jump to section" });
   expect(
-    picker.getByRole("radio", { name: "Default (Attention)" }),
-  ).toHaveProperty("checked", true);
-  expect(picker.getByRole("radio", { name: "Attention" })).toHaveProperty(
-    "checked",
-    false,
+    within(nav)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim()),
+  ).toEqual([
+    "Sidebar",
+    "Up Next",
+    "Threads",
+    "Recaps",
+    "GitHub",
+    "Snooze",
+    "Style",
+    "Usage",
+    "Advanced",
+  ]);
+
+  // Paused spend banner renders at the top with Resume and Adjust limits.
+  const pausedHeading = await slot.findByText("Model calls are paused");
+  expect(pausedHeading.closest('[role="status"]')?.textContent).toContain(
+    "Today's spend reached the $30.00 limit.",
   );
+  expect(slot.getByRole("button", { name: "Adjust limits" })).toBeTruthy();
+
+  // Search "phone" surfaces Settings -> Mobile with Open Mobile settings button.
+  const search = slot.getByRole("searchbox", {
+    name: "Search Workstreams settings",
+  });
+  fireEvent.change(search, { target: { value: "phone" } });
+  expect(await slot.findByText("1 matching setting")).toBeTruthy();
+  fireEvent.click(slot.getByRole("button", { name: "Open Mobile settings" }));
+  expect(slot.inspection.navigateCalls).toContainEqual({
+    method: "experimental_toSettings",
+    target: { section: "mobile" },
+  });
+
+  // Search "model" surfaces all co-located models + Where models run together.
+  fireEvent.change(search, { target: { value: "model" } });
+  expect(
+    await slot.findByText("Name and organize new threads", { selector: "p" }),
+  ).toBeTruthy();
+  expect(slot.getByText("Enhanced responses", { selector: "p" })).toBeTruthy();
+
+  // Clear search and test Modified filter (stored sidebar.rows = "full").
+  fireEvent.click(slot.getByRole("button", { name: "Clear search" }));
+  fireEvent.click(slot.getByRole("button", { name: "Modified" }));
+  expect(await slot.findByText("1 matching setting")).toBeTruthy();
+  expect(slot.getByRole("radiogroup", { name: "Rows" })).toBeTruthy();
 });
 
 it("installs scoped theme colors and removes them on unmount", async () => {

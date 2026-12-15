@@ -94,17 +94,7 @@ const ALLOWED: { file: string; text: string; reason: string }[] = [
     reason: "dialog scrim, like BB's shared dialogs",
   },
   {
-    file: "src/app/settings/SpinnerSettings.tsx",
-    text: '"#7c7cff"',
-    reason: "a color input's starting value must be #rrggbb",
-  },
-  {
-    file: "src/app/settings/SpinnerSettings.tsx",
-    text: "#f55, #fb5, #5d5, #5bf, #a6f, #f55",
-    reason: "the rainbow on the custom-color swatch",
-  },
-  {
-    file: "src/app/settings/ColorSettings.tsx",
+    file: "src/app/settings/ColorPickerField.tsx",
     text: '"#808080"',
     reason: "a color input's starting value must be #rrggbb",
   },

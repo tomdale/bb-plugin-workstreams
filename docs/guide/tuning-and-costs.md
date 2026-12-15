@@ -7,15 +7,16 @@ inspect model decisions.
 
 ## Picking models: Gateway vs. provider worker threads
 
-Open **Settings → Workstreams → Models** to choose which model handles each job:
+Each model picker lives beside the feature it powers under **Settings →
+Workstreams** (search `model` in the settings bar to view all five together):
 
-| Model slot                             | Default                                  | What it does                                                                                                                                                                           |
-| -------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Name and organize new threads**      | `openai/gpt-6.2-sol` (`none`)            | Previews a draft's workstream after a pause, titles new threads and picks their workstream on send, routes group-header drops, previews automatic moves, and runs category-fit checks. |
-| **Update threads after each turn**     | `openai/gpt-6.2-sol` (`none`)            | Settles a thread's title, goal, and context digest when a turn ends, provides fallback status when an agent omits a recap, and detects scope shifts.                                   |
-| **Arrange categories**                 | `anthropic/claude-sonnet-5.5` (`medium`) | Creates and rearranges categories inside workstreams holding `6+` visible threads.                                                                                                     |
-| **Suggest changes**                    | `openai/gpt-6.2-sol` (`medium`)          | Generates organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review.                                                                             |
-| **Enhanced responses** _(under Recap)_ | `Off`, `openai/gpt-6-luna`               | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.               |
+| Model slot                         | Location                          | Default                                  | What it does                                                                                                                                                                                                          |
+| ---------------------------------- | --------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Name and organize new threads**  | **Threads → New threads**         | `openai/gpt-6.2-sol` (`none`)            | Previews a draft's workstream after a pause, titles new threads and picks their workstream on send, chooses a workstream when you move a thread into a group, previews automatic moves, and runs category-fit checks. |
+| **Update threads after each turn** | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`none`)            | Settles a thread's title, goal, and context digest when a turn ends, provides fallback status when an agent omits a recap, and detects scope shifts.                                                                  |
+| **Suggest changes**                | **Threads → Titles & organizing** | `openai/gpt-6.2-sol` (`medium`)          | Generates organizing suggestions (splits, merges, renames, group moves, and thread moves) for your review.                                                                                                            |
+| **Arrange categories**             | **Threads → Titles & organizing** | `anthropic/claude-sonnet-5.5` (`medium`) | Creates and rearranges categories inside workstreams holding `6+` visible threads.                                                                                                                                    |
+| **Enhanced responses**             | **Recaps → Enhanced responses**   | `Off`, `openai/gpt-6-luna`               | Optional. Workstreams composes enhanced responses and Plan cards after finished top-level turns. Requires an AI Gateway model supporting JSON Schema structured outputs.                                              |
 
 ### AI Gateway models vs. BB provider worker models
 
@@ -33,7 +34,8 @@ Open **Settings → Workstreams → Models** to choose which model handles each 
   rather than `$0.00`).
 
 If you have multiple BB machines connected, select which machine supplies the AI
-Gateway key under **Settings → Workstreams → Models → Analysis machine**.
+Gateway key under **Settings → Workstreams → Advanced → Where models run →
+Analysis machine**.
 
 ## Monitoring spend and safety caps (`Usage`)
 
@@ -84,26 +86,27 @@ analysis and delivers any pull request watch wakes held during the pause
 Small setting tweaks in **Settings → Workstreams** make a big difference
 depending on how many threads you keep open:
 
-- **Sidebar density (`Sidebar → Details → Rows`):** Choose **`Compact`**
+- **Sidebar density (`Sidebar → Row details → Rows`):** Choose **`Compact`**
   (default) for uniform single-line rows in workstreams while keeping wrapped
   multi-line previews in Up Next, or **`Full`** to show a one-line status/goal
   preview beneath every open thread across your workstreams.
-- **Timestamps and counts (`Sidebar → Details`):** Set **Timestamp** (`Always`,
-  `On hover`, `Never`) and **Thread count** / **Threads that need you**
-  (`Always`, `When collapsed`, `Never`) to balance quietness against information
-  density.
-- **Colors and spinners (`Colors` & `Working indicator`):** Keep **Use vivid
-  colors** on to enhance Workstreams accents within your active BB theme, or
-  override individual swatches (`Complete`, `Blocked`, `Needs input`, `Waiting`,
-  `Failed`, `Automatic`) with custom `#rrggbb` values. Choose a spinner shape
-  (`Spokes`, `Sunburst`, `Arc`, `Orbit`, `Ring`, `Braille`, or `Dots`) and track
-  style.
+- **Timestamps and counts (`Sidebar → Row details`):** Set **Timestamp**
+  (`Always`, `On hover`, `Never`) and **Thread count** / **Threads that need
+  you** (`Always`, `When collapsed`, `Never`) to balance quietness against
+  information density.
+- **Colors and spinners (`Style`):** Keep **Use vivid colors** on to enhance
+  Workstreams accents within your active BB theme, or expand **Customize status
+  colors** to override individual tokens (`Complete`, `Blocked`, `Needs input`,
+  `Waiting`, `Failed`, `Automatic`) with theme or custom `#rrggbb` values.
+  Choose a spinner shape (`Spokes`, `Sunburst`, `Arc`, `Orbit`, `Ring`,
+  `Braille`, or `Dots`) and indicator or track color under **Working
+  indicator**.
 - **Thread headers and action buttons (`Threads`):** Toggle **Pin**, **Snooze**,
   and **Archive** independently for thread title bars and row hover actions,
-  choose whether the sticky heading minimizes or floats on scroll, and pick a
-  scroll transition (`Fade`, `Scroll`, `Morph`, `Stagger`, `Flip`, `Rack focus`,
-  or `Cascade`).
-- **Recap layout (`Recap`):** Switch desktop recap cards between **`Full`** and
+  choose whether the sticky heading minimizes or floats on scroll, and expand
+  **Transition and motion** to pick a scroll transition (`Fade`, `Scroll`,
+  `Morph`, `Stagger`, `Flip`, `Rack focus`, or `Cascade`).
+- **Recap layout (`Recaps`):** Switch desktop recap cards between **`Full`** and
   **`Compact`** using the live preview carousel (phones always use `Compact`).
 
 ### Everyday keyboard shortcuts

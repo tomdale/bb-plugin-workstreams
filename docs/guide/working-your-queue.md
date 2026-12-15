@@ -109,14 +109,14 @@ above the composer:
 
 Each thread row displays at most one mark before its title, in precedence order:
 
-| Mark                          | Meaning                                                                                               |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Animated spinner**          | A turn is running (choose from `7` spinner styles in **Settings → Workstreams → Working indicator**). |
-| **Red exclamation circle**    | The latest turn failed; the sidebar shows this circle until the thread runs again.                    |
-| **Red struck-through circle** | **Blocked** on an action only you can take.                                                           |
-| **Amber dot / ring**          | **Needs input** (solid while unread, ring once read).                                                 |
-| **Grey spinner**              | **Waiting** on a background subagent, timer, or pull request watch.                                   |
-| **Green dot**                 | **Complete** (including **Ready for review**); appears only while unread.                             |
+| Mark                          | Meaning                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| **Animated spinner**          | A turn is running (choose from `7` spinner styles in **Settings → Workstreams → Style**). |
+| **Red exclamation circle**    | The latest turn failed; the sidebar shows this circle until the thread runs again.        |
+| **Red struck-through circle** | **Blocked** on an action only you can take.                                               |
+| **Amber dot / ring**          | **Needs input** (solid while unread, ring once read).                                     |
+| **Grey spinner**              | **Waiting** on a background subagent, timer, or pull request watch.                       |
+| **Green dot**                 | **Complete** (including **Ready for review**); appears only while unread.                 |
 
 ## Keyboard-first triage on the Workstreams page
 
@@ -227,11 +227,11 @@ immediately. Customize your `1–6` presets and individual wake events under
 
 ## Triaging away from the desktop: Phone Home and Stream Deck
 
-- **Phone Home screen:** On compact viewports (with **Settings → Workstreams →
-  Sidebar → Up Next and workstreams on phones** enabled), Workstreams replaces
-  BB's flat Recent list with **Up Next**, **Pinned**, expandable **Workstreams**
-  sections (focused workstreams open automatically), and a collapsible
-  **Snoozed** section at the bottom.
+- **Phone Home screen:** On compact viewports (with **Settings → Mobile →
+  Workstreams → Up Next and workstreams on phones** enabled), Workstreams
+  replaces BB's flat Recent list with **Up Next**, **Pinned**, expandable
+  **Workstreams** sections (focused workstreams open automatically), and a
+  collapsible **Snoozed** section at the bottom.
 - **Stream Deck (macOS, optional):** Install the companion plugin in
   [stream-deck/README.md](../../stream-deck/README.md) for Stream Deck `7.1+` to
   put live **Up Next thread** keys, a **Next Up Next thread** key (glowing amber

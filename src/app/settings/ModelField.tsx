@@ -253,10 +253,12 @@ export function ModelField({
     <SettingRow
       label={label}
       description={notes.join(" ")}
+      stackNarrow
       control={
         <div className="flex min-w-0 max-w-full items-center gap-3">
           {enabled ? (
             <SettingSwitch
+              size="sm"
               label={label}
               checked={enabled.checked}
               onChange={enabled.onChange}
