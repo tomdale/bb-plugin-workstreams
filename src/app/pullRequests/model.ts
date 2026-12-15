@@ -77,13 +77,13 @@ export function formatPrWatchEvents(events: readonly PrWatchEvent[]): string {
 
 /** Plain-English summary of a watch's automatic thread-archiving triggers, or null when off. */
 export function prWatchAutoArchiveLabel(watch: {
-  archiveOnMerge?: boolean;
+  archiveOnClose?: boolean;
   archiveOnTimeout?: boolean;
 }): string | null {
-  if (watch.archiveOnMerge && watch.archiveOnTimeout) {
-    return "Archives thread on merge or timeout";
+  if (watch.archiveOnClose && watch.archiveOnTimeout) {
+    return "Archives thread on close or timeout";
   }
-  if (watch.archiveOnMerge) return "Archives thread on merge";
+  if (watch.archiveOnClose) return "Archives thread on close";
   if (watch.archiveOnTimeout) return "Archives thread on timeout";
   return null;
 }

@@ -132,7 +132,7 @@ function makeDebugSnapshot(now: number): PullRequestDebugSnapshot {
         createdAt: now - 120_000,
         expiresAt: now + 3_600_000,
         archiveOnTimeout: true,
-        archiveOnMerge: true,
+        archiveOnClose: true,
         triggeredAt: null,
         triggerSummary: null,
         supersededAt: null,
@@ -314,7 +314,7 @@ it("renders all four GitHub debug sections, expands details, and runs refresh/wa
     "[data-ws-github-watch-row='watch_1']",
   ) as HTMLElement;
   expect(watchRow.textContent).toContain("Deferred (spend cap)");
-  expect(watchRow.textContent).toContain("Archives thread on merge or timeout");
+  expect(watchRow.textContent).toContain("Archives thread on close or timeout");
   fireEvent.click(
     within(watchRow).getByRole("button", {
       name: /Show details for watch on acme\/web#42/,
@@ -323,7 +323,7 @@ it("renders all four GitHub debug sections, expands details, and runs refresh/wa
   expect(watchRow.textContent).toContain("Diff baseline");
   expect(watchRow.textContent).toContain("Fix failures");
   expect(watchRow.textContent).toContain(
-    "On merge or timeout (when no active watches remain)",
+    "On close or timeout (when no active watches remain)",
   );
   fireEvent.click(
     within(watchRow).getByRole("button", {
@@ -411,7 +411,7 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
               status: "active",
               expiresAt: now + 3_600_000,
               archiveOnTimeout: true,
-              archiveOnMerge: false,
+              archiveOnClose: false,
               createdAt: now - 60_000,
               triggeredAt: null,
               triggerSummary: null,
@@ -568,7 +568,7 @@ it("explains read errors, missing watches, unset roles, deferred watches, and or
               status: "active",
               expiresAt: now + 2 * 3_600_000,
               archiveOnTimeout: false,
-              archiveOnMerge: false,
+              archiveOnClose: false,
               createdAt: now - 60_000,
               triggeredAt: null,
               triggerSummary: null,

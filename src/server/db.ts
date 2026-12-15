@@ -1058,6 +1058,9 @@ export const MIGRATIONS = [
   // Whether the watched pull request merging without matching archives the
   // thread once no active watch remains (src/server/prWatch).
   "ALTER TABLE ws_pr_watch ADD COLUMN archive_on_merge INTEGER NOT NULL DEFAULT 0",
+  // Rename archive_on_merge to archive_on_close so watches archive on either
+  // merge or close without matching (src/server/prWatch).
+  "ALTER TABLE ws_pr_watch RENAME COLUMN archive_on_merge TO archive_on_close",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

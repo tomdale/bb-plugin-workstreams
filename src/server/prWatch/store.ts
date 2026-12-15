@@ -4,23 +4,23 @@ import type { Database } from "../db.ts";
 
 type Row = Omit<
   PrWatch,
-  "events" | "baseline" | "archiveOnTimeout" | "archiveOnMerge"
+  "events" | "baseline" | "archiveOnTimeout" | "archiveOnClose"
 > & {
   events: string;
   baseline: string;
   archiveOnTimeout: number;
-  archiveOnMerge: number;
+  archiveOnClose: number;
 };
 const columns = `id, thread_id AS threadId, pr_id AS prId, url, events, note,
   status, expires_at AS expiresAt, archive_on_timeout AS archiveOnTimeout,
-  archive_on_merge AS archiveOnMerge,
+  archive_on_close AS archiveOnClose,
   created_at AS createdAt, triggered_at AS triggeredAt,
   trigger_summary AS triggerSummary`;
 const SELECT = `SELECT ${columns}, baseline FROM ws_pr_watch`;
 const decode = (r: Row): PrWatch => ({
   ...r,
   archiveOnTimeout: Boolean(r.archiveOnTimeout),
-  archiveOnMerge: Boolean(r.archiveOnMerge),
+  archiveOnClose: Boolean(r.archiveOnClose),
   events: JSON.parse(r.events),
   baseline: JSON.parse(r.baseline),
 });
@@ -33,7 +33,7 @@ export class PrWatchStore {
     const id = `watch_${randomUUID()}`;
     this.db
       .prepare(
-        `INSERT INTO ws_pr_watch (id,thread_id,pr_id,url,events,note,baseline,expires_at,archive_on_timeout,archive_on_merge,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO ws_pr_watch (id,thread_id,pr_id,url,events,note,baseline,expires_at,archive_on_timeout,archive_on_close,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         id,
@@ -45,7 +45,7 @@ export class PrWatchStore {
         JSON.stringify(input.baseline),
         input.expiresAt,
         Number(input.archiveOnTimeout),
-        Number(input.archiveOnMerge),
+        Number(input.archiveOnClose),
         input.createdAt,
       );
     return {
@@ -85,7 +85,7 @@ export class PrWatchStore {
     return rows.map((r) => ({
       ...r,
       archiveOnTimeout: Boolean(r.archiveOnTimeout),
-      archiveOnMerge: Boolean(r.archiveOnMerge),
+      archiveOnClose: Boolean(r.archiveOnClose),
       events: JSON.parse(r.events) as PrWatch["events"],
       waitingForSpendCap: Boolean(r.waitingForSpendCap),
     }));
@@ -112,20 +112,20 @@ export class PrWatchStore {
     id: string,
     input: Pick<
       PrWatch,
-      "events" | "note" | "expiresAt" | "archiveOnTimeout" | "archiveOnMerge"
+      "events" | "note" | "expiresAt" | "archiveOnTimeout" | "archiveOnClose"
     >,
   ): boolean {
     return (
       this.db
         .prepare(
-          `UPDATE ws_pr_watch SET events=?, note=?, expires_at=?, archive_on_timeout=?, archive_on_merge=? WHERE id=? AND status='active' AND pending_wake IS NULL`,
+          `UPDATE ws_pr_watch SET events=?, note=?, expires_at=?, archive_on_timeout=?, archive_on_close=? WHERE id=? AND status='active' AND pending_wake IS NULL`,
         )
         .run(
           JSON.stringify(input.events),
           input.note,
           input.expiresAt,
           Number(input.archiveOnTimeout),
-          Number(input.archiveOnMerge),
+          Number(input.archiveOnClose),
           id,
         ).changes > 0
     );

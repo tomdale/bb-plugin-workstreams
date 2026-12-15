@@ -753,7 +753,7 @@ describe("PR watch tool and CLI", () => {
     ).not.toBeNull();
   });
 
-  it("accepts archiveOnMerge via WatchPullRequest and --archive-on-merge via CLI and archives when merged", async () => {
+  it("accepts archiveOnClose via WatchPullRequest and --archive-on-close via CLI and archives when merged or closed", async () => {
     const { w, thread, run, tool, list, update } = await setup();
     await run(["track", url]);
 
@@ -764,30 +764,29 @@ describe("PR watch tool and CLI", () => {
       "re_review_needed",
       "--timeout",
       "5",
-      "--archive-on-merge",
+      "--archive-on-close",
       "--archive-on-timeout",
     ]);
-    expect(cliOut.stdout).toContain("[archive on merge, timeout]");
+    expect(cliOut.stdout).toContain("[archive on close, timeout]");
     expect(await list()).toMatchObject([
-      { archiveOnMerge: true, archiveOnTimeout: true },
+      { archiveOnClose: true, archiveOnTimeout: true },
     ]);
 
     const toolOut = await tool({
       events: ["re_review_needed"],
       timeoutMinutes: 5,
-      archiveOnMerge: true,
+      archiveOnClose: true,
       archiveOnTimeout: true,
     });
     expect(typeof toolOut).toBe("string");
     expect(JSON.parse(toolOut as string)).toMatchObject([
-      { archiveOnMerge: true, archiveOnTimeout: true },
+      { archiveOnClose: true, archiveOnTimeout: true },
     ]);
 
     const [watch] = await list();
     update({
-      state: "MERGED",
-      mergedAt: new Date().toISOString(),
-      headRefOid: "merged-head",
+      state: "CLOSED",
+      closedAt: new Date().toISOString(),
     });
     await w.harness.behavior.callRpc("pullRequestWatchCheckNow", {
       id: watch!.id,

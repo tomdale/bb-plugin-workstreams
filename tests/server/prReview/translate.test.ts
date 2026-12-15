@@ -99,7 +99,7 @@ it("tells the agent which GitHub host to post to and reports the summary the joi
     });
     expect(approved.instruction).toContain("WatchPullRequest");
     expect(approved.instruction).toContain("re_review_needed only");
-    expect(approved.instruction).toContain("archiveOnMerge: true");
+    expect(approved.instruction).toContain("archiveOnClose: true");
     expect(approved.instruction).toContain("archiveOnTimeout: true");
     expect(approved.instruction).toContain("skip state_changed");
     expect(approved.instruction).not.toContain(

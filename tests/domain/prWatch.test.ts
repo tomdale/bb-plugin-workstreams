@@ -652,7 +652,7 @@ describe("PR watch transitions", () => {
       status: "active",
       expiresAt: null,
       archiveOnTimeout: false,
-      archiveOnMerge: false,
+      archiveOnClose: false,
       createdAt: 100,
       triggeredAt: null,
       triggerSummary: null,

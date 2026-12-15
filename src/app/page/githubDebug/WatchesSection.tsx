@@ -177,10 +177,10 @@ function WatchRow({
   const tone = watchLifecycleTone(watch);
   const autoArchiveLabel = prWatchAutoArchiveLabel(watch);
   const autoArchiveDetail =
-    watch.archiveOnMerge && watch.archiveOnTimeout
-      ? "On merge or timeout (when no active watches remain)"
-      : watch.archiveOnMerge
-        ? "On merge (when no active watches remain)"
+    watch.archiveOnClose && watch.archiveOnTimeout
+      ? "On close or timeout (when no active watches remain)"
+      : watch.archiveOnClose
+        ? "On close (when no active watches remain)"
         : watch.archiveOnTimeout
           ? "On timeout (when no active watches remain)"
           : "Off";

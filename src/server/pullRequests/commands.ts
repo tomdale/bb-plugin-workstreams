@@ -209,7 +209,7 @@ export function pullRequestCommands(
   } as const;
   const archiveTag = (w: PrWatch) => {
     const triggers: string[] = [];
-    if (w.archiveOnMerge) triggers.push("merge");
+    if (w.archiveOnClose) triggers.push("close");
     if (w.archiveOnTimeout) triggers.push("timeout");
     return triggers.length ? `  [archive on ${triggers.join(", ")}]` : "";
   };
@@ -255,10 +255,10 @@ export function pullRequestCommands(
           description:
             "Archive the thread if this watch expires without matching and no other active watch remains",
         },
-        "archive-on-merge": {
+        "archive-on-close": {
           type: "boolean",
           description:
-            "Archive the thread if this pull request merges without firing a watched event and no other active watch remains",
+            "Archive the thread if this pull request merges or closes without firing a watched event and no other active watch remains",
         },
       },
       async run({ positionals, options }, ctx) {
@@ -279,7 +279,7 @@ export function pullRequestCommands(
             note: options.note,
             timeoutMinutes: options.timeout,
             archiveOnTimeout: options["archive-on-timeout"],
-            archiveOnMerge: options["archive-on-merge"],
+            archiveOnClose: options["archive-on-close"],
           }),
         );
         return showWatches(rows, options.json);

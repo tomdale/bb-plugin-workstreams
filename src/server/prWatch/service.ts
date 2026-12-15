@@ -25,7 +25,7 @@ const request = z.object({
   note: z.string().max(160).optional(),
   timeoutMinutes: z.number().int().min(5).max(10080).default(10080),
   archiveOnTimeout: z.boolean().default(false),
-  archiveOnMerge: z.boolean().default(false),
+  archiveOnClose: z.boolean().default(false),
 });
 
 type Deps = {
@@ -57,7 +57,7 @@ export class PrWatchService {
     note?: string;
     timeoutMinutes?: number;
     archiveOnTimeout?: boolean;
-    archiveOnMerge?: boolean;
+    archiveOnClose?: boolean;
   }): Promise<PrWatch[]> {
     const {
       threadId,
@@ -66,7 +66,7 @@ export class PrWatchService {
       note,
       timeoutMinutes,
       archiveOnTimeout,
-      archiveOnMerge,
+      archiveOnClose,
     } = request.parse(input);
     const { tracker, store, now } = this.deps;
     const targets = new Map(
@@ -144,7 +144,7 @@ export class PrWatchService {
         note: note ?? null,
         expiresAt: createdAt + timeoutMinutes * MINUTE,
         archiveOnTimeout,
-        archiveOnMerge,
+        archiveOnClose,
       };
       // One watch per thread and pull request (a unique index holds it): a
       // re-arm changes the existing watch rather than adding a second that
@@ -231,11 +231,10 @@ export class PrWatchService {
         const cancelled = this.cancel(w.id);
         if (
           cancelled &&
-          pr.status === "merged" &&
-          w.archiveOnMerge &&
+          w.archiveOnClose &&
           store.listForThread(w.threadId).length === 0
         ) {
-          sends.push(this.archiveOnEnd(w.threadId, "merge"));
+          sends.push(this.archiveOnEnd(w.threadId, "close"));
         }
       } else store.advance(w.id, capturePrWatchBaseline(pr, w.baseline));
     }
@@ -332,7 +331,7 @@ export class PrWatchService {
   }
   private archiveOnEnd(
     threadId: string,
-    reason: "timeout" | "merge",
+    reason: "timeout" | "close",
   ): Promise<void> {
     if (this.archiving.has(threadId)) return Promise.resolve();
     this.archiving.add(threadId);
@@ -345,7 +344,7 @@ export class PrWatchService {
   }
   private async archiveThreadIfIdle(
     threadId: string,
-    reason: "timeout" | "merge",
+    reason: "timeout" | "close",
   ): Promise<void> {
     const { bb, store, log } = this.deps;
     if (this.disposed) return;

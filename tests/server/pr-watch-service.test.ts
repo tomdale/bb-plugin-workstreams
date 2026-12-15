@@ -143,7 +143,7 @@ function world(options?: {
         urls?: string[];
         timeoutMinutes?: number;
         archiveOnTimeout?: boolean;
-        archiveOnMerge?: boolean;
+        archiveOnClose?: boolean;
       },
     ) =>
       (
@@ -153,7 +153,7 @@ function world(options?: {
           timeoutMinutes: opts?.timeoutMinutes ?? 5,
           urls: opts?.urls,
           archiveOnTimeout: opts?.archiveOnTimeout,
-          archiveOnMerge: opts?.archiveOnMerge,
+          archiveOnClose: opts?.archiveOnClose,
         })
       )[0]!,
     update: (changes: Partial<TrackedPullRequest>, id = primary.id) => {
@@ -531,53 +531,56 @@ describe("pull request watch lifecycle", () => {
     expect(archive).not.toHaveBeenCalled();
   });
 
-  it("updates archiveOnTimeout and archiveOnMerge when re-arming an existing watch", async () => {
+  it("updates archiveOnTimeout and archiveOnClose when re-arming an existing watch", async () => {
     const w = world();
     const first = await w.watch(["re_review_needed"], {
       timeoutMinutes: 5,
       archiveOnTimeout: true,
-      archiveOnMerge: true,
+      archiveOnClose: true,
     });
     const rearmed = await w.watch(["re_review_needed"], {
       timeoutMinutes: 5,
       archiveOnTimeout: false,
-      archiveOnMerge: false,
+      archiveOnClose: false,
     });
     expect(rearmed.id).toBe(first.id);
     expect(rearmed.archiveOnTimeout).toBe(false);
-    expect(rearmed.archiveOnMerge).toBe(false);
+    expect(rearmed.archiveOnClose).toBe(false);
     await w.service.onSnapshot(w.update({ status: "merged" }));
     expect(archive).not.toHaveBeenCalled();
   });
 
-  it("archives an idle thread when an archiveOnMerge watch sees the PR merge without waking", async () => {
+  it("archives an idle thread when an archiveOnClose watch sees the PR merge or close without waking", async () => {
     const w = world();
-    const watch = await w.watch(["re_review_needed"], {
-      archiveOnMerge: true,
+    const mergedWatch = await w.watch(["re_review_needed"], {
+      archiveOnClose: true,
       archiveOnTimeout: true,
     });
-    expect(watch.archiveOnMerge).toBe(true);
+    expect(mergedWatch.archiveOnClose).toBe(true);
     await w.service.onSnapshot(
       w.update({ status: "merged", headRefOid: "final-merge-head" }),
     );
-    expect(w.store.get(watch.id)?.status).toBe("cancelled");
+    expect(w.store.get(mergedWatch.id)?.status).toBe("cancelled");
+    expect(send).not.toHaveBeenCalled();
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(archive).toHaveBeenCalledWith({ threadId });
+
+    archive.mockClear();
+    w.update({ status: "waiting" });
+    const closedWatch = await w.watch(["re_review_needed"], {
+      archiveOnClose: true,
+    });
+    await w.service.onSnapshot(w.update({ status: "closed" }));
+    expect(w.store.get(closedWatch.id)?.status).toBe("cancelled");
     expect(send).not.toHaveBeenCalled();
     expect(archive).toHaveBeenCalledTimes(1);
     expect(archive).toHaveBeenCalledWith({ threadId });
   });
 
-  it("does not archive on archiveOnMerge when the PR closes without merging or when state_changed fires a wake", async () => {
+  it("does not archive on archiveOnClose when state_changed fires a wake", async () => {
     const w = world();
-    const closedWatch = await w.watch(["re_review_needed"], {
-      archiveOnMerge: true,
-    });
-    await w.service.onSnapshot(w.update({ status: "closed" }));
-    expect(w.store.get(closedWatch.id)?.status).toBe("cancelled");
-    expect(archive).not.toHaveBeenCalled();
-
-    w.update({ status: "waiting" });
     const stateWatch = await w.watch(["re_review_needed", "state_changed"], {
-      archiveOnMerge: true,
+      archiveOnClose: true,
     });
     await w.service.onSnapshot(w.update({ status: "merged" }));
     expect(w.store.get(stateWatch.id)?.status).toBe("triggered");
@@ -585,19 +588,19 @@ describe("pull request watch lifecycle", () => {
     expect(archive).not.toHaveBeenCalled();
   });
 
-  it("waits until no active watch remains before archiving on merge across multiple PRs", async () => {
+  it("waits until no active watch remains before archiving on close across multiple PRs", async () => {
     const url2 = "https://github.com/acme/shelves/pull/8";
     const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
     const w = world({ extraPrs: [pr2] });
 
-    // Both archiveOnMerge: true -> only archives once the second PR merges.
+    // Both archiveOnClose: true -> only archives once the second PR ends.
     const w1 = await w.watch(["re_review_needed"], {
       urls: [url],
-      archiveOnMerge: true,
+      archiveOnClose: true,
     });
     const w2 = await w.watch(["re_review_needed"], {
       urls: [url2],
-      archiveOnMerge: true,
+      archiveOnClose: true,
     });
 
     await w.service.onSnapshot(w.update({ status: "merged" }, "labels"));
@@ -605,28 +608,28 @@ describe("pull request watch lifecycle", () => {
     expect(w.store.get(w2.id)?.status).toBe("active");
     expect(archive).not.toHaveBeenCalled();
 
-    await w.service.onSnapshot(w.update({ status: "merged" }, pr2.id));
+    await w.service.onSnapshot(w.update({ status: "closed" }, pr2.id));
     expect(w.store.get(w2.id)?.status).toBe("cancelled");
     expect(archive).toHaveBeenCalledTimes(1);
     expect(archive).toHaveBeenCalledWith({ threadId });
 
-    // Mixed: pr1 merges with archiveOnMerge: true while pr2 (archiveOnMerge: false) stays active; then pr2 merges -> no archive.
+    // Mixed: pr1 merges with archiveOnClose: true while pr2 (archiveOnClose: false) stays active; then pr2 closes -> no archive.
     archive.mockClear();
     w.update({ status: "waiting" }, "labels");
     w.update({ status: "waiting" }, pr2.id);
-    await w.watch(["re_review_needed"], { urls: [url], archiveOnMerge: true });
+    await w.watch(["re_review_needed"], { urls: [url], archiveOnClose: true });
     await w.watch(["re_review_needed"], {
       urls: [url2],
-      archiveOnMerge: false,
+      archiveOnClose: false,
     });
 
     await w.service.onSnapshot(w.update({ status: "merged" }, "labels"));
     expect(archive).not.toHaveBeenCalled();
-    await w.service.onSnapshot(w.update({ status: "merged" }, pr2.id));
+    await w.service.onSnapshot(w.update({ status: "closed" }, pr2.id));
     expect(archive).not.toHaveBeenCalled();
   });
 
-  it("combines archiveOnMerge and archiveOnTimeout across two PRs (first merges, second times out)", async () => {
+  it("combines archiveOnClose and archiveOnTimeout across two PRs (first closes, second times out)", async () => {
     const url2 = "https://github.com/acme/shelves/pull/8";
     const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
     const w = world({ extraPrs: [pr2] });
@@ -634,13 +637,13 @@ describe("pull request watch lifecycle", () => {
     await w.watch(["re_review_needed"], {
       urls: [url],
       timeoutMinutes: 10,
-      archiveOnMerge: true,
+      archiveOnClose: true,
       archiveOnTimeout: true,
     });
     await w.watch(["re_review_needed"], {
       urls: [url2],
       timeoutMinutes: 5,
-      archiveOnMerge: true,
+      archiveOnClose: true,
       archiveOnTimeout: true,
     });
 
@@ -652,20 +655,20 @@ describe("pull request watch lifecycle", () => {
     expect(archive).toHaveBeenCalledWith({ threadId });
   });
 
-  it("skips archiving on merge when the thread is busy or awaiting user input", async () => {
+  it("skips archiving on close when the thread is busy or awaiting user input", async () => {
     let pendingInteraction = false;
     const w = world({ hasPendingInteraction: () => pendingInteraction });
 
     liveThread = { ...liveThread, status: "running" };
-    await w.watch(["re_review_needed"], { archiveOnMerge: true });
+    await w.watch(["re_review_needed"], { archiveOnClose: true });
     await w.service.onSnapshot(w.update({ status: "merged" }));
     expect(archive).not.toHaveBeenCalled();
 
     liveThread = { ...liveThread, status: "idle" };
     pendingInteraction = true;
     w.update({ status: "waiting" });
-    await w.watch(["re_review_needed"], { archiveOnMerge: true });
-    await w.service.onSnapshot(w.update({ status: "merged" }));
+    await w.watch(["re_review_needed"], { archiveOnClose: true });
+    await w.service.onSnapshot(w.update({ status: "closed" }));
     expect(archive).not.toHaveBeenCalled();
   });
 });

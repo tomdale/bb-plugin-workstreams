@@ -77,7 +77,7 @@ export const prWatchSchema = z.object({
   status: z.enum(["active", "triggered", "cancelled", "expired", "failed"]),
   expiresAt: z.number().nullable(),
   archiveOnTimeout: z.boolean().default(false),
-  archiveOnMerge: z.boolean().default(false),
+  archiveOnClose: z.boolean().default(false),
   createdAt: z.number(),
   triggeredAt: z.number().nullable(),
   triggerSummary: z.string().nullable(),

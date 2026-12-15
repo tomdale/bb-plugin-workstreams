@@ -46,7 +46,7 @@ function submitInstruction(
   const watchInstruction = !watchAfterPost
     ? "Track the PR with bb workstreams pr track <url> --role review."
     : event === "APPROVE"
-      ? "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed only with archiveOnMerge: true and archiveOnTimeout: true (skip state_changed so merging or timing out archives this thread instead of waking it) so it wakes on follow-up commits, author replies, or dismissed approvals (re-arming while open)."
+      ? "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed only with archiveOnClose: true and archiveOnTimeout: true (skip state_changed so merging, closing, or timing out archives this thread instead of waking it) so it wakes on follow-up commits, author replies, or dismissed approvals (re-arming while open)."
       : "Track the PR with bb workstreams pr track <url> --role review, and monitor it with WatchPullRequest on re_review_needed and state_changed so this thread wakes on follow-up commits, author replies, or state changes (re-arming while open).";
   return [
     `Right before posting, run bb workstreams pr review-check ${s.session} --approval ${approval}. It confirms this is the user's current approval, the PR head is still commitId, and the user's pending review is as the card showed it; if it fails, post nothing and do what its output says.`,
