@@ -976,7 +976,7 @@ it is on:
   characters with no lists, headings, or tables, plugin-reload card retries
   under 800 characters, short plain replies under 450 characters with no links,
   paths, commits, mentions, code, lists, tables, or questions, and responses
-  over 24,000 characters. When an agent writes context immediately before
+  over 64,000 characters. When an agent writes context immediately before
   calling `AskUserQuestion`, `RequestPullRequestApproval`, or
   `RequestPullRequestReviewApproval` and ends with a short closing line,
   Workstreams includes that pre-tool context in the enhanced response and hides
@@ -1042,20 +1042,23 @@ it is on:
   on-demand commit hover popover and open BB's Commit side-panel tab on click
   (or open the GitHub URL or copy the hash without a local commit), file links
   open BB's file preview (workspace-relative or host paths, with optional line
-  ranges), HTTP(S) URLs open directly, and code excerpts include a Copy button
-  (secondary diffs and code snippets with `collapsed: true` start folded behind
-  a full-width header bar, showing `+N −N` diffstat counts for diff excerpts and
-  revealing Copy once open). If a `prose`, `rows`, or `list` item mentions a
-  file modified in a cited commit, or in the working tree on the thread's latest
-  enhanced response, Workstreams adds a clickable `+N −N` diffstat chip right
-  after the file link. When you click that chip, Workstreams reads the file's
-  unified patch from `bb--git` and draws it inline below the item with syntax
-  highlighting. Likewise, when an enhanced response cites a commit resolvable in
-  local Git or through the host's `gh` CLI for a GitHub commit URL, Workstreams
-  attaches a collapsed commit toggle showing the short SHA, subject, file count,
-  and diffstat; expanding it reveals the commit details, Copy SHA, Commit tab
-  and GitHub links, and changed files whose unified patches expand inline with
-  syntax highlighting. GitHub pull request references use
+  ranges), HTTP(S) URLs open directly, and code excerpts include a Copy button.
+  Open code excerpts with 14 or more lines show a 9-line faded preview, a line
+  count, and a **Show all N lines** button, while **Copy** still copies the full
+  code. Secondary diffs and code snippets with `collapsed: true` start folded
+  behind a full-width header bar, showing `+N −N` diffstat counts for diffs or
+  line counts for code, and reveal **Copy** once open. If a `prose`, `rows`, or
+  `list` item mentions a file modified in a cited commit, or in the working tree
+  on the thread's latest enhanced response, Workstreams adds a clickable `+N −N`
+  diffstat chip right after the file link. When you click that chip, Workstreams
+  reads the file's unified patch from `bb--git` and draws it inline below the
+  item with syntax highlighting. Likewise, when an enhanced response cites a
+  commit resolvable in local Git or through the host's `gh` CLI for a GitHub
+  commit URL, Workstreams attaches a collapsed commit toggle showing the short
+  SHA, subject, file count, and diffstat; expanding it reveals the commit
+  details, Copy SHA, Commit tab and GitHub links, and changed files whose
+  unified patches expand inline with syntax highlighting. GitHub pull request
+  references use
   `[owner/repo#number](https://github.com/owner/repo/pull/number)` in composed
   output and render as status-tinted pull request chips throughout the enhanced
   response (`#number` in the thread's primary repository and `repo#number`

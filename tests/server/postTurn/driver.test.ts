@@ -276,7 +276,7 @@ describe("runPresentation", () => {
     expect(retryPrompt).not.toContain("`discussion`");
   });
 
-  it("keeps prompt editorial targets within hard validator caps", () => {
+  it("keeps surface editorial targets within hard validator caps and leaves disclosed fields uncapped in prompt targets", () => {
     for (const [key, target] of Object.entries(ENHANCED_RESPONSE_TARGETS)) {
       const hardCap =
         ENHANCED_RESPONSE_LIMITS[key as keyof typeof ENHANCED_RESPONSE_TARGETS];
@@ -284,6 +284,10 @@ describe("runPresentation", () => {
         hardCap,
       );
     }
+    expect("excerptCode" in ENHANCED_RESPONSE_TARGETS).toBe(false);
+    expect("proseParagraph" in ENHANCED_RESPONSE_TARGETS).toBe(false);
+    expect("findingDetail" in ENHANCED_RESPONSE_TARGETS).toBe(false);
+    expect("discussionParagraph" in ENHANCED_RESPONSE_TARGETS).toBe(false);
     expect(PLAN_TARGETS.title).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
     expect(PLAN_TARGETS.stepTitle).toBeLessThanOrEqual(DOCUMENT_LIMITS.title);
     expect(PLAN_TARGETS.stepDetail).toBeLessThanOrEqual(DOCUMENT_LIMITS.text);
@@ -291,11 +295,12 @@ describe("runPresentation", () => {
       `<= ${ENHANCED_RESPONSE_TARGETS.rowDetail}`,
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
-      `<= ${ENHANCED_RESPONSE_TARGETS.findingDetail}`,
+      `<= ${ENHANCED_RESPONSE_TARGETS.findingSummary}`,
     );
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
       `<= ${ENHANCED_RESPONSE_TARGETS.checkDetail}`,
     );
+    expect(PRESENTATION_SYSTEM_PROMPT).toContain("codeRef");
     expect(PRESENTATION_SYSTEM_PROMPT).toContain(
       `<= ${PLAN_TARGETS.stepDetail.toLocaleString("en-US")} chars`,
     );
@@ -1933,5 +1938,286 @@ describe("runPresentation", () => {
       "prose",
       "decisions",
     ]);
+  });
+
+  it("emits a codeBlocks manifest and deterministically hydrates codeRef excerpts including line slices", async () => {
+    const longScript = Array.from(
+      { length: 40 },
+      (_, i) => `export const line_${i + 1} = ${i + 1};`,
+    ).join("\n");
+    const response = [
+      "### Default router: `src/sync/event-router.ts`",
+      "",
+      "```ts",
+      longScript,
+      "```",
+      "",
+      "### Customization snippet",
+      "",
+      "```ts",
+      "if (job.name === 'flaky') continue;",
+      "```",
+    ].join("\n");
+
+    const { model, calls } = scripted([
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictLabel: "Architecture sketch",
+            verdictHeadline: "Event router script forwards webhook payloads",
+            lead: "The sketch routes incoming CI failures into a work queue.",
+            leadPoints: [],
+            modules: [
+              {
+                type: "excerpt",
+                format: "code",
+                label: "src/sync/event-router.ts",
+                language: "",
+                codeRef: "code_1",
+                startLine: 0,
+                endLine: 0,
+                code: "",
+                before: "",
+                after: "",
+                paragraphs: [],
+                annotations: [],
+                sourceFile: "",
+                sourceLine: 0,
+                sourceEndLine: 0,
+                sourceUrl: "",
+                sourceLabel: "",
+                collapsed: false,
+              },
+              {
+                type: "excerpt",
+                format: "code",
+                label: "Focused slice",
+                language: "",
+                codeRef: "code_1",
+                startLine: 5,
+                endLine: 7,
+                code: "",
+                before: "",
+                after: "",
+                paragraphs: [],
+                annotations: [],
+                sourceFile: "",
+                sourceLine: 0,
+                sourceEndLine: 0,
+                sourceUrl: "",
+                sourceLabel: "",
+                collapsed: false,
+              },
+            ],
+          },
+        }),
+      },
+    ]);
+
+    const outcome = await runPresentation({
+      input: { ...input, response },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(1);
+    const userPayload = calls[0]!.messages[1]!.content;
+    expect(userPayload).toContain('"codeBlocks"');
+    expect(userPayload).toContain('"id": "code_1"');
+    expect(userPayload).toContain('"lines": 40');
+
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
+      throw new Error("expected brief document");
+    }
+    const [fullMod, sliceMod] = outcome.document.modules;
+    expect(fullMod).toMatchObject({
+      type: "excerpt",
+      label: "src/sync/event-router.ts",
+      language: "ts",
+      code: longScript,
+    });
+    expect(sliceMod).toMatchObject({
+      type: "excerpt",
+      label: "Focused slice",
+      language: "ts",
+      startLine: 5,
+      code: [
+        "export const line_5 = 5;",
+        "export const line_6 = 6;",
+        "export const line_7 = 7;",
+      ].join("\n"),
+    });
+  });
+
+  it("retries when a brief drops a substantial fenced code block or uses an unknown codeRef", async () => {
+    const longScript = Array.from(
+      { length: 60 },
+      (_, i) => `export function step_${i + 1}() { return "step_${i + 1}"; }`,
+    ).join("\n");
+    const response = `### Proposed script\n\n\`\`\`ts\n${longScript}\n\`\`\``;
+
+    const { model, calls } = scripted([
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictLabel: "Sketch",
+            verdictHeadline: "Router script forwards CI events",
+            lead: "Summarizes the script without attaching it.",
+            leadPoints: [],
+            modules: [
+              {
+                type: "prose",
+                title: "Behavior",
+                blocks: [
+                  {
+                    type: "paragraph",
+                    text: "Handles CI runs and posts updates.",
+                    ordered: false,
+                    items: [],
+                  },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictLabel: "Sketch",
+            verdictHeadline: "Router script forwards CI events",
+            lead: "Includes the full script via codeRef.",
+            leadPoints: [],
+            modules: [
+              {
+                type: "excerpt",
+                format: "code",
+                label: "Proposed script",
+                language: "",
+                codeRef: "code_1",
+                startLine: 0,
+                endLine: 0,
+                code: "",
+                before: "",
+                after: "",
+                paragraphs: [],
+                annotations: [],
+                sourceFile: "",
+                sourceLine: 0,
+                sourceEndLine: 0,
+                sourceUrl: "",
+                sourceLabel: "",
+                collapsed: false,
+              },
+            ],
+          },
+        }),
+      },
+    ]);
+
+    const outcome = await runPresentation({
+      input: { ...input, response },
+      model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(2);
+    expect(calls[1]!.messages.at(-1)!.content).toContain('codeRef: "code_1"');
+
+    // Unknown codeRef also triggers a clear retry listing available ids.
+    const unknownRun = scripted([
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictLabel: "",
+            verdictHeadline: "Router script forwards CI events",
+            lead: "References a missing code block id.",
+            leadPoints: [],
+            modules: [
+              {
+                type: "excerpt",
+                format: "code",
+                label: "Proposed script",
+                language: "",
+                codeRef: "code_99",
+                startLine: 0,
+                endLine: 0,
+                code: "",
+                before: "",
+                after: "",
+                paragraphs: [],
+                annotations: [],
+                sourceFile: "",
+                sourceLine: 0,
+                sourceEndLine: 0,
+                sourceUrl: "",
+                sourceLabel: "",
+                collapsed: false,
+              },
+            ],
+          },
+        }),
+      },
+      {
+        text: JSON.stringify({
+          kind: "brief",
+          plan: null,
+          brief: {
+            verdictLabel: "",
+            verdictHeadline: "Router script forwards CI events",
+            lead: "References the real code block id.",
+            leadPoints: [],
+            modules: [
+              {
+                type: "excerpt",
+                format: "code",
+                label: "Proposed script",
+                language: "",
+                codeRef: "code_1",
+                startLine: 0,
+                endLine: 0,
+                code: "",
+                before: "",
+                after: "",
+                paragraphs: [],
+                annotations: [],
+                sourceFile: "",
+                sourceLine: 0,
+                sourceEndLine: 0,
+                sourceUrl: "",
+                sourceLabel: "",
+                collapsed: false,
+              },
+            ],
+          },
+        }),
+      },
+    ]);
+    const unknownOutcome = await runPresentation({
+      input: { ...input, response },
+      model: unknownRun.model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(unknownOutcome.kind).toBe("document");
+    expect(unknownOutcome.modelCalls).toBe(2);
+    expect(unknownRun.calls[1]!.messages.at(-1)!.content).toContain(
+      'Unknown codeRef "code_99". Available codeBlocks: code_1.',
+    );
   });
 });

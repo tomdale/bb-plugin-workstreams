@@ -44,6 +44,12 @@ import {
 import { parseInlineMarkdown } from "../../../domain/postTurn/inlineMarkdown.ts";
 import { cleanPullRequestBody } from "../../../domain/postTurn/githubMarkdown.ts";
 import {
+  extractResponseCodeBlocks,
+  formatCodeBlockManifest,
+  sliceResponseCodeBlock,
+  type ResponseCodeBlock,
+} from "../../../domain/postTurn/codeBlocks.ts";
+import {
   exactPullRequestMention,
   extractPullRequestUrls,
   formatPullRequestRef,
@@ -64,10 +70,13 @@ import type {
 } from "../../../domain/postTurn/message.ts";
 
 /**
- * Soft editorial targets given to the presentation model in the system prompt.
- * Hard validator caps in `ENHANCED_RESPONSE_LIMITS` / `DOCUMENT_LIMITS` stay well above
- * these targets so minor character-count drift or dense technical details still
- * validate on the first call.
+ * Surface-geometry editorial targets given to the presentation model in the
+ * system prompt. These cover elements that sit open at rest or inside compact
+ * widgets (headlines, margin titles, row labels, collapsed finding rows, table
+ * cells, diagram labels). Progressively disclosed and verbatim body fields
+ * (code/diff/quote excerpts, expanded finding sheets, discussion, and
+ * multi-paragraph prose) are guided structurally instead of by blunt character
+ * targets, while `ENHANCED_RESPONSE_LIMITS` holds generous safety ceilings.
  */
 export const ENHANCED_RESPONSE_TARGETS = {
   verdictLabel: ENHANCED_RESPONSE_LIMITS.verdictLabel,
@@ -75,30 +84,21 @@ export const ENHANCED_RESPONSE_TARGETS = {
   lead: 340,
   leadPointText: 220,
   proseTitle: 48,
-  proseBlocks: 6,
-  proseParagraph: 550,
   rowLabel: 28,
   rowText: 180,
   rowDetail: 240,
-  listItemText: 340,
-  listItemDetail: 500,
   findingId: 16,
   findingLabel: 24,
   findingSummary: 200,
   findingGlance: 280,
-  findingDetail: 300,
   findingBlockTitle: 48,
-  findingAction: 280,
   findingGroupSummary: 220,
   checkDetail: 240,
   comparisonCell: 200,
   comparisonNote: 400,
   excerptLabel: 80,
-  excerptCode: 3_000,
   caveatText: 500,
   reviewItemText: 240,
-  discussionParagraphs: 4,
-  discussionParagraph: 600,
   decisionTitle: 48,
   decisionIntro: 240,
   decisionPrompt: 120,
@@ -143,8 +143,8 @@ Cold-reentry orientation (header):
 
 Editorial rubric (what to highlight, include on the surface, progressively disclose, and omit):
 BB renders modules in the exact order you emit them (except first-turn \`slack\` and \`pull_request\` task-context triggers, which always sit first). Know what is open vs. collapsed:
-- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`code\`/\`diff\`, unless \`collapsed: true\` on a secondary reference diff or snippet), \`comparison\`, \`flow\`, \`bars\`, \`images\`, \`prose\`, \`rows\`, \`list\`, \`review\`, \`decisions\`, \`links\`.
-- Hybrid (headline on surface, proof collapsed): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`action\`, and \`sources\` behind a click-to-expand disclosure.
+- Always expanded on the surface: Header, \`slack\`, \`pull_request\` (unless \`collapsed: true\` on a secondary or background reference PR), \`caveat\`, \`excerpt\` (\`quote\`/\`diff\`, or short \`code\`; pass \`collapsed: true\` for a secondary reference diff or snippet), \`comparison\`, \`flow\`, \`bars\`, \`images\`, \`prose\`, \`rows\`, \`list\`, \`review\`, \`decisions\`, \`links\`.
+- Hybrid (scannable preview on surface, full depth on click): \`findings\` shows \`summary\` + \`glance\` on the surface and hides \`detail\`, \`blocks\`, \`action\`, and \`sources\` behind a click-to-expand disclosure; open \`excerpt\` (\`format: "code"\`) blocks of 14+ lines automatically show a ~9-line faded peek with a "Show all N lines" button and a full-script Copy button, so primary scripts stay scannable without hiding or truncating the code.
 - Collapsed by default: \`checks\` folds into one summary bar when all checks pass (auto-expands only on failure or block); \`discussion\` always starts collapsed behind a disclosure.
 
 Prioritize modules in this order so the reader sees what matters first and can drill down on demand (typical module order: \`slack\` / \`pull_request\` trigger if turn 1, urgent \`caveat\` (\`tone: "warning"\`), primary artifact or PR walkthrough on PR reviews, supporting \`prose\`/\`comparison\`/\`flow\`/\`bars\`/\`list\`/\`rows\`/\`findings\`, passing \`checks\`, minor \`caveat\` (\`tone: "info"\`), \`review\`, \`decisions\`, \`discussion\`, \`links\`):
@@ -152,7 +152,7 @@ Prioritize modules in this order so the reader sees what matters first and can d
    - Identify the turn's primary artifact or decision surface (the thing the reader came back to read, inspect, judge, or approve) and put it first, right after any \`slack\` or \`pull_request\` trigger or a single urgent \`caveat\` (\`tone: "warning"\`) that must be weighed before acting.
    - Drafted outbound text awaiting approval (Slack reply/DM, email, PR review comment, Linear/issue update, announcement): ALWAYS emit verbatim in \`excerpt\` (\`format: "quote"\`) at the top with a clear target-naming \`label\` (e.g., "Draft Slack reply to Alex"). Do not wrap paragraphs in outer quotation marks or "Draft:" prefixes so Copy produces clean send-ready text. When the response offers distinct alternatives (e.g., Accept vs. Decline), emit one separate \`excerpt\` (\`format: "quote"\`) per draft so each is individually scannable and copyable.
    - PR reviews: do NOT jump straight to \`findings\` when the turn reviews a pull request and \`response\` or \`linkedPullRequests\` describes what the PR actually changes (files, components, mechanisms, or scope boundaries). Right before \`findings\` (after any turn-1 \`slack\`/\`pull_request\` card, urgent \`caveat\`, or drafted outbound reply \`excerpt\`), emit a concise, scannable walkthrough module (\`rows\` grouped by area/component such as "Schema", "Migration", "Query", "Scope", or \`list\` walking through the changes in logical order, titled e.g. "What the PR changes" or "PR walkthrough"). Walk the reader through what the PR modifies, how the pieces fit together, and what stays unchanged so they understand the PR itself before evaluating blockers, risks, or questions. Keep findings and CI failures out of the walkthrough (those belong in \`findings\` and \`checks\`), ground every item strictly in \`response\` and \`linkedPullRequests\` (even when \`pullRequestTriggerIncluded: true\`, summarize what the code changes in plain English without copying the raw PR description verbatim), and omit a separate walkthrough module only when neither \`response\` nor \`linkedPullRequests\` gives concrete change details beyond a single-sentence summary already in \`lead\`.
-   - Proposed diff, code snippet, SQL, config, or error stack that is the direct subject of review: put it up front in \`excerpt\` (\`format: "diff"\` or \`"code"\`) with inline \`annotations\` where helpful.
+   - Proposed script, diff, code snippet, SQL, config, or error stack that is the direct subject of review: put it up front in \`excerpt\` (\`format: "code"\` or \`"diff"\`) with inline \`annotations\` where helpful. When \`codeBlocks\` lists that fenced block from \`response\`, reference it by ID via \`codeRef\` (with \`code: ""\` and \`collapsed: false\`) instead of re-typing it—Workstreams hydrates the exact verbatim code automatically and auto-peeks long blocks (~9 lines + fade + "Show all N lines") so you never need to drop or truncate a primary script. Pair a long script with a concise walkthrough module explaining what its sections do.
    - Decision matrix, option trade-offs, or benchmark: put \`comparison\` first.
    - Visual verification output (screenshots, diagrams): put \`images\` up front.
    - Blocking bugs or failing checks that block action: put blocking \`findings\` or failing \`checks\` at the top (immediately after the PR walkthrough on PR reviews) so the blocker is unmistakable. When a turn has both blocking issues and a drafted outbound reply explaining them, place the drafted reply and blocking findings together at the top (never bury the draft under secondary notes or passing checks).
@@ -190,19 +190,19 @@ Inline formatting in text fields:
 - Write @thread:<id> in plain text (drawn as a clickable thread chip) and 7+ lowercase hex commit hashes in plain text (drawn as shortened commit links).
 - Write every GitHub pull request reference using the canonical link \`[owner/repo#number](https://github.com/owner/repo/pull/number)\` (using each PR's exact \`ref\` and \`url\` from \`linkedPullRequests\` or \`response\`, drawn as a clickable PR chip). Never write bare \`PR #123\`, \`PR 123\`, \`#123\`, \`repo#123\`, bare PR URLs, or a redundant "PR" immediately before the link.
 
-Module reference (compose 1–${ENHANCED_RESPONSE_LIMITS.modules} modules matching what actually happened; total JSON <= ${ENHANCED_RESPONSE_LIMITS.chars.toLocaleString("en-US")} chars):
-- \`excerpt\`: verbatim artifact or snippet rendered with a Copy button (\`label\` <= ${ENHANCED_RESPONSE_TARGETS.excerptLabel}, optional \`source\`, \`collapsed\`: pass \`false\` to keep primary artifacts open—drafted outbound quotes, proposed diffs awaiting approval, error stacks—and \`true\` for secondary or reference diffs and code snippets that support a summary without needing to expand by default):
-  - \`format: "quote"\`: drafted Slack reply/DM, email, PR review comment, Linear/issue update, or verbatim policy/doc quote rendered in proportional prose (1–${ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraphs} \`paragraphs\`, <= ${ENHANCED_RESPONSE_LIMITS.excerptQuoteParagraph.toLocaleString("en-US")} chars each). Keep paragraphs clean, verbatim, and unquoted for direct copy/send, splitting at natural paragraph breaks.
-  - \`format: "code"\`: syntax-highlighted code, SQL, config, CLI output, or error stack (\`code\` <= ${ENHANCED_RESPONSE_TARGETS.excerptCode}, optional \`language\` such as "ts", "tsx", "sql", "json", "sh", optional 1-based \`startLine\`, and up to ${ENHANCED_RESPONSE_LIMITS.excerptAnnotations} inline \`annotations\` calling out specific line numbers with \`tone\` "info"|"warning"|"bug"|"win").
-  - \`format: "diff"\`: exact compact diff using either a unified patch in \`code\` or short \`before\`/\`after\` strings, with optional \`language\`, \`startLine\`, and inline \`annotations\`.
+Module reference (compose focused modules matching what actually happened; prioritize landing-surface scannability and progressive disclosure over arbitrary length cuts):
+- \`excerpt\`: verbatim artifact or snippet rendered with a Copy button (\`label\` <= ${ENHANCED_RESPONSE_TARGETS.excerptLabel}, optional \`source\`, \`collapsed\`: pass \`false\` for primary artifacts—drafted outbound quotes, proposed scripts/diffs awaiting review, error stacks—since long open code auto-peeks at ~9 lines with a "Show all N lines" toggle; pass \`true\` for secondary or background reference diffs and code snippets that belong in a closed single-row disclosure):
+  - \`format: "quote"\`: drafted Slack reply/DM, email, PR review comment, Linear/issue update, or verbatim policy/doc quote rendered in proportional prose (\`paragraphs\`, splitting at natural paragraph breaks). Preserve the full verbatim draft without truncating paragraphs; keep them clean and unquoted for direct copy/send.
+  - \`format: "code"\`: syntax-highlighted code, SQL, config, CLI output, or error stack. Whenever the code appears as a fenced block in \`codeBlocks\`, pass \`codeRef: "code_1"\` (and \`code: ""\`) so Workstreams hydrates the full verbatim block deterministically at zero extra token cost; pass \`startLine\`/\`endLine\` only when intentionally extracting a sub-range (use \`0\` for both to include the whole block). Use inline \`code\` only for short snippets not present as a single fenced block. Optional \`language\` (auto-filled from \`codeRef\` when omitted) and up to ${ENHANCED_RESPONSE_LIMITS.excerptAnnotations} inline \`annotations\` calling out specific line numbers with \`tone\` "info"|"warning"|"bug"|"win".
+  - \`format: "diff"\`: exact diff using \`codeRef\` (for a fenced diff block in \`codeBlocks\`), a unified patch in \`code\`, or short \`before\`/\`after\` strings, with optional \`language\`, \`startLine\`/\`endLine\`, and inline \`annotations\`.
 - \`caveat\`: risk or boundary kept visible on the surface (\`tone\`: "warning"|"info", optional \`title\`, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.caveatText}; at most ${ENHANCED_RESPONSE_LIMITS.caveats}):
   - "warning" (prominent amber alert): ONLY for major, urgent risks that could cause a costly mistake if missed before acting (active breakage, data loss, security or production hazard, hard blocker, or conflicting state). Never use "warning" for minor caveats, local-only prototype boundaries, unverified estimates, future deployment checks, or unchanged-existing-state notes.
   - "info" (quiet inline note): minor caveats, scope boundaries, local-only or untested environment limits, unverified assumptions, or future follow-up notes worth keeping visible without warning chrome; place after primary and supporting modules.
 - \`comparison\`: compact full-width benchmark or options table (2–${ENHANCED_RESPONSE_LIMITS.comparisonColumns} columns, 1–${ENHANCED_RESPONSE_LIMITS.comparisonRows} rows, <= ${ENHANCED_RESPONSE_TARGETS.comparisonCell} chars/cell). Mark at most one row \`recommended: true\`. Leave \`title\` "" when \`lead\` already introduces the table. Optional \`note\` (<= ${ENHANCED_RESPONSE_TARGETS.comparisonNote}) states decision boundaries or measurement scope. Write cells in plain English (move raw internal flags, formulas, and symbols to collapsed \`discussion.items\`), and frame the table with a short plain-English explanation in \`lead\` or a preceding \`prose\` module whenever its axes or rules are not self-evident.
 - \`images\`: inline verification screenshot or diagram thumbnail strip for real PNG, JPEG, WebP, or GIF file paths explicitly present in \`response\` (1–${ENHANCED_RESPONSE_LIMITS.images} items; short plain \`caption\` <= ${ENHANCED_RESPONSE_TARGETS.imageCaption} chars such as "Dark desktop", "Light desktop", or "Mobile 375px"; optional \`alt\` <= ${ENHANCED_RESPONSE_TARGETS.imageAlt} chars). Prefer \`images\` over \`links\` for screenshots and diagrams.
-- \`prose\`: open structured prose section aligned to the enhanced response's reading measure (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.proseTitle} chars hanging in the left margin; 1–${ENHANCED_RESPONSE_TARGETS.proseBlocks} \`blocks\`, each either \`type: "paragraph"\` with \`text\` <= ${ENHANCED_RESPONSE_TARGETS.proseParagraph} chars or \`type: "list"\` with \`ordered\` + 1–${ENHANCED_RESPONSE_LIMITS.proseListItems} \`items\`). Ideal for proposals, recommendations, design explanations, rationale, trade-off analysis, and multi-sentence Q&A answers. Keep paragraphs concise (2–4 sentences each) and use separate \`prose\` modules for distinct topics rather than shoehorning narrative prose into \`rows\`. On design proposals, write each \`prose\` \`title\` as a plain, direct declarative statement (for example, "Opening a review once hides it" or "Reserved slots protect waiting work"); never use bare noun labels, clever metaphors, or invented adjectives (such as "glanced").
+- \`prose\`: open structured prose section aligned to the enhanced response's reading measure (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.proseTitle} chars hanging in the left margin—aim for 2–6 words so it wraps cleanly; \`blocks\`, each either \`type: "paragraph"\` or \`type: "list"\` with \`ordered\` + \`items\`). Ideal for proposals, recommendations, design explanations, rationale, trade-off analysis, and multi-sentence Q&A answers. Keep each paragraph focused (roughly 2–4 sentences) and split distinct topics into separate \`prose\` modules rather than dropping specifics to stay short or shoehorning narrative prose into \`rows\`. Do not wrap a standalone bullet list with no framing paragraphs in \`prose\`—use \`list\` or \`rows\` instead. On design proposals, write each \`prose\` \`title\` as a plain, direct declarative statement (for example, "Opening a review once hides it" or "Reserved slots protect waiting work"); never use bare noun labels, clever metaphors, or invented adjectives (such as "glanced").
 - \`rows\`: compact two-column key/value list with aligned 1–3 word gutter labels (1–${ENHANCED_RESPONSE_LIMITS.rowItems} items; optional \`title\`, \`label\` <= ${ENHANCED_RESPONSE_TARGETS.rowLabel}, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.rowText}, optional brief muted \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.rowDetail}). Use ONLY for genuinely short, fact-like key/value items (owners/contacts, config/metadata, watcher/routing counts, concise status facts, brief per-area summaries). Never use \`rows\` as a catch-all table for narrative paragraphs, proposals, or multi-sentence explanations (\`prose\` fits those).
-- \`list\`: clean neutral bulleted (\`ordered: false\`) or numbered (\`ordered: true\`) list with no status badges or disclosure chevrons (1–${ENHANCED_RESPONSE_LIMITS.listItems} items; optional \`title\`, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.listItemText}, optional muted \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.listItemDetail}). Ideal for "What changed" / "Shipped" summaries, ordered sequences or walkthroughs, ranked priorities, and neutral takeaways; use muted \`detail\` for concrete specifics, lists, identifiers, or clickable file links that back up the main line. Do not prefix ordered items with numbers.
+- \`list\`: clean neutral bulleted (\`ordered: false\`) or numbered (\`ordered: true\`) list with no status badges or disclosure chevrons (optional \`title\`, concise main \`text\`, optional muted \`detail\`). Ideal for "What changed" / "Shipped" summaries, ordered sequences or walkthroughs, ranked priorities, and neutral takeaways; keep \`text\` scannable and put concrete specifics, lists, identifiers, conditions, or clickable file links in muted \`detail\`. Use \`ordered: true\` only for genuine sequential steps or ranked order (use \`ordered: false\` for parallel branches or handlers). Do not prefix ordered items with numbers.
 - \`findings\`: one self-contained findings module for audits, code reviews, and diagnostics, using \`sections\` (1–${ENHANCED_RESPONSE_LIMITS.findingSections}), optional \`distributionHigh\`/\`distributionMedium\`/\`distributionLow\` counts (emit only when findings span at least two non-zero severities; pass -1 for single-finding or single-severity lists to omit the 3px proportional severity hairline), and optional \`appendices\` (1–${ENHANCED_RESPONSE_LIMITS.findingAppendices} quiet bottom disclosures such as Low findings, Disproved, or Method and limits):
   - Each section takes optional \`title\`, optional \`severity\` (""|"high"|"medium"|"low"), \`ordered\` (true for numbered uniform suggestions such as a PR review), and EITHER flat \`items\` (1–${ENHANCED_RESPONSE_LIMITS.findingItems}) OR collapsible \`groups\` (1–${ENHANCED_RESPONSE_LIMITS.findingGroups}, each with \`title\`, crisp 1-line theme \`summary\` <= ${ENHANCED_RESPONSE_TARGETS.findingGroupSummary} chars, \`collapsed\` true by default, and \`items\`). Keep total findings <= ${ENHANCED_RESPONSE_LIMITS.findingItemsTotal}.
   - Each finding item:
@@ -212,18 +212,18 @@ Module reference (compose 1–${ENHANCED_RESPONSE_LIMITS.modules} modules matchi
     - \`label\`: optional crisp 1–2 word label (<= ${ENHANCED_RESPONSE_TARGETS.findingLabel} chars, e.g., "Blocker", "Trade-off", "Decision", "Test gap") when findings have mixed kinds. Keep every item sharing a custom \`label\` in one color group, and pass "" on uniform suggestion lists so the UI omits repeated labels automatically.
     - \`summary\`: concise consequence-first claim (<= ${ENHANCED_RESPONSE_TARGETS.findingSummary} chars), plain English, zero code spans and zero file paths.
     - \`glance\`: 1-line plain-English fix gist or impact stacked under \`summary\` (<= ${ENHANCED_RESPONSE_TARGETS.findingGlance} chars; hidden once the row expands).
-    - \`detail\`: concise 1–2 sentence core explanation shown inside the expanded sheet ("What happens", "Options", or "What's missing"; <= ${ENHANCED_RESPONSE_TARGETS.findingDetail} chars; technical identifiers and inline links belong here). Keep \`detail\` focused on the primary mechanism or finding; never pack multiple topics, lists of affected paths/surfaces, step-by-step traces, or related tickets into one long paragraph.
+    - \`detail\`: focused 1–2 sentence core explanation shown inside the expanded sheet ("What happens", "Options", or "What's missing"; technical identifiers and inline links belong here). Keep \`detail\` focused on the primary mechanism and move supporting traces, affected-path lists, related tickets, or code into \`blocks\` rather than cramming them into one paragraph—or clipping real detail.
     - \`blocks\`: up to ${ENHANCED_RESPONSE_LIMITS.findingBlocks} composable structured blocks inside the expanded sheet so expanded findings stay scannable rather than turning into a wall of text (pass \`[]\` when a single short 1–2 sentence \`detail\` paragraph already covers the whole finding cleanly):
       - \`type: "list"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Where sandboxes remain", "Affected paths", "Trace"), \`ordered\` (true for step-by-step causal traces, false for bullets), and \`items\` (\`text\` + optional muted \`detail\`). Use whenever the finding enumerates 2+ affected surfaces, conditions, steps, or points.
       - \`type: "rows"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Nearest tickets", "Coverage", "Scope") and compact key/value \`items\` (\`label\` + \`text\` + optional muted \`detail\`). Ideal for comparing related tickets, owners, configs, or surface-by-surface behavior inside a finding.
-      - \`type: "paragraph"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Why tests missed it", "Trade-off") and short \`text\` (<= ${ENHANCED_RESPONSE_TARGETS.findingDetail} chars) for a second distinct prose point.
-      - \`type: "excerpt"\`: syntax-highlighted code or before/after diff with optional inline \`annotations\`.
-    - \`action\`: concrete remedy, question, or test shown inside the expanded sheet ("Proposed fix", "Question", or "Proposed test"; <= ${ENHANCED_RESPONSE_TARGETS.findingAction} chars).
+      - \`type: "paragraph"\`: optional concise \`title\` (<= ${ENHANCED_RESPONSE_TARGETS.findingBlockTitle} chars, e.g., "Why tests missed it", "Trade-off") and focused \`text\` for a second distinct prose point.
+      - \`type: "excerpt"\`: syntax-highlighted code (supports \`codeRef\`) or before/after diff with optional inline \`annotations\`.
+    - \`action\`: concrete remedy, question, or test shown inside the expanded sheet ("Proposed fix", "Question", or "Proposed test").
     - \`sources\`: clickable file+line/endLine or URL links shown ONLY inside the expanded sheet (up to ${ENHANCED_RESPONSE_LIMITS.findingSources}; never duplicate file paths on collapsed rows).
     - \`verificationFlag\` / \`verificationNote\` / \`verificationSummary\` / \`verificationProof\`: exception-only trust signals (e.g. flag "Static proof", "Disputed", or "Rated High by finder", plus optional provenance summary and collapsed proof). Leave empty when nothing deviates from standard confirmation.
 - \`checks\`: ONLY verification commands actually executed during the turn (\`scope: "local"\`) or live CI checks on a PR the user is actively reviewing, approving, or shipping (\`scope: "CI"\`), 1–${ENHANCED_RESPONSE_LIMITS.checks} items. NEVER list "files I read", "code inspection", "manual review", or historical checks on an already-approved or already-merged PR cited only as background. Use short human names (never a full shell command), set \`passed\`/\`failed\`/\`skipped\` ONLY when numeric test counts were reported (otherwise -1), short \`detail\` (<= ${ENHANCED_RESPONSE_TARGETS.checkDetail}), and leave \`title\` "" so the folded summary derives from results.
 - \`review\`: numbered review steps on completed turns with review steps (leave \`title\` "" for "Review") or unblock steps on \`blocked\` turns (\`title\`: "To unblock"), 1–${ENHANCED_RESPONSE_LIMITS.reviewItems} items, <= ${ENHANCED_RESPONSE_TARGETS.reviewItemText} chars each. Do not prefix items with numbers; the list is numbered automatically.
-- \`discussion\`: collapsed-by-default disclosure holding secondary nuance, edge cases, verification scope, or technical implementation details (thresholds, formulas, stored fields, config keys, debug paths) that back up open \`prose\` or \`comparison\` sections without cluttering the landing surface. Takes optional \`title\` and 1–${ENHANCED_RESPONSE_TARGETS.discussionParagraphs} calm plain-English \`paragraphs\` (<= ${ENHANCED_RESPONSE_TARGETS.discussionParagraph} chars each), 1–${ENHANCED_RESPONSE_LIMITS.discussionItems} structured key/value \`items\` (\`label\` <= ${ENHANCED_RESPONSE_TARGETS.rowLabel}, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.rowText}, optional \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.rowDetail}), or both (pass \`[]\` for whichever is unused). Put primary explanations in open \`prose\`, not \`discussion\`.
+- \`discussion\`: collapsed-by-default disclosure holding secondary nuance, edge cases, verification scope, or technical implementation details (thresholds, formulas, stored fields, config keys, debug paths) that back up open \`prose\` or \`comparison\` sections without cluttering the landing surface. Takes optional \`title\`, calm plain-English \`paragraphs\`, structured key/value \`items\` (\`label\` <= ${ENHANCED_RESPONSE_TARGETS.rowLabel}, \`text\` <= ${ENHANCED_RESPONSE_TARGETS.rowText}, optional muted \`detail\`), or both (pass \`[]\` for whichever is unused). Because \`discussion\` starts collapsed, preserve full supporting detail here rather than trimming it away; put primary explanations in open \`prose\`, not \`discussion\`.
 - \`decisions\`: interactive option picker that drafts the user's selected choices into BB's follow-up composer without sending (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.decisionTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.decisionIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.decisionItems} \`items\`, each with a concise \`prompt\` <= ${ENHANCED_RESPONSE_TARGETS.decisionPrompt} chars and 2–${ENHANCED_RESPONSE_LIMITS.decisionOptions} \`options\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.decisionOptionLabel} chars, optional \`description\` <= ${ENHANCED_RESPONSE_TARGETS.decisionOptionDescription} chars, \`recommended: true\` on at most one option per item, and \`replyText\` <= ${ENHANCED_RESPONSE_TARGETS.decisionReplyText} chars written as a clear, self-contained follow-up sentence). Emit \`decisions\` ONLY when \`interactiveForm\` is absent AND \`response\` explicitly closes with 1–3 concrete option-based choices for the user (such as design knobs, trade-off picks, or rollout defaults on a finished proposal). Never duplicate an active \`interactiveForm\` (\`AskUserQuestion\`, PR approval, or PR review), never invent unasked choices, and never turn routine Composer Crown follow-up buttons into \`decisions\`.
 - \`flow\`: declarative 1–${ENHANCED_RESPONSE_LIMITS.flowLanes} lane state, request, or lifecycle diagram rendered as a responsive SVG (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.flowTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.flowIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.flowLanes} \`lanes\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.flowLaneLabel} chars, \`tone\` ""|"neutral"|"accent"|"attention"|"complete"|"failed", 2–${ENHANCED_RESPONSE_LIMITS.flowSteps} short sequential \`steps\` <= ${ENHANCED_RESPONSE_TARGETS.flowStepLabel} chars each, and optional 0–${ENHANCED_RESPONSE_LIMITS.flowExits} branching \`exits\` from the final step with \`label\` <= ${ENHANCED_RESPONSE_TARGETS.flowExitLabel} chars and optional \`detail\` <= ${ENHANCED_RESPONSE_TARGETS.flowExitDetail} chars). Use ONLY when the response contrasts two lifecycle paths (such as normal vs. protected threads, cache hit vs. miss) or traces a clear multi-step state machine with branching exits; use \`list\` (\`ordered: true\`) for simple linear steps.
 - \`bars\`: declarative part-of-a-whole strips rendered as discrete slot cells for small integer pools (<= 6 total) or proportional segmented bars with legend for budgets, traces, rollouts, and quotas (optional concise \`title\` <= ${ENHANCED_RESPONSE_TARGETS.barsTitle} chars hanging in the left margin, optional \`intro\` <= ${ENHANCED_RESPONSE_TARGETS.barsIntro} chars, 1–${ENHANCED_RESPONSE_LIMITS.barsItems} \`items\`: \`label\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemLabel} chars, optional right-aligned \`summary\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemSummary} chars, optional \`caption\` <= ${ENHANCED_RESPONSE_TARGETS.barsItemCaption} chars, and 2–${ENHANCED_RESPONSE_LIMITS.barsSegments} \`segments\` with \`label\` <= ${ENHANCED_RESPONSE_TARGETS.barsSegmentLabel} chars, positive \`count\`, and \`tone\` ""|"neutral"|"accent"|"attention"|"complete"|"failed"). Use ONLY for quantities that sum to a real pool, budget, duration, or population (slot caps, token usage, latency phases, rollout counts, spend splits); use \`comparison\` for option matrices, \`rows\` for unrelated numbers, and \`findings.distribution\` for audit severity counts.
@@ -239,7 +239,7 @@ A step-by-step plan proposed for user approval before any work starts takes \`ki
 - Workstreams draws an Approve button that sends "Approved."; do not repeat the approval prompt.
 - \`replies\` are up to ${DOCUMENT_LIMITS.replies} short plain-text replies the user might send instead of approving (no Markdown), or [].
 
-Schema conventions: use "" to omit optional strings, 0 to omit line/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt or pull_request starts expanded, and [] to omit optional arrays.`;
+Schema conventions: use "" to omit optional strings (including \`codeRef\` when providing inline \`code\`, or \`code\` when using \`codeRef\`), 0 to omit line/startLine/endLine, -1 for unreported check counts, false when a comparison row is not recommended or an excerpt or pull_request starts expanded, and [] to omit optional arrays.`;
 
 const ENHANCED_RESPONSE_MODULE_VARIANTS = [
   {
@@ -593,7 +593,9 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       "format",
       "label",
       "language",
+      "codeRef",
       "startLine",
+      "endLine",
       "code",
       "before",
       "after",
@@ -611,7 +613,9 @@ const ENHANCED_RESPONSE_MODULE_VARIANTS = [
       format: { type: "string", enum: ["code", "diff", "quote"] },
       label: { type: "string" },
       language: { type: "string" },
+      codeRef: { type: "string" },
       startLine: { type: "integer" },
+      endLine: { type: "integer" },
       code: { type: "string" },
       before: { type: "string" },
       after: { type: "string" },
@@ -904,7 +908,9 @@ const FINDING_BLOCK_VARIANTS = [
       "format",
       "label",
       "language",
+      "codeRef",
       "startLine",
+      "endLine",
       "code",
       "before",
       "after",
@@ -922,7 +928,9 @@ const FINDING_BLOCK_VARIANTS = [
       format: { type: "string", enum: ["code", "diff", "quote"] },
       label: { type: "string" },
       language: { type: "string" },
+      codeRef: { type: "string" },
       startLine: { type: "integer" },
+      endLine: { type: "integer" },
       code: { type: "string" },
       before: { type: "string" },
       after: { type: "string" },
@@ -1389,9 +1397,15 @@ function normalizeFindingLocation(
   return null;
 }
 
+type CodeRefContext = {
+  byId: ReadonlyMap<string, ResponseCodeBlock>;
+  errors: string[];
+};
+
 function normalizeExcerptRaw(
   m: Record<string, unknown>,
   parse: (s: string) => RichText,
+  codeRefs?: CodeRefContext,
 ): ExcerptEnhancedResponseModule {
   const format =
     m.format === "diff" || m.format === "quote" ? m.format : "code";
@@ -1451,8 +1465,10 @@ function normalizeExcerptRaw(
     };
   }
 
-  const language = optString(m.language);
-  const startLine = optLine(m.startLine);
+  let language = optString(m.language);
+  let startLine = optLine(m.startLine);
+  const endLine = optLine(m.endLine);
+  const codeRef = optString(m.codeRef);
   const rawAnnotations = Array.isArray(m.annotations)
     ? m.annotations
         .filter(
@@ -1461,7 +1477,7 @@ function normalizeExcerptRaw(
         )
         .map((entry) => {
           const line = optLine(entry.line);
-          const endLine = optLine(entry.endLine);
+          const annEndLine = optLine(entry.endLine);
           const text = optString(entry.text);
           if (line === undefined || !text) return null;
           const tone: ExcerptAnnotationTone | undefined =
@@ -1473,7 +1489,9 @@ function normalizeExcerptRaw(
               : undefined;
           return {
             line,
-            ...(endLine !== undefined && endLine > line ? { endLine } : {}),
+            ...(annEndLine !== undefined && annEndLine > line
+              ? { endLine: annEndLine }
+              : {}),
             ...(tone ? { tone } : {}),
             text: parse(text),
           };
@@ -1481,8 +1499,34 @@ function normalizeExcerptRaw(
         .filter((entry) => entry !== null)
     : [];
   const annotations = rawAnnotations.length > 0 ? rawAnnotations : undefined;
-  const rawCode =
+  let rawCode =
     typeof m.code === "string" && m.code.trim() !== "" ? m.code : undefined;
+
+  if (codeRef) {
+    const referenced = codeRefs?.byId.get(codeRef);
+    if (referenced) {
+      const sliced = sliceResponseCodeBlock(referenced, startLine, endLine);
+      if (sliced.ok) {
+        rawCode = sliced.code;
+        startLine = sliced.startLine;
+        if (
+          !language &&
+          referenced.language &&
+          !(format === "diff" && referenced.language.toLowerCase() === "diff")
+        ) {
+          language = referenced.language;
+        }
+      } else {
+        codeRefs?.errors.push(sliced.error);
+      }
+    } else if (rawCode === undefined) {
+      const available =
+        codeRefs && codeRefs.byId.size > 0
+          ? ` Available codeBlocks: ${[...codeRefs.byId.keys()].join(", ")}.`
+          : " No fenced codeBlocks were present in the response; provide inline code instead.";
+      codeRefs?.errors.push(`Unknown codeRef "${codeRef}".${available}`);
+    }
+  }
 
   if (format === "diff") {
     const before = typeof m.before === "string" ? m.before : "";
@@ -1511,7 +1555,11 @@ function normalizeExcerptRaw(
     label,
     ...(language ? { language } : {}),
     ...(startLine !== undefined ? { startLine } : {}),
-    ...(typeof m.code === "string" ? { code: m.code } : {}),
+    ...(rawCode !== undefined
+      ? { code: rawCode }
+      : typeof m.code === "string"
+        ? { code: m.code }
+        : {}),
     ...(annotations ? { annotations } : {}),
     ...(source ? { source } : {}),
     ...(collapsed ? { collapsed } : {}),
@@ -1522,6 +1570,7 @@ function normalizeEnhancedResponseModule(
   raw: unknown,
   recapLocations?: ReadonlySet<string>,
   knownPullRequests?: readonly PullRequestReference[],
+  codeRefs?: CodeRefContext,
 ): EnhancedResponseModule | unknown | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   const m = raw as Record<string, unknown>;
@@ -1687,7 +1736,8 @@ function normalizeEnhancedResponseModule(
         )
           return rawBlock;
         const b = rawBlock as Record<string, unknown>;
-        if (b.type === "excerpt") return normalizeExcerptRaw(b, parse);
+        if (b.type === "excerpt")
+          return normalizeExcerptRaw(b, parse, codeRefs);
         if (b.type === "paragraph") {
           const text = optString(b.text);
           const title = optString(b.title);
@@ -2249,7 +2299,7 @@ function normalizeEnhancedResponseModule(
       };
     }
     case "excerpt":
-      return normalizeExcerptRaw(m, parse);
+      return normalizeExcerptRaw(m, parse, codeRefs);
     case "caveat": {
       const title = optString(m.title);
       return {
@@ -2609,7 +2659,10 @@ export function normalizePresentationOutput(
   raw: unknown,
   recap?: PresentationRecap | null,
   knownPullRequests?: readonly PullRequestReference[],
-  options?: { stripDecisions?: boolean },
+  options?: {
+    stripDecisions?: boolean;
+    codeBlocks?: readonly ResponseCodeBlock[];
+  },
 ): NormalizedPresentation {
   if (raw === null) return { kind: "none" };
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
@@ -2648,12 +2701,19 @@ export function normalizePresentationOutput(
         }
       }
     }
+    const codeRefs: CodeRefContext = {
+      byId: new Map(
+        (options?.codeBlocks ?? []).map((block) => [block.id, block]),
+      ),
+      errors: [],
+    };
     const modules = b.modules
       .map((mod) =>
         normalizeEnhancedResponseModule(
           mod,
           excludedLinkLocations.size > 0 ? excludedLinkLocations : undefined,
           prs,
+          codeRefs,
         ),
       )
       .filter((mod): mod is EnhancedResponseModule => mod !== null)
@@ -2666,6 +2726,12 @@ export function normalizePresentationOutput(
             (mod as { type?: unknown }).type === "decisions"
           ),
       );
+    if (codeRefs.errors.length > 0) {
+      return {
+        kind: "invalid",
+        reason: codeRefs.errors.join(" "),
+      };
+    }
     if (modules.length === 0) return { kind: "none" };
     // Preserve review/unblock steps when the Composer Crown replaces full RecapCard.
     const hasReviewModule = modules.some(
@@ -2834,6 +2900,7 @@ export function normalizePresentationOutput(
  */
 export function presentationRequest(input: {
   response: string;
+  codeBlocks?: readonly ResponseCodeBlock[];
   title: string;
   goal?: string | null;
   digest?: string | null;
@@ -2849,6 +2916,8 @@ export function presentationRequest(input: {
   interactiveForm?: PresentationInteractiveForm | null;
   recap?: PresentationRecap | null;
 }): string {
+  const codeBlocks =
+    input.codeBlocks ?? extractResponseCodeBlocks(input.response);
   return `The finished turn as JSON data:\n${JSON.stringify(
     {
       threadTitle: input.title || null,
@@ -2875,6 +2944,9 @@ export function presentationRequest(input: {
         : {}),
       ...(input.userPrompt ? { userPrompt: input.userPrompt } : {}),
       recap: input.recap ?? null,
+      ...(codeBlocks.length > 0
+        ? { codeBlocks: formatCodeBlockManifest(codeBlocks) }
+        : {}),
       response: input.response,
     },
     null,

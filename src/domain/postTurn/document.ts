@@ -14,6 +14,7 @@
 import { z } from "zod";
 import { computeLineDiff } from "../prDiff.ts";
 import { RECAP_STATES } from "../recap.ts";
+import { extractResponseCodeBlocks } from "./codeBlocks.ts";
 
 export const DOCUMENT_VERSION = 1;
 export const ENHANCED_RESPONSE_VERSION = 2;
@@ -67,15 +68,18 @@ export const DOCUMENT_LIMITS = {
 /**
  * Hard bounds for an enhanced response (`version: 2`, `kind: "brief"`).
  *
- * Text caps stay generously above the prompt's editorial targets so routine
- * LLM character-count overshoot, verbatim quote drafts, and dense collapsed
- * details validate cleanly instead of failing composition.
+ * Surface geometry fields (headlines, labels, gutter titles, collapsed finding
+ * rows, table cells, diagram labels) stay tight to protect scannability.
+ * Progressively disclosed and verbatim payload fields (code/diff/quote
+ * excerpts, expanded finding sheets, discussion, and multi-paragraph prose)
+ * carry generous safety ceilings so the model never drops or truncates content
+ * just to satisfy a character budget.
  */
 export const ENHANCED_RESPONSE_LIMITS = {
-  /** Serialized JSON size, in characters. */
-  chars: 64_000,
+  /** Serialized JSON size safety ceiling, in characters. */
+  chars: 200_000,
   /** Composable modules per brief. */
-  modules: 8,
+  modules: 12,
   /** Optional short plain-English result label above the headline. */
   verdictLabel: 32,
   /** Declarative headline at the top of the brief. */
@@ -89,13 +93,13 @@ export const ENHANCED_RESPONSE_LIMITS = {
   rowLabel: 80,
   rowText: 700,
   rowDetail: 1_500,
-  listItems: 12,
-  listItemText: 700,
-  listItemDetail: 1_500,
+  listItems: 24,
+  listItemText: 1_200,
+  listItemDetail: 3_000,
   proseTitle: 120,
-  proseBlocks: 12,
-  proseParagraph: 1_800,
-  proseListItems: 12,
+  proseBlocks: 24,
+  proseParagraph: 4_000,
+  proseListItems: 24,
   findingSections: 6,
   findingGroups: 12,
   findingItems: 24,
@@ -104,20 +108,20 @@ export const ENHANCED_RESPONSE_LIMITS = {
   findingLabel: 48,
   findingSummary: 400,
   findingGlance: 600,
-  findingDetail: 2_000,
-  findingAction: 700,
-  findingSources: 6,
-  findingBlocks: 5,
+  findingDetail: 4_000,
+  findingAction: 1_600,
+  findingSources: 12,
+  findingBlocks: 10,
   findingBlockTitle: 120,
   findingFlag: 64,
-  findingFlagNote: 700,
+  findingFlagNote: 1_600,
   findingVerificationSummary: 320,
-  findingProof: 4_000,
+  findingProof: 10_000,
   findingGroupSummary: 500,
   findingAppendices: 4,
   findingAppendixLabel: 96,
   findingAppendixItems: 100,
-  findingAppendixParagraphs: 6,
+  findingAppendixParagraphs: 16,
   checks: 20,
   checkDetail: 600,
   comparisonColumns: 5,
@@ -125,19 +129,19 @@ export const ENHANCED_RESPONSE_LIMITS = {
   comparisonCell: 500,
   comparisonNote: 1_000,
   excerptLabel: 160,
-  excerptCode: 8_000,
+  excerptCode: 60_000,
   excerptLanguage: 32,
-  excerptAnnotations: 6,
-  excerptAnnotationText: 500,
-  excerptQuoteParagraphs: 20,
-  excerptQuoteParagraph: 3_000,
+  excerptAnnotations: 10,
+  excerptAnnotationText: 800,
+  excerptQuoteParagraphs: 60,
+  excerptQuoteParagraph: 8_000,
   caveatText: 1_200,
   caveats: 2,
   reviewItems: 6,
   reviewItemText: 600,
-  discussionParagraphs: 8,
-  discussionParagraph: 1_800,
-  discussionItems: 12,
+  discussionParagraphs: 20,
+  discussionParagraph: 4_000,
+  discussionItems: 24,
   decisionTitle: 120,
   decisionIntro: 500,
   decisionItems: 3,
@@ -3260,20 +3264,105 @@ function enhancedResponseItemCount(document: EnhancedResponseDocument): number {
   return count;
 }
 
+function collectCodeExcerpts(
+  document: EnhancedResponseDocument,
+): ExcerptEnhancedResponseModule[] {
+  const out: ExcerptEnhancedResponseModule[] = [];
+  for (const mod of document.modules) {
+    if (mod.type === "excerpt" && (mod.format ?? "code") !== "quote") {
+      out.push(mod);
+    } else if (mod.type === "findings") {
+      for (const item of allFindingItems(mod)) {
+        for (const block of item.blocks ?? []) {
+          if (
+            block.type === "excerpt" &&
+            (block.format ?? "code") !== "quote"
+          ) {
+            out.push(block);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function excerptRawCodeText(excerpt: ExcerptEnhancedResponseModule): string {
+  const parts: string[] = [];
+  if (excerpt.code) parts.push(excerpt.code);
+  if (excerpt.before) parts.push(excerpt.before);
+  if (excerpt.after) parts.push(excerpt.after);
+  return parts.join("\n").replace(/\r\n/g, "\n");
+}
+
+function isCodeBlockCovered(
+  blockCode: string,
+  excerptTexts: readonly string[],
+  totalExcerptChars: number,
+): boolean {
+  const trimmedBlock = blockCode.trim();
+  if (!trimmedBlock) return true;
+  if (excerptTexts.some((text) => text.includes(trimmedBlock))) return true;
+  if (totalExcerptChars < Math.min(blockCode.length * 0.4, 1_500)) {
+    return false;
+  }
+
+  const lines = blockCode
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return true;
+  const substantive = lines.filter((line) => line.length >= 12);
+  const pool = substantive.length >= 2 ? substantive : lines;
+  const anchors = [
+    ...new Set([
+      pool[0]!,
+      pool[Math.floor(pool.length / 2)]!,
+      pool[Math.floor((pool.length * 3) / 4)]!,
+    ]),
+  ];
+  const combined = excerptTexts.join("\n");
+  const hits = anchors.filter((anchor) => combined.includes(anchor)).length;
+  return hits >= Math.min(2, anchors.length);
+}
+
 /**
- * Guardrail against premature stopping: rejects an enhanced response that collapses a
- * long, multi-section prose response into a single tiny module or drops nearly
- * all of a long prose response, so the presentation driver retries or falls
- * back to showing the original Markdown instead of hiding it behind a stub.
- *
- * Code blocks are stripped before measuring prose length so a long code dump
- * summarized concisely does not trigger false positives.
+ * Guardrail against premature stopping or silently dropping primary code
+ * artifacts:
+ * 1. Rejects a brief that omits a substantial fenced code block from `response`
+ *    without representing it in any code/diff `excerpt` (naming its `codeRef`
+ *    so the driver's validation retry can attach it verbatim).
+ * 2. Rejects a brief that collapses a long, multi-section prose response into a
+ *    single tiny module or drops nearly all of a long prose response.
  */
 export function checkEnhancedResponseCompleteness(
   response: string,
   document: EnhancedDocument,
 ): string | null {
   if (!isEnhancedResponseDocument(document)) return null;
+
+  const substantialCodeBlocks = extractResponseCodeBlocks(response).filter(
+    (block) =>
+      block.lines >= 25 &&
+      block.chars >= 1_200 &&
+      block.chars <= ENHANCED_RESPONSE_LIMITS.excerptCode &&
+      (block.chars >= 2_000 || block.chars >= response.length * 0.25),
+  );
+  if (substantialCodeBlocks.length > 0) {
+    const excerptTexts = collectCodeExcerpts(document).map(excerptRawCodeText);
+    const totalExcerptChars = excerptTexts.reduce(
+      (sum, text) => sum + text.length,
+      0,
+    );
+    const missing = substantialCodeBlocks.find(
+      (block) =>
+        !isCodeBlockCovered(block.code, excerptTexts, totalExcerptChars),
+    );
+    if (missing) {
+      return `The response includes a ${missing.lines}-line (${missing.chars.toLocaleString("en-US")}-character) code block (${missing.id}) that is missing from the brief. Include it as an excerpt with codeRef: "${missing.id}" (collapsed: false for primary code artifacts, which auto-peek at 9 lines, or collapsed: true for secondary reference code) so the reader can inspect or copy the full code without switching to Original.`;
+    }
+  }
+
   const prose = response.replace(FENCED_CODE_BLOCK, "").trim();
   const proseChars = prose.length;
   if (proseChars < 4_000) return null;

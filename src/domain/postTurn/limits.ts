@@ -9,8 +9,12 @@ export const PRESENTATION_LIMITS = {
   deadlineMs: 120_000,
   /** Output tokens per model call (covers reasoning tokens plus document JSON). */
   maxTokens: 16_000,
-  /** A longer final response is left as it is. */
-  responseChars: 24_000,
+  /**
+   * Safety ceiling on raw response length eligible for composition. Generous
+   * enough to cover long code sketches and detailed analyses (fenced code
+   * blocks are hydrated by reference rather than re-emitted by the model).
+   */
+  responseChars: 64_000,
   /** User prompt excerpt supplied as turn context. */
   userPromptChars: 1_500,
   /** Thread goal supplied as turn context. */

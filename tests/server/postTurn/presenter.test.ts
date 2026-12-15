@@ -14,6 +14,7 @@ import {
 } from "../../../src/server/postTurn/presenter.ts";
 import type { Recap } from "../../../src/domain/recap.ts";
 import { isEnhancedResponseDocument } from "../../../src/domain/postTurn/document.ts";
+import { PRESENTATION_LIMITS } from "../../../src/domain/postTurn/limits.ts";
 import {
   assistantMessageId,
   pullRequestSummary,
@@ -419,7 +420,7 @@ describe("PostTurnPresenter", () => {
       kind: "skipped",
       reason: "The response is a short plain reply.",
     });
-    const long = "x".repeat(24_001);
+    const long = "x".repeat(PRESENTATION_LIMITS.responseChars + 1);
     w.log.turn("t3", long);
     expect((await w.presenter.present(THREAD, long)).kind).toBe("skipped");
     expect(w.compose).not.toHaveBeenCalled();

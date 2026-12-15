@@ -1274,18 +1274,140 @@ describe("checkEnhancedResponseCompleteness", () => {
     ).toBeNull();
   });
 
-  it("ignores fenced code blocks so a long code dump summarized concisely is not rejected", () => {
+  it("flags a dropped substantial fenced code block and passes once an excerpt covers it", () => {
+    const bigScript = Array.from(
+      { length: 120 },
+      (_, i) => `export const step_${i + 1} = () => "value_${i + 1}";`,
+    ).join("\n");
+    const smallSnippet = "if (job.name === 'slow-suite') continue;";
     const codeHeavy = [
       "### 1. Summary",
       "Short explanation of the change.",
-      "### 2. Diff",
-      "```ts\n" + "const x = 1;\n".repeat(400) + "```",
-      "### 3. Notes",
-      "All checks passed.",
+      "### 2. Full script",
+      "```ts\n" + bigScript + "\n```",
+      "### 3. Customization",
+      "```ts\n" + smallSnippet + "\n```",
+    ].join("\n\n");
+
+    const droppedIssue = checkEnhancedResponseCompleteness(
+      codeHeavy,
+      collapsedEnhancedResponse,
+    );
+    expect(droppedIssue).toContain('codeRef: "code_1"');
+
+    // Including only the 1-line snippet while dropping the 120-line script still fails.
+    const partialIssue = checkEnhancedResponseCompleteness(codeHeavy, {
+      ...collapsedEnhancedResponse,
+      modules: [
+        ...collapsedEnhancedResponse.modules,
+        {
+          type: "excerpt",
+          label: "Customization",
+          language: "ts",
+          code: smallSnippet,
+        },
+      ],
+    });
+    expect(partialIssue).toContain('codeRef: "code_1"');
+
+    // Including the primary script (open or collapsed) passes even with concise prose.
+    expect(
+      checkEnhancedResponseCompleteness(codeHeavy, {
+        ...collapsedEnhancedResponse,
+        modules: [
+          ...collapsedEnhancedResponse.modules,
+          {
+            type: "excerpt",
+            label: "Full script",
+            language: "ts",
+            code: bigScript,
+          },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it("does not flag small incidental code snippets when summarized in prose", () => {
+    const withSmallSnippet = [
+      "### Summary",
+      "Updated the timeout constant.",
+      "```ts",
+      "const TIMEOUT_MS = 5_000;",
+      "```",
     ].join("\n\n");
     expect(
-      checkEnhancedResponseCompleteness(codeHeavy, collapsedEnhancedResponse),
+      checkEnhancedResponseCompleteness(
+        withSmallSnippet,
+        collapsedEnhancedResponse,
+      ),
     ).toBeNull();
+  });
+
+  it("allows generous disclosed-content payloads (long code, quotes, prose, discussion, expanded findings)", () => {
+    const longCode = Array.from(
+      { length: 400 },
+      (_, i) => `const handler_${i} = () => "processed_${i}";`,
+    ).join("\n");
+    const longQuote = Array.from(
+      { length: 30 },
+      (_, i) => `Paragraph ${i + 1}: ${"d".repeat(200)}`,
+    );
+    const result = validateDocument({
+      version: 2,
+      kind: "brief",
+      verdict: {
+        label: "Architecture sketch",
+        headline: "Long artifacts validate cleanly",
+      },
+      modules: [
+        {
+          type: "excerpt",
+          label: "Default script",
+          language: "ts",
+          code: longCode,
+        },
+        {
+          type: "excerpt",
+          format: "quote",
+          label: "Draft RFC",
+          paragraphs: longQuote,
+        },
+        {
+          type: "prose",
+          title: "Design rationale",
+          blocks: [{ type: "paragraph", text: "p".repeat(2_500) }],
+        },
+        {
+          type: "findings",
+          sections: [
+            {
+              title: "Details",
+              items: [
+                {
+                  kind: "risk",
+                  summary: "Short surface summary stays crisp",
+                  detail: "x".repeat(2_600),
+                  action: "a".repeat(1_000),
+                  verification: {
+                    flag: "Executed",
+                    proof: "q".repeat(6_000),
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "discussion",
+          title: "Implementation notes",
+          paragraphs: Array.from(
+            { length: 12 },
+            (_, i) => `Note ${i + 1}: ${"n".repeat(400)}`,
+          ),
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
   });
 
   it("allows short responses and non-brief documents", () => {

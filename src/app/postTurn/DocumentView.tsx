@@ -3572,6 +3572,11 @@ function ExcerptAnnotationBand({
   );
 }
 
+/** Number of lines shown in a long open code excerpt before fading out. */
+export const CODE_EXCERPT_PEEK_LINES = 9;
+/** Minimum line count before an open code excerpt folds behind a peek toggle. */
+export const CODE_EXCERPT_FOLD_MIN_LINES = 14;
+
 function ExcerptModule({
   mod,
   path,
@@ -3592,6 +3597,16 @@ function ExcerptModule({
   const collapsed = mod.collapsed === true;
   const detailsRef = useRef<HTMLDetailsElement | null>(null);
   const summaryRef = useRef<HTMLElement | null>(null);
+  const rawCode = mod.code ?? "";
+  const codeLines =
+    format === "code" ? rawCode.replace(/\r\n/g, "\n").split("\n") : null;
+  const totalCodeLines = codeLines?.length ?? 0;
+  const canPeek =
+    format === "code" &&
+    !collapsed &&
+    totalCodeLines >= CODE_EXCERPT_FOLD_MIN_LINES;
+  const [expanded, setExpanded] = useState(false);
+  const isPeeking = canPeek && !expanded;
 
   const diffRows =
     format === "diff"
@@ -3618,6 +3633,11 @@ function ExcerptModule({
       <span className="ws-t-label min-w-0 flex-1 truncate text-(--ws-enhanced-ws,var(--muted-foreground))">
         <Rich text={mod.label} />
       </span>
+      {format === "code" && (canPeek || (collapsed && totalCodeLines > 1)) ? (
+        <span className="ws-t-label shrink-0 tabular-nums text-muted-foreground">
+          {totalCodeLines.toLocaleString("en-US")} lines
+        </span>
+      ) : null}
       {collapsed &&
       diffStats &&
       (diffStats.additions > 0 || diffStats.deletions > 0) ? (
@@ -3844,85 +3864,127 @@ function ExcerptModule({
     );
   }
 
-  const rawCode = mod.code ?? "";
   const showGutter =
     mod.startLine !== undefined || (mod.annotations?.length ?? 0) > 0;
   const shouldRenderLines = showGutter || family !== "plain";
+  const lines = codeLines ?? rawCode.replace(/\r\n/g, "\n").split("\n");
+  const visibleLines = isPeeking
+    ? lines.slice(0, CODE_EXCERPT_PEEK_LINES)
+    : lines;
+  const peekEndLine = baseLine + visibleLines.length - 1;
+  const visibleAnnotations = isPeeking
+    ? mod.annotations?.filter((ann) => ann.line <= peekEndLine)
+    : mod.annotations;
+
+  const codeContent = shouldRenderLines ? (
+    <div
+      role="region"
+      aria-label="Code excerpt"
+      data-doc-scroll=""
+      tabIndex={0}
+      className="ws-t-code overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      {(() => {
+        const rendered = new Set<ExcerptAnnotation>();
+        return (
+          <>
+            {visibleLines.map((line, i) => {
+              const lineNum = baseLine + i;
+              const covering = annotationCovering(visibleAnnotations, lineNum);
+              const ending = annotationsEndingAt(visibleAnnotations, lineNum);
+              ending.forEach((ann) => rendered.add(ann));
+              const lineBg = covering
+                ? EXCERPT_ANNOTATION_STYLE[covering.tone ?? "info"].lineBg
+                : "";
+              return (
+                <div key={i}>
+                  <div
+                    className={`flex whitespace-pre pr-3 ${showGutter ? "" : "pl-3"} ${lineBg}`}
+                  >
+                    {showGutter ? (
+                      <span
+                        aria-hidden="true"
+                        className="ws-t-micro w-10 shrink-0 select-none pr-3 text-right leading-(--ws-t-code-lh) text-muted-foreground"
+                      >
+                        {lineNum}
+                      </span>
+                    ) : null}
+                    <span className="min-w-0 flex-1 text-foreground">
+                      <HighlightedCodeLine text={line} family={family} />
+                    </span>
+                  </div>
+                  {ending.map((ann, j) => (
+                    <ExcerptAnnotationBand
+                      key={j}
+                      annotation={ann}
+                      indentClass={showGutter ? "pl-10" : "pl-3"}
+                    />
+                  ))}
+                </div>
+              );
+            })}
+            {!isPeeking
+              ? visibleAnnotations
+                  ?.filter((ann) => !rendered.has(ann))
+                  .map((ann, j) => (
+                    <ExcerptAnnotationBand
+                      key={`extra-${j}`}
+                      annotation={ann}
+                      indentClass={showGutter ? "pl-10" : "pl-3"}
+                    />
+                  ))
+              : null}
+          </>
+        );
+      })()}
+    </div>
+  ) : (
+    <pre
+      role="region"
+      aria-label="Code excerpt"
+      data-doc-scroll=""
+      tabIndex={0}
+      className="ws-t-code m-0 overflow-x-auto px-3 py-2.5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <code>{isPeeking ? visibleLines.join("\n") : rawCode}</code>
+    </pre>
+  );
 
   return wrap(
-    shouldRenderLines ? (
-      <div
-        role="region"
-        aria-label="Code excerpt"
-        data-doc-scroll=""
-        tabIndex={0}
-        className="ws-t-code overflow-x-auto py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        {(() => {
-          const rendered = new Set<ExcerptAnnotation>();
-          const lines = rawCode.replace(/\r\n/g, "\n").split("\n");
-          return (
-            <>
-              {lines.map((line, i) => {
-                const lineNum = baseLine + i;
-                const covering = annotationCovering(mod.annotations, lineNum);
-                const ending = annotationsEndingAt(mod.annotations, lineNum);
-                ending.forEach((ann) => rendered.add(ann));
-                const lineBg = covering
-                  ? EXCERPT_ANNOTATION_STYLE[covering.tone ?? "info"].lineBg
-                  : "";
-                return (
-                  <div key={i}>
-                    <div
-                      className={`flex whitespace-pre pr-3 ${showGutter ? "" : "pl-3"} ${lineBg}`}
-                    >
-                      {showGutter ? (
-                        <span
-                          aria-hidden="true"
-                          className="ws-t-micro w-10 shrink-0 select-none pr-3 text-right leading-(--ws-t-code-lh) text-muted-foreground"
-                        >
-                          {lineNum}
-                        </span>
-                      ) : null}
-                      <span className="min-w-0 flex-1 text-foreground">
-                        <HighlightedCodeLine text={line} family={family} />
-                      </span>
-                    </div>
-                    {ending.map((ann, j) => (
-                      <ExcerptAnnotationBand
-                        key={j}
-                        annotation={ann}
-                        indentClass={showGutter ? "pl-10" : "pl-3"}
-                      />
-                    ))}
-                  </div>
-                );
-              })}
-              {mod.annotations
-                ?.filter((ann) => !rendered.has(ann))
-                .map((ann, j) => (
-                  <ExcerptAnnotationBand
-                    key={`extra-${j}`}
-                    annotation={ann}
-                    indentClass={showGutter ? "pl-10" : "pl-3"}
-                  />
-                ))}
-            </>
-          );
-        })()}
-      </div>
-    ) : (
-      <pre
-        role="region"
-        aria-label="Code excerpt"
-        data-doc-scroll=""
-        tabIndex={0}
-        className="ws-t-code m-0 overflow-x-auto px-3 py-2.5 text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <code>{rawCode}</code>
-      </pre>
-    ),
-    { "data-doc-code": "" },
+    <>
+      {isPeeking ? (
+        <div className="relative">
+          {codeContent}
+          <div
+            aria-hidden="true"
+            data-doc-excerpt-fade=""
+            className="ws-excerpt-peek-fade pointer-events-none absolute inset-x-0 bottom-0 h-12"
+          />
+        </div>
+      ) : (
+        codeContent
+      )}
+      {canPeek ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          data-doc-excerpt-toggle=""
+          onClick={() => setExpanded((open) => !open)}
+          className="group/disclosure ws-enhanced-disclosure ws-t-label flex w-full cursor-pointer items-center gap-1.5 border-t border-border/60 bg-transparent px-3 py-1.5 text-left text-muted-foreground transition-colors hover:bg-muted/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <DisclosureChevron open={expanded} />
+          <span>
+            {expanded
+              ? "Show fewer lines"
+              : `Show all ${totalCodeLines.toLocaleString("en-US")} lines`}
+          </span>
+        </button>
+      ) : null}
+    </>,
+    {
+      "data-doc-code": "",
+      ...(isPeeking ? { "data-doc-excerpt-peek": "" } : {}),
+    },
   );
 }
 

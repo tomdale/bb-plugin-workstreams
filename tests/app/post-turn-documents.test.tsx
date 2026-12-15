@@ -1496,6 +1496,136 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     expect(openDiff).not.toBeNull();
   });
 
+  it("shows a 9-line faded peek with a Show all N lines toggle for long open code excerpts while copying full code", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const target = row(T1);
+    const longLines = Array.from(
+      { length: 24 },
+      (_, i) => `export const line_${i + 1} = ${i + 1};`,
+    );
+    const longCode = longLines.join("\n");
+    const shortCode = Array.from(
+      { length: 6 },
+      (_, i) => `const short_${i + 1} = ${i + 1};`,
+    ).join("\n");
+    const plainLongCode = Array.from(
+      { length: 18 },
+      (_, i) => `plain output line ${i + 1}`,
+    ).join("\n");
+
+    const brief = {
+      version: 2,
+      kind: "brief",
+      verdict: { headline: "Sketched the event router script" },
+      modules: [
+        {
+          type: "excerpt",
+          label: "src/sync/event-router.ts",
+          language: "ts",
+          startLine: 1,
+          code: longCode,
+          annotations: [
+            { line: 2, tone: "info", text: "Visible while peeking" },
+            { line: 20, tone: "warning", text: "Hidden until expanded" },
+          ],
+        },
+        {
+          type: "excerpt",
+          label: "Short customization",
+          language: "ts",
+          code: shortCode,
+        },
+        {
+          type: "excerpt",
+          label: "Plain output",
+          code: plainLongCode,
+        },
+        {
+          type: "excerpt",
+          label: "Collapsed reference",
+          language: "ts",
+          code: longCode,
+          collapsed: true,
+        },
+      ],
+    };
+
+    mount(() => [{ messageId: T1, document: brief }]);
+    await waitFor(() =>
+      expect(target.querySelectorAll("[data-doc-excerpt]").length).toBe(4),
+    );
+
+    const excerpts = target.querySelectorAll("[data-doc-excerpt]");
+    const longExcerpt = excerpts[0]!;
+    const shortExcerpt = excerpts[1]!;
+    const plainExcerpt = excerpts[2]!;
+    const collapsedExcerpt = excerpts[3]!;
+
+    // Long open code starts peeking at 9 lines with fade, line count, and toggle button.
+    expect(longExcerpt.hasAttribute("data-doc-excerpt-peek")).toBe(true);
+    expect(longExcerpt.textContent).toContain("24 lines");
+    expect(longExcerpt.textContent).toContain("line_1");
+    expect(longExcerpt.textContent).toContain("line_9");
+    expect(longExcerpt.textContent).not.toContain("line_10");
+    expect(longExcerpt.textContent).toContain("Visible while peeking");
+    expect(longExcerpt.textContent).not.toContain("Hidden until expanded");
+    expect(longExcerpt.querySelector("[data-doc-excerpt-fade]")).not.toBeNull();
+
+    // Copy copies the full 24-line script even while peeking.
+    const copyBtn = longExcerpt.querySelector<HTMLButtonElement>(
+      "button:not([data-doc-excerpt-toggle])",
+    );
+    expect(copyBtn).not.toBeNull();
+    fireEvent.click(copyBtn!);
+    expect(writeText).toHaveBeenCalledWith(longCode);
+
+    // Expanding reveals all lines and later annotations, removes the fade, and flips the toggle.
+    const toggle = longExcerpt.querySelector<HTMLButtonElement>(
+      "[data-doc-excerpt-toggle]",
+    );
+    expect(toggle?.textContent).toContain("Show all 24 lines");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle!);
+
+    expect(longExcerpt.hasAttribute("data-doc-excerpt-peek")).toBe(false);
+    expect(longExcerpt.querySelector("[data-doc-excerpt-fade]")).toBeNull();
+    expect(longExcerpt.textContent).toContain("line_24");
+    expect(longExcerpt.textContent).toContain("Hidden until expanded");
+    expect(toggle?.textContent).toContain("Show fewer lines");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+
+    // Clicking again returns to the 9-line peek.
+    fireEvent.click(toggle!);
+    expect(longExcerpt.hasAttribute("data-doc-excerpt-peek")).toBe(true);
+    expect(longExcerpt.textContent).not.toContain("line_10");
+
+    // Short code renders openly without peek or toggle.
+    expect(shortExcerpt.hasAttribute("data-doc-excerpt-peek")).toBe(false);
+    expect(shortExcerpt.querySelector("[data-doc-excerpt-toggle]")).toBeNull();
+    expect(shortExcerpt.textContent).toContain("short_6");
+
+    // Long plain-text code also peeks cleanly and expands.
+    expect(plainExcerpt.hasAttribute("data-doc-excerpt-peek")).toBe(true);
+    expect(plainExcerpt.textContent).toContain("plain output line 9");
+    expect(plainExcerpt.textContent).not.toContain("plain output line 10");
+    fireEvent.click(
+      plainExcerpt.querySelector<HTMLButtonElement>(
+        "[data-doc-excerpt-toggle]",
+      )!,
+    );
+    expect(plainExcerpt.textContent).toContain("plain output line 18");
+
+    // Explicitly collapsed code keeps the closed details disclosure and shows line count.
+    expect(collapsedExcerpt.tagName).toBe("DETAILS");
+    expect(collapsedExcerpt.querySelector("summary")?.textContent).toContain(
+      "24 lines",
+    );
+  });
+
   it("preserves single newlines in quote excerpts and copies clean multi-line text", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     Object.defineProperty(navigator, "clipboard", {

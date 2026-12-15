@@ -8,6 +8,7 @@
  * issues, it sends one correction turn with the exact field errors; otherwise
  * it finishes in a single model call without launching a browser.
  */
+import { extractResponseCodeBlocks } from "../../../domain/postTurn/codeBlocks.ts";
 import {
   checkEnhancedResponseCompleteness,
   summarizeIssues,
@@ -300,9 +301,13 @@ export async function runPresentation(options: {
   });
 
   const knownPullRequests = collectKnownPullRequests(options.input);
+  const codeBlocks = extractResponseCodeBlocks(options.input.response);
   const messages: ChatMessage[] = [
     { role: "system", content: PRESENTATION_SYSTEM_PROMPT },
-    { role: "user", content: presentationRequest(options.input) },
+    {
+      role: "user",
+      content: presentationRequest({ ...options.input, codeBlocks }),
+    },
   ];
 
   try {
@@ -360,7 +365,10 @@ export async function runPresentation(options: {
         parsed.value,
         options.input.recap ?? null,
         knownPullRequests,
-        { stripDecisions: Boolean(options.input.interactiveForm) },
+        {
+          stripDecisions: Boolean(options.input.interactiveForm),
+          codeBlocks,
+        },
       );
       if (normalized.kind === "none")
         return {

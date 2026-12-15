@@ -3306,7 +3306,15 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   details[open] > summary .ws-finding-flag {
     display: none;
   }
+  .ws-excerpt-peek-fade {
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      var(--ws-excerpt-bg, var(--surface-recessed)) 92%
+    );
+  }
   .ws-finding-sheet-excerpt {
+    --ws-excerpt-bg: var(--background);
     border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
     background: var(--background);
   }
