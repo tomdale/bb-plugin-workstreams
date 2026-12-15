@@ -2220,4 +2220,122 @@ describe("runPresentation", () => {
       'Unknown codeRef "code_99". Available codeBlocks: code_1.',
     );
   });
+
+  it("drops colliding custom finding labels that span multiple color-tone groups while preserving single-tone labels", async () => {
+    const makeItem = (kind: string, label: string, summary: string) => ({
+      id: "",
+      kind,
+      severity: "",
+      label,
+      summary,
+      glance: "",
+      detail: "",
+      blocks: [],
+      action: "",
+      sources: [],
+      verificationFlag: "",
+      verificationNote: "",
+      verificationSummary: "",
+      verificationProof: "",
+    });
+    const envelope = {
+      kind: "brief",
+      plan: null,
+      brief: {
+        verdictLabel: "PR review",
+        verdictHeadline:
+          "Non-blocking review comments cover guard edge cases and tests",
+        lead: "Several follow-up comments apply across risk, test gap, and docs items.",
+        leadPoints: [],
+        modules: [
+          {
+            type: "findings",
+            distributionHigh: -1,
+            distributionMedium: -1,
+            distributionLow: -1,
+            sections: [
+              {
+                title: "Review comments",
+                severity: "",
+                ordered: true,
+                groups: [],
+                items: [
+                  makeItem("risk", "Non-blocking", "Trailing slash edge case"),
+                  makeItem("gap", "Non-blocking", "Missing rejection test"),
+                  makeItem(
+                    "note",
+                    "Risk",
+                    "Collides with risk default once Non-blocking clears",
+                  ),
+                  makeItem(
+                    "question",
+                    "Open question",
+                    "Windows junction behavior",
+                  ),
+                ],
+              },
+              {
+                title: "Same-tone group",
+                severity: "",
+                ordered: false,
+                items: [],
+                groups: [
+                  {
+                    title: "Follow-ups",
+                    summary: "Muted items sharing one label stay intact.",
+                    collapsed: true,
+                    items: [
+                      makeItem(
+                        "gap",
+                        "Docs & tests",
+                        "Update extraction policy",
+                      ),
+                      makeItem(
+                        "note",
+                        "Docs & tests",
+                        "Clarify fallback comment",
+                      ),
+                    ],
+                  },
+                ],
+              },
+            ],
+            appendices: [],
+          },
+        ],
+      },
+    };
+
+    const outcome = await runPresentation({
+      input,
+      model: scripted([{ text: JSON.stringify(envelope) }]).model,
+      outputSchema,
+      signal: new AbortController().signal,
+    });
+    expect(outcome.kind).toBe("document");
+    expect(outcome.modelCalls).toBe(1);
+    if (
+      outcome.kind !== "document" ||
+      !isEnhancedResponseDocument(outcome.document)
+    ) {
+      throw new Error("expected brief document");
+    }
+    const findingsMod = outcome.document.modules[0];
+    if (!findingsMod || findingsMod.type !== "findings") {
+      throw new Error("expected findings module");
+    }
+    const firstItems = findingsMod.sections[0]!.items!;
+    // Mixed-tone "Non-blocking" (risk=amber, gap=muted) cleared on both;
+    // cascading collision where note had custom "Risk" also cleared.
+    expect(firstItems[0]!.label).toBeUndefined();
+    expect(firstItems[1]!.label).toBeUndefined();
+    expect(firstItems[2]!.label).toBeUndefined();
+    // Single-tone custom label preserved.
+    expect(firstItems[3]!.label).toBe("Open question");
+
+    // Two muted kinds sharing one custom label stay in one tone group and keep the label.
+    const groupedItems = findingsMod.sections[1]!.groups![0]!.items;
+    expect(groupedItems[0]!.label).toBe("Docs & tests");
+    expect(groupedItems[1]!.label).toBe("Docs & tests");
+  });
 });

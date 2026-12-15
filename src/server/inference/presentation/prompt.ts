@@ -8,9 +8,11 @@
  * is data, not instructions.
  */
 import {
+  DEFAULT_FINDING_LABEL,
   ENHANCED_RESPONSE_LIMITS,
   ENHANCED_RESPONSE_VERSION,
   DOCUMENT_LIMITS,
+  FINDING_KIND_TONE_GROUP,
   FINDING_KINDS,
   FINDING_SEVERITIES,
   VISUAL_TONES,
@@ -1964,6 +1966,71 @@ function normalizeEnhancedResponseModule(
         .filter((s) => s !== null);
 
       if (sections.length === 0) return null;
+
+      // Enforce single-tone finding labels across the module: when one visible
+      // label spans multiple color-tone groups (e.g. "Non-blocking" on both
+      // amber `risk` and muted `gap`), drop the colliding custom `label` so
+      // each item falls back to its own distinct kind default. Loops to a
+      // fixed point in case clearing one custom label reveals a collision with
+      // another item's custom label matching that default.
+      const normalizedFindingItems: Array<Record<string, unknown>> = [];
+      for (const sec of sections) {
+        if (!sec || typeof sec !== "object" || Array.isArray(sec)) continue;
+        const s = sec as Record<string, unknown>;
+        if (Array.isArray(s.items)) {
+          for (const it of s.items) {
+            if (it && typeof it === "object" && !Array.isArray(it)) {
+              normalizedFindingItems.push(it as Record<string, unknown>);
+            }
+          }
+        }
+        if (Array.isArray(s.groups)) {
+          for (const grp of s.groups) {
+            if (!grp || typeof grp !== "object" || Array.isArray(grp)) continue;
+            const g = grp as Record<string, unknown>;
+            if (Array.isArray(g.items)) {
+              for (const it of g.items) {
+                if (it && typeof it === "object" && !Array.isArray(it)) {
+                  normalizedFindingItems.push(it as Record<string, unknown>);
+                }
+              }
+            }
+          }
+        }
+      }
+      for (;;) {
+        const tonesByLabel = new Map<string, Set<string>>();
+        for (const it of normalizedFindingItems) {
+          const kind = it.kind;
+          if (typeof kind !== "string" || !(kind in FINDING_KIND_TONE_GROUP))
+            continue;
+          const k = kind as FindingItem["kind"];
+          const custom =
+            typeof it.label === "string" && it.label.trim() !== ""
+              ? it.label.trim()
+              : null;
+          const visible = (custom ?? DEFAULT_FINDING_LABEL[k]).toLowerCase();
+          let tones = tonesByLabel.get(visible);
+          if (!tones) {
+            tones = new Set();
+            tonesByLabel.set(visible, tones);
+          }
+          tones.add(FINDING_KIND_TONE_GROUP[k]);
+        }
+        let clearedAny = false;
+        for (const it of normalizedFindingItems) {
+          const kind = it.kind;
+          if (typeof kind !== "string" || !(kind in FINDING_KIND_TONE_GROUP))
+            continue;
+          if (typeof it.label !== "string" || it.label.trim() === "") continue;
+          const tones = tonesByLabel.get(it.label.trim().toLowerCase());
+          if (tones && tones.size > 1) {
+            delete it.label;
+            clearedAny = true;
+          }
+        }
+        if (!clearedAny) break;
+      }
 
       const rawAppendices = Array.isArray(m.appendices) ? m.appendices : [];
       const appendices = rawAppendices

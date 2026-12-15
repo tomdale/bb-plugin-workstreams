@@ -421,6 +421,34 @@ export const FINDING_KINDS = [
 ] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
+/** Color-tone group each finding kind renders in (`DocumentView`). */
+export const FINDING_KIND_TONE_GROUP: Readonly<
+  Record<FindingKind, "red" | "amber" | "accent" | "green" | "muted">
+> = {
+  bug: "red",
+  risk: "amber",
+  question: "accent",
+  fixed: "green",
+  win: "green",
+  cause: "muted",
+  gap: "muted",
+  change: "muted",
+  note: "muted",
+};
+
+/** Default visible label shown when a finding omits a custom `label`. */
+export const DEFAULT_FINDING_LABEL: Readonly<Record<FindingKind, string>> = {
+  bug: "Defect",
+  risk: "Risk",
+  question: "Question",
+  fixed: "Fixed",
+  win: "Verified",
+  cause: "Cause",
+  gap: "Gap",
+  change: "Changed",
+  note: "Note",
+};
+
 export const FINDING_SEVERITIES = ["high", "medium", "low"] as const;
 export type FindingSeverity = (typeof FINDING_SEVERITIES)[number];
 

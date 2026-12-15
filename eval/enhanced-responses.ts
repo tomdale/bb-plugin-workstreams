@@ -1,8 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import {
   allFindingItems,
+  DEFAULT_FINDING_LABEL,
   documentText,
   excerptCopyText,
+  FINDING_KIND_TONE_GROUP,
   isEnhancedResponseDocument,
   listItemParts,
   plainText,
@@ -45,30 +47,6 @@ if (selectedCases.length === 0) {
 
 const STATUS_ECHO_RE =
   /\b(?:not\s+(?:been\s+)?sent|has\s+not\s+been\s+posted|nothing\s+has\s+been\s+(?:sent|posted|modified)|remains?\s+(?:a\s+)?draft|no\s+(?:files?|reply|slack\s+reply|calendar)\s+(?:were|was|have|has)\s+(?:changed|modified|sent|posted))\b/i;
-
-const FINDING_TONE_GROUP: Record<FindingKind, string> = {
-  bug: "red",
-  risk: "amber",
-  question: "accent",
-  fixed: "green",
-  win: "green",
-  cause: "muted",
-  gap: "muted",
-  change: "muted",
-  note: "muted",
-};
-
-const DEFAULT_FINDING_LABEL: Record<FindingKind, string> = {
-  bug: "Defect",
-  risk: "Risk",
-  question: "Question",
-  fixed: "Fixed",
-  win: "Verified",
-  cause: "Cause",
-  gap: "Gap",
-  change: "Changed",
-  note: "Note",
-};
 
 function richTextWithTargets(value: RichText): string {
   if (typeof value === "string") return value;
@@ -313,7 +291,7 @@ function checkEnhancedResponse(
       const visibleLabel = (
         item.label?.trim() || DEFAULT_FINDING_LABEL[item.kind]
       ).toLowerCase();
-      const tone = FINDING_TONE_GROUP[item.kind];
+      const tone = FINDING_KIND_TONE_GROUP[item.kind];
       let tones = tonesByLabel.get(visibleLabel);
       if (!tones) {
         tones = new Set();
