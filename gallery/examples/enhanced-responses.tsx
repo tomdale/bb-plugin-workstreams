@@ -1218,6 +1218,72 @@ function ProposalWithDecisionsPreview({
   );
 }
 
+const longCodePeekEnhancedResponse: EnhancedResponseDocument = {
+  version: 2,
+  kind: "brief",
+  verdict: {
+    label: "Architecture sketch",
+    headline: "A forkable router script groups CI failures into queue items",
+  },
+  lead: "The TypeScript sketch routes failed main builds into deduplicated tasks and resolves them once a green run clears the signature.",
+  modules: [
+    {
+      type: "excerpt",
+      format: "code",
+      label: "src/sync/event-router.ts",
+      language: "ts",
+      startLine: 1,
+      code: [
+        "export const config = {",
+        "  name: 'Route CI events to work queue',",
+        "  branches: ['main'],",
+        "  maxRetries: 2,",
+        "};",
+        "",
+        "export async function handleEvent(event: QueueEvent, store: QueueStore) {",
+        "  if (event.kind === 'ci.failed') {",
+        "    if (!config.branches.includes(event.branch)) return { skipped: true };",
+        "    for (const job of event.failedJobs) {",
+        "      const signature = job.errorSignature ?? `${job.name}:${job.step}`;",
+        "      const open = await store.findOpen({ branch: event.branch, signature });",
+        "      if (open) {",
+        "        await store.appendNote(open.id, `Failed again at ${event.sha.slice(0, 7)}`);",
+        "        continue;",
+        "      }",
+        "      await store.createTask({",
+        "        branch: event.branch,",
+        "        signature,",
+        "        firstSha: event.sha.slice(0, 7),",
+        "        summary: job.summary,",
+        "      });",
+        "    }",
+        "    return { handled: event.failedJobs.length };",
+        "  }",
+        "",
+        "  if (event.kind === 'ci.passed') {",
+        "    const open = await store.listOpen({ branch: event.branch });",
+        "    for (const task of open) {",
+        "      if (event.passedJobs.some((job) => task.signature.startsWith(`${job.name}:`))) {",
+        "        await store.resolve(task.id, { sha: event.sha });",
+        "      }",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    },
+    {
+      type: "excerpt",
+      format: "code",
+      label: "Short customization snippet",
+      language: "ts",
+      code: [
+        "// Skip a known flaky job before grouping:",
+        "if (job.name === 'slow-browser-suite') continue;",
+      ].join("\n"),
+    },
+  ],
+};
+
 function EnhancedResponseExample() {
   const [accent, setAccent] = useState<Accent>("amber");
   const [verdict, setVerdict] = useState(true);
@@ -1326,6 +1392,35 @@ function EnhancedResponseExample() {
                     color: { hue: 28, level: 0 },
                   }}
                   createdAt={GALLERY_NOW - 31 * MINUTE_MS}
+                  copy={COPY}
+                />
+              </EnhancedResponseFrame>
+            </Variant>,
+          ]}
+        </EnhancedResponseStages>
+      </Section>
+
+      <Section title="Long code excerpt peek">
+        <EnhancedResponseStages
+          sources={[
+            DOCUMENT_VIEW,
+            "src/domain/postTurn/codeBlocks.ts",
+            "src/app/styles.css",
+          ]}
+        >
+          {[
+            <Variant
+              key="Long open code excerpt with 9-line fade peek"
+              label="Long open code excerpt with 9-line fade peek"
+            >
+              <EnhancedResponseFrame>
+                <DocumentView
+                  document={longCodePeekEnhancedResponse}
+                  workstream={{
+                    name: "Platform",
+                    color: { hue: 214, level: 0 },
+                  }}
+                  createdAt={GALLERY_NOW - 4 * MINUTE_MS}
                   copy={COPY}
                 />
               </EnhancedResponseFrame>

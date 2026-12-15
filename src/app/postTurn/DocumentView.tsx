@@ -3953,13 +3953,8 @@ function ExcerptModule({
   return wrap(
     <>
       {isPeeking ? (
-        <div className="relative">
+        <div data-doc-excerpt-fade="" className="ws-excerpt-peek-mask">
           {codeContent}
-          <div
-            aria-hidden="true"
-            data-doc-excerpt-fade=""
-            className="ws-excerpt-peek-fade pointer-events-none absolute inset-x-0 bottom-0 h-12"
-          />
         </div>
       ) : (
         codeContent

@@ -3306,15 +3306,21 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
   details[open] > summary .ws-finding-flag {
     display: none;
   }
-  .ws-excerpt-peek-fade {
-    background: linear-gradient(
+  .ws-excerpt-peek-mask {
+    -webkit-mask-image: linear-gradient(
       to bottom,
-      transparent 0%,
-      var(--ws-excerpt-bg, var(--surface-recessed)) 92%
+      var(--foreground) 0%,
+      var(--foreground) 56%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      var(--foreground) 0%,
+      var(--foreground) 56%,
+      transparent 100%
     );
   }
   .ws-finding-sheet-excerpt {
-    --ws-excerpt-bg: var(--background);
     border-top: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
     background: var(--background);
   }
