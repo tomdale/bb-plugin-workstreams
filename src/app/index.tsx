@@ -75,6 +75,10 @@ import {
   ThreadWorkstreamRow,
 } from "./thread/ThreadInfoRows.tsx";
 import {
+  ThreadSimilarThreadsCardSection,
+  ThreadWorkstreamCardRow,
+} from "./thread/ThreadContextCard.tsx";
+import {
   ThreadPullRequests,
   ThreadPullRequestsCardSection,
 } from "./pullRequests/ThreadPullRequests.tsx";
@@ -132,11 +136,25 @@ export default definePluginApp((app) => {
     component: ThreadInfoDebugSection,
   });
   app.slots.experimental_threadContextItem?.({
+    id: "workstream",
+    title: "Workstream",
+    group: "1_thread",
+    order: 35,
+    card: { row: ThreadWorkstreamCardRow },
+  });
+  app.slots.experimental_threadContextItem?.({
     id: "pull-requests",
     title: "Pull requests",
     group: "1_related",
     order: 5,
     card: { section: ThreadPullRequestsCardSection },
+  });
+  app.slots.experimental_threadContextItem?.({
+    id: "similar-threads",
+    title: "Similar threads",
+    group: "1_related",
+    order: 10,
+    card: { section: ThreadSimilarThreadsCardSection },
   });
   app.slots.experimental_threadContextItem?.({
     id: "workstreams-debug",

@@ -555,6 +555,24 @@ export function ThreadsSettings() {
           ) : null}
         </SectionRows>
       </SettingsGroup>
+      <SettingsGroup title="Context card">
+        <SectionRows>
+          <SettingRow
+            label="Workstream and similar threads"
+            description="Show the thread's workstream and similar threads in the thread context card."
+            control={
+              <SettingSwitch
+                size="sm"
+                label="Workstream and similar threads"
+                checked={prefs.threads.showContextCard}
+                onChange={(showContextCard) =>
+                  update({ threads: { showContextCard } })
+                }
+              />
+            }
+          />
+        </SectionRows>
+      </SettingsGroup>
     </div>
   );
 }

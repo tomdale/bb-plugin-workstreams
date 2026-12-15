@@ -170,6 +170,29 @@ describe("Workstreams prefs", () => {
     await world.harness.lifecycle.dispose();
   });
 
+  it("defaults the thread context card on and persists validated choices", async () => {
+    expect(parsePrefs({}).threads.showContextCard).toBe(true);
+    expect(
+      parsePrefs({
+        threads: { showContextCard: "no", showArchiveButton: false },
+      }).threads,
+    ).toMatchObject({ showContextCard: true, showArchiveButton: false });
+    expect(
+      prefsPatchSchema.safeParse({ threads: { showContextCard: "no" } })
+        .success,
+    ).toBe(false);
+    const world = await fakeWorld();
+    try {
+      const db = openDatabase(world.bb);
+      savePrefs(db, { threads: { showContextCard: false } });
+      expect(loadPrefs(db).threads.showContextCard).toBe(false);
+      savePrefs(db, { threads: { showContextCard: true } });
+      expect(loadPrefs(db).threads.showContextCard).toBe(true);
+    } finally {
+      await world.harness.lifecycle.dispose();
+    }
+  });
+
   it("defaults the scroll style to latch and persists a validated choice", async () => {
     expect(parsePrefs({}).threads.headingHandoff).toBe("latch");
     expect(

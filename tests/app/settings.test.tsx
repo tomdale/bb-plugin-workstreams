@@ -570,6 +570,22 @@ it("saves the Keep titles current switch", async () => {
   );
 });
 
+it("saves the thread context card toggle under Context card, on by default", async () => {
+  const slot = await mount("threads");
+  const group = await slot.findByRole("region", { name: "Context card" });
+  const toggle = within(group).getByRole("switch", {
+    name: "Workstream and similar threads",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(slot.inspection.rpcCalls).toContainEqual({
+      method: "setPrefs",
+      input: { patch: { threads: { showContextCard: false } } },
+    }),
+  );
+});
+
 it("surfaces settings save failures and reverts optimistic state", async () => {
   const slot = await mount("threads", {
     setPrefs: async () => {

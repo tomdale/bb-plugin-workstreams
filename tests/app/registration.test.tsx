@@ -164,6 +164,8 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
   const { default: app } = await import("../../src/app/index.tsx");
   const { ThreadGoalRow, ThreadPullRequestsRow, ThreadWorkstreamRow } =
     await import("../../src/app/thread/ThreadInfoRows.tsx");
+  const { ThreadSimilarThreadsCardSection, ThreadWorkstreamCardRow } =
+    await import("../../src/app/thread/ThreadContextCard.tsx");
   const { ThreadContextDebugSection, ThreadInfoDebugSection } =
     await import("../../src/app/debug/ThreadContextDebug.tsx");
   const { ThreadPullRequestsCardSection } =
@@ -216,11 +218,29 @@ it("registers Info rows and a foldable debug context item on hosts with those sl
   expect(slots.experimental_threadContextItem.mock.calls).toEqual([
     [
       {
+        id: "workstream",
+        title: "Workstream",
+        group: "1_thread",
+        order: 35,
+        card: { row: ThreadWorkstreamCardRow },
+      },
+    ],
+    [
+      {
         id: "pull-requests",
         title: "Pull requests",
         group: "1_related",
         order: 5,
         card: { section: ThreadPullRequestsCardSection },
+      },
+    ],
+    [
+      {
+        id: "similar-threads",
+        title: "Similar threads",
+        group: "1_related",
+        order: 10,
+        card: { section: ThreadSimilarThreadsCardSection },
       },
     ],
     [
