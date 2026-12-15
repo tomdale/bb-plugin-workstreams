@@ -2671,7 +2671,7 @@ function DiscussionModule({
       data-enhanced-divided=""
       className="group/discussion min-w-0"
     >
-      <summary className="ws-enhanced-disclosure group/discussion-summary ws-t-h3 flex list-none items-center gap-2 py-1 pr-2 text-(--ws-enhanced-ws,var(--foreground)) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="ws-enhanced-disclosure group/discussion-summary ws-t-h3 flex list-none items-center gap-1.5 py-1 pr-2 text-(--ws-enhanced-ws,var(--foreground)) focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <DisclosureChevron className="text-(--ws-enhanced-ws,var(--muted-foreground)) group-hover/discussion-summary:text-(--ws-enhanced-ws,var(--foreground)) group-open/discussion:rotate-90 group-open/discussion:text-(--ws-enhanced-ws,var(--foreground))" />
         <span className="[text-wrap:balance]">
           {mod.title ? <Rich text={mod.title} /> : "Discussion"}
@@ -5173,7 +5173,7 @@ function EnhancedResponseArtifactLinks({
         const icon = (
           <Glyph
             path={isUrl ? LINK : FILE}
-            className="size-[13px] shrink-0 text-(--ws-enhanced-ws,var(--muted-foreground))"
+            className="size-3.5 shrink-0 text-(--ws-enhanced-ws,var(--muted-foreground))"
           />
         );
         const linkNode = isUrl ? (
@@ -5366,7 +5366,9 @@ function EnhancedResponseView({
           ) : null}
         </Stack>
       ) : trailingCommits ? (
-        <div className="pt-2 empty:hidden">{trailingCommits}</div>
+        <div className="ws-enhanced-spine pt-2 empty:hidden">
+          {trailingCommits}
+        </div>
       ) : null}
     </section>
   );

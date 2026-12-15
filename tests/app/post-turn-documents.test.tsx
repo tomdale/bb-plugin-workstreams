@@ -4722,4 +4722,64 @@ describe("Enhanced response (version 2) and in-place Original toggle", () => {
     const secondSheet = sheets[1]!;
     expect(secondSheet.querySelector("h4")?.textContent).toBe("What happens");
   });
+
+  it("aligns discussion summary, artifact links, trailing commits, and original toggle on one footer axis", async () => {
+    const target = row(T1);
+    mount(() => [
+      {
+        messageId: T1,
+        document: {
+          version: 2,
+          kind: "brief",
+          verdict: { headline: "Footer alignment check" },
+          modules: [
+            {
+              type: "discussion",
+              title: "Scope and recurrence",
+              paragraphs: ["Details."],
+            },
+          ],
+          artifacts: [{ label: "Spec", url: "https://example.com/spec" }],
+        },
+      },
+    ]);
+
+    await waitFor(() =>
+      expect(target.querySelector("[data-doc-discussion]")).not.toBeNull(),
+    );
+
+    const discSummary = target.querySelector("[data-doc-discussion] > summary");
+    const toggleBtn = target.querySelector("[data-ws-toggle-original]");
+    expect(discSummary?.className).toContain("gap-1.5");
+    expect(toggleBtn?.className).toContain("-ml-1");
+    expect(toggleBtn?.className).toContain("px-1");
+    expect(toggleBtn?.className).toContain("gap-1.5");
+
+    // Body-less enhanced responses with only trailing commits still indent onto the spine.
+    const { container } = render(
+      <DocumentInteractionsContext.Provider
+        value={{
+          commitDisclosure: (placement) =>
+            placement === "trailing" ? (
+              <div data-testid="trailing-commit">abc1234</div>
+            ) : null,
+        }}
+      >
+        <DocumentView
+          document={{
+            version: 2,
+            kind: "brief",
+            verdict: { headline: "Commit-only reply" },
+            modules: [],
+          }}
+          workstream={null}
+          copy={{ label: "Copy", icon: null }}
+        />
+      </DocumentInteractionsContext.Provider>,
+    );
+    const trailingWrapper = container.querySelector(
+      '[data-testid="trailing-commit"]',
+    )?.parentElement;
+    expect(trailingWrapper?.className).toContain("ws-enhanced-spine");
+  });
 });

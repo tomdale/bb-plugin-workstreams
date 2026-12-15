@@ -1018,7 +1018,7 @@ function DocumentPanel({
                 data-ws-toggle-original=""
                 aria-expanded={showOriginal}
                 onClick={() => disclose(!expanded.current)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                className="-ml-1 inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[12px] leading-[18px] text-muted-foreground transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <DisclosureChevron
                   open={showOriginal}
@@ -1032,7 +1032,7 @@ function DocumentPanel({
                   data-ws-read-aloud=""
                   aria-pressed={readAloudControl.active}
                   onClick={readAloudControl.onClick}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[12px] leading-[18px] transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-[12px] leading-[18px] transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${
                     readAloudControl.active
                       ? "text-foreground"
                       : "text-muted-foreground"

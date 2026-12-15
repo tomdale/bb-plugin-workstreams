@@ -1731,4 +1731,93 @@ describe.skipIf(browserUnavailable)("gallery specimens", () => {
     },
     60_000,
   );
+
+  browserTest.concurrent(
+    "aligns discussion disclosure, artifact link, and toggle-row icons and labels on one spine",
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto(`${server.url}#enhanced-response`);
+      await page.locator("[data-doc-discussion] > summary").first().waitFor();
+
+      const metrics = await page.evaluate(() => {
+        const discussion = document.querySelector<HTMLElement>(
+          "[data-ws-enhanced-response] [data-doc-discussion]",
+        );
+        const doc = discussion?.closest<HTMLElement>(
+          "[data-ws-enhanced-response]",
+        );
+        if (!discussion || !doc || !doc.parentElement) return null;
+
+        // Wrap in a simulated overhanging post-turn host with a matching toggle button.
+        const host = document.createElement("div");
+        host.setAttribute("data-ws-post-turn", "");
+        host.setAttribute("data-ws-has-enhanced-response", "");
+        host.setAttribute("data-ws-enhanced-overhang", "");
+        host.style.setProperty("--ws-enhanced-margin", "224px");
+        host.style.width = "712px";
+        host.style.marginLeft = "280px";
+        doc.parentElement.insertBefore(host, doc);
+        host.appendChild(doc);
+
+        const toggleRow = document.createElement("div");
+        toggleRow.className = "ws-enhanced-toggle-row flex items-center gap-3";
+        const toggleBtn = document.createElement("button");
+        toggleBtn.className =
+          "-ml-1 inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-[12px] leading-[18px]";
+        const toggleIcon = document.createElement("span");
+        toggleIcon.className = "size-3.5 shrink-0 inline-block";
+        const toggleLabel = document.createElement("span");
+        toggleLabel.textContent = "Show agent response";
+        toggleBtn.append(toggleIcon, toggleLabel);
+        toggleRow.appendChild(toggleBtn);
+        host.appendChild(toggleRow);
+
+        const header = doc.querySelector<HTMLElement>(
+          "[data-doc-enhanced-header]",
+        )!;
+        const discSvg = discussion.querySelector<SVGElement>("summary svg")!;
+        const discLabel =
+          discussion.querySelector<HTMLElement>("summary span")!;
+        const artItem = doc.querySelector<HTMLElement>(
+          "[data-doc-artifacts] > span",
+        );
+        const artIcon = artItem?.querySelector<SVGElement>("svg");
+        const artLabel = artItem?.querySelector<HTMLElement>(":scope > span");
+
+        return {
+          headerLeft: Math.round(header.getBoundingClientRect().left),
+          discIconLeft: Math.round(discSvg.getBoundingClientRect().left),
+          discLabelLeft: Math.round(discLabel.getBoundingClientRect().left),
+          toggleIconLeft: Math.round(toggleIcon.getBoundingClientRect().left),
+          toggleLabelLeft: Math.round(toggleLabel.getBoundingClientRect().left),
+          artIconLeft: artIcon
+            ? Math.round(artIcon.getBoundingClientRect().left)
+            : null,
+          artLabelLeft: artLabel
+            ? Math.round(artLabel.getBoundingClientRect().left)
+            : null,
+        };
+      });
+
+      expect(metrics).not.toBeNull();
+      expect(
+        Math.abs(metrics!.discIconLeft - metrics!.headerLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(metrics!.toggleIconLeft - metrics!.discIconLeft),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(metrics!.toggleLabelLeft - metrics!.discLabelLeft),
+      ).toBeLessThanOrEqual(1);
+      if (metrics!.artIconLeft !== null && metrics!.artLabelLeft !== null) {
+        expect(
+          Math.abs(metrics!.artIconLeft - metrics!.discIconLeft),
+        ).toBeLessThanOrEqual(1);
+        expect(
+          Math.abs(metrics!.artLabelLeft - metrics!.discLabelLeft),
+        ).toBeLessThanOrEqual(1);
+      }
+    },
+    60_000,
+  );
 });
