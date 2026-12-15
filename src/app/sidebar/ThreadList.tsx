@@ -1263,28 +1263,26 @@ function ThreadList({
                       footer={
                         <SpringCollapse open={showMoreControl}>
                           {() => (
-                            <div className="ws-band-footer-inner">
-                              <button
-                                type="button"
-                                aria-expanded={showMore}
-                                onClick={() => {
-                                  setShowMore((more) => {
-                                    if (more && upNextScrollRef.current) {
-                                      upNextScrollRef.current.scrollTop = 0;
-                                    }
-                                    return !more;
-                                  });
-                                }}
-                                className={bandControlClass(
-                                  "ws-needs-input-text",
-                                )}
-                                style={bandControlStyle}
-                              >
-                                {showMore
-                                  ? "Show less"
-                                  : `Show ${Math.max(1, moreCount)} more`}
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              aria-expanded={showMore}
+                              onClick={() => {
+                                setShowMore((more) => {
+                                  if (more && upNextScrollRef.current) {
+                                    upNextScrollRef.current.scrollTop = 0;
+                                  }
+                                  return !more;
+                                });
+                              }}
+                              className={bandControlClass(
+                                "ws-needs-input-text",
+                              )}
+                              style={bandControlStyle}
+                            >
+                              {showMore
+                                ? "Show less"
+                                : `Show ${Math.max(1, moreCount)} more`}
+                            </button>
                           )}
                         </SpringCollapse>
                       }

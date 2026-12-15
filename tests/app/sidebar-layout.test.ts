@@ -525,9 +525,7 @@ describe.skipIf(browserUnavailable)(
                   </div>
                 </div>
                 <div class="ws-band-footer" data-overflowing="">
-                  <div class="ws-band-footer-inner">
-                    <button type="button" class="show-less">Show less</button>
-                  </div>
+                  <button type="button" class="show-less">Show less</button>
                 </div>
               </section>
             </div>

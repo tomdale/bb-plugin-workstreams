@@ -778,7 +778,6 @@ body:has([data-ws-suggestions])
     var(--ws-needs-tone) 7%,
     var(--sidebar, transparent)
   );
-  --ws-band-divider: color-mix(in oklab, var(--ws-needs-tone) 22%, transparent);
   --ws-row-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
   --ws-row-active: color-mix(in oklab, var(--foreground) 9%, transparent);
   position: relative;
@@ -869,11 +868,6 @@ body:has([data-ws-suggestions])
     var(--sidebar-accent, var(--accent)) 45%,
     var(--sidebar, transparent)
   );
-  --ws-band-divider: color-mix(
-    in oklab,
-    var(--sidebar-border, var(--border)) 80%,
-    transparent
-  );
   --ws-row-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
   --ws-row-active: color-mix(in oklab, var(--foreground) 10%, transparent);
   overflow: hidden;
@@ -884,9 +878,10 @@ body:has([data-ws-suggestions])
   background-color: var(--ws-band-bg);
 }
 
-/* Internal scroll region and edge fades for bounded boxed bands (Up Next,
-   Pinned). The footer hairline uses an inset box-shadow so toggling it on
-   scroll never shifts the scroll area's height. */
+/* Internal scroll region and edge shadow gradients for bounded boxed bands
+   (Up Next, Pinned). The fades extend across the band's horizontal padding
+   (-4px) so the shadow runs edge-to-edge inside the rounded border without
+   shifting scroll height when toggled. */
 .ws-band-scroll {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent)
@@ -894,31 +889,36 @@ body:has([data-ws-suggestions])
 }
 .ws-band-fade {
   position: absolute;
-  right: 0;
-  left: 0;
+  right: -4px;
+  left: -4px;
   z-index: 2;
   pointer-events: none;
 }
 .ws-band-fade-top {
   top: 0;
-  height: 12px;
-  background: linear-gradient(
-    to bottom,
-    var(--ws-band-bg),
-    transparent
-  ); /* slop-ok: 1 scroll-edge fade cue inside a bounded sidebar band */
+  height: 16px;
+  background:
+    linear-gradient(
+      to bottom,
+      var(--ws-band-scroll-shadow) 0%,
+      color-mix(in oklab, var(--ws-band-scroll-shadow) 35%, transparent) 40%,
+      transparent 100%
+    ),
+    linear-gradient(to bottom, var(--ws-band-bg), transparent 70%);
+  /* slop-ok: 1 scroll-edge shadow gradient inside a bounded sidebar band */
 }
 .ws-band-fade-bottom {
   bottom: 0;
-  height: 20px;
-  background: linear-gradient(
-    to top,
-    var(--ws-band-bg),
-    transparent
-  ); /* slop-ok: 1 scroll-edge fade cue inside a bounded sidebar band */
-}
-.ws-band-footer[data-overflowing] .ws-band-footer-inner {
-  box-shadow: inset 0 1px 0 var(--ws-band-divider);
+  height: 24px;
+  background:
+    linear-gradient(
+      to top,
+      var(--ws-band-scroll-shadow) 0%,
+      color-mix(in oklab, var(--ws-band-scroll-shadow) 38%, transparent) 38%,
+      transparent 100%
+    ),
+    linear-gradient(to top, var(--ws-band-bg), transparent 70%);
+  /* slop-ok: 1 user requested a shadow gradient above Show less */
 }
 
 /* Spring-driven collapse wrappers (see sidebar/motion.ts). Keep nested
