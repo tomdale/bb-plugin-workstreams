@@ -173,6 +173,7 @@ function mount(
     groups?: Record<string, string>;
     unanimousProjects?: Record<string, string>;
     projects?: { id: string; name: string; kind: string }[];
+    defaultProjectId?: string;
   } = {},
 ) {
   const Component = options.component ?? RootComposer;
@@ -229,7 +230,10 @@ function mount(
       rpc: {
         prefs: () => ({
           prefs: {
-            newWork: { organizeAsYouWrite: true },
+            newWork: {
+              organizeAsYouWrite: true,
+              defaultProjectId: options.defaultProjectId ?? "",
+            },
           },
         }),
         state: () => ({
@@ -537,6 +541,29 @@ it("seeds the project once on ＋ from explicit default, unanimous threads, or N
   await waitFor(() =>
     expect(fourth.slot.inspection.composer.selection?.projectId).toBe(
       NO_PROJECT,
+    ),
+  );
+  cleanup();
+  disposeRoutingModels();
+
+  // 5. Global defaultProjectId applies when open threads are mixed/empty, but not when disabled
+  setComposerPreset({ workstreamId: "ws_mixed" }, "Mixed");
+  const fifth = mount(identityDecision, {
+    workstreams: [
+      {
+        id: "ws_mixed",
+        name: "Mixed",
+        description: "",
+        parentId: null,
+        aliases: [],
+      },
+    ],
+    unanimousProjects: {},
+    defaultProjectId: "project-beta",
+  });
+  await waitFor(() =>
+    expect(fifth.slot.inspection.composer.selection?.projectId).toBe(
+      "project-beta",
     ),
   );
 });

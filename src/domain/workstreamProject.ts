@@ -111,24 +111,27 @@ export function unanimousThreadProjects(
  *    project when explicitly disabled).
  * 2. Otherwise, the unanimous project of open top-level threads currently in
  *    that workstream (or group).
- * 3. Otherwise, No project (`NO_PROJECT`).
+ * 3. Otherwise, the global `defaultProjectId` setting if set and available,
+ *    else No project (`NO_PROJECT`).
  */
 export function workstreamProject(
   workstreamId: string | null | undefined,
   workstreams: readonly Workstream[],
   unanimous?: Readonly<Record<string, string | undefined>>,
   available?: ReadonlySet<string>,
+  defaultProjectId?: string | null,
 ): string {
   const usable = (projectId: string | null | undefined): string | null =>
     projectId &&
     (!available || projectId === NO_PROJECT || available.has(projectId))
       ? projectId
       : null;
+  const fallback = usable(defaultProjectId || null) ?? NO_PROJECT;
   const explicit = explicitProject(workstreamId, workstreams);
   if (explicit?.kind === "none") return NO_PROJECT;
   if (explicit?.kind === "project")
-    return usable(explicit.projectId) ?? NO_PROJECT;
+    return usable(explicit.projectId) ?? fallback;
   return (
-    usable(workstreamId ? unanimous?.[workstreamId] : undefined) ?? NO_PROJECT
+    usable(workstreamId ? unanimous?.[workstreamId] : undefined) ?? fallback
   );
 }

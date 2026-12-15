@@ -32,6 +32,7 @@ import {
   CreateWorkstreamDialog,
   MergeWorkstreamDialog,
 } from "../WorkstreamDialogs.tsx";
+import { usePrefsSelector } from "../../prefs.ts";
 import type { useWorkstreams } from "../../useWorkstreams.ts";
 
 type Workstreams = ReturnType<typeof useWorkstreams>;
@@ -73,6 +74,9 @@ export function WorkstreamTree({
   query: string;
 }) {
   const tree = ws.server.tree;
+  const defaultProjectId = usePrefsSelector(
+    (prefs) => prefs?.newWork.defaultProjectId ?? "",
+  );
   const workstreams = useMemo(
     () => tree?.workstreams ?? [],
     [tree?.workstreams],
@@ -194,6 +198,7 @@ export function WorkstreamTree({
           workstream={dialog.workstream}
           workstreams={workstreams}
           ws={ws}
+          defaultProjectId={defaultProjectId}
           onAddWorkstream={() =>
             show({ kind: "create", parentId: dialog.workstream.id })
           }
@@ -247,6 +252,7 @@ function automaticProjectLabel(
   workstreams: readonly Workstream[],
   unanimousProjects: Readonly<Record<string, string>> | undefined,
   projects: readonly { id: string; name: string }[],
+  defaultProjectId: string,
 ): string {
   const inherited = explicitProject(workstream.parentId, workstreams);
   let projectId: string | null = null;
@@ -254,6 +260,8 @@ function automaticProjectLabel(
   else if (inherited === null) {
     const shared = unanimousProjects?.[workstream.id];
     if (shared && shared !== NO_PROJECT) projectId = shared;
+    else if (defaultProjectId && defaultProjectId !== NO_PROJECT)
+      projectId = defaultProjectId;
   }
   if (!projectId) return "Automatic · No project";
   const name = projects.find((project) => project.id === projectId)?.name;
@@ -266,6 +274,7 @@ function EditWorkstreamDialog({
   workstream,
   workstreams,
   ws,
+  defaultProjectId,
   onAddWorkstream,
   onMerge,
 }: {
@@ -274,6 +283,7 @@ function EditWorkstreamDialog({
   workstream: Workstream;
   workstreams: readonly Workstream[];
   ws: Workstreams;
+  defaultProjectId: string;
   onAddWorkstream: () => void;
   onMerge: () => void;
 }) {
@@ -403,6 +413,7 @@ function EditWorkstreamDialog({
                     workstreams,
                     ws.server.tree?.unanimousProjects,
                     ws.projects,
+                    defaultProjectId,
                   ),
                 },
                 { value: "", label: "No project" },

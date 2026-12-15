@@ -608,7 +608,23 @@ export function PullRequestsSettings() {
 
 export function NewWorkSettings() {
   const { prefs, update, error } = useFeaturePrefs();
+  const { status: projectStatus, projects } = experimental_useSidebarThreads();
   if (!prefs) return <Loading />;
+  const defaultProjectOptions = [
+    { value: "", label: "No project" },
+    ...projects
+      .filter((project) => !project.isPersonal)
+      .map((project) => ({ value: project.id, label: project.name })),
+    ...(prefs.newWork.defaultProjectId &&
+    !projects.some((project) => project.id === prefs.newWork.defaultProjectId)
+      ? [
+          {
+            value: prefs.newWork.defaultProjectId,
+            label: "Unavailable project",
+          },
+        ]
+      : []),
+  ];
   return (
     <div className="space-y-3">
       <SettingsSaveError error={error} />
@@ -623,6 +639,27 @@ export function NewWorkSettings() {
               onChange={(organizeAsYouWrite) =>
                 update({ newWork: { organizeAsYouWrite } })
               }
+            />
+          }
+        />
+        <SettingRow
+          label="Default project"
+          description="Project used when starting a thread from a workstream's ＋ button if no project is set on the workstream and its open threads don't share one."
+          control={
+            <SettingsPicker
+              label="Default project"
+              value={prefs.newWork.defaultProjectId}
+              options={defaultProjectOptions}
+              placeholder={
+                projectStatus === "loading"
+                  ? "Loading projects…"
+                  : "Choose a project"
+              }
+              onChange={(defaultProjectId) =>
+                update({ newWork: { defaultProjectId } })
+              }
+              disabled={projectStatus !== "ready"}
+              className="w-56"
             />
           }
         />

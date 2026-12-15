@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderSlot } from "@get-bb/plugin-sdk/testing/app";
 import { WorkstreamTree } from "../../src/app/page/organize/WorkstreamTree.tsx";
+import { mergePrefs, parsePrefs } from "../../src/domain/prefs.ts";
 import { chooseOption } from "./select.ts";
 
 Element.prototype.scrollIntoView ??= () => {};
@@ -37,13 +38,31 @@ it.each([
     initial: null,
     source: "disabled" as const,
     unanimous: { workstream: "project" },
+    defaultProjectId: "",
+    option: "Automatic · Example project",
+    expected: null,
+    automatic: true,
+  },
+  {
+    initial: null,
+    source: "disabled" as const,
+    unanimous: {},
+    defaultProjectId: "project",
     option: "Automatic · Example project",
     expected: null,
     automatic: true,
   },
 ])(
   "saves a workstream's project as $expected from its editor ($option)",
-  async ({ initial, source, unanimous, option, expected, automatic }) => {
+  async ({
+    initial,
+    source,
+    unanimous,
+    defaultProjectId = "",
+    option,
+    expected,
+    automatic,
+  }) => {
     const call = vi.fn(async () => ({}));
     const workstream = {
       id: "workstream",
@@ -54,7 +73,7 @@ it.each([
       projectId: initial,
       projectSource: source,
     };
-    renderSlot(
+    const slot = renderSlot(
       { component: WorkstreamTree },
       {
         query: "Example",
@@ -71,6 +90,21 @@ it.each([
           rpc: { call },
         } as never,
       },
+      {
+        sdk: {} as never,
+        rpc: {
+          prefs: () => ({
+            prefs: mergePrefs(parsePrefs({}), {
+              newWork: { defaultProjectId },
+            }),
+          }),
+        } as never,
+      },
+    );
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((entry) => entry.method === "prefs"),
+      ).toBe(true),
     );
     fireEvent.click(screen.getByRole("button", { name: "Example" }));
     chooseOption(screen.getByRole("combobox", { name: "Project" }), option);

@@ -79,9 +79,10 @@ export function NewThreadRouting() {
     if (preset) {
       nativeModel.selectWorkstream(preset.target, preset.label);
       void (async () => {
-        const [tree, projects] = await Promise.all([
+        const [tree, projects, prefsResult] = await Promise.all([
           rpc.call("tree", null),
           sdk.projects.list({}),
+          rpc.call("prefs", null).catch(() => null),
         ]);
         if (!live || nativeModel.hasUserProjectChoice()) return;
         const destination = preset.target.sectionId
@@ -94,6 +95,7 @@ export function NewThreadRouting() {
           tree.workstreams,
           tree.unanimousProjects,
           available,
+          prefsResult?.prefs?.newWork?.defaultProjectId,
         );
         const current = shownProject(nativeModel, composerRef.current);
         if (current === projectId) return;

@@ -689,6 +689,18 @@ it("saves New threads preferences", async () => {
       .filter((call) => call.method === "setPrefs")
       .map((call) => call.input),
   ).toEqual([{ patch: { newWork: { organizeAsYouWrite: false } } }]);
+  fireEvent.click(await slot.findByRole("button", { name: "Default project" }));
+  fireEvent.click(await slot.findByRole("option", { name: "No project" }));
+  await waitFor(() =>
+    expect(
+      slot.inspection.rpcCalls
+        .filter((call) => call.method === "setPrefs")
+        .map((call) => call.input),
+    ).toEqual([
+      { patch: { newWork: { organizeAsYouWrite: false } } },
+      { patch: { newWork: { defaultProjectId: "" } } },
+    ]),
+  );
 });
 
 it("saves the worker project in Advanced", async () => {

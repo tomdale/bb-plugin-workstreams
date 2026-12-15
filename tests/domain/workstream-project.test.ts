@@ -72,3 +72,25 @@ it("prefers explicit default, then unanimous open threads, then No project", () 
     workstreamProject("child", workstreams, unanimous, new Set(["p2"])),
   ).toBe(NO_PROJECT);
 });
+
+it("uses the global defaultProjectId fallback when no explicit or unanimous project applies, unless disabled", () => {
+  const available = new Set(["p1", "p2", "p_default"]);
+  expect(
+    workstreamProject("bare", workstreams, {}, available, "p_default"),
+  ).toBe("p_default");
+  expect(
+    workstreamProject("group", workstreams, {}, available, "p_default"),
+  ).toBe("p_default");
+  // Unanimous open threads still beat the global fallback.
+  expect(
+    workstreamProject("a", workstreams, { a: "p2" }, available, "p_default"),
+  ).toBe("p2");
+  // Explicit No project (disabled) still beats the global fallback.
+  expect(
+    workstreamProject("off", workstreams, {}, available, "p_default"),
+  ).toBe(NO_PROJECT);
+  // Unavailable global default falls back to No project.
+  expect(
+    workstreamProject("bare", workstreams, {}, available, "p_deleted"),
+  ).toBe(NO_PROJECT);
+});

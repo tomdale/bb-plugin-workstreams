@@ -86,13 +86,14 @@ previous draft:
    chose **No project**).
 2. Otherwise, if every open top-level thread currently in that workstream uses
    the same available BB project, Workstreams selects that project.
-3. Otherwise (mixed projects or no open threads), Workstreams selects **No
-   project**.
+3. Otherwise (mixed projects or no open threads), Workstreams selects the global
+   **Default project** in **Settings → Workstreams → New threads** (which
+   defaults to **No project**).
 
-To set an explicit default project (for example, on a workstream whose threads
-span multiple repositories or that has no open threads yet), open **Workstreams
-→ Organize**, click the workstream, and choose a project under **Project**, **No
-project**, or **Automatic**.
+To override a single workstream (for example, on one whose threads span multiple
+repositories or that has no open threads yet), open **Workstreams → Organize**,
+click the workstream, and choose a project under **Project**, **No project**, or
+**Automatic**.
 
 ## Child threads and forks
 

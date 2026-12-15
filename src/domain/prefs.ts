@@ -226,6 +226,12 @@ const GROUPS = {
   newWork: {
     /** Preview a draft's workstream and title in the composer while you type. */
     organizeAsYouWrite: [z.boolean(), true],
+    /**
+     * Default project when starting a thread from a workstream whose project
+     * is Automatic and whose open threads do not share one project; "" uses
+     * No project.
+     */
+    defaultProjectId: [z.string(), ""],
   },
   pullRequests: {
     /**
