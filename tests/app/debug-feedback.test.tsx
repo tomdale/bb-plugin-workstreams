@@ -386,4 +386,128 @@ describe("FeedbackDialog composer, window clipping, and submission", () => {
       screen.queryByRole("button", { name: "Preview screenshot 1" }),
     ).toBeNull();
   });
+
+  it("submits in the background on Enter and leaves Shift+Enter as a newline", async () => {
+    const onOpenChange = vi.fn();
+    const slot = renderSlot(
+      { component: FeedbackDialog },
+      {
+        open: true,
+        request: baseRequest,
+        onOpenChange,
+      },
+      {
+        settings: {},
+        rpc: {
+          debugFeedbackTarget: () => targetResponse,
+          debugFeedback: () => ({
+            threadId: "thr_feedback_enter",
+            projectId: "proj_ws_plugin",
+            workstreamId: "ws_plugin",
+          }),
+        } as never,
+      },
+    );
+
+    const textarea = await screen.findByRole("textbox", {
+      name: "Feedback or question",
+    });
+    fireEvent.change(textarea, {
+      target: { value: "Line 1" },
+    });
+
+    // Shift+Enter does not submit or prevent the native newline.
+    const shiftEnterNotCanceled = fireEvent.keyDown(textarea, {
+      key: "Enter",
+      shiftKey: true,
+    });
+    expect(shiftEnterNotCanceled).toBe(true);
+    expect(
+      slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+    ).toBe(false);
+
+    // IME composition Enter does not submit.
+    fireEvent.keyDown(textarea, {
+      key: "Enter",
+      isComposing: true,
+    });
+    expect(
+      slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+    ).toBe(false);
+
+    // Plain Enter submits in the background without switching threads.
+    const plainEnterNotCanceled = fireEvent.keyDown(textarea, {
+      key: "Enter",
+    });
+    expect(plainEnterNotCanceled).toBe(false);
+
+    await waitFor(() =>
+      expect(
+        slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+      ).toBe(true),
+    );
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(slot.inspection.navigateCalls).toEqual([]);
+    expect(toast).toHaveBeenCalledWith(
+      "Feedback thread started",
+      expect.objectContaining({
+        description: "Running in Workstreams Plugin",
+      }),
+    );
+  });
+
+  it("submits and activates the new thread on Cmd+Enter, Ctrl+Enter, and Start & open", async () => {
+    for (const trigger of ["meta", "ctrl", "button"] as const) {
+      toast.mockClear();
+      const onOpenChange = vi.fn();
+      const createdId = `thr_feedback_${trigger}`;
+      const slot = renderSlot(
+        { component: FeedbackDialog },
+        {
+          open: true,
+          request: baseRequest,
+          onOpenChange,
+        },
+        {
+          settings: {},
+          rpc: {
+            debugFeedbackTarget: () => targetResponse,
+            debugFeedback: () => ({
+              threadId: createdId,
+              projectId: "proj_ws_plugin",
+              workstreamId: "ws_plugin",
+            }),
+          } as never,
+        },
+      );
+
+      const textarea = await screen.findByRole("textbox", {
+        name: "Feedback or question",
+      });
+      fireEvent.change(textarea, {
+        target: { value: `Open right away (${trigger})` },
+      });
+
+      if (trigger === "meta") {
+        fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+      } else if (trigger === "ctrl") {
+        fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Start & open" }));
+      }
+
+      await waitFor(() =>
+        expect(
+          slot.inspection.rpcCalls.some((c) => c.method === "debugFeedback"),
+        ).toBe(true),
+      );
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(slot.inspection.navigateCalls).toEqual([
+        expect.objectContaining({ threadId: createdId }),
+      ]);
+      expect(toast).not.toHaveBeenCalled();
+
+      slot.unmount();
+    }
+  });
 });

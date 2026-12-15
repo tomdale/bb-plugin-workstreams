@@ -108,17 +108,18 @@ depending on how many threads you keep open:
 
 ### Everyday keyboard shortcuts
 
-| Shortcut                                       | Where                                 | What it does                                                                            |
-| ---------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------- |
-| `Cmd+Alt+J` / `Ctrl+Alt+J`                     | Anywhere in BB                        | Jump to the next thread in **Up Next** (wrapping to the top).                           |
-| `Cmd+Alt+B` / `Ctrl+Alt+B`                     | Any thread (Debug UI on)              | Open the **Feedback** composer with optional window screenshot clipping.                |
-| `Shift+Click`                                  | Sidebar workstream/group chevron      | Expand or collapse all sibling workstreams or groups at that level.                     |
-| `Shift+Click`                                  | Recap **Next actions** button/menu    | Copy the action text into BB's composer for editing instead of sending immediately.     |
-| `1`–`4`, `Enter` / `Shift+Enter`               | `AskUserQuestion` card                | Pick an option by number; advance or submit (`Enter`) or add a newline (`Shift+Enter`). |
-| `Cmd/Ctrl+Enter`                               | `RequestPullRequestApproval` card     | Approve the pull request(s) as shown.                                                   |
-| `[` / `]` (with `Shift` for range), `D`        | PR review modal                       | Shift comment anchor lines across diff lines; press `D` to discuss a finding.           |
-| `1`–`3`, `R`, `S`, `E`, `O`, `D`, `U`, `J`/`K` | Workstreams page **Queue**            | Send Next action, reply, snooze, archive, open, dismiss recap, undo, or step cards.     |
-| `J`/`K`, `A`, `D`, `U`                         | Organizing Suggestions & **Organize** | Move between suggestions, accept, decline, or undo.                                     |
+| Shortcut                                       | Where                                 | What it does                                                                                               |
+| ---------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Cmd+Alt+J` / `Ctrl+Alt+J`                     | Anywhere in BB                        | Jump to the next thread in **Up Next** (wrapping to the top).                                              |
+| `Cmd+Alt+B` / `Ctrl+Alt+B`                     | Any thread (Debug UI on)              | Open the **Feedback** composer with optional window screenshot clipping.                                   |
+| `Enter` / `Shift+Enter` / `Cmd/Ctrl+Enter`     | **Feedback** composer                 | Start thread in background (`Enter`), add a newline (`Shift+Enter`), or start and open (`Cmd/Ctrl+Enter`). |
+| `Shift+Click`                                  | Sidebar workstream/group chevron      | Expand or collapse all sibling workstreams or groups at that level.                                        |
+| `Shift+Click`                                  | Recap **Next actions** button/menu    | Copy the action text into BB's composer for editing instead of sending immediately.                        |
+| `1`–`4`, `Enter` / `Shift+Enter`               | `AskUserQuestion` card                | Pick an option by number; advance or submit (`Enter`) or add a newline (`Shift+Enter`).                    |
+| `Cmd/Ctrl+Enter`                               | `RequestPullRequestApproval` card     | Approve the pull request(s) as shown.                                                                      |
+| `[` / `]` (with `Shift` for range), `D`        | PR review modal                       | Shift comment anchor lines across diff lines; press `D` to discuss a finding.                              |
+| `1`–`3`, `R`, `S`, `E`, `O`, `D`, `U`, `J`/`K` | Workstreams page **Queue**            | Send Next action, reply, snooze, archive, open, dismiss recap, undo, or step cards.                        |
+| `J`/`K`, `A`, `D`, `U`                         | Organizing Suggestions & **Organize** | Move between suggestions, accept, decline, or undo.                                                        |
 
 Bind shortcuts for **Workstreams: toggle Advance after sending** and
 **Workstreams: toggle debug UI** under **Settings → Keyboard**.
@@ -146,11 +147,13 @@ strangely, misses an enhanced response, or behaves unexpectedly:
    question and spawn a thread in your **Debug threads project** preloaded with
    the exact result and underlying traces.
 4. **Report bugs with Feedback composer (`Cmd+Alt+B` / `Ctrl+Alt+B`):** Click
-   **Feedback** in any thread's header to capture a bug report or question,
-   optionally click **Clip window** to drag-select a screenshot of BB, and
-   submit. Workstreams opens a background thread in a fresh git worktree of your
-   debug project whose first message includes your note, screenshot, thread
-   metadata, analysis, recap, linked PRs, recent Activity, and trace IDs.
+   **Feedback** in any thread's header to capture a bug report or question
+   (`Shift+Enter` inserts a newline), optionally click **Clip window** to
+   drag-select a screenshot of BB, and press `Enter` to start a background
+   thread (or `Cmd/Ctrl+Enter` to start and switch to it). Workstreams creates
+   the thread in a fresh git worktree of your debug project whose first message
+   includes your note, screenshot, thread metadata, analysis, recap, linked PRs,
+   recent Activity, and trace IDs.
 5. **Inspect specialized debug tabs on the Workstreams page:**
    - **Traces:** Activity filtered to recorded model calls, with kind and
      **Failures only** filters, total cost, and **Delete model traces…** (leaves

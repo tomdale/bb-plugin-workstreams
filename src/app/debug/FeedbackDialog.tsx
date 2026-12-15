@@ -4,8 +4,10 @@
  * is enabled. Lets the user describe an issue or ask a clarification, clip one
  * or more screenshots from the current BB window (or paste/attach images), and
  * starts a background thread in a fresh worktree of `bb-plugin-workstreams`
- * assigned to the Workstreams workstream with rich diagnostic context attached,
- * keeping the user on the current thread.
+ * assigned to the Workstreams workstream with rich diagnostic context attached.
+ * Return submits in the background (keeping the user on the current thread),
+ * Shift+Return inserts a newline, and Cmd/Ctrl+Return submits and switches to
+ * the new thread.
  */
 import {
   useCallback,
@@ -24,6 +26,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useIsCompactViewport } from "@/components/ui/hooks/use-compact-viewport";
+import { usePointerCoarse } from "@/components/ui/hooks/use-pointer-coarse";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { FeedbackScreenshot } from "../../domain/debug-feedback.ts";
@@ -114,13 +118,19 @@ export function FeedbackDialog({
   const sdk = useSdk();
   const navigate = useBbNavigate();
   const thread = useSidebarThread(request?.threadId ?? "");
+  const isCompactViewport = useIsCompactViewport();
+  const pointerCoarse = usePointerCoarse();
+  const softKeyboard = isCompactViewport && pointerCoarse;
 
   const [message, setMessage] = useState("");
   const [screenshots, setScreenshots] = useState<LocalScreenshot[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [clipping, setClipping] = useState(false);
   const [capturing, setCapturing] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingMode, setSubmittingMode] = useState<
+    "background" | "open" | null
+  >(null);
+  const submitting = submittingMode !== null;
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<TargetInfo | null>(null);
 
@@ -284,91 +294,123 @@ export function FeedbackDialog({
     !target?.error &&
     (message.trim().length > 0 || screenshots.length > 0);
 
-  const handleSubmit = useCallback(async () => {
-    if (!request || submitting || capturing) return;
-    if (message.trim().length === 0 && screenshots.length === 0) return;
+  const handleSubmit = useCallback(
+    async ({ openThread = false }: { openThread?: boolean } = {}) => {
+      if (!request || submitting || capturing) return;
+      if (message.trim().length === 0 && screenshots.length === 0) return;
 
-    setSubmitting(true);
-    setError(null);
-    try {
-      const resolvedTarget =
-        target ?? (await rpc.call("debugFeedbackTarget", null));
-      if (!resolvedTarget.projectId) {
-        throw new Error(
-          resolvedTarget.error ??
-            "Choose a debug threads project in Settings → Workstreams → Advanced.",
+      setSubmittingMode(openThread ? "open" : "background");
+      setError(null);
+      try {
+        const resolvedTarget =
+          target ?? (await rpc.call("debugFeedbackTarget", null));
+        if (!resolvedTarget.projectId) {
+          throw new Error(
+            resolvedTarget.error ??
+              "Choose a debug threads project in Settings → Workstreams → Advanced.",
+          );
+        }
+        const uploadProjectId = resolvedTarget.projectId;
+        const uploadedShots: FeedbackScreenshot[] = await Promise.all(
+          screenshots.map(async (shot) => {
+            const uploaded = await sdk.projects.attachments.upload({
+              projectId: uploadProjectId,
+              clientFile: shot.file,
+            });
+            return {
+              path: uploaded.path,
+              name: uploaded.name,
+              mimeType: uploaded.mimeType,
+              sizeBytes: uploaded.sizeBytes,
+              sourceProjectId: uploadProjectId,
+              ...(shot.width ? { width: shot.width } : {}),
+              ...(shot.height ? { height: shot.height } : {}),
+              kind: shot.kind,
+            };
+          }),
         );
-      }
-      const uploadProjectId = resolvedTarget.projectId;
-      const uploadedShots: FeedbackScreenshot[] = await Promise.all(
-        screenshots.map(async (shot) => {
-          const uploaded = await sdk.projects.attachments.upload({
-            projectId: uploadProjectId,
-            clientFile: shot.file,
+
+        const { threadId: createdThreadId } = await rpc.call("debugFeedback", {
+          threadId: request.threadId,
+          message: message.trim(),
+          screenshots: uploadedShots,
+          clientContext: request.clientContext,
+        });
+
+        clearDraft();
+        onOpenChange(false);
+        if (openThread) {
+          navigate.toThread(createdThreadId);
+        } else {
+          toast("Feedback thread started", {
+            description: resolvedTarget.workstreamName
+              ? `Running in ${resolvedTarget.workstreamName}`
+              : resolvedTarget.projectName
+                ? `Running in ${resolvedTarget.projectName}`
+                : undefined,
+            action: {
+              label: "Open",
+              onClick: () => navigate.toThread(createdThreadId),
+            },
           });
-          return {
-            path: uploaded.path,
-            name: uploaded.name,
-            mimeType: uploaded.mimeType,
-            sizeBytes: uploaded.sizeBytes,
-            sourceProjectId: uploadProjectId,
-            ...(shot.width ? { width: shot.width } : {}),
-            ...(shot.height ? { height: shot.height } : {}),
-            kind: shot.kind,
-          };
-        }),
-      );
-
-      const { threadId: createdThreadId } = await rpc.call("debugFeedback", {
-        threadId: request.threadId,
-        message: message.trim(),
-        screenshots: uploadedShots,
-        clientContext: request.clientContext,
-      });
-
-      clearDraft();
-      onOpenChange(false);
-      toast("Feedback thread started", {
-        description: resolvedTarget.workstreamName
-          ? `Running in ${resolvedTarget.workstreamName}`
-          : resolvedTarget.projectName
-            ? `Running in ${resolvedTarget.projectName}`
-            : undefined,
-        action: {
-          label: "Open",
-          onClick: () => navigate.toThread(createdThreadId),
-        },
-      });
-    } catch (cause) {
-      const text = errorText(cause);
-      setError(text);
-      toast.error(`Couldn't start feedback thread: ${text}`);
-    } finally {
-      setSubmitting(false);
-    }
-  }, [
-    capturing,
-    clearDraft,
-    message,
-    navigate,
-    onOpenChange,
-    request,
-    rpc,
-    screenshots,
-    sdk,
-    submitting,
-    target,
-  ]);
+        }
+      } catch (cause) {
+        const text = errorText(cause);
+        setError(text);
+        toast.error(`Couldn't start feedback thread: ${text}`);
+      } finally {
+        setSubmittingMode(null);
+      }
+    },
+    [
+      capturing,
+      clearDraft,
+      message,
+      navigate,
+      onOpenChange,
+      request,
+      rpc,
+      screenshots,
+      sdk,
+      submitting,
+      target,
+    ],
+  );
 
   const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (
-      event.key === "Enter" &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.nativeEvent.isComposing
+      event.key !== "Enter" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing
     ) {
-      event.preventDefault();
-      if (canSubmit) void handleSubmit();
+      return;
     }
+    if (event.metaKey || event.ctrlKey) {
+      if (event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (canSubmit) void handleSubmit({ openThread: true });
+      return;
+    }
+    if (softKeyboard || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    if (canSubmit) void handleSubmit();
+  };
+
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (
+      event.key !== "Enter" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.shiftKey ||
+      event.altKey ||
+      !(event.metaKey || event.ctrlKey)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (canSubmit) void handleSubmit({ openThread: true });
   };
 
   const previewItem = previewId
@@ -422,8 +464,10 @@ export function FeedbackDialog({
             ) : null}
           </DialogHeader>
 
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
           <form
             className="flex flex-col gap-3"
+            onKeyDown={onFormKeyDown}
             onSubmit={(event) => {
               event.preventDefault();
               if (canSubmit) void handleSubmit();
@@ -579,11 +623,41 @@ export function FeedbackDialog({
                 Cancel
               </Button>
               <Button
-                type="submit"
+                type="button"
+                variant="outline"
                 disabled={!canSubmit}
+                aria-keyshortcuts={isMac() ? "Meta+Enter" : "Control+Enter"}
+                onClick={() => void handleSubmit({ openThread: true })}
                 className={cn("gap-1.5")}
               >
-                {submitting ? (
+                {submittingMode === "open" ? (
+                  <>
+                    <Icon
+                      name="Spinner"
+                      className="size-3.5 animate-spin motion-reduce:animate-none"
+                      aria-hidden
+                    />
+                    <span>Starting…</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Start &amp; open</span>
+                    <span
+                      aria-hidden="true"
+                      className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
+                    >
+                      {isMac() ? "⌘↵" : "Ctrl↵"}
+                    </span>
+                  </>
+                )}
+              </Button>
+              <Button
+                type="submit"
+                disabled={!canSubmit}
+                aria-keyshortcuts="Enter"
+                className={cn("gap-1.5")}
+              >
+                {submittingMode === "background" ? (
                   <>
                     <Icon
                       name="Spinner"
@@ -595,8 +669,11 @@ export function FeedbackDialog({
                 ) : (
                   <>
                     <span>Start thread</span>
-                    <span className="text-[11px] opacity-70">
-                      {isMac() ? "⌘↵" : "Ctrl↵"}
+                    <span
+                      aria-hidden="true"
+                      className="text-[11px] opacity-70 max-md:pointer-coarse:hidden"
+                    >
+                      ↵
                     </span>
                   </>
                 )}
