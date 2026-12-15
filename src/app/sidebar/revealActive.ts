@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { WorkstreamNode } from "../../domain/groups.ts";
 import type { WorkstreamThread } from "../../domain/project.ts";
 import { useLatest } from "../useLatest.ts";
+import { ScrollSpring } from "./motion.ts";
 import { LOCATION_TRAITS, type RowLocation } from "./rows.ts";
 
 /** Room left between a revealed row and the scroll region's edge. */
@@ -61,13 +68,21 @@ export function useRevealActiveThread(
   const pending = useRef<string | null>(null);
   const expanded = useRef(false);
   const stopSettling = useRef<() => void>(() => {});
+  const [scrollSpring] = useState(() => new ScrollSpring());
   const hostScroller = useLatest<HTMLElement | null>(scrollElement ?? null);
   useLayoutEffect(() => {
     stopSettling.current();
+    scrollSpring.stop();
     pending.current = activeThreadId;
     expanded.current = false;
-  }, [activeThreadId]);
-  useEffect(() => () => stopSettling.current(), []);
+  }, [activeThreadId, scrollSpring]);
+  useEffect(
+    () => () => {
+      stopSettling.current();
+      scrollSpring.stop();
+    },
+    [scrollSpring],
+  );
   // Runs after every commit, so the reveal happens in the first one that
   // draws the thread's row (after `expandFor` opens any collapsed workstream).
   useLayoutEffect(() => {
@@ -80,8 +95,17 @@ export function useRevealActiveThread(
     }
     pending.current = null;
     const scroller = resolveScroller(list, hostScroller.current);
-    const height = revealThreadRow(list, threadId, scroller);
-    stopSettling.current = keepRevealed(list, threadId, scroller, height);
+    const applyScroll = (targetScroller: HTMLElement, target: number) =>
+      scrollSpring.scrollTo(targetScroller, target);
+    const height = revealThreadRow(list, threadId, scroller, applyScroll);
+    stopSettling.current = keepRevealed(
+      list,
+      threadId,
+      scroller,
+      height,
+      applyScroll,
+      () => scrollSpring.stop(),
+    );
   });
 }
 
@@ -103,6 +127,8 @@ function keepRevealed(
   threadId: string,
   scrollElement?: HTMLElement | null,
   initialHeight: number | null = null,
+  scrollTo?: (scroller: HTMLElement, target: number) => void,
+  cancelScroll?: () => void,
 ): () => void {
   const scroller = resolveScroller(list, scrollElement);
   if (!scroller || typeof ResizeObserver === "undefined") return () => {};
@@ -117,17 +143,21 @@ function keepRevealed(
       if (Math.abs(height - lastHeight) < 0.5) return;
       lastHeight = height;
     }
-    revealThreadRow(list, threadId, scroller);
+    revealThreadRow(list, threadId, scroller, scrollTo);
   });
   const stop = () => {
     observer.disconnect();
     clearTimeout(timer);
     for (const type of USER_SCROLL_EVENTS)
-      scroller.removeEventListener(type, stop);
+      scroller.removeEventListener(type, onUserScroll);
+  };
+  const onUserScroll = () => {
+    stop();
+    cancelScroll?.();
   };
   const timer = setTimeout(stop, SETTLE_MS);
   for (const type of USER_SCROLL_EVENTS)
-    scroller.addEventListener(type, stop, { passive: true });
+    scroller.addEventListener(type, onUserScroll, { passive: true });
   observer.observe(list);
   return stop;
 }
@@ -158,6 +188,7 @@ export function revealThreadRow(
   list: HTMLElement,
   threadId: string,
   scrollElement?: HTMLElement | null,
+  scrollTo?: (scroller: HTMLElement, target: number) => void,
 ): number | null {
   const scroller = resolveScroller(list, scrollElement);
   if (!scroller) return null;
@@ -207,7 +238,11 @@ export function revealThreadRow(
     if (scrollBy === null || Math.abs(delta) < Math.abs(scrollBy))
       scrollBy = delta;
   }
-  if (scrollBy !== null) scroller.scrollTop += scrollBy;
+  if (scrollBy !== null) {
+    const target = Math.max(0, scroller.scrollTop + scrollBy);
+    if (scrollTo) scrollTo(scroller, target);
+    else scroller.scrollTop = target;
+  }
   return listHeight;
 }
 

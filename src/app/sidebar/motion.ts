@@ -12,6 +12,7 @@
  * - `useSpringMarginTop` animates a workstream group's own `margin-top` gap
  *   when the group above folds or unfolds, without mutating sibling DOM.
  * - `useSpringFlip` glides top-level sections when focus changes reorder them.
+ * - `ScrollSpring` glides `scrollTop` to bring an opened thread row into view.
  *
  * Every spring preserves position and velocity on mid-flight interrupts and
  * clears its inline styles on settle so CSS owns layout at rest. Motion is
@@ -60,7 +61,7 @@ export const UP_NEXT_MOTION = {
   pointerIdleMs: 500,
 } as const;
 
-/** Critically-damped spring presets for folds, gaps, and focus glides. */
+/** Critically-damped spring presets for folds, gaps, focus glides, and reveals. */
 export const SIDEBAR_SPRING = {
   collapseResponseMs: 240,
   collapseEnterFadeMs: 180,
@@ -68,6 +69,7 @@ export const SIDEBAR_SPRING = {
   flipResponseMs: 280,
   flipFadeDelayMs: 90,
   flipFadeMs: 200,
+  scrollResponseMs: 240,
   damping: 1,
 } as const;
 
@@ -1623,3 +1625,122 @@ export function useSpringFlip(
 
 /** Alias preserving compatibility for call sites importing `useFlip`. */
 export const useFlip = useSpringFlip;
+
+// ============================================================================
+// ScrollSpring (subtle active-thread reveal scroll)
+// ============================================================================
+
+/**
+ * Critically-damped spring for programmatic `scrollTop` reveals on the shared
+ * {@link springScheduler}. Preserves position and velocity when re-targeted
+ * mid-flight (such as a workstream fold expanding while the row scrolls into
+ * view), snaps immediately under reduced motion or without Web Animations, and
+ * stops as soon as it is cancelled or external scrolling moves `scrollTop`.
+ */
+export class ScrollSpring implements SpringTask {
+  private scroller: HTMLElement | null = null;
+  private readonly spring: Spring = { value: 0, velocity: 0, target: 0 };
+  private active = false;
+  private last = 0;
+  private lastWritten: number | null = null;
+
+  constructor(
+    private readonly scheduler: SpringScheduler = springScheduler,
+    private readonly responseMs: number = SIDEBAR_SPRING.scrollResponseMs,
+  ) {}
+
+  /**
+   * Glides `scroller.scrollTop` to `target` (or snaps when motion is off).
+   * Calling again mid-flight re-targets with velocity preserved.
+   */
+  scrollTo(scroller: HTMLElement, target: number) {
+    const goal = Math.max(0, target);
+    if (!canAnimate()) {
+      this.stop();
+      scroller.scrollTop = goal;
+      return;
+    }
+    const now = performance.now();
+    if (this.active && this.scroller === scroller) {
+      if (this.externallyScrolled(scroller)) {
+        this.spring.value = scroller.scrollTop;
+        this.spring.velocity = 0;
+        this.last = now;
+      } else {
+        this.advance(now);
+      }
+    } else {
+      this.stop();
+      this.scroller = scroller;
+      this.spring.value = scroller.scrollTop;
+      this.spring.velocity = 0;
+      this.last = now;
+    }
+    this.spring.target = goal;
+    if (
+      Math.abs(this.spring.value - this.spring.target) < 0.5 &&
+      Math.abs(this.spring.velocity) < 10
+    ) {
+      this.spring.value = this.spring.target;
+      this.spring.velocity = 0;
+      scroller.scrollTop = this.spring.target;
+      this.stop();
+      return;
+    }
+    this.lastWritten = scroller.scrollTop;
+    this.start();
+  }
+
+  /** Stops any in-flight scroll immediately without jumping to the target. */
+  stop() {
+    this.active = false;
+    this.lastWritten = null;
+    this.scroller = null;
+    this.scheduler.remove(this);
+  }
+
+  private externallyScrolled(scroller: HTMLElement): boolean {
+    return (
+      this.lastWritten !== null &&
+      Math.abs(scroller.scrollTop - this.lastWritten) > 1
+    );
+  }
+
+  private advance(now: number) {
+    const ms = now - this.last;
+    this.last = now;
+    if (ms <= 0) return;
+    if (ms > 250) {
+      this.spring.value = this.spring.target;
+      this.spring.velocity = 0;
+    } else {
+      stepSpring(this.spring, ms, 0.5, this.responseMs, SIDEBAR_SPRING.damping);
+    }
+  }
+
+  private start() {
+    if (this.active) return;
+    this.active = true;
+    this.scheduler.add(this);
+  }
+
+  step(time: number): boolean {
+    const scroller = this.scroller;
+    if (!scroller) {
+      this.stop();
+      return false;
+    }
+    if (this.externallyScrolled(scroller)) {
+      this.stop();
+      return false;
+    }
+    this.advance(time);
+    scroller.scrollTop = this.spring.value;
+    this.lastWritten = scroller.scrollTop;
+    if (springMoving(this.spring)) return true;
+    this.active = false;
+    this.lastWritten = null;
+    this.scroller = null;
+    return false;
+  }
+}

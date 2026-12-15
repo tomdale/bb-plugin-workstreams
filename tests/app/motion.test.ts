@@ -3,6 +3,7 @@ import { createElement, useRef } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ScrollSpring,
   SpringScheduler,
   foldState,
   mergePresence,
@@ -318,5 +319,107 @@ describe("useSpringMarginTop", () => {
     view.rerender(createElement(Spaced, { marginTop: 0 }));
     step(1000);
     expect(el.style.marginTop).toBe("");
+  });
+});
+
+describe("ScrollSpring", () => {
+  beforeEach(() => {
+    Element.prototype.animate ??= () => ({}) as Animation;
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function makeScroller(initial = 0) {
+    let top = initial;
+    const el = document.createElement("div");
+    Object.defineProperty(el, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+      },
+    });
+    return { el, get: () => top, set: (value: number) => (top = value) };
+  }
+
+  it("glides scrollTop smoothly with no overshoot, re-targets mid-flight, and settles cleanly", () => {
+    const scheduler = new SpringScheduler();
+    const spring = new ScrollSpring(scheduler);
+    const scroller = makeScroller(0);
+
+    spring.scrollTo(scroller.el, 300);
+    expect(scheduler.activeCount).toBe(1);
+    expect(scroller.get()).toBe(0);
+
+    const samples: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(16);
+      samples.push(scroller.get());
+    }
+    // Monotonically increasing toward 300 without overshooting.
+    expect(samples[0]!).toBeGreaterThan(0);
+    expect(samples.at(-1)!).toBeLessThan(300);
+    for (let i = 1; i < samples.length; i++) {
+      expect(samples[i]!).toBeGreaterThanOrEqual(samples[i - 1]!);
+    }
+
+    // Re-target mid-flight to 420: continues smoothly without jumping back.
+    const mid = scroller.get();
+    spring.scrollTo(scroller.el, 420);
+    vi.advanceTimersByTime(16);
+    expect(scroller.get()).toBeGreaterThan(mid);
+    expect(scroller.get()).toBeLessThan(420);
+
+    // Settles cleanly at 420 and unregisters from the scheduler.
+    vi.advanceTimersByTime(600);
+    expect(scroller.get()).toBe(420);
+    expect(scheduler.activeCount).toBe(0);
+  });
+
+  it("stops immediately when cancelled or when external scrolling moves scrollTop", () => {
+    const scheduler = new SpringScheduler();
+    const spring = new ScrollSpring(scheduler);
+    const scroller = makeScroller(0);
+
+    spring.scrollTo(scroller.el, 400);
+    vi.advanceTimersByTime(48);
+    const mid = scroller.get();
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(400);
+
+    // User scrolls externally (e.g. keyboard PageDown): spring yields immediately.
+    scroller.set(mid + 80);
+    vi.advanceTimersByTime(16);
+    expect(scheduler.activeCount).toBe(0);
+    expect(scroller.get()).toBe(mid + 80);
+
+    // Explicit stop halts without jumping to target.
+    spring.scrollTo(scroller.el, 0);
+    vi.advanceTimersByTime(32);
+    const beforeStop = scroller.get();
+    spring.stop();
+    expect(scheduler.activeCount).toBe(0);
+    vi.advanceTimersByTime(200);
+    expect(scroller.get()).toBe(beforeStop);
+  });
+
+  it("snaps immediately under prefers-reduced-motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduce"),
+    }));
+    const scheduler = new SpringScheduler();
+    const spring = new ScrollSpring(scheduler);
+    const scroller = makeScroller(0);
+
+    spring.scrollTo(scroller.el, 250);
+    expect(scroller.get()).toBe(250);
+    expect(scheduler.activeCount).toBe(0);
   });
 });

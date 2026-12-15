@@ -697,4 +697,56 @@ describe("the thread list", () => {
     expect(rects).toHaveBeenCalled();
     expect(layout.scrollTop()).toBe(revealed + 100);
   });
+
+  it("animates scrolling a row into view and stops immediately on user wheel input", async () => {
+    const originalAnimate = Element.prototype.animate;
+    Element.prototype.animate = () => ({}) as Animation;
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"],
+    });
+    try {
+      const { slot, layout } = await mountTall(undefined, {
+        showUpNext: false,
+        showRecent: false,
+      });
+      expect(layout.scrollTop()).toBe(0);
+      act(() => slot.selectThread("beta"));
+      // Hasn't jumped straight to the final offset on frame 0.
+      expect(layout.scrollTop()).toBe(0);
+
+      // Advances smoothly over early frames without overshooting.
+      act(() => vi.advanceTimersByTime(48));
+      const mid = layout.scrollTop();
+      expect(mid).toBeGreaterThan(0);
+      const targetBottom = () =>
+        slot.container
+          .querySelector<HTMLElement>(
+            '.ws-row[data-row-location="group"] a[data-sidebar-thread-id="beta"]',
+          )!
+          .closest(".ws-row")!
+          .getBoundingClientRect().bottom;
+      expect(targetBottom()).toBeGreaterThan(VIEW_HEIGHT);
+
+      // Settles cleanly with the row in view.
+      act(() => vi.advanceTimersByTime(600));
+      const settled = layout.scrollTop();
+      expect(settled).toBeGreaterThan(mid);
+      expect(targetBottom()).toBeLessThanOrEqual(VIEW_HEIGHT);
+
+      // Opening a thread above starts gliding back up, and wheel input halts it immediately.
+      act(() => slot.selectThread("alpha-0"));
+      act(() => vi.advanceTimersByTime(48));
+      const returning = layout.scrollTop();
+      expect(returning).toBeLessThan(settled);
+      expect(returning).toBeGreaterThan(0);
+
+      fireEvent.wheel(document.body);
+      act(() => vi.advanceTimersByTime(600));
+      expect(layout.scrollTop()).toBe(returning);
+    } finally {
+      vi.useRealTimers();
+      if (originalAnimate) Element.prototype.animate = originalAnimate;
+      else delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  });
 });
