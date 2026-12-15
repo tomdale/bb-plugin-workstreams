@@ -16,6 +16,7 @@ import { displayTitle, listActiveThreads, listSections } from "./inventory.ts";
 import { registerAgentInstructions } from "./agents.ts";
 import { Analyzer } from "./analyzer.ts";
 import { UpNextSignalsRunner } from "./upNextSignals.ts";
+import { ThreadEmbeddingService } from "./embeddings/service.ts";
 import { RecapArchive } from "./archive.ts";
 import { Organizer } from "./organizer.ts";
 import { Categories } from "./categories.ts";
@@ -763,6 +764,7 @@ export default async function plugin(bb: BbPluginApi) {
   let recaps: AgentRecaps;
   let archives: RecapArchive;
   let hasPendingCard = (_threadId: string) => false;
+  let embeddings: ThreadEmbeddingService | null = null;
   const analyzer = new Analyzer({
     sdk: () => bb.sdk,
     db,
@@ -816,6 +818,7 @@ export default async function plugin(bb: BbPluginApi) {
           result.traceId,
           "analysis",
         );
+      embeddings?.onAnalysis(threadId);
     },
     log: (message) => bb.log.warn(message),
     info: (message) => bb.log.info(message),
@@ -902,6 +905,24 @@ export default async function plugin(bb: BbPluginApi) {
     log: (message) => bb.log.warn(message),
   });
   bb.onDispose(() => upNextSignals.dispose());
+  embeddings = new ThreadEmbeddingService({
+    sdk: () => bb.sdk,
+    db,
+    embed: async ({ model, inputs, dimensions, signal }) =>
+      hostRpc.call(
+        "embed",
+        { model, inputs: [...inputs], dimensions },
+        {
+          hostId: await analysisHost(),
+          timeoutMs: 35_000,
+          signal,
+        },
+      ),
+    usage: usageGate,
+    activeThreads: () => service.threads(),
+    log: (message) => bb.log.warn(message),
+  });
+  bb.onDispose(() => embeddings.dispose());
   const reviewSessions = new PrReviewSessionStore(db, (channel, value) =>
     bb.realtime.publish(channel, value),
   );
@@ -1830,6 +1851,7 @@ export default async function plugin(bb: BbPluginApi) {
     spendGuard.onLift(() => {
       analyzer.runDeferred();
       upNextSignals.runDeferred();
+      embeddings.runDeferred();
       starts.runDeferred(service.threads());
       suggestions.check();
       triggerOrganizer(0);
@@ -2116,6 +2138,7 @@ export default async function plugin(bb: BbPluginApi) {
         .then(() => {
           analyzer.catchUp(service.threads());
           upNextSignals.catchUp(service.threads());
+          embeddings.scheduleBackfill();
           starts.sweep(service.threads());
           presenter.resumePending(service.threads(), {
             reconciledAt: reconcileStarted,
@@ -2232,6 +2255,7 @@ export default async function plugin(bb: BbPluginApi) {
     snoozes.clear(thread.id);
     analyzer.forget(thread.id);
     upNextSignals.forget(thread.id);
+    embeddings.forget(thread.id);
     starts.forget(thread.id);
     workstreamChoice.forget(thread.id);
     recaps.forget(thread.id);
@@ -3845,6 +3869,11 @@ export default async function plugin(bb: BbPluginApi) {
       store: todoStore,
       workstreams: workstreamStore,
       enabled: todosEnabled,
+    },
+    embeddings: {
+      embeddings,
+      workstreams: workstreamStore,
+      reconcile: () => service.reconcile(),
     },
   });
 }

@@ -1064,6 +1064,21 @@ export const MIGRATIONS = [
   // Per-revision dismissal of fallback suggested next actions synthesized when
   // an agent ended a turn without calling WorkstreamsRecap (src/server/analyzer.ts).
   "ALTER TABLE ws_analysis ADD COLUMN next_dismissed_revision INTEGER",
+  // Semantic thread embeddings over ws_analysis plus cached structural signals
+  // (edited file paths and @thread: mentions) for related/search queries
+  // (src/server/embeddings).
+  `CREATE TABLE ws_thread_embedding (
+    thread_id TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    dimensions INTEGER NOT NULL,
+    content_hash TEXT NOT NULL,
+    vector BLOB NOT NULL,
+    files_json TEXT,
+    mentions_json TEXT,
+    signals_revision INTEGER,
+    embedded_at INTEGER NOT NULL
+  )`,
+  "CREATE INDEX ws_thread_embedding_model ON ws_thread_embedding (model, dimensions)",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

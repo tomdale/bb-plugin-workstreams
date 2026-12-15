@@ -2114,6 +2114,12 @@ bb workstreams organize [--rebuild] [--json]
 # Analyze one thread now as its turn's end would, or queue every thread whose latest turn isn't analyzed yet
 bb workstreams analyze [<thread-id>] [--json]
 
+# Find active and archived threads semantically and structurally related to a thread (defaults to the current thread)
+bb workstreams related [<thread-id>] [--limit <1-50>] [--scope all|active|archived] [--archived-days <n>] [--project <id>] [--workstream <name-or-id>] [--min-score <float>] [--json]
+
+# Search active and archived threads semantically by topic or concept
+bb workstreams search "<query>" [--limit <1-50>] [--scope all|active|archived] [--archived-days <n>] [--project <id>] [--workstream <name-or-id>] [--min-score <float>] [--json]
+
 # Read the activity log (retained for 90 days / 2,000 entries; default --since unit is hours)
 bb workstreams log [--limit 1..500] [--since <duration, e.g. 90m or 7d>] [--outside] [--json]
 

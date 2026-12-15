@@ -1,0 +1,1192 @@
+/**
+ * Background semantic thread indexer and query service for Workstreams.
+ *
+ * Embeds each analyzed thread's DocA summary (`title`, `goal`, `digest` or
+ * fallback `recap`, and linked PRs) in batches of up to 64 via AI Gateway,
+ * auto-backfilling existing `ws_analysis` rows newest-first on startup. Every
+ * remote call passes through `UsageGate.admit` and `UsageGate.record` and
+ * defers cleanly on `SpendCapError` until `SpendGuard.onLift` calls
+ * `runDeferred`.
+ */
+import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { createHash } from "node:crypto";
+import type { StoredAnalysis } from "../../domain/analysis.ts";
+import {
+  DEFAULT_RELATED_ARCHIVED_DAYS,
+  DEFAULT_RELATED_LIMIT,
+  DEFAULT_RELATED_MIN_SCORE,
+  DEFAULT_SEARCH_MIN_SCORE,
+  MAX_RELATED_LIMIT,
+  THREAD_EMBEDDING_BATCH_SIZE,
+  THREAD_EMBEDDING_DIMENSIONS,
+  THREAD_EMBEDDING_MAX_FILES,
+  THREAD_EMBEDDING_MODEL,
+  analysisToEmbeddingInput,
+  buildThreadEmbeddingText,
+  extractThreadMentions,
+  normalizeRepoRelativePath,
+  normalizeVector,
+  rankRelatedThreads,
+  rankSearchThreads,
+  type ThreadCandidateSignals,
+  type ThreadEmbeddingPullRequest,
+  type ThreadMatchPullRequest,
+  type ThreadSearchIndexSummary,
+  type ThreadSearchMatch,
+  type ThreadSearchResult,
+} from "../../domain/threadEmbeddings.ts";
+import type { UsageStatus } from "../../domain/usage.ts";
+import type { Database } from "../db.ts";
+import type { EmbeddingsResult } from "../inference/gateway.ts";
+import type { InventoryThread } from "../inventory.ts";
+import { inputText } from "../requests.ts";
+import { SpendCapError } from "../spendGuard.ts";
+import { promptHash, type UsageGate } from "../usage.ts";
+import { ThreadEmbeddingStore, type StoredThreadSignals } from "./store.ts";
+
+type Sdk = BbPluginApi["sdk"];
+
+export const EMBEDDING_DEBOUNCE_MS = 10_000;
+export const EMBEDDING_BACKFILL_DELAY_MS = 2_000;
+const SIGNAL_HYDRATE_SHORTLIST = 24;
+const SIGNAL_HYDRATE_CONCURRENCY = 4;
+const HYDRATE_OVERSAMPLE = 3;
+
+export type EmbedCall = (request: {
+  model: string;
+  inputs: readonly string[];
+  dimensions: number;
+  signal?: AbortSignal;
+}) => Promise<EmbeddingsResult>;
+
+export type ThreadSearchScope = "all" | "active" | "archived";
+
+export type RelatedQueryOptions = {
+  readonly limit?: number;
+  readonly scope?: ThreadSearchScope;
+  /** Days back for archived threads; `0` disables the age cutoff. */
+  readonly archivedDays?: number;
+  readonly projectId?: string | null;
+  readonly workstreamId?: string | null;
+  readonly minScore?: number;
+  readonly signal?: AbortSignal;
+};
+
+export type TextSearchOptions = {
+  readonly limit?: number;
+  readonly scope?: ThreadSearchScope;
+  /** Days back for archived threads; `0` disables the age cutoff (default for text search). */
+  readonly archivedDays?: number;
+  readonly projectId?: string | null;
+  readonly workstreamId?: string | null;
+  readonly minScore?: number;
+  readonly signal?: AbortSignal;
+};
+
+type AnalysisRow = {
+  thread_id: string;
+  revision: number;
+  at: number;
+  result: string;
+  seen_title: string | null;
+  seen_parent_id: string | null;
+  workstream_id: string | null;
+  workstream_name: string | null;
+};
+
+type PrJoinRow = {
+  thread_id: string;
+  url: string;
+  data: string;
+};
+
+type ParsedThreadRow = {
+  readonly threadId: string;
+  readonly revision: number;
+  readonly at: number;
+  readonly analysis: StoredAnalysis;
+  readonly title: string;
+  readonly seenParentId: string | null;
+  readonly workstreamId: string | null;
+  readonly workstreamName: string | null;
+  readonly pullRequests: readonly ThreadEmbeddingPullRequest[];
+  readonly docText: string | null;
+  readonly contentHash: string | null;
+};
+
+type LiveThreadMeta = {
+  readonly id: string;
+  readonly title: string | null;
+  readonly status: string | null;
+  readonly projectId: string | null;
+  readonly parentThreadId: string | null;
+  readonly branchName: string | null;
+  readonly updatedAt: number | null;
+  readonly archivedAt: number | null;
+  readonly visibility: string | null;
+  readonly originKind: string | null;
+  readonly originPluginId: string | null;
+};
+
+type LooseEvent = {
+  type?: string;
+  data?: {
+    input?: unknown;
+    item?: {
+      type?: string;
+      changes?: Array<{ path?: unknown }>;
+    };
+  };
+};
+
+function parseAnalysis(json: string): StoredAnalysis | null {
+  try {
+    const parsed = JSON.parse(json) as Omit<StoredAnalysis, "state"> & {
+      state?: string;
+    };
+    if (!parsed || typeof parsed !== "object") return null;
+    if (parsed.state === "review")
+      return { ...parsed, state: "complete" } as StoredAnalysis;
+    return parsed as StoredAnalysis;
+  } catch {
+    return null;
+  }
+}
+
+function parsePullRequest(
+  url: string,
+  dataJson: string,
+): ThreadEmbeddingPullRequest {
+  try {
+    const parsed = JSON.parse(dataJson) as {
+      repository?: string;
+      number?: number;
+      title?: string;
+      headBranch?: string;
+      state?: string;
+    };
+    const ref =
+      typeof parsed.repository === "string" && typeof parsed.number === "number"
+        ? `${parsed.repository}#${parsed.number}`
+        : null;
+    return {
+      url,
+      ref,
+      title: typeof parsed.title === "string" ? parsed.title : null,
+      headBranch:
+        typeof parsed.headBranch === "string" ? parsed.headBranch : null,
+      state: typeof parsed.state === "string" ? parsed.state : null,
+    };
+  } catch {
+    return { url, ref: null, title: null, headBranch: null, state: null };
+  }
+}
+
+function hashContent(model: string, dimensions: number, text: string): string {
+  return createHash("sha256")
+    .update(`${model}\0${dimensions}\0${text}`)
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function isExcludedThread(meta: LiveThreadMeta): boolean {
+  return (
+    meta.visibility === "hidden" ||
+    (meta.originKind === "fork" && meta.originPluginId === "side-chat")
+  );
+}
+
+function clampLimit(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value))
+    return DEFAULT_RELATED_LIMIT;
+  return Math.max(1, Math.min(MAX_RELATED_LIMIT, Math.floor(value)));
+}
+
+function toMatchPullRequests(
+  prs: readonly ThreadEmbeddingPullRequest[],
+): ThreadMatchPullRequest[] {
+  return prs.map((pr) => ({
+    url: pr.url,
+    ref: pr.ref ?? null,
+    title: pr.title ?? null,
+    state: pr.state ?? null,
+  }));
+}
+
+export class ThreadEmbeddingService {
+  readonly store: ThreadEmbeddingStore;
+  readonly model: string;
+  readonly dimensions: number;
+
+  private readonly dirty = new Set<string>();
+  private readonly deferred = new Set<string>();
+  private readonly forgotten = new Set<string>();
+  private dirtyTimer: ReturnType<typeof setTimeout> | null = null;
+  private backfillTimer: ReturnType<typeof setTimeout> | null = null;
+  private backfillRunning: Promise<number> | null = null;
+  private backfillDeferred = false;
+  private flushing: Promise<void> | null = null;
+  private readonly controller = new AbortController();
+  private disposed = false;
+
+  constructor(
+    private readonly deps: {
+      sdk: () => Sdk;
+      db: Database;
+      embed: EmbedCall;
+      usage: UsageGate;
+      activeThreads: () => readonly InventoryThread[];
+      log: (message: string) => void;
+      model?: string;
+      dimensions?: number;
+      debounceMs?: number;
+      backfillDelayMs?: number;
+      now?: () => number;
+    },
+  ) {
+    this.model = deps.model ?? THREAD_EMBEDDING_MODEL;
+    this.dimensions = deps.dimensions ?? THREAD_EMBEDDING_DIMENSIONS;
+    this.store = new ThreadEmbeddingStore(deps.db, this.model, this.dimensions);
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.controller.abort();
+    if (this.dirtyTimer) {
+      clearTimeout(this.dirtyTimer);
+      this.dirtyTimer = null;
+    }
+    if (this.backfillTimer) {
+      clearTimeout(this.backfillTimer);
+      this.backfillTimer = null;
+    }
+    this.dirty.clear();
+    this.deferred.clear();
+  }
+
+  /** Removes a deleted thread from the embedding index and pending queues. */
+  forget(threadId: string): void {
+    this.forgotten.add(threadId);
+    this.dirty.delete(threadId);
+    this.deferred.delete(threadId);
+    this.store.forget(threadId);
+  }
+
+  /** Schedules an incremental embedding update after a thread's analysis or PR links change. */
+  onAnalysis(threadId: string): void {
+    if (this.disposed) return;
+    this.forgotten.delete(threadId);
+    this.dirty.add(threadId);
+    this.scheduleDirtyFlush();
+  }
+
+  /** Schedules background newest-first backfill of unembedded `ws_analysis` rows. */
+  scheduleBackfill(
+    delayMs = this.deps.backfillDelayMs ?? EMBEDDING_BACKFILL_DELAY_MS,
+  ): void {
+    if (this.disposed || this.backfillTimer || this.backfillRunning) return;
+    this.backfillTimer = setTimeout(() => {
+      this.backfillTimer = null;
+      void this.backfillNow().catch((error: unknown) => {
+        if (!this.disposed) {
+          this.deps.log(
+            `Thread embedding backfill failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      });
+    }, delayMs);
+  }
+
+  /** Resumes incremental updates and backfill deferred by a spend pause. */
+  runDeferred(): void {
+    if (this.disposed) return;
+    if (this.deferred.size > 0) {
+      for (const id of this.deferred) this.dirty.add(id);
+      this.deferred.clear();
+      this.scheduleDirtyFlush(0);
+    }
+    if (this.backfillDeferred) {
+      this.backfillDeferred = false;
+      this.scheduleBackfill(0);
+    }
+  }
+
+  private scheduleDirtyFlush(
+    delayMs = this.deps.debounceMs ?? EMBEDDING_DEBOUNCE_MS,
+  ): void {
+    if (this.disposed) return;
+    if (this.dirtyTimer) clearTimeout(this.dirtyTimer);
+    this.dirtyTimer = setTimeout(() => {
+      this.dirtyTimer = null;
+      void this.flushDirty().catch((error: unknown) => {
+        if (!this.disposed) {
+          this.deps.log(
+            `Thread embedding update failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      });
+    }, delayMs);
+  }
+
+  /** Flushes queued incremental updates immediately (also useful in tests). */
+  async flushDirty(): Promise<void> {
+    if (this.disposed) return;
+    if (this.flushing) {
+      await this.flushing;
+      if (this.dirty.size === 0 || this.disposed) return;
+    }
+    const ids = [...this.dirty];
+    this.dirty.clear();
+    if (ids.length === 0) return;
+
+    const work = (async () => {
+      const rows = this.loadAnalysisRows(ids);
+      const pending = rows.filter(
+        (row) =>
+          !this.forgotten.has(row.threadId) &&
+          row.docText !== null &&
+          row.contentHash !== null &&
+          !this.store.hasCurrent(row.threadId, row.contentHash),
+      );
+      if (pending.length === 0) return;
+      try {
+        await this.embedThreadRows(pending, { extractSignals: true });
+      } catch (error) {
+        if (error instanceof SpendCapError) {
+          for (const row of pending) this.deferred.add(row.threadId);
+          return;
+        }
+        throw error;
+      }
+    })().finally(() => {
+      this.flushing = null;
+    });
+
+    this.flushing = work;
+    await work;
+  }
+
+  /**
+   * Embeds all eligible `ws_analysis` rows missing a current vector, newest
+   * first, in batches of up to 64. Returns the number of newly embedded rows.
+   */
+  async backfillNow(signal?: AbortSignal): Promise<number> {
+    if (this.disposed) return 0;
+    if (this.backfillRunning) return this.backfillRunning;
+
+    const combined = signal
+      ? AbortSignal.any([this.controller.signal, signal])
+      : this.controller.signal;
+
+    const work = (async () => {
+      const rows = this.loadAnalysisRows();
+      const missing = rows.filter(
+        (row) =>
+          !this.forgotten.has(row.threadId) &&
+          row.docText !== null &&
+          row.contentHash !== null &&
+          !this.store.hasCurrent(row.threadId, row.contentHash),
+      );
+      if (missing.length === 0) return 0;
+
+      let embeddedCount = 0;
+      for (let i = 0; i < missing.length; i += THREAD_EMBEDDING_BATCH_SIZE) {
+        if (this.disposed || combined.aborted) break;
+        const batch = missing.slice(i, i + THREAD_EMBEDDING_BATCH_SIZE);
+        try {
+          embeddedCount += await this.embedThreadRows(batch, {
+            extractSignals: false,
+            signal: combined,
+          });
+        } catch (error) {
+          if (error instanceof SpendCapError) {
+            this.backfillDeferred = true;
+            break;
+          }
+          throw error;
+        }
+        if (i + THREAD_EMBEDDING_BATCH_SIZE < missing.length) {
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 0);
+          });
+        }
+      }
+      return embeddedCount;
+    })().finally(() => {
+      this.backfillRunning = null;
+    });
+
+    this.backfillRunning = work;
+    return work;
+  }
+
+  /** Current index coverage summary (`embedded` vs. `totalAnalyzed`). */
+  indexSummary(allRows?: readonly ParsedThreadRow[]): ThreadSearchIndexSummary {
+    const totalAnalyzed = allRows
+      ? allRows.filter((row) => row.docText !== null).length
+      : (
+          this.deps.db
+            .prepare("SELECT COUNT(*) AS n FROM ws_analysis")
+            .get() as { n: number }
+        ).n;
+    return {
+      embedded: this.store.count(),
+      totalAnalyzed,
+      model: this.model,
+      dimensions: this.dimensions,
+    };
+  }
+
+  /**
+   * Finds threads related to `threadId` using centered summary embeddings plus
+   * structural boosts (shared PR, `@thread:` mentions, parent/child/sibling
+   * hierarchy, IDF-weighted edited file overlap, and same-workstream tie-break).
+   */
+  async related(
+    threadId: string,
+    options: RelatedQueryOptions = {},
+  ): Promise<ThreadSearchResult> {
+    const limit = clampLimit(options.limit);
+    const scope = options.scope ?? "all";
+    const archivedDays = options.archivedDays ?? DEFAULT_RELATED_ARCHIVED_DAYS;
+    const minScore = options.minScore ?? DEFAULT_RELATED_MIN_SCORE;
+
+    const allRows = this.loadAnalysisRows();
+    const rowById = new Map(allRows.map((row) => [row.threadId, row]));
+    const sourceRow = rowById.get(threadId) ?? null;
+
+    // Ensure the target thread itself has a vector (and live signals) before ranking.
+    let sourceVector: Float32Array | null = null;
+    if (
+      sourceRow &&
+      sourceRow.docText !== null &&
+      sourceRow.contentHash !== null
+    ) {
+      if (!this.store.hasCurrent(threadId, sourceRow.contentHash)) {
+        await this.embedThreadRows([sourceRow], {
+          extractSignals: true,
+          signal: options.signal,
+        });
+      }
+      await this.ensureSignalsFor(threadId, sourceRow.revision, options.signal);
+      sourceVector = this.store.centeredVectors().get(threadId) ?? null;
+    } else {
+      sourceVector = await this.embedAdHocThread(threadId, options.signal);
+    }
+
+    const activeById = new Map(
+      this.deps.activeThreads().map((thread) => [thread.id, thread]),
+    );
+
+    const buildCandidate = (row: ParsedThreadRow): ThreadCandidateSignals => {
+      const storedSignals = this.store.signalsFor(row.threadId);
+      const active = activeById.get(row.threadId);
+      return {
+        threadId: row.threadId,
+        workstreamId: row.workstreamId,
+        parentThreadId: active?.parentThreadId ?? row.seenParentId,
+        pullRequestUrls: row.pullRequests.map((pr) => pr.url),
+        files: storedSignals?.files,
+        mentions: storedSignals?.mentions,
+      };
+    };
+
+    const sourceLive =
+      activeById.get(threadId) ??
+      (await this.fetchSingleThread(threadId, options.signal));
+    const sourceSignals =
+      this.store.signalsFor(threadId) ??
+      (await this.extractSignalsFromEvents(
+        threadId,
+        sourceRow?.revision ?? null,
+        options.signal,
+      ));
+    const sourceCandidate: ThreadCandidateSignals = {
+      threadId,
+      workstreamId: sourceRow?.workstreamId ?? null,
+      parentThreadId:
+        sourceLive?.parentThreadId ?? sourceRow?.seenParentId ?? null,
+      pullRequestUrls: sourceRow?.pullRequests.map((pr) => pr.url) ?? [],
+      files: sourceSignals.files,
+      mentions: sourceSignals.mentions,
+    };
+
+    const candidates = allRows
+      .filter((row) => row.threadId !== threadId)
+      .map(buildCandidate);
+
+    const centered = this.store.centeredVectors();
+
+    // First pass finds top semantic + PR/hierarchy candidates so we can lazily
+    // populate missing file/mention signals for just that shortlist (cached in SQLite).
+    const initialRanked = rankRelatedThreads({
+      source: sourceCandidate,
+      sourceVector,
+      centeredVectors: centered,
+      candidates,
+      minScore: Math.min(minScore, 0.05),
+    });
+
+    const needsSignals = initialRanked
+      .slice(0, SIGNAL_HYDRATE_SHORTLIST)
+      .filter((item) => {
+        const row = rowById.get(item.threadId);
+        if (!row) return false;
+        const cached = this.store.signalsFor(item.threadId);
+        return !cached || cached.revision !== row.revision;
+      })
+      .map((item) => rowById.get(item.threadId)!);
+
+    if (needsSignals.length > 0) {
+      await this.hydrateSignalsBatch(needsSignals, options.signal);
+    }
+
+    const finalRanked = rankRelatedThreads({
+      source: sourceCandidate,
+      sourceVector,
+      centeredVectors: this.store.centeredVectors(),
+      candidates: allRows
+        .filter((row) => row.threadId !== threadId)
+        .map(buildCandidate),
+      minScore,
+    });
+
+    const hydrated = await this.hydrateAndFilter({
+      ranked: finalRanked,
+      rowById,
+      activeById,
+      limit,
+      scope,
+      archivedDays,
+      projectId: options.projectId ?? null,
+      workstreamId: options.workstreamId ?? null,
+      signal: options.signal,
+    });
+
+    return {
+      query: { kind: "thread", threadId },
+      index: this.indexSummary(allRows),
+      active: hydrated.active,
+      archived: hydrated.archived,
+    };
+  }
+
+  /**
+   * Searches analyzed threads for a freeform text query using an uncentered
+   * query vector against centered stored document vectors plus a lexical
+   * token-overlap tie-breaker.
+   */
+  async search(
+    query: string,
+    options: TextSearchOptions = {},
+  ): Promise<ThreadSearchResult> {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      throw new Error("Search query must not be empty.");
+    }
+    const limit = clampLimit(options.limit);
+    const scope = options.scope ?? "all";
+    const archivedDays = options.archivedDays ?? 0;
+    const minScore = options.minScore ?? DEFAULT_SEARCH_MIN_SCORE;
+
+    const allRows = this.loadAnalysisRows();
+    const rowById = new Map(allRows.map((row) => [row.threadId, row]));
+    const activeById = new Map(
+      this.deps.activeThreads().map((thread) => [thread.id, thread]),
+    );
+
+    const [queryVector] = await this.embedInputs(
+      [trimmed],
+      null,
+      options.signal,
+    );
+    if (!queryVector) {
+      throw new Error("Embedding service returned no vector for search query.");
+    }
+
+    const candidates: ThreadCandidateSignals[] = allRows.map((row) => ({
+      threadId: row.threadId,
+      workstreamId: row.workstreamId,
+      parentThreadId:
+        activeById.get(row.threadId)?.parentThreadId ?? row.seenParentId,
+      pullRequestUrls: row.pullRequests.map((pr) => pr.url),
+      searchableText: row.docText ?? row.title,
+    }));
+
+    const ranked = rankSearchThreads({
+      query: trimmed,
+      queryVector: normalizeVector(queryVector),
+      centeredVectors: this.store.centeredVectors(),
+      candidates,
+      minScore,
+    });
+
+    const hydrated = await this.hydrateAndFilter({
+      ranked,
+      rowById,
+      activeById,
+      limit,
+      scope,
+      archivedDays,
+      projectId: options.projectId ?? null,
+      workstreamId: options.workstreamId ?? null,
+      signal: options.signal,
+    });
+
+    return {
+      query: { kind: "text", text: trimmed },
+      index: this.indexSummary(allRows),
+      active: hydrated.active,
+      archived: hydrated.archived,
+    };
+  }
+
+  private async embedAdHocThread(
+    threadId: string,
+    signal?: AbortSignal,
+  ): Promise<Float32Array | null> {
+    const meta = await this.fetchSingleThread(threadId, signal);
+    let openingPrompt = "";
+    try {
+      const events = (await this.deps.sdk().threads.events.list({
+        threadId,
+        types: ["client/turn/requested"],
+        order: "asc",
+        limit: "5",
+        ...(signal ? { signal } : {}),
+      })) as LooseEvent[];
+      for (const ev of events) {
+        const text = inputText(ev.data?.input).trim();
+        if (text) {
+          openingPrompt = text.slice(0, 1_200);
+          break;
+        }
+      }
+    } catch {
+      // Non-fatal: fall back to title only.
+    }
+    const text = buildThreadEmbeddingText({
+      title: meta?.title ?? null,
+      digest: openingPrompt || null,
+    });
+    if (!text) return null;
+    const [vec] = await this.embedInputs([text], threadId, signal);
+    return vec ? normalizeVector(vec) : null;
+  }
+
+  private async embedThreadRows(
+    rows: readonly ParsedThreadRow[],
+    options: { extractSignals: boolean; signal?: AbortSignal },
+  ): Promise<number> {
+    const valid = rows.filter(
+      (
+        row,
+      ): row is ParsedThreadRow & { docText: string; contentHash: string } =>
+        row.docText !== null && row.contentHash !== null,
+    );
+    if (valid.length === 0) return 0;
+
+    const vectors = await this.embedInputs(
+      valid.map((row) => row.docText),
+      valid.length === 1 ? valid[0]!.threadId : null,
+      options.signal,
+    );
+    const now = this.now();
+    let saved = 0;
+    for (let i = 0; i < valid.length; i++) {
+      const row = valid[i]!;
+      const vector = vectors[i];
+      if (!vector || this.forgotten.has(row.threadId)) continue;
+      const signals = options.extractSignals
+        ? await this.extractSignalsFromEvents(
+            row.threadId,
+            row.revision,
+            options.signal,
+          )
+        : undefined;
+      this.store.upsert({
+        threadId: row.threadId,
+        contentHash: row.contentHash,
+        vector,
+        embeddedAt: now,
+        ...(signals !== undefined ? { signals } : {}),
+      });
+      saved++;
+    }
+    return saved;
+  }
+
+  private async embedInputs(
+    inputs: readonly string[],
+    threadId: string | null,
+    signal?: AbortSignal,
+  ): Promise<number[][]> {
+    if (inputs.length === 0) return [];
+    this.deps.usage.admit("thread-embedding");
+    const startedAt = this.now();
+    const combinedText = inputs.join("\n---\n");
+    const digest = promptHash(combinedText);
+    const promptChars = combinedText.length;
+    try {
+      const result = await this.deps.embed({
+        model: this.model,
+        inputs,
+        dimensions: this.dimensions,
+        signal,
+      });
+      this.deps.usage.record({
+        at: startedAt,
+        source: "thread-embedding",
+        path: "gateway",
+        model: this.model,
+        threadId,
+        traceId: null,
+        status: "ok",
+        calls: 1,
+        inputTokens: result.usage.input,
+        outputTokens: result.usage.output,
+        cost: result.usage.cost,
+        promptHash: digest,
+        promptChars,
+        durationMs: Math.max(0, this.now() - startedAt),
+        replay: false,
+      });
+      return result.vectors;
+    } catch (error) {
+      const status: UsageStatus = signal?.aborted ? "aborted" : "failed";
+      this.deps.usage.record({
+        at: startedAt,
+        source: "thread-embedding",
+        path: "gateway",
+        model: this.model,
+        threadId,
+        traceId: null,
+        status,
+        calls: 1,
+        inputTokens: null,
+        outputTokens: null,
+        cost: null,
+        promptHash: digest,
+        promptChars,
+        durationMs: Math.max(0, this.now() - startedAt),
+        replay: false,
+      });
+      throw error;
+    }
+  }
+
+  private async ensureSignalsFor(
+    threadId: string,
+    revision: number,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const cached = this.store.signalsFor(threadId);
+    if (cached && cached.revision === revision) return;
+    const extracted = await this.extractSignalsFromEvents(
+      threadId,
+      revision,
+      signal,
+    );
+    this.store.updateSignals(threadId, extracted);
+  }
+
+  private async hydrateSignalsBatch(
+    rows: readonly ParsedThreadRow[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < rows.length && !this.disposed) {
+        if (signal?.aborted) break;
+        const row = rows[cursor++]!;
+        const extracted = await this.extractSignalsFromEvents(
+          row.threadId,
+          row.revision,
+          signal,
+        );
+        this.store.updateSignals(row.threadId, extracted);
+      }
+    };
+    const workers = Array.from(
+      { length: Math.min(SIGNAL_HYDRATE_CONCURRENCY, rows.length) },
+      () => worker(),
+    );
+    await Promise.all(workers);
+  }
+
+  private async extractSignalsFromEvents(
+    threadId: string,
+    revision: number | null,
+    signal?: AbortSignal,
+  ): Promise<StoredThreadSignals> {
+    const files = new Set<string>();
+    const requestTexts: string[] = [];
+    const sdk = this.deps.sdk();
+    try {
+      const [itemEvents, reqEvents] = (await Promise.all([
+        sdk.threads.events.list({
+          threadId,
+          types: ["item/completed"],
+          order: "desc",
+          limit: "200",
+          ...(signal ? { signal } : {}),
+        }),
+        sdk.threads.events.list({
+          threadId,
+          types: ["client/turn/requested"],
+          order: "desc",
+          limit: "50",
+          ...(signal ? { signal } : {}),
+        }),
+      ])) as [LooseEvent[], LooseEvent[]];
+
+      for (const ev of itemEvents) {
+        const item = ev.data?.item;
+        if (item?.type !== "fileChange" || !Array.isArray(item.changes))
+          continue;
+        for (const change of item.changes) {
+          if (typeof change?.path !== "string") continue;
+          const normalized = normalizeRepoRelativePath(change.path);
+          if (normalized) {
+            files.add(normalized);
+            if (files.size >= THREAD_EMBEDDING_MAX_FILES) break;
+          }
+        }
+        if (files.size >= THREAD_EMBEDDING_MAX_FILES) break;
+      }
+
+      for (const ev of reqEvents) {
+        const text = inputText(ev.data?.input);
+        if (text) requestTexts.push(text);
+      }
+    } catch {
+      // Non-fatal: event log unavailable for this thread; keep empty signals.
+    }
+
+    return {
+      files: [...files].sort(),
+      mentions: extractThreadMentions(requestTexts, threadId),
+      revision,
+    };
+  }
+
+  private loadAnalysisRows(filterIds?: readonly string[]): ParsedThreadRow[] {
+    const prRows = (
+      filterIds?.length
+        ? this.deps.db
+            .prepare(
+              `SELECT l.thread_id, p.url, p.data
+               FROM ws_thread_pull_request l
+               JOIN ws_pull_request p ON p.id = l.pr_id
+               WHERE l.thread_id IN (SELECT value FROM json_each(?))
+               ORDER BY l.position, l.created_at, l.pr_id`,
+            )
+            .all(JSON.stringify(filterIds))
+        : this.deps.db
+            .prepare(
+              `SELECT l.thread_id, p.url, p.data
+               FROM ws_thread_pull_request l
+               JOIN ws_pull_request p ON p.id = l.pr_id
+               ORDER BY l.position, l.created_at, l.pr_id`,
+            )
+            .all()
+    ) as PrJoinRow[];
+
+    const prsByThread = new Map<string, ThreadEmbeddingPullRequest[]>();
+    for (const prRow of prRows) {
+      const list = prsByThread.get(prRow.thread_id) ?? [];
+      list.push(parsePullRequest(prRow.url, prRow.data));
+      prsByThread.set(prRow.thread_id, list);
+    }
+
+    const sql = filterIds?.length
+      ? `SELECT a.thread_id, a.revision, a.at, a.result,
+                s.title AS seen_title, s.parent_thread_id AS seen_parent_id,
+                tw.workstream_id, w.name AS workstream_name
+         FROM ws_analysis a
+         LEFT JOIN ws_seen_thread s ON s.thread_id = a.thread_id
+         LEFT JOIN ws_thread_workstream tw ON tw.thread_id = a.thread_id
+         LEFT JOIN ws_workstream w ON w.id = tw.workstream_id
+         WHERE a.thread_id IN (SELECT value FROM json_each(?))
+         ORDER BY a.at DESC`
+      : `SELECT a.thread_id, a.revision, a.at, a.result,
+                s.title AS seen_title, s.parent_thread_id AS seen_parent_id,
+                tw.workstream_id, w.name AS workstream_name
+         FROM ws_analysis a
+         LEFT JOIN ws_seen_thread s ON s.thread_id = a.thread_id
+         LEFT JOIN ws_thread_workstream tw ON tw.thread_id = a.thread_id
+         LEFT JOIN ws_workstream w ON w.id = tw.workstream_id
+         ORDER BY a.at DESC`;
+
+    const rows = (
+      filterIds?.length
+        ? this.deps.db.prepare(sql).all(JSON.stringify(filterIds))
+        : this.deps.db.prepare(sql).all()
+    ) as AnalysisRow[];
+
+    const out: ParsedThreadRow[] = [];
+    for (const row of rows) {
+      const analysis = parseAnalysis(row.result);
+      if (!analysis) continue;
+      const pullRequests = prsByThread.get(row.thread_id) ?? [];
+      const docInput = analysisToEmbeddingInput(
+        analysis,
+        row.seen_title,
+        pullRequests,
+      );
+      const docText = buildThreadEmbeddingText(docInput);
+      const title =
+        analysis.title?.trim() || row.seen_title?.trim() || "Untitled thread";
+      out.push({
+        threadId: row.thread_id,
+        revision: row.revision,
+        at: row.at,
+        analysis,
+        title,
+        seenParentId: row.seen_parent_id,
+        workstreamId: row.workstream_id,
+        workstreamName: row.workstream_name,
+        pullRequests,
+        docText,
+        contentHash:
+          docText !== null
+            ? hashContent(this.model, this.dimensions, docText)
+            : null,
+      });
+    }
+    return out;
+  }
+
+  private async fetchSingleThread(
+    threadId: string,
+    signal?: AbortSignal,
+  ): Promise<LiveThreadMeta | null> {
+    try {
+      const res = await this.deps.sdk().threads.get({
+        threadId,
+        ...(signal ? { signal } : {}),
+      });
+      const t = res as unknown as Record<string, unknown>;
+      return {
+        id: typeof t.id === "string" ? t.id : threadId,
+        title: typeof t.title === "string" ? t.title : null,
+        status: typeof t.status === "string" ? t.status : null,
+        projectId: typeof t.projectId === "string" ? t.projectId : null,
+        parentThreadId:
+          typeof t.parentThreadId === "string" ? t.parentThreadId : null,
+        branchName:
+          typeof t.environmentBranchName === "string"
+            ? t.environmentBranchName
+            : null,
+        updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : null,
+        archivedAt: typeof t.archivedAt === "number" ? t.archivedAt : null,
+        visibility: typeof t.visibility === "string" ? t.visibility : null,
+        originKind: typeof t.originKind === "string" ? t.originKind : null,
+        originPluginId:
+          typeof t.originPluginId === "string" ? t.originPluginId : null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private async hydrateAndFilter(options: {
+    readonly ranked: readonly {
+      readonly threadId: string;
+      readonly score: number;
+      readonly semanticScore: number;
+      readonly signals: readonly ThreadSearchMatch["signals"][number][];
+      readonly hasHardLink: boolean;
+    }[];
+    readonly rowById: ReadonlyMap<string, ParsedThreadRow>;
+    readonly activeById: ReadonlyMap<string, InventoryThread>;
+    readonly limit: number;
+    readonly scope: ThreadSearchScope;
+    readonly archivedDays: number;
+    readonly projectId: string | null;
+    readonly workstreamId: string | null;
+    readonly signal?: AbortSignal;
+  }): Promise<{ active: ThreadSearchMatch[]; archived: ThreadSearchMatch[] }> {
+    const {
+      ranked,
+      rowById,
+      activeById,
+      limit,
+      scope,
+      archivedDays,
+      projectId,
+      workstreamId,
+      signal,
+    } = options;
+
+    // Pre-filter by workstream before hydrating BB threads so the batch stays tiny.
+    const prefiltered = workstreamId
+      ? ranked.filter(
+          (item) => rowById.get(item.threadId)?.workstreamId === workstreamId,
+        )
+      : ranked;
+
+    // Sample active and non-active candidates into separate buckets so a large
+    // archive cannot starve the active bucket out of the hydration shortlist.
+    const perBucketCap = Math.min(
+      100,
+      Math.max(limit * HYDRATE_OVERSAMPLE, 20),
+    );
+    const shortlist: (typeof prefiltered)[number][] = [];
+    let activeCount = 0;
+    let nonActiveCount = 0;
+    for (const item of prefiltered) {
+      const isActive = activeById.has(item.threadId);
+      if (isActive) {
+        if (scope === "archived" || activeCount >= perBucketCap) continue;
+        activeCount++;
+        shortlist.push(item);
+      } else {
+        if (scope === "active" || nonActiveCount >= perBucketCap) continue;
+        nonActiveCount++;
+        shortlist.push(item);
+      }
+      if (shortlist.length >= 200) break;
+    }
+
+    const liveById = new Map<string, LiveThreadMeta>();
+    const toFetch: string[] = [];
+
+    for (const item of shortlist) {
+      const inv = activeById.get(item.threadId);
+      if (inv) {
+        liveById.set(item.threadId, {
+          id: inv.id,
+          title: inv.title ?? null,
+          status: inv.status,
+          projectId: inv.projectId ?? null,
+          parentThreadId: inv.parentThreadId ?? null,
+          branchName: null,
+          updatedAt: inv.latestAttentionAt ?? inv.createdAt ?? null,
+          archivedAt: null,
+          visibility: inv.isHidden ? "hidden" : "visible",
+          originKind: null,
+          originPluginId: null,
+        });
+      }
+      if (inv || scope !== "active") {
+        toFetch.push(item.threadId);
+      }
+    }
+
+    if (toFetch.length > 0) {
+      const sdk = this.deps.sdk();
+      const [openPage, archivedPage] = await Promise.all([
+        scope !== "archived"
+          ? sdk.threads
+              .list({
+                threadIds: toFetch,
+                archived: false,
+                includeHidden: false,
+                limit: toFetch.length,
+                ...(signal ? { signal } : {}),
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        scope !== "active"
+          ? sdk.threads
+              .list({
+                threadIds: toFetch,
+                archived: true,
+                includeHidden: false,
+                limit: toFetch.length,
+                ...(signal ? { signal } : {}),
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+      ]);
+      for (const raw of [...openPage, ...archivedPage]) {
+        const t = raw as unknown as Record<string, unknown>;
+        const id = typeof t.id === "string" ? t.id : null;
+        if (!id) continue;
+        liveById.set(id, {
+          id,
+          title: typeof t.title === "string" ? t.title : null,
+          status: typeof t.status === "string" ? t.status : null,
+          projectId: typeof t.projectId === "string" ? t.projectId : null,
+          parentThreadId:
+            typeof t.parentThreadId === "string" ? t.parentThreadId : null,
+          branchName:
+            typeof t.environmentBranchName === "string"
+              ? t.environmentBranchName
+              : null,
+          updatedAt: typeof t.updatedAt === "number" ? t.updatedAt : null,
+          archivedAt: typeof t.archivedAt === "number" ? t.archivedAt : null,
+          visibility: typeof t.visibility === "string" ? t.visibility : null,
+          originKind: typeof t.originKind === "string" ? t.originKind : null,
+          originPluginId:
+            typeof t.originPluginId === "string" ? t.originPluginId : null,
+        });
+      }
+    }
+
+    const cutoffMs =
+      archivedDays > 0 ? this.now() - archivedDays * 86_400_000 : null;
+    const active: ThreadSearchMatch[] = [];
+    const archived: ThreadSearchMatch[] = [];
+
+    for (const item of shortlist) {
+      const meta = liveById.get(item.threadId);
+      if (!meta || isExcludedThread(meta)) continue;
+      if (projectId && meta.projectId !== projectId) continue;
+
+      const isArchived = meta.archivedAt !== null;
+      if (isArchived && scope === "active") continue;
+      if (!isArchived && scope === "archived") continue;
+      if (
+        isArchived &&
+        cutoffMs !== null &&
+        meta.archivedAt !== null &&
+        meta.archivedAt < cutoffMs &&
+        !item.hasHardLink
+      ) {
+        continue;
+      }
+
+      const row = rowById.get(item.threadId);
+      const match: ThreadSearchMatch = {
+        threadId: item.threadId,
+        title: row?.title || meta.title?.trim() || "Untitled thread",
+        score: item.score,
+        semanticScore: item.semanticScore,
+        signals: item.signals,
+        status: meta.status,
+        workstream: row?.workstreamName ?? null,
+        projectId: meta.projectId,
+        branchName: meta.branchName,
+        parentThreadId: meta.parentThreadId,
+        updatedAt: meta.updatedAt,
+        archivedAt: meta.archivedAt,
+        goal: row?.analysis.goal ?? null,
+        digest: row?.analysis.digest ?? null,
+        recap: row?.analysis.recap ?? null,
+        state: row?.analysis.state ?? null,
+        pullRequests: row ? toMatchPullRequests(row.pullRequests) : [],
+      };
+
+      if (isArchived) {
+        if (archived.length < limit) archived.push(match);
+      } else {
+        if (active.length < limit) active.push(match);
+      }
+      if (
+        (scope === "active" && active.length >= limit) ||
+        (scope === "archived" && archived.length >= limit) ||
+        (scope === "all" && active.length >= limit && archived.length >= limit)
+      ) {
+        break;
+      }
+    }
+
+    return { active, archived };
+  }
+}

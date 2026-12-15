@@ -17,6 +17,8 @@ const ROOT = join(import.meta.dirname, "../..");
 const GATED: Record<string, string> = {
   "src/server/model.ts": "every Inference call, gateway and worker paths",
   "src/server/upNextSignals.ts": "System One Up Next drop-sensitivity calls",
+  "src/server/embeddings/service.ts":
+    "thread summary and search query embedding calls",
   "src/server/index.ts": "enhanced-response composition and debug threads",
   "src/server/recap.ts": "waiting checks",
   "src/server/prWatch/service.ts": "matched pull request watches",
@@ -30,8 +32,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /ai-gateway\.vercel\.sh/g,
     sites: {
       "src/server/inference/gateway.ts": [
-        3,
-        "the completion and System One transports, reached only through gatewayComplete( and gatewaySystemOne(",
+        4,
+        "the completion, System One, and embeddings transports, reached only through gatewayComplete(, gatewaySystemOne(, and gatewayEmbed(",
       ],
     },
   },
@@ -62,6 +64,17 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     },
   },
   {
+    name: "gatewayEmbed(",
+    pattern: /\bgatewayEmbed\(/g,
+    sites: {
+      "src/server/inference/gateway.ts": [1, "its definition"],
+      "src/server/inference/host.ts": [
+        1,
+        "the machine's `embed` handler, reached only through hostRpc.call(",
+      ],
+    },
+  },
+  {
     name: "runWorker and its import alias",
     pattern: /\b(runWorker|completeWithWorker)\b/g,
     sites: {
@@ -88,8 +101,8 @@ const PRIMITIVES: { name: string; pattern: RegExp; sites: Sites }[] = [
     pattern: /hostRpc\.call\(|experimental_client\(/g,
     sites: {
       "src/server/index.ts": [
-        12,
-        "`readPrReviewCode` and `readReviewTriageCode` read local git objects and workspace files, and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `classifySystemOne` inside UpNextSignalsRunner's `classify` (gated by upNextSignals.ts), `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); none of the read-only host calls spend provider money",
+        13,
+        "`readPrReviewCode` and `readReviewTriageCode` read local git objects and workspace files, and `readReviewContext` reads GitHub review metadata without provider spend; the client, `complete` inside Inference's `complete`, `classifySystemOne` inside UpNextSignalsRunner's `classify` (gated by upNextSignals.ts), `embed` inside ThreadEmbeddingService's `embed` (gated by embeddings/service.ts), `present` inside composePresentation, `readPullRequests` (GitHub PR status read), `readGitHubContext` (GitHub PR/issue metadata read), `readBranchEvidence` (local read-only git inspection), `readCommitMetadata` (local read-only git commit inspection), and `readGitHubCommit` (GitHub commit metadata read); none of the read-only host calls spend provider money",
       ],
     },
   },

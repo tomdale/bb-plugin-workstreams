@@ -178,6 +178,23 @@ export async function fakeWorld(
           probabilities: Record<string, number>;
           usage: { input: number; output: number; cost: number | null };
         }>;
+    /** The host's `embed` handler; absent returns deterministic unit vectors. */
+    embed?: (
+      input: {
+        model: string;
+        inputs: readonly string[];
+        dimensions?: number;
+      },
+      signal?: AbortSignal,
+    ) =>
+      | {
+          vectors: number[][];
+          usage: { input: number; output: number; cost: number | null };
+        }
+      | Promise<{
+          vectors: number[][];
+          usage: { input: number; output: number; cost: number | null };
+        }>;
     /**
      * The host's enhanced-response composition, given the host call's abort
      * signal; absent: it fails.
@@ -215,6 +232,12 @@ export async function fakeWorld(
   const presents: Record<string, unknown>[] = [];
   /** Inputs of the host's `classifySystemOne` calls. */
   const systemOneCalls: Record<string, unknown>[] = [];
+  /** Inputs of the host's `embed` calls. */
+  const embedCalls: {
+    model: string;
+    inputs: readonly string[];
+    dimensions?: number;
+  }[] = [];
   const sent: Record<string, unknown>[] = [];
   /** Host calls that read pull requests: the machine and what it was asked. */
   const pullRequestReads: {
@@ -286,6 +309,28 @@ export async function fakeWorld(
   const host = await createInitializedTestPluginHost({
     pluginId: "workstreams",
     experimental_callHostRpc: async (call) => {
+      if (call.method === "embed") {
+        const input = call.input as {
+          model: string;
+          inputs: readonly string[];
+          dimensions?: number;
+        };
+        embedCalls.push(input);
+        if (options.embed) return options.embed(input, call.signal);
+        const dims = input.dimensions ?? 1024;
+        const vectors = input.inputs.map((text) => {
+          const vec = Array.from<number>({ length: dims }).fill(0);
+          for (let i = 0; i < text.length; i++) {
+            vec[i % dims]! += ((text.charCodeAt(i) % 31) - 15) / 15;
+          }
+          vec[0]! += 1;
+          return vec;
+        });
+        return {
+          vectors,
+          usage: { input: input.inputs.length * 40, output: 0, cost: 0.0001 },
+        };
+      }
       if (call.method === "classifySystemOne") {
         const input = call.input as {
           model: string;
@@ -788,6 +833,7 @@ export async function fakeWorld(
     completions,
     presents,
     systemOneCalls,
+    embedCalls,
     spawned,
     workerCalls,
     sent,

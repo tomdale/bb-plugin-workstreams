@@ -26,6 +26,7 @@ import type { Prefs } from "./prefs.ts";
  */
 export const USAGE_SOURCES = [
   ...TRACE_KINDS,
+  "thread-embedding",
   "debug-thread",
   "recap-reminder",
   "waiting-check",
@@ -53,6 +54,7 @@ export type UsageStatus = (typeof USAGE_STATUSES)[number];
 /** How reports name each source; model call kinds read as traces name them. */
 export const USAGE_SOURCE_TITLE: Record<UsageSource, string> = {
   ...TRACE_KIND_TITLE,
+  "thread-embedding": "Thread embedding",
   "debug-thread": "Debug thread",
   "recap-reminder": "Recap reminder",
   "waiting-check": "Waiting check",

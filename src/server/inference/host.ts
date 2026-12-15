@@ -7,7 +7,12 @@
  */
 import { experimental_defineHostEntry } from "@get-bb/plugin-sdk";
 import { hostContract } from "./contract.ts";
-import { gatewayComplete, gatewayKey, gatewaySystemOne } from "./gateway.ts";
+import {
+  gatewayComplete,
+  gatewayEmbed,
+  gatewayKey,
+  gatewaySystemOne,
+} from "./gateway.ts";
 import { presentOnHost } from "./presentation/host.ts";
 import { readGitHubContextOnHost } from "../githubContext/host.ts";
 import { readPullRequestsOnHost } from "../pullRequests/host.ts";
@@ -126,6 +131,30 @@ export default experimental_defineHostEntry({
             : {}),
         })),
       };
+    },
+    embed: async ({ model, inputs, dimensions }, ctx) => {
+      const apiKey = await gatewayKey();
+      if (!apiKey) throw new Error(NO_KEY);
+      const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(30_000)]);
+      try {
+        return await gatewayEmbed({
+          model,
+          inputs,
+          ...(dimensions !== undefined ? { dimensions } : {}),
+          apiKey,
+          signal,
+        });
+      } catch (error) {
+        if (ctx.signal.aborted) throw error;
+        throw new Error(
+          signal.aborted
+            ? "Embedding request timed out after 30 seconds. No fallback model was used."
+            : error instanceof Error
+              ? error.message
+              : FAILURE,
+          { cause: error },
+        );
+      }
     },
     classifySystemOne: async ({ model, state, questions }, ctx) => {
       const apiKey = await gatewayKey();

@@ -26,6 +26,7 @@ export const THINKING = "provider-default";
 
 const GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/messages";
 const SYSTEM_ONE_URL = "https://ai-gateway.vercel.sh/typesafe/v1/systemone";
+const EMBEDDINGS_URL = "https://ai-gateway.vercel.sh/v1/embeddings";
 /** Every call's JSON answer fits well inside this; it only bounds a runaway. */
 const MAX_TOKENS = 4_096;
 
@@ -330,6 +331,104 @@ export async function gatewaySystemOne(request: {
       input: body.usage?.input_tokens ?? 0,
       output: body.usage?.output_tokens ?? 0,
       cost: reportedCost(gw?.gatewayCost ?? gw?.cost),
+    },
+  };
+}
+
+export type EmbeddingsResult = {
+  readonly vectors: number[][];
+  readonly usage: Usage;
+};
+
+const gatewayCostMeta = z
+  .object({
+    gateway: z
+      .object({
+        gatewayCost: z.union([z.string(), z.number()]).optional(),
+        cost: z.union([z.string(), z.number()]).optional(),
+      })
+      .optional(),
+  })
+  .optional();
+
+const embeddingsResponse = z.object({
+  data: z.array(
+    z.object({
+      index: z.number().int().nonnegative(),
+      embedding: z.array(z.number().finite()).min(1),
+    }),
+  ),
+  usage: z
+    .object({
+      prompt_tokens: z.number().optional(),
+      total_tokens: z.number().optional(),
+      cost: z.union([z.string(), z.number()]).optional(),
+    })
+    .optional(),
+  providerMetadata: gatewayCostMeta,
+  provider_metadata: gatewayCostMeta,
+});
+
+/**
+ * Computes dense text embeddings via AI Gateway's OpenAI-compatible
+ * `/v1/embeddings` endpoint. Returned vectors are ordered to match `inputs`.
+ */
+export async function gatewayEmbed(request: {
+  model: string;
+  inputs: readonly string[];
+  dimensions?: number;
+  apiKey: string;
+  signal?: AbortSignal;
+}): Promise<EmbeddingsResult> {
+  if (request.inputs.length === 0) {
+    return { vectors: [], usage: { input: 0, output: 0, cost: null } };
+  }
+  const res = await fetch(EMBEDDINGS_URL, {
+    method: "POST",
+    signal: request.signal,
+    headers: {
+      "content-type": "application/json",
+      Authorization: `Bearer ${request.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: request.model,
+      input: [...request.inputs],
+      ...(request.dimensions !== undefined
+        ? { dimensions: request.dimensions }
+        : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(`AI Gateway embeddings returned ${res.status}.`);
+  const body = embeddingsResponse.parse(await res.json());
+  if (body.data.length !== request.inputs.length) {
+    throw new Error(
+      `AI Gateway embeddings returned ${body.data.length} vectors for ${request.inputs.length} inputs.`,
+    );
+  }
+  const sorted = [...body.data].sort((a, b) => a.index - b.index);
+  const vectors = sorted.map((item, idx) => {
+    if (item.index !== idx) {
+      throw new Error(
+        `AI Gateway embeddings returned non-contiguous index ${item.index} at position ${idx}.`,
+      );
+    }
+    if (
+      request.dimensions !== undefined &&
+      item.embedding.length !== request.dimensions
+    ) {
+      throw new Error(
+        `AI Gateway embeddings returned ${item.embedding.length} dimensions; expected ${request.dimensions}.`,
+      );
+    }
+    return item.embedding;
+  });
+  const gw = body.providerMetadata?.gateway ?? body.provider_metadata?.gateway;
+  return {
+    vectors,
+    usage: {
+      input: body.usage?.prompt_tokens ?? body.usage?.total_tokens ?? 0,
+      output: 0,
+      cost: reportedCost(gw?.gatewayCost ?? gw?.cost ?? body.usage?.cost),
     },
   };
 }

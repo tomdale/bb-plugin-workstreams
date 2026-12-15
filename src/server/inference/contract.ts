@@ -2,6 +2,7 @@ import { defineRpcContract } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { usageSchema } from "../../domain/trace.ts";
 import { PRESENTATION_LIMITS } from "../../domain/postTurn/limits.ts";
+import { THREAD_EMBEDDING_BATCH_SIZE } from "../../domain/threadEmbeddings.ts";
 import {
   GITHUB_CONTEXT_MAX_URLS,
   githubContextLookupSchema,
@@ -84,6 +85,29 @@ export const hostContract = defineRpcContract({
       .strict(),
     output: z.object({
       probabilities: z.record(z.string(), z.number().finite().min(0).max(1)),
+      usage: usageSchema,
+    }),
+  },
+  /**
+   * Computes dense text embeddings via AI Gateway using Pi's AI Gateway key
+   * on this machine.
+   */
+  embed: {
+    input: z
+      .object({
+        model: z
+          .string()
+          .regex(/^[\w.-]+\/[\w.-]+$/)
+          .max(100),
+        inputs: z
+          .array(z.string().min(1).max(8_000))
+          .min(1)
+          .max(THREAD_EMBEDDING_BATCH_SIZE),
+        dimensions: z.number().int().min(64).max(4096).optional(),
+      })
+      .strict(),
+    output: z.object({
+      vectors: z.array(z.array(z.number().finite()).min(1)),
       usage: usageSchema,
     }),
   },

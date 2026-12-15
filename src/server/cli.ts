@@ -40,6 +40,10 @@ import {
 } from "./pullRequests/commands.ts";
 import { todoCommands, type TodoCommandDeps } from "./todos/commands.ts";
 import {
+  embeddingCommands,
+  type EmbeddingCommandDeps,
+} from "./embeddings/commands.ts";
+import {
   displayTitle,
   listActiveThreads,
   listSections,
@@ -466,6 +470,7 @@ export function registerCli(
     usage,
     pullRequests,
     todos,
+    embeddings,
   }: {
     /** The sidebar's stored order and focused workstreams. */
     arrangement: {
@@ -498,6 +503,8 @@ export function registerCli(
     pullRequests?: PullRequestCommandDeps;
     /** Personal and agent-captured todos feeding into Up Next. */
     todos?: TodoCommandDeps;
+    /** Semantic thread embeddings behind `related` and `search`. */
+    embeddings?: EmbeddingCommandDeps;
     /** Renames the threads Workstreams titled in an earlier title form. */
   },
 ): void {
@@ -1969,6 +1976,7 @@ export function registerCli(
         }),
         ...(pullRequests ? pullRequestCommands(pullRequests) : {}),
         ...(todos ? todoCommands(todos) : {}),
+        ...(embeddings ? embeddingCommands(embeddings) : {}),
       },
     }),
   );
