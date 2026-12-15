@@ -90,7 +90,9 @@ export function groupCollapseKey(
 
 function writeCollapsed(update: (current: Stored) => Stored) {
   const current = parse(snapshot());
-  fallback = JSON.stringify(update(current));
+  const next = update(current);
+  if (next === current) return;
+  fallback = JSON.stringify(next);
   let stored: string | undefined;
   try {
     stored = window.localStorage.getItem(KEY) ?? "{}";
@@ -127,5 +129,18 @@ export function useCollapsed() {
     },
     [],
   );
-  return { isCollapsed, toggle, toggleAll };
+  const expand = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return;
+    writeCollapsed((current) => {
+      let next: Stored | undefined;
+      for (const id of ids) {
+        if (current[id] !== false) {
+          next ??= { ...current };
+          next[id] = false;
+        }
+      }
+      return next ?? current;
+    });
+  }, []);
+  return { isCollapsed, toggle, toggleAll, expand };
 }

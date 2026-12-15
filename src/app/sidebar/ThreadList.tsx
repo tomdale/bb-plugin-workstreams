@@ -79,8 +79,11 @@ import { shareArrangement } from "../shareNodes.ts";
 import { useStableSidebarThreads } from "../useStableSidebarThreads.ts";
 import { useLatest, useStableCallback } from "../useLatest.ts";
 import { useSidebarSnooze } from "./useSidebarSnooze.tsx";
-import { useRevealActiveThread } from "./revealActive.ts";
-import { useGroupCollapse } from "./useGroupCollapse.ts";
+import {
+  useRevealActiveThread,
+  workstreamPathForThread,
+} from "./revealActive.ts";
+import { useGroupCollapse, type ExpandTarget } from "./useGroupCollapse.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import { workstreamGap } from "./workstreamGap.ts";
 import { BAND_LABELS, useBandOptions, type BandId } from "./useBandOptions.ts";
@@ -229,13 +232,21 @@ function ThreadList({
     lowerCounts,
     other,
   } = arrangement;
-  const { isCollapsed, toggle, toggleAll, groupCollapsed, toggleGroup, keyOf } =
-    useGroupCollapse({
-      groups: ws.server.tree?.groups,
-      tiered,
-      lowerExpanded,
-      setLowerExpanded,
-    });
+  const {
+    isCollapsed,
+    toggle,
+    toggleAll,
+    groupCollapsed,
+    toggleGroup,
+    expandGroups,
+    keyOf,
+  } = useGroupCollapse({
+    groups: ws.server.tree?.groups,
+    tiered,
+    lowerExpanded,
+    setLowerExpanded,
+  });
+  const workstreamsCollapsed = isCollapsed(WORKSTREAMS_FOLD, false);
   const { needsYou: lowerNeedsYou, total: lowerTotal } = headerCounts(
     lowerCounts,
     true,
@@ -429,11 +440,43 @@ function ThreadList({
         : null,
     [ws.status, ws.server.loaded, ws.threads, archivedThreads],
   );
+  const expandWorkstreamForThread = (threadId: string): boolean => {
+    if (workstreamsCollapsed) return false;
+    const targetsIn = (
+      groups: readonly ThreadNode[],
+      list: GroupList,
+      prefix: readonly ExpandTarget[] = [],
+    ): ExpandTarget[] | null => {
+      for (const group of groups) {
+        const path = workstreamPathForThread(group, threadId);
+        if (!path) continue;
+        const [top, ...nested] = path;
+        return [
+          ...prefix,
+          ...(top ? [{ group: top, scope: collapseScopeOf(list) }] : []),
+          ...nested.map((sub) => ({ group: sub })),
+        ];
+      }
+      return null;
+    };
+    const targets =
+      targetsIn(focusedGroups, "focused") ??
+      (tiered && !showLower
+        ? []
+        : (targetsIn(populatedGroups, "populated") ??
+          (other.total > 0 ? targetsIn([other], "other") : null) ??
+          targetsIn(dormantGroups, "dormant", [
+            { group: DORMANT_BAND, scope: DORMANT_SCOPE },
+          ]) ??
+          []));
+    return expandGroups(targets);
+  };
   useRevealActiveThread(
     listRef,
     activeThreadId,
     (id) => listedIds?.has(id) ?? false,
     experimental_scrollElement,
+    expandWorkstreamForThread,
   );
   const captureLayout = useSpringFlip(listRef, [...focused].sort().join(" "));
   /** Focus covers a whole top-level group, so it names every section in it. */
@@ -1021,7 +1064,6 @@ function ThreadList({
       dormantGroups.length +
       projection.other.total >
     0;
-  const workstreamsCollapsed = isCollapsed(WORKSTREAMS_FOLD, false);
   /**
    * The heading over the workstreams, holding the organizing suggestions'
    * count, which opens them, and the workstreams' sort.

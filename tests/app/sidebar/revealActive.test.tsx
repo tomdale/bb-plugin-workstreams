@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { revealThreadRow } from "../../../src/app/sidebar/revealActive.ts";
+import {
+  revealThreadRow,
+  workstreamPathForThread,
+} from "../../../src/app/sidebar/revealActive.ts";
+import type { WorkstreamNode } from "../../../src/domain/groups.ts";
+import type { WorkstreamThread } from "../../../src/domain/project.ts";
 import type { RowLocation } from "../../../src/app/sidebar/rows.ts";
 import { section, sidebarThread } from "../fixtures.ts";
 import { mount } from "../sidebar-fixture.tsx";
@@ -167,6 +172,52 @@ describe("revealThreadRow", () => {
   });
 });
 
+describe("workstreamPathForThread", () => {
+  const node = (
+    id: string,
+    options: {
+      rowIds?: string[];
+      inline?: boolean;
+      workstreams?: WorkstreamNode<WorkstreamThread>[];
+    } = {},
+  ): WorkstreamNode<WorkstreamThread> => ({
+    id,
+    name: id,
+    label: id,
+    workstreamId: id,
+    parentWorkstreamId: null,
+    hasSection: true,
+    focused: false,
+    total: options.rowIds?.length ?? 0,
+    needsYou: 0,
+    lastActiveAt: 0,
+    sectionIds: [id],
+    inline: options.inline,
+    rows: (options.rowIds ?? []).map((threadId) => ({
+      thread: sidebarThread(threadId, { sectionId: id }),
+      depth: 0,
+      hasChildren: false,
+      workstreamId: id,
+      needsYou: false,
+    })),
+    workstreams: options.workstreams ?? [],
+  });
+
+  it("skips inline workstreams and returns only collapsible headers along the path", () => {
+    const inlineLeaf = node("app", { rowIds: ["t-inline"], inline: true });
+    const nestedLeaf = node("cli", { rowIds: ["t-nested"] });
+    const root = node("studio", { workstreams: [inlineLeaf, nestedLeaf] });
+
+    expect(workstreamPathForThread(root, "t-inline")?.map((n) => n.id)).toEqual(
+      ["studio"],
+    );
+    expect(workstreamPathForThread(root, "t-nested")?.map((n) => n.id)).toEqual(
+      ["studio", "cli"],
+    );
+    expect(workstreamPathForThread(root, "missing")).toBeNull();
+  });
+});
+
 describe("the thread list", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => {
@@ -284,13 +335,310 @@ describe("the thread list", () => {
     expect(layout.scrollTop()).toBe(revealed + 100);
   });
 
-  it("leaves the list alone for a thread in a collapsed workstream", async () => {
+  it("expands a collapsed workstream before scrolling an opened thread into view", async () => {
     const { slot, layout } = await mountTall();
     fireEvent.click(slot.getByRole("button", { name: "Collapse Beta" }));
     await waitFor(() =>
       expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull(),
     );
     act(() => slot.selectThread("beta"));
+    await waitFor(() =>
+      expect(slot.getByRole("link", { name: /Beta task/ })).toBeTruthy(),
+    );
+    expect(
+      slot
+        .getByRole("button", { name: "Collapse Beta" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(layout.scrollTop()).toBeGreaterThan(0);
+    const beta = slot
+      .getByRole("link", { name: /Beta task/ })
+      .closest(".ws-row")!
+      .getBoundingClientRect();
+    expect(beta.bottom).toBeLessThanOrEqual(VIEW_HEIGHT);
+  });
+
+  it("expands a collapsed workstream and scrolls to its row even when Recents shows the thread in view", async () => {
+    const { slot, layout } = await mountTall(undefined, { showRecent: true });
+    await waitFor(() =>
+      expect(slot.getAllByRole("link", { name: /Beta task/ })).toHaveLength(2),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Collapse Beta" }));
+    await waitFor(() =>
+      expect(slot.getAllByRole("link", { name: /Beta task/ })).toHaveLength(1),
+    );
+    act(() => slot.selectThread("beta"));
+    const copies = await waitFor(() => {
+      const links = slot.getAllByRole("link", { name: /Beta task/ });
+      expect(links).toHaveLength(2);
+      return links;
+    });
+    expect(layout.scrollTop()).toBeGreaterThan(0);
+    const inWorkstream = copies[1]!.closest(".ws-row")!.getBoundingClientRect();
+    expect(inWorkstream.bottom).toBeLessThanOrEqual(VIEW_HEIGHT);
+  });
+
+  it("keeps the already-open thread's workstream collapsed when the user collapses it", async () => {
+    const { slot } = await mountTall();
+    act(() => slot.selectThread("beta"));
+    await waitFor(() =>
+      expect(slot.getByRole("link", { name: /Beta task/ })).toBeTruthy(),
+    );
+    fireEvent.click(slot.getByRole("button", { name: "Collapse Beta" }));
+    await waitFor(() =>
+      expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull(),
+    );
+    expect(
+      slot
+        .getByRole("button", { name: "Expand Beta" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("expands both a collapsed parent group and nested workstream before scrolling", async () => {
+    const workstream = (id: string, name: string, parentId: string | null) => ({
+      id,
+      name,
+      description: "",
+      parentId,
+      aliases: [],
+    });
+    const tree = {
+      workstreams: [
+        workstream("va", "Beacon", null),
+        workstream("auto", "Automations", "va"),
+        workstream("alerts", "Alert Investigations", "auto"),
+        workstream("cli", "CLI", "auto"),
+      ],
+      groups: {
+        sec_alerts: "alerts",
+        sec_cli: "cli",
+      },
+      layout: [
+        {
+          workstreamId: "auto",
+          name: "Automations",
+          prefix: ["Beacon"],
+          lists: false,
+          total: 6,
+          children: [
+            {
+              workstreamId: "alerts",
+              name: "Alert Investigations",
+              prefix: [],
+              lists: true,
+              total: 3,
+              children: [],
+            },
+            {
+              workstreamId: "cli",
+              name: "CLI",
+              prefix: [],
+              lists: true,
+              total: 3,
+              children: [],
+            },
+          ],
+        },
+      ],
+    };
+    const threads = [
+      ...Array.from({ length: 20 }, (_, index) =>
+        sidebarThread(`alpha-${index}`, {
+          sectionId: "sec_a",
+          title: `Alpha ${index}`,
+        }),
+      ),
+      sidebarThread("alerts-1", {
+        sectionId: "sec_alerts",
+        title: "Alerts 1",
+      }),
+      sidebarThread("alerts-2", {
+        sectionId: "sec_alerts",
+        title: "Alerts 2",
+      }),
+      sidebarThread("alerts-3", {
+        sectionId: "sec_alerts",
+        title: "Alerts 3",
+      }),
+      sidebarThread("cli-1", { sectionId: "sec_cli", title: "CLI 1" }),
+      sidebarThread("cli-2", { sectionId: "sec_cli", title: "CLI 2" }),
+      sidebarThread("cli-3", { sectionId: "sec_cli", title: "CLI 3" }),
+    ];
+    const layout = layOut(document.body);
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
+      this: Element,
+    ) {
+      return [this.getBoundingClientRect()] as unknown as DOMRectList;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (!this.classList.contains("ws-row")) return rect(0, 0);
+        const rows = [...document.querySelectorAll(".ws-row")];
+        return rect(
+          rows.indexOf(this) * ROW_HEIGHT - layout.scrollTop(),
+          ROW_HEIGHT,
+        );
+      },
+    );
+    const slot = await mount(threads, {
+      activeThreadId: null,
+      sections: [
+        section("sec_a", "Alpha"),
+        section("sec_alerts", "Beacon › Automations › Alert Investigations"),
+        section("sec_cli", "Beacon › Automations › CLI"),
+      ],
+      tree,
+      settings: { showRecent: false, showUpNext: false },
+    });
+    await slot.findByRole("link", { name: /CLI 3/ });
+
+    // Collapse the nested workstream first, then its parent group.
+    fireEvent.click(slot.getByRole("button", { name: "Collapse CLI" }));
+    await waitFor(() =>
+      expect(slot.queryByRole("link", { name: /CLI 3/ })).toBeNull(),
+    );
+    fireEvent.click(
+      slot.getByRole("button", { name: "Collapse Beacon › Automations" }),
+    );
+    await waitFor(() =>
+      expect(slot.queryByRole("button", { name: "Expand CLI" })).toBeNull(),
+    );
+
+    act(() => slot.selectThread("cli-3"));
+    await waitFor(() =>
+      expect(slot.getByRole("link", { name: /CLI 3/ })).toBeTruthy(),
+    );
+    expect(layout.scrollTop()).toBeGreaterThan(0);
+    const cli = slot
+      .getByRole("link", { name: /CLI 3/ })
+      .closest(".ws-row")!
+      .getBoundingClientRect();
+    expect(cli.bottom).toBeLessThanOrEqual(VIEW_HEIGHT);
+  });
+
+  it("expands a collapsed lower-tier workstream when revealed in Focus mode, but keeps hidden lower workstreams closed", async () => {
+    const threads = [
+      ...Array.from({ length: 20 }, (_, index) =>
+        sidebarThread(`zeta-${index}`, {
+          sectionId: "sec_z",
+          title: `Zeta ${index}`,
+        }),
+      ),
+      sidebarThread("beta", { sectionId: "sec_b", title: "Beta task" }),
+    ];
+    const layout = layOut(document.body);
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
+      this: Element,
+    ) {
+      return [this.getBoundingClientRect()] as unknown as DOMRectList;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (!this.classList.contains("ws-row")) return rect(0, 0);
+        const rows = [...document.querySelectorAll(".ws-row")];
+        return rect(
+          rows.indexOf(this) * ROW_HEIGHT - layout.scrollTop(),
+          ROW_HEIGHT,
+        );
+      },
+    );
+    const slot = await mount(threads, {
+      activeThreadId: null,
+      sections: [section("sec_b", "Beta"), section("sec_z", "Zeta")],
+      order: { workstreams: [], threads: {}, focused: ["sec_z"] },
+      settings: { showRecent: false, showUpNext: false },
+    });
+    await slot.findByRole("region", { name: "Zeta" });
+
+    // While other workstreams are hidden behind the focus toggle, opening an
+    // unfocused thread leaves the toggle closed and the scroll position alone.
+    act(() => slot.selectThread("beta"));
+    expect(
+      slot.getByRole("button", { name: /Show other workstreams/ }),
+    ).toBeTruthy();
+    expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull();
+    expect(layout.scrollTop()).toBe(0);
+
+    // Once other workstreams are revealed (starting collapsed), opening the
+    // thread expands its lower workstream and scrolls it into view.
+    act(() => slot.selectThread("zeta-0"));
+    fireEvent.click(
+      slot.getByRole("button", { name: /Show other workstreams/ }),
+    );
+    await slot.findByRole("button", { name: "Expand Beta" });
+    expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull();
+
+    act(() => slot.selectThread("beta"));
+    await waitFor(() =>
+      expect(slot.getByRole("link", { name: /Beta task/ })).toBeTruthy(),
+    );
+    expect(layout.scrollTop()).toBeGreaterThan(0);
+    const beta = slot
+      .getByRole("link", { name: /Beta task/ })
+      .closest(".ws-row")!
+      .getBoundingClientRect();
+    expect(beta.bottom).toBeLessThanOrEqual(VIEW_HEIGHT);
+  });
+
+  it("expands Dormant and the dormant workstream when a dormant thread is opened", async () => {
+    const threads = [
+      ...Array.from({ length: 20 }, (_, index) =>
+        sidebarThread(`alpha-${index}`, {
+          sectionId: "sec_a",
+          title: `Alpha ${index}`,
+        }),
+      ),
+      sidebarThread("dormant-1", {
+        sectionId: "sec_b",
+        title: "Dormant task",
+        latestAttentionAt: Date.now() - 60 * 24 * 3_600_000,
+      }),
+    ];
+    const layout = layOut(document.body);
+    vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (
+      this: Element,
+    ) {
+      return [this.getBoundingClientRect()] as unknown as DOMRectList;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (!this.classList.contains("ws-row")) return rect(0, 0);
+        const rows = [...document.querySelectorAll(".ws-row")];
+        return rect(
+          rows.indexOf(this) * ROW_HEIGHT - layout.scrollTop(),
+          ROW_HEIGHT,
+        );
+      },
+    );
+    const slot = await mount(threads, {
+      activeThreadId: null,
+      sections: [section("sec_a", "Alpha"), section("sec_b", "Beta")],
+      settings: { showRecent: false, showUpNext: false },
+    });
+    await slot.findByRole("button", { name: /^Dormant/ });
+    expect(slot.queryByRole("link", { name: /Dormant task/ })).toBeNull();
+
+    act(() => slot.selectThread("dormant-1"));
+    await waitFor(() =>
+      expect(slot.getByRole("link", { name: /Dormant task/ })).toBeTruthy(),
+    );
+    expect(layout.scrollTop()).toBeGreaterThan(0);
+    const rowBox = slot
+      .getByRole("link", { name: /Dormant task/ })
+      .closest(".ws-row")!
+      .getBoundingClientRect();
+    expect(rowBox.bottom).toBeLessThanOrEqual(VIEW_HEIGHT);
+  });
+
+  it("leaves the list alone when the Workstreams section itself is collapsed", async () => {
+    const { slot, layout } = await mountTall();
+    fireEvent.click(slot.getByRole("button", { name: "Workstreams" }));
+    await waitFor(() =>
+      expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull(),
+    );
+    act(() => slot.selectThread("beta"));
+    expect(slot.queryByRole("link", { name: /Beta task/ })).toBeNull();
     expect(layout.scrollTop()).toBe(0);
   });
 

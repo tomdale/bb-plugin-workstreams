@@ -20,6 +20,11 @@ export type CollapseScope = {
   lower?: boolean;
 };
 
+export type ExpandTarget = {
+  readonly group: CollapseRef;
+  readonly scope?: CollapseScope;
+};
+
 /**
  * Every group fold in the thread list. A group's stored state follows its
  * workstream record, so it survives its section being deleted and recreated;
@@ -42,7 +47,7 @@ export function useGroupCollapse({
   lowerExpanded: ReadonlySet<string>;
   setLowerExpanded: Dispatch<SetStateAction<ReadonlySet<string>>>;
 }) {
-  const { isCollapsed, toggle, toggleAll } = useCollapsed();
+  const { isCollapsed, toggle, toggleAll, expand } = useCollapsed();
   const keyOf = useCallback(
     (group: CollapseRef) =>
       groupCollapseKey(group.id, group.workstreamId ?? groups?.[group.id]),
@@ -91,5 +96,35 @@ export function useGroupCollapse({
       });
     },
   );
-  return { isCollapsed, toggle, toggleAll, groupCollapsed, toggleGroup, keyOf };
+  const expandGroups = useStableCallback(
+    (targets: readonly ExpandTarget[]): boolean => {
+      const persisted: string[] = [];
+      const lowerKeys: string[] = [];
+      for (const { group, scope = {} } of targets) {
+        if (!groupCollapsed(group, scope)) continue;
+        const key = keyOf(group);
+        if (scope.lower && tiered) lowerKeys.push(key);
+        else persisted.push(key);
+      }
+      if (persisted.length === 0 && lowerKeys.length === 0) return false;
+      if (persisted.length > 0) expand(persisted);
+      if (lowerKeys.length > 0) {
+        setLowerExpanded((current) => {
+          const next = new Set(current);
+          for (const key of lowerKeys) next.add(key);
+          return next;
+        });
+      }
+      return true;
+    },
+  );
+  return {
+    isCollapsed,
+    toggle,
+    toggleAll,
+    groupCollapsed,
+    toggleGroup,
+    expandGroups,
+    keyOf,
+  };
 }

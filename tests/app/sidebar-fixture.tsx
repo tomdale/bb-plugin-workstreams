@@ -398,10 +398,13 @@ export async function mount(
       ...options.rpc,
     },
   });
-  const rerender = (activeThreadId = props.activeThreadId) =>
-    slot.rerender(
+  let currentActiveThreadId = props.activeThreadId;
+  const rerender = (activeThreadId = currentActiveThreadId) => {
+    currentActiveThreadId = activeThreadId;
+    return slot.rerender(
       <LiveThreadList {...props} activeThreadId={activeThreadId} />,
     );
+  };
   return {
     ...slot,
     rerenderList: () => rerender(),

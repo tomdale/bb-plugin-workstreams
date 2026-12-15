@@ -76,3 +76,22 @@ it("sets all sibling keys to the clicked key's toggled state in one update", () 
   expect(hook.result.current.isCollapsed("b")).toBe(false);
   expect(hook.result.current.isCollapsed("c")).toBe(false);
 });
+it("expands multiple keys in one update and skips writes when already expanded", () => {
+  const hook = renderHook(() => useCollapsed());
+  act(() => hook.result.current.toggleAll("a", ["a", "b"]));
+  expect(hook.result.current.isCollapsed("a")).toBe(true);
+  expect(hook.result.current.isCollapsed("b")).toBe(true);
+  expect(hook.result.current.isCollapsed("dormant", true)).toBe(true);
+
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+  act(() => hook.result.current.expand(["a", "b", "dormant"]));
+  expect(setItem).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.isCollapsed("a")).toBe(false);
+  expect(hook.result.current.isCollapsed("b")).toBe(false);
+  expect(hook.result.current.isCollapsed("dormant", true)).toBe(false);
+
+  // Expanding already-open keys writes nothing.
+  setItem.mockClear();
+  act(() => hook.result.current.expand(["a", "b", "dormant"]));
+  expect(setItem).not.toHaveBeenCalled();
+});

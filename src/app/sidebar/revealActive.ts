@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import type { WorkstreamNode } from "../../domain/groups.ts";
+import type { WorkstreamThread } from "../../domain/project.ts";
 import { useLatest } from "../useLatest.ts";
 import { LOCATION_TRAITS, type RowLocation } from "./rows.ts";
 
@@ -14,14 +16,33 @@ const SETTLE_MS = 2000;
 const USER_SCROLL_EVENTS = ["wheel", "touchstart", "pointerdown"] as const;
 
 /**
+ * Collapsible workstream headers enclosing `threadId` from outermost to
+ * innermost, skipping inline workstreams that draw under their parent's header.
+ */
+export function workstreamPathForThread<T extends WorkstreamThread>(
+  node: WorkstreamNode<T>,
+  threadId: string,
+): WorkstreamNode<T>[] | null {
+  if (node.rows.some((row) => row.thread.id === threadId)) {
+    return node.inline ? [] : [node];
+  }
+  for (const sub of node.workstreams) {
+    const subPath = workstreamPathForThread(sub, threadId);
+    if (subPath) return node.inline ? subPath : [node, ...subPath];
+  }
+  return null;
+}
+
+/**
  * Scrolls the sidebar just enough to show the active thread's row whenever a
  * thread becomes active, including the one open when the list mounts.
  *
  * Only the thread's row in its workstream (or in Snoozed or Archived) counts,
- * not its copies in Up Next, Pinned, or Recents (see `revealThreadRow`). A
- * row inside a collapsed fold is not drawn, so a thread whose row is folded
- * away leaves the scroll position alone, even when an overlay shows it: the
- * list never opens a fold to reveal it.
+ * not its copies in Up Next, Pinned, or Recents (see `revealThreadRow`). When
+ * `expandFor` opens a collapsed parent workstream for the thread, the reveal
+ * waits for the commit that draws the row before scrolling it into view. A row
+ * still hidden inside another collapsed section leaves the scroll position
+ * alone, even when an overlay shows it.
  *
  * The reveal waits until `listed(threadId)` says the list holds the thread,
  * so a thread opened before its row arrives (a new one, or before the
@@ -35,21 +56,28 @@ export function useRevealActiveThread(
   activeThreadId: string | null,
   listed: (threadId: string) => boolean,
   scrollElement?: HTMLElement | null,
+  expandFor?: (threadId: string) => boolean,
 ): void {
   const pending = useRef<string | null>(null);
+  const expanded = useRef(false);
   const stopSettling = useRef<() => void>(() => {});
   const hostScroller = useLatest<HTMLElement | null>(scrollElement ?? null);
   useLayoutEffect(() => {
     stopSettling.current();
     pending.current = activeThreadId;
+    expanded.current = false;
   }, [activeThreadId]);
   useEffect(() => () => stopSettling.current(), []);
   // Runs after every commit, so the reveal happens in the first one that
-  // draws the thread's row.
+  // draws the thread's row (after `expandFor` opens any collapsed workstream).
   useLayoutEffect(() => {
     const threadId = pending.current;
     const list = listRef.current;
     if (!threadId || !list || !listed(threadId)) return;
+    if (!expanded.current) {
+      expanded.current = true;
+      if (expandFor?.(threadId)) return;
+    }
     pending.current = null;
     const scroller = resolveScroller(list, hostScroller.current);
     const height = revealThreadRow(list, threadId, scroller);
