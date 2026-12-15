@@ -14,7 +14,7 @@ import { ServerStateRealtime } from "../../src/app/serverState.ts";
 import { PullRequestsRealtime } from "../../src/app/pullRequests/store.ts";
 import type { CategoryGeneration } from "../../src/domain/categories.ts";
 import type { LayoutNode } from "../../src/domain/layout.ts";
-import type { SnoozePreset } from "../../src/domain/snooze.ts";
+import type { SnoozePreset, ThreadSnooze } from "../../src/domain/snooze.ts";
 import { emptyState, section, sidebarThread } from "./fixtures.ts";
 
 /** Snooze settings listing these presets, the first of them the default. */
@@ -86,10 +86,7 @@ export async function mount(
       threads: Record<string, string[]>;
       focused?: string[];
     };
-    snoozes?: Record<
-      string,
-      { until: number | null; attentionAt: number; at: number }
-    >;
+    snoozes?: Record<string, ThreadSnooze>;
     snoozePrefs?: Record<string, unknown>;
     sections?: ReturnType<typeof section>[];
     /** Each top-level thread's workstream id, as the tree records it. */

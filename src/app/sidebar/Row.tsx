@@ -42,6 +42,7 @@ import {
   usePullRequestSelector,
 } from "../pullRequests/store.ts";
 import { RowPullRequestBadge } from "./RowPullRequestBadge.tsx";
+import { SidebarThreadPopover } from "./SidebarThreadPopover.tsx";
 import { FULL_SLOT_PX, childIndent } from "./statusSlot.ts";
 import { SIDEBAR_GEOMETRY } from "./tokens.ts";
 import {
@@ -433,205 +434,233 @@ export function Row({
     </span>
   ) : null;
 
-  if (isMultiline) {
-    // Multi-line row:
-    // - Line 1: status mark + title + inline workstream (on overlay rows) +
-    //   right-aligned age and jump shortcut.
-    // - Line 2: description (1 line truncated, or up to 2 lines in Up Next) +
-    //   bottom-right floating hover actions beside the clickable PR badge.
-    return (
-      <div
-        className={cn(
-          "ws-row group/row relative flex flex-col gap-y-[1px] gap-x-1.5 rounded-md py-1.5 pr-2 text-[13px]",
-          active && "ws-row-active",
-        )}
-        style={rowStyle}
-        data-row-location={placement}
-        data-multiline=""
-        data-has-actions={hasActions ? "" : undefined}
-      >
-        <a
-          {...splitProps}
-          href={thread.href}
-          data-sidebar-thread-shortcut-target=""
-          data-sidebar-thread-id={thread.id}
-          aria-current={active ? "page" : undefined}
-          aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
-          aria-label={accessibleName}
-          aria-describedby={recap ? `ws-recap-${thread.id}` : undefined}
-          onClick={openThread}
-          className="absolute inset-0 rounded-md"
-        />
-        {recap ? (
-          <span id={`ws-recap-${thread.id}`} hidden>
-            <MentionText text={recap} />
-          </span>
-        ) : null}
+  const describedBy = (popoverId: string | undefined) =>
+    [recap ? `ws-recap-${thread.id}` : null, popoverId]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
-        <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
-          {pinBadgeEl}
-          {statusSlotEl}
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <span
-              className={cn(
-                "flex min-w-0 flex-1 items-center gap-2",
-                hoverTimestamp && "ws-row-title-hover-mask",
-              )}
-            >
-              {titleEl}
-              {workstream ? (
+  return (
+    <SidebarThreadPopover
+      thread={thread}
+      placement={placement}
+      depth={depth}
+      work={work}
+      workstreamName={workstream?.name}
+      hasDraft={hasUnsubmittedDraft}
+    >
+      {(popover) =>
+        isMultiline ? (
+          // Multi-line row:
+          // - Line 1: status mark + title + inline workstream (on overlay rows) +
+          //   right-aligned age and jump shortcut.
+          // - Line 2: description (1 line truncated, or up to 2 lines in Up Next) +
+          //   bottom-right floating hover actions beside the clickable PR badge.
+          <div
+            className={cn(
+              "ws-row group/row relative flex flex-col gap-y-[1px] gap-x-1.5 rounded-md py-1.5 pr-2 text-[13px]",
+              active && "ws-row-active",
+            )}
+            style={rowStyle}
+            data-row-location={placement}
+            data-multiline=""
+            data-has-actions={hasActions ? "" : undefined}
+            onPointerEnter={popover.onPointerEnter}
+            onPointerMove={popover.onPointerMove}
+            onPointerLeave={popover.onPointerLeave}
+            onPointerDown={popover.onPointerDown}
+            onContextMenu={popover.onContextMenu}
+            onWheel={popover.onWheel}
+          >
+            <a
+              {...splitProps}
+              href={thread.href}
+              data-sidebar-thread-shortcut-target=""
+              data-sidebar-thread-id={thread.id}
+              aria-current={active ? "page" : undefined}
+              aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
+              aria-label={accessibleName}
+              aria-describedby={describedBy(popover.popoverId)}
+              onClick={openThread}
+              className="absolute inset-0 rounded-md"
+            />
+            {recap ? (
+              <span id={`ws-recap-${thread.id}`} hidden>
+                <MentionText text={recap} />
+              </span>
+            ) : null}
+
+            <div className="ws-row-title-line pointer-events-none relative flex h-[19px] min-w-0 items-center gap-1.5">
+              {pinBadgeEl}
+              {statusSlotEl}
+              <div className="relative flex min-w-0 flex-1 items-center">
                 <span
                   className={cn(
-                    "ws-row-workstream ml-auto flex items-center justify-end",
-                    workstreamFitClass,
+                    "flex min-w-0 flex-1 items-center gap-2",
+                    hoverTimestamp && "ws-row-title-hover-mask",
                   )}
-                  style={
-                    workstreamColorStyle(workstream.color) as CSSProperties
-                  }
                 >
-                  <WorkstreamName
-                    name={workstream.name}
-                    prefixColor={workstream.prefixColor}
-                    accent
-                    showSeparator
-                    className="min-w-0 text-[11px] font-medium leading-tight"
-                  />
+                  {titleEl}
+                  {workstream ? (
+                    <span
+                      className={cn(
+                        "ws-row-workstream ml-auto flex items-center justify-end",
+                        workstreamFitClass,
+                      )}
+                      style={
+                        workstreamColorStyle(workstream.color) as CSSProperties
+                      }
+                    >
+                      <WorkstreamName
+                        name={workstream.name}
+                        prefixColor={workstream.prefixColor}
+                        accent
+                        showSeparator
+                        className="min-w-0 text-[11px] font-medium leading-tight"
+                      />
+                    </span>
+                  ) : null}
+                  {!workstream && !isSnoozed && context ? (
+                    <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
+                      {context}
+                    </span>
+                  ) : null}
                 </span>
-              ) : null}
-              {!workstream && !isSnoozed && context ? (
-                <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
-                  {context}
-                </span>
-              ) : null}
-            </span>
-            {hoverTimestamp && timestamp ? (
-              <span
-                data-timestamp="hover"
-                className="ws-row-floating-time pointer-events-none text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
-              >
-                {timestamp.text}
-              </span>
-            ) : null}
-          </div>
-          {trailingTimeEl}
-          {shortcutEl}
-        </div>
+                {hoverTimestamp && timestamp ? (
+                  <span
+                    data-timestamp="hover"
+                    className="ws-row-floating-time pointer-events-none text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
+                  >
+                    {timestamp.text}
+                  </span>
+                ) : null}
+              </div>
+              {trailingTimeEl}
+              {shortcutEl}
+            </div>
 
-        <div className="ws-row-sub-row ws-row-indent pointer-events-none relative flex min-w-0 items-end gap-2">
-          <div className="relative flex min-w-0 flex-1 items-end">
-            <span
-              className={cn(
-                "ws-row-sub ws-hover-mask min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
-                isUpNext ? "ws-upnext-clamp" : "truncate",
-                bright
-                  ? "text-muted-foreground/85"
-                  : "text-muted-foreground/65",
-              )}
-            >
-              {subtitle ? <MentionText text={subtitle} /> : null}
-            </span>
-            {hoverActionsEl}
-          </div>
-          {detailsEl}
-        </div>
-      </div>
-    );
-  }
-
-  // Compact 1-line row: uniform 24px height for root and nested children.
-  return (
-    <div
-      className={cn(
-        "ws-row group/row relative flex gap-1.5 rounded-md pr-2 text-[13px]",
-        heightClass,
-        active && "ws-row-active",
-      )}
-      style={rowStyle}
-      data-row-location={placement}
-      data-has-actions={hasActions ? "" : undefined}
-    >
-      {/* Must stay an anchor: BB's thread shortcuts find rows by these
-          data attributes, and modifier-click opens a split. */}
-      <a
-        {...splitProps}
-        href={thread.href}
-        data-sidebar-thread-shortcut-target=""
-        data-sidebar-thread-id={thread.id}
-        aria-current={active ? "page" : undefined}
-        aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
-        aria-label={accessibleName}
-        aria-describedby={recap ? `ws-recap-${thread.id}` : undefined}
-        onClick={openThread}
-        className="absolute inset-0 rounded-md"
-      />
-      {recap ? (
-        <span id={`ws-recap-${thread.id}`} hidden>
-          <MentionText text={recap} />
-        </span>
-      ) : null}
-      {pinBadgeEl}
-      {statusSlotEl}
-      <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <span
-            className={cn(
-              "flex min-w-0 flex-1 items-center gap-2",
-              hasCompactOverlay && "ws-row-title-hover-mask",
-            )}
-          >
-            {titleEl}
-            {workstream ? (
-              <span
-                className={cn(
-                  "ws-row-workstream ml-auto flex items-center justify-end",
-                  workstreamFitClass,
-                )}
-                style={workstreamColorStyle(workstream.color) as CSSProperties}
-              >
-                <WorkstreamName
-                  name={workstream.name}
-                  prefixColor={workstream.prefixColor}
-                  accent
-                  showSeparator
-                  className="min-w-0 text-[11px] font-medium leading-tight"
-                />
-              </span>
-            ) : null}
-            {inlineContext ? (
-              <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
-                {inlineContext}
-              </span>
-            ) : null}
-            {trailingTimeContent ? (
-              <span
-                data-timestamp={trailingTimeContent.mode}
-                className={cn(
-                  "ws-row-compact-time shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70",
-                  !workstream && !inlineContext && "ml-auto",
-                  trailingTimeContent.leading,
-                )}
-              >
-                {trailingTimeContent.text}
-              </span>
-            ) : null}
-          </span>
-          {hasCompactOverlay ? (
-            <span className="ws-row-compact-overlay pointer-events-none">
-              {hoverTimestamp && timestamp ? (
+            <div className="ws-row-sub-row ws-row-indent pointer-events-none relative flex min-w-0 items-end gap-2">
+              <div className="relative flex min-w-0 flex-1 items-end">
                 <span
-                  data-timestamp="hover"
-                  className="text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
+                  className={cn(
+                    "ws-row-sub ws-hover-mask min-h-4 min-w-0 flex-1 text-[12px] font-normal leading-4",
+                    isUpNext ? "ws-upnext-clamp" : "truncate",
+                    bright
+                      ? "text-muted-foreground/85"
+                      : "text-muted-foreground/65",
+                  )}
                 >
-                  {timestamp.text}
+                  {subtitle ? <MentionText text={subtitle} /> : null}
                 </span>
-              ) : null}
-              {hoverActionsEl}
+                {hoverActionsEl}
+              </div>
+              {detailsEl}
+            </div>
+          </div>
+        ) : (
+          // Compact 1-line row: uniform 24px height for root and nested children.
+          <div
+            className={cn(
+              "ws-row group/row relative flex gap-1.5 rounded-md pr-2 text-[13px]",
+              heightClass,
+              active && "ws-row-active",
+            )}
+            style={rowStyle}
+            data-row-location={placement}
+            data-has-actions={hasActions ? "" : undefined}
+            onPointerEnter={popover.onPointerEnter}
+            onPointerMove={popover.onPointerMove}
+            onPointerLeave={popover.onPointerLeave}
+            onPointerDown={popover.onPointerDown}
+            onContextMenu={popover.onContextMenu}
+            onWheel={popover.onWheel}
+          >
+            {/* Must stay an anchor: BB's thread shortcuts find rows by these
+                data attributes, and modifier-click opens a split. */}
+            <a
+              {...splitProps}
+              href={thread.href}
+              data-sidebar-thread-shortcut-target=""
+              data-sidebar-thread-id={thread.id}
+              aria-current={active ? "page" : undefined}
+              aria-keyshortcuts={shortcut?.ariaKeyshortcuts}
+              aria-label={accessibleName}
+              aria-describedby={describedBy(popover.popoverId)}
+              onClick={openThread}
+              className="absolute inset-0 rounded-md"
+            />
+            {recap ? (
+              <span id={`ws-recap-${thread.id}`} hidden>
+                <MentionText text={recap} />
+              </span>
+            ) : null}
+            {pinBadgeEl}
+            {statusSlotEl}
+            <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <span
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-2",
+                    hasCompactOverlay && "ws-row-title-hover-mask",
+                  )}
+                >
+                  {titleEl}
+                  {workstream ? (
+                    <span
+                      className={cn(
+                        "ws-row-workstream ml-auto flex items-center justify-end",
+                        workstreamFitClass,
+                      )}
+                      style={
+                        workstreamColorStyle(workstream.color) as CSSProperties
+                      }
+                    >
+                      <WorkstreamName
+                        name={workstream.name}
+                        prefixColor={workstream.prefixColor}
+                        accent
+                        showSeparator
+                        className="min-w-0 text-[11px] font-medium leading-tight"
+                      />
+                    </span>
+                  ) : null}
+                  {inlineContext ? (
+                    <span className="ml-auto block max-w-24 shrink-0 truncate text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70">
+                      {inlineContext}
+                    </span>
+                  ) : null}
+                  {trailingTimeContent ? (
+                    <span
+                      data-timestamp={trailingTimeContent.mode}
+                      className={cn(
+                        "ws-row-compact-time shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground/70",
+                        !workstream && !inlineContext && "ml-auto",
+                        trailingTimeContent.leading,
+                      )}
+                    >
+                      {trailingTimeContent.text}
+                    </span>
+                  ) : null}
+                </span>
+                {hasCompactOverlay ? (
+                  <span className="ws-row-compact-overlay pointer-events-none">
+                    {hoverTimestamp && timestamp ? (
+                      <span
+                        data-timestamp="hover"
+                        className="text-[11px] font-normal leading-none tabular-nums text-muted-foreground/70"
+                      >
+                        {timestamp.text}
+                      </span>
+                    ) : null}
+                    {hoverActionsEl}
+                  </span>
+                ) : null}
+              </div>
+              {detailsEl}
+              {shortcutEl}
             </span>
-          ) : null}
-        </div>
-        {detailsEl}
-        {shortcutEl}
-      </span>
-    </div>
+          </div>
+        )
+      }
+    </SidebarThreadPopover>
   );
 }

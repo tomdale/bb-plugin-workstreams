@@ -658,6 +658,16 @@ the scroll position alone. Unread titles use medium weight.
   edge so revealing other actions doesn't move it. Touch screens, which can't
   hover, show only that mark; the rest live in the row's long-press menu.
   Section **⋯** menus always show, dimmed until used.
+- **Row hover card:** Resting the pointer on a sidebar thread row for `450 ms`
+  after pointer movement settles opens a floating detail card beside the
+  sidebar, matching the pull request popover's layout. The card shows the
+  thread's workstream, status, full title, project or category, age, latest
+  summary or open prompt, distinct goal, snooze wake details, and linked pull
+  requests. Top-level rows in **Up Next** add an **Up Next score** section
+  listing the thread's 0–100 score, tier standing, and contributing point
+  factors. Moving onto a row's pull request badge or hover buttons closes the
+  row card so their popovers and menus appear without overlap, and clicks,
+  drags, right-clicks, sidebar scrolls, and `Escape` dismiss it.
 - **Right-click context menu:** Thread rows open BB's unified thread actions
   menu (the same menu as the thread header's **⋯** button), listing BB's core
   actions, other plugins' thread actions, and Workstreams' registered actions

@@ -29,8 +29,10 @@ import {
   deriveProtectionTier,
   isEscalatedProtection,
   isGeneralPrReview,
+  PROTECTION_TIER_LABEL,
   UP_NEXT_ESCALATION_MS,
   UP_NEXT_PROTECTION_STALE_AFTER_MS,
+  UP_NEXT_SIGNAL_NAMES,
   UP_NEXT_SIGNAL_THRESHOLD,
   type ActiveProtectionTier,
   type PendingQuestionKind,
@@ -891,5 +893,152 @@ export function buildUpNextPriorityRows<
     protectedCount: rows.filter((row) => row.priority.protection !== "normal")
       .length,
     escalatedCount: rows.filter((row) => row.priority.escalated).length,
+  };
+}
+
+const SIGNAL_FACTOR_IDS: ReadonlySet<string> = new Set<string>(
+  UP_NEXT_SIGNAL_NAMES,
+);
+
+/** Maximum contributing score factors shown in a compact Up Next hover summary. */
+const MAX_SUMMARY_FACTORS = 5;
+
+/** Minimum absolute point contribution shown before a factor counts as minor noise. */
+const MIN_SUMMARY_FACTOR_POINTS = 0.5;
+
+export type UpNextScoreFactorLine = {
+  readonly id: string;
+  readonly label: string;
+  readonly detail?: string;
+  readonly points: number;
+};
+
+export type UpNextPrioritySummary = {
+  readonly score: number;
+  readonly base: number;
+  readonly raw: number;
+  /** Short plain-English explanation of the thread's Up Next tier or standing. */
+  readonly standing: string | null;
+  /** Top contributing factors sorted by absolute impact descending. */
+  readonly factors: readonly UpNextScoreFactorLine[];
+  /** Additional significant factors omitted past the summary cap. */
+  readonly omittedCount: number;
+};
+
+/** Formats a signed score contribution using a typographic minus sign. */
+export function formatUpNextScorePoints(points: number): string {
+  const abs = Math.abs(points).toFixed(1);
+  if (points > 0) return `+${abs}`;
+  if (points < 0) return `\u2212${abs}`;
+  return "0.0";
+}
+
+/**
+ * Produces a concise, human-readable Up Next score breakdown for hover cards,
+ * stripping internal probability floats and tiny sub-half-point noise while
+ * keeping exact tier standing and point contributions.
+ */
+export function summarizeUpNextPriority(input: {
+  readonly thread: {
+    readonly latestAttentionAt: number;
+    readonly isUnread: boolean;
+    readonly hasPendingInteraction: boolean;
+  };
+  readonly kind: UpNextKind;
+  readonly priority: UpNextPriority;
+  readonly unreadFirst: boolean;
+  readonly freshWithinMs?: number;
+  readonly freshWindowLabel?: string | null;
+  readonly now: number;
+}): UpNextPrioritySummary {
+  const {
+    thread,
+    kind,
+    priority,
+    unreadFirst,
+    freshWithinMs = 0,
+    freshWindowLabel = null,
+    now,
+  } = input;
+
+  const isFresh =
+    freshWithinMs > 0 && now - thread.latestAttentionAt <= freshWithinMs;
+  const urgentPending =
+    thread.hasPendingInteraction && !priority.deferredReviewCard;
+
+  let standing: string | null = null;
+  if (urgentPending) {
+    standing = "Top tier while card is open";
+  } else if (priority.escalated && priority.protection !== "normal") {
+    const label = PROTECTION_TIER_LABEL[priority.protection].toLowerCase();
+    const graceMin = Math.round(
+      UP_NEXT_ESCALATION_MS[priority.protection] / MINUTE_MS,
+    );
+    standing = `Escalated: ${label} past ${graceMin}m grace`;
+  } else if (priority.protection !== "normal") {
+    const label = PROTECTION_TIER_LABEL[priority.protection].toLowerCase();
+    const remainingMin = Math.max(
+      1,
+      Math.ceil(
+        (thread.latestAttentionAt +
+          UP_NEXT_ESCALATION_MS[priority.protection] -
+          now) /
+          MINUTE_MS,
+      ),
+    );
+    standing = `Protected: ${label}, escalates in ${formatAgeMinutes(remainingMin)}`;
+  } else if (priority.deferredReviewCard) {
+    standing = "General PR review ranked below direct asks";
+  } else {
+    const kindSuffix =
+      kind === "blocked"
+        ? "blocked on you"
+        : kind === "needs-input"
+          ? "needs input"
+          : null;
+    if (unreadFirst) {
+      const readWord = thread.isUnread ? "Unread" : "Read";
+      if (isFresh && freshWindowLabel) {
+        standing = kindSuffix
+          ? `Recent (${freshWindowLabel}), ${readWord.toLowerCase()}, ${kindSuffix}`
+          : `Recent (${freshWindowLabel}), ${readWord.toLowerCase()} thread`;
+      } else {
+        standing = kindSuffix
+          ? `${readWord}, ${kindSuffix}`
+          : `${readWord} thread`;
+      }
+    } else if (isFresh && freshWindowLabel) {
+      standing = kindSuffix
+        ? `Recent (${freshWindowLabel}), ${kindSuffix}`
+        : `Recent (${freshWindowLabel})`;
+    } else if (kindSuffix) {
+      standing = kindSuffix[0]!.toUpperCase() + kindSuffix.slice(1);
+    }
+  }
+
+  const significant = priority.factors.filter(
+    (factor) => Math.abs(factor.points) >= MIN_SUMMARY_FACTOR_POINTS,
+  );
+  const chosen =
+    significant.length > 0
+      ? significant.slice(0, MAX_SUMMARY_FACTORS)
+      : priority.factors.slice(0, 1);
+
+  const factors: UpNextScoreFactorLine[] = chosen.map((factor) => ({
+    id: factor.id,
+    label: factor.label,
+    points: factor.points,
+    ...(!SIGNAL_FACTOR_IDS.has(factor.id) && factor.detail
+      ? { detail: factor.detail }
+      : {}),
+  }));
+
+  return {
+    score: priority.score,
+    base: priority.base,
+    raw: priority.raw,
+    standing,
+    factors,
+    omittedCount: Math.max(0, significant.length - factors.length),
   };
 }
