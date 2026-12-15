@@ -2114,7 +2114,10 @@ export function RecapCard() {
     const card = cardRef.current;
     if (!frame?.crown || !card) return;
     const shell = card.closest("[data-app-composer]");
-    const promptbox = shell?.querySelector<HTMLElement>("[data-promptbox]");
+    const anchor = shell?.querySelector("[data-follow-up-composer-anchor]");
+    const promptbox = (anchor ?? shell)?.querySelector<HTMLElement>(
+      "[data-promptbox]",
+    );
     if (!promptbox) return;
     const sync = () => {
       const bg = getComputedStyle(promptbox).backgroundColor;

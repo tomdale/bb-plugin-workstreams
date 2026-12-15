@@ -2451,7 +2451,9 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 [data-app-composer]:has(.ws-composer-crown) > [data-follow-up-composer-anchor] {
   margin-top: 0;
 }
-[data-app-composer]:has(.ws-composer-crown) [data-promptbox] {
+[data-app-composer]:has(.ws-composer-crown)
+  > [data-follow-up-composer-anchor]
+  [data-promptbox] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
   border-top-color: color-mix(in oklab, var(--border) 65%, transparent);
@@ -2470,9 +2472,11 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 /* Upward scroll fade above the crown appears only while timeline content sits
    beneath it and vanishes when scrolled flush to the bottom. Offset by 1px
-   outside the crown's padding box so the gradient never covers the top border. */
+   outside the crown's padding box so the gradient never covers the top border.
+   BB puts its footer fade in the direct footer surface, above the prompt stack. */
 [data-scroll-footer]:has([data-ws-composer-crown])
-  [data-overflow-fade="above"] {
+  > .relative
+  > [data-overflow-fade="above"] {
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -2520,7 +2524,8 @@ section[data-testid="plugin-interaction-shell"]:has(.ws-question-portaled) {
 }
 @media (prefers-reduced-motion: reduce) {
   [data-scroll-footer]:has([data-ws-composer-crown])
-    [data-overflow-fade="above"],
+    > .relative
+    > [data-overflow-fade="above"],
   .ws-composer-crown::before,
   .ws-crown-stack:not(:has(.ws-composer-crown))::before {
     transition: none;

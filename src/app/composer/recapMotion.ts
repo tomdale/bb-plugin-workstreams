@@ -259,9 +259,21 @@ export function holdSpace(
   const footer = slot.closest("[data-scroll-footer]");
   const content = footer?.parentElement;
   const scroller = content?.parentElement;
-  const timeline = content?.firstElementChild;
-  if (!scroller || !(timeline instanceof HTMLElement) || timeline === footer)
-    return null;
+  if (!content || !scroller) return null;
+
+  // BB's invisible scroll floor precedes the page containing the timeline.
+  const children = Array.from(content.children).filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement &&
+      child !== footer &&
+      !child.matches('.scroll-bottom-anchor, [aria-hidden="true"]'),
+  );
+  const rows = "[data-timeline-row-list], [data-timeline-row-id]";
+  const timeline =
+    children.find(
+      (child) => child.matches(rows) || child.querySelector(rows),
+    ) ?? (children.length === 1 ? children[0] : undefined);
+  if (!timeline) return null;
 
   const sentinel = content.querySelector<HTMLElement>(
     ":scope > .scroll-bottom-anchor",

@@ -167,6 +167,7 @@ async function mount(
     composer?: { text?: string };
     recap?: Record<string, unknown> | null;
     hasEnhancedResponse?: boolean;
+    composerShell?: "anchored" | "loading" | "without anchor";
     files?: RecapFiles | null;
     archivable?: boolean;
     archiveStatus?: () =>
@@ -181,14 +182,34 @@ async function mount(
   } = {},
 ) {
   const banner = {
-    component: options.watchRpc
+    component: options.composerShell
       ? () => (
-          <>
-            <ServerStateRealtime />
+          <div data-app-composer="">
             <RecapCard />
-          </>
+            <div
+              data-promptbox=""
+              style={{ backgroundColor: "rgb(60, 70, 80)" }}
+            />
+            {options.composerShell !== "without anchor" && (
+              <div data-follow-up-composer-anchor="">
+                {options.composerShell === "anchored" && (
+                  <div
+                    data-promptbox=""
+                    style={{ backgroundColor: "rgb(10, 20, 30)" }}
+                  />
+                )}
+              </div>
+            )}
+          </div>
         )
-      : RecapCard,
+      : options.watchRpc
+        ? () => (
+            <>
+              <ServerStateRealtime />
+              <RecapCard />
+            </>
+          )
+        : RecapCard,
   };
   let recap =
     options.recap === null ? null : { ...RECAP, id: recapId, ...options.recap };
@@ -2157,6 +2178,24 @@ it("keeps the full recap until the arriving brief settles", async () => {
       .hasAttribute("data-ws-composer-crown"),
   ).toBe(true);
 });
+it.each([
+  ["anchored", "rgb(10, 20, 30)"],
+  ["loading", ""],
+  ["without anchor", "rgb(60, 70, 80)"],
+] as const)(
+  "matches the crown background to the %s follow-up composer",
+  async (composerShell, color) => {
+    const slot = await mount({
+      composerShell,
+      hasEnhancedResponse: true,
+      archivable: true,
+    });
+    const crown = await slot.findByRole("region", { name: "Latest recap" });
+    expect(crown.hasAttribute("data-ws-composer-crown")).toBe(true);
+    expect(crown.style.getPropertyValue("--ws-crown-bg")).toBe(color);
+  },
+);
+
 it("switches to the slim Composer Crown when the active turn has a live Canvas brief", async () => {
   const send = vi.fn(async () => ({ ok: true }));
   const archive = vi.fn(async () => ({ ok: true }));

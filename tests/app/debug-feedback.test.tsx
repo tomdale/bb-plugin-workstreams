@@ -14,6 +14,7 @@ import {
   collectClientContext,
   isDebugFeedbackAvailable,
   openDebugFeedback,
+  registerFeedbackBridge,
   type FeedbackOpenRequest,
 } from "../../src/app/debug/feedbackStore.ts";
 import { debugFeedbackThreadAction } from "../../src/app/thread/threadActions.ts";
@@ -99,11 +100,85 @@ describe("Debug feedback thread action & command bridge", () => {
   it("detects the composer crown in visible Workstreams surfaces", () => {
     const crown = document.createElement("div");
     crown.setAttribute("data-ws-composer-crown", "false");
+    crown.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50);
     document.body.appendChild(crown);
     try {
       expect(collectClientContext().visibleSurfaces).toContain("recap-card");
     } finally {
       crown.remove();
+    }
+  });
+
+  it("reports exact Workstreams markers in the reporting thread and excludes hidden or clipped surfaces", () => {
+    const fixture = document.createElement("div");
+    fixture.innerHTML = `
+      <div data-split-pane-id="left" data-focused="true">
+        <div data-thread-window><div data-ws-pr-review-card></div></div>
+      </div>
+      <div data-split-pane-id="right" data-focused="false">
+        <div data-thread-window>
+          <div data-ws-recap-thread="reported"></div>
+          <div data-ws-document data-ws-plan></div>
+          <div data-ws-document data-ws-enhanced-response></div>
+          <div style="display: none"><div data-ws-pr-approval-card></div></div>
+          <div hidden><div data-ws-question-card></div></div>
+          <div style="overflow-y: auto" id="viewport"><div class="ws-goal-overlay" id="clipped"></div></div>
+        </div>
+      </div>
+      <div class="ws-list"></div>`;
+    document.body.append(fixture);
+    for (const element of fixture.querySelectorAll("*")) {
+      element.getBoundingClientRect = () => new DOMRect(0, 0, 300, 200);
+    }
+    const brief = fixture.querySelector("[data-ws-enhanced-response]")!;
+    brief.getBoundingClientRect = () =>
+      new DOMRect(0, window.innerHeight, 300, 200);
+    fixture.querySelector("#clipped")!.getBoundingClientRect = () =>
+      new DOMRect(0, 220, 100, 40);
+    const open = vi.fn();
+    const unregister = registerFeedbackBridge({ enabled: true, open });
+    try {
+      expect(collectClientContext().visibleSurfaces).toEqual([
+        "pr-review-card",
+        "workstreams-sidebar",
+      ]);
+      expect(openDebugFeedback("reported")).toBe(true);
+      expect(open.mock.calls[0]?.[0].clientContext.visibleSurfaces).toEqual([
+        "recap-card",
+        "workstreams-sidebar",
+      ]);
+
+      brief.getBoundingClientRect = () => new DOMRect(0, 50, 300, 100);
+      expect(collectClientContext("reported").visibleSurfaces).toEqual([
+        "recap-card",
+        "post-turn-enhanced-response",
+        "workstreams-sidebar",
+      ]);
+
+      fixture
+        .querySelector('[data-split-pane-id="right"]')!
+        .setAttribute("aria-hidden", "true");
+      expect(collectClientContext("reported").visibleSurfaces).toEqual([
+        "workstreams-sidebar",
+      ]);
+    } finally {
+      unregister();
+      fixture.remove();
+    }
+  });
+
+  it("does not count a plan or an unrelated region labelled Latest recap", () => {
+    const fixture = document.createElement("div");
+    fixture.innerHTML =
+      '<div aria-label="Latest recap"></div><div data-ws-document data-ws-plan></div>';
+    for (const element of fixture.children) {
+      element.getBoundingClientRect = () => new DOMRect(0, 0, 100, 50);
+    }
+    document.body.append(fixture);
+    try {
+      expect(collectClientContext().visibleSurfaces).toEqual([]);
+    } finally {
+      fixture.remove();
     }
   });
 

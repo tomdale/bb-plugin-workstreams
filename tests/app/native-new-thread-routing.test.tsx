@@ -292,6 +292,86 @@ it("fills the field with the settled preview and submits it without switching pr
   });
 });
 
+it("routes submit from a form mounted after the loading placeholder", async () => {
+  const { slot } = mount(identityDecision);
+  await typePrompt(slot, "Fix the parser in Alpha");
+  const original = screen
+    .getByRole("button", { name: "Host submit" })
+    .closest("form")!;
+  const replacement = original.cloneNode(true) as HTMLFormElement;
+  const placeholder = document.createElement("div");
+  original.replaceWith(placeholder);
+  placeholder.replaceWith(replacement);
+  const nativeSubmit = vi.fn((event: Event) => event.preventDefault());
+  replacement.addEventListener("submit", nativeSubmit);
+
+  fireEvent.click(replacement.querySelector("button")!);
+  expect(nativeSubmit).not.toHaveBeenCalled();
+  expect(slot.inspection.composer.submits).toEqual([
+    {
+      experimental_data: {
+        draftKey: expect.any(String),
+        identity: expect.objectContaining({ workstreamId: "ws_alpha" }),
+      },
+    },
+  ]);
+});
+
+it.each(["textarea", "input", "rich editor"])(
+  "routes direct Enter from a %s exactly once",
+  async (kind) => {
+    const { slot } = mount(identityDecision);
+    await typePrompt(slot, "Fix the parser in Alpha");
+    const form = screen
+      .getByRole("button", { name: "Host submit" })
+      .closest("form")!;
+    const editor = document.createElement(
+      kind === "rich editor" ? "div" : kind,
+    );
+    if (kind === "rich editor") {
+      editor.setAttribute("contenteditable", "true");
+      editor.setAttribute("role", "textbox");
+    }
+    form.prepend(editor);
+    const hostKeydown = vi.fn();
+    editor.addEventListener("keydown", hostKeydown);
+    const popup = document.createElement("div");
+    popup.setAttribute("data-promptbox-typeahead-menu", "");
+    form.append(popup);
+    expect(fireEvent.keyDown(editor, { key: "Enter" })).toBe(true);
+    popup.remove();
+    const popover = document.createElement("div");
+    popover.setAttribute("data-slot", "popover-content");
+    form.append(popover);
+    popover.append(editor);
+    expect(fireEvent.keyDown(editor, { key: "Enter" })).toBe(true);
+    form.prepend(editor);
+    expect(fireEvent.keyDown(editor, { key: "Enter", shiftKey: true })).toBe(
+      true,
+    );
+    expect(fireEvent.keyDown(editor, { key: "Enter", isComposing: true })).toBe(
+      true,
+    );
+    fireEvent.compositionStart(editor);
+    expect(fireEvent.keyDown(editor, { key: "Enter" })).toBe(true);
+    fireEvent.compositionEnd(editor);
+    expect(slot.inspection.composer.submits).toHaveLength(0);
+    expect(hostKeydown).toHaveBeenCalledTimes(5);
+
+    expect(fireEvent.keyDown(editor, { key: "Enter" })).toBe(false);
+    expect(hostKeydown).toHaveBeenCalledTimes(5);
+    fireEvent.submit(form);
+    expect(slot.inspection.composer.submits).toEqual([
+      {
+        experimental_data: {
+          draftKey: expect.any(String),
+          identity: expect.objectContaining({ workstreamId: "ws_alpha" }),
+        },
+      },
+    ]);
+  },
+);
+
 it("places the workstream picker in the host picker row", async () => {
   mount(identityDecision, { component: RootComposerWithPickerRow });
   const picker = await screen.findByRole("button", {

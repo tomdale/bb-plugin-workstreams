@@ -247,6 +247,36 @@ it("trades held space for timeline growth until it is used up", () => {
   expect(onRelease).toHaveBeenCalledOnce();
 });
 
+it("observes timeline growth after BB's invisible scroll floor", () => {
+  const dom = scroller({ timeline: 1000, slot: 120, viewport: 600 });
+  const timeline = document.getElementById("timeline")!;
+  timeline.innerHTML = '<div data-timeline-row-list="top-level"></div>';
+  timeline.insertAdjacentHTML(
+    "beforebegin",
+    '<div aria-hidden="true" class="invisible w-px shrink-0"></div>',
+  );
+  const observe = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = observe;
+      disconnect() {}
+    },
+  );
+  const space = holdSpace(dom.slot, vi.fn())!;
+  expect(observe).toHaveBeenCalledWith(timeline);
+  dom.grow(50);
+  space.settle();
+  expect(dom.slotHeight()).toBe(70);
+  space.dispose();
+});
+
+it("skips the hold when only the floor and sentinel precede the footer", () => {
+  const dom = scroller({ timeline: 1000, slot: 120, viewport: 600 });
+  document.getElementById("timeline")!.setAttribute("aria-hidden", "true");
+  expect(holdSpace(dom.slot, vi.fn())).toBeNull();
+});
+
 it("releases a short thread at once, since nothing there can move", () => {
   const dom = scroller({ timeline: 100, slot: 120, viewport: 600 });
   const onRelease = vi.fn();

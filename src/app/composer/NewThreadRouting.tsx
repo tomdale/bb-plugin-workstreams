@@ -144,18 +144,79 @@ export function NewThreadRouting() {
     const primary = root?.closest<HTMLElement>(
       '[data-app-composer-role="primary"]',
     );
-    const form = primary?.querySelector<HTMLFormElement>(
-      "form[data-promptbox]",
-    );
-    if (!form || primary?.closest('[role="dialog"]')) return;
-    const submit = (event: Event) => {
+    if (!primary || primary.closest('[role="dialog"]')) return;
+    let sending = false;
+    const composing = new WeakSet<Element>();
+    const setComposing = (event: CompositionEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (event.type === "compositionstart") composing.add(event.target);
+      else composing.delete(event.target);
+    };
+    const sendDraft = (event: Event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
-      void send(model, composerRef.current);
+      const current = composerRef.current;
+      if (sending || current.isSubmitting) return;
+      sending = true;
+      void send(model, current).finally(() => {
+        sending = false;
+      });
     };
-    form.addEventListener("submit", submit, true);
+    const localForm = (target: Element) =>
+      target.closest("form[data-promptbox]") &&
+      target.closest("[data-app-composer-role]") === primary;
+    const submit = (event: SubmitEvent) => {
+      if (
+        !event.defaultPrevented &&
+        event.target instanceof HTMLFormElement &&
+        localForm(event.target)
+      )
+        sendDraft(event);
+    };
+    const keydown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        event.key !== "Enter" ||
+        event.defaultPrevented ||
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        !(target instanceof Element) ||
+        composing.has(target) ||
+        !localForm(target) ||
+        !target.closest(
+          'textarea, input:is(:not([type]), [type="text"]), [contenteditable="true"][role="textbox"]',
+        ) ||
+        target.closest(
+          '[role="menu"], [role="listbox"], [role="dialog"], [data-popover-content], [data-slot="popover-content"], [aria-expanded="true"]',
+        ) ||
+        primary.querySelector("[data-promptbox-typeahead-menu]") ||
+        window.matchMedia?.("(pointer: coarse)").matches ||
+        composerRef.current.isEmpty ||
+        composerRef.current.isSubmittingBlocked
+      )
+        return;
+      // BB's editor handles Enter directly. Capture before it sends so the
+      // key can't reach either the editor's handler or native form submission.
+      if (event.repeat) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else {
+        sendDraft(event);
+      }
+    };
+    primary.addEventListener("submit", submit, true);
+    primary.addEventListener("keydown", keydown, true);
+    primary.addEventListener("compositionstart", setComposing, true);
+    primary.addEventListener("compositionend", setComposing, true);
     return () => {
-      form.removeEventListener("submit", submit, true);
+      primary.removeEventListener("submit", submit, true);
+      primary.removeEventListener("keydown", keydown, true);
+      primary.removeEventListener("compositionstart", setComposing, true);
+      primary.removeEventListener("compositionend", setComposing, true);
     };
   }, [model, root]);
 
