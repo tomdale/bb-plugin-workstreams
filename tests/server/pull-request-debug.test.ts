@@ -103,6 +103,7 @@ describe("collectPullRequestDebugSnapshot", () => {
       note: "Respond to feedback",
       baseline: capturePrWatchBaseline(pr1WithLinks),
       expiresAt: now + 3_600_000,
+      archiveOnTimeout: true,
       createdAt: 15_000,
     });
     watchStore.remember(activeWatch.id, {
@@ -119,6 +120,7 @@ describe("collectPullRequestDebugSnapshot", () => {
       note: null,
       baseline: capturePrWatchBaseline(pr1WithLinks),
       expiresAt: now + 3_600_000,
+      archiveOnTimeout: false,
       createdAt: 12_000,
     });
     watchStore.markTriggered(

@@ -1042,6 +1042,9 @@ export const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   )`,
   "CREATE INDEX ws_review_triage_thread ON ws_review_triage_session (thread_id, updated_at)",
+  // Whether expiring without matching archives the thread once no active watch
+  // remains (src/server/prWatch).
+  "ALTER TABLE ws_pr_watch ADD COLUMN archive_on_timeout INTEGER NOT NULL DEFAULT 0",
 ];
 
 export function openDatabase(bb: BbPluginApi): Database {

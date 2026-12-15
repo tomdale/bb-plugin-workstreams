@@ -131,6 +131,7 @@ function makeDebugSnapshot(now: number): PullRequestDebugSnapshot {
         note: "Fix failures",
         createdAt: now - 120_000,
         expiresAt: now + 3_600_000,
+        archiveOnTimeout: true,
         triggeredAt: null,
         triggerSummary: null,
         supersededAt: null,
@@ -312,6 +313,7 @@ it("renders all four GitHub debug sections, expands details, and runs refresh/wa
     "[data-ws-github-watch-row='watch_1']",
   ) as HTMLElement;
   expect(watchRow.textContent).toContain("Deferred (spend cap)");
+  expect(watchRow.textContent).toContain("Archives thread on timeout");
   fireEvent.click(
     within(watchRow).getByRole("button", {
       name: /Show details for watch on acme\/web#42/,
@@ -319,6 +321,9 @@ it("renders all four GitHub debug sections, expands details, and runs refresh/wa
   );
   expect(watchRow.textContent).toContain("Diff baseline");
   expect(watchRow.textContent).toContain("Fix failures");
+  expect(watchRow.textContent).toContain(
+    "Archive thread (when no active watches remain)",
+  );
   fireEvent.click(
     within(watchRow).getByRole("button", {
       name: "Check watch on acme/web#42 now",
@@ -404,6 +409,7 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
               note: null,
               status: "active",
               expiresAt: now + 3_600_000,
+              archiveOnTimeout: true,
               createdAt: now - 60_000,
               triggeredAt: null,
               triggerSummary: null,
@@ -441,6 +447,7 @@ it("shows per-thread PR diagnostics in ThreadInfoDebugSection with a link to Git
   expect(block.textContent).toContain("Expires in 1h");
   expect(block.textContent).toContain("Wakes on completed checks");
   expect(block.textContent).toContain("Pauses Waiting recap timer");
+  expect(block.textContent).toContain("Archives thread on timeout");
   expect(block.textContent).not.toContain("checks_settled");
 
   fireEvent.click(
@@ -558,6 +565,7 @@ it("explains read errors, missing watches, unset roles, deferred watches, and or
               note: "Verify follow-up commits",
               status: "active",
               expiresAt: now + 2 * 3_600_000,
+              archiveOnTimeout: false,
               createdAt: now - 60_000,
               triggeredAt: null,
               triggerSummary: null,

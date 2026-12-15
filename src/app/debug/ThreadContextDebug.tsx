@@ -396,6 +396,9 @@ function WatchDetail({
       {watch.pausesStatusCheck ? (
         <span className="ws-debug-sub">Pauses Waiting recap timer</span>
       ) : null}
+      {watch.archiveOnTimeout ? (
+        <span className="ws-debug-sub">Archives thread on timeout</span>
+      ) : null}
       {watch.triggerSummary ? (
         <span className="ws-debug-sub text-foreground">
           {watch.triggerSummary}

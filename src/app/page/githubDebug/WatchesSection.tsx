@@ -213,6 +213,11 @@ function WatchRow({
             {watch.pausesStatusCheck ? (
               <span className="text-foreground">Pauses Waiting countdown</span>
             ) : null}
+            {watch.archiveOnTimeout ? (
+              <span className="text-foreground">
+                Archives thread on timeout
+              </span>
+            ) : null}
             {watch.readError ? (
               <span className="text-(--ws-failed-text)">PR read error</span>
             ) : null}
@@ -357,6 +362,11 @@ function WatchRow({
                   {watch.pausesStatusCheck
                     ? "Covers Waiting recap (pauses countdown)"
                     : "Independent"}
+                </KeyValueRow>
+                <KeyValueRow label="On timeout">
+                  {watch.archiveOnTimeout
+                    ? "Archive thread (when no active watches remain)"
+                    : "Leave thread open"}
                 </KeyValueRow>
               </KeyValueList>
             </div>

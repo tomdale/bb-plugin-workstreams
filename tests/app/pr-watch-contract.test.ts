@@ -11,6 +11,7 @@ it("sends the same watch summary in app state and check-now without the comparis
     note: null,
     status: "active",
     expiresAt: null,
+    archiveOnTimeout: true,
     createdAt: 1,
     triggeredAt: null,
     triggerSummary: null,

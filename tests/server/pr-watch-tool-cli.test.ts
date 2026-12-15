@@ -713,4 +713,43 @@ describe("PR watch tool and CLI", () => {
     expect(JSON.stringify(w.sent[0])).toContain("bbb");
     expect(await list()).toEqual([]);
   });
+
+  it("accepts archiveOnTimeout via WatchPullRequest and --archive-on-timeout via CLI and archives on expiry", async () => {
+    const { w, thread, run, tool, list } = await setup();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    await run(["track", url]);
+
+    const cliOut = await run([
+      "watch",
+      url,
+      "--on",
+      "new_commits",
+      "--timeout",
+      "5",
+      "--archive-on-timeout",
+    ]);
+    expect(cliOut.stdout).toContain("[archive on timeout]");
+    expect(await list()).toMatchObject([{ archiveOnTimeout: true }]);
+
+    const toolOut = await tool({
+      events: ["new_commits"],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    expect(typeof toolOut).toBe("string");
+    expect(JSON.parse(toolOut as string)).toMatchObject([
+      { archiveOnTimeout: true },
+    ]);
+
+    const listedOut = await tool({ action: "list" });
+    expect(typeof listedOut).toBe("string");
+    expect(JSON.parse(listedOut as string)).toMatchObject([
+      { archiveOnTimeout: true },
+    ]);
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+    expect(
+      (await w.bb.sdk.threads.get({ threadId: thread.id })).archivedAt,
+    ).not.toBeNull();
+  });
 });

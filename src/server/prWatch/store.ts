@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import type { PrWatch, PrWatchBaseline } from "../../domain/prWatch.ts";
 import type { Database } from "../db.ts";
 
-type Row = Omit<PrWatch, "events" | "baseline"> & {
+type Row = Omit<PrWatch, "events" | "baseline" | "archiveOnTimeout"> & {
   events: string;
   baseline: string;
+  archiveOnTimeout: number;
 };
 const columns = `id, thread_id AS threadId, pr_id AS prId, url, events, note,
-  status, expires_at AS expiresAt, created_at AS createdAt, triggered_at AS triggeredAt,
+  status, expires_at AS expiresAt, archive_on_timeout AS archiveOnTimeout,
+  created_at AS createdAt, triggered_at AS triggeredAt,
   trigger_summary AS triggerSummary`;
 const SELECT = `SELECT ${columns}, baseline FROM ws_pr_watch`;
 const decode = (r: Row): PrWatch => ({
   ...r,
+  archiveOnTimeout: Boolean(r.archiveOnTimeout),
   events: JSON.parse(r.events),
   baseline: JSON.parse(r.baseline),
 });
@@ -24,7 +27,7 @@ export class PrWatchStore {
     const id = `watch_${randomUUID()}`;
     this.db
       .prepare(
-        `INSERT INTO ws_pr_watch (id,thread_id,pr_id,url,events,note,baseline,expires_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO ws_pr_watch (id,thread_id,pr_id,url,events,note,baseline,expires_at,archive_on_timeout,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         id,
@@ -35,6 +38,7 @@ export class PrWatchStore {
         input.note,
         JSON.stringify(input.baseline),
         input.expiresAt,
+        Number(input.archiveOnTimeout),
         input.createdAt,
       );
     return {
@@ -73,6 +77,7 @@ export class PrWatchStore {
     > & { waitingForSpendCap: number | null })[];
     return rows.map((r) => ({
       ...r,
+      archiveOnTimeout: Boolean(r.archiveOnTimeout),
       events: JSON.parse(r.events) as PrWatch["events"],
       waitingForSpendCap: Boolean(r.waitingForSpendCap),
     }));
@@ -97,15 +102,20 @@ export class PrWatchStore {
   /** Changes what an unmatched watch waits for; its baseline stays. */
   rearm(
     id: string,
-    input: Pick<PrWatch, "events" | "note" | "expiresAt">,
+    input: Pick<PrWatch, "events" | "note" | "expiresAt" | "archiveOnTimeout">,
   ): boolean {
     return (
       this.db
         .prepare(
-          `UPDATE ws_pr_watch SET events=?, note=?, expires_at=? WHERE id=? AND status='active' AND pending_wake IS NULL`,
+          `UPDATE ws_pr_watch SET events=?, note=?, expires_at=?, archive_on_timeout=? WHERE id=? AND status='active' AND pending_wake IS NULL`,
         )
-        .run(JSON.stringify(input.events), input.note, input.expiresAt, id)
-        .changes > 0
+        .run(
+          JSON.stringify(input.events),
+          input.note,
+          input.expiresAt,
+          Number(input.archiveOnTimeout),
+          id,
+        ).changes > 0
     );
   }
   isWatched(prId: string, now: number) {
@@ -219,12 +229,46 @@ export class PrWatchStore {
       row.superseded_at === null
     );
   }
-  expireDue(now: number) {
-    return this.db
-      .prepare(
-        `UPDATE ws_pr_watch SET status='expired',pending_wake=NULL WHERE status='active' AND pending_wake IS NULL AND expires_at<=?`,
-      )
-      .run(now).changes;
+  /**
+   * Expires active unmatched watches whose deadline has passed, returning the
+   * count expired and the thread IDs eligible for timeout archiving (every
+   * watch expiring for the thread in this sweep has `archiveOnTimeout` set and
+   * no active watches remain on the thread afterward).
+   */
+  expireDue(now: number): { expired: number; archiveThreadIds: string[] } {
+    return this.db.transaction(() => {
+      const due = this.db
+        .prepare(
+          `SELECT thread_id AS threadId, archive_on_timeout AS archiveOnTimeout
+           FROM ws_pr_watch
+           WHERE status='active' AND pending_wake IS NULL AND expires_at<=?`,
+        )
+        .all(now) as { threadId: string; archiveOnTimeout: number }[];
+      if (!due.length) return { expired: 0, archiveThreadIds: [] };
+
+      const expired = this.db
+        .prepare(
+          `UPDATE ws_pr_watch SET status='expired',pending_wake=NULL WHERE status='active' AND pending_wake IS NULL AND expires_at<=?`,
+        )
+        .run(now).changes;
+
+      const allArchive = new Map<string, boolean>();
+      for (const row of due) {
+        const prev = allArchive.get(row.threadId) ?? true;
+        allArchive.set(row.threadId, prev && Boolean(row.archiveOnTimeout));
+      }
+
+      const hasActive = this.db.prepare(
+        `SELECT 1 FROM ws_pr_watch WHERE thread_id=? AND status='active' LIMIT 1`,
+      );
+      const archiveThreadIds: string[] = [];
+      for (const [threadId, everyExpiredArchives] of allArchive) {
+        if (everyExpiredArchives && !hasActive.get(threadId)) {
+          archiveThreadIds.push(threadId);
+        }
+      }
+      return { expired, archiveThreadIds };
+    })();
   }
   nextExpiry() {
     return (

@@ -216,7 +216,7 @@ export function pullRequestCommands(
             rows
               .map(
                 (w) =>
-                  `${w.id}  ${w.url}  ${w.events.join(", ")}${w.note ? `  ${line(w.note, 160)}` : ""}`,
+                  `${w.id}  ${w.url}  ${w.events.join(", ")}${w.archiveOnTimeout ? "  [archive on timeout]" : ""}${w.note ? `  ${line(w.note, 160)}` : ""}`,
               )
               .join("\n") || "No active pull request watches.",
         };
@@ -244,6 +244,11 @@ export function pullRequestCommands(
           max: 10080,
           description: "Watch duration in minutes (default 10080)",
         },
+        "archive-on-timeout": {
+          type: "boolean",
+          description:
+            "Archive the thread if this watch expires without matching and no other active watch remains",
+        },
       },
       async run({ positionals, options }, ctx) {
         const parsed = z
@@ -262,6 +267,7 @@ export function pullRequestCommands(
             events: parsed.data,
             note: options.note,
             timeoutMinutes: options.timeout,
+            archiveOnTimeout: options["archive-on-timeout"],
           }),
         );
         return showWatches(rows, options.json);

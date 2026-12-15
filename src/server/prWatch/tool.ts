@@ -15,6 +15,12 @@ export const watchParameters = z
     events: z.array(z.enum(PR_WATCH_EVENTS)).min(1).optional(),
     note: z.string().max(160).optional(),
     timeoutMinutes: z.number().int().min(5).max(10080).optional(),
+    archiveOnTimeout: z
+      .boolean()
+      .optional()
+      .describe(
+        "Archive this thread if this watch expires without matching an event, once no active watch remains on the thread and every expiring watch has archiveOnTimeout set (default false).",
+      ),
     watchId: z.string().min(1).optional(),
   })
   .strict();
@@ -26,8 +32,9 @@ export function watchSummary({
   note,
   expiresAt,
   status,
+  archiveOnTimeout,
 }: PrWatch) {
-  return { id, url, events, note, expiresAt, status };
+  return { id, url, events, note, expiresAt, status, archiveOnTimeout };
 }
 
 export function cancelThreadWatch(
@@ -47,7 +54,7 @@ export function registerWatchPullRequest(
   bb.agents.registerTool({
     name: WATCH_PULL_REQUEST,
     description:
-      "Wake this thread once per pull request when a watched event occurs. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 10080, 7 days).",
+      "Wake this thread once per pull request when a watched event occurs. Select events and up to ten open PR URLs (omit URLs for this thread’s linked open PRs). Include what to do next in note. Workstreams monitors GitHub without waking you to poll. Use list to inspect active watches or cancel with a watchId (omit it to cancel all on this thread). Watches expire after timeoutMinutes (default 10080, 7 days). Set archiveOnTimeout: true to archive the thread if its active watches expire without firing (only once every active watch has expired and none lacked archiveOnTimeout).",
     instructions: WATCH_PULL_REQUEST_INSTRUCTIONS,
     parameters: watchParameters,
     execute: async (input, ctx) => {
@@ -65,6 +72,7 @@ export function registerWatchPullRequest(
         events: input.events,
         note: input.note,
         timeoutMinutes: input.timeoutMinutes,
+        archiveOnTimeout: input.archiveOnTimeout,
       });
       return JSON.stringify(watches.map(watchSummary));
     },

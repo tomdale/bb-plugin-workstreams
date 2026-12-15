@@ -63,6 +63,7 @@ export const pullRequestDebugWatchSchema = z.object({
   note: z.string().nullable(),
   createdAt: z.number(),
   expiresAt: z.number().nullable(),
+  archiveOnTimeout: z.boolean().default(false),
   triggeredAt: z.number().nullable(),
   triggerSummary: z.string().nullable(),
   supersededAt: z.number().nullable(),

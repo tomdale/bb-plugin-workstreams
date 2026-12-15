@@ -189,6 +189,7 @@ export async function collectPullRequestDebugSnapshot(deps: {
       note: w.note,
       createdAt: w.createdAt,
       expiresAt: w.expiresAt,
+      archiveOnTimeout: w.archiveOnTimeout,
       triggeredAt: w.triggeredAt,
       triggerSummary: w.triggerSummary,
       supersededAt: w.supersededAt,

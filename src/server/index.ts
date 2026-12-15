@@ -2521,6 +2521,8 @@ export default async function plugin(bb: BbPluginApi) {
   const watches: PrWatchService = new PrWatchService({
     store: prWatchStore,
     isThreadActive: (threadId) => threadActivity.get(threadId) ?? true,
+    hasPendingInteraction: (threadId) =>
+      questions.pendingThreadIds().includes(threadId),
     tracker,
     hostOf,
     bb,

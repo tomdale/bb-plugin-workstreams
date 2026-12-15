@@ -24,6 +24,7 @@ const request = z.object({
   events: z.array(prWatchEventSchema).min(1),
   note: z.string().max(160).optional(),
   timeoutMinutes: z.number().int().min(5).max(10080).default(10080),
+  archiveOnTimeout: z.boolean().default(false),
 });
 
 type Deps = {
@@ -34,6 +35,7 @@ type Deps = {
   >;
   hostOf: (threadId: string) => Promise<string>;
   isThreadActive?: (threadId: string) => boolean;
+  hasPendingInteraction?: (threadId: string) => boolean;
   bb: Pick<BbPluginApi, "sdk" | "pluginId">;
   usage: UsageGate;
   now: () => number;
@@ -52,8 +54,9 @@ export class PrWatchService {
     events: PrWatchEvent[];
     note?: string;
     timeoutMinutes?: number;
+    archiveOnTimeout?: boolean;
   }): Promise<PrWatch[]> {
-    const { threadId, urls, events, note, timeoutMinutes } =
+    const { threadId, urls, events, note, timeoutMinutes, archiveOnTimeout } =
       request.parse(input);
     const { tracker, store, now } = this.deps;
     const targets = new Map(
@@ -130,6 +133,7 @@ export class PrWatchService {
         events: [...new Set(events)],
         note: note ?? null,
         expiresAt: createdAt + timeoutMinutes * MINUTE,
+        archiveOnTimeout,
       };
       // One watch per thread and pull request (a unique index holds it): a
       // re-arm changes the existing watch rather than adding a second that
@@ -297,7 +301,70 @@ export class PrWatchService {
     await Promise.all(sends);
   }
   private expire() {
-    if (this.deps.store.expireDue(this.deps.now())) this.changed();
+    const { expired, archiveThreadIds } = this.deps.store.expireDue(
+      this.deps.now(),
+    );
+    if (!expired) return;
+    this.changed();
+    for (const threadId of archiveThreadIds) {
+      void this.archiveOnTimeout(threadId);
+    }
+  }
+  private archiveOnTimeout(threadId: string): Promise<void> {
+    const task = this.archiveThreadIfIdle(threadId).finally(() =>
+      this.deliveries.delete(task),
+    );
+    this.deliveries.add(task);
+    return task;
+  }
+  private async archiveThreadIfIdle(threadId: string): Promise<void> {
+    const { bb, store, log } = this.deps;
+    if (this.disposed) return;
+    if (this.deps.isThreadActive?.(threadId) === false) return;
+    if (this.deps.hasPendingInteraction?.(threadId)) return;
+    if (this.creating.has(threadId)) return;
+    if (store.listForThread(threadId).length > 0) return;
+
+    // Re-check BB's live thread state so an expiring watch never archives a
+    // thread mid-turn, with queued work, or with active background agents.
+    if (typeof bb.sdk.threads.get === "function") {
+      let thread: Awaited<ReturnType<typeof bb.sdk.threads.get>>;
+      try {
+        thread = await bb.sdk.threads.get({ threadId });
+      } catch (error) {
+        log(
+          `Could not check thread ${threadId} before pull request watch timeout archive: ${String(error)}`,
+        );
+        return;
+      }
+      if (
+        thread.archivedAt !== null ||
+        thread.status !== "idle" ||
+        thread.runtime.displayStatus !== "idle" ||
+        thread.queuedMessageCount > 0 ||
+        thread.activeBackgroundAgentCount > 0
+      ) {
+        return;
+      }
+    }
+
+    if (
+      this.disposed ||
+      this.deps.isThreadActive?.(threadId) === false ||
+      this.deps.hasPendingInteraction?.(threadId) ||
+      this.creating.has(threadId) ||
+      store.listForThread(threadId).length > 0
+    ) {
+      return;
+    }
+
+    try {
+      await bb.sdk.threads.archive({ threadId });
+    } catch (error) {
+      log(
+        `Archiving thread ${threadId} after pull request watch timeout failed: ${String(error)}`,
+      );
+    }
   }
   private changed() {
     this.scheduleExpiry();

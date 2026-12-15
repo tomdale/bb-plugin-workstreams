@@ -65,6 +65,9 @@ function WatchRow({ watch }: { watch: PrWatchSummary }) {
           Watching for {formatPrWatchEvents(watch.events)}
         </p>
         {watch.note && <p>{watch.note}</p>}
+        {watch.archiveOnTimeout && (
+          <p className="text-muted-foreground">Archives thread on timeout</p>
+        )}
         {watch.waitingForSpendCap && (
           <p role="status" className="text-muted-foreground">
             Waiting for spend cap

@@ -50,15 +50,35 @@ const snapshot = (
 let host: Awaited<ReturnType<typeof createInitializedTestPluginHost>>;
 const services: PrWatchService[] = [];
 const send = vi.fn(async (_args: unknown) => ({}));
+const archive = vi.fn(async (_args: { threadId: string }) => ({}));
+let liveThread = {
+  id: threadId,
+  archivedAt: null as number | null,
+  status: "idle" as string,
+  runtime: { displayStatus: "idle" as string },
+  queuedMessageCount: 0,
+  activeBackgroundAgentCount: 0,
+};
+const getThread = vi.fn(async (_args: { threadId: string }) => liveThread);
 beforeEach(async () => {
   vi.useFakeTimers({
     now: 1000,
     toFake: ["Date", "setTimeout", "clearTimeout"],
   });
   send.mockClear();
+  archive.mockClear();
+  getThread.mockClear();
+  liveThread = {
+    id: threadId,
+    archivedAt: null,
+    status: "idle",
+    runtime: { displayStatus: "idle" },
+    queuedMessageCount: 0,
+    activeBackgroundAgentCount: 0,
+  };
   host = await createInitializedTestPluginHost({
     pluginId: "workstreams",
-    sdk: { threads: { send } },
+    sdk: { threads: { send, archive, get: getThread } },
   });
 });
 afterEach(async () => {
@@ -66,21 +86,30 @@ afterEach(async () => {
   vi.useRealTimers();
   await host.harness.lifecycle.dispose();
 });
-function world() {
-  let current = snapshot();
+function world(options?: {
+  hasPendingInteraction?: (id: string) => boolean;
+  extraPrs?: TrackedPullRequest[];
+}) {
+  const prs = new Map<string, TrackedPullRequest>();
+  const primary = snapshot();
+  prs.set(primary.id, primary);
+  for (const extra of options?.extraPrs ?? []) prs.set(extra.id, extra);
   const usage = fakeUsageGate(),
     log = vi.fn(),
     changed = vi.fn();
   const tracker = {
-    forThread: () => [current],
-    forUrl: () => current,
-    get: () => current,
-    track: vi.fn(async () => ({
-      item: current,
+    forThread: () => [...prs.values()],
+    forUrl: (targetUrl: string) =>
+      [...prs.values()].find((item) => item.url === targetUrl) ?? null,
+    get: (id: string) => prs.get(id) ?? null,
+    track: vi.fn(async ({ target }: { target: { url: string } }) => ({
+      item:
+        [...prs.values()].find((item) => item.url === target.url) ??
+        prs.get(primary.id)!,
       outcome: "tracked" as const,
       readError: null,
     })),
-    refresh: vi.fn(async () => current),
+    refresh: vi.fn(async (id: string) => prs.get(id) ?? null),
     reschedulePr: vi.fn(),
   };
   const make = () => {
@@ -89,6 +118,7 @@ function world() {
       store,
       bb: host.bb,
       hostOf: async () => "local",
+      hasPendingInteraction: options?.hasPendingInteraction,
       tracker,
       usage,
       now: Date.now,
@@ -107,15 +137,33 @@ function world() {
     log,
     changed,
     make,
-    watch: async (events: PrWatchEvent[] = ["new_commits"]) =>
-      (await service.watch({ threadId, events, timeoutMinutes: 5 }))[0]!,
-    update: (changes: Partial<TrackedPullRequest>) =>
-      (current = snapshot({
-        ...current,
+    watch: async (
+      events: PrWatchEvent[] = ["new_commits"],
+      opts?: {
+        urls?: string[];
+        timeoutMinutes?: number;
+        archiveOnTimeout?: boolean;
+      },
+    ) =>
+      (
+        await service.watch({
+          threadId,
+          events,
+          timeoutMinutes: opts?.timeoutMinutes ?? 5,
+          urls: opts?.urls,
+          archiveOnTimeout: opts?.archiveOnTimeout,
+        })
+      )[0]!,
+    update: (changes: Partial<TrackedPullRequest>, id = primary.id) => {
+      const next = snapshot({
+        ...prs.get(id)!,
         ...changes,
         lastSuccessAt: Date.now(),
-      })),
-    pr: () => current,
+      });
+      prs.set(id, next);
+      return next;
+    },
+    pr: (id = primary.id) => prs.get(id)!,
   };
 }
 
@@ -316,5 +364,184 @@ describe("pull request watch lifecycle", () => {
         "workstreams",
       ),
     ).toBeNull();
+  });
+
+  it("archives an idle thread when a single archiveOnTimeout watch expires without firing", async () => {
+    const w = world();
+    const watch = await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    expect(watch.archiveOnTimeout).toBe(true);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(watch.id)?.status).toBe("expired");
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(archive).toHaveBeenCalledWith({ threadId });
+  });
+
+  it("does not archive when archiveOnTimeout is false or when the watch fires before expiry", async () => {
+    const w = world();
+    const plain = await w.watch(["new_commits"], { timeoutMinutes: 5 });
+    expect(plain.archiveOnTimeout).toBe(false);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(plain.id)?.status).toBe("expired");
+    expect(archive).not.toHaveBeenCalled();
+
+    const armed = await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    await w.service.onSnapshot(w.update({ headRefOid: "bb22" }));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(armed.id)?.status).toBe("triggered");
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("waits until every archiveOnTimeout watch on a thread expires before archiving", async () => {
+    const url2 = "https://github.com/acme/shelves/pull/8";
+    const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
+    const w = world({ extraPrs: [pr2] });
+
+    const first = await w.watch(["new_commits"], {
+      urls: [url],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    const second = await w.watch(["new_commits"], {
+      urls: [url2],
+      timeoutMinutes: 10,
+      archiveOnTimeout: true,
+    });
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(first.id)?.status).toBe("expired");
+    expect(w.store.get(second.id)?.status).toBe("active");
+    expect(archive).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(second.id)?.status).toBe("expired");
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(archive).toHaveBeenCalledWith({ threadId });
+  });
+
+  it("archives once when multiple archiveOnTimeout watches on a thread expire together", async () => {
+    const url2 = "https://github.com/acme/shelves/pull/8";
+    const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
+    const w = world({ extraPrs: [pr2] });
+
+    await w.service.watch({
+      threadId,
+      urls: [url, url2],
+      events: ["new_commits"],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(archive).toHaveBeenCalledWith({ threadId });
+  });
+
+  it("does not archive when another active watch lacks archiveOnTimeout (staggered or simultaneous)", async () => {
+    const url2 = "https://github.com/acme/shelves/pull/8";
+    const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
+    const w = world({ extraPrs: [pr2] });
+
+    // Staggered: watch with archiveOnTimeout expires first while non-archiving watch is active.
+    const withFlag = await w.watch(["new_commits"], {
+      urls: [url],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    const withoutFlag = await w.watch(["new_commits"], {
+      urls: [url2],
+      timeoutMinutes: 10,
+      archiveOnTimeout: false,
+    });
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(withFlag.id)?.status).toBe("expired");
+    expect(w.store.get(withoutFlag.id)?.status).toBe("active");
+    expect(archive).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(w.store.get(withoutFlag.id)?.status).toBe("expired");
+    expect(archive).not.toHaveBeenCalled();
+
+    // Simultaneous: both expire in the same sweep, one lacks archiveOnTimeout.
+    await w.watch(["new_commits"], {
+      urls: [url],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    await w.watch(["new_commits"], {
+      urls: [url2],
+      timeoutMinutes: 5,
+      archiveOnTimeout: false,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("does not archive while another watch on the thread holds a spend-cap deferred wake", async () => {
+    const url2 = "https://github.com/acme/shelves/pull/8";
+    const pr2 = snapshot({ id: "labels_2", url: url2, number: 8 });
+    const w = world({ extraPrs: [pr2] });
+
+    await w.watch(["new_commits"], {
+      urls: [url],
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    await w.watch(["new_commits"], {
+      urls: [url2],
+      timeoutMinutes: 10,
+      archiveOnTimeout: true,
+    });
+
+    w.usage.refusing = true;
+    await w.service.onSnapshot(w.update({ headRefOid: "cc33" }, pr2.id));
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("skips archiving on timeout when the thread is busy or awaiting user input", async () => {
+    let pendingInteraction = false;
+    const w = world({
+      hasPendingInteraction: () => pendingInteraction,
+    });
+
+    liveThread = { ...liveThread, status: "running" };
+    await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).not.toHaveBeenCalled();
+
+    liveThread = { ...liveThread, status: "idle" };
+    pendingInteraction = true;
+    await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).not.toHaveBeenCalled();
+  });
+
+  it("updates archiveOnTimeout when re-arming an existing watch", async () => {
+    const w = world();
+    const first = await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: true,
+    });
+    const rearmed = await w.watch(["new_commits"], {
+      timeoutMinutes: 5,
+      archiveOnTimeout: false,
+    });
+    expect(rearmed.id).toBe(first.id);
+    expect(rearmed.archiveOnTimeout).toBe(false);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(archive).not.toHaveBeenCalled();
   });
 });
