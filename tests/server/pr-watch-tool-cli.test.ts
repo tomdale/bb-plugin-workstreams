@@ -322,25 +322,30 @@ describe("PR watch tool and CLI", () => {
     ).not.toBe(0);
     expect(await list()).toEqual([]);
   });
-  it.each(["thread.archived", "thread.deleted", "user message"] as const)(
+  it.each(["thread.archived", "thread.deleted"] as const)(
     "cancels active watches on %s",
     async (event) => {
       const { w, thread, run, list } = await setup();
       await run(["watch", url, "--on", "new_comments"]);
       expect(await list()).toHaveLength(1);
-      if (event === "user message")
-        await w.harness.registrations.hooks["message.dispatch"]!(
-          makeMessageDispatchHookContext({
-            thread,
-            input: { text: "Start another task" },
-            initiator: "user",
-            senderThreadId: null,
-          }),
-        );
-      else await w.harness.behavior.emitThreadEvent(event, { thread });
+      await w.harness.behavior.emitThreadEvent(event, { thread });
       expect(await list()).toEqual([]);
     },
   );
+  it("keeps active watches running when a user sends a message to the thread", async () => {
+    const { w, thread, run, list } = await setup();
+    await run(["watch", url, "--on", "new_comments"]);
+    expect(await list()).toHaveLength(1);
+    await w.harness.registrations.hooks["message.dispatch"]!(
+      makeMessageDispatchHookContext({
+        thread,
+        input: { text: "Snooze this thread until next week" },
+        initiator: "user",
+        senderThreadId: null,
+      }),
+    );
+    expect(await list()).toHaveLength(1);
+  });
   it.each([true, false])(
     "does not cancel watches or link PRs on recap reminder dispatch (metadata: %s)",
     async (metadata) => {

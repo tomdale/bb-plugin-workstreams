@@ -1596,11 +1596,12 @@ or restarts; if the send fails, Workstreams marks the watch `failed`, logs the
 failure, and records a failed usage entry without replaying it; the thread's
 Waiting recap keeps its status check. A wake sent while the thread is running
 waits in BB's queue; if your own message reaches the thread first, Workstreams
-cancels that wake when BB delivers it, so the agent does not act on a pull
-request you steered it away from. Workstreams cancels active watches
-automatically when you send a message to the thread (waiting checks and watch
-wakes do not cancel watches), when you dismiss the Waiting recap or the Waiting
-turn ends interrupted or failed, when you archive or delete the thread, when a
+cancels that queued wake when BB delivers it so it does not collide with your
+message, while active unmatched watches keep running until they match, expire,
+or you or the agent cancel them explicitly (through **Cancel**,
+`WatchPullRequest`, or `bb workstreams pr unwatch`). Workstreams cancels active
+watches automatically when you dismiss the Waiting recap or the Waiting turn
+ends interrupted or failed, when you archive or delete the thread, when a
 command unlinks or untracks the pull request from that thread, or when the pull
 request merges or closes without matching the watched events. Cancelling a
 thread's watches also aborts any watch creation still in flight for that thread.

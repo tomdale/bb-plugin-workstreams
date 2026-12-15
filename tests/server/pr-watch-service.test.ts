@@ -315,7 +315,7 @@ describe("pull request watch lifecycle", () => {
       expect(w.usage.rows).toEqual([]);
     },
   );
-  it("cancels an in-flight subscription if a user message or archive supersedes it", async () => {
+  it("cancels an in-flight subscription if cancellation or archive supersedes it", async () => {
     const w = world();
     w.update({ error: "stale" });
     let resume!: (value: TrackedPullRequest) => void;

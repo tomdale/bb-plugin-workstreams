@@ -195,10 +195,13 @@ export class PrWatchService {
     if (changed) this.changed();
     return changed;
   }
-  /** The user took the thread on: its watches end, and so do wakes still queued. */
+  /**
+   * The user's own message reached the thread: supersede wakes already queued
+   * ahead of it, while keeping active unmatched watches running until they
+   * match, expire, or are cancelled explicitly.
+   */
   onUserMessage(threadId: string) {
-    this.deps.store.supersedeWakes(threadId, this.deps.now());
-    return this.cancelForThread(threadId);
+    return this.deps.store.supersedeWakes(threadId, this.deps.now());
   }
   /** Whether a wake BB is about to hand to the agent is still wanted. */
   wakeWanted(watchId: string, threadId: string) {
